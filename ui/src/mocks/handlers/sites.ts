@@ -181,6 +181,25 @@ function folderNow(s: Site, e: SiteEnvironment | undefined, prefix: string): str
   return (e?.media?.find((m) => m.prefix === prefix) ?? s.media?.find((m) => m.prefix === prefix))?.folder ?? "";
 }
 
+/** What an approval says a folder change goes to, with how it is served when that changes (#3162). */
+function folderChangedTo(s: Site, e: SiteEnvironment, m: { prefix: string; folder: string; content?: boolean }): string {
+  const site = s.media?.find((x) => x.prefix === m.prefix);
+  const was = !!(e.media?.find((x) => x.prefix === m.prefix) ?? site)?.content;
+  const is = !!(m.folder ? m.content : site?.content);
+  return `global:${m.folder || (site?.folder ?? "")}${is === was ? "" : is ? " as pages" : " as files"}`;
+}
+
+/** The folder each environment serves at each address (#3162), as the server reads a site back. */
+function withFolders(s: Site): Site {
+  const foldersOf = (e: SiteEnvironment) =>
+    (s.media ?? []).map((m) => {
+      const own = e.media?.find((x) => x.prefix === m.prefix);
+      const { prefix, scope, scope_id, folder, content } = own ?? m;
+      return { prefix, scope, scope_id, folder, content: !!content, own: !!own };
+    });
+  return { ...s, environments: s.environments.map((e) => ({ ...e, folders: foldersOf(e) })) };
+}
+
 /** A media address as the server stores it, or why it cannot be one. */
 function mediaPrefix(raw: string): string | { detail: string } {
   const p = `/${raw.trim().replace(/^\/+|\/+$/g, "")}/`;
@@ -383,7 +402,7 @@ export const siteHandlers = [
     const s = find(params.site as string) ?? (params.site === "ab" ? twoCharSite() : undefined);
     if (!s) return missing();
     const manage = s.permissions.manage && dns.text ? { dns_instructions: dns.text, domain_dns: domainDNS(dns.text, s.domains) } : {};
-    return HttpResponse.json({ ...withAddresses(s), ...manage, ...(s.permissions.manage ? { domain_addresses: domainAddresses() } : {}) });
+    return HttpResponse.json({ ...withFolders(withAddresses(s)), ...manage, ...(s.permissions.manage ? { domain_addresses: domainAddresses() } : {}) });
   }),
   http.patch(`${base}/:site`, async ({ params, request }) => {
     const s = find(params.site as string);
@@ -576,7 +595,7 @@ export const siteHandlers = [
       requires_approval?: boolean; public?: boolean; internal_view?: boolean; keep_releases?: number | "default"; after?: string;
       status?: "online" | "offline" | "redirect"; message?: string; back_at?: string; redirect_to?: string; keep_path?: boolean; rename_to?: string; who_may_release?: "anyone" | "people";
       access?: "platform" | "application"; shared_cache_seconds?: number;
-      media?: { prefix: string; scope: "global" | "user" | "persona" | ""; scope_id: string; folder: string }[];
+      media?: { prefix: string; scope: "global" | "user" | "persona" | ""; scope_id: string; folder: string; content?: boolean }[];
     };
     const name = params.name as string;
     const named = s.environments.find((x) => x.name === name);
@@ -612,7 +631,7 @@ export const siteHandlers = [
       }
     }
     if (b.media && named) {
-      const changes = b.media.map((m) => `${m.prefix} from global:${folderNow(s, named, m.prefix)} to global:${m.folder || folderNow(s, undefined, m.prefix)}`);
+      const changes = b.media.map((m) => `${m.prefix} from global:${folderNow(s, named, m.prefix)} to ${folderChangedTo(s, named, m)}`);
       if (named.requires_approval && !s.permissions.delete) {
         return HttpResponse.json({
           site: s, status: "awaiting_approval",
@@ -621,7 +640,7 @@ export const siteHandlers = [
       }
       for (const m of b.media) {
         named.media = (named.media ?? []).filter((x) => x.prefix !== m.prefix);
-        if (m.folder) named.media.push({ ...media(m.prefix, m.folder), scope: m.scope || "global", scope_id: m.scope_id });
+        if (m.folder) named.media.push({ ...media(m.prefix, m.folder, m.content), scope: m.scope || "global", scope_id: m.scope_id });
       }
     }
     if (b.shared_cache_seconds !== undefined && named) named.shared_cache_seconds = b.shared_cache_seconds;

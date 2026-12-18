@@ -167,8 +167,9 @@ try to change `prod` directly.
 `add_domain` or `set_domain` with `public: true`, on any environment but `dev`,
 wait on the person you work for, whatever their role. Their client asks them,
 naming the release and the address to look at; when it cannot, the call answers
-`APPROVAL_REQUIRED` and files a request a person decides in the portal, which you
-cannot decide (`manage_approval decide` refuses it). So finish your change on
+`APPROVAL_REQUIRED`, says why it was not asked, and files a request a person decides
+in the portal, with the address that opens it: give them that address. You cannot
+decide it (`manage_approval decide` refuses it). So finish your change on
 `dev`, give the person the dev address, and stop. Call again only once they
 accepted or approved. If the person promotes the release themselves instead,
 or accepts your promote in their client, the request you filed for it is
@@ -345,7 +346,9 @@ manage_asset action=patch asset_id=mcp:site:marketing/dev
 Across a folder a file with no match is left alone and counted; a file you name
 must match. An ambiguous match in any file refuses the whole call, naming each.
 
-`patch` covers text. For new files, binaries and deletions, `publish` with `base` overlays that release, which must be
+`publish` answers how many redirect and header rules the release has and which were
+added or removed since the one before; `verbose=true` lists them all. `patch` covers
+text. For new files, binaries and deletions, `publish` with `base` overlays that release, which must be
 the one `dev` serves now:
 
 ```
@@ -708,7 +711,7 @@ manage_site command=export site=marketing release=12 rendered=false
 `path` and `filename`; a name already taken is refused. Only people who can edit the
 site export it. Nobody else sees the zip until it is shared; the answer says when the
 folder you named is one a site serves. Pages made from a content folder are not in a
-release: `left_out` names the folders and, for served pages, the pages left out.
+release: `left_out` names the folders the environment serves them from and, for served pages, the pages left out.
 
 ### Content folders
 
@@ -759,7 +762,10 @@ manage_site command=set_environment site=harbor environment=preview
   media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
 ```
 
-A prefix with no `folder` goes back to the site's. Promote and rollback never change
+Whether the folder's records are pages (`content`) is the environment's own: left out
+it stays what it is at the prefix, and `{"prefix":"/content/","content":true}` changes
+only that. `get` lists what each environment serves at every prefix in `folders`.
+A prefix with neither goes back to the site's. Promote and rollback never change
 it, a rename keeps it, and removing the environment removes it. It changes what
 people see, so it is decided like a release: yours waits on a person anywhere but
 `dev`.

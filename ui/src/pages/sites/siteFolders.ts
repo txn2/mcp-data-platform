@@ -1,4 +1,4 @@
-import type { FolderBody, Site, SiteEnvironment, SiteMedia } from "@/api/portal/hooks/sites";
+import { folderAt, type FolderBody, type Site, type SiteEnvironment, type SiteMedia } from "@/api/portal/hooks/sites";
 
 /** A folder as a person reads it: "Global: Newsroom/live". */
 export function libraryLabel(m: Pick<SiteMedia, "scope" | "scope_id" | "folder">): string {
@@ -6,25 +6,36 @@ export function libraryLabel(m: Pick<SiteMedia, "scope" | "scope_id" | "folder">
   return `${m.scope === "user" ? "Personal" : "Global"}: ${m.folder}`;
 }
 
-/** Each address's folder of the environment's own in the settings dialog; undefined is the site's. */
-export type OwnFolders = Record<string, { scope: SiteMedia["scope"]; scopeID: string; folder: string } | undefined>;
+/** Each address's folder of the environment's own in the settings dialog, and whether its records are pages (#3162); undefined is the site's. */
+export type OwnFolders = Record<string, { scope: SiteMedia["scope"]; scopeID: string; folder: string; pages: boolean } | undefined>;
 
 export function ownFoldersOf(env: SiteEnvironment): OwnFolders {
-  return Object.fromEntries((env.media ?? []).map((m) => [m.prefix, { scope: m.scope, scopeID: m.scope_id ?? "", folder: m.folder }]));
+  return Object.fromEntries((env.media ?? []).map((m) => [m.prefix, { scope: m.scope, scopeID: m.scope_id ?? "", folder: m.folder, pages: m.content ?? false }]));
 }
 
-/** Whether a chosen folder is the one the environment has now. */
+/** Whether a chosen folder is the one the environment has now, served the same way. */
 function unchanged(now: SiteMedia | undefined, want: OwnFolders[string]): boolean {
   if (!now || !want) return !now && !want;
-  return now.scope === want.scope && (now.scope_id ?? "") === want.scopeID && now.folder === want.folder;
+  return now.scope === want.scope && (now.scope_id ?? "") === want.scopeID && now.folder === want.folder && (now.content ?? false) === want.pages;
 }
 
-/** The folders a save changes: one to a prefix, with no folder for the site's. */
+/** The folders a save changes: one to a prefix, with neither a folder nor content for the site's. */
 export function folderSaves(site: Site, env: SiteEnvironment, own: OwnFolders): FolderBody[] {
-  return (site.media ?? []).flatMap(({ prefix }) => {
+  return (site.media ?? []).flatMap(({ prefix }): FolderBody[] => {
     const raw = own[prefix];
     const want = raw && { ...raw, folder: raw.folder.trim().replace(/^\/+|\/+$/g, "") };
     if (unchanged(env.media?.find((m) => m.prefix === prefix), want)) return [];
-    return [{ prefix, scope: want?.scope ?? ("" as const), scope_id: want?.scopeID ?? "", folder: want?.folder ?? "" }];
+    if (!want) return [{ prefix, scope: "", scope_id: "", folder: "" }];
+    return [{ prefix, scope: want.scope, scope_id: want.scopeID, folder: want.folder, content: want.pages }];
   });
+}
+
+/** What a save did to how folders are served: "Saved. /posts/ in dev now serves files.", "" when none changed. */
+export function servesNotice(site: Site, env: SiteEnvironment, saves: FolderBody[]): string {
+  const changed = saves.flatMap((f) => {
+    const after = f.folder ? f.content : folderAt(site, undefined, f.prefix)?.content;
+    if (!!after === !!folderAt(site, env, f.prefix)?.content) return [];
+    return [`${f.prefix} in ${env.name} now serves ${after ? "pages" : "files"}.`];
+  });
+  return changed.length > 0 ? `Saved. ${changed.join(" ")}` : "";
 }

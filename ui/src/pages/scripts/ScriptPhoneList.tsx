@@ -104,5 +104,6 @@ export function whoAndHow(row: PortalScriptRow): string {
   if (!row.last_run) return `${who} · never run`;
   const status = lastRunLabel(row.last_run).toLowerCase();
   if (row.last_run.status === "running") return `${who} · running`;
-  return `${who} · ${status} ${agoText(runMoment(row.last_run))}`;
+  const looked = row.last_run.looked_at ? ", looked at" : "";
+  return `${who} · ${status} ${agoText(runMoment(row.last_run))}${looked}`;
 }

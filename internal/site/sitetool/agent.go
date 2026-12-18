@@ -28,9 +28,10 @@ func (t *Tool) decisionFlow(actor sitesvc.Actor, result func(any) *mcp.CallToolR
 			}
 			return filed.ID, nil
 		},
-		Message: message,
-		Result:  result,
-		Give:    "the request and the address to look at",
-		Changed: "Not done: the site changed after the person was asked, so their answer no longer fits. Call again to ask them about the move as it stands now.",
+		Message:   message,
+		Result:    result,
+		PortalURL: t.PortalURL,
+		Give:      "the request and the address to look at",
+		Changed:   "Not done: the site changed after the person was asked, so their answer no longer fits. Call again to ask them about the move as it stands now.",
 	}
 }

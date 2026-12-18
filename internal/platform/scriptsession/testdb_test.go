@@ -125,6 +125,10 @@ func TestTestDatabases_MaintainRunsOnTheClone(t *testing.T) {
 	var refusal *RefusalError
 	require.ErrorAs(t, err, &refusal)
 	assert.Contains(t, refusal.Text, `testing.database("warehouse")`)
+	_, err = unopened.MaintainableTables(ctx, "warehouse", "app", "")
+	require.ErrorAs(t, err, &refusal)
+	_, err = unopened.MaintainableTables(ctx, "shop", "app", "")
+	require.NoError(t, err)
 	dbs.Close()
 }
 

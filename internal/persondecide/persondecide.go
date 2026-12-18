@@ -19,6 +19,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -41,7 +43,9 @@ type Move interface {
 	// Key names the change exactly: an answer or approval for one change
 	// never carries out another. It starts with the flow's prefix.
 	Key() string
-	// Question is what the person is asked.
+	// Question says what would happen, as the person is asked it: a
+	// statement that reads the same in their client and in a filed request.
+	// The prompt adds how to accept it.
 	Question() string
 }
 
@@ -63,6 +67,9 @@ type Flow struct {
 	Message func(error) string
 	// Result is the result a value is answered with.
 	Result func(v any) *mcp.CallToolResult
+	// PortalURL is the portal's public address, which the filed request's
+	// address is under; "" leaves the address out.
+	PortalURL string
 	// Give is what the agent is told to give the person when the request is
 	// filed; "" is the request alone.
 	Give string
@@ -102,27 +109,92 @@ func (f Flow) answer(req *mcp.CallToolRequest) (string, *mcp.ElicitResult) {
 	return "", nil
 }
 
+// The reasons a question was filed instead of asked. notAskedUnknown is a
+// client on a revision that says what it supports only when it connects, over
+// a transport that keeps no connection: what it said then never arrives with
+// the call, so nothing here may claim what it supports.
+const (
+	notAskedUnsupported = "this client does not support questions"
+	notAskedFailed      = "the question failed in this client"
+	notAskedUnknown     = "a client using MCP %s cannot be asked on this deployment; questions need MCP " + multiRoundTripVersion + " or later"
+)
+
+// maxAskError bounds the client's error in the answer: the client chose both
+// its length and its bytes.
+const maxAskError = 200
+
 // ask asks the person through their client when it can be asked, and
-// otherwise files the request.
+// otherwise files the request, saying why it was not asked (#3174).
 func (f Flow) ask(ctx context.Context, req *mcp.CallToolRequest, m Move, run func(string) (any, error)) *mcp.CallToolResult {
-	if caps := clientCaps(req); caps != nil && caps.Elicitation != nil {
+	caps := clientCaps(req)
+	notAsked := unaskable(req, caps)
+	if caps != nil && caps.Elicitation != nil {
 		if req.ProtocolVersion() >= multiRoundTripVersion {
 			return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{m.Key(): prompt(m)}}
 		}
-		if req.Session != nil {
-			if r, err := req.Session.Elicit(ctx, prompt(m)); err == nil && r != nil {
-				return f.answered(m.Key(), r, run)
-			}
+		r, why := elicit(ctx, req, m)
+		if r != nil {
+			return f.answered(m.Key(), r, run)
 		}
+		notAsked = why
 	}
 	id, err := f.File(ctx, m)
 	if err != nil {
 		return errorResult(f.Message(err))
 	}
-	msg := fmt.Sprintf("APPROVAL_REQUIRED: not done. %s Approval request %s is filed. A person decides it in the portal (Approvals); this session cannot. "+
-		"Give the person %s, and call again once it is approved.", m.Question(), id, f.give())
-	return middleware.BuildErrorResult(middleware.NewToolError(CodeApprovalFiled, CategoryApproval, msg,
+	return f.filed(m, id, notAsked)
+}
+
+// unaskable is why a client that did not say it supports questions is not
+// asked one.
+func unaskable(req *mcp.CallToolRequest, caps *mcp.ClientCapabilities) string {
+	if req == nil || caps != nil {
+		return notAskedUnsupported
+	}
+	if version := req.ProtocolVersion(); version != "" && version < multiRoundTripVersion {
+		return fmt.Sprintf(notAskedUnknown, logsan.Excerpt(version, maxAskError))
+	}
+	return notAskedUnsupported
+}
+
+// elicit asks the person in band; why is the reason there is no answer, when
+// there is none.
+func elicit(ctx context.Context, req *mcp.CallToolRequest, m Move) (answer *mcp.ElicitResult, why string) {
+	if req.Session == nil {
+		return nil, notAskedFailed
+	}
+	r, err := req.Session.Elicit(ctx, prompt(m))
+	if err != nil {
+		return nil, notAskedFailed + ": " + logsan.Excerpt(err.Error(), maxAskError)
+	}
+	return r, notAskedFailed
+}
+
+// Filed is what the answer of a filed request carries beside its text: where
+// the person opens it, and why it was filed instead of asked.
+type Filed struct {
+	RequestID string `json:"request_id"`
+	URL       string `json:"url,omitempty"`
+	NotAsked  string `json:"not_asked"`
+}
+
+// filedKey is the structured answer's key for Filed, beside the error.
+const filedKey = "approval"
+
+// filed is the answer of a change whose request was filed.
+func (f Flow) filed(m Move, id, notAsked string) *mcp.CallToolResult {
+	link := approval.PortalLink(f.PortalURL, id)
+	msg := fmt.Sprintf("APPROVAL_REQUIRED: not done. %s Approval request %s is filed, because %s. A person decides it, signed in, in the portal (Approvals); "+
+		"this session cannot. Give the person %s, and call again once it is approved.", m.Question(), id, notAsked, f.give())
+	if link != "" {
+		msg += " The request opens at " + link
+	}
+	res := middleware.BuildErrorResult(middleware.NewToolError(CodeApprovalFiled, CategoryApproval, msg,
 		"Stop here and tell the person: the change waits on their decision."))
+	if sc, ok := res.StructuredContent.(map[string]any); ok {
+		sc[filedKey] = Filed{RequestID: id, URL: link, NotAsked: notAsked}
+	}
+	return res
 }
 
 func (f Flow) changed() string {
@@ -170,11 +242,15 @@ func clientCaps(req *mcp.CallToolRequest) *mcp.ClientCapabilities {
 	return req.ClientCapabilities()
 }
 
+// acceptNow tells the person how to answer in their client. A filed request
+// never says it: it is decided in the portal.
+const acceptNow = " Accept to do it now."
+
 // prompt is the question the person's client shows. It asks for nothing but
 // the decision.
 func prompt(m Move) *mcp.ElicitParams {
 	return &mcp.ElicitParams{
-		Message:         m.Question(),
+		Message:         m.Question() + acceptNow,
 		RequestedSchema: map[string]any{"type": "object", "properties": map[string]any{}},
 	}
 }

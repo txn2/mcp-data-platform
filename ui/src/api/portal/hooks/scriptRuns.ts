@@ -121,3 +121,18 @@ export function useCancelScriptRun(scriptID: string) {
   });
 }
 
+
+// useMarkRunLookedAt records that the caller looked at a failed run, with what
+// they found (#3170). Every script query is invalidated: the run, its history
+// row and the listing's failing count all change.
+export function useMarkRunLookedAt(scriptID: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runID, note }: { runID: string; note: string }) =>
+      apiFetch<ScriptRunDetail>(`/scripts/${scriptID}/runs/${runID}/looked`, {
+        method: "PUT",
+        body: JSON.stringify({ note }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: scriptsKey }),
+  });
+}

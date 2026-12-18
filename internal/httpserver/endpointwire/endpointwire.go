@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/admin/botcheckapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/endpointapi"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
@@ -70,7 +71,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 		clients, _ = ratelimit.NewResolver(nil)
 	}
 	e.Commands.NoTrustedProxies = len(p.Config().Server.TrustedProxies) == 0
-	mountOver(mux, e, identity{auth: Authenticator(portal.NewAuthenticator(p.Authenticator(), opts...), personas), signIn: signIn, clients: clients}, settings, author)
+	mountOver(mux, e, identity{auth: Authenticator(portal.NewAuthenticator(p.Authenticator(), opts...), personas), person: personas.Caller, signIn: signIn, clients: clients}, settings, author)
 	mountPreviews(mux, p, e)
 	if settings != nil && p.DB() != nil {
 		scripts := scriptstore.New(p.DB())
@@ -97,7 +98,9 @@ func mountPreviews(mux *http.ServeMux, p *platform.Platform, e *epwire.Endpoints
 // identity is how a request's caller is found: the authenticator, and where a
 // browser signs in (nil with no browser sign-in).
 type identity struct {
-	auth   func(r *http.Request) (*eprun.Caller, error)
+	auth func(r *http.Request) (*eprun.Caller, error)
+	// person is who a tool call's person is to an endpoint (#3171).
+	person func(epcall.Person) (*eprun.Caller, error)
 	signIn func(string) string
 	// clients reads a request's client address with server.trusted_proxies (#2556).
 	clients *ratelimit.Resolver
@@ -116,6 +119,9 @@ func mountOver(mux *http.ServeMux, e *epwire.Endpoints, id identity, settings fu
 	}
 	h.Mount(mux)
 	e.Handler, e.PortalCaller = h, id.auth // an application's page origin answers through it (#2517)
+	if e.Calls != nil {
+		e.Calls.Serve(h, id.person)
+	}
 	if e.Sites != nil {
 		h.SiteOrigins = e.Sites.SiteOrigins
 	}
@@ -189,14 +195,20 @@ func Authenticator(a portalAuth, personas Personas) func(r *http.Request) (*epru
 		if u == nil {
 			return nil, nil
 		}
-		if personas.External != nil && personas.External(u.Roles) {
-			return nil, fmt.Errorf("an external persona reaches no endpoint: %w", ephttp.ErrForbidden)
-		}
-		caller := &eprun.Caller{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKeyName}
-		if personas.Name != nil {
-			caller.Persona = personas.Name(u.Roles)
-		}
-		caller.Admin = personas.Admin != nil && personas.Admin(u.Roles)
-		return caller, nil
+		return personas.Caller(epcall.Person{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKeyName, Roles: u.Roles})
 	}
+}
+
+// Caller is who a signed-in person is to an endpoint: the same for a request
+// they send and a tool call they make (#3171).
+func (p Personas) Caller(u epcall.Person) (*eprun.Caller, error) {
+	if p.External != nil && p.External(u.Roles) {
+		return nil, fmt.Errorf("an external persona reaches no endpoint: %w", ephttp.ErrForbidden)
+	}
+	caller := &eprun.Caller{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKey}
+	if p.Name != nil {
+		caller.Persona = p.Name(u.Roles)
+	}
+	caller.Admin = p.Admin != nil && p.Admin(u.Roles)
+	return caller, nil
 }

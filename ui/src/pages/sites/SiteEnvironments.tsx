@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EnvironmentDialogs, type EnvDialog } from "./SiteEnvironmentDialogs";
 import { ApprovalBanners } from "./SiteApprovals";
-import { ContentAlerts, ContentLine } from "./SiteContent";
+import { ContentAlerts, FolderLines } from "./SiteContent";
 import { EnvironmentMenu } from "./SiteEnvironmentMenu";
 import { StatusBadge, StatusBlock } from "./SiteStatus";
 import { AccessBadge, AddressAccess, AddressLink, ApplicationLink, EVERYONE_INTERNAL, ShareChip, grantName, grantOpens } from "./SiteParts";
@@ -52,6 +52,7 @@ function writeHidden(hidden: boolean) {
 // is promoted to, and each one says where it answers and who can open it.
 export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNavigate: (path: string) => void }) {
   const [dialog, setDialog] = useState<EnvDialog>(null);
+  const [saved, setSaved] = useState("");
   const [hidden, setHidden] = useState(readHidden);
   const canEdit = canChange(site);
   const access = useSiteAccess(site.name, canEdit).data;
@@ -72,6 +73,11 @@ export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNaviga
         <h3 className="text-sm font-semibold">Environments</h3>
         {canEdit && <HeaderActions site={site} onAct={setDialog} />}
       </div>
+      {saved && (
+        <Alert variant="success" role="status" data-testid="folders-saved">
+          <AlertDescription>{saved}</AlertDescription>
+        </Alert>
+      )}
       {envs.length === 0 && (
         <div className="rounded border border-dashed p-6 text-center">
           <p className="font-medium">No environment to show</p>
@@ -90,7 +96,7 @@ export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNaviga
           </div>
         ))}
       </div>
-      <EnvironmentDialogs site={site} dialog={dialog} onClose={() => setDialog(null)} onNavigate={onNavigate} />
+      <EnvironmentDialogs site={site} dialog={dialog} onClose={() => setDialog(null)} onSaved={setSaved} onNavigate={onNavigate} />
     </>
   );
 }
@@ -321,7 +327,7 @@ function EnvironmentCard({
         {releaseRule(env)}
       </p>
       <Release env={env} />
-      {canEdit && <ContentLine site={site} env={env} />}
+      {canEdit && <FolderLines env={env} />}
       <Addresses site={site} env={env} />
       <WhoCanOpen site={site} env={env} access={access} />
       {canEdit && <KeptLine env={env} />}

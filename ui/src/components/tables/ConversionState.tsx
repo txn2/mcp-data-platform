@@ -1,14 +1,14 @@
-import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
+import { AlertTriangle, Files, Loader2, RotateCcw } from "lucide-react";
 import { useRegisterTable } from "@/api/tables/hooks";
 import type { TableRegistration, TableSourceKind } from "@/api/tables/types";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import { errorText } from "./registerText";
 
-// ConversionState shows where a CSV's conversion to Parquet stands (#3147,
-// board T2). The conversion runs on the platform apart from the register that
+// ConversionState shows where a file's conversion to Parquet stands (#3147,
+// board T2), on the file's own page and on the table's (#3176). The conversion runs on the platform apart from the register that
 // started it, so a person can leave the page: while it runs the row says how
 // far it has read, and when it fails it says why and offers to register the
 // file again. A table being converted to a new version of its file keeps
@@ -18,18 +18,77 @@ export function ConversionState({
   id,
   reg,
   onRegisterAgain,
-}: {
+  onRegistered,
+  canRegister = true,
+}: ConversionProps) {
+  if (reg.state === "converting") {
+    return <Converting reg={reg} />;
+  }
+  if (reg.state === "failed") {
+    return (
+      <Failed
+        kind={kind}
+        id={id}
+        reg={reg}
+        onRegisterAgain={onRegisterAgain}
+        onRegistered={onRegistered}
+        canRegister={canRegister}
+      />
+    );
+  }
+  return null;
+}
+
+interface ConversionProps {
   kind: TableSourceKind;
   id: string;
   reg: TableRegistration;
   /** onRegisterAgain opens the form, for a registration whose options cannot be sent again as they were. */
   onRegisterAgain: () => void;
-}) {
-  if (reg.state === "converting") {
-    return <Converting reg={reg} />;
+  /** onRegistered is told of the registration that took the failed one's place. */
+  onRegistered?: (reg: TableRegistration) => void;
+  /** canRegister is whether this person is offered Register again. */
+  canRegister?: boolean;
+}
+
+// ConvertedNote says that a table reads a converted copy of its file, and why
+// (#3173). The reason carries column names and types in backquotes.
+export function ConvertedNote({ reg, file }: { reg: TableRegistration; file: string }) {
+  if (!reg.converted || !reg.converted_because || !tableExists(reg)) {
+    return null;
   }
+  const copy = reg.columns.some((c) => c.stored_as) ? "a converted copy" : "a Parquet copy";
+  return (
+    <Alert role="note" className="py-2" data-testid="converted-note">
+      <Files />
+      <AlertTitle className="line-clamp-none break-words">
+        Reads {copy} of {file}
+      </AlertTitle>
+      <AlertDescription>
+        <p>
+          {reg.converted_because.split("`").map((part, i) =>
+            i % 2 === 1 ? (
+              <span key={i} className="font-mono break-all">
+                {part}
+              </span>
+            ) : (
+              part
+            ),
+          )}
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+// ConversionBadge is a conversion in a list row: how far it is, or that it
+// failed (#3176).
+export function ConversionBadge({ reg }: { reg: TableRegistration }) {
   if (reg.state === "failed") {
-    return <Failed kind={kind} id={id} reg={reg} onRegisterAgain={onRegisterAgain} />;
+    return <Badge variant="danger">Conversion failed</Badge>;
+  }
+  if (reg.state === "converting") {
+    return <Badge variant="info">Converting{(reg.total_bytes ?? 0) > 0 && ` ${percent(reg)}%`}</Badge>;
   }
   return null;
 }
@@ -44,10 +103,10 @@ export function tableExists(reg: TableRegistration): boolean {
 export function progressText(reg: TableRegistration): string {
   const total = reg.total_bytes ?? 0;
   if (total <= 0) {
-    return "Reading the CSV and writing Parquet…";
+    return "Reading the file and writing Parquet…";
   }
   const read = reg.read_bytes ?? 0;
-  return `Reading the CSV and writing Parquet… ${percent(reg)}% (${formatBytes(read)} of ${formatBytes(total)})`;
+  return `Reading the file and writing Parquet… ${percent(reg)}% (${formatBytes(read)} of ${formatBytes(total)})`;
 }
 
 function percent(reg: TableRegistration): number {
@@ -100,22 +159,12 @@ export function registerAgainBody(reg: TableRegistration) {
   };
 }
 
-function Failed({
-  kind,
-  id,
-  reg,
-  onRegisterAgain,
-}: {
-  kind: TableSourceKind;
-  id: string;
-  reg: TableRegistration;
-  onRegisterAgain: () => void;
-}) {
+function Failed({ kind, id, reg, onRegisterAgain, onRegistered, canRegister }: ConversionProps) {
   const register = useRegisterTable(kind, id);
   const again = () => {
     const body = registerAgainBody(reg);
     if (body) {
-      register.mutate(body);
+      register.mutate(body, { onSuccess: onRegistered });
     } else {
       onRegisterAgain();
     }
@@ -129,13 +178,15 @@ function Failed({
         </span>
         {reg.conversion_error}
         {tableExists(reg) && " The table still reads the version before."}
-        <span className="mt-1.5 flex items-center gap-2">
-          <Button type="button" variant="outline" size="xs" disabled={register.isPending} onClick={again}>
-            {register.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />}
-            Register again
-          </Button>
-          {register.isError && <span className="text-destructive">{errorText(register.error)}</span>}
-        </span>
+        {canRegister && (
+          <span className="mt-1.5 flex items-center gap-2">
+            <Button type="button" variant="outline" size="xs" disabled={register.isPending} onClick={again}>
+              {register.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+              Register again
+            </Button>
+            {register.isError && <span className="text-destructive">{errorText(register.error)}</span>}
+          </span>
+        )}
       </AlertDescription>
     </Alert>
   );

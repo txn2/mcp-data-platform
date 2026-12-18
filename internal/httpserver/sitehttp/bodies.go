@@ -67,8 +67,8 @@ type EnvironmentBody struct {
 	SharedCacheSeconds *int `json:"shared_cache_seconds,omitempty" example:"10"`
 	// Media are the folders the environment serves in place of the site's
 	// (#2956), each for a prefix the site already serves; a prefix with no
-	// folder goes back to the site's, and one left out is left alone.
-	Media []site.Mount `json:"media,omitempty"`
+	// folder or content goes back to the site's, one left out is left alone.
+	Media []site.FolderChange `json:"media,omitempty"`
 	// Access is who signs in at its private addresses (#2878): platform, or
 	// application for everyone its application environment's identity
 	// provider signs in. Opening it waits in Approvals where the environment

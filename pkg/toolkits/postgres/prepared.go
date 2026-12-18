@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/txn2/mcp-data-platform/internal/pglex"
 )
 
 // readPrepared runs a statement the cache prepared and maps its rows.
@@ -112,7 +114,7 @@ func (c *conn) describeBatch(ctx context.Context, tx pgx.Tx, stmts []boundStatem
 	descs := make([]*pgconn.StatementDescription, len(stmts))
 	var oids []uint32
 	for i, stmt := range stmts {
-		if err := refuseTransactionControl(stmt.sql); err != nil {
+		if err := pglex.RefuseControl(stmt.sql); err != nil {
 			return nil, nil, refuse(fmt.Errorf(batchStmtFmt, i+1, err))
 		}
 		sd, err := c.describe(ctx, tx, stmt.sql)

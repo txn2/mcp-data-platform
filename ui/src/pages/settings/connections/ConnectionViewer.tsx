@@ -17,13 +17,8 @@ import { GatewayHealthDetail, NoCatalogNotice } from "./HealthBadges";
 import { lacksCatalog } from "./connectionFilter";
 import { GraphQLSchemaCard } from "./GraphQLSchemaCard";
 import { ConnectionUsedByCard, UpstreamWarningsCard } from "./ApiUsageCards";
-import { AppDBConsoleCard } from "./AppDBConsoleCard";
-import { AppDBDriftCard } from "./AppDBDriftCard";
-import { AppDBHealthCard } from "./AppDBHealthCard";
-import { AppDBMaintenanceCard } from "./AppDBMaintenanceCard";
-import { AppDBMigrationsCard } from "./AppDBMigrationsCard";
+import { AppDBCards } from "./AppDBCards";
 import { ReadOperationsCard } from "./ReadOperationsCard";
-import { TestDatabasesCard } from "./TestDatabasesCard";
 import { ConnectionHandlersCard } from "./ConnectionHandlersCard";
 
 // ConfigRows renders the raw config key/value pairs of a connection, using the
@@ -238,17 +233,8 @@ export function ConnectionViewer({
         </>
       )}
 
-      {/* An application database's migrations (#2404): what is applied,
-          what is pending and its plan, and the history. */}
       {connection.kind === "appdb" && (
-        <>
-          <AppDBMigrationsCard connectionName={connection.name} />
-          <AppDBDriftCard connectionName={connection.name} />
-          <AppDBHealthCard connectionName={connection.name} />
-          <TestDatabasesCard connectionName={connection.name} readOnly={isReadOnly} />
-          <AppDBMaintenanceCard connectionName={connection.name} />
-          <AppDBConsoleCard connectionName={connection.name} />
-        </>
+        <AppDBCards connection={connection} readOnly={isReadOnly} />
       )}
 
       {/* The policies, transforms and watches on the connection's calls

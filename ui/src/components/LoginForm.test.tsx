@@ -81,6 +81,22 @@ describe("LoginForm login redirect", () => {
     expect(screen.queryByText("Sign in with OIDC")).not.toBeInTheDocument();
   });
 
+  it("says it opens an approval request, and signs in back to it (#3174)", () => {
+    branding.value = { oidc_enabled: true, login_redirect: false, portal_tagline: "Acme data" };
+    visit("/portal/approvals/apr_7f2c");
+    render(<LoginForm />);
+    expect(screen.getByText("Sign in to open this approval request.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with OIDC" }));
+    expect(window.location.href).toBe("/portal/auth/login?return_to=" + encodeURIComponent("/portal/approvals/apr_7f2c"));
+  });
+
+  it("keeps the deployment's tagline on every other page", () => {
+    branding.value = { oidc_enabled: true, login_redirect: false, portal_tagline: "Acme data" };
+    visit("/portal/approvals");
+    render(<LoginForm />);
+    expect(screen.getByText("Acme data")).toBeInTheDocument();
+  });
+
   it("shows the provider's refusal and a try-again button, and redirects only when it is pressed", () => {
     branding.value = { oidc_enabled: true, login_redirect: true, allow_api_key_login: true };
     visit("/portal/", "?error=access_denied");

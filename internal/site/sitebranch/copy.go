@@ -160,7 +160,7 @@ func (c *copier) file(ctx context.Context, f site.File) error {
 // content renders the copied release with the target's content folders, the
 // zero value for a target with none.
 func (c *copier) content(rel *site.Release) (site.Rendering, error) {
-	if c.svc.Content == nil || !c.to.HasContent() {
+	if c.svc.Content == nil || !c.to.HasContent(site.EnvDev) {
 		return site.Rendering{}, nil
 	}
 	releases, err := c.svc.Store.Releases(c.ctx, c.to.ID)

@@ -52,6 +52,15 @@ describe("ScriptRunsList", () => {
     expect(screen.getByText("schedule")).toBeInTheDocument();
   });
 
+  it("tags a failed run somebody looked at (#3170)", () => {
+    mockRuns.mockReturnValue(
+      query({ data: [run({ status: "failed", looked_at: "2026-08-14T09:24:00Z" }), run({ id: "run-043", status: "failed" })], total: 2, limit: 50 }),
+    );
+    owned();
+    expect(screen.getAllByText("failed")).toHaveLength(2);
+    expect(screen.getAllByText("looked at")).toHaveLength(1);
+  });
+
   // The row opens the run itself: a listing across scripts exists to send
   // somebody to the one run they came for.
   it("opens the run from the row", () => {

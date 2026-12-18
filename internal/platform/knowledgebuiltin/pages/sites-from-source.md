@@ -129,7 +129,7 @@ answers 200 or redirects to the page that replaces it. Fix what does not, publis
 again with `base`, and repeat until none is left. Then give the person dev's
 address and stop: promoting the release to the environment people use, and moving
 the domain, is their decision. An agent's `promote` there asks them, or files a
-request they decide in the portal (`APPROVAL_REQUIRED`).
+request they decide in the portal (`APPROVAL_REQUIRED`, with the address that opens it).
 
 ## Moving a Vite or React project in
 

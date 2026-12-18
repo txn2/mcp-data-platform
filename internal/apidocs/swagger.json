@@ -23716,7 +23716,7 @@
                         }
                     },
                     "202": {
-                        "description": "a CSV converted to Parquet: the registration, in state converting, before its table exists",
+                        "description": "a file converted to Parquet: the registration, in state converting, before its table exists",
                         "schema": {
                             "$ref": "#/definitions/tablehttp.registrationView"
                         }
@@ -34670,6 +34670,98 @@
                 }
             }
         },
+        "/portal/scripts/{id}/runs/{runID}/looked": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Records on a failed run that the caller looked at it, with a note of what they found (required, plain text, at most 2000 characters), and answers the run. The script no longer counts as failing for that run, and its next failed run starts a new failure. Marking a run again replaces who, when and the note. Restricted to the script's owner and administrators. Every reader of the run is shown who looked and when; the note is shown to the readers of the whole run.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "Mark a failed run as looked at",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Script ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Run ID",
+                        "name": "runID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What was found",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/scripthttp.lookedRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/scripthttp.portalRunDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/scripts/{id}/runs/{runID}/posts": {
             "get": {
                 "security": [
@@ -44127,7 +44219,7 @@
                         }
                     },
                     "202": {
-                        "description": "a CSV converted to Parquet: the registration, in state converting, before its table exists",
+                        "description": "a file converted to Parquet: the registration, in state converting, before its table exists",
                         "schema": {
                             "$ref": "#/definitions/tablehttp.registrationView"
                         }
@@ -44687,7 +44779,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a page of the tables registered across every managed resource and portal asset, on the connections this caller's persona is granted; an administrator sees all of them. Each row carries the registration, its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.\nA `connection` this caller does not reach answers an empty page rather than a refusal, so the listing never confirms that a connection exists. A `kind` outside `resource`, `asset` and `webhook` is dropped rather than passed through.",
+                "description": "Returns a page of the tables registered across every managed resource and portal asset, on the connections this caller's persona is granted; an administrator sees all of them. Each row carries the registration, its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.\nA row carries where a conversion of its file stands (state, read_bytes, total_bytes, conversion) and why its table reads a converted copy (converted, converted_because), as the routes of one file do; sample_sql is absent until the table exists.\nA `connection` this caller does not reach answers an empty page rather than a refusal, so the listing never confirms that a connection exists. A `kind` outside `resource`, `asset` and `webhook` is dropped rather than passed through.",
                 "produces": [
                     "application/json"
                 ],
@@ -44764,7 +44856,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a single registration with its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.\nA registration on a connection this caller's persona is not granted is answered as not found rather than as a denial: they cannot query the table and cannot act on it, and saying it exists would disclose a table name in a schema they have no reach into. An administrator is unrestricted.",
+                "description": "Returns a single registration with its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.\nA table that reads a converted copy of its file says so in converted and converted_because; while a conversion runs or after one failed, state, read_bytes, total_bytes and conversion say where it stands, and sample_sql is absent until the table exists.\nA registration on a connection this caller's persona is not granted is answered as not found rather than as a denial: they cannot query the table and cannot act on it, and saying it exists would disclose a table name in a schema they have no reach into. An administrator is unrestricted.",
                 "produces": [
                     "application/json"
                 ],
@@ -45818,6 +45910,14 @@
                     "type": "string",
                     "example": "trino"
                 },
+                "max_rows": {
+                    "type": "integer",
+                    "example": 1000
+                },
+                "max_rows_source": {
+                    "type": "string",
+                    "example": "default"
+                },
                 "name": {
                     "type": "string",
                     "example": "acme-warehouse"
@@ -45826,6 +45926,14 @@
                     "description": "\"file\", \"database\", or \"both\"",
                     "type": "string",
                     "example": "file"
+                },
+                "statement_timeout_seconds": {
+                    "type": "integer",
+                    "example": 30
+                },
+                "statement_timeout_source": {
+                    "type": "string",
+                    "example": "default"
                 },
                 "tools": {
                     "type": "array",
@@ -69119,6 +69227,17 @@
                     "type": "string",
                     "example": "executing"
                 },
+                "looked_at": {
+                    "description": "LookedAt and LookedBy are when somebody looked at a failed run and who\n(#3170), for every reader; LookedNote is what they found, for a reader\nof the whole run. All absent while nobody has.",
+                    "type": "string"
+                },
+                "looked_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "looked_note": {
+                    "type": "string"
+                },
                 "output_count": {
                     "description": "OutputCount counts what the run persisted. It is deliberately not called\n\"outputs\": the run detail carries the outputs themselves under that name,\nand one field meaning a count in one payload and a list in another is how\na client ends up rendering \"3\" where a link belongs.",
                     "type": "integer",
@@ -69260,6 +69379,15 @@
                 },
                 "source": {
                     "type": "string"
+                }
+            }
+        },
+        "scripthttp.lookedRequest": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "example": "The inventory query passed the 30 second limit. Split it by warehouse."
                 }
             }
         },
@@ -69458,6 +69586,17 @@
                     "type": "string",
                     "example": "executing"
                 },
+                "looked_at": {
+                    "description": "LookedAt and LookedBy are when somebody looked at a failed run and who\n(#3170), for every reader; LookedNote is what they found, for a reader\nof the whole run. All absent while nobody has.",
+                    "type": "string"
+                },
+                "looked_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "looked_note": {
+                    "type": "string"
+                },
                 "output_count": {
                     "description": "OutputCount counts what the run persisted. It is deliberately not called\n\"outputs\": the run detail carries the outputs themselves under that name,\nand one field meaning a count in one payload and a list in another is how\na client ends up rendering \"3\" where a link belongs.",
                     "type": "integer",
@@ -69566,6 +69705,17 @@
                 },
                 "log_truncated": {
                     "type": "boolean"
+                },
+                "looked_at": {
+                    "description": "LookedAt and LookedBy are when somebody looked at a failed run and who\n(#3170), for every reader; LookedNote is what they found, for a reader\nof the whole run. All absent while nobody has.",
+                    "type": "string"
+                },
+                "looked_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "looked_note": {
+                    "type": "string"
                 },
                 "metrics": {
                     "$ref": "#/definitions/script.RunMetrics"
@@ -69799,6 +69949,17 @@
                     "description": "Liveness is what a running run's worker is doing (#1860): executing,\nunresponsive (it stopped reporting), or lease_expired. Absent on any\nother status, so a run whose worker is gone never reads as running.",
                     "type": "string",
                     "example": "executing"
+                },
+                "looked_at": {
+                    "description": "LookedAt and LookedBy are when somebody looked at a failed run and who\n(#3170), for every reader; LookedNote is what they found, for a reader\nof the whole run. All absent while nobody has.",
+                    "type": "string"
+                },
+                "looked_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "looked_note": {
+                    "type": "string"
                 },
                 "output_count": {
                     "description": "OutputCount counts what the run persisted. It is deliberately not called\n\"outputs\": the run detail carries the outputs themselves under that name,\nand one field meaning a count in one payload and a list in another is how\na client ends up rendering \"3\" where a link belongs.",
@@ -71663,12 +71824,19 @@
                     "type": "string"
                 },
                 "content": {
-                    "description": "Content is how its pages from content stand (#2955), absent when no\nfolder of the site is content.",
+                    "description": "Content is how its pages from content stand (#2955), absent when no\nfolder it serves is content.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/site.ContentStatus"
                         }
                     ]
+                },
+                "folders": {
+                    "description": "Folders is the folder it serves at each of the site's prefixes, its own\nor the site's, and whether its records are pages (#3162).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.EnvironmentFolder"
+                    }
                 },
                 "internal_view": {
                     "description": "InternalView opens the environment's private addresses to everyone\nsigned in whose persona is not external: a company intranet.",
@@ -71781,6 +71949,36 @@
                 }
             }
         },
+        "site.EnvironmentFolder": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "description": "Content is whether the folder's records are pages of the environment.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "folder": {
+                    "type": "string",
+                    "example": "news/live"
+                },
+                "own": {
+                    "description": "Own is true for a folder the environment serves in place of the site's.",
+                    "type": "boolean",
+                    "example": false
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "/content/"
+                },
+                "scope": {
+                    "type": "string",
+                    "example": "global"
+                },
+                "scope_id": {
+                    "type": "string"
+                }
+            }
+        },
         "site.File": {
             "type": "object",
             "properties": {
@@ -71804,6 +72002,30 @@
                 },
                 "size": {
                     "type": "integer"
+                }
+            }
+        },
+        "site.FolderChange": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "description": "Content is whether the folder's records are pages; left out, it stays\nwhat it is at the prefix.",
+                    "type": "boolean"
+                },
+                "folder": {
+                    "type": "string",
+                    "example": "news/live"
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "/content/"
+                },
+                "scope": {
+                    "type": "string",
+                    "example": "global"
+                },
+                "scope_id": {
+                    "type": "string"
                 }
             }
         },
@@ -73212,10 +73434,10 @@
                     "example": "50"
                 },
                 "media": {
-                    "description": "Media are the folders the environment serves in place of the site's\n(#2956), each for a prefix the site already serves; a prefix with no\nfolder goes back to the site's, and one left out is left alone.",
+                    "description": "Media are the folders the environment serves in place of the site's\n(#2956), each for a prefix the site already serves; a prefix with no\nfolder or content goes back to the site's, one left out is left alone.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/site.Mount"
+                        "$ref": "#/definitions/site.FolderChange"
                     }
                 },
                 "message": {
@@ -75795,6 +76017,10 @@
                 "name": {
                     "type": "string"
                 },
+                "stored_as": {
+                    "description": "StoredAs is what a Parquet file stores the column as when that is an\nunsigned integer the query engine reads back wrongly, and the table\nreads a converted copy that holds it as Type: \"UINT32\", or \"UINT32 in\nstats.count\" for one inside the column (#3173).",
+                    "type": "string"
+                },
                 "type": {
                     "type": "string"
                 }
@@ -75877,11 +76103,14 @@
                     "type": "string"
                 },
                 "converted": {
-                    "description": "Converted means the table reads a Parquet copy of the CSV (#3147).\nConversion says where a conversion of it stands: how far a running one\nhas read and when the table is there, or why the last one failed; the\nrecord's state, read_bytes and total_bytes say the same as fields.",
+                    "description": "Converted means the table reads a Parquet copy of the file (#3147,\n#3173), and ConvertedBecause says why, with names and types in\nbackquotes: the CSV is compressed, too large or given types, or the\nfile stores unsigned integers, which its columns' stored_as names.\nConversion says where a conversion of it stands: how far a running one\nhas read and when the table is there, or why the last one failed; the\nrecord's state, read_bytes and total_bytes say the same as fields.",
                     "type": "boolean"
                 },
+                "converted_because": {
+                    "type": "string"
+                },
                 "converted_key": {
-                    "description": "ConvertedKey is the Parquet file a CSV was converted to (#3147), which\nthe table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
+                    "description": "ConvertedKey is the Parquet file the source was converted to (#3147,\n#3173), which the table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
                     "type": "string"
                 },
                 "follow": {
@@ -76041,11 +76270,14 @@
                     "type": "string"
                 },
                 "converted": {
-                    "description": "Converted means the table reads a Parquet copy of the CSV (#3147).\nConversion says where a conversion of it stands: how far a running one\nhas read and when the table is there, or why the last one failed; the\nrecord's state, read_bytes and total_bytes say the same as fields.",
+                    "description": "Converted means the table reads a Parquet copy of the file (#3147,\n#3173), and ConvertedBecause says why, with names and types in\nbackquotes: the CSV is compressed, too large or given types, or the\nfile stores unsigned integers, which its columns' stored_as names.\nConversion says where a conversion of it stands: how far a running one\nhas read and when the table is there, or why the last one failed; the\nrecord's state, read_bytes and total_bytes say the same as fields.",
                     "type": "boolean"
                 },
+                "converted_because": {
+                    "type": "string"
+                },
                 "converted_key": {
-                    "description": "ConvertedKey is the Parquet file a CSV was converted to (#3147), which\nthe table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
+                    "description": "ConvertedKey is the Parquet file the source was converted to (#3147,\n#3173), which the table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
                     "type": "string"
                 },
                 "follow": {
@@ -76299,7 +76531,7 @@
                     "type": "string"
                 },
                 "converted_key": {
-                    "description": "ConvertedKey is the Parquet file a CSV was converted to (#3147), which\nthe table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
+                    "description": "ConvertedKey is the Parquet file the source was converted to (#3147,\n#3173), which the table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
                     "type": "string"
                 },
                 "follow": {

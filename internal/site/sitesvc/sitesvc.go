@@ -339,9 +339,9 @@ type EnvironmentChange struct {
 	// SharedCacheSeconds is how long a CDN or proxy may hold its public files (#2965).
 	SharedCacheSeconds *int
 	// Folders changes what it serves behind its site's prefixes (#2956), by
-	// siteenv: a folder of its own, or with Folder "" the site's again. Reason
-	// goes with a change that waits on a person.
-	Folders []site.Mount
+	// siteenv: a folder of its own, its records pages or files (#3162), or the
+	// site's again. Reason goes with a change that waits on a person.
+	Folders []site.FolderChange
 	Reason  string
 	// Access is who signs in at its private addresses (#2878): platform or application.
 	Access *string
@@ -677,7 +677,7 @@ func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, moun
 		return refusedBy(err)
 	}
 	for _, m := range clean {
-		if slices.ContainsFunc(st.Media, func(old site.Mount) bool { return sameMount(old, m) }) {
+		if slices.ContainsFunc(st.Media, m.Same) {
 			continue
 		}
 		if err := s.MediaFolders.CheckFolder(ctx, m); err != nil {
@@ -691,8 +691,4 @@ func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, moun
 		s.Invalidate(st.Name)
 	}
 	return nil
-}
-
-func sameMount(a, b site.Mount) bool {
-	return a.Content == b.Content && a.Prefix == b.Prefix && a.Scope == b.Scope && a.ScopeID == b.ScopeID && a.Folder == b.Folder
 }

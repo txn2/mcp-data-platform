@@ -261,3 +261,27 @@ func TestSanitizeParametersDropsTheTextACaptureStepTypes(t *testing.T) {
 		t.Errorf("a count of steps changed: %v", n["steps"])
 	}
 }
+
+// #3171: a tool call to an endpoint keeps what the endpoint's own row keeps of
+// a request: never the path, query or body a person sent. Every other command
+// keeps its path.
+func TestSanitizeParameters_AnEndpointCallKeepsNoRequest(t *testing.T) {
+	got := SanitizeParameters(map[string]any{
+		"command": "handler_call", "endpoint": "shop-api", "environment": "dev", "method": "POST",
+		"path": "/members/4111", "query": map[string]any{"phone": "555"}, "body": "ssn=1",
+	})
+	want := map[string]any{
+		"command": "handler_call", "endpoint": "shop-api", "environment": "dev", "method": "POST",
+		"path": "[REDACTED]", "query": "[REDACTED]", "body": "[REDACTED]",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
+	}
+	got = SanitizeParameters(map[string]any{"command": "handler_set", "path": "/{id}"})
+	if got["path"] != "/{id}" {
+		t.Errorf("a binding's path template is kept, got %v", got["path"])
+	}
+	if got = SanitizeParameters(map[string]any{"command": "handler_call", "endpoint": "x"}); len(got) != 2 {
+		t.Errorf("nothing is added for what was not sent: %v", got)
+	}
+}

@@ -67,8 +67,8 @@ the caller's scripts (every script's for an administrator); `kind: "endpoint"`
 narrows to endpoints and forms. `handler_enable` and `handler_disable` turn an
 endpoint on and off without touching the script; a disabled endpoint answers
 404. `handler_delete` removes it, with its failed and refused requests. A
-script run may read an endpoint handler but not set, turn on or off, or delete
-one.
+script run may read an endpoint handler but not set, turn on or off, delete or
+call one.
 `endpoint_set`, `endpoint_list`, `endpoint_enable` and `endpoint_disable` were
 removed, and a call to one is refused naming its replacement (see
 [Handlers](handlers.md#the-commands-they-replaced)).
@@ -107,6 +107,44 @@ its handler. A library cannot be bound. A script with `handle` and no `main()`
 is a script, not a library.
 
 An endpoint whose script belongs to an application with several environments (#2696) also answers at `/environments/<env>/endpoints/<name>/...` for each environment other than the last, with the same binding and access mode, running the version that environment's release pins and reading its variables through `platform.env`. `/endpoints/<name>/...` is the last environment. See [Applications](../server/applications.md#environments-and-variables).
+
+### Calling an endpoint from a tool
+
+`handler_call` sends one request to an endpoint as you (#3171), for work done
+once: a recount after a fix, one answer to check.
+
+```json
+{"command": "handler_call", "endpoint": "shop-api", "environment": "dev",
+ "method": "POST", "path": "/recount", "query": {"year": 2026}, "body": {"full": true}}
+```
+
+The answer is the endpoint's `status`, `headers` and `body` (`body_base64` when
+it is not text; past 256 KiB it is cut, with `body_truncated` and
+`body_bytes`). It is not a draft: what the handler writes is kept.
+
+| Field | Meaning |
+|---|---|
+| `endpoint` | The endpoint's name |
+| `environment` | The application environment it runs in. Required on an application's endpoint, so nothing is written in the last environment by leaving it out |
+| `method` | `GET` unless sent |
+| `path` | What follows `/endpoints/<endpoint>` |
+| `query` | Parameter names to a text, number or boolean, or a list of them, sent as the parameter repeated; `req["query"]` holds the first |
+| `body` | An object or a list is sent as JSON. Text is sent as it is, as `application/json` when it is JSON and `text/plain` otherwise |
+
+The request takes the path any request to the endpoint takes, and the endpoint
+answers what it answers you: a caller its `callers` does not name gets its 403,
+its rate limits count the call, and a `bot_check` endpoint answers that the check
+is missing. A call sends no header but the body's content type, and
+`req["client_ip"]` is empty; an `ip_rate_limit` counts the person calling.
+
+Two calls are refused before they are sent. An endpoint with
+`auth_mode: application` answers the application's own users, whom its identity
+provider signs in, and a tool call is made as you, a platform user. An
+application's endpoint runs only for the application's owner and administrators,
+who release to its environments. A script run cannot use `handler_call`.
+
+The call has two audit rows: `manage_script`, as you, and the endpoint's own,
+which names you as its caller. Neither holds the path, query, body or answer.
 
 ## The handler
 

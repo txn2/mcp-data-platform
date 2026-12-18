@@ -403,10 +403,67 @@ const webhookRegistration: TableRegistration = {
   repair: false,
 };
 
+// convertedRegistrations are tables that read a converted copy of their file,
+// one per state the listing and a table's page render (#3173, #3176): the copy
+// made, the first conversion running, and one that failed.
+const convertedBase = {
+  source_kind: "resource" as const,
+  source_id: "res-015",
+  connection: "acme-scratch",
+  catalog: "scratch",
+  schema: "uploads",
+  registered_by: "alice@example.com",
+  stale: false,
+  follow: true,
+  format: "parquet" as const,
+  repair: false,
+  converted: true,
+  converted_because:
+    "The CSV is compressed, or too large to read directly. The copy is made again with each new version of the file.",
+};
+const convertedRegistrations: TableRegistration[] = [
+  {
+    ...convertedBase,
+    id: "reg_copy01",
+    table: "analyst_glossary_copy",
+    location: "s3://acme-platform/resources/global/reference/_tables/reg_copy01/",
+    columns: sourceColumns("resource", "res-015"),
+    registered_at: "2026-08-17T10:00:00Z",
+    query_table: "scratch.uploads.analyst_glossary_copy",
+    sample_sql: "SELECT * FROM scratch.uploads.analyst_glossary_copy",
+  },
+  {
+    ...convertedBase,
+    id: "reg_copy02",
+    table: "analyst_glossary_archive",
+    location: "s3://acme-platform/resources/global/reference/_tables/reg_copy02/",
+    columns: [],
+    registered_at: "2026-08-17T09:00:00Z",
+    query_table: "scratch.uploads.analyst_glossary_archive",
+    state: "converting",
+    read_bytes: 812_000_000,
+    total_bytes: 2_100_000_000,
+    conversion: "Converting the file: 38% (812 MB of 2.1 GB). The table appears when the conversion finishes.",
+  },
+  {
+    ...convertedBase,
+    id: "reg_copy03",
+    table: "analyst_glossary_drafts",
+    location: "s3://acme-platform/resources/global/reference/_tables/reg_copy03/",
+    columns: [],
+    registered_at: "2026-08-17T08:00:00Z",
+    query_table: "scratch.uploads.analyst_glossary_drafts",
+    state: "failed",
+    total_bytes: 2_100_000_000,
+    conversion_error: "Line 8,214 has 5 values and the header names 4.",
+    conversion: "The conversion to Parquet failed: Line 8,214 has 5 values and the header names 4.",
+  },
+];
+
 /** scratchTableRows is every registration the listing spans, newest first. */
 function scratchTableRows(): ScratchTable[] {
   const perSource = Object.values(mockTableRegistrations).flat();
-  const all = [...perSource, longNamedRegistration, orphanedRegistration, webhookRegistration];
+  const all = [...perSource, ...convertedRegistrations, longNamedRegistration, orphanedRegistration, webhookRegistration];
   return all
     .map(asScratchTable)
     .sort((a, b) => b.registered_at.localeCompare(a.registered_at));

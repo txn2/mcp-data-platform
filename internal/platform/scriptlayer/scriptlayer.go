@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifylayer"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfind"
@@ -173,6 +174,8 @@ type Handle struct {
 	// handlers carries out the handler commands (#2441); nil with no
 	// database.
 	handlers *scripthandler.Service
+	// looked records failed runs as looked at (#3170); nil with no database.
+	looked *runlooked.Service
 	// callTester answers handler_test (#2436); nil until the tool-call
 	// handlers are wired.
 	callTester handlercmd.Tester
@@ -248,6 +251,7 @@ func New(cfg Config) *Handle {
 			h.handlers.Versions = scripthandler.ApprovalVersions{Approvals: h.endpoints.Approvals}
 		}
 	}
+	h.looked = runlooked.New(cfg.DB, cfg.Runs, h.store)
 	h.gate.Libraries, _ = h.store.(scriptlib.Source)
 	h.gate.Shared, _ = h.store.(scriptshare.Sources)
 	h.versions, _ = h.store.(script.VersionStore)

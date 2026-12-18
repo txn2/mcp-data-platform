@@ -165,6 +165,9 @@ type Environment struct {
 	// Media are the folders the environment serves in place of the site's, by
 	// prefix (#2956); a prefix not named here serves the site's folder.
 	Media []Mount `json:"media"`
+	// Folders is the folder it serves at each of the site's prefixes, its own
+	// or the site's, and whether its records are pages (#3162).
+	Folders []EnvironmentFolder `json:"folders"`
 	// FoldersChangedAt is when Media last changed, nil for never.
 	FoldersChangedAt *time.Time `json:"-"`
 	// SharedCacheSeconds is how long a CDN or proxy may hold the files its
@@ -204,7 +207,7 @@ type Environment struct {
 	// nothing is wrong, and on a site that is no application's part.
 	Warning string `json:"warning,omitempty" example:"application my-cms has no environment named stage, so this environment's /endpoints/ answer 404 until my-cms has one: add it to the application, or remove stage from the site"`
 	// Content is how its pages from content stand (#2955), absent when no
-	// folder of the site is content.
+	// folder it serves is content.
 	Content *ContentStatus `json:"content,omitempty"`
 }
 

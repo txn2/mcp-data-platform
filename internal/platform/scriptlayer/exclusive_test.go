@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 
@@ -79,19 +80,19 @@ func TestRunSummaryCarriesASkipsReason(t *testing.T) {
 		ID: "r2", Status: script.RunStatusSkippedOverlap,
 		Error: "run r1 (started by run_script, running since 2026-10-04T09:00:00Z) was still open when this fire came due, so this fire was skipped",
 	}
-	assert.Contains(t, runSummary(sc, skipped)["reason"], "run r1 (started by run_script")
-	assert.Contains(t, runResult(sc, skipped)["reason"], "run r1 (started by run_script")
+	assert.Contains(t, runview.Summary(sc, skipped)["reason"], "run r1 (started by run_script")
+	assert.Contains(t, runview.Result(sc, skipped)["reason"], "run r1 (started by run_script")
 
 	succeeded := &script.Run{ID: "r3", Status: script.RunStatusSucceeded}
-	assert.NotContains(t, runSummary(sc, succeeded), "reason")
-	assert.NotContains(t, runSummary(sc, succeeded), "event_id")
+	assert.NotContains(t, runview.Summary(sc, succeeded), "reason")
+	assert.NotContains(t, runview.Summary(sc, succeeded), "event_id")
 
 	// #2332: an event run names its event, and a skipped one why.
 	backlog := &script.Run{
 		ID: "r4", Status: runstate.StatusSkippedBacklog, Trigger: runstate.TriggerEvent,
 		EventSource: "form-contact", EventID: "ev1", Error: "not run: 100 event runs of this script were already waiting",
 	}
-	got := runSummary(sc, backlog)
+	got := runview.Summary(sc, backlog)
 	assert.Equal(t, "form-contact", got["event_source"])
 	assert.Equal(t, "ev1", got["event_id"])
 	assert.Contains(t, got["reason"], "already waiting")

@@ -4,39 +4,48 @@ import (
 	"fmt"
 	"strings"
 
+	"go.starlark.net/resolve"
 	"go.starlark.net/syntax"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 )
 
-// mainName is the function a run calls.
-const mainName = "main"
+// topLevel is what reaches a function named outside every def.
+const topLevel = "the script's top level"
 
-// testOnlyHelpers names the top-level functions a run can never reach, which
-// may use testing and assert as a test does (#2116): a shared fake_login()
-// that declares a flow's answers, called by several tests. A run reaches
-// main, every top-level statement that is not a function, and every function
-// either of them names, transitively; a function is reached when its name
-// appears at all, called or passed, which keeps a function a run might call
-// through a value out of the set.
-func (l *linter) testOnlyHelpers() map[string]bool {
+// reach is the functions a run can call, each with what names it: the
+// function it was first found in, topLevel, or "" for one the platform calls.
+type reach struct {
+	defs map[string]*syntax.DefStmt
+	// bound is every identifier that binds a name rather than reading one.
+	bound map[*syntax.Ident]bool
+	by    map[string]string
+}
+
+// reached finds the top-level functions a run can reach. The rest may use
+// testing and assert as a test does (#2116): a shared fake_login() that
+// declares a flow's answers, called by several tests. A run reaches the
+// functions the platform calls, every top-level statement that is not a
+// function, and every function either of them names, transitively; a function
+// passed as a value counts, since a run might call it through the value.
+func (l *linter) reached() *reach {
 	defs, roots := l.partition()
-	reached := map[string]bool{}
-	if d, ok := defs[mainName]; ok {
-		reached[mainName] = true
-		reachFrom(d, defs, reached)
-	}
-	for _, r := range roots {
-		reachFrom(r, defs, reached)
-	}
-	helpers := map[string]bool{}
+	r := &reach{defs: defs, bound: l.bindingIdents(), by: map[string]string{}}
 	for name := range defs {
-		if !reached[name] {
-			helpers[name] = true
+		if scriptdialect.IsEntry(l.file, name) {
+			r.by[name] = ""
 		}
 	}
-	return helpers
+	for _, s := range roots {
+		r.from(s, topLevel)
+	}
+	for _, s := range l.file.Stmts {
+		if d, ok := s.(*syntax.DefStmt); ok && defs[d.Name.Name] == d && scriptdialect.IsEntry(l.file, d.Name.Name) {
+			r.from(d, d.Name.Name)
+		}
+	}
+	return r
 }
 
 // partition splits the file's statements into the functions that are not
@@ -56,20 +65,31 @@ func (l *linter) partition() (defs map[string]*syntax.DefStmt, roots []syntax.No
 	return defs, roots
 }
 
-// reachFrom marks every function of defs that n names, and every function
-// those name in turn.
-func reachFrom(n syntax.Node, defs map[string]*syntax.DefStmt, reached map[string]bool) {
+// from marks every function n, the body of by, refers to, and every function
+// those refer to in turn. Only a reference that resolves to the function
+// counts (#3163): a local, a parameter, an attribute or a keyword argument of
+// the same spelling is another name.
+func (r *reach) from(n syntax.Node, by string) {
 	syntax.Walk(n, func(n syntax.Node) bool {
 		id, ok := n.(*syntax.Ident)
-		if !ok || reached[id.Name] {
+		if !ok || r.bound[id] || !isGlobal(id) {
 			return true
 		}
-		if d, isDef := defs[id.Name]; isDef {
-			reached[id.Name] = true
-			reachFrom(d, defs, reached)
+		d, isDef := r.defs[id.Name]
+		if _, seen := r.by[id.Name]; !isDef || seen {
+			return true
 		}
+		r.by[id.Name] = by
+		r.from(d, id.Name)
 		return true
 	})
+}
+
+// isGlobal reports whether id resolves to a name of the script's top level.
+// The resolver gives an attribute and a keyword argument's name no binding.
+func isGlobal(id *syntax.Ident) bool {
+	b, ok := id.Binding.(*resolve.Binding)
+	return ok && b.Scope == resolve.Global
 }
 
 // inTestHelper reports what a test-only helper does that only a test may: a
@@ -79,7 +99,7 @@ func (l *linter) inTestHelper(d *syntax.DefStmt) {
 	syntax.Walk(d, func(n syntax.Node) bool {
 		if call, ok := n.(*syntax.CallExpr); ok {
 			if id, isIdent := call.Fn.(*syntax.Ident); isIdent && strings.HasPrefix(id.Name, scriptdialect.TestPrefix) {
-				l.outsideTests(call)
+				l.outsideTests(call, "")
 			}
 		}
 		dot, ok := n.(*syntax.DotExpr)

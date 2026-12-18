@@ -4,6 +4,7 @@
 package regrecord
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,8 +86,8 @@ type Registration struct {
 	// every follow reads the next version the way the registration did.
 	Headerless   bool `json:"headerless,omitempty"`
 	ColumnsGiven bool `json:"columns_given,omitempty"`
-	// ConvertedKey is the Parquet file a CSV was converted to (#3147), which
-	// the table reads; empty for a table over the file itself. It is removed
+	// ConvertedKey is the Parquet file the source was converted to (#3147,
+	// #3173), which the table reads; empty for a table over the file itself. It is removed
 	// with the registration and replaced by each follow.
 	ConvertedKey string `json:"converted_key,omitempty"`
 	// Rows is how many rows the last conversion wrote; zero for a table over
@@ -151,11 +152,73 @@ func (r Registration) Sentence(now time.Time) string {
 	case c.State != StateConverting:
 		return ""
 	}
-	s := "Converting the CSV to Parquet: " + c.Progress() + "."
+	s := "Converting the file: " + c.Progress() + "."
 	if r.Created() {
 		return s + " The table reads the version before until the conversion finishes."
 	}
 	return s + " The table appears when the conversion finishes."
+}
+
+// ConvertedBecause says why the table reads a converted copy of the file at
+// headKey rather than the file, with names and types in backquotes, or is
+// empty when it reads the file.
+func (r Registration) ConvertedBecause(headKey string) string {
+	if r.ConvertedKey == "" {
+		return ""
+	}
+	again, also := "", "."
+	if r.Follow {
+		again = " The copy is made again with each new version of the file."
+		also = ", and is made again with each new version of the file."
+	}
+	if names, types := unsignedColumns(r.Columns); len(names) > 0 {
+		as := " as an unsigned integer"
+		if len(names) > 1 {
+			as = " as unsigned integers"
+		}
+		return "The file stores " + wordList(names) + as + ", which the query engine reads back wrongly. " +
+			"The copy holds the same values as " + wordList(types) + also
+	}
+	if fileread.FormatOf("", headKey) == fileread.FormatParquet {
+		// Which columns they are is recorded when the first conversion is done.
+		return "The file stores unsigned integers, which the query engine reads back wrongly." + again
+	}
+	typed := func(c tablecsv.Column) bool { return c.Type != tablecsv.ColumnType }
+	if r.ColumnsGiven && !tablecsv.IsGzipName(headKey) && slices.ContainsFunc(r.Columns, typed) {
+		return "The CSV's columns were given types, and a CSV read directly has only text." + again
+	}
+	return "The CSV is compressed, or too large to read directly." + again
+}
+
+// maxNamed is how many columns a sentence names before it counts the rest: a
+// file may hold thousands.
+const maxNamed = 10
+
+// unsignedColumns lists the columns a file stores as unsigned integers, the
+// first maxNamed of them by name, and the types the copy holds them as.
+func unsignedColumns(cols []tablecsv.Column) (names, types []string) {
+	for _, c := range cols {
+		if c.StoredAs == "" {
+			continue
+		}
+		names = append(names, "`"+c.Name+"`")
+		if t := "`" + c.Type + "`"; !slices.Contains(types, t) {
+			types = append(types, t)
+		}
+	}
+	if more := len(names) - maxNamed; more > 0 {
+		names = append(names[:maxNamed], strconv.Itoa(more)+" more")
+	}
+	return names, types
+}
+
+// wordList joins names the way a sentence lists them.
+func wordList(names []string) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
 // percent is a whole, the unit a progress is read in.

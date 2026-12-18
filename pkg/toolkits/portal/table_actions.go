@@ -57,9 +57,11 @@ type TableRegistration struct {
 	// Headerless: no header line; ColumnsGiven: the columns were named (#3146).
 	Headerless   bool `json:"headerless,omitempty"`
 	ColumnsGiven bool `json:"columns_given,omitempty"`
-	// Converted: the table reads a Parquet copy of the CSV, of Rows rows (#3147).
-	Converted bool  `json:"converted,omitempty"`
-	Rows      int64 `json:"rows,omitempty"`
+	// Converted: the table reads a Parquet copy of the file, of Rows rows
+	// (#3147, #3173), for the reason ConvertedBecause gives.
+	Converted        bool   `json:"converted,omitempty"`
+	ConvertedBecause string `json:"converted_because,omitempty"`
+	Rows             int64  `json:"rows,omitempty"`
 	// Warnings is what a register noticed and did not refuse (#3146).
 	Warnings []string `json:"warnings,omitempty"`
 	// State is "converting", ReadBytes of TotalBytes read, or "failed" (#3147);
@@ -74,6 +76,9 @@ type TableRegistration struct {
 type TableColumn struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// StoredAs is the unsigned integer the file stores it as, when the table
+	// reads a converted copy for that reason (#3173).
+	StoredAs string `json:"stored_as,omitempty"`
 }
 
 // TableRegistrar makes a stored CSV readable as a query-engine table (#1327),
@@ -311,7 +316,7 @@ func (t *Toolkit) handleRegisterTable(
 	message := convertingMessage(*reg)
 	if reg.State == "" {
 		message = "Registered as " + reg.QueryTable + " on connection " + reg.Connection + ". " +
-			typesNote(reg.Format) + " " + followNote(reg.Follow) + convertedNote(reg.Converted)
+			typesNote(reg.Format) + " " + followNote(reg.Follow) + convertedNote(*reg)
 	}
 	// A registration that corrected the file says so first: the file changed,
 	// and that is the more consequential half of what just happened.
@@ -333,16 +338,20 @@ func (t *Toolkit) handleRegisterTable(
 
 // convertingMessage answers a register whose conversion runs on (#3147).
 func convertingMessage(reg TableRegistration) string {
-	return reg.QueryTable + " on connection " + reg.Connection + " is being made. " + reg.Conversion +
+	why := ""
+	if reg.ConvertedBecause != "" {
+		why = " " + reg.ConvertedBecause
+	}
+	return reg.QueryTable + " on connection " + reg.Connection + " is being made. " + reg.Conversion + why +
 		" Call manage_table action=list on this reference to see how far it is."
 }
 
-// convertedNote is what a register over a converted CSV adds (#3147).
-func convertedNote(converted bool) string {
-	if !converted {
+// convertedNote is what a register over a converted file adds (#3147, #3173).
+func convertedNote(reg TableRegistration) string {
+	if !reg.Converted {
 		return ""
 	}
-	return " The CSV was converted to a Parquet copy the table reads, rebuilt with each new version of the file."
+	return " The table reads a converted Parquet copy of the file. " + reg.ConvertedBecause
 }
 
 // registerGap is what every register refusal ends with (#3140): the way to

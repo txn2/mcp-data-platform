@@ -37,6 +37,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/scriptdest"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite"
+	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -169,10 +170,6 @@ const exportPositionalArgs = 3
 // tool's argument set: the tool name is first, the arguments second. Named so
 // the binding's signature and the static read of it cannot drift apart.
 const callArgsPosition = 2
-
-// queryResultFields is the field count of the dict platform.query returns,
-// named so the allocation hint and the SetKey calls cannot drift apart.
-const queryResultFields = 3
 
 // TextResultKey is the single field a tool result arrives under when the tool
 // returned no structured object: the text it produced, verbatim
@@ -705,20 +702,10 @@ func (h *hostState) queryResult(name string, out map[string]any) (starlark.Value
 		return nil, fmt.Errorf("result of %s is %d bytes, over the %d-byte cap; select fewer columns or aggregate in SQL",
 			name, n, h.opts.MaxResultBytes)
 	}
-	result := starlark.NewDict(queryResultFields)
-	columns, err := starlarkconv.ToStarlark(out["columns"])
+	result, err := starlarkconv.QueryResult(out, rows, scriptsession.TimeoutCappedBy)
 	if err != nil {
-		return nil, fmt.Errorf("converting the columns field of the %s result: %w", name, err)
+		return nil, fmt.Errorf("converting the %s result: %w", name, err)
 	}
-	_ = result.SetKey(starlark.String("columns"), columns)
-	// Each row is built in the SELECT's column order (#1852); the columns
-	// field is the only place that order survives the JSON object a row is.
-	converted, err := starlarkconv.RowsToStarlark(rows, starlarkconv.ColumnNames(out["columns"]))
-	if err != nil {
-		return nil, fmt.Errorf("converting the rows field of the %s result: %w", name, err)
-	}
-	_ = result.SetKey(starlark.String("rows"), converted)
-	_ = result.SetKey(starlark.String("row_count"), starlark.MakeInt(len(rows)))
 	return result, nil
 }
 
@@ -923,26 +910,32 @@ func (h *hostState) persistOrPreviewPublish(b *starlark.Builtin, req PublishRequ
 		RowCount: PublishRowCount(req.Data), Refresh: true,
 	}
 	return h.finishRecord(b, record,
-		func() ([]byte, error) { return FormatDataPayload(req.Name, req.Data) },
+		func() ([]byte, string, error) {
+			data, err := FormatDataPayload(req.Name, req.Data)
+			return data, contenttype.JSON, err
+		},
 		func() (*ExportResult, error) { return h.opts.Exporter.PublishData(h.callCtx(), req) })
 }
 
 // finishRecord completes one output record by the preview-or-persist rule every
 // output-producing binding shares: with no Exporter the content is serialized
 // only to be measured, and with one the write's own answer fills in where the
-// output landed. One implementation, so the preview contract cannot drift
+// output landed. A draft serializes it either way, to show its start (#3169). One implementation, so the preview contract cannot drift
 // between the bindings.
 func (h *hostState) finishRecord(
 	b *starlark.Builtin, record ExportRecord,
-	measure func() ([]byte, error), persist func() (*ExportResult, error),
+	measure func() (data []byte, contentType string, err error), persist func() (*ExportResult, error),
 ) (ExportRecord, error) {
-	if h.opts.Exporter == nil {
-		record.Preview = true
-		data, err := measure()
+	record.Preview = h.opts.Exporter == nil
+	if record.Preview || h.opts.HeadBytes > 0 {
+		data, contentType, err := measure()
 		if err != nil {
 			return ExportRecord{}, argErr(b, err)
 		}
 		record.Bytes = len(data)
+		record.Head = exportrecord.HeadOf(data, contentType, h.opts.HeadBytes)
+	}
+	if record.Preview {
 		return record, nil
 	}
 	written, err := persist()
@@ -1241,7 +1234,10 @@ func (h *hostState) persistOrPreview(b *starlark.Builtin, req ExportRequest) (Ex
 		record.Scope, record.ScopeID = req.Library.RecordScope()
 	}
 	return h.finishRecord(b, record,
-		func() ([]byte, error) { data, _, err := FormatOutput(req); return data, err },
+		func() ([]byte, string, error) {
+			data, ident, err := FormatOutput(req)
+			return data, ident.ContentType, err
+		},
 		func() (*ExportResult, error) { return h.opts.Exporter.Export(h.callCtx(), req) })
 }
 

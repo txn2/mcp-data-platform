@@ -283,7 +283,7 @@ export const scriptHandlers = [
         // session has to be what the listing shows next, and a paused schedule
         // withholds its next fire here exactly as it does on its own route.
         schedules: schedulesOf(script.id),
-        last_run: owned || !runs[0] ? runs[0] : { ...runs[0], requested_by: undefined, progress: undefined },
+        last_run: owned || !runs[0] ? runs[0] : { ...runs[0], requested_by: undefined, progress: undefined, looked_note: undefined },
         owned,
         endpoints: listedEndpoints(script.id),
         handler_types: handlerStore.types(script.id),
@@ -293,7 +293,7 @@ export const scriptHandlers = [
       data,
       total: data.length,
       scheduled: data.filter((row) => row.schedules.length > 0).length,
-      failing: data.filter((row) => row.last_run?.status === "failed").length,
+      failing: data.filter((row) => row.last_run?.status === "failed" && !row.last_run.looked_at).length,
     });
   }),
 
@@ -1084,6 +1084,27 @@ export const scriptHandlers = [
       outcome: "already_finished",
       message: `The run had already finished (${run.status}); nothing was changed.`,
     });
+  }),
+
+  // Marking a failed run as looked at (#3170), kept on the run and on its
+  // history row, so the listing stops counting the script as failing.
+  http.put(`${PORTAL_BASE}/scripts/:id/runs/:runID/looked`, async ({ params, request }) => {
+    const run = mockScriptRunDetails[String(params.runID)];
+    if (!run || run.script_id !== String(params.id)) {
+      return HttpResponse.json({ detail: "run not found" }, { status: 404 });
+    }
+    const note = ((await request.json()) as { note?: string }).note?.trim() ?? "";
+    if (note === "" || note.length > 2000) {
+      return HttpResponse.json({ detail: "note is required, at most 2000 characters" }, { status: 400 });
+    }
+    if (run.status !== "failed") {
+      return HttpResponse.json({ detail: "only a failed run is marked as looked at" }, { status: 409 });
+    }
+    const looked = { looked_at: new Date().toISOString(), looked_by: MOCK_CALLER_EMAIL, looked_note: note };
+    Object.assign(run, looked);
+    const row = (mockScriptRuns[run.script_id] ?? []).find((r) => r.id === run.id);
+    if (row) Object.assign(row, looked);
+    return HttpResponse.json(run);
   }),
 
   http.get(`${PORTAL_BASE}/scripts/:id/runs/:runID`, ({ params }) => {

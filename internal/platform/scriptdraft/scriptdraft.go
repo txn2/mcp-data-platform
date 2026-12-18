@@ -455,6 +455,7 @@ func (r *Runner) options(ctx context.Context, req Request, runID string, caller 
 	// A draft is not an endpoint request, even a draft of a handler: a token
 	// it mints is bound to the script, under the drafting person's persona.
 	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: draftScriptID(req), Script: draftScriptID(req), Application: req.Application, Actor: req.Identity.Email}, req.Identity.Roles)
+	opts.HeadBytes = exportHeadBytes
 	// A draft reports which functions spent its steps (#3010).
 	opts.Profile = scriptprofile.New(req.Name)
 	return opts, nil

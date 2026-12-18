@@ -32,6 +32,13 @@ fails on a literal that matches a removed text:
     fragment as common as "knowledge page" loses one of its places to many
     diffs without a criterion reading that place.
 
+Both sides are compared with each run of whitespace read as one space: a long
+text in production Go is wrapped where its lines end, and a criterion asserts
+it with strings.Fields joined by a space. #3175 cut "file a draft once with
+manage_resource, edit it by manage_asset patch" from the script contract, where
+it spanned two lines, and this check passed while issue 3154's criterion
+failed in CI.
+
 Built-in knowledge pages are read by criteria too (#2695): a criterion that
 opens internal/platform/knowledgebuiltin/pages/<page>.md by path and holds a
 string literal the page held before the diff and no longer holds fails, as
@@ -145,6 +152,11 @@ def shorten(text: str, limit: int = 160) -> str:
     return one if len(one) <= limit else one[: limit - 3] + "..."
 
 
+def flat(text: str) -> str:
+    """text with each run of whitespace read as one space."""
+    return re.sub(r"\s+", " ", text)
+
+
 def blank_imports(src: str) -> str:
     """src with its import declarations blanked, newlines kept so lines hold."""
     return IMPORTS.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
@@ -190,7 +202,7 @@ def wordy(text: str) -> bool:
 def production_literals(src: str, rel: str) -> list[Literal]:
     if GENERATED.search(src):
         return []
-    return [(text, rel, line) for line, text in literals(src) if wordy(text)]
+    return [(flat(text), rel, line) for line, text in literals(src) if wordy(text)]
 
 
 def changed_literals(base: str, files: list[str]) -> tuple[list[Literal], list[Literal]]:
@@ -221,15 +233,15 @@ def removed_texts(before: list[Literal], after: list[Literal]) -> dict[str, Lite
 def held_anywhere(literal: str, exact: bool) -> bool:
     """Whether a production Go file holds literal now: as a whole literal when
     exact, inside one otherwise. git grep narrows the files to those holding
-    the literal's longest plain run, and only those are read."""
-    runs = [r for r in re.split(r"[\\\"`\n\t\r]", literal) if r]
-    if not runs:
+    every word of the literal, on whatever lines, and only those are read."""
+    words = sorted({w for w in re.split(r"[\\\"`\s]", literal) if w}, key=len, reverse=True)[:12]
+    if not words:
         return False
-    probe = max(runs, key=len)[:80]
-    files = set(git("grep", "-l", "-F", "-e", probe, "--", *PRODUCTION_DIRS, check=False).stdout.splitlines())
+    probes = [arg for w in words for arg in ("-e", w)]
+    files = set(git("grep", "-l", "-F", "--all-match", *probes, "--", *PRODUCTION_DIRS, check=False).stdout.splitlines())
     files.update(
         f for f in git("ls-files", "--others", "--exclude-standard", *PRODUCTION_DIRS).stdout.splitlines()
-        if probe in work_text(f)
+        if all(w in work_text(f) for w in words)
     )
     for rel in files:
         if not is_production(rel):
@@ -351,6 +363,7 @@ def findings(base: str, before: list[Literal], after: list[Literal]) -> list[str
                 continue
             if lineno > len(lines) or not POSITIVE.search(lines[lineno - 1]):
                 continue
+            literal = flat(literal)
             for text, source in removed.items():
                 if literal == text:
                     stale = judge.exact(literal)

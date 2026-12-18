@@ -36,7 +36,7 @@ func (t *Tool) update(ctx context.Context, req *mcp.CallToolRequest, actor appli
 			}
 			return filed.ID, nil
 		},
-		Message: message,
+		Message: message, PortalURL: t.PortalURL,
 		Result: func(v any) *mcp.CallToolResult {
 			res, _, _ := jsonResult(v)
 			return res

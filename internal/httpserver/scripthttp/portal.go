@@ -198,6 +198,7 @@ func (h *Handler) RegisterPortal(mux *http.ServeMux, wrap func(http.Handler) htt
 	// same store: what a run IS and what a run DID are one record.
 	mux.Handle("POST /api/v1/portal/scripts/{id}/runs", wrap(h.portalHandler(h.portalRunScript)))
 	mux.Handle("POST /api/v1/portal/scripts/{id}/runs/{runID}/cancel", wrap(h.portalHandler(h.portalCancelRun)))
+	mux.Handle("PUT /api/v1/portal/scripts/{id}/runs/{runID}/looked", wrap(h.portalHandler(h.portalMarkLookedAt)))
 }
 
 // connectionCaller is the connection choices' caller: the portal user, for a
@@ -266,13 +267,27 @@ type portalRun struct {
 	// unresponsive (it stopped reporting), or lease_expired. Absent on any
 	// other status, so a run whose worker is gone never reads as running.
 	Liveness string `json:"liveness,omitempty" example:"executing"`
+	// LookedAt and LookedBy are when somebody looked at a failed run and who
+	// (#3170), for every reader; LookedNote is what they found, for a reader
+	// of the whole run. All absent while nobody has.
+	LookedAt   *time.Time `json:"looked_at,omitempty"`
+	LookedBy   string     `json:"looked_by,omitempty" example:"jane@example.com"`
+	LookedNote string     `json:"looked_note,omitempty"`
+}
+
+// failing reports whether this run leaves its script failing: it failed, and
+// nobody has looked at it.
+func (p *portalRun) failing() bool {
+	return p != nil && p.Status == script.RunStatusFailed && p.LookedAt == nil
 }
 
 // forReader is a run summary as a reader who neither owns its script nor
-// requested the run has it (#1994): how it went, and not who asked for it or
-// the progress lines the script reported, which are its own words.
+// requested the run has it (#1994): how it went, and not who asked for it, the
+// progress lines the script reported, which are its own words, or the note of
+// whoever looked at it.
 func forReader(p portalRun) portalRun {
 	p.RequestedBy = ""
+	p.LookedNote = ""
 	p.Progress = nil
 	return p
 }
@@ -283,7 +298,7 @@ func summarizeRun(r *script.Run) portalRun {
 	if r.Status == script.RunStatusFailed {
 		cause = cmp.Or(r.Cause, runstate.CauseScript)
 	}
-	return portalRun{
+	out := portalRun{
 		Cause:       cause,
 		Retryable:   runstate.CauseRetryable(cause),
 		Liveness:    r.Liveness(time.Now()),
@@ -303,6 +318,10 @@ func summarizeRun(r *script.Run) portalRun {
 		// and its status already says how it ended.
 		CancelRequested: r.CancelRequestedAt != nil && !r.Terminal(),
 	}
+	if r.Looked != nil {
+		out.LookedAt, out.LookedBy, out.LookedNote = &r.Looked.At, r.Looked.By, r.Looked.Note
+	}
+	return out
 }
 
 // portalScriptRow is one script in the portal listing: the record, the cadence
@@ -452,7 +471,7 @@ func (h *Handler) healthCounts(
 	ctx context.Context, filter script.ListFilter, rows []portalScriptRow,
 ) (scheduled, failing int) {
 	for i := range rows {
-		if rows[i].LastRun != nil && rows[i].LastRun.Status == script.RunStatusFailed {
+		if rows[i].LastRun.failing() {
 			failing++
 		}
 	}

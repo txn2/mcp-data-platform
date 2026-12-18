@@ -379,6 +379,7 @@ func authenticateAndAuthorize(
 		params.pc.UserClaims = userInfo.Claims
 		params.pc.Roles = userInfo.Roles
 		params.pc.AuthType = userInfo.AuthType
+		params.pc.APIKeyName = userInfo.APIKeyName
 	}
 
 	authorized, personaName, reason := params.authorizer.IsAuthorized(ctx, params.pc.UserID, params.pc.Roles, params.toolName, params.pc.Connection)

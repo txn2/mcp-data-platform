@@ -84,9 +84,10 @@ func TestIssue2919_AgreementAloneSavesTheRefusedPatch(t *testing.T) {
 		t.Errorf("someone else reads the pending change: %v", other)
 	}
 
-	// Editing it after it was described needs the agreement again.
+	// Editing it again without the agreement is refused and kept too; the
+	// agreement is to the source the call carrying it saves (#3167).
 	again := c.call("manage_script", map[string]any{
-		"command": "patch", "name": name, "change_summary": "Publishes three.", "user_agreed": true,
+		"command": "patch", "name": name,
 		"edits": []any{edit2919(`result({"v": 2})`, `result({"v": 3})`), edit2919(`result, {"v": 2}`, `result, {"v": 3}`)},
 	})
 	c.refusedChange2919(name, again)

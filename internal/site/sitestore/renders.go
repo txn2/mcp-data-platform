@@ -130,7 +130,7 @@ func (s *Store) ContentEnvironments(ctx context.Context) ([]ContentEnvironment, 
 		  FROM site_environments e JOIN sites s ON s.id = e.site_id
 		 WHERE e.release_number IS NOT NULL
 		   AND (e.render_id IS NOT NULL OR e.content_stamp <> ''
-		        OR EXISTS (SELECT 1 FROM site_media m WHERE m.site_id = e.site_id AND m.content))
+		        OR `+servesContent+`)
 		 ORDER BY e.site_id, e.position, e.name`)
 	if err != nil {
 		return nil, fmt.Errorf("list content environments: %w", err)

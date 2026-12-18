@@ -7,6 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ConversionBadge, tableExists } from "@/components/tables/ConversionState";
 import { Badge } from "@/components/ui/badge";
 import type { ScratchTable } from "@/api/tables/types";
 import { sourceKindInfo, sourceKindLabel } from "./source";
@@ -102,7 +103,8 @@ export function ScratchTablesTable({
                 <SourceCell row={row} />
               </TableCell>
               <TableCell className="px-3 text-right text-xs tabular-nums">
-                {row.columns.length}
+                {/* A table waiting on its first conversion has none to count. */}
+                {row.state && !tableExists(row) ? null : row.columns.length}
               </TableCell>
               <TableCell className="px-3 text-xs">
                 <ProvenanceCell row={row} />
@@ -162,7 +164,8 @@ function ProvenanceCell({ row }: { row: ScratchTable }) {
 // StateLine is the currency verdict. A table that follows its file is current
 // by construction and says so quietly; a pinned one is current only until the
 // file moves, and says it is pinned so a reader knows the next version will
-// not reach it. The two that need acting on are badges.
+// not reach it. The two that need acting on are badges, and so is a conversion
+// that is running or failed (#3176).
 function StateLine({ row }: { row: ScratchTable }) {
   if (row.source.missing) {
     return (
@@ -170,6 +173,13 @@ function StateLine({ row }: { row: ScratchTable }) {
         <FileX2 aria-hidden className="size-3" />
         Source deleted
       </Badge>
+    );
+  }
+  if (row.state) {
+    return (
+      <span className="mt-0.5 block">
+        <ConversionBadge reg={row} />
+      </span>
     );
   }
   if (row.stale) {

@@ -25,22 +25,50 @@ export function EnvironmentFolders({ site, env, own, onOwn }: { site: Site; env:
           <div key={m.prefix} className="space-y-2 rounded-md border p-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-sm">{m.prefix}</span>
-              {m.content && <Badge variant="info">Pages</Badge>}
+              {(mine ? mine.pages : m.content) && <Badge variant="info">Pages</Badge>}
               {mine && <Badge variant="muted">Its own</Badge>}
             </div>
             <select
               className="h-9 w-full rounded-md border bg-background px-3 text-sm"
               aria-label={`Folder for ${m.prefix}`}
               value={mine ? "own" : "site"}
-              onChange={(e) => set(e.target.value === "own" ? { scope: m.scope, scopeID: m.scope_id ?? "", folder: "" } : undefined)}
+              onChange={(e) => set(e.target.value === "own" ? { scope: m.scope, scopeID: m.scope_id ?? "", folder: "", pages: m.content ?? false } : undefined)}
             >
               <option value="site">Site default: {m.folder}</option>
               <option value="own">Its own folder</option>
             </select>
-            {mine && <FolderPick id={`own${m.prefix.replace(/\//g, "-")}${env.name}`} value={mine} userId={userId} onChange={set} />}
+            {mine && (
+              <>
+                <FolderPick id={`own${m.prefix.replace(/\//g, "-")}${env.name}`} value={mine} userId={userId} onChange={(v) => set({ ...mine, ...v })} />
+                <Serves prefix={m.prefix} pages={mine.pages} onPages={(pages) => set({ ...mine, pages })} />
+              </>
+            )}
           </div>
         );
       })}
+    </fieldset>
+  );
+}
+
+const SERVES: [boolean, string, string][] = [
+  [true, "Pages", "The site's templates turn each record into a page."],
+  [false, "Files", "Each file is served as it is."],
+];
+
+// Serves is whether the records of a folder of the environment's own become
+// pages (#3162).
+function Serves({ prefix, pages, onPages }: { prefix: string; pages: boolean; onPages: (p: boolean) => void }) {
+  return (
+    <fieldset className="space-y-1.5" aria-label={`What ${prefix} serves`}>
+      <legend className="text-sm font-medium">Serves</legend>
+      {SERVES.map(([value, label, text]) => (
+        <label key={label} className="flex items-start gap-2 text-sm">
+          <input type="radio" name={`serves-${prefix}`} className="mt-1" checked={pages === value} onChange={() => onPages(value)} />
+          <span>
+            {label} <span className="text-xs text-muted-foreground">{text}</span>
+          </span>
+        </label>
+      ))}
     </fieldset>
   );
 }

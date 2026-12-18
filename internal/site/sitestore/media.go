@@ -42,7 +42,7 @@ func (s *Store) mounts(ctx context.Context, query string, args ...any) ([]site.M
 // has one, the site's otherwise (#2956).
 func (s *Store) ServedMedia(ctx context.Context, siteID, env string) ([]site.Mount, error) {
 	return s.mounts(ctx, `
-		SELECT m.prefix, COALESCE(o.scope, m.scope), COALESCE(o.scope_id, m.scope_id), COALESCE(o.folder, m.folder), m.content,
+		SELECT m.prefix, COALESCE(o.scope, m.scope), COALESCE(o.scope_id, m.scope_id), COALESCE(o.folder, m.folder), COALESCE(o.content, m.content),
 		       COALESCE(o.created_by, m.created_by), COALESCE(o.created_at, m.created_at)
 		  FROM site_media m
 		  LEFT JOIN site_environment_media o ON o.site_id = m.site_id AND o.prefix = m.prefix AND o.environment = $2
@@ -67,8 +67,8 @@ func (s *Store) SetEnvironmentMedia(ctx context.Context, ref site.EnvironmentRef
 		}
 		for _, m := range mounts {
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO site_environment_media (site_id, environment, prefix, scope, scope_id, folder, created_by)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`, ref.SiteID, ref.Name, m.Prefix, m.Scope, m.ScopeID, m.Folder, actor); err != nil {
+				INSERT INTO site_environment_media (site_id, environment, prefix, scope, scope_id, folder, content, created_by)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, ref.SiteID, ref.Name, m.Prefix, m.Scope, m.ScopeID, m.Folder, m.Content, actor); err != nil {
 				return fmt.Errorf("set folder %s: %w", m.Prefix, err)
 			}
 		}

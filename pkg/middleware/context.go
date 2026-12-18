@@ -75,6 +75,9 @@ type PlatformContext struct {
 	Roles       []string
 	PersonaName string
 	AuthType    string // "oidc", "oauth", "apikey", "anonymous", "noop"
+	// APIKeyName is the name of the API key the caller authenticated with,
+	// empty for every other credential (UserInfo.APIKeyName).
+	APIKeyName string
 	// OnBehalfOfEmail is the address of the person an unattended caller acts
 	// for, carried from UserInfo.OnBehalfOf. A managed-script run authenticates
 	// as script:<name>, which owns nothing a person owns, so an ownership check

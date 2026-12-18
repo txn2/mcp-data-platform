@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -803,7 +804,7 @@ func (f *fakeDropper) DropPending(_ context.Context, kind, itemID string) (int64
 }
 
 func TestApprovalLinkWithNoRequestIsTheList(t *testing.T) {
-	if got := ApprovalLink("https://x.io", ""); got != "https://x.io/portal/approvals" {
+	if got := approval.PortalLink("https://x.io", ""); got != "https://x.io/portal/approvals" {
 		t.Errorf("ApprovalLink = %q", got)
 	}
 }

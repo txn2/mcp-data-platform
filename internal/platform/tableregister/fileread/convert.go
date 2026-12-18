@@ -50,6 +50,25 @@ func Convert(in io.Reader, shape Shape, put func(io.Reader) error) (*Converted, 
 		return nil, err
 	}
 
+	if shape.Headerless {
+		first = append([]string(nil), first...)
+	} else {
+		first = nil
+	}
+	err = streamTo(put, func(w io.Writer) (err error) {
+		out.Rows, err = writeRows(reader, w, cols, first)
+		return err
+	})
+	if err != nil {
+		return nil, readError(err)
+	}
+	return out, nil
+}
+
+// streamTo hands put what write writes, as it is written. A write that failed
+// is why, and otherwise put's own failure is; a put that stopped reading fails
+// the write with the reason it stopped.
+func streamTo(put func(io.Reader) error, write func(io.Writer) error) error {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
@@ -57,23 +76,13 @@ func Convert(in io.Reader, shape Shape, put func(io.Reader) error) (*Converted, 
 		_ = pr.CloseWithError(err)
 		done <- err
 	}()
-	if shape.Headerless {
-		first = append([]string(nil), first...)
-	} else {
-		first = nil
-	}
-	rows, writeErr := writeRows(reader, pw, cols, first)
-	if writeErr != nil {
-		_ = pw.CloseWithError(writeErr)
+	if err := write(pw); err != nil {
+		_ = pw.CloseWithError(err)
 		<-done
-		return nil, readError(writeErr)
+		return err
 	}
 	_ = pw.Close()
-	if err := <-done; err != nil {
-		return nil, err
-	}
-	out.Rows = rows
-	return out, nil
+	return <-done
 }
 
 // readError names a line the CSV reader or a column's type refused; any other

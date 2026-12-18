@@ -256,6 +256,23 @@ func TestExport_ContentPagesAreLeftOutAndNamed(t *testing.T) {
 	assert.Contains(t, out["message"], "A site serves this folder")
 	assert.NotContains(t, out["message"], "Nobody else sees it")
 
+	// An environment with a folder of its own names that one (#3162).
+	f.store.mu.Lock()
+	stored(f).Environment(site.EnvDev).Media = []site.Mount{{Prefix: "/news/", Folder: "sites/acme/posts-dev", Content: true}}
+	f.store.mu.Unlock()
+	own, ok := call(t, f, admin(), Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev, Filename: "own.zip"})["left_out"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, []any{"sites/acme/posts-dev"}, own["content_folders"])
+	assert.Equal(t, []string{"sites/acme/posts", "sites/acme/posts-dev"}, contentFolders(stored(f), ""), "with no environment, every one")
+	f.store.mu.Lock()
+	stored(f).Environment(site.EnvDev).Media[0].Content = false
+	f.store.mu.Unlock()
+	none := call(t, f, admin(), Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev, Filename: "none.zip"})
+	assert.Nil(t, none["left_out"], "an environment serving files has no pages to leave out")
+	f.store.mu.Lock()
+	stored(f).Environment(site.EnvDev).Media = nil
+	f.store.mu.Unlock()
+
 	rendered := false
 	src := call(t, f, admin(), Input{Command: CmdExport, Site: siteName, Release: 1, Rendered: &rendered})
 	srcLeft, ok := src["left_out"].(map[string]any)

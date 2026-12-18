@@ -14,7 +14,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
+	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
 )
@@ -187,6 +189,77 @@ func (h *Handler) portalCancelRun(w http.ResponseWriter, r *http.Request, user *
 		RunID: run.ID, Status: now,
 		Outcome: string(runcontrol.OutcomeOf(prior, now)), Message: runcontrol.CancelMessage(prior, now),
 	})
+}
+
+// auditToolLookedAt is the tool name marking a run as looked at is recorded
+// under.
+const auditToolLookedAt = "script_run_looked_at"
+
+// lookedRequest is what somebody who looked at a failed run found.
+type lookedRequest struct {
+	Note string `json:"note" example:"The inventory query passed the 30 second limit. Split it by warehouse."`
+}
+
+// portalMarkLookedAt records that the caller looked at a failed run (#3170).
+//
+// @Summary      Mark a failed run as looked at
+// @Description  Records on a failed run that the caller looked at it, with a note of what they found (required, plain text, at most 2000 characters), and answers the run. The script no longer counts as failing for that run, and its next failed run starts a new failure. Marking a run again replaces who, when and the note. Restricted to the script's owner and administrators. Every reader of the run is shown who looked and when; the note is shown to the readers of the whole run.
+// @Tags         Scripts
+// @Accept       json
+// @Produce      json
+// @Param        id     path  string         true  "Script ID"
+// @Param        runID  path  string         true  "Run ID"
+// @Param        body   body  lookedRequest  true  "What was found"
+// @Success      200  {object}  portalRunDetail
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      500  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/scripts/{id}/runs/{runID}/looked [put]
+func (h *Handler) portalMarkLookedAt(w http.ResponseWriter, r *http.Request, user *PortalIdentity) {
+	var body lookedRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRunBodyBytes)).Decode(&body); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	run, sc, err := h.deps.Looked.Mark(r.Context(), runlooked.Request{
+		RunID: r.PathValue(pathRunID), ScriptID: r.PathValue(pathID), Note: body.Note, By: user.owner(),
+		May: func(sc *script.Script) bool { return ownsScript(sc, user) }, Visible: true,
+	})
+	if err != nil {
+		writeLookedError(w, r, err)
+		return
+	}
+	h.auditScriptAct(r, user, scriptAct{tool: auditToolLookedAt, scriptID: sc.ID}, map[string]any{"run_id": run.ID}, nil)
+	if adminsOnly(run, user) {
+		httpjson.WriteJSON(w, http.StatusOK, readerDetail(run))
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, detailRun(run))
+}
+
+// writeLookedError answers why a run was not recorded as looked at.
+func writeLookedError(w http.ResponseWriter, r *http.Request, err error) {
+	status := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, runlooked.ErrNote):
+		status = http.StatusBadRequest
+	case errors.Is(err, runlooked.ErrForbidden):
+		status = http.StatusForbidden
+	case errors.Is(err, runlooked.ErrNotFound), errors.Is(err, runlooked.ErrOff):
+		status = http.StatusNotFound
+	case errors.Is(err, runlooked.ErrNotFailed):
+		status = http.StatusConflict
+	default:
+		reqlog.Failed(r, "scripts: recording a run as looked at failed", err)
+		httpjson.WriteError(w, status, "failed to record the run as looked at")
+		return
+	}
+	httpjson.WriteError(w, status, err.Error())
 }
 
 // decodeRunRequest reads the parameter values, treating an absent body as no

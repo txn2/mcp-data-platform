@@ -14,7 +14,7 @@ import (
 var platformStatements = []string{
 	typeQuery, attrQuery, ownQuery, lintTargetSQL, planChangesSQL, planLocksSQL, claimsSQL, roleProbeSQL,
 	outboxPrivilegeSQL, notifyProbeSQL, probeSQL, cursorOpenSQL, ledgerExistsSQL,
-	canCreateRoleSQL, roleExistsSQL, memberOfSQL,
+	canCreateRoleSQL, roleExistsSQL, memberOfSQL, maintainableSQL,
 	describeTablesSQL, describeColumnsSQL, describeConstraintsSQL, describeIndexesSQL, describeServerSQL,
 	describeExtensionsSQL, describeAvailableSQL, describeFunctionsSQL, describeTriggersSQL, describeViewsSQL,
 	describePoliciesSQL, describePartitionsSQL, describeEnumsSQL, describeDomainsSQL,

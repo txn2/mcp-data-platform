@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
@@ -169,6 +170,10 @@ type appdbRunner struct {
 	// others are the registry's other toolkits; nil reads none.
 	others func() []registry.Toolkit
 }
+
+// The runner lists its connections' statement limits for manage_script help
+// (scriptsession.AppDBLimits).
+var _ toolkit.ConnectionLister = appdbRunner{}
 
 // connectionHolder is a toolkit's live connection set.
 type connectionHolder interface {

@@ -41,6 +41,9 @@ type Result struct {
 	// Truncated is whether the statement returned more rows than Limit.
 	Truncated bool
 	Limit     int
+	// TimeoutCappedBy is the connection's statement timeout in seconds when
+	// the call's timeout_seconds asked for more (#3165), zero otherwise.
+	TimeoutCappedBy int
 }
 
 // RefusedError is the toolkit's refusal of a statement before or instead of
@@ -78,13 +81,26 @@ const (
 // bound value and so is handed to the script alone.
 type FailedError struct {
 	Code string
-	// Summary is the value-free account of the failure, and the error's text.
+	// Summary is the value-free account of the failure, and opens the error's
+	// text.
 	Summary   string
 	Statement *StatementError
+	// TimeoutCappedBy is the connection's statement timeout in seconds when
+	// it stopped the statement, or when the call's timeout_seconds asked for
+	// more than it (#3165); zero otherwise.
+	TimeoutCappedBy int
+	// Stopped says which limit stopped the statement and what raises it, in
+	// sentences of limits and settings alone; empty for any other failure.
+	Stopped string
 }
 
 // Error implements error.
-func (e *FailedError) Error() string { return e.Summary }
+func (e *FailedError) Error() string {
+	if e.Stopped == "" {
+		return e.Summary
+	}
+	return e.Summary + ". " + e.Stopped
+}
 
 // CallerText is the server's own account of the failure, DETAIL and HINT
 // included, for the script that ran the statement and nothing else.
@@ -160,12 +176,13 @@ func (c *conn) run(ctx context.Context, stmt boundStatement, p runPlan) (*Result
 	})
 	observe(c.cfg.ConnectionName, err)
 	if err != nil {
-		return nil, c.failure(ctx, err)
+		return nil, c.bounded(ctx, err, p.seconds)
 	}
 	rs, _ := set.(rowSet)
 	return &Result{
 		Connection: c.cfg.ConnectionName, Command: rs.command, RowsAffected: rs.affected,
 		Columns: rs.columns, Rows: rs.rows, Truncated: rs.truncated, Limit: p.limit,
+		TimeoutCappedBy: cappedBy(c.cfg, p.seconds),
 	}, nil
 }
 

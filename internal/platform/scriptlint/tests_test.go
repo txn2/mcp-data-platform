@@ -1,9 +1,11 @@
 package scriptlint
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // rulesOf is the rules of every finding a new script's source carries.
@@ -221,4 +223,78 @@ func TestSQLFromValuesCoversQueryIterAndCopyOut(t *testing.T) {
 	}
 	bound := "def main():\n    \"\"\"Doc.\"\"\"\n    for r in platform.query_iter(\"shop\", \"SELECT * FROM t WHERE id = :id\", params = {\"id\": run.params[\"id\"]}):\n        print(r)\n    platform.copy_out(\"shop\", \"all\", \"SELECT * FROM t WHERE id = :id\", params = {\"id\": 1})\n"
 	assert.NotContains(t, rulesOf(bound), RuleSQLFromValues)
+}
+
+// outsideTest is the messages of the findings on source that a test's module is
+// used outside one.
+func outsideTest(source string) []string {
+	var out []string
+	for _, f := range lint(source) {
+		if f.rule == RuleTestModuleOutsideTest {
+			out = append(out, f.message)
+		}
+	}
+	return out
+}
+
+// TestOnlyAReferenceReachesAHelper is #3163: a run reaches a helper through a
+// reference that resolves to it, never through another name spelled alike.
+func TestOnlyAReferenceReachesAHelper(t *testing.T) {
+	const helper = `
+
+def total(rows):
+    """Declares the rows a test reads."""
+    return testing.answer("trino_query", {}, {"rows": rows})
+
+def test_handle():
+    """Runs handle."""
+    total([1])
+    assert.eq(handle({"body": {"items": []}})["total"], 0)
+`
+	spelledAlike := map[string]string{
+		"a local":        "    total = 0\n    for item in req[\"body\"][\"items\"]:\n        total += item[\"qty\"]\n    return {\"total\": total}",
+		"a nested def":   "    def total(v):\n        \"\"\"Its own.\"\"\"\n        return v\n    return {\"total\": total(len(req))}",
+		"a loop's name":  "    return {\"total\": len([total for total in req[\"body\"][\"items\"]])}",
+		"a keyword":      "    return dict(total = len(req))",
+		"a lambda's own": "    return {\"total\": (lambda total: total)(len(req))}",
+		"an attribute":   "    return {\"total\": req.total}",
+	}
+	for name, body := range spelledAlike {
+		t.Run(name, func(t *testing.T) {
+			source := "def handle(req):\n    \"\"\"Totals the items.\"\"\"\n" + body + helper
+			require.NotEmpty(t, lint(source+"\ndef unused(a):\n    \"\"\"Doc.\"\"\"\n"), "the source resolves")
+			assert.Empty(t, outsideTest(source))
+		})
+	}
+	assert.Empty(t, outsideTest("def handle(total):\n    \"\"\"Totals.\"\"\"\n    return {\"total\": len(total)}"+helper), "a parameter")
+
+	references := map[string]string{
+		"called":            "    return {\"total\": total(req[\"rows\"])}",
+		"passed as a value": "    return {\"total\": sorted(req[\"rows\"], key = total)}",
+		"kept as a value":   "    f = total\n    return {\"total\": f(req[\"rows\"])}",
+	}
+	for name, body := range references {
+		t.Run(name, func(t *testing.T) {
+			source := "def handle(req):\n    \"\"\"Totals the items.\"\"\"\n" + body + helper
+			assert.Equal(t, []string{"`testing` is used outside a test: `total` is reached by a run through handle"},
+				outsideTest(source))
+		})
+	}
+
+	inMain := strings.ReplaceAll(helper, "assert.eq(handle({\"body\": {\"items\": []}})[\"total\"], 0)", "main()")
+	through := "def main():\n    \"\"\"Runs.\"\"\"\n    step()\n\ndef step():\n    \"\"\"The step.\"\"\"\n    total([1])" + inMain
+	assert.Equal(t, []string{"`testing` is used outside a test: `total` is reached by a run through step"},
+		outsideTest(through), "the function that names it, not the one a run starts at")
+	atTop := "def main():\n    \"\"\"Runs.\"\"\"\n    print(FIRST)" + inMain + "\nFIRST = total([1])\n"
+	assert.Equal(t, []string{"`testing` is used outside a test: `total` is reached by a run through the script's top level"},
+		outsideTest(atTop))
+	assert.Equal(t, []string{"`assert` is used outside a test"},
+		outsideTest("def handle(req):\n    \"\"\"Asserts in a request.\"\"\"\n    assert.true(req)\n"),
+		"a function the platform calls is not a test's helper")
+}
+
+// A parameter named like a test is not one (#3163).
+func TestAParameterNamedLikeATestIsNotCalled(t *testing.T) {
+	source := "def main():\n    \"\"\"Runs.\"\"\"\n    apply(len)\n\ndef apply(test_fn):\n    \"\"\"Calls it.\"\"\"\n    print(test_fn([1]))\n"
+	assert.NotContains(t, rulesOf(source), RuleTestCalled)
 }

@@ -425,7 +425,7 @@ Every run after that records the next version of the same file, and the table fo
 
 ## Querying a CSV resource as a table
 
-A CSV, JSON-lines or Parquet resource carries the same **Query as a table** panel the asset viewer does. A JSON-lines or Parquet file brings every value back exactly, including the line breaks a CSV cell cannot carry, and its columns carry their types; see [CSV, JSON lines or Parquet](../server/registered-tables.md#csv-json-lines-or-parquet). Registering asks for two things: the connection the table is created on, and what to call it. The name is optional and defaults to a slug of the file name; either way your persona is added as a prefix, because the schema it lands in is shared with everyone else who has that connection.
+A CSV, JSON-lines or Parquet resource carries the same **Query as a table** panel the asset viewer does. A JSON-lines or Parquet file brings every value back exactly, including the line breaks a CSV cell cannot carry, and its columns carry their types, with unsigned 32- and 64-bit integers read through a converted copy that widens them; see [CSV, JSON lines or Parquet](../server/registered-tables.md#csv-json-lines-or-parquet). Registering asks for two things: the connection the table is created on, and what to call it. The name is optional and defaults to a slug of the file name; either way your persona is added as a prefix, because the schema it lands in is shared with everyone else who has that connection.
 
 ![Registering a resource as a table](../images/screenshots/light/admin-resource-table-register-light.webp#only-light)![Registering a resource as a table](../images/screenshots/dark/admin-resource-table-register-dark.webp#only-dark)
 

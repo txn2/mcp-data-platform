@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/openrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/streaks"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -36,7 +37,7 @@ const runColumns = `id, script_id, script_version_id, version, trigger_kind, sta
 	state_revision_written, result, progress_message, progress_done, progress_total,
 	progress_at, cancel_requested_at, cancel_requested_by, reclaims, attempts, claimed_at,
 	heartbeat_at, failure_cause, created_at, updated_at, state_checkpoint, event_source, event_id, event,
-	call, run_as, COALESCE(call_handler_id::text, ''), environment`
+	call, run_as, COALESCE(call_handler_id::text, ''), environment, looked_at, looked_by, looked_note`
 
 // optionalJSON decodes a run column NULL on most runs.
 func optionalJSON(raw []byte, into any, what string) error {
@@ -130,6 +131,8 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		callJSON, runAsJSON                  []byte
 		revisionWritten                      sql.NullInt64
 		live                                 liveColumns
+		looked                               runstate.Looked
+		lookedAt                             *time.Time
 	)
 	err := sc.Scan(&r.ID, &r.ScriptID, &r.VersionID, &r.Version, &r.Trigger, &r.Status,
 		&paramsJSON, &r.FireTime, &r.RequestedBy, &r.ScheduledFor, &r.StartedAt, &r.FinishedAt,
@@ -138,7 +141,8 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		&revisionWritten, &live.result, &live.message, &live.done, &live.total, &live.at,
 		&r.CancelRequestedAt, &r.CancelRequestedBy, &r.Reclaims, &attemptsJSON, &r.ClaimedAt,
 		&r.HeartbeatAt, &r.Cause, &r.CreatedAt, &r.UpdatedAt, &r.StateCheckpoint,
-		&r.EventSource, &r.EventID, &eventJSON, &callJSON, &runAsJSON, &r.CallHandlerID, &r.Environment)
+		&r.EventSource, &r.EventID, &eventJSON, &callJSON, &runAsJSON, &r.CallHandlerID, &r.Environment,
+		&lookedAt, &looked.By, &looked.Note)
 	if err != nil {
 		return nil, fmt.Errorf("scanning script run row: %w", err)
 	}
@@ -149,6 +153,10 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		return nil, err //nolint:wrapcheck // each part names its column
 	}
 	live.apply(r)
+	if lookedAt != nil {
+		looked.At = lookedAt.UTC()
+		r.Looked = &looked
+	}
 	if err := errors.Join(optionalJSON(attemptsJSON, &r.Attempts, "attempts"), optionalJSON(paramsJSON, &r.Params, "params"),
 		optionalJSON(metricsJSON, &r.Metrics, "metrics"), optionalJSON(outputsJSON, &r.Outputs, "outputs"),
 		optionalJSON(stateRead, &r.StateRead, "state read")); err != nil {
@@ -513,6 +521,11 @@ func (s *Store) FailAbandoned(ctx context.Context, maxReclaims int) ([]script.Ru
 // (locked_by, attempt) pair, so its write matches no row.
 const leaseClause = ` WHERE id = $1 AND locked_by = $2 AND attempt = $3`
 
+// openClause is leaseClause for the writes that end an attempt, which also
+// take only a run still running: such a write is repeated when its answer was
+// lost (#3177), and one that had landed must not land twice.
+const openClause = leaseClause + ` AND status = 'running'`
+
 // RecordOutput appends one persisted output to the claimed run.
 //
 // It is called as each output lands rather than once at the end, because the
@@ -548,15 +561,30 @@ func (s *Store) Finish(ctx context.Context, lease script.RunLease, result script
 		return fmt.Errorf("marshal run metrics: %w", err)
 	}
 	if write := committedState(result); write == nil {
-		if err := finishRow(ctx, s.db, terminalRow{lease: lease, result: result, metrics: metrics}); err != nil {
-			return err
-		}
-	} else if err := s.finishWithState(ctx, lease, result, write, metrics); err != nil {
+		err = finishRow(ctx, s.db, terminalRow{lease: lease, result: result, metrics: metrics})
+	} else {
+		err = s.finishWithState(ctx, lease, result, write, metrics)
+	}
+	if err != nil && (!errors.Is(err, script.ErrLeaseLost) || !s.recorded(ctx, lease)) {
 		return err
 	}
 	// Wake anything waiting on this run's completion.
 	_, _ = s.db.ExecContext(ctx, `SELECT pg_notify($1, $2)`, NotifyChannel, lease.RunID)
 	return nil
+}
+
+// recordedQuery reads whether the attempt a lease names already has its
+// verdict. Whatever else ends a running run clears the holder.
+const recordedQuery = `SELECT EXISTS (SELECT 1 FROM script_runs` + leaseClause + `
+	AND status IN ('succeeded', 'failed', 'canceled'))`
+
+// recorded reports whether this lease's own result is already on the row: the
+// write landed and its answer was lost, so a second one has nothing to do
+// (#3177).
+func (s *Store) recorded(ctx context.Context, lease script.RunLease) bool {
+	var done bool
+	err := s.db.QueryRowContext(ctx, recordedQuery, lease.RunID, lease.Worker, lease.Attempt).Scan(&done)
+	return err == nil && done
 }
 
 // committedState is the state a finished run commits, nil for none: a
@@ -577,7 +605,7 @@ func (s *Store) finishWithState(ctx context.Context, lease script.RunLease, resu
 	return s.withTx(ctx, "finish script run", func(tx *sql.Tx) error {
 		w := runStateWrite{runID: lease.RunID, value: write.Value}
 		err := tx.QueryRowContext(ctx,
-			`SELECT script_id, state_revision FROM script_runs`+leaseClause+` FOR UPDATE`,
+			`SELECT script_id, state_revision FROM script_runs`+openClause+` FOR UPDATE`,
 			lease.RunID, lease.Worker, lease.Attempt).Scan(&w.scriptID, &w.read)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("run %s attempt %d is no longer held by %s: %w",
@@ -653,11 +681,11 @@ func finishRow(ctx context.Context, db execer, row terminalRow) error {
 		       progress_at = COALESCE($14::timestamptz, progress_at),
 		       failure_cause = $16,
 		       attempts = attempts || `+finishedEntry+`,
-		       finished_at = NOW(), locked_until = NULL, updated_at = NOW()`+leaseClause,
+		       finished_at = NOW(), locked_until = NULL, updated_at = NOW()`+openClause,
 		row.lease.RunID, row.lease.Worker, row.lease.Attempt,
 		row.result.Status, row.result.Error, row.result.Log, row.result.LogTruncated, row.metrics,
 		stateWritten, revisionWritten, nullJSON(row.result.Result),
-		p.message, p.done, p.at, p.total, failureCause(row.result), row.checkpoint)
+		p.message, p.done, p.at, p.total, streaks.Cause(row.result), row.checkpoint)
 	if err != nil {
 		return fmt.Errorf("finish script run: %w", err)
 	}
@@ -668,20 +696,6 @@ func finishRow(ctx context.Context, db execer, row terminalRow) error {
 // verdict; its error is the result's ($5).
 const finishedEntry = attemptOpen + `'ended_at', NOW(), 'outcome', '` +
 	runstate.AttemptFinished + `', 'error', $5::text))`
-
-// failureCause is the cause a result is recorded with: its own, or the
-// script's for a failure that names none, since every failure that reaches
-// the interpreter and is not classified otherwise is the script's. A result
-// that did not fail records none.
-func failureCause(r script.RunResult) string {
-	if r.Status != script.RunStatusFailed {
-		return ""
-	}
-	if r.Cause == "" {
-		return runstate.CauseScript
-	}
-	return r.Cause
-}
 
 // nullJSON binds an absent JSON value as NULL rather than as an empty string,
 // which JSONB would refuse.
@@ -815,7 +829,7 @@ func (s *Store) Retry(ctx context.Context, lease script.RunLease, outcome, reaso
 		UPDATE script_runs
 		   SET status = 'pending', locked_until = NULL, error = $4,
 		       attempts = attempts || `+retriedEntry+`,
-		       scheduled_for = NOW() + ($5 || ' seconds')::INTERVAL, updated_at = NOW()`+leaseClause,
+		       scheduled_for = NOW() + ($5 || ' seconds')::INTERVAL, updated_at = NOW()`+openClause,
 		lease.RunID, lease.Worker, lease.Attempt, reason, int(backoff.Seconds()), outcome)
 	if err != nil {
 		return fmt.Errorf("retry script run: %w", err)
@@ -868,165 +882,9 @@ func (s *Store) PurgeRuns(ctx context.Context, retention time.Duration) (int64, 
 
 var _ runstate.FailureStreakReader = (*Store)(nil)
 
-// streakWindow bounds how many finished runs per script a streak is read
-// from. A streak longer than this is reported as this long, which is already
-// past every threshold anything acts on.
-const streakWindow = 20
-
-// failureStreaksQuery reads, for each script, its newest finished runs in
-// order with the last line of each one's error, and the finish time of its
-// newest success, which may lie outside the window. The last line of a failed
-// run's error is what names the failure: the lines above it are the backtrace.
-const failureStreaksQuery = `
-	SELECT script_id, id, version, status, failure_cause, finished_at, last_line, last_success, checkpoint
-	  FROM (SELECT script_id, id, version, status, failure_cause, finished_at,
-	               CASE WHEN state_checkpoint THEN state_written END AS checkpoint,
-	               substring(rtrim(error, E'\n') from '[^\n]*$') AS last_line,
-	               max(finished_at) FILTER (WHERE status = 'succeeded') OVER (PARTITION BY script_id) AS last_success,
-	               row_number() OVER (PARTITION BY script_id ORDER BY created_at DESC, id DESC) AS rn
-	          FROM script_runs
-	         WHERE script_id = ANY($1) AND status IN ('succeeded', 'failed')) r
-	 WHERE rn <= $2
-	 ORDER BY script_id, rn`
-
-// FailureStreaks reads each script's failure streak in one query.
+// FailureStreaks reads each script's failure streak.
 func (s *Store) FailureStreaks(ctx context.Context, scriptIDs []string) (map[string]runstate.FailureStreak, error) {
-	out := map[string]runstate.FailureStreak{}
-	if len(scriptIDs) == 0 {
-		return out, nil
-	}
-	rows, err := s.db.QueryContext(ctx, failureStreaksQuery, pq.Array(scriptIDs), streakWindow)
-	if err != nil {
-		return nil, fmt.Errorf("read script failure streaks: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	counting := map[string]*streakCount{}
-	for rows.Next() {
-		var (
-			r                     streakRow
-			id                    string
-			finished, lastSuccess sql.NullTime
-			line                  sql.NullString
-			checkpoint            []byte
-		)
-		if err := rows.Scan(&id, &r.runID, &r.version, &r.status, &r.cause, &finished, &line, &lastSuccess, &checkpoint); err != nil {
-			return nil, fmt.Errorf("scan script failure streak: %w", err)
-		}
-		c, seen := counting[id]
-		if !seen {
-			c = &streakCount{}
-			counting[id] = c
-			if lastSuccess.Valid {
-				at := lastSuccess.Time.UTC()
-				c.streak.LastSuccessAt = &at
-			}
-		}
-		r.line, r.finished = line.String, finished
-		if len(checkpoint) > 0 {
-			if err := json.Unmarshal(checkpoint, &r.checkpoint); err != nil {
-				return nil, fmt.Errorf("decode script run checkpoint: %w", err)
-			}
-		}
-		c.add(r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate script failure streaks: %w", err)
-	}
-	for id, c := range counting {
-		out[id] = c.streak
-	}
-	return out, s.attachLatestRuns(ctx, scriptIDs, out)
-}
-
-// latestRunsQuery reads each script's newest run whatever its status, by the
-// order the streak reads finished runs in, off idx_script_runs_script.
-const latestRunsQuery = `
-	SELECT DISTINCT ON (script_id) script_id, id, status, created_at, started_at
-	  FROM script_runs
-	 WHERE script_id = ANY($1)
-	 ORDER BY script_id, created_at DESC, id DESC`
-
-// attachLatestRuns sets Latest on every streak in out from each script's
-// newest run (#2135). A script with no finished run has no streak, and is
-// left absent as FailureStreakReader says.
-func (s *Store) attachLatestRuns(ctx context.Context, scriptIDs []string, out map[string]runstate.FailureStreak) error {
-	if len(out) == 0 {
-		return nil
-	}
-	rows, err := s.db.QueryContext(ctx, latestRunsQuery, pq.Array(scriptIDs))
-	if err != nil {
-		return fmt.Errorf("read latest script runs: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var (
-			id      string
-			latest  runstate.LatestRun
-			started sql.NullTime
-		)
-		if err := rows.Scan(&id, &latest.ID, &latest.Status, &latest.CreatedAt, &started); err != nil {
-			return fmt.Errorf("scan latest script run: %w", err)
-		}
-		st, ok := out[id]
-		if !ok {
-			continue
-		}
-		latest.CreatedAt = latest.CreatedAt.UTC()
-		if started.Valid {
-			at := started.Time.UTC()
-			latest.StartedAt = &at
-		}
-		st.Latest = &latest
-		out[id] = st
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate latest script runs: %w", err)
-	}
-	return nil
-}
-
-// streakCount reads one script's finished runs, newest first, into its
-// streak. The streak ends at the first success; the same-error count ends at
-// the first failure that ended differently.
-type streakCount struct {
-	streak           runstate.FailureStreak
-	ended, sameEnded bool
-}
-
-// streakRow is one finished run as the streak query reads it.
-type streakRow struct {
-	runID, status, cause, line string
-	version                    int
-	finished                   sql.NullTime
-	// checkpoint is the state a run committed from its last checkpoint,
-	// nil when it committed none (#2003).
-	checkpoint map[string]any
-}
-
-func (c *streakCount) add(r streakRow) {
-	if c.ended {
-		return
-	}
-	if r.status != script.RunStatusFailed {
-		c.ended = true
-		return
-	}
-	if c.streak.Failed == 0 {
-		c.streak.LastError, c.streak.LastFailedRunID = r.line, r.runID
-		c.streak.LastFailedVersion, c.streak.LastCause = r.version, failureCause(script.RunResult{Status: r.status, Cause: r.cause})
-		c.streak.LastCheckpoint = r.checkpoint
-		if r.finished.Valid {
-			at := r.finished.Time.UTC()
-			c.streak.LastFailedAt = &at
-		}
-	}
-	c.streak.Failed++
-	if c.sameEnded || r.line != c.streak.LastError {
-		c.sameEnded = true
-		return
-	}
-	c.streak.SameError++
+	return streaks.Read(ctx, s.db, scriptIDs) //nolint:wrapcheck // names the read that failed
 }
 
 // exclusiveOpenIndex is the index that holds an exclusive script to one open

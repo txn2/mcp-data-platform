@@ -20,21 +20,20 @@ func TestAChangeIsKeptForItsAuthor(t *testing.T) {
 	day := KeepChange.Seconds()
 
 	mock.ExpectExec("DELETE FROM script_pending_changes WHERE updated_at").WithArgs(day).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT INTO script_pending_changes").WithArgs("s1", "jane@example.com", 3, "src", "", []byte(`{}`)).
+	mock.ExpectExec("INSERT INTO script_pending_changes").WithArgs("s1", "jane@example.com", 3, "src", []byte(`{}`)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.PutChange(ctx, Change{ScriptID: "s1", Author: "jane@example.com", BaseVersion: 3, Source: "src"}))
 
-	cols := []string{"base_version", "source", "described", "fields", "updated_at"}
+	cols := []string{"base_version", "source", "fields", "updated_at"}
 	mock.ExpectQuery("FROM script_pending_changes").WithArgs("s1", "jane@example.com", day).
-		WillReturnRows(sqlmock.NewRows(cols).AddRow(3, "src", Digest("src"), []byte(`{"tags":["a"]}`), time.Now()))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(3, "src", []byte(`{"tags":["a"]}`), time.Now()))
 	got, err := store.GetChange(ctx, "s1", "jane@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, 3, got.BaseVersion)
 	assert.JSONEq(t, `{"tags":["a"]}`, string(got.Fields))
-	assert.True(t, got.Agreed("src"))
-	assert.False(t, got.Agreed("src edited"), "agreement is to the source described")
-	assert.False(t, (&Change{Source: "src"}).Agreed("src"), "nothing described, nothing to agree to")
-	assert.Contains(t, got.Moved(4), "version 3, and the script is now at version 4")
+	assert.Equal(t, "src", got.Source)
+	assert.Contains(t, got.Moved(4, true), "version 3, and the script is now at version 4, so it was dropped")
+	assert.Contains(t, got.Moved(4, false), "left it")
 
 	mock.ExpectQuery("FROM script_pending_changes").WillReturnRows(sqlmock.NewRows(cols))
 	none, err := store.GetChange(ctx, "s1", "lee@example.com")
@@ -55,4 +54,12 @@ func TestAChangeIsKeptForItsAuthor(t *testing.T) {
 	mock.ExpectExec("DELETE").WillReturnError(boom)
 	require.ErrorIs(t, store.DeleteChange(ctx, "s1", "x"), boom)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// What a kept change says names every command that reads it (#3168).
+func TestChangeNoticeNamesWhatReadsIt(t *testing.T) {
+	got := ChangeNotice("nightly")
+	for _, want := range []string{"command=patch name=nightly", "validate", "test", "run_draft"} {
+		assert.Contains(t, got, want)
+	}
 }

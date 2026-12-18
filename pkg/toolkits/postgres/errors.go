@@ -1,11 +1,16 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/txn2/mcp-data-platform/internal/pgproto"
+	"github.com/txn2/mcp-data-platform/internal/timeoutcap"
 )
 
 // StatementError is a PostgreSQL error as the caller reads it: everything the
@@ -71,7 +76,7 @@ func statementError(err error) *StatementError {
 	}
 	return &StatementError{
 		SQLState:   pg.Code,
-		Condition:  conditionNames[pg.Code],
+		Condition:  pgproto.Condition(pg.Code),
 		Message:    pg.Message,
 		Detail:     pg.Detail,
 		Hint:       pg.Hint,
@@ -119,32 +124,44 @@ func firstLine(s string) string {
 	return line
 }
 
-// conditionNames are the condition names of the SQLSTATEs a caller most often
-// meets, as PostgreSQL's errcodes appendix spells them.
-var conditionNames = map[string]string{
-	"23502": "not_null_violation",
-	"23503": "foreign_key_violation",
-	"23505": "unique_violation",
-	"23514": "check_violation",
-	"23P01": "exclusion_violation",
-	"22001": "string_data_right_truncation",
-	"22003": "numeric_value_out_of_range",
-	"22007": "invalid_datetime_format",
-	"22008": "datetime_field_overflow",
-	"22012": "division_by_zero",
-	"22P02": "invalid_text_representation",
-	"25006": "read_only_sql_transaction",
-	"40001": "serialization_failure",
-	"40P01": "deadlock_detected",
-	"42501": "insufficient_privilege",
-	"42601": "syntax_error",
-	"42703": "undefined_column",
-	"42883": "undefined_function",
-	"42P01": "undefined_table",
-	"42P02": "undefined_parameter",
-	"42804": "datatype_mismatch",
-	"55P03": "lock_not_available",
-	"57014": "query_canceled",
-	"08P01": "protocol_violation",
-	"0A000": "feature_not_supported",
+// cappedBy is the connection's ceiling in seconds when a call's
+// timeout_seconds asked for more than it, zero when the call runs under what
+// it asked for (#3165).
+func cappedBy(cfg Config, seconds int) int {
+	if seconds <= 0 || time.Duration(seconds)*time.Second <= cfg.StatementTimeout {
+		return 0
+	}
+	return timeoutcap.WholeSeconds(cfg.StatementTimeout)
+}
+
+// bounded is failure for a statement bounded by the connection's
+// statement_timeout, seconds being the timeout_seconds its call asked for. A
+// failure of a call that asked for more than the ceiling carries the ceiling,
+// and a statement the server stopped at its timeout says which limit stopped
+// it and how that limit is raised. The text names limits and the setting,
+// never a value.
+func (c *conn) bounded(ctx context.Context, err error, seconds int) error {
+	out := c.failure(ctx, err)
+	failed, ok := errors.AsType[*FailedError](out)
+	if !ok {
+		return out
+	}
+	failed.TimeoutCappedBy = cappedBy(c.cfg, seconds)
+	if !stoppedAtTimeout(failed.Statement) {
+		return out
+	}
+	if effectiveTimeout(c.cfg, seconds) < c.cfg.StatementTimeout {
+		failed.Stopped = fmt.Sprintf("Stopped at the timeout_seconds of %d it asked for.", seconds)
+		return out
+	}
+	failed.TimeoutCappedBy = timeoutcap.WholeSeconds(c.cfg.StatementTimeout)
+	failed.Stopped = timeoutcap.StoppedAtCeiling(c.cfg.ConnectionName, c.cfg.StatementTimeout, MaxStatementTimeout, seconds)
+	return out
+}
+
+// stoppedAtTimeout reports whether the server canceled the statement for its
+// statement_timeout. The same SQLSTATE is a person's cancel, which the
+// message tells apart.
+func stoppedAtTimeout(se *StatementError) bool {
+	return se != nil && se.SQLState == queryCanceled && strings.Contains(se.Message, "statement timeout")
 }

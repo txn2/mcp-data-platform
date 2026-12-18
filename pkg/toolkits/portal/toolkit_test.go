@@ -2,6 +2,7 @@ package portal
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1476,7 +1477,7 @@ func (s *inMemoryVersionStore) GetByVersion(_ context.Context, assetID string, v
 			return &v, nil
 		}
 	}
-	return nil, notFoundError{}
+	return nil, fmt.Errorf("querying version: %w", sql.ErrNoRows)
 }
 
 func (s *inMemoryVersionStore) GetLatest(_ context.Context, assetID string) (*portal.AssetVersion, error) {

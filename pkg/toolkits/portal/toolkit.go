@@ -702,8 +702,9 @@ const manageTableToolDescription = "Makes a stored CSV, JSON-lines or Parquet fi
 	"trailing space, and a key inside an object only letters, digits, '_', '.', '$' and spaces. " +
 	"A Parquet file (.parquet) declares its own columns and types, which are read from its footer alone, so " +
 	"a file of any size registers; a column of a type no declaration reads back exactly (TIME, UUID, " +
-	"FLOAT16, INTERVAL, an unsigned 32- or 64-bit integer) or two columns one apart by case are refused, " +
-	"naming them. trino_export and " +
+	"FLOAT16, INTERVAL) or two columns one apart by case are refused, " +
+	"naming them, and one storing unsigned 32- or 64-bit integers is read through a converted copy holding " +
+	"them as BIGINT or DECIMAL(20,0). trino_export and " +
 	"platform.export write it as format=parquet. repair has nothing to correct in a JSON-lines or Parquet " +
 	"file and does nothing there. " +
 	"A table follows its file by default: each revision or version written moves it onto the new contents, " +

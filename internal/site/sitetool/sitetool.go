@@ -139,16 +139,18 @@ type Input struct {
 	// Media, on update, is every resource folder the site serves; nil leaves
 	// them, [] removes them all (#2591). On set_environment, the folders that
 	// change behind the environment (#2956).
-	Media   []site.Mount `json:"media,omitempty"`
-	From    string       `json:"from,omitempty"`
-	To      string       `json:"to,omitempty"`
-	Release int          `json:"release,omitempty"`
+	Media   []site.FolderChange `json:"media,omitempty"`
+	From    string              `json:"from,omitempty"`
+	To      string              `json:"to,omitempty"`
+	Release int                 `json:"release,omitempty"`
 	// After places an environment in the site's order (#2617).
 	After string `json:"after,omitempty"`
 	// Base makes the files an overlay on that release.
 	Base int `json:"base,omitempty"`
 	// DryRun renders and compiles a publish and stores nothing (#2783).
 	DryRun bool `json:"dry_run,omitempty"`
+	// Verbose lists every redirect and header rule of a publish (#3172).
+	Verbose bool `json:"verbose,omitempty"`
 	// Stack is the stack trace symbolicate maps (#2784).
 	Stack  string `json:"stack,omitempty"`
 	Note   string `json:"note,omitempty"`
@@ -403,8 +405,8 @@ func schema() map[string]any {
 			},
 			"media": map[string]any{
 				keyType: typArray,
-				keyDesc: "set_environment: the folders this environment serves in place of the site's, each {prefix, scope, scope_id, folder} " +
-					"for a prefix the site already serves; a prefix with no folder goes back to the site's, and a prefix left out is left " +
+				keyDesc: "set_environment: the folders this environment serves in place of the site's, each {prefix, scope, scope_id, folder, content} " +
+					"for a prefix the site already serves; a prefix alone goes back to the site's, and a prefix left out is left " +
 					"alone. Promote and rollback never change them. Outside dev an agent's change waits on a person. update: EVERY managed-resource folder the site serves as media, replacing the list ([] removes them all). Each is " +
 					"{prefix, scope, scope_id, folder}: prefix the URL path it answers at (\"/media/\"), scope global, persona or user " +
 					"(scope_id the persona or the person's subject), folder the folder in that library. A file under a mount is served on every " +
@@ -417,8 +419,9 @@ func schema() map[string]any {
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{keyPrefix}, keyProps: map[string]any{
 					keyPrefix: str("The URL path, \"/media/\"."), keyScope: str("global, persona or user."),
 					"scope_id": str("The persona's name or the person's subject; none for global."), keyFolder: str("The folder in the library."),
-					"content": map[string]any{keyType: typBool, keyDesc: "update: true makes the folder's records pages. Each folder directly under it is a collection, read as " +
-						"site.data.<name>; saving, moving or deleting a record changes the site's pages with no release. Anyone who can write to the folder can then publish to the site."},
+					"content": map[string]any{keyType: typBool, keyDesc: "true makes the folder's records pages. Each folder directly under it is a collection, read as " +
+						"site.data.<name>; saving, moving or deleting a record changes the site's pages with no release. Anyone who can write to the folder can then publish to the site. " +
+						"set_environment: for this environment alone; left out it stays as it is, and {prefix, content} changes it for the folder served now."},
 				}},
 			},
 			"shared_cache_seconds": num("set_environment: how many seconds " +
@@ -450,10 +453,12 @@ func schema() map[string]any {
 			"to":         str("promote: the environment that moves."),
 			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
 			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
-			"stack":      str("symbolicate: a stack trace from the site's minified JavaScript, as the browser printed it; each file:line:column is mapped to the original source through the release's source maps."),
-			"base":       num("publish: overlay this release instead of replacing the file set. It must be the release dev serves now, so read it first; files you do not send carry over."),
-			"note":       str("publish, release_branch: what the release is for."),
-			"reason":     str("promote, add_domain and set_domain making a domain public: why, for the approver."),
+			"verbose": map[string]any{keyType: typBool, keyDesc: "publish: list every redirect and header rule of the release. Without it the answer has how many there are " +
+				"(redirects, headers) and the ones added and removed since the release before."},
+			"stack":  str("symbolicate: a stack trace from the site's minified JavaScript, as the browser printed it; each file:line:column is mapped to the original source through the release's source maps."),
+			"base":   num("publish: overlay this release instead of replacing the file set. It must be the release dev serves now, so read it first; files you do not send carry over."),
+			"note":   str("publish, release_branch: what the release is for."),
+			"reason": str("promote, add_domain and set_domain making a domain public: why, for the approver."),
 			"files": map[string]any{
 				keyType: typArray, keyDesc: "publish: the files, up to the inline size a tool call carries.",
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{"path"}, keyProps: map[string]any{
@@ -669,7 +674,11 @@ func (t *Tool) handlers() map[string]handler {
 				u.Owner = &in.OwnerEmail
 			}
 			if in.Media != nil {
-				u.Media = &in.Media
+				mounts := make([]site.Mount, 0, len(in.Media))
+				for _, m := range in.Media {
+					mounts = append(mounts, m.Mount())
+				}
+				u.Media = &mounts
 			}
 			return t.ops().Update(ctx, a, in.Site, u)
 		},
@@ -975,7 +984,11 @@ func (t *Tool) publish(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the caller's message
 	}
-	out := withGuide(pub, shownGuide(ctx, t.Service, actor, in.Site))
+	answer, err := publishAnswer(pub, in.Verbose)
+	if err != nil {
+		return nil, err
+	}
+	out := withGuide(answer, shownGuide(ctx, t.Service, actor, in.Site))
 	if in.DryRun {
 		return out, nil
 	}

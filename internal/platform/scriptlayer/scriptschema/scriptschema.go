@@ -7,6 +7,7 @@ import (
 	"maps"
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
@@ -77,9 +78,9 @@ func Manage(commands []string) any {
 		fieldSource: map[string]any{
 			keyType: valString,
 			keyDescription: "The Starlark source. Call 'help' for the dialect contract and worked examples. " +
-				"validate and run_draft act on this source when it is sent and on the script's saved " +
-				"version when it is not, which is how an edit is checked and executed before it becomes " +
-				"the version run_script and a schedule execute. run_draft also runs source sent under a " +
+				"validate, test and run_draft act on this source when it is sent, else on your pending change " +
+				"to the script, else on its saved version, which is how an edit is checked and executed before it " +
+				"becomes the version run_script and a schedule execute; send edits instead to change part of it. run_draft also runs source sent under a " +
 				"name you have no saved script by, as the script it would be saved as: its args bind " +
 				"against the params sent with it, it reads empty state, and nothing is saved.",
 		},
@@ -106,7 +107,7 @@ func Manage(commands []string) any {
 			"true and false are read as refuse and off."},
 		"event_source": map[string]any{keyType: valString, keyDescription: "For handler_set kind=webhook: the webhook source the script runs for. Each event it stores (a post, a form submission, a filed message) enqueues one run, trigger event, reading run.event (id, type, key, received_at, source, payload) under the script's saved roles; " +
 			"one run per event id, at most scripts.events.max_queued waiting for this handler (past it, skipped_backlog), one at a time when exclusive. Several scripts may run for one source and one script for several. An administrator names any source; the owner only their own form's (form-<endpoint>)."},
-		"environment":   map[string]any{keyType: valString, keyDescription: "For handler_set kind=schedule or webhook, and handler_environment: the application environment (dev, prod, ...) the handler runs in, on a script an application holds: its runs execute the version that environment's release pins and read its variables through platform.env (#2696). A new handler that names none runs in the application's last environment."},
+		"environment":   map[string]any{keyType: valString, keyDescription: "For handler_set kind=schedule or webhook, and handler_environment: the application environment (dev, prod, ...) the handler runs in, on a script an application holds: its runs execute the version that environment's release pins and read its variables through platform.env (#2696). A new handler that names none runs in the application's last environment. For handler_call: the environment the request runs in, required on an application's endpoint."},
 		fieldStatus:     map[string]any{keyType: valString, keyEnum: []string{script.StatusActive, script.StatusDeprecated, script.StatusSuperseded}, keyDescription: "Lifecycle transition to apply."},
 		"superseded_by": map[string]any{keyType: valString, keyDescription: "Name of the replacing script when superseding."},
 		"search":        map[string]any{keyType: valString, keyDescription: "Substring filter for list."},
@@ -153,8 +154,8 @@ func Manage(commands []string) any {
 		},
 		"discard_pending": map[string]any{
 			keyType: valBoolean,
-			keyDescription: "For patch: drop your pending change to this script (an edit a save refused, which patch otherwise " +
-				"carries on from) and patch the saved version.",
+			keyDescription: "For patch, validate, test and run_draft: drop your pending change to this script (an edit a save refused, " +
+				"or edits you drafted, which these otherwise carry on from) and act on the saved version.",
 		},
 		"cron": map[string]any{
 			keyType: valString,
@@ -169,7 +170,7 @@ func Manage(commands []string) any {
 		"include_state": includeStateSchema(),
 		"run_id": map[string]any{
 			keyType:        valString,
-			keyDescription: "Identifies one run for get_run, cancel_run and recording; run_script, run_draft and the runs listing report it.",
+			keyDescription: "Identifies one run for get_run, cancel_run, mark_looked_at and recording; run_script, run_draft and the runs listing report it.",
 		},
 		"run_status": map[string]any{
 			keyType: valString,
@@ -198,10 +199,15 @@ func Manage(commands []string) any {
 	// The shared content-editing grammar verbatim (#1804): pkg/textpatch owns
 	// its property set and wording, as manage_asset and manage_prompt splice it.
 	maps.Copy(props, textpatch.PropertiesMap())
+	props["edits"] = draftable(props["edits"], "On patch the result is saved. On validate, test and run_draft it is kept as your pending "+
+		"change to the script instead, which they and patch read next.")
+	props["dry_run"] = draftable(props["dry_run"], "On patch it also runs the save gate on the result and answers ok, save_refusal, "+
+		"the tests and the differences, leaving your pending change as it was.")
 	maps.Copy(props, epcmd.Properties())
 	maps.Copy(props, scriptshare.ListProperties())
 	maps.Copy(props, handlercmd.Properties())
 	maps.Copy(props, scriptrename.Properties())
+	maps.Copy(props, runlooked.Properties())
 	maps.Copy(props, linkfilter.Properties("automations (list)"))
 	props["timeout_seconds"] = map[string]any{keyType: "integer", keyDescription: "For run_draft: how long the draft may run. " +
 		"Up to 60 for anyone, and for an administrator up to the deployment's draft_max_seconds, which help reports; asking for more runs at that limit " +
@@ -220,6 +226,15 @@ func Manage(commands []string) any {
 		"required":             []string{fieldCommand},
 		"additionalProperties": false,
 	}
+}
+
+// draftable is one property of the shared editing grammar with what it does on
+// this tool's own commands added to its description.
+func draftable(shared any, here string) map[string]any {
+	prop, _ := shared.(map[string]any)
+	prop = maps.Clone(prop)
+	prop[keyDescription] = fmt.Sprintf("%v %s", prop[keyDescription], here)
+	return prop
 }
 
 // includeStateSchema is the include_state property of run_script and get_run.

@@ -178,6 +178,10 @@ func TestTestingDatabase_NamesTheSchemasItIsBuiltFrom(t *testing.T) {
 	}
 }
 
+func (*usersDB) MaintainableTables(context.Context, string, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (*usersDB) RunMaintenance(context.Context, string, string, time.Duration, time.Duration) error {
 	return nil
 }

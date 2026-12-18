@@ -468,6 +468,8 @@ type effectiveConnection struct {
 	CreatedBy   string                        `json:"created_by,omitempty" example:"admin@example.com"`
 	UpdatedAt   *time.Time                    `json:"updated_at,omitempty"`
 	Health      *toolkit.ConnectionHealthWire `json:"health,omitempty"`
+	// StatementLimits are how long one statement may run and how many rows it may return on an application database this replica serves, and whether each is set on the connection ("connection") or the kind's default ("default"). Absent for every other kind.
+	*toolkit.StatementLimits
 	// FileDeclared marks a connection the platform configuration file declares, which cannot be deleted through this API. Source cannot answer it: the connection backfill gives a file-configured connection a stored row too, so it reports "both" as well.
 	FileDeclared bool `json:"file_declared,omitempty" example:"true"`
 }
@@ -511,6 +513,7 @@ type liveConnectionInfo struct {
 	tools                  []string
 	config                 map[string]any
 	health                 *toolkit.ConnectionHealthWire
+	statement              *toolkit.StatementLimits
 }
 
 // collectLiveConnections returns info for running data toolkit instances (trino, s3).
@@ -545,13 +548,12 @@ func (h *Handler) collectLiveConnections() []liveConnectionInfo {
 func (h *Handler) expandMultiConnections(live []liveConnectionInfo, tk registry.Toolkit, lister toolkit.ConnectionLister) []liveConnectionInfo {
 	tools := tk.Tools()
 	for _, conn := range lister.ListConnections() {
-		info := liveConnectionInfo{
+		live = append(live, liveConnectionInfo{
 			kind: tk.Kind(), name: conn.Name, connection: conn.Name,
 			description: conn.Description, tools: tools,
-			health: conn.Health.Wire(),
-		}
-		info.config = h.lookupToolkitInstanceConfig(tk.Kind(), conn.Name)
-		live = append(live, info)
+			config: h.lookupToolkitInstanceConfig(tk.Kind(), conn.Name),
+			health: conn.Health.Wire(), statement: conn.Statement,
+		})
 	}
 	return live
 }
@@ -614,7 +616,7 @@ func mergeConnections(live []liveConnectionInfo, dbInstances []platform.Connecti
 			Description: l.description, Config: l.config, CreatedBy: connectionCreatorSystem,
 			// Health reflects the live runtime session; a DB-only instance
 			// (handled in the loop below) has no session, so health stays nil.
-			Health: l.health,
+			Health: l.health, StatementLimits: l.statement,
 		}
 		if inst, ok := dbMap[key]; ok {
 			ec.Source = platform.SourceBoth

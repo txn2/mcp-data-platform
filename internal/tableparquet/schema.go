@@ -37,6 +37,10 @@ const (
 	// last bytes of every Parquet file.
 	trailerBytes = footerLenBytes + len(Magic)
 	minFileSize  = int64(len(Magic) + trailerBytes)
+	// maxFooterBytes bounds the footer held to read it, which is the whole of
+	// a file that claims to be nothing else. One describing a million columns
+	// of row groups fits.
+	maxFooterBytes = 128 << 20
 )
 
 // maxColumns caps how wide a registered table can be, matching the bound a
@@ -68,12 +72,19 @@ func notParquetf(tmpl string, args ...any) error {
 // and typed by the mapping. Only the footer is read: the first four bytes, the
 // last eight, and the footer they point at, so a file of any size costs a few
 // kilobytes.
-func Columns(r io.ReaderAt, size int64) ([]tabletype.Column, error) {
+//
+// unsigned names the columns that hold unsigned 32- or 64-bit integers. They
+// are declared as the types Widen stores them as, so when there are any a table
+// is declared over the copy Widen writes and never over the file itself.
+func Columns(r io.ReaderAt, size int64) (columns []tabletype.Column, unsigned []Unsigned, err error) {
 	_, root, err := openChecked(r, size, parquet.SkipPageIndex(true), parquet.SkipBloomFilters(true))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return columnsOf(root)
+	if columns, err = columnsOf(root); err != nil {
+		return nil, nil, err
+	}
+	return columns, unsignedOf(root), nil
 }
 
 // Open opens a Parquet file through the library once its footer has been read
@@ -106,10 +117,10 @@ func openChecked(r io.ReaderAt, size int64, opts ...parquet.FileOption) (*parque
 	return f, root, nil
 }
 
-// readFooter decodes the footerSize bytes before the trailer into md, with the
-// decoder the library reads them with. A signed footer's trailing signature is
+// readFooter decodes the footerSize bytes before the trailer into md, a
+// footer's struct, with the decoder the library reads them with. A signed footer's trailing signature is
 // left unread, as the library leaves it.
-func readFooter(r io.ReaderAt, size, footerSize int64, md *format.FileMetaData) error {
+func readFooter(r io.ReaderAt, size, footerSize int64, md any) error {
 	buf := make([]byte, footerSize)
 	if _, err := r.ReadAt(buf, size-int64(trailerBytes)-footerSize); err != nil {
 		return fmt.Errorf("reading the file's footer: %w", err)
@@ -157,6 +168,10 @@ func checkMagic(r io.ReaderAt, size int64) (int64, error) {
 	footerSize := int64(binary.LittleEndian.Uint32(tail[:footerLenBytes]))
 	if footerSize == 0 || footerSize > size-minFileSize {
 		return 0, notParquetf("its footer says it is %d bytes, which does not fit in a file of %d bytes", footerSize, size)
+	}
+	if footerSize > maxFooterBytes {
+		return 0, fmt.Errorf("the Parquet file's footer is %d MB, more than the %d MB one is read to; "+
+			"write it with larger row groups", footerSize>>20, maxFooterBytes>>20)
 	}
 	return footerSize, nil
 }

@@ -2262,6 +2262,8 @@ List, retrieve, update, delete, share, or relevance-search saved assets (and man
 
 The `search` action ranks the assets the caller can open (#2500) by relevance to `query`: `scope` `all` by default (owned, on either identifier the row records, or named by an active share to the caller's id, address or resolved persona, on the asset or on a collection holding it), narrowed by `owners`, `tags` and `content_type` before ranking. Every asset whose text matches is a result, and so is one whose blended semantic score reaches `opranking.ScoreFloor` (the owner and producer searches rank the same way); the candidate set is materialized and scored by exact distance (an HNSW scan filters after its nearest-neighbor step, which drops most of a narrow reach), `total` counts every result and `offset` pages them up to 1,000 deep. It returns each match with a `score` plus a `ranking` field (`hybrid` or `lexical`). The reach condition is the per-asset access rule in SQL (`internal/portal/reachstore`), the ranked statement over any candidate set is `internal/sqlrank`, and the routes are `internal/portal/reachapi`, held to `access.CanViewAsset` by `TestReach_RealDB_ListingIsTheAccessRule`; an administrator's reach is their own. A managed-script run's search keeps its producer scope. The Portal exposes the same over HTTP: `GET /api/v1/portal/assets`, `GET /api/v1/portal/assets/search` and the collection equivalents take `scope` (default `mine`) and `owner` (repeated or comma-separated), the asset routes also `tag` and `content_type`; each page carries `permissions`, the caller's permission on each row they do not own, and `share_summaries` only for rows they own. `GET /api/v1/portal/assets/facets` lists the tags and authors on the assets the scope and other filters cover with counts (the tag facet ignores the tag filter, the author facet the owner filter), and `GET /api/v1/portal/collections/facets` the collection authors; an asset or collection the caller cannot open contributes nothing to either. The portal's Assets and Collections tabs read only these: every scope, search and filter runs on the server, with Tag and Author pickers.
 
+**Reading an earlier version (#3161).** `get_content`, `locate`, `outline` and `stats` take `version` and read that version's body, answering its number. The owner, administrators and editors read any version the asset keeps; one it does not keep is refused naming the ones it does. A reader served a published version is refused a newer one, naming the version they are served and nothing of the newer. In the portal each version in the Versions list carries **View**.
+
 ### Version retention (max_versions)
 
 Every write to an asset records a version, and the version trail was the one history on the platform with no bound: `portal_asset_versions` had INSERT and SELECT and nothing else, no sweeper, and an asset delete that is a soft delete, so the `ON DELETE CASCADE` never fired. A managed script refreshing one dashboard hourly writes 24 versions a day, each with its own stored object, indefinitely.
@@ -3152,6 +3154,35 @@ A CSV's first line names its columns unless the registration says otherwise. `ma
 ## A large or gzipped CSV (#3147)
 
 A CSV over `table_registration_max_bytes` (100 MB by default), any `.csv.gz`, and any CSV given typed `columns` is converted to Parquet as it registers. The register call answers at once with the registration converting, and the conversion runs in the background: the file is read a 4 MiB block at a time (`tablecsv.OpenStream`, the reader `copy_in` from a resource shares), decompressed when it is gzipped, and written a row group at a time (`tableparquet.StreamWriter`) into `<the file's directory>/_tables/<registration id>/data.parquet`, uploaded as it is written; nothing holds the whole file. The Tables panel shows the conversion's progress (bytes read of the total) while it runs, and the table reads the copy once it is in place (`converted_key`, migration 000318); the portal then says *Read from a Parquet copy, rebuilt with each new version of the file.* The conversion reads at most `max_upload_bytes` of CSV, counted after decompression, and a file past it is refused naming the number; a `.csv.gz` whose bytes are not gzip is refused; a line with the wrong number of fields, or a value its typed column cannot hold, is refused by its line number, and no copy is left behind. A table that follows the file converts each new version into that version's own directory and removes the copy it read before; a version small enough to read whole, with no typed columns, is read in place again. Unregistering the table, or deleting the file, removes the copy.
+
+Every table route answers the conversion the same way (#3176): `GET /api/v1/tables` and `GET /api/v1/tables/{regID}` carry `converted`, `converted_because` (why, in a sentence), `conversion`, `state`, `read_bytes` and `total_bytes` as the file's own route does, a conversion not heard from for two minutes reads `failed`, and no `sample_sql` is sent until the table exists. The Scratch Tables list tags a table Converting or Conversion failed, and its page shows the progress, or the reason with Register again.
+
+## Unsigned integers in a Parquet file (#3173)
+
+An unsigned 32- or 64-bit integer has no declaration that reads back exactly
+from the file itself: a `UINT32` of 4294967295 declared `BIGINT` reads as -1,
+because the reader takes the physical `INT32` as signed whatever the column
+says, and a `UINT64` declared `DECIMAL(20,0)`, the only type wide enough, is
+refused by the connector. A file that stores one, at the top level or inside a
+list, map or group, is registered through a converted copy instead (#3173),
+written the way [a large CSV's] is: in the background,
+into `_tables/<registration id>/data.parquet` beside the file, and made again for
+each new version the table follows.
+
+| The file stores | The copy holds | Declared as |
+|---|---|---|
+| `UINT32` | a signed 64-bit integer | `BIGINT` |
+| `UINT64` | a 20-digit decimal | `DECIMAL(20,0)` |
+
+Every other column is copied byte for byte, so its values, nulls and compression
+are the file's. Each widened column carries `stored_as`, what the file stores it
+as. A file with no such column is read where it is, with no copy, and a
+following table goes back to that when a new version has none.
+
+The conversion reads a file of at most `max_upload_bytes`, and at most that many
+bytes of its unsigned columns, decompressed; a page of one of those columns may
+hold 32 MB. A file past either, or one whose pages are not what its footer says,
+fails with the reason and leaves no copy behind.
 
 ## The surfaces
 
@@ -5406,7 +5437,7 @@ toolkits:
 | `tls_ca_bundle_pem` | | Certificates trusted beside the system roots |
 | `mtls_client_cert_pem`, `mtls_client_key_pem` | | A client certificate and its key. The key is encrypted at rest and never returned by a read |
 | `max_conns` | `5` | Pool size on each replica, at most 100 |
-| `statement_timeout` | `30s` | Longest one statement may run, at most `10m`. A statement's `timeout_seconds` may only lower it |
+| `statement_timeout` | `30s` | Longest one statement may run, at most `10m`. A statement's `timeout_seconds` may only lower it; see [How long a statement may run](#how-long-a-statement-may-run) |
 | `max_rows` | `1000` | Most rows one result returns, at most 100000 |
 | `iter_max_rows` | `1000000` | Most rows one [`query_iter`](#results-larger-than-max_rows) loop reads, at most 100000000. Past it the run fails naming the bound |
 | `copy_max_rows` | `1000000` | Most rows one [`copy_in` or `copy_out`](#copying-rows-in-and-out) call moves, at most 10000000 |
@@ -5628,6 +5659,20 @@ The same shapes bind as parameters: a range object, a list of them for a multira
 
 A query returns at most the run's row cap and the connection's `max_rows`; a result cut at either fails the run, as for every query a script makes, since a partial result would silently change what it computes.
 
+## How long a statement may run
+
+A statement runs at most the connection's `statement_timeout`, 30 seconds unless the connection sets it. `timeout_seconds` on `platform.query`, `platform.execute`, `tx.query`, `tx.execute`, `query_iter` and `copy_out` only lowers it (#3165).
+
+- `manage_script help` lists `limits.appdb_statement_limits`: for each application database the caller may use, `statement_timeout_seconds`, `max_rows`, and for each a `_source` of `connection` (set on the connection) or `default`. `statement_max_timeout_seconds` in the same list is the query engine's ceiling, not this one.
+- A call asking for more than the ceiling runs under the ceiling, and its answer carries `timeout_capped_by`, the ceiling in seconds: `platform.execute(..., timeout_seconds = 600)` on a connection at the default answers `timeout_capped_by: 30`. A failure of such a call carries it in its envelope (`on_error = "return"`).
+- A statement the ceiling stops fails naming the ceiling, what the script asked for and the setting that raises it, and its envelope carries `timeout_capped_by` whether or not the call named a timeout:
+
+```text
+postgres: statement failed with SQLSTATE 57014 (query_canceled): canceling statement due to statement timeout. Stopped at 30 seconds, the longest a statement may run on orders. The script asked for 600 seconds. An administrator can raise Statement timeout (statement_timeout) on the connection, up to 10 minutes.
+```
+
+The connection's page in the portal shows both limits and where each is set. `GET /api/v1/admin/connection-instances/effective` reports them on each application database as `statement_timeout_seconds`, `statement_timeout_source`, `max_rows` and `max_rows_source`.
+
 ## Errors
 
 A statement PostgreSQL refuses fails with its SQLSTATE, condition name, and the constraint, table, column and type it named. That sentence is what the run's error, its audit record and the logs carry. The server's message, `DETAIL` and `HINT` can repeat a value (`Key (email)=(ada@example.com) already exists`), so they go to the script alone: with `on_error="return"` the failure is returned to the script, and its `postgres` field holds them.
@@ -5789,7 +5834,9 @@ One replica at a time (advisory lock 4713210404) samples every application datab
 
 `POST .../maintenance` with `{"command": "analyze" | "vacuum" | "vacuum_full" | "reindex", "table": "schema.table", "timeout_seconds": 600}` runs `ANALYZE`, `VACUUM (ANALYZE)`, `VACUUM (FULL, ANALYZE)` (an ACCESS EXCLUSIVE lock on the table while it is rewritten) or `REINDEX TABLE CONCURRENTLY` outside a transaction as the connection's own login, under a 5 second `lock_timeout`, one statement through the extended protocol. `vacuum_full` and `reindex` need a table. Any other command, creating or dropping an index among them, is refused naming `manage_schema`.
 
-A script runs the same commands with `platform.maintain(connection, command, table=None)` (`analyze`, `vacuum`, `vacuum_full`, `reindex`), for the administrator persona and the personas the connection's `schema_apply_personas` names; any other persona's run fails naming the grant. It is refused in a draft. The built-in example `example-nightly-maintenance` is a scheduled one.
+A script runs the same commands with `platform.maintain(connection, command, table=None)` (`analyze`, `vacuum`, `vacuum_full`, `reindex`), for the administrator persona and the personas the connection's `schema_apply_personas` names; any other persona's run fails naming the grant. It is refused in a draft.
+
+A script that is part of an application maintains the schema of the environment it runs in, and no other (#3164). `table` is looked up in that schema: `platform.maintain(db, "analyze", table="orders")` analyzes dev's `orders` in dev and prod's in prod. A name the schema does not hold, one qualified with another schema and a quoted one are refused, the first two naming the schema looked in. `analyze` and `vacuum` without a table act on every table of that schema rather than the whole database. The statement still runs as the connection's own login, which maintenance needs, with the schema and the table written and quoted by the platform. A script in no application names its table as the API does. The built-in example `example-nightly-maintenance` is a scheduled one.
 
 ### Cancelling and terminating a backend
 
@@ -5898,7 +5945,7 @@ The last environment is what `/endpoints/<name>`, the page origin and every sche
 
 **Prepare.** An application whose scripts, the libraries they load, or pending migrations name its schema or its roles is refused `add_environment`, with the counts: from a new environment such SQL would reach this one's data. `manage_application command=prepare` (and `GET /api/v1/portal/applications/{app}/prepare`, the owner's and administrators') lists each such file with the text proposed without the schema qualifier and the role statements (applied migrations stay as their ledger records them), and puts each changed script and library through the save gate, which replays its recent recorded runs; `save=true` (and `POST .../prepare`, administrators) saves each library as a new version, then each script loading the library's new version, then each pending migration, and saves nothing while the gate refuses a file, as when a replayed run answers differently (`422` with the plan). `get` carries `prepare`, the counts. A script save that adds a name qualified by one of the application's schemas is refused naming the line (`line N names the schema S. Inside an application write T: each environment's runs read their own schema`); what a script already said is left alone. Prepare removes a qualifier only where SQL names an object with it (after a keyword such as `FROM`, `JOIN`, `INTO` or `UPDATE`, in a call, after a comma or an operator; a file such as `hello.css` is left alone), and leaves a name inside a quoted SQL value (`'orders.refunds'`, an outbox `source_table`) as written, listing it for a hand edit to `current_schema() || '.refunds'`. A script that is not yet a part drafts in an application with `manage_script command=run_draft application=<name>` (its owner and administrators): the draft's statements on the application's connection log in as its first environment's run role, so unqualified SQL finds that environment's tables, and `platform.environment()` and `platform.env` read that environment's name and variables (#3068); the draft's answer names it in `environment`. A draft of a part does the same with no `application` given. Without either a draft belongs to no application. A site environment or a handler naming the application's last environment runs what `/endpoints/<name>` runs, the script's released version, so an application never released still answers there, unless that environment runs released versions only.
 
-**People only, on every agent surface** (#2706). The `who_may_release` check is the application service's own, keyed on whether the caller is an agent: every `manage_application` call is, and so is a portal API request a tool call made (`selfcall.ByTool`: the platform-admin connection, a managed script calling the platform). An agent's `promote` or `rollback` into such an environment answers `409` with `APPROVAL_REQUIRED` from the portal API, which has no person to ask; through the tool it waits on the person as described above. A person signed in to the portal carries it out.
+**People only, on every agent surface** (#2706). The `who_may_release` check is the application service's own, keyed on whether the caller is an agent: every `manage_application` call is, and so is a portal API request a tool call made (`selfcall.ByTool`: the platform-admin connection, a managed script calling the platform). An agent's `promote` or `rollback` into such an environment answers `409` with `APPROVAL_REQUIRED` from the portal API, which has no person to ask; through the tool it waits on the person as described above, and where the client cannot ask, the answer gives the address of the request it filed and why it was not asked (#3174). A person signed in to the portal carries it out.
 
 **Variables** are `NAME=value` per environment, plus application-wide defaults (no `environment`). A script reads them with `platform.env("NAME", default=None)`: the environment's own value, else the default, else `default`. `platform.environment()` names the environment, or None for a script no application holds. A change takes effect on the next run; no release is needed. `set_variable`, `delete_variable` and `variables` on `manage_application`, the portal's Variables table and `GET`/`PUT`/`DELETE /api/v1/portal/applications/{app}/variables[/{name}]` are the application owner's and administrators'. A name is uppercase letters, digits and underscores, at most 64; a value is at most 8 KiB.
 
@@ -6297,6 +6344,8 @@ WAITING, FILES, SOURCE BY REFERENCE AND LONG DRAFTS (#2112-#2117). `platform.sle
 OAUTH CLIENTS IN v1.178.0 (#2958). Admin > OAuth clients registers the programs that sign people in: a name and exact redirect URIs (https, or http on localhost; no wildcard), answered once with a client ID and secret, the secret stored as a hash. New secret retires the old one at once; Revoke ends everything the client was given on the next request on every replica, because every access token's client is checked. A client from `oauth.clients` is listed read-only; `/api/v1/admin/oauth-clients` serves it, and an agent's tool call is refused a secret. With `dcr.enabled: false` the metadata names no `registration_endpoint`. SITES MEASURED: 32,958 requests/s on 2 cores at p95 5.3 ms, and 17,500/s at p95 6.0 ms beside a site over its limit (#2965). A test on `testing.database` reads `platform.query_iter` and `tx.query_iter` as a run does (#2959).
 
 SCRIPTS IN v1.177.0. `run_draft`, `validate` and `test` take `source_ref`, and a draft timeout past the caller's limit runs at the limit and says so (#2942). A refused `patch` or `update` of a saved script is kept 24 hours as its author's pending change (`script_pending_changes`), which the next `patch` edits or agrees to; agreement is to the exact source the gate described, every gate runs again at the save, and a refusal lists every gate that could be checked (#2919). A bare name that is not the caller's own resolves to the one other script of that name for reads and `run_script`; several are refused listing the owners, and a change asks for `owner_email` (#2941). `base64.encode(data, urlsafe=False, pad=True)` and `base64.decode(text)` carry bytes to another tool (#2944). `handler_set` honors `environment` for schedule and webhook handlers and says which version will run (#2943); a due fire that is refused is recorded once per unbroken stretch as a run with cause `refused`, and the handler carries the reason (#2936). An administrator marks an API connection's POST operation as only reading (`/api/v1/admin/connection-instances/api/{name}/read-operations`), and a draft then calls it without `allow_writes` (#2921). Saving a script that publishes, promotes, releases or rolls back is warned about (`automation-releases`): an automation never releases, and changing data belongs in a mounted resource folder a script updates with `manage_resource replace_content` (#2939).
+
+SCRIPTS IN v1.190.0. `validate`, `test` and `run_draft` take `edits` (patch's list) in place of `source`, made to the caller's pending change of the script, or its saved source when there is none, and kept as the pending change; with neither `source` nor `edits` they act on the pending change before the saved version, and `source_used` says which (#3168). `patch dry_run=true` also runs the save gate (tests, replay, reach) and answers `ok`, `save_refusal`, `findings`, `tests`, `differences`, `replayed` and `change_needed`, saving nothing and leaving the pending change as it was. A patch carrying edits, `change_summary` and `user_agreed` saves in that one call when its tests pass, whether or not a change was pending (#3167). Each text export in a `run_draft` answer carries `body`, its first 2 KB, and `truncated`, 8 KB in all; an Excel workbook keeps its shape alone, a file an export tool wrote is listed under `writes` with no body, and the body is in the answer only, never the recording or the audit row (#3169). `test-module-outside-test` is raised only when a function the run calls really refers to the helper, and names that function; a local, parameter, attribute or keyword of the same name is not a reference (#3163). A tool result over 8 MiB fails that call with `result_too_large`, naming its size and the limit (`tool_result_max_bytes` in `help`), and the session stays open for the next call; the tool did run, so what it wrote stands (#3166). An application database statement runs at most the connection's `statement_timeout`: `help` lists it per connection in `limits.appdb_statement_limits`, a call asking for more answers `timeout_capped_by`, and one the ceiling stops fails naming the ceiling and the setting (#3165). `mark_looked_at` (`run_id`, `note`) records on a failed run that its script's owner or an administrator looked at it, also `PUT /api/v1/portal/scripts/{id}/runs/{runID}/looked`: the script stops counting as failing until its next failed run, and a reader of a withheld run sees who and when, not the note (#3170, migration 000319). `handler_call` sends one real request to an endpoint as the caller, through the endpoint's own callers, rate limits and bot check; an `auth_mode: application` endpoint is refused, an application's endpoint runs only for its owner and administrators with `environment` named, and the audit rows hold no path, query, body or answer (#3171). A finished run whose result write meets a database that is restarting or dropping connections writes it again until it lands or its lease ends, so it is not executed twice (#3177).
 
 ---
 
@@ -7437,8 +7486,13 @@ for. Over MCP the platform asks the person through their client (elicitation),
 naming the site, the release, the environment, the address to look at and the
 files the move changes; accepting carries out exactly that move, and a site that
 changed in the meantime is asked about again. A client that cannot ask files a
-request in **Approvals** and answers `APPROVAL_REQUIRED`: a person decides it in
-the portal, and the agent's session can never decide it (`manage_approval decide`
+request in **Approvals** and answers `APPROVAL_REQUIRED` with the request's id,
+its address in the portal and why it was not asked (the client does not support
+questions, it uses an MCP revision older than 2026-07-28, which a deployment with a
+database cannot ask, or the question failed, with the error), also as `approval`
+(`request_id`, `url`, `not_asked`) in the structured answer (#3174). The address
+opens the request and decides nothing: someone signed out signs in and lands on
+it. A person decides it in the portal, and the agent's session can never decide it (`manage_approval decide`
 refuses a site request, and so does the portal's own API reached through the
 `platform-admin` connection, whose every call is served in process and marked as
 a tool call's whether or not it carries the caller's token, #2656). The portal's buttons are the person and are
@@ -8665,8 +8719,9 @@ rendered has the same files either way.
   caller names a folder a site serves, the answer says `served: true` and that
   everyone who can open that site can now open the zip.
 - **What is left out.** Pages made from a content folder are not part of a release.
-  On a site with content folders the answer carries `left_out`: the
-  `content_folders`, and for served pages the count of `pages` the environment
+  For an environment with content folders the answer carries `left_out`: the
+  `content_folders` it serves, its own or the site's (every environment's, for a
+  release none serves), and for served pages the count of `pages` the environment
   serves from them and their `paths` (the first 50).
 
 ## Media folders
@@ -8716,10 +8771,18 @@ and serves the site's otherwise:
 
 ```
 manage_site command=set_environment site=harbor environment=preview
-  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview","content":true}]
 ```
 
-A prefix given no `folder` goes back to the site's. Promote and rollback never change
+`content` is the environment's own (#3162): `true` makes the folder's records pages of
+this environment and `false` serves its files as they are, whatever the site's mount
+says. Left out, it stays what it is at the prefix. `{"prefix":"/content/","content":false}`
+changes only that, for the folder served there now, and is decided as any other change
+of folder is. `get` answers each environment's `folders`: every prefix with the folder
+it serves, `content`, and `own` for one that is not the site's. The portal's
+Environments list shows the same table.
+
+A prefix given neither goes back to the site's. Promote and rollback never change
 it, a rename keeps it, and removing the environment removes it. It needs read access
 to the folder, and is decided as a release into the environment is: an agent's change
 anywhere but `dev` waits on a person, unless anyone may release there.
@@ -8882,7 +8945,7 @@ it.
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
-| `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release). A file takes `content` or `content_ref`, a managed resource's bytes (#3095) |
+| `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release). A file takes `content` or `content_ref`, a managed resource's bytes (#3095). The answer has how many `redirects` and `headers` rules the release has, with `redirects_added`, `redirects_removed`, `headers_added` and `headers_removed` against the release before; `verbose` lists every rule in `release` (#3172) |
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
 | `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910). A grant to an `email` answers `account_exists`, and when no one has signed in at that address yet a `note` that the grant takes effect at its first sign-in (#3139); it is never refused for that, and the portal's Share dialog shows the same note |
 | `revoke` | `email`, `persona` or `project` |
@@ -9780,8 +9843,9 @@ rendered has the same files either way.
   caller names a folder a site serves, the answer says `served: true` and that
   everyone who can open that site can now open the zip.
 - **What is left out.** Pages made from a content folder are not part of a release.
-  On a site with content folders the answer carries `left_out`: the
-  `content_folders`, and for served pages the count of `pages` the environment
+  For an environment with content folders the answer carries `left_out`: the
+  `content_folders` it serves, its own or the site's (every environment's, for a
+  release none serves), and for served pages the count of `pages` the environment
   serves from them and their `paths` (the first 50).
 
 ## Media folders
@@ -9827,10 +9891,18 @@ and serves the site's otherwise:
 
 ```
 manage_site command=set_environment site=harbor environment=preview
-  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview","content":true}]
 ```
 
-A prefix given no `folder` goes back to the site's. Promote and rollback never change
+`content` is the environment's own (#3162): `true` makes the folder's records pages of
+this environment and `false` serves its files as they are, whatever the site's mount
+says. Left out, it stays what it is at the prefix. `{"prefix":"/content/","content":false}`
+changes only that, for the folder served there now, and is decided as any other change
+of folder is. `get` answers each environment's `folders`: every prefix with the folder
+it serves, `content`, and `own` for one that is not the site's. The portal's
+Environments list shows the same table.
+
+A prefix given neither goes back to the site's. Promote and rollback never change
 it, a rename keeps it, and removing the environment removes it. It needs read access
 to the folder, and is decided as a release into the environment is: an agent's change
 anywhere but `dev` waits on a person, unless anyone may release there.

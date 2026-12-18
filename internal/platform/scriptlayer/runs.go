@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/mcptask"
 	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
@@ -46,7 +47,7 @@ func (h *Handle) handleRuns(ctx context.Context, input manageScriptInput) (*mcp.
 	summaries := make([]map[string]any, 0, len(runs))
 	admin := h.isAdminPersona(ctx)
 	for i := range runs {
-		out := runSummary(sc, &runs[i])
+		out := runview.Summary(sc, &runs[i])
 		if runstate.AdminsOnly(runs[i].Trigger) && !admin {
 			out = handlercmd.Withheld(out)
 		}
@@ -124,7 +125,7 @@ func (h *Handle) handleGetRun(ctx context.Context, input manageScriptInput) (*mc
 	if errResult != nil {
 		return errResult, nil, nil
 	}
-	out := runResult(sc, run)
+	out := runview.Result(sc, run)
 	out["requested_by"] = run.RequestedBy
 	out["params"] = run.Params
 	if run.Call != nil {
@@ -169,6 +170,18 @@ func (h *Handle) handleCancelRun(ctx context.Context, input manageScriptInput) (
 		fieldName: sc.Name, "run_id": run.ID, "status": now,
 		"outcome": string(runcontrol.OutcomeOf(prior, now)), "message": runcontrol.CancelMessage(prior, now),
 	})
+}
+
+// handleMarkLookedAt records that the caller looked at a failed run (#3170).
+func (h *Handle) handleMarkLookedAt(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	out, refusal := h.looked.Answer(ctx, runlooked.Request{
+		RunID: input.RunID, Note: input.Note, By: resolveEmail(ctx),
+		May: func(sc *script.Script) bool { return h.ownsScript(ctx, sc) },
+	})
+	if refusal != "" {
+		return errorResult(refusal), nil, nil
+	}
+	return jsonResult(out)
 }
 
 // readableRunScript resolves the script a run belongs to and applies the run
@@ -291,7 +304,7 @@ func (h *Handle) stateWrite(ctx context.Context, sc *script.Script, action strin
 func stateFields(sc *script.Script, st *script.State, message string) map[string]any {
 	out := map[string]any{
 		fieldName:  sc.Name,
-		"state":    orEmptyParams(st.Value),
+		"state":    runview.EmptyObject(st.Value),
 		"revision": st.Revision,
 	}
 	if st.Revision > 0 {
@@ -302,15 +315,6 @@ func stateFields(sc *script.Script, st *script.State, message string) map[string
 		out["message"] = message
 	}
 	return out
-}
-
-// orEmptyParams normalizes a nil object so the response carries {} rather than
-// null: a script with no state has an empty object, not no object.
-func orEmptyParams(v map[string]any) map[string]any {
-	if v == nil {
-		return map[string]any{}
-	}
-	return v
 }
 
 // liveState reads a script's state for a draft, or nil where this deployment
@@ -418,7 +422,7 @@ func (t *RunTasks) snapshot(sc *script.Script, run *script.Run) (*mcptask.Snapsh
 		snap.Status = mcptask.StatusCancelled
 		snap.StatusMessage = "The run was canceled. The outputs it wrote before it stopped are listed and stand."
 	default:
-		res, _, _ := jsonResult(runview.State(runResult(sc, run), ""))
+		res, _, _ := jsonResult(runview.State(runview.Result(sc, run), ""))
 		raw, err := mcptask.EncodeResult(res)
 		if err != nil {
 			return nil, fmt.Errorf("rendering run %s as a task: %w", run.ID, err)

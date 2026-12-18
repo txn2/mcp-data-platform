@@ -220,6 +220,15 @@ func (r testRunner) RunMaintenance(ctx context.Context, connection, stmt string,
 	return db.RunMaintenance(ctx, connection, stmt, lockTimeout, timeout) //nolint:wrapcheck // the database's typed failure, read by the caller
 }
 
+// MaintainableTables implements AppDBRunner.
+func (r testRunner) MaintainableTables(ctx context.Context, connection, schema, table string) ([]string, error) {
+	db, err := r.d.runner(connection)
+	if err != nil {
+		return nil, err
+	}
+	return db.MaintainableTables(ctx, connection, schema, table) //nolint:wrapcheck // the database's typed failure, read by the caller
+}
+
 // ApplyPersonas implements AppDBRunner.
 func (r testRunner) ApplyPersonas(connection string) []string {
 	db, err := r.d.runner(connection)

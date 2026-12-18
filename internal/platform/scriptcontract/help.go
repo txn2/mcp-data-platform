@@ -7,6 +7,11 @@ package scriptcontract
 const LimitsNote = "A draft run is bounded more tightly than a platform run; the run_ limits are the ones a " +
 	"saved script meets on this deployment. A tool a run calls keeps its own ceiling as well: " +
 	"a trino_export or api_export inside a run is bounded by that tool's timeout. " +
+	"statement_max_timeout_seconds is trino_query's and trino_execute's; a statement on an application " +
+	"database runs at most its connection's statement_timeout_seconds (appdb_statement_limits), which " +
+	"timeout_seconds only lowers: a call asking for more runs under it and answers timeout_capped_by. " +
+	"A tool result over tool_result_max_bytes of JSON fails its call naming both sizes, and the run may " +
+	"go on to ask for a smaller page. " +
 	"The platform never runs a failed run again on its own. A rate-limit refusal of a " +
 	"call is not a script error: the host waits the refusal's interval within the run's " +
 	"deadline and issues the call again, and the wait is written to the run's log; an " +
@@ -32,3 +37,17 @@ const Overlap = "A script's runs may overlap unless it is set to run one at a ti
 	"or running, a scheduled fire is recorded as skipped_overlap naming that run, and run_script and a " +
 	"portal run are refused naming it, with nothing queued. Set exclusive=\"queue\" to have such a run " +
 	"wait instead: it stays pending until no other run of the script is running. A schedule never overlaps itself either way."
+
+// LookedAt is the help command's account of a failed run somebody looked at
+// (#3170).
+const LookedAt = "A failed run can be marked as looked at: mark_looked_at with its run_id and a note of what you found, by " +
+	"the script's owner or an administrator. The run stays failed and shows looked_at, looked_by and looked_note in " +
+	"get_run and runs and on its page, where everyone who can open the run reads the note, so never put a password or " +
+	"key in it. The script stops counting as failing, and its next failed run is a new failure."
+
+// EndpointCall is the help command's account of handler_call (#3171).
+const EndpointCall = "handler_call sends one request to an endpoint as you (endpoint, environment, method, path, query, body) " +
+	"and returns its status, headers and body. It is not a draft: what the handler writes is kept. The endpoint checks " +
+	"you as it checks anyone: callers, rate limits, bot check. An endpoint of an application runs for the application's " +
+	"owner and administrators, in the environment named, and one with auth_mode application is refused, since its " +
+	"callers are the application's own users."

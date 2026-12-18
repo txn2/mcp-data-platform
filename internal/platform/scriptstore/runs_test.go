@@ -28,6 +28,7 @@ var runSelectColumns = []string{
 	"heartbeat_at", "failure_cause", "created_at", "updated_at", "state_checkpoint",
 	"event_source", "event_id", "event",
 	"call", "run_as", "call_handler_id", "environment",
+	"looked_at", "looked_by", "looked_note",
 }
 
 // Positions in runSelectColumns the tests below set.
@@ -55,6 +56,7 @@ func runRow(status string, attempt int, outputs []byte) []driver.Value { //nolin
 		nil, "", rowTime, rowTime, false,
 		"", "", nil,
 		nil, nil, "", "",
+		nil, "", "",
 	}
 }
 

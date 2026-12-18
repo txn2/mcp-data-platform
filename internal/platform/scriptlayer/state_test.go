@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -183,6 +184,6 @@ func TestLiveState(t *testing.T) {
 }
 
 func TestOrEmptyParams(t *testing.T) {
-	assert.Equal(t, map[string]any{}, orEmptyParams(nil))
-	assert.Equal(t, map[string]any{"k": 1}, orEmptyParams(map[string]any{"k": 1}))
+	assert.Equal(t, map[string]any{}, runview.EmptyObject(nil))
+	assert.Equal(t, map[string]any{"k": 1}, runview.EmptyObject(map[string]any{"k": 1}))
 }

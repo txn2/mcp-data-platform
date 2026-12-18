@@ -4,6 +4,7 @@ import type { ScratchTable } from "@/api/tables/types";
 import {
   useScratchTable,
   useScratchTables,
+  useRegisterTable,
   useUnregisterTable,
   TableApiError,
 } from "@/api/tables/hooks";
@@ -19,6 +20,7 @@ vi.mock("@/api/tables/hooks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/tables/hooks")>()),
   useScratchTables: vi.fn(),
   useScratchTable: vi.fn(),
+  useRegisterTable: vi.fn(),
   useUnregisterTable: vi.fn(),
 }));
 
@@ -130,6 +132,24 @@ describe("the scratch table listing", () => {
     );
   });
 
+  it("tags a conversion that is running or failed, with no columns to count (#3176)", () => {
+    const waiting = { columns: [], converted: true, format: "parquet" as const };
+    render(
+      <ScratchTablesTable
+        rows={[
+          row({ ...waiting, id: "reg_c", state: "converting", read_bytes: 38, total_bytes: 100 }),
+          row({ ...waiting, id: "reg_f", state: "failed", conversion_error: "line 4: not a number" }),
+        ]}
+        isLoading={false}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Converting 38%")).toBeTruthy();
+    expect(screen.getByText("Conversion failed")).toBeTruthy();
+    expect(screen.queryByText("Follows the file")).toBeNull();
+    expect(screen.getByTestId("scratch-table-reg_c").querySelectorAll("td")[3]?.textContent).toBe("");
+  });
+
   it("says so when the filters match nothing", () => {
     render(<ScratchTablesTable rows={[]} isLoading={false} onOpen={vi.fn()} />);
     expect(screen.getByText("No table matches these filters.")).toBeTruthy();
@@ -186,7 +206,11 @@ describe("where a source opens", () => {
 describe("one registration at an address of its own", () => {
   const unregister = { mutate: vi.fn(), isPending: false };
 
+  const register = { mutate: vi.fn(), isPending: false, isError: false };
+
   beforeEach(() => {
+    register.mutate = vi.fn();
+    vi.mocked(useRegisterTable).mockReturnValue(register as unknown as ReturnType<typeof useRegisterTable>);
     unregister.mutate = vi.fn();
     vi.mocked(useUnregisterTable).mockReturnValue(
       unregister as unknown as ReturnType<typeof useUnregisterTable>,
@@ -262,6 +286,48 @@ describe("one registration at an address of its own", () => {
     expect(screen.getByText("Columns (2)")).toBeTruthy();
     expect(screen.getByText("region")).toBeTruthy();
     expect(screen.getByText("s3://portal-assets/assets/ast-008/")).toBeTruthy();
+  });
+
+  it("says which copy of its file the table reads, and why (#3173)", () => {
+    open({
+      converted: true,
+      converted_because: "The file stores `revenue` as an unsigned integer.",
+      columns: [{ name: "revenue", type: "BIGINT", stored_as: "UINT32" }],
+    });
+    const note = screen.getByRole("note");
+    expect(note.textContent).toContain("Reads a converted copy of Regional sales summary");
+    expect(note.textContent).toContain("The file stores revenue as an unsigned integer.");
+    expect(screen.getByText("Query it")).toBeTruthy();
+  });
+
+  it("shows a first conversion's progress, with nothing to query until the table exists (#3176)", () => {
+    open({ converted: true, columns: [], sample_sql: undefined, state: "converting", read_bytes: 38, total_bytes: 100 });
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("38");
+    expect(screen.getByText(/You can leave this page/)).toBeTruthy();
+    expect(screen.queryByText("Query it")).toBeNull();
+    expect(screen.queryByText(/^Columns/)).toBeNull();
+  });
+
+  it("registers a failed conversion again and opens the registration that replaces it (#3176)", () => {
+    const failed: Partial<ScratchTable> = {
+      converted: true, columns: [], state: "failed", conversion_error: "Line 8 has 5 values.",
+    };
+    const onNavigate = vi.fn();
+    vi.mocked(useScratchTable).mockReturnValue({
+      data: row(failed), isLoading: false, error: null,
+    } as unknown as ReturnType<typeof useScratchTable>);
+    render(<ScratchTableDetailPage registrationId="reg_1" onBack={vi.fn()} onNavigate={onNavigate} />);
+    expect(screen.getByText(/Line 8 has 5 values/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Register again" }));
+    const [body, options] = register.mutate.mock.calls[0]!;
+    expect(body).toMatchObject({ connection: "acme-scratch", table_name: "analyst_regional_sales" });
+    options.onSuccess({ id: "reg_9" });
+    expect(onNavigate).toHaveBeenCalledWith("/scratch-tables/reg_9");
+    cleanup();
+
+    open({ ...failed, can_unregister: false });
+    expect(screen.getByText("The conversion to Parquet failed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Register again" })).toBeNull();
   });
 
   it("says what the file is read as", () => {

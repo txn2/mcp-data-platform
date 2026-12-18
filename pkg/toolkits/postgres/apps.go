@@ -2,11 +2,7 @@ package postgres
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/pbkdf2"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -16,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/txn2/mcp-data-platform/internal/pgproto"
 )
 
 // applications is what the toolkit asks about the applications that hold an
@@ -258,9 +256,9 @@ func (t *Toolkit) CreateRunRole(ctx context.Context, connection, schema string) 
 	if err := c.mayCreateRole(ctx, connection, schema, role); err != nil {
 		return "", "", err
 	}
-	password, verifier, err := newRunRolePassword()
+	password, verifier, err := pgproto.NewPassword()
 	if err != nil {
-		return "", "", err
+		return "", "", err //nolint:wrapcheck // names the step itself
 	}
 	create := "/* mcp-data-platform */ CREATE ROLE " + pgx.Identifier{role}.Sanitize() +
 		" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" + verifier + "'"
@@ -520,45 +518,6 @@ func (t *Toolkit) DropRunRole(ctx context.Context, connection, schema string) er
 		return c.failure(ctx, err)
 	}
 	return nil
-}
-
-// scramIterations is the PBKDF2 iteration count of a run role's verifier,
-// PostgreSQL's own default.
-const scramIterations = 4096
-
-// newRunRolePassword generates a run role's password, 32 random bytes, and
-// the SCRAM-SHA-256 verifier PostgreSQL stores for it (RFC 7677, in
-// PostgreSQL's SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey>
-// form). Holding the verifier does not let anyone log in.
-func newRunRolePassword() (password, verifier string, err error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", "", fmt.Errorf("appdb: generating a password: %w", err)
-	}
-	password = base64.RawURLEncoding.EncodeToString(raw)
-	verifier, err = scramVerifier(password)
-	return password, verifier, err
-}
-
-// scramVerifier is password's SCRAM-SHA-256 verifier with a fresh salt.
-func scramVerifier(password string) (string, error) {
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", fmt.Errorf("appdb: generating a salt: %w", err)
-	}
-	salted, err := pbkdf2.Key(sha256.New, password, salt, scramIterations, sha256.Size)
-	if err != nil {
-		return "", fmt.Errorf("appdb: deriving the verifier: %w", err)
-	}
-	mac := func(key []byte, msg string) []byte {
-		h := hmac.New(sha256.New, key)
-		_, _ = h.Write([]byte(msg))
-		return h.Sum(nil)
-	}
-	stored := sha256.Sum256(mac(salted, "Client Key"))
-	server := mac(salted, "Server Key")
-	enc := base64.StdEncoding.EncodeToString
-	return fmt.Sprintf("SCRAM-SHA-256$%d:%s$%s:%s", scramIterations, enc(salt), enc(stored[:]), enc(server)), nil
 }
 
 // appPoolKey is the key an application's run-role pool is kept under among a

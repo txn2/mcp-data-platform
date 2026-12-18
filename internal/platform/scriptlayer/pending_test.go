@@ -13,9 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
@@ -116,7 +118,10 @@ func TestARefusedCreateIsFixedWithASmallPatch(t *testing.T) {
 		Edits: []textpatch.Edit{{Op: "replace", Find: `"wrong\n"`, Replace: `"` + strings.Repeat("x", 36) + `\n"`}},
 	}))
 	assert.Equal(t, true, dry["pending"])
+	assert.Equal(t, true, dry["ok"], "the gate ran on the patched create (#3168): %v", dry["save_refusal"])
+	assert.Contains(t, dry, "tests")
 	assert.Empty(t, store.scripts, "a dry run saves nothing")
+	assert.Contains(t, pending.creates["jane@example.com/flow"].Source, `"wrong\n"`, "and leaves the pending create as it was")
 
 	saved := call(t, h, authorCtx(), manageScriptInput{
 		Command: cmdPatch, Name: "flow",
@@ -146,6 +151,47 @@ func TestARefusedPatchOfAPendingCreateKeepsThePatchedSource(t *testing.T) {
 		Command: cmdPatch, Name: "flow", Edits: []textpatch.Edit{{Op: "replace", Find: "no such text", Replace: "x"}},
 	})
 	assert.True(t, bad.IsError, "an anchor that is not there is refused as a saved script's would be")
+}
+
+// TestDraftsActOnAPendingCreate is #3168 for a script not saved yet.
+func TestDraftsActOnAPendingCreate(t *testing.T) {
+	h, store, pending := pendingHandle(bigFlow())
+	call(t, h, authorCtx(), manageScriptInput{
+		Command: cmdCreate, Name: "flow", SourceRef: "mcp:resource:src1", Params: []script.Param{{Name: "day", Type: "string"}},
+	})
+	right := []textpatch.Edit{{Op: "replace", Find: `"wrong\n"`, Replace: `"` + strings.Repeat("x", 36) + `\n"`}}
+
+	before := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdTest, Name: "flow"}))
+	assert.Equal(t, false, before["ok"])
+	assert.Equal(t, drafted.PendingCreate, before["source_used"])
+	dry := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdTest, Name: "flow", DryRun: true, Edits: right}))
+	assert.Equal(t, true, dry["ok"])
+	assert.Contains(t, pending.creates["jane@example.com/flow"].Source, `"wrong\n"`)
+
+	fixed := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdTest, Name: "flow", Edits: right}))
+	assert.Equal(t, true, fixed["ok"], fixed)
+	assert.Contains(t, fixed["pending"], "command=patch name=flow")
+	after := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdValidate, Name: "flow"}))
+	assert.Equal(t, true, after["ok"], after)
+	kept := pending.creates["jane@example.com/flow"]
+	assert.Equal(t, "day", kept.Params[0].Name, "the create keeps what it was sent with")
+	assert.Empty(t, store.scripts)
+
+	bad := call(t, h, authorCtx(), manageScriptInput{Command: cmdRunDraft, Name: "flow", Edits: []textpatch.Edit{{Op: "replace", Find: "gone", Replace: "x"}}})
+	assert.Contains(t, resultText(bad), "PATCH_NO_MATCH")
+	h.pending = keptPending{failingPending{}, kept}
+	lost := call(t, h, authorCtx(), manageScriptInput{Command: cmdTest, Name: "flow", Edits: []textpatch.Edit{{Op: "append", Text: "# more"}}})
+	assert.Contains(t, resultText(lost), "could not be kept")
+}
+
+// keptPending reads one create and cannot keep another.
+type keptPending struct {
+	failingPending
+	create scriptpending.Create
+}
+
+func (k keptPending) Get(context.Context, string, string) (*scriptpending.Create, error) {
+	return &k.create, nil
 }
 
 func TestSourceRefRefusals(t *testing.T) {

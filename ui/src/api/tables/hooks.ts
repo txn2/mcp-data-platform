@@ -94,7 +94,11 @@ export function useTableRegistrations(kind: TableSourceKind, id: string | undefi
 export const CONVERSION_POLL_MS = 3000;
 
 function converting(list: TableRegistrationList | undefined): boolean {
-  return (list?.table_registrations ?? []).some((r) => r.state === "converting");
+  return anyConverting(list?.table_registrations);
+}
+
+function anyConverting(rows: TableRegistration[] | undefined): boolean {
+  return (rows ?? []).some((r) => r.state === "converting");
 }
 
 // useTableConnections lists the connections this person can register onto.
@@ -225,11 +229,13 @@ function scratchTableQueryString(params: ScratchTableQuery): string {
 
 // useScratchTables lists every registration this person may see: the ones on
 // the connections their persona is granted, whichever file each was built
-// over. An administrator sees all of them.
+// over. An administrator sees all of them. It reads again while a conversion
+// on the page runs, as a file's own panel does (#3176).
 export function useScratchTables(params: ScratchTableQuery) {
   return useQuery({
     queryKey: scratchTablesKey(params),
     queryFn: () => tableFetch<ScratchTableList>(`/api/v1/tables${scratchTableQueryString(params)}`),
+    refetchInterval: (query) => (anyConverting(query.state.data?.data) ? CONVERSION_POLL_MS : false),
   });
 }
 
@@ -241,5 +247,6 @@ export function useScratchTable(id: string | undefined) {
     queryKey: ["scratch-table", id],
     queryFn: () => tableFetch<ScratchTable>(`/api/v1/tables/${encodeURIComponent(id as string)}`),
     enabled: Boolean(id),
+    refetchInterval: (query) => (query.state.data?.state === "converting" ? CONVERSION_POLL_MS : false),
   });
 }

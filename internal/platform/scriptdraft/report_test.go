@@ -1,11 +1,15 @@
 package scriptdraft
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptout/exportrecord"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -52,4 +56,40 @@ func TestReport_State(t *testing.T) {
 	assert.Equal(t, map[string]any{"through": 9}, saved["state"])
 	assert.NotContains(t, saved, "state_checkpoint")
 	assert.NotContains(t, saved, "state_discarded")
+}
+
+// TestReport_ExportBodies is #3169: each text export shows the start of its
+// body, 2 KB of one and 8 KB of them all, and a binary one shows none.
+func TestReport_ExportBodies(t *testing.T) {
+	long := func(name string) scriptrun.ExportRecord {
+		return scriptrun.ExportRecord{Name: name, Format: "csv", Head: &exportrecord.Head{Body: strings.Repeat("x", exportHeadBytes), Truncated: true}}
+	}
+	out := Report(&script.Script{ID: "sc_1", Name: "r"}, &Outcome{RunID: "r1", Result: &scriptrun.Result{Exports: []scriptrun.ExportRecord{
+		{Name: "short", Format: "markdown", Head: &exportrecord.Head{Body: "# Hi"}},
+		{Name: "book", Format: "xlsx"},
+		long("a"), long("b"), long("c"), long("d"), long("e"),
+	}}})
+	encoded, err := json.Marshal(out["exports"])
+	require.NoError(t, err)
+	var rows []map[string]any
+	require.NoError(t, json.Unmarshal(encoded, &rows))
+	require.Len(t, rows, 7)
+	assert.Equal(t, "# Hi", rows[0]["body"])
+	assert.Equal(t, false, rows[0]["truncated"])
+	assert.Equal(t, "book", rows[1]["name"])
+	assert.NotContains(t, rows[1], "body")
+	assert.NotContains(t, rows[1], "truncated")
+	total := 0
+	for _, r := range rows {
+		body, _ := r["body"].(string)
+		assert.LessOrEqual(t, len(body), exportHeadBytes)
+		total += len(body)
+	}
+	assert.Equal(t, exportHeadsBytes, total)
+	assert.Empty(t, rows[6]["body"])
+	assert.Equal(t, true, rows[6]["truncated"], "nothing of it shown is said")
+
+	none, err := json.Marshal(Report(&script.Script{Name: "r"}, &Outcome{Result: &scriptrun.Result{}})["exports"])
+	require.NoError(t, err)
+	assert.JSONEq(t, `[]`, string(none))
 }

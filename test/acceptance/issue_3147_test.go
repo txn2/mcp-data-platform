@@ -146,7 +146,7 @@ func issue3147Register(t *testing.T, c *client, reference, table string) map[str
 	if out["state"] != "converting" {
 		t.Errorf("the register did not answer while the conversion runs: %v", out)
 	}
-	if msg, _ := out["message"].(string); !strings.Contains(msg, "Converting the CSV to Parquet") {
+	if msg, _ := out["message"].(string); !strings.Contains(msg, "Converting the file") {
 		t.Errorf("the register's message does not say the file is converting: %q", msg)
 	}
 	return out

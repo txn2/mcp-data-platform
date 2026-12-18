@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -198,6 +199,25 @@ func (h *Handle) handleFormPreview(ctx context.Context, input manageScriptInput)
 	out, err := h.endpoints.Commands.Preview(ctx, req)
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
+	}
+	return jsonResult(out)
+}
+
+// handleHandlerCall sends an endpoint one request as the caller (#3171).
+func (h *Handle) handleHandlerCall(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	if h.endpoints == nil {
+		return errorResult(epcall.ErrOff.Error()), nil, nil
+	}
+	req := epcall.Request{Sent: input.Sent, Endpoint: input.Endpoint, Environment: input.Environment}
+	if input.Path != nil {
+		req.Path = *input.Path
+	}
+	if pc := middleware.GetPlatformContext(ctx); pc != nil {
+		req.Person = epcall.Person{UserID: pc.UserID, Email: pc.UserEmail, AuthType: pc.AuthType, APIKey: pc.APIKeyName, Roles: pc.Roles}
+	}
+	out, refusal := h.endpoints.Calls.Answer(ctx, req)
+	if refusal != "" {
+		return errorResult(refusal), nil, nil
 	}
 	return jsonResult(out)
 }

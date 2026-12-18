@@ -31,7 +31,7 @@ func (t *Tool) move(ctx context.Context, req *mcp.CallToolRequest, actor applica
 			move, _ := m.(appsvc.Move)
 			return t.Service.RequestMove(ctx, actor, move, in.Reason) //nolint:wrapcheck // the caller's message
 		},
-		Message: message,
+		Message: message, PortalURL: t.PortalURL,
 		Result: func(v any) *mcp.CallToolResult {
 			res, _, _ := jsonResult(v)
 			return res

@@ -34,7 +34,7 @@ func TestSentence(t *testing.T) {
 	first := Registration{
 		State: StateConverting, ReadBytes: 812_000_000, TotalBytes: 2_100_000_000, At: now,
 	}
-	assert.Equal(t, "Converting the CSV to Parquet: 38% (812 MB of 2.1 GB). The table appears when the conversion finishes.",
+	assert.Equal(t, "Converting the file: 38% (812 MB of 2.1 GB). The table appears when the conversion finishes.",
 		first.Sentence(now))
 
 	follow := first
@@ -121,4 +121,40 @@ func TestOutcomeSentences(t *testing.T) {
 	assert.Contains(t, report.Summary(), "now reads version 2")
 	assert.Equal(t, "put 1 row back onto one line", RepairSummary(tablecsv.NormalizeReport{RowsRepaired: 1}))
 	assert.Equal(t, "rewrote it as a plain UTF-8 CSV", RepairSummary(tablecsv.NormalizeReport{}))
+}
+
+// TestConvertedBecause is what every surface says about a table that reads a
+// copy of its file.
+func TestConvertedBecause(t *testing.T) {
+	const again = " The copy is made again with each new version of the file."
+	copied := Registration{ConvertedKey: "d/_tables/r/data.parquet", Follow: true}
+	with := func(cols ...tablecsv.Column) Registration {
+		r := copied
+		r.Columns = cols
+		return r
+	}
+	count := tablecsv.Column{Name: "count", Type: "BIGINT", StoredAs: "UINT32"}
+	total := tablecsv.Column{Name: "total", Type: "DECIMAL(20,0)", StoredAs: "UINT64"}
+	text := tablecsv.Column{Name: "id", Type: "VARCHAR"}
+
+	assert.Empty(t, Registration{Columns: []tablecsv.Column{text}}.ConvertedBecause("d/x.csv"))
+	assert.Equal(t, "The file stores `count` as an unsigned integer, which the query engine reads back wrongly. "+
+		"The copy holds the same values as `BIGINT`, and is made again with each new version of the file.", with(text, count).ConvertedBecause("d/x.parquet"))
+	two := with(count, total, tablecsv.Column{Name: "seen", Type: "BIGINT", StoredAs: "UINT32"})
+	two.Follow = false
+	assert.Equal(t, "The file stores `count`, `total` and `seen` as unsigned integers, which the query engine reads back wrongly. "+
+		"The copy holds the same values as `BIGINT` and `DECIMAL(20,0)`.", two.ConvertedBecause("d/x.parquet"))
+	many := make([]tablecsv.Column, 500)
+	for i := range many {
+		many[i] = count
+	}
+	assert.Contains(t, with(many...).ConvertedBecause("d/x.parquet"), "`count` and 490 more as unsigned integers",
+		"the sentence names ten and counts the rest")
+	assert.Equal(t, "The file stores unsigned integers, which the query engine reads back wrongly."+again,
+		copied.ConvertedBecause("d/x.parquet"), "before the first conversion is done")
+
+	assert.Equal(t, "The CSV is compressed, or too large to read directly."+again, with(text).ConvertedBecause("d/x.csv.gz"))
+	typed := with(tablecsv.Column{Name: "id", Type: "BIGINT"})
+	typed.ColumnsGiven = true
+	assert.Equal(t, "The CSV's columns were given types, and a CSV read directly has only text."+again, typed.ConvertedBecause("d/x.csv"))
 }

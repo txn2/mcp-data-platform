@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
@@ -45,8 +46,9 @@ const (
 )
 
 // Commands is every handler command, in the order the schema lists them,
-// with form_preview, which opens an endpoint form's preview.
-var Commands = []string{Set, List, Get, Enable, Disable, Delete, Test, Environment, epcmd.CmdFormPreview}
+// with handler_call, which sends an endpoint one request (#3171), and
+// form_preview, which opens an endpoint form's preview.
+var Commands = []string{Set, List, Get, Enable, Disable, Delete, Test, Environment, epcall.Command, epcmd.CmdFormPreview}
 
 // Removed are the commands the handler commands replaced, with what replaces
 // each: a call to one is refused naming it, and none is an alias.
@@ -95,6 +97,7 @@ func Properties() map[string]any {
 		},
 	}
 	maps.Copy(props, callProperties())
+	maps.Copy(props, epcall.Properties())
 	return props
 }
 
@@ -239,10 +242,11 @@ func RunTest(ctx context.Context, admin bool, t Tester, connection string, s Cal
 }
 
 // Withheld is a watch's run as its owner, who is not an administrator, lists
-// it: that it ran and how, never what it was given or wrote (#2635).
+// it: that it ran and how, never what it was given or wrote (#2635), and that
+// somebody looked at it, never their note (#3170).
 func Withheld(out map[string]any) map[string]any {
 	kept := map[string]any{"withheld": "a watch's run holds another person's call: an administrator reads what it was given, printed and wrote"}
-	for _, k := range []string{keyName, "run_id", "status", "version", "trigger", "attempt", "started_at", "finished_at", "duration_ms"} {
+	for _, k := range []string{keyName, "run_id", "status", "version", "trigger", "attempt", "started_at", "finished_at", "duration_ms", "looked_at", "looked_by"} {
 		if v, ok := out[k]; ok {
 			kept[k] = v
 		}

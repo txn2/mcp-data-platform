@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexamples"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpace"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -42,15 +43,22 @@ func (h *Handle) handleHelp(ctx context.Context, _ manageScriptInput) (*mcp.Call
 			"statement_default_timeout_seconds": int(min(scriptstmt.ToolDefaultTimeout, h.runLimits.MaxStatementTimeout).Seconds()),
 			"statement_max_timeout_seconds":     int(h.runLimits.MaxStatementTimeout.Seconds()),
 			"statement_max_timeout_key":         scriptstmt.MaxTimeoutKey,
-			"output_max_bytes":                  scriptrun.MaxOutputBytes,
-			"log_bytes":                         scriptrun.MaxLogBytes,
-			"max_source_bytes":                  script.MaxSourceBytes,
-			"state_bytes":                       script.MaxStateBytes,
-			"sleep_max_seconds":                 scriptpace.MaxSeconds,
-			"draft_max_seconds":                 int(h.longDrafts.Max() / time.Second),
-			"note":                              scriptcontract.LimitsNote,
+			// A statement on an application database runs under its
+			// connection's own ceiling (#3165).
+			"appdb_statement_limits": scriptsession.AppDBLimits(ctx),
+			// The most one tool call hands a script (#3166).
+			"tool_result_max_bytes": scriptsession.MaxToolResultBytes,
+			"output_max_bytes":      scriptrun.MaxOutputBytes,
+			"log_bytes":             scriptrun.MaxLogBytes,
+			"max_source_bytes":      script.MaxSourceBytes,
+			"state_bytes":           script.MaxStateBytes,
+			"sleep_max_seconds":     scriptpace.MaxSeconds,
+			"draft_max_seconds":     int(h.longDrafts.Max() / time.Second),
+			"note":                  scriptcontract.LimitsNote,
 		},
 		"overlap":         scriptcontract.Overlap,
+		"looked_at":       scriptcontract.LookedAt,
+		"handler_call":    scriptcontract.EndpointCall,
 		"examples":        names,
 		"read_an_example": "Call get with name=" + scriptexamples.All[0].Name + " to read one.",
 		"see_also":        scriptcontract.KnowledgePages,

@@ -16,6 +16,7 @@ import {
 import { formatDuration } from "@/lib/formatDuration";
 import type { Audience } from "./ScriptListing";
 import { runStatusLabel, runStatusVariant, runWhen } from "./runFormat";
+import { LookedAtBadge } from "./ScriptRunLooked";
 
 // ScriptRunsList is every run of every script the reader may see, newest first
 // (#1405), on both surfaces: the runs of the scripts a person owns, and every
@@ -208,7 +209,10 @@ function RunRow({
         )}
       </TableCell>
       <TableCell>
-        <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status, run.cause)}</Badge>
+        <span className="flex flex-wrap gap-1">
+          <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status, run.cause)}</Badge>
+          <LookedAtBadge run={run} />
+        </span>
       </TableCell>
       <TableCell className="text-xs">{run.trigger}</TableCell>
       <TableCell className="text-xs">{runWhen(run)}</TableCell>

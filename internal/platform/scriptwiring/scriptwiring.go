@@ -172,7 +172,11 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// application it names (#2709).
 	layer.SetDraftApplications(appstore.DraftIn(deps.DB))
 	// update rename_to renames a script (#2875).
-	layer.SetRenamer(ScriptRenamer(deps.DB, endpoints, deps.Audit, deps.Authority))
+	renamer := ScriptRenamer(deps.DB, endpoints, deps.Audit, deps.Authority)
+	if renamer != nil {
+		renamer.PortalURL = deps.PortalURL
+	}
+	layer.SetRenamer(renamer)
 	appDeps := applicationDeps(deps, endpoints, layer.SaveGate(), sites)
 	appDeps.Handlers = layer.Handlers()
 	if svc := appwire.Register(deps.Server, appDeps); svc != nil {
@@ -280,7 +284,7 @@ func applicationDeps(deps Deps, endpoints *epwire.Endpoints, gate *scriptsave.Ga
 	d := appwire.Deps{
 		DB: deps.DB, Toolkits: deps.Toolkits, Bucket: deps.Bucket, Prefix: deps.Prefix,
 		Lander: deps.Lander, Reader: deps.Sources, Claims: resourcewrite.CallerClaims,
-		Reach: deps.AppDBReach,
+		Reach: deps.AppDBReach, PortalURL: deps.PortalURL,
 	}
 	if sealer, ok := deps.Encryptor.(appsvc.Sealer); ok && sealer != nil {
 		d.Sealer = sealer

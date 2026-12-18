@@ -77,6 +77,7 @@ vi.mock("@/api/portal/hooks/scripts", () => ({
   // The run history's stop control (#1847), and the one predicate that says
   // a run is still in flight, which is a rule rather than a request.
   useCancelScriptRun: vi.fn(),
+  useMarkRunLookedAt: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false }),
   isRunInFlight: (run?: { status: string }) => run?.status === "pending" || run?.status === "running",
 }));
 

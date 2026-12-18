@@ -68,15 +68,6 @@ func TestCleanPath(t *testing.T) {
 	}
 }
 
-func TestIsJunk(t *testing.T) {
-	for _, name := range []string{".DS_Store", "assets/.DS_Store", "Thumbs.db", "a/b/Thumbs.db", "__MACOSX/a/b"} {
-		assert.True(t, isJunk(name), name)
-	}
-	for _, name := range []string{"index.html", "a/__MACOSX/b", ".env", "thumbs.db"} {
-		assert.False(t, isJunk(name), name)
-	}
-}
-
 func TestContentTypeOfAndCompressible(t *testing.T) {
 	assert.Equal(t, "application/octet-stream", contentTypeOf("no-extension"))
 	assert.Equal(t, "application/octet-stream", contentTypeOf("a.unknownext"))

@@ -65,7 +65,65 @@ func foldered(t *testing.T) (Ops, *memStore, *fakeApprovals, *library) { //nolin
 var agent = sitesvc.Actor{Email: owner.Email, Agent: true}
 
 func set(ops Ops, a sitesvc.Actor, env string, m ...site.Mount) (*sitesvc.EnvironmentResult, error) {
-	return ops.SetEnvironment(context.Background(), a, "marketing", env, sitesvc.EnvironmentChange{Folders: m})
+	changes := make([]site.FolderChange, 0, len(m))
+	for _, one := range m {
+		changes = append(changes, site.FolderChange{Prefix: one.Prefix, Scope: one.Scope, ScopeID: one.ScopeID, Folder: one.Folder})
+	}
+	return change(ops, a, env, changes...)
+}
+
+func change(ops Ops, a sitesvc.Actor, env string, c ...site.FolderChange) (*sitesvc.EnvironmentResult, error) {
+	return ops.SetEnvironment(context.Background(), a, "marketing", env, sitesvc.EnvironmentChange{Folders: c})
+}
+
+// TestFolders_ContentIsTheEnvironmentsOwn holds #3162: whether a folder's
+// records are pages is set per environment, alone or with the folder, through
+// the decision a folder change takes.
+func TestFolders_ContentIsTheEnvironmentsOwn(t *testing.T) {
+	ops, store, approvals, lib := foldered(t)
+	st := store.sites[siteID]
+	pages, files := true, false
+	served := func(env string) site.EnvironmentFolder { return st.FoldersOf(env)[0] }
+
+	_, err := change(ops, agent, "stage", site.FolderChange{Prefix: "/news/", Content: &pages})
+	var ask *PersonDecisionError
+	require.ErrorAs(t, err, &ask, "the flag alone publishes the folder's records, so a person decides it")
+	assert.Contains(t, ask.Move.Question(), "/news/ from global:news/live to global:news/live as pages")
+	assert.False(t, served("stage").Content)
+	_, err = change(ops, stranger, "stage", site.FolderChange{Prefix: "/news/", Content: &pages})
+	require.Error(t, err, "someone who does not manage the site")
+	res, err := change(ops, owner, envProd, site.FolderChange{Prefix: "/news/", Content: &pages})
+	require.NoError(t, err)
+	assert.Equal(t, StatusAwaitingApproval, res.Status)
+	assert.Contains(t, approvals.envSubmitted[0].Rendering, "as pages")
+	assert.False(t, served(envProd).Content)
+
+	_, err = change(ops, owner, "stage", site.FolderChange{Prefix: "/news/", Content: &pages})
+	require.NoError(t, err)
+	assert.Equal(t, site.EnvironmentFolder{Prefix: "/news/", Scope: "global", Folder: "news/live", Content: true, Own: true}, served("stage"))
+	assert.False(t, served(site.EnvDev).Content, "every other environment keeps the site's")
+	assert.True(t, st.HasContent("stage"))
+	assert.False(t, st.HasContent(site.EnvDev))
+
+	_, err = set(ops, owner, "stage", mount("news/draft"))
+	require.NoError(t, err)
+	assert.True(t, served("stage").Content, "a folder named without the flag keeps it")
+	_, err = change(ops, owner, "stage", site.FolderChange{Prefix: "/news/", Scope: "global", Folder: "news/live", Content: &files})
+	require.NoError(t, err)
+	assert.False(t, served("stage").Content)
+
+	st.Media[0].Content = true
+	assert.False(t, served("stage").Content, "the site's flag does not decide it")
+	_, err = set(ops, owner, "stage", site.Mount{Prefix: "/news/"})
+	require.NoError(t, err)
+	assert.True(t, served("stage").Content, "back on the site's folder, it is the site's")
+	lib.fail = errors.New("written")
+	_, err = change(ops, owner, "stage", site.FolderChange{Prefix: "/news/", Content: &pages})
+	require.NoError(t, err, "what it asks for is how it stands")
+
+	lib.readable["news/live"] = false
+	_, err = change(ops, owner, "stage", site.FolderChange{Prefix: "/news/", Content: &files})
+	require.ErrorContains(t, err, "that you can read")
 }
 
 func TestFolders_AnAgentSetsDevAndAPersonDecidesTheRest(t *testing.T) {
@@ -144,7 +202,7 @@ func TestFolders_Refusals(t *testing.T) {
 	bare, _, _ := fixture(t)
 	_, err := set(bare, owner, "stage", mount("news/live"))
 	require.ErrorContains(t, err, "cannot mount media")
-	_, err = ops.SetEnvironment(context.Background(), owner, "nope", "stage", sitesvc.EnvironmentChange{Folders: []site.Mount{mount("news/live")}})
+	_, err = ops.SetEnvironment(context.Background(), owner, "nope", "stage", sitesvc.EnvironmentChange{Folders: []site.FolderChange{{Prefix: "/news/", Scope: "global", Folder: "news/live"}}})
 	require.ErrorIs(t, err, site.ErrNotFound)
 }
 

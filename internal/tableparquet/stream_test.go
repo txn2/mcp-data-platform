@@ -35,7 +35,7 @@ func TestStreamWriter_CutsRowGroupsAsItWrites(t *testing.T) {
 	assert.Len(t, f.RowGroups(), 3, "two full groups and the rest")
 	assert.EqualValues(t, rows, f.NumRows())
 
-	got, err := Columns(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	got, _, err := Columns(bytes.NewReader(out.Bytes()), int64(out.Len()))
 	require.NoError(t, err)
 	assert.Equal(t, cols, got)
 }

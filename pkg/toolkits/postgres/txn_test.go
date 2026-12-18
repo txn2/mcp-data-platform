@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/pglex"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
 
@@ -304,9 +305,9 @@ func (c *connTx) Conn() *pgx.Conn { return c.pc }
 
 func TestSessionControlIsRefused(t *testing.T) {
 	for _, sql := range []string{"DEALLOCATE ALL", "discard plans", "  BEGIN", "PREPARE TRANSACTION 'x'"} {
-		require.Error(t, refuseTransactionControl(sql), sql)
+		require.Error(t, pglex.RefuseControl(sql), sql)
 	}
-	require.NoError(t, refuseTransactionControl("SELECT 1"))
+	require.NoError(t, pglex.RefuseControl("SELECT 1"))
 }
 
 func TestResetKeepsPreparedOnlyWithTheCache(t *testing.T) {
@@ -401,13 +402,13 @@ func TestSavepointSQLIsRefusedNamingTheStatement(t *testing.T) {
 		"SAVEPOINT x": "SAVEPOINT", "RELEASE SAVEPOINT x": "RELEASE", "release x": "RELEASE",
 		"ROLLBACK TO x": "ROLLBACK TO", "rollback transaction to savepoint x": "ROLLBACK TO",
 	} {
-		err := refuseTransactionControl(sql)
+		err := pglex.RefuseControl(sql)
 		require.Error(t, err, sql)
 		assert.Contains(t, err.Error(), "a "+word+" statement is not run", sql)
 		assert.Contains(t, err.Error(), "tx.savepoint", sql)
 	}
-	assert.ErrorContains(t, refuseTransactionControl("ROLLBACK"), "platform.transaction")
+	assert.ErrorContains(t, pglex.RefuseControl("ROLLBACK"), "platform.transaction")
 	for _, sql := range []string{"COPY t FROM PROGRAM 'id'", "copy t to stdout", "/* x */ (COPY t TO '/tmp/f')"} {
-		assert.ErrorContains(t, refuseTransactionControl(sql), "a COPY statement is not run", sql)
+		assert.ErrorContains(t, pglex.RefuseControl(sql), "a COPY statement is not run", sql)
 	}
 }

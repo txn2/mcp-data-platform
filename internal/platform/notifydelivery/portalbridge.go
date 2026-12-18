@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
-	"net/url"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -215,22 +215,11 @@ func (n *PortalNotifier) NotifyAccessDecision(ctx context.Context, a AccessNotic
 // NotifyApprovalRequest tells each approver that a request waits on them
 // (#2437, #2494), once, with the link to the request.
 func (n *PortalNotifier) NotifyApprovalRequest(ctx context.Context, approvers []string, a AccessNotice) {
-	a.Link = ApprovalLink(n.baseURL, a.ItemID)
+	a.Link = approval.PortalLink(n.baseURL, a.ItemID)
 	for _, to := range approvers {
 		a.To = to
 		n.enqueueKind(ctx, notification.KindApprovalRequest, a, "approval request")
 	}
-}
-
-// ApprovalLink opens one request (#2725), whatever its status, rather than
-// the Pending list a decided request is no longer in. The page is the
-// request's own, which the people it names and its requester open whatever
-// their portal areas (#2907).
-func ApprovalLink(baseURL, requestID string) string {
-	if requestID == "" {
-		return notification.PortalLink(baseURL, "/approvals")
-	}
-	return notification.PortalLink(baseURL, "/approvals/"+url.PathEscape(requestID))
 }
 
 // WithdrawApprovalRequest drops the approvers' notices of a request that were
@@ -247,7 +236,7 @@ func (n *PortalNotifier) WithdrawApprovalRequest(ctx context.Context, requestID 
 
 // NotifyApprovalDecision tells a requester how their request was decided.
 func (n *PortalNotifier) NotifyApprovalDecision(ctx context.Context, a AccessNotice) {
-	a.Link = ApprovalLink(n.baseURL, a.ItemID)
+	a.Link = approval.PortalLink(n.baseURL, a.ItemID)
 	n.enqueueKind(ctx, notification.KindApprovalDecision, a, "approval decision")
 }
 

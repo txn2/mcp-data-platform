@@ -28,6 +28,9 @@ func leafType(el format.SchemaElement, path string) (tabletype.Type, error) {
 	if d, ok := lt.(*format.DecimalType); ok {
 		return decimalType(d, path, describe(el))
 	}
+	if width := unsignedWidth(el); width > 0 {
+		return widenedType(width), nil
+	}
 	mapFn, known := physicalTypes[physical]
 	if !known {
 		return tabletype.Type{}, unsupported(path, describe(el))
@@ -112,12 +115,8 @@ var (
 // holds every value of it: a signed one as itself, an unsigned 8- or 16-bit
 // one as the next width up.
 //
-// An unsigned 32- or 64-bit integer has no declaration that reads back
-// exactly, observed on Trino 453's Parquet reader. Declared BIGINT, a UINT32
-// of 4294967295 reads as -1: the reader takes the physical INT32 as signed
-// whatever the column says. A UINT64 declared DECIMAL(20,0), the only type
-// wide enough, is refused outright ("Unsupported Trino column type
-// (decimal(20,0)) for Parquet column ... INTEGER(64,false)").
+// An unsigned 32- or 64-bit one is leafType's, which declares it as the type
+// it is widened to (see unsigned.go).
 func intType(it *format.IntType) (tabletype.Type, bool) {
 	table := unsignedKinds
 	if it.IsSigned {

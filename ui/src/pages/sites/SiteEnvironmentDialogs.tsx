@@ -20,7 +20,7 @@ import { useAuthStore } from "@/stores/auth";
 import { CaptureDialog } from "./SiteCapture";
 import { CheckPathsDialog } from "./SiteCheckPaths";
 import { EnvironmentFolders, FoldersWaiting, SharedCaching } from "./SiteEnvironmentFolders";
-import { folderSaves, ownFoldersOf } from "./siteFolders";
+import { folderSaves, ownFoldersOf, servesNotice } from "./siteFolders";
 import { AddDomainDialog } from "./SiteDomains";
 import { RemoveDialog, RenameDialog } from "./SiteEnvironmentMenu";
 import { RedirectDialog, TakeOfflineDialog } from "./SiteStatus";
@@ -41,8 +41,8 @@ export type EnvDialog =
   | { kind: "job"; id: string }
   | null;
 
-export function EnvironmentDialogs({ site, dialog, onClose, onNavigate }: { site: Site; dialog: EnvDialog; onClose: () => void; onNavigate: (path: string) => void }) {
-  if (dialog && "env" in dialog) return <EnvironmentDialog site={site} dialog={dialog} onClose={onClose} />;
+export function EnvironmentDialogs({ site, dialog, onClose, onSaved, onNavigate }: { site: Site; dialog: EnvDialog; onClose: () => void; onSaved: (notice: string) => void; onNavigate: (path: string) => void }) {
+  if (dialog && "env" in dialog) return <EnvironmentDialog site={site} dialog={dialog} onClose={onClose} onSaved={onSaved} />;
   switch (dialog?.kind) {
     case "publish":
       return <PublishDialog site={site} onClose={onClose} onNavigate={onNavigate} />;
@@ -60,7 +60,7 @@ export function EnvironmentDialogs({ site, dialog, onClose, onNavigate }: { site
 }
 
 // EnvironmentDialog is a dialog about one environment.
-function EnvironmentDialog({ site, dialog, onClose }: { site: Site; dialog: { kind: EnvKind; env: SiteEnvironment }; onClose: () => void }) {
+function EnvironmentDialog({ site, dialog, onClose, onSaved }: { site: Site; dialog: { kind: EnvKind; env: SiteEnvironment }; onClose: () => void; onSaved: (notice: string) => void }) {
   const { env } = dialog;
   const dialogs: Record<EnvKind, () => ReactElement> = {
     capture: () => <CaptureDialog site={site} env={env} onClose={onClose} />,
@@ -71,7 +71,7 @@ function EnvironmentDialog({ site, dialog, onClose }: { site: Site; dialog: { ki
     remove: () => <RemoveDialog site={site} env={env} onClose={onClose} />,
     move: () => <MoveDialog site={site} env={env} onClose={onClose} />,
     share: () => <ShareDialog site={site} env={env.name} onClose={onClose} />,
-    settings: () => <EnvironmentSettingsDialog site={site} env={env} onClose={onClose} />,
+    settings: () => <EnvironmentSettingsDialog site={site} env={env} onClose={onClose} onSaved={onSaved} />,
     promote: () => <PromoteDialog site={site} target={env} onClose={onClose} />,
     rollback: () => <RollbackDialog site={site} env={env} onClose={onClose} />,
   };
@@ -257,7 +257,7 @@ function NewAddress({ site, name, pagesDomain, problem }: { site: string; name: 
 
 // EnvironmentSettingsDialog changes an environment's settings. Public is not
 // one of them (#2619): it is a setting of a domain, on the Domains tab.
-export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; env: SiteEnvironment; onClose: () => void }) {
+export function EnvironmentSettingsDialog({ site, env, onClose, onSaved }: { site: Site; env: SiteEnvironment; onClose: () => void; onSaved?: (notice: string) => void }) {
   const set = useSetSiteEnvironment(site.name);
   const [internal, setInternal] = useState(env.internal_view);
   const [approvals, setApprovals] = useState(env.requires_approval);
@@ -286,7 +286,11 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
       ...(cache !== cacheOf(env) ? { shared_cache_seconds: cache } : {}),
     };
     set.mutate(body, {
-      onSuccess: (res) => (res.status === "awaiting_approval" ? setWaiting(res) : onClose()),
+      onSuccess: (res) => {
+        if (res.status === "awaiting_approval") return setWaiting(res);
+        onSaved?.(servesNotice(site, env, folders));
+        onClose();
+      },
       onError: (e) => setFailure(errorText(e, "The settings could not be saved")),
     });
   };

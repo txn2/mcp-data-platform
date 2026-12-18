@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useRegisterTable, useScratchTables, useUnregisterTable } from "./hooks";
+import { CONVERSION_POLL_MS, useRegisterTable, useScratchTable, useScratchTables, useUnregisterTable } from "./hooks";
 import type { TableRegistration } from "./types";
 
 const PROBLEM_FILE_CORRECTED = "urn:mcp-data-platform:problem:file-corrected";
@@ -222,5 +222,42 @@ describe("dropping a registered table", () => {
       ["scratch-tables"],
       ["scratch-table"],
     ]);
+  });
+});
+
+describe("a conversion seen from the Scratch Tables pages (#3176)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // answering serves a running conversion once, and the finished table after.
+  function answering(wrap: (reg: TableRegistration) => unknown) {
+    const reads = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(wrap(reads.mock.calls.length > 1 ? REGISTRATION : { ...REGISTRATION, state: "converting" })),
+        ),
+      ),
+    );
+    vi.stubGlobal("fetch", reads);
+    return reads;
+  }
+
+  it.each([
+    ["the listing", () => useScratchTables({}), (reg: TableRegistration) => ({ data: [reg] })],
+    ["a table's page", () => useScratchTable("reg_1"), (reg: TableRegistration) => reg],
+  ])("%s is read again until the conversion is done", async (_name, use, wrap) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const reads = answering(wrap);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => use(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    await vi.advanceTimersByTimeAsync(CONVERSION_POLL_MS + 100);
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(CONVERSION_POLL_MS * 3);
+    expect(reads).toHaveBeenCalledTimes(2);
   });
 });

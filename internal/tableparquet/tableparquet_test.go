@@ -36,7 +36,8 @@ func fileOf(t *testing.T, fields ...any) []byte {
 
 func columnsOfFile(t *testing.T, b []byte) ([]tabletype.Column, error) {
 	t.Helper()
-	return Columns(bytes.NewReader(b), int64(len(b)))
+	cols, _, err := Columns(bytes.NewReader(b), int64(len(b)))
+	return cols, err
 }
 
 func declared(cols []tabletype.Column) []string {
@@ -110,8 +111,6 @@ func TestColumns_RefusesATypeNothingReadsBackExactly(t *testing.T) {
 		{"time", parquet.Optional(parquet.Time(parquet.Microsecond)), `the column "c" is a Parquet INT64 TIME(`},
 		{"uuid", parquet.Optional(parquet.UUID()), `the column "c" is a Parquet FIXED_LEN_BYTE_ARRAY(16) UUID`},
 		{"plain fixed", parquet.Optional(parquet.Leaf(parquet.FixedLenByteArrayType(4))), "FIXED_LEN_BYTE_ARRAY(4)"},
-		{"an unsigned 64-bit integer", parquet.Optional(parquet.Uint(64)), `the column "c" is a Parquet INT64 INT(64,false)`},
-		{"an unsigned 32-bit integer", parquet.Optional(parquet.Uint(32)), `the column "c" is a Parquet INT32 INT(32,false)`},
 		{"a repeated primitive", parquet.Repeated(parquet.Int(32)), "a repeated field outside a LIST or MAP group"},
 		{"a nested time", parquet.Optional(parquet.List(parquet.Optional(parquet.Time(parquet.Millisecond)))), `"c[]" is a Parquet INT32 TIME(`},
 		{"a nested name the metastore cannot store", parquet.Optional(group("a-b", parquet.String())), `the nested key "a-b"`},

@@ -3,10 +3,11 @@ package postgres
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/txn2/mcp-data-platform/internal/pgproto"
 )
 
 // MinServerMajor is the oldest PostgreSQL major an application database may
@@ -28,25 +29,11 @@ func (e *serverTooOldError) Error() string {
 		e.Version, MinServerMajor)
 }
 
-// majorOf reads the major from a server_version ("17.6", "18beta1",
-// "16.4 (Debian 16.4-1)").
-func majorOf(version string) (int, error) {
-	digits := version
-	if i := strings.IndexFunc(version, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
-		digits = version[:i]
-	}
-	major, err := strconv.Atoi(digits)
-	if err != nil {
-		return 0, fmt.Errorf("postgres: reading the server's version from %q: %w", version, err)
-	}
-	return major, nil
-}
-
 // floor refuses a server_version older than MinServerMajor.
 func floor(version string) error {
-	major, err := majorOf(version)
+	major, err := pgproto.Major(version)
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // names the version it could not read
 	}
 	if major < MinServerMajor {
 		return &serverTooOldError{Version: version, Major: major}

@@ -71,7 +71,7 @@ function PostgresLimitFields({ config, onChange }: ConfigFormProps) {
         onChange={(v) => onChange(update(config, "statement_timeout", v))}
         placeholder="30s"
         mono
-        help="Longest one statement may run, at most 10m"
+        help="Longest one statement may run, at most 10m. Default 30s."
       />
       <ConfigField
         label="Row cap"

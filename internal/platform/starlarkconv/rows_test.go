@@ -1,6 +1,7 @@
 package starlarkconv
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -76,4 +77,30 @@ func TestResultToStarlark_RefusesAnUnconvertibleField(t *testing.T) {
 	require.Error(t, err)
 	_, err = ResultToStarlark(map[string]any{"columns": cols, "rows": []any{struct{}{}}})
 	require.Error(t, err)
+}
+
+// QueryResult carries a field only when the answer has it, and names the field
+// it cannot convert.
+func TestQueryResult(t *testing.T) {
+	rows := []any{map[string]any{"b": 1.0, "a": "x"}}
+	columns := []any{map[string]any{"name": "b"}, map[string]any{"name": "a"}}
+	got, err := QueryResult(map[string]any{"columns": columns, "capped": 30.0}, rows, "capped", "absent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"columns": [{"name": "b"}, {"name": "a"}], "rows": [{"b": 1, "a": "x"}], "row_count": 1, "capped": 30}`; got.String() != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	unconvertible := make(chan int)
+	for field, out := range map[string]map[string]any{
+		"columns": {"columns": unconvertible},
+		"capped":  {"columns": columns, "capped": unconvertible},
+	} {
+		if _, err := QueryResult(out, rows, "capped"); err == nil || !strings.Contains(err.Error(), "converting the "+field+" field") {
+			t.Errorf("%s: %v", field, err)
+		}
+	}
+	if _, err := QueryResult(map[string]any{"columns": columns}, []any{map[string]any{"b": unconvertible}}); err == nil || !strings.Contains(err.Error(), "rows field") {
+		t.Errorf("rows: %v", err)
+	}
 }

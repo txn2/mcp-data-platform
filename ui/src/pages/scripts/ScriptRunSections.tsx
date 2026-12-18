@@ -31,6 +31,7 @@ export function ScriptRunSections({ scriptId, contract, openRunId, onNavigate, f
         scriptId={scriptId}
         openRunId={openRunId}
         onNavigate={onNavigate}
+        mayChange
         setting={<ScriptExclusiveSetting scriptId={scriptId} contract={contract} />}
       />
       {/* Everything the runs above have written, as one list rather than

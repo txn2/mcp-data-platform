@@ -66,6 +66,27 @@ for (const scheme of ["light", "dark"] as const) {
       expect((await sideScroll(page)).table).toBeLessThanOrEqual(1);
     });
 
+    test("at 1440px a script's types stay out of the author's column, whole or not drawn", async ({ page }) => {
+      await openAt(page, 1440);
+      await expect(page.locator('[data-testid="script-table"]')).toBeVisible();
+      expect(Math.max(...(await rowHeights(page))), "a row is taller than two lines").toBeLessThan(64);
+      const groups = page.locator('[data-testid="script-table"]').getByTestId("handler-types");
+      expect(await groups.count()).toBeGreaterThan(0);
+      for (const group of await groups.all()) {
+        const { over, cut } = await group.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const drawn = [...el.children].map((c) => c.getBoundingClientRect()).filter((b) => b.top < box.bottom - 1);
+          return {
+            over: box.right - el.closest("td")!.getBoundingClientRect().right,
+            cut: Math.max(...drawn.map((b) => Math.max(b.right - box.right, b.bottom - box.bottom))),
+          };
+        });
+        expect(over, "the types reach into the next column").toBeLessThanOrEqual(0);
+        expect(cut, "a type is drawn in part").toBeLessThanOrEqual(1);
+        await expect(group).toHaveAttribute("title", /\w/);
+      }
+    });
+
     test("a row opens from a click, and from Enter on the focused row", async ({ page }) => {
       await openAt(page, 1440);
       const row = page.locator('[data-testid^="script-row-"]').first();

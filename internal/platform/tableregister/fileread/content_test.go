@@ -145,21 +145,24 @@ func TestParquetColumns(t *testing.T) {
 		[][]any{{int64(1), "a"}})
 	require.NoError(t, err)
 
-	cols, err := ParquetColumns(ctx, &memObjects{body: file}, "b", "k")
+	cols, size, err := ParquetColumns(ctx, &memObjects{body: file}, "b", "k")
 	require.NoError(t, err)
 	assert.Equal(t, "id", cols[0].Name)
 	assert.Equal(t, "BIGINT", cols[0].Type)
+	assert.False(t, Unsigned(cols), "a file storing no unsigned integer is read as it is")
+	assert.EqualValues(t, len(file), size)
 
-	cols, err = ParquetColumns(ctx, &memObjects{body: file, noSize: true}, "b", "k")
+	cols, size, err = ParquetColumns(ctx, &memObjects{body: file, noSize: true}, "b", "k")
 	require.NoError(t, err)
 	assert.Len(t, cols, 2)
+	assert.EqualValues(t, len(file), size)
 
-	_, err = ParquetColumns(ctx, &memObjects{body: []byte("id,name\n")}, "b", "k")
+	_, _, err = ParquetColumns(ctx, &memObjects{body: []byte("id,name\n")}, "b", "k")
 	var refusal *RefusalError
 	require.ErrorAs(t, err, &refusal)
 	assert.Contains(t, err.Error(), "named or typed as Parquet")
 
-	_, err = ParquetColumns(ctx, &memObjects{getErr: errors.New("reset")}, "b", "k")
+	_, _, err = ParquetColumns(ctx, &memObjects{getErr: errors.New("reset")}, "b", "k")
 	var read *ReadError
 	require.ErrorAs(t, err, &read)
 	assert.EqualError(t, err, "reset", "a read error says what the store said")

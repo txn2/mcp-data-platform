@@ -273,6 +273,10 @@ type Options struct {
 	// Exporter persists what platform.export produces. nil previews instead,
 	// which is what a draft run does.
 	Exporter Exporter
+	// HeadBytes is how much of each text output's body its record keeps for
+	// the caller to read (#3169). Zero, which every run but a draft leaves,
+	// keeps none.
+	HeadBytes int
 
 	// Writes says what this run does about a platform.call that persists
 	// (#1664). A platform run leaves the zero value, which is what a run has

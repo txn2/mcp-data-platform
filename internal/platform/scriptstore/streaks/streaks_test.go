@@ -1,4 +1,4 @@
-package scriptstore
+package streaks
 
 import (
 	"context"
@@ -14,21 +14,21 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 )
 
-func TestFailureStreaks_CountsNewestFirst(t *testing.T) {
+func TestRead_CountsNewestFirst(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	success := time.Date(2026, 9, 26, 16, 0, 0, 0, time.UTC)
 	failedAt := success.Add(3 * time.Hour)
 	mock.ExpectQuery(regexp.QuoteMeta(failureStreaksQuery)).WillReturnRows(
-		sqlmock.NewRows([]string{"script_id", "id", "version", "status", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
-			AddRow("a", "r6", 6, "failed", "upstream", failedAt, "E: 500", success, []byte(`{"through":"07:00"}`)).
-			AddRow("a", "r5", 1, "failed", "", nil, "E: 500", success, nil).
-			AddRow("a", "r4", 1, "failed", "", nil, "E: bad row", success, nil).
-			AddRow("a", "r3", 1, "failed", "", nil, "E: 500", success, nil).
-			AddRow("a", "r2", 1, "succeeded", "", nil, nil, success, nil).
-			AddRow("a", "r1", 1, "failed", "", nil, "E: older", success, nil).
-			AddRow("b", "r7", 1, "succeeded", "", nil, nil, nil, nil))
+		sqlmock.NewRows([]string{"script_id", "id", "version", "status", "looked", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
+			AddRow("a", "r6", 6, "failed", false, "upstream", failedAt, "E: 500", success, []byte(`{"through":"07:00"}`)).
+			AddRow("a", "r5", 1, "failed", false, "", nil, "E: 500", success, nil).
+			AddRow("a", "r4", 1, "failed", false, "", nil, "E: bad row", success, nil).
+			AddRow("a", "r3", 1, "failed", false, "", nil, "E: 500", success, nil).
+			AddRow("a", "r2", 1, "succeeded", false, "", nil, nil, success, nil).
+			AddRow("a", "r1", 1, "failed", false, "", nil, "E: older", success, nil).
+			AddRow("b", "r7", 1, "succeeded", false, "", nil, nil, nil, nil))
 	started := failedAt.Add(5 * time.Minute)
 	mock.ExpectQuery(regexp.QuoteMeta(latestRunsQuery)).WillReturnRows(
 		sqlmock.NewRows([]string{"script_id", "id", "status", "created_at", "started_at"}).
@@ -36,7 +36,7 @@ func TestFailureStreaks_CountsNewestFirst(t *testing.T) {
 			AddRow("b", "r7", "succeeded", success, nil).
 			AddRow("c", "r9", "pending", success, nil))
 
-	got, err := New(db).FailureStreaks(context.Background(), []string{"a", "b"})
+	got, err := Read(context.Background(), db, []string{"a", "b"})
 	require.NoError(t, err)
 	assert.Equal(t, 4, got["a"].Failed)
 	assert.Equal(t, 2, got["a"].SameError)
@@ -56,8 +56,34 @@ func TestFailureStreaks_CountsNewestFirst(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestFailureStreaks_Failures(t *testing.T) {
-	got, err := New(nil).FailureStreaks(context.Background(), nil)
+// TestRead_EndAtARunLookedAt is #3170: a failed run somebody looked
+// at ends the streak as a success does, so a script whose newest failure was
+// looked at is not failing, and a later failure counts from one again.
+func TestRead_EndAtARunLookedAt(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	mock.ExpectQuery(regexp.QuoteMeta(failureStreaksQuery)).WillReturnRows(
+		sqlmock.NewRows([]string{"script_id", "id", "version", "status", "looked", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
+			AddRow("settled", "r2", 1, "failed", true, "", nil, "E: 500", nil, nil).
+			AddRow("settled", "r1", 1, "failed", false, "", nil, "E: 500", nil, nil).
+			AddRow("again", "r5", 1, "failed", false, "", nil, "E: 500", nil, nil).
+			AddRow("again", "r4", 1, "failed", true, "", nil, "E: 500", nil, nil).
+			AddRow("again", "r3", 1, "failed", false, "", nil, "E: 500", nil, nil))
+	mock.ExpectQuery(regexp.QuoteMeta(latestRunsQuery)).WillReturnRows(
+		sqlmock.NewRows([]string{"script_id", "id", "status", "created_at", "started_at"}))
+
+	got, err := Read(context.Background(), db, []string{"settled", "again"})
+	require.NoError(t, err)
+	assert.Zero(t, got["settled"].Failed)
+	assert.Empty(t, got["settled"].LastFailedRunID)
+	assert.Equal(t, 1, got["again"].Failed)
+	assert.Equal(t, 1, got["again"].SameError, "its owner is told as for a first failure")
+	assert.Equal(t, "r5", got["again"].LastFailedRunID)
+}
+
+func TestRead_Failures(t *testing.T) {
+	got, err := Read(context.Background(), nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
@@ -70,8 +96,8 @@ func TestFailureStreaks_Failures(t *testing.T) {
 		},
 		"iterate": func(m sqlmock.Sqlmock) {
 			m.ExpectQuery(regexp.QuoteMeta(failureStreaksQuery)).WillReturnRows(
-				sqlmock.NewRows([]string{"script_id", "id", "version", "status", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
-					AddRow("a", "r1", 1, "failed", "", nil, "x", nil, nil).RowError(0, errors.New("broken")))
+				sqlmock.NewRows([]string{"script_id", "id", "version", "status", "looked", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
+					AddRow("a", "r1", 1, "failed", false, "", nil, "x", nil, nil).RowError(0, errors.New("broken")))
 		},
 		"latest query": func(m sqlmock.Sqlmock) {
 			expectOneStreak(m)
@@ -93,7 +119,7 @@ func TestFailureStreaks_Failures(t *testing.T) {
 			require.NoError(t, err)
 			defer func() { _ = db.Close() }()
 			setup(mock)
-			_, err = New(db).FailureStreaks(context.Background(), []string{"a"})
+			_, err = Read(context.Background(), db, []string{"a"})
 			assert.Error(t, err)
 		})
 	}
@@ -102,6 +128,6 @@ func TestFailureStreaks_Failures(t *testing.T) {
 // expectOneStreak answers the streak query with one failed run of script a.
 func expectOneStreak(m sqlmock.Sqlmock) {
 	m.ExpectQuery(regexp.QuoteMeta(failureStreaksQuery)).WillReturnRows(
-		sqlmock.NewRows([]string{"script_id", "id", "version", "status", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
-			AddRow("a", "r1", 1, "failed", "", nil, "x", nil, nil))
+		sqlmock.NewRows([]string{"script_id", "id", "version", "status", "looked", "failure_cause", "finished_at", "last_line", "last_success", "checkpoint"}).
+			AddRow("a", "r1", 1, "failed", false, "", nil, "x", nil, nil))
 }
