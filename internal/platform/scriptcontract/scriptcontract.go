@@ -799,8 +799,9 @@ THE LOOP
   only what it changes. run_draft shows the first 2 KB of each text export's
   body (8 KB in all); truncated says there is more.
   create, update, validate, test and run_draft take source_ref
-  (mcp:resource:<id>) for source, a file manage_resource wrote. A refusal
-  lists every gate that refused. A refused create, patch or update is your
+  (mcp:resource:<id>) for source: file a draft once with manage_resource,
+  edit it by manage_asset patch, then pass source_ref. A refusal lists
+  every gate that refused. A refused create, patch or update is your
   pending change, kept for you alone: command=patch name=<name> edits it, so
   send only the fix, with change_summary and user_agreed once the person
   agrees; the agreement covers the source that call saves. get reads it and

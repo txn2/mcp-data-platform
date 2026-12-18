@@ -106,14 +106,14 @@ test.describe("Section intros", () => {
 
   // Criterion 3: the intro must not cost the reader the controls they came for.
   for (const theme of ["light", "dark"] as const) {
-    test(`every section's own controls stay above the fold at 1280x800 in ${theme}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await authenticate(page);
-      await applyTheme(page, theme);
+    // One test per section: all of them in one test took 58 to 60 seconds of its
+    // 60 on a CI runner.
+    for (const intro of SECTION_INTROS) {
+      test(`${intro.path} keeps its own controls above the fold at 1280x800 in ${theme}`, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await authenticate(page);
+        await applyTheme(page, theme);
 
-      for (const intro of SECTION_INTROS) {
         await page.goto(`${PORTAL}${intro.path === "/" ? "/" : intro.path}`);
         await expect(page.getByTestId("section-intro")).toBeVisible();
         await page.waitForLoadState("networkidle");
@@ -128,7 +128,7 @@ test.describe("Section intros", () => {
           box!.y + box!.height,
           `${intro.path}: the section's controls are pushed below 800px`,
         ).toBeLessThanOrEqual(800);
-      }
-    });
+      });
+    }
   }
 });

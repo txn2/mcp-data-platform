@@ -60,6 +60,24 @@ func TestIssue2428_NoPostgresTool(t *testing.T) {
 	}
 }
 `
+	wrappedSource = `package platform
+
+// Contract is what a script may do.
+const Contract = ` + "`A script takes a source: file a draft once,\n  edit it in place, then pass it.`\n"
+	wrappedCriterion = `package acceptance
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestIssue3154_TheContractGivesTheLoop(t *testing.T) {
+	text := strings.Join(strings.Fields(contract(t)), " ")
+	if !strings.Contains(text, "file a draft once, edit it in place") {
+		t.Fatal(text)
+	}
+}
+`
 	toolSource = `package tools
 
 var names = []string{"postgres_query", "trino_query"}
@@ -104,6 +122,26 @@ func TestAcceptanceCopyCheck(t *testing.T) {
 				"internal/httpserver/scripthttp/portalowner.go": strings.Replace(ownerSource, "only an administrator can change", "an administrator changes", 1),
 			},
 			exp: expect{want: []string{fail, "test/acceptance/issue_2171_test.go:10:"}},
+		},
+		{
+			name: "a wrapped text cut while a criterion asserts it on one line fails (#3175)",
+			later: map[string]string{
+				"internal/platform/contract.go":      wrappedSource,
+				"test/acceptance/issue_3154_test.go": wrappedCriterion,
+			},
+			files: map[string]string{"internal/platform/contract.go": strings.Replace(wrappedSource,
+				": file a draft once,\n  edit it in place, then pass it.", ", a file you wrote.", 1)},
+			exp: expect{want: []string{fail, `test/acceptance/issue_3154_test.go:10: "file a draft once, edit it in place"`}},
+		},
+		{
+			name: "a text wrapped at another word is not removed",
+			later: map[string]string{
+				"internal/platform/contract.go":      wrappedSource,
+				"test/acceptance/issue_3154_test.go": wrappedCriterion,
+			},
+			files: map[string]string{"internal/platform/contract.go": strings.Replace(wrappedSource,
+				"once,\n  edit it in place,", "once, edit\n  it in place,", 1)},
+			exp: expect{pass: true, mustNot: []string{fail}},
 		},
 		{
 			name: "text moved to another file is not removed",
