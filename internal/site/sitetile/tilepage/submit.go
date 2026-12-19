@@ -118,7 +118,7 @@ func (c CaptureRoutes) asks(ctx context.Context, at *url.URL, header http.Header
 		return f, true
 	}
 	if f.Status != http.StatusNotFound {
-		f.Reason = "this endpoint does not answer requests from " + origin
+		f.Reason = unlisted(origin)
 	}
 	return f, false
 }

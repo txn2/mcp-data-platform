@@ -468,3 +468,26 @@ func TestIssue3186_ThePortalListsItBesideThePagesOwnWrites(t *testing.T) {
 		t.Errorf("the portal's capture lists:\n%s", listed)
 	}
 }
+
+// TestIssue3186_AReadFromAnUnlistedAddressIsNamed: a page that reads an
+// endpoint not listing its address is given nothing, as in a visitor's
+// browser, and failed says why; from an address it lists the read answers and
+// failed is empty. One form lists dev's address alone, and both environments
+// serve the same page.
+func TestIssue3186_AReadFromAnUnlistedAddressIsNamed(t *testing.T) {
+	s := newSignup3186(t, map[string]any{"auth_mode": "public"})
+	publish3074(t, s.site, `<!doctype html><html><body style="margin:0;background:rgb(220,0,0)"><script>
+fetch("`+s.base+`/endpoints/`+s.form+`").then(function(r){ if (r.ok) document.body.style.background = "rgb(0,170,0)"; }, function(){});
+</script></body></html>`)
+	s.site.promote(t, "dev", "prod")
+	main := strings.Replace(s.origin, s.site.host("dev"), s.site.host(""), 1)
+	for env, want := range map[string]string{"dev": "", "prod": "this endpoint does not answer requests from " + main} {
+		got := s.capture3186(t, s.owner, map[string]any{"environment": env}, []map[string]any{})
+		if green3074(got) != (want == "") {
+			t.Errorf("%s: whether the page read the answer is %v", env, green3074(got))
+		}
+		if reason := reason3186(got.out["failed"], "/endpoints/"+s.form); reason != want {
+			t.Errorf("%s: failed says %q, want %q: %s", env, reason, want, got.failed())
+		}
+	}
+}

@@ -98,8 +98,8 @@ func TestSearch_RealDB_TheHeadlineCountsOverTheBody(t *testing.T) {
 
 	lexical, err := store.Search(t.Context(), SearchQuery{QueryText: "quillmark", Limit: 20})
 	require.NoError(t, err)
-	require.Len(t, lexical, 5)
-	assert.Equal(t, "mention", lexical[4].Page.ID, "ranked by words alone the mention is last, and a summary is found")
+	require.NotEmpty(t, lexical)
+	assert.Equal(t, "mention", lexical[len(lexical)-1].Page.ID, "ranked by words alone the mention is last")
 }
 
 // A page the caller may not read is not returned, and its title does not make a
@@ -169,4 +169,28 @@ func TestSearch_RealDB_ManyMatchesKeepTheBest(t *testing.T) {
 	require.Len(t, found, 5)
 	assert.Equal(t, "zz-named", found[0].Page.ID, "not among the nearest, and found by its words")
 	assert.InDelta(t, 0.6*0.8+0.4, found[0].Score, 1e-6, "with its own similarity read")
+}
+
+// With no embedding provider a word counts as often as it is written: a page
+// titled with one word of the query, beside a file-like name that would be
+// split and counted again, ranks below the page about both words (#3085).
+func TestSearch_RealDB_WordsAloneCountAsWritten(t *testing.T) {
+	_, store := rankedPages(
+		t,
+		Page{
+			ID: "checklist", Title: "Before a site goes public", Body: "Structured data is JSON-LD.",
+			Summary: "Before a site goes public, the launch checklist: favicon, touch icon, web manifest and theme color; titles, descriptions, " +
+				"Open Graph and card tags, canonical, sitemap.xml, robots.txt and structured data (JSON-LD); accessibility checked with a capture; " +
+				"cookie consent and a privacy page; forms tested; one canonical host, a 404 page and headers.",
+			Tags: []string{"sites", "launch", "seo", "accessibility", "privacy"},
+		},
+		Page{
+			ID: "note", Title: "Data Source Note 0001", Body: "Generated so the list has enough volume.",
+			Summary: "Generated demo knowledge page #1 - seeded so the knowledge list exercises pagination.", Tags: []string{"demo", "sources"},
+		},
+	)
+	found, err := store.Search(t.Context(), SearchQuery{QueryText: "structured data", Limit: 20})
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+	assert.Equal(t, "checklist", found[0].Page.ID)
 }

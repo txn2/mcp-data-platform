@@ -68,8 +68,11 @@ func (w Words) Asked(about string) string {
 // when the title holds no word, and counts only where Counts says.
 func (w Words) Part() string {
 	// #nosec G201 -- the column is the store's.
+	//
+	// OFFSET 0 unpacks a title once, not once for each word asked for.
 	return fmt.Sprintf("CASE WHEN %[1]s @@ %[2]s THEN 1 ELSE (SELECT "+
-		"SUM(weight) FILTER (WHERE lexeme = ANY(tsvector_to_array(ts_filter(%[1]s, '{a}')))) / SUM(weight) FROM asked) END",
+		"SUM(weight) FILTER (WHERE lexeme = ANY(title)) / SUM(weight) "+
+		"FROM (SELECT tsvector_to_array(ts_filter(%[1]s, '{a}')) AS title OFFSET 0) t, asked) END",
 		w.Headline, ftsquery.AllWords(w.Param))
 }
 
@@ -81,13 +84,4 @@ func (Words) Counts(score string) string { return fmt.Sprintf("%s >= %g", score,
 // score Words gave.
 func Blend(similarity, lexical string) string {
 	return fmt.Sprintf("%g * (%s) + %g * (%s)", opranking.SemanticWeight, similarity, 1-opranking.SemanticWeight, lexical)
-}
-
-// ByWords is the score of a knowledge page ranked by words alone: how often and how close
-// together tsq's words are, divided by 1 + log(length) so a short dense match
-// outranks a long single mention (#587) and mapped into (0,1), with the
-// headline weighed headlineWeight times the text (#2954).
-func ByWords(fts, headline, tsq string) string {
-	return fmt.Sprintf("(ts_rank_cd(%[1]s, %[3]s, %[4]d) + %[5]d * ts_rank_cd('{0.1, 0.2, 1, 1}', %[2]s, %[3]s, %[4]d)) / %[6]d",
-		fts, headline, tsq, lexRankNormalization, headlineWeight, headlineWeight+1)
 }

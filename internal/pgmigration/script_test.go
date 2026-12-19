@@ -45,6 +45,7 @@ CREATE PROCEDURE p() LANGUAGE plpgsql AS $$ BEGIN COMMIT; END $$;`, true))
 	} {
 		require.Error(t, CheckSQL(sql, true), sql)
 	}
+	require.ErrorContains(t, CheckSQL("CREATE TABLE a (id int); COMMIT", true), "statement 2 is COMMIT")
 	require.NoError(t, CheckSQL("CREATE INDEX CONCURRENTLY i ON a (id)", false))
 	require.ErrorContains(t, CheckSQL("CREATE INDEX CONCURRENTLY i ON a (id); SELECT 1", false), "exactly one statement")
 }

@@ -93,7 +93,7 @@ func TestShareCollectionWithSeveral(t *testing.T) {
 	assert.Contains(t, skipped[0]["reason"], "john.baker@example.com")
 	assert.Contains(t, skipped[0]["reason"], "john.smith@example.com")
 	assert.Contains(t, skipped[1]["reason"], "blank")
-	assert.Contains(t, out[fieldMessage], "Shared the collection with 2 of 4 people.")
+	assert.Equal(t, "Shared the collection with 2 of 4 people. Each skipped one says why.", out[fieldMessage])
 	require.Len(t, shares.shares, 2, "a name that is nobody's makes no share, and no link")
 
 	out, text = manageItem(ctx, t, tk, manageAssetInput{Action: actionListShares, CollectionID: sharedCollectionID})
@@ -292,4 +292,27 @@ func TestRevokeStopped(t *testing.T) {
 	msg := revokedFromMessage(revokeOutput{RevokedFrom: lee, Applied: []revokedItem{{Unchecked: true}}}, 1)
 	assert.Contains(t, msg, "1 of those could not be checked")
 	assert.Equal(t, assetshare.Removed{Unchecked: true}.Sentence(), "Whether they can still open it could not be checked.")
+}
+
+// What a share or a revoke over several items says counts what happened, and
+// says nothing of what did not.
+func TestSeveralItemsMessages(t *testing.T) {
+	skipped := []skippedRecipient{{Recipient: "Ada", Reason: "no match"}}
+	assert.Empty(t, shareManyOutput{Shared: make([]shareOutput, 2)}.reason())
+	all := itemsToolkit(t, &recordingShareStore{}).shareWithEach(ownerCallerCtx(), sharedItem{collectionID: sharedCollectionID},
+		manageAssetInput{Action: actionShare, Recipients: []string{sam}})
+	assert.Equal(t, "Shared the collection with 1 of 1 people.", all.Message)
+	assert.Equal(t, `not with "Ada": no match`, shareManyOutput{Skipped: skipped}.reason())
+	assert.Equal(t, `shared with 1 of 2 people; not with "Ada": no match`, shareManyOutput{Shared: make([]shareOutput, 1), Skipped: skipped}.reason())
+
+	ended := revokedItem{StillOpens: []string{}}
+	assert.Equal(t, "Revoked the shares with a@example.com on 1 of 1 assets.",
+		revokedFromMessage(revokeOutput{RevokedFrom: "a@example.com", Applied: []revokedItem{ended}}, 1))
+	assert.Equal(t, "Revoked the shares with a@example.com on 3 of 4 assets. They can still open 1 of those; still_opens says how. "+
+		"Whether they can still open 1 of those could not be checked. 1 skipped; each says why.",
+		revokedFromMessage(revokeOutput{
+			RevokedFrom: "a@example.com",
+			Applied:     []revokedItem{ended, {StillOpens: []string{"a link"}}, {Unchecked: true}},
+			Skipped:     []revokeSkipped{{Reason: "x"}},
+		}, 4))
 }

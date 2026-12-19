@@ -44,6 +44,30 @@ func TestRendererIntegration_APageIsDrawnInASecureContext_RealDB(t *testing.T) {
 	}
 }
 
+// TestRendererIntegration_AfterLoadWaitsForTheDocument_RealDB: a script that is
+// slow to arrive holds up the rest of the document, and AfterLoad still reads
+// what comes after it.
+func TestRendererIntegration_AfterLoadWaitsForTheDocument_RealDB(t *testing.T) {
+	r := New(startRenderer(t, nil, nil), nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	_, err := r.Shot(ctx, Page{
+		Document: []byte(`<!DOCTYPE html><html><body><script src="/slow.js"></script><script>window.late = true</script><img alt="" src="/late.png"></body></html>`),
+		Files: func(path string, _ http.Header) (File, bool) {
+			if path == "/slow.js" {
+				time.Sleep(500 * time.Millisecond)
+				return File{Body: []byte("0"), ContentType: "text/javascript"}, true
+			}
+			return File{}, false
+		},
+		Ready: AfterLoad(`window.late && document.images.length === 1 ? "" : "read before the document was parsed"`),
+		Width: 100, Height: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // leaver registers a service worker and writes storage; finder paints red when
 // either is there.
 const (
@@ -68,7 +92,7 @@ func TestRendererIntegration_NothingAPageLeavesReachesTheNextCapture_RealDB(t *t
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	if _, err := r.Shot(ctx, Page{Document: []byte(leaver), Files: files, Ready: `window.registered.then(function(){return new Promise(function(r){setTimeout(function(){r("")},1000)})})`, Width: 100, Height: 100}); err != nil {
+	if _, err := r.Shot(ctx, Page{Document: []byte(leaver), Files: files, Ready: AfterLoad(`window.registered.then(function(){return new Promise(function(r){setTimeout(function(){r("")},1000)})})`), Width: 100, Height: 100}); err != nil {
 		t.Fatalf("the first capture: %v", err)
 	}
 	got, err := r.Shot(ctx, Page{Document: []byte(finder), Files: files, Ready: settled, Width: 100, Height: 100})

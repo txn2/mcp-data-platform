@@ -147,10 +147,29 @@ func (c CaptureRoutes) read(ctx context.Context, u *url.URL, header http.Header)
 
 // ServeAs is Serve for a page captured as if it were at origin: the page's
 // own Origin is sent as origin's, and an answer allowing origin allows the
-// page (AsPage, BackToPage).
+// page (AsPage, BackToPage). An endpoint's answer the browser will keep from
+// the page, its allowed_origins not listing origin, says so, as a write's
+// does.
 func (c CaptureRoutes) ServeAs(ctx context.Context, target string, header http.Header, origin string) headless.File {
-	return BackToPage(c.Serve(ctx, target, AsPage(header, origin)), origin, header.Get("Origin"))
+	asked := AsPage(header, origin)
+	f := c.Serve(ctx, target, asked)
+	at, _, _ := strings.Cut(target, "?")
+	own := origin != "" && asked.Get(headerOrigin) == origin
+	if own && f.Reason == "" && f.Status != http.StatusNotFound && strings.Contains(at, endpointsPrefix) && !allows(f, origin) {
+		f.Reason = unlisted(origin)
+	}
+	return BackToPage(f, origin, header.Get(headerOrigin))
 }
+
+// allows reports whether a browser gives f to a page at origin that asked
+// across origins.
+func allows(f headless.File, origin string) bool {
+	by := f.Header[headerAllowOrigin]
+	return by == origin || by == "*"
+}
+
+// unlisted is why a page at origin is not answered by an endpoint.
+func unlisted(origin string) string { return "this endpoint does not answer requests from " + origin }
 
 // AsPage is header with the Origin of the page's own requests replaced by
 // origin, the address the page is captured as (#3074): what a browser opening

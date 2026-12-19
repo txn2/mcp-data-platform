@@ -194,12 +194,17 @@ def test_count():
     assert.true(testing.outputs().result > 0)
 `
 	}
-	fits := runTests(t, loop("1900000"), &scriptrec.Recording{})
-	assert.True(t, fits.Tests[0].Passed, fits.Tests[0].Failure)
+	runLoop := func(n string) Result {
+		report, err := Run(t.Context(), Request{Source: loop(n), Name: "weekly", timeout: time.Hour})
+		require.NoError(t, err)
+		return report.Tests[0]
+	}
+	fits := runLoop("1900000")
+	assert.True(t, fits.Passed, fits.Failure)
 
-	over := runTests(t, loop("2100000"), &scriptrec.Recording{})
-	assert.False(t, over.Tests[0].Passed)
-	assert.Contains(t, over.Tests[0].Failure, "execution-step limit")
+	over := runLoop("2100000")
+	assert.False(t, over.Passed)
+	assert.Contains(t, over.Failure, "execution-step limit")
 }
 
 func TestAssertFailsReturnsTheMessage(t *testing.T) {

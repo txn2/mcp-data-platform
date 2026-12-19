@@ -186,3 +186,16 @@ func TestPausedRequestBody(t *testing.T) {
 	_, ok = p.body()
 	assert.False(t, ok, "an entry that is not base64")
 }
+
+// A Ready wrapped in AfterLoad is evaluated inside the wait for the load
+// event, never as the document is still being parsed.
+func TestAfterLoad_EvaluatesTheCheckOnceThePageHasLoaded(t *testing.T) {
+	got := AfterLoad("window.drawn")
+	wait, check := strings.Index(got, `addEventListener("load"`), strings.Index(got, "return window.drawn;")
+	if wait < 0 || check < wait || !strings.Contains(got[:check], "}).then(function(){") {
+		t.Errorf("the check does not wait for the load event: %s", got)
+	}
+	if strings.Count(got, "window.drawn") != 1 {
+		t.Errorf("the check is evaluated more than once: %s", got)
+	}
+}

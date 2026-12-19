@@ -38,6 +38,9 @@ func TestDeniedRanges(t *testing.T) {
 	assert.Equal(t, []string{}, DeniedRanges(), "none is an empty list, never null")
 	deny(t, " 203.0.113.9/24 ", "::ffff:198.51.100.64/122", "2001:db8:40::/48")
 	assert.Equal(t, []string{"203.0.113.0/24", "198.51.100.64/26", "2001:db8:40::/48"}, DeniedRanges())
+	deny(t, "::ffff:0:0/96")
+	assert.Equal(t, []string{"0.0.0.0/0"}, DeniedRanges(), "the whole IPv4-mapped range is every IPv4 address")
+	assert.True(t, Denied(netip.MustParseAddr("93.184.216.34")))
 }
 
 func TestDenied(t *testing.T) {

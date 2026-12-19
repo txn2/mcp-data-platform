@@ -159,7 +159,9 @@ type Page struct {
 	// is never asked for the document itself, and only for a read.
 	Substitute func(u *url.URL, own bool, header http.Header) (File, bool)
 	// Ready is a JavaScript expression evaluating to a Promise that resolves
-	// to "" once the page is drawn, or to the reason it cannot be.
+	// to "" once the page is drawn, or to the reason it cannot be. It can be
+	// evaluated before the document is parsed: one that reads what the
+	// document holds is wrapped in AfterLoad.
 	Ready string
 	// Width and Height are the page's viewport in CSS pixels.
 	Width, Height int
@@ -614,6 +616,15 @@ func (rs *render) signal() {
 	case rs.changed <- struct{}{}:
 	default:
 	}
+}
+
+// AfterLoad is a Ready that evaluates ready once the page has loaded: its
+// document parsed, its scripts run and its images fetched.
+func AfterLoad(ready string) string {
+	return `new Promise(function(done){
+  if (document.readyState === "complete") { done(); return; }
+  addEventListener("load", function(){ done(); }, {once: true});
+}).then(function(){ return ` + ready + `; })`
 }
 
 // awaitReady waits for the page's own readiness promise.

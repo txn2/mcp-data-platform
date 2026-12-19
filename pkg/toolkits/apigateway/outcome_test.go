@@ -5,6 +5,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/inlinefit"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
@@ -122,6 +123,10 @@ func TestBuildInvokeResult(t *testing.T) {
 			gotMsg, _ := r.Meta[observability.MetaAuditOutcomeMessage].(string)
 			if gotMsg != tc.wantMsg {
 				t.Errorf("Meta[audit_outcome_message] = %q, want %q", gotMsg, tc.wantMsg)
+			}
+			// The upstream's status is stamped when it answered, and only then.
+			if got, ok := r.Meta[callargs.MetaStatus]; ok != (tc.in.Status != 0) || (ok && got != tc.in.Status) {
+				t.Errorf("Meta[status] = %v, want the upstream's %d", got, tc.in.Status)
 			}
 			// Every successful result still contains the JSON-encoded
 			// InvokeOutput as text content so MCP clients reading the

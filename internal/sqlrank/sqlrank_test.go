@@ -58,8 +58,8 @@ func TestRank(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-// By words alone a page's headline weighs three times its text, over the sum
-// of the two weights (#2954).
-func TestByWords(t *testing.T) {
-	assert.Equal(t, "(ts_rank_cd(p.fts, q, 33) + 3 * ts_rank_cd('{0.1, 0.2, 1, 1}', p.headline, q, 33)) / 4", ByWords("p.fts", "p.headline", "q"))
+// The two halves of the hybrid score add up to one, so a record that is the
+// query's own words and meaning scores 1.
+func TestBlend(t *testing.T) {
+	assert.Equal(t, "0.6 * (sim) + 0.4 * (lex)", Blend("sim", "lex"))
 }

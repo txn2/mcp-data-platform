@@ -884,6 +884,9 @@ func TestMosaicPage_Layouts(t *testing.T) {
 		if !strings.Contains(string(p.Document), fmt.Sprintf(`class="m n%d"`, n)) || strings.Count(string(p.Document), "<img") != n {
 			t.Errorf("%d members: %s", n, p.Document)
 		}
+		if !strings.Contains(p.Ready, `addEventListener("load"`) {
+			t.Error("the tile can be drawn before its members are in the document")
+		}
 		if _, ok := p.Files("/elsewhere", nil); ok {
 			t.Error("the mosaic page answered a path it was not given")
 		}

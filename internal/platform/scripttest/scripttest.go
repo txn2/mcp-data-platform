@@ -16,11 +16,13 @@
 package scripttest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
@@ -63,6 +65,11 @@ type Request struct {
 	// Libraries is where the libraries the source loads are read from
 	// (#1941), the same pinned source a run reads.
 	Libraries scriptlib.Source
+
+	// timeout is the wall-clock time one test may take; zero is a draft's.
+	// This package's tests of the step limit set it, so a slow machine does
+	// not reach the time limit first.
+	timeout time.Duration
 }
 
 // Result is one test's outcome.
@@ -327,7 +334,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 		RunID: h.RunID, FireTime: h.FireTime, Params: h.Params, State: h.State, Event: h.Event, RunURL: h.RunURL,
 		Environment: h.Environment, Variables: h.Variables, EnvSet: &inputs.Override,
 		Caller: databaseCaller{Replay: replay, dbs: dbs}, Exporter: replay.Exporter(), Destinations: req.Destinations,
-		Live: live, MaxSteps: scriptrun.RunMaxSteps, Timeout: scriptrun.DraftTimeout,
+		Live: live, MaxSteps: scriptrun.RunMaxSteps, Timeout: cmp.Or(req.timeout, scriptrun.DraftTimeout),
 		MaxRows: h.MaxRows, MaxMemoryBytes: req.MaxMemoryBytes, Libraries: req.Libraries,
 		Test: &scriptrun.TestHooks{
 			Entry:       entry,

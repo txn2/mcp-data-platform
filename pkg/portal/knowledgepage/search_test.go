@@ -49,7 +49,7 @@ func TestSearch_Hybrid(t *testing.T) {
 	// The nearest chunks are read from the chunk table, so a match in the tail of
 	// a large page counts (#1242), and the query's words from the pages' own
 	// full-text columns (#3188). The statement's score is the answer's.
-	mock.ExpectQuery("WITH about .*headline_fts.*search_fts.*portal_knowledge_page_embedding_chunks").
+	mock.ExpectQuery("WITH worded .*search_fts.*headline_fts.*portal_knowledge_page_embedding_chunks").
 		WithArgs(sqlmock.AnyArg(), "revenue").
 		WillReturnRows(sqlmock.NewRows(cols).
 			AddRow("kp1", "", "Revenue model", "", "body", []byte(`[]`),

@@ -708,7 +708,9 @@ A page at the platform's own address loads what a visitor's browser loads there
 as no one: no cookie, API key or viewer token of the person capturing is sent, and an
 authenticated endpoint answers as it answers someone not signed in. The request carries
 the Origin a browser at the environment's address sends (`null` for an asset), so an
-endpoint's `allowed_origins` decide as they do for a visitor. Any other platform path
+endpoint's `allowed_origins` decide as they do for a visitor: the page is not given the
+answer of one that does not list the address, and its entry in `failed` says the endpoint
+does not answer requests from there (#3186). Any other platform path
 (the portal, its API, sign-in) is not loaded, and its entry in `failed` says why in
 `reason`. A tile or a PDF still draws an embedded form as a card and runs none of its
 script.

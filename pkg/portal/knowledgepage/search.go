@@ -52,6 +52,18 @@ const ftsExpr = `search_fts`
 // vector parameter on that path) and matches any of its words (#2838).
 var ftsQueryLexical = ftsquery.AnyWord("$1")
 
+// headlineWords is what a page says it is about, each word counted as often as
+// it is written: the lexical fallback ranks by how often and how close words
+// are, so it weighs a match here over one in the body of a long page that
+// repeats many words in passing (#2954). headlineFTS holds a name twice, as
+// written and split, and says only which words are there.
+const headlineWords = `setweight(to_tsvector('english', title || ' ' || coalesce(summary, '') || ' ' || coalesce(tags::text, '')), 'A')`
+
+// lexRankNormalization divides a lexical rank by 1 + log(document length), so
+// a short dense match outranks a long single mention (#587), and maps it into
+// (0,1).
+const lexRankNormalization = 1 | 32
+
 // headlineFTS is what a page says it is about: the stored full text of its
 // title, summary and tags (migration 000322). A long page repeats many words in
 // passing, so every ranking weighs a match here over one in the body (#2954,
@@ -122,24 +134,28 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 	// predicate uses only parameterized placeholders ($1 vector, $2 text); limit
 	// is a sanitized int. No user input is concatenated into the SQL.
 	//
+	// worded is one read of the pages for both questions asked of their words:
+	// whether the text holds every one, and whether the headline holds any. A
+	// page whose text does has a dense, how close together they are.
+	//
 	// OFFSET 0 keeps each found page a read by its key. Joined plainly, a few
 	// dozen of them are estimated dear enough to read every page instead.
 	found := fmt.Sprintf("(SELECT * FROM %[1]s WHERE id = found.page_id AND %[2]s OFFSET 0) %[1]s", pagesTable, live)
 	query := fmt.Sprintf(
-		"WITH about AS MATERIALIZED (SELECT id, %s FROM %s WHERE %s AND %s), %s, "+
-			"matched AS (SELECT id, MAX(part) AS lexical, MAX(dense) AS dense FROM ("+
-			"SELECT id, %s AS part, ts_rank_cd(%s, %s) AS dense FROM %s WHERE %s AND %s "+
-			"UNION ALL SELECT id, %s, 0 FROM about) p WHERE %s GROUP BY id) "+
-			"SELECT %s, %s AS score "+
+		"WITH worded AS MATERIALIZED (SELECT id, CASE WHEN %[1]s THEN ts_rank_cd(%[2]s, %[3]s) END AS dense, CASE WHEN %[4]s THEN %[5]s END AS %[5]s "+
+			"FROM %[6]s WHERE (%[1]s OR %[4]s) AND %[7]s), %[8]s, "+
+			"matched AS (SELECT id, lexical, COALESCE(dense, 0) AS dense FROM (SELECT id, dense, "+
+			"GREATEST(CASE WHEN %[5]s IS NOT NULL THEN %[9]s END, CASE WHEN dense IS NOT NULL THEN %[10]s END) AS lexical FROM worded OFFSET 0) p WHERE %[11]s) "+
+			"SELECT %[12]s, %[13]s AS score "+
 			"FROM (SELECT COALESCE(v.page_id, w.id) AS page_id, near, lexical FROM "+
-			"(SELECT page_id, 1 - MIN(distance) AS near FROM (%s) c GROUP BY page_id) v "+
+			"(SELECT page_id, 1 - MIN(distance) AS near FROM (%[14]s) c GROUP BY page_id) v "+
 			"FULL JOIN (SELECT id, lexical, ROW_NUMBER() OVER (ORDER BY lexical DESC, dense DESC, id) AS place FROM matched) w "+
-			"ON w.id = v.page_id WHERE near IS NOT NULL OR place <= %d) found "+
-			"CROSS JOIN LATERAL %s ORDER BY score DESC, id LIMIT %d",
-		headlineFTS, pagesTable, words.About(), live, words.Asked("about"),
-		words.InText(), ftsExpr, ftsquery.AllWords("$2"), pagesTable, words.Whole(), live, words.Part(), words.Counts("part"),
+			"ON w.id = v.page_id WHERE near IS NOT NULL OR place <= %[15]d) found "+
+			"CROSS JOIN LATERAL %[16]s ORDER BY score DESC, id LIMIT %[15]d",
+		words.Whole(), ftsExpr, ftsquery.AllWords("$2"), words.About(), headlineFTS, pagesTable, live,
+		words.Asked("worded WHERE "+headlineFTS+" IS NOT NULL"), words.Part(), words.InText(), words.Counts("lexical"),
 		pageColumns, sqlrank.Blend("(COALESCE(near, "+bestChunkScore+") + 1) / 2", "COALESCE(lexical, 0)"),
-		nearestChunks("page_id, embedding <=> $1 AS distance", limit), limit, found, limit)
+		nearestChunks("page_id, embedding <=> $1 AS distance", limit), limit, found)
 	return s.scored(ctx, "hybrid", query, append(args, scopeArgs...))
 }
 
@@ -202,17 +218,18 @@ func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32,
 	return s.scored(ctx, "semantic", query, append([]any{pgvector.NewVector(embedding)}, scopeArgs...))
 }
 
-// searchPagesLexical ranks non-deleted pages by their words alone (the
-// no-embedding-provider fallback), scored as sqlrank.ByWords scores every such
-// ranking. The headline is matched too, since it alone holds the summary.
+// searchPagesLexical ranks non-deleted pages by full-text relevance only (the
+// no-embedding-provider fallback), ordered by a length-normalized ts_rank_cd
+// score (lexRankNormalization) so single-match pages do not collapse to a flat
+// 0.1, three parts of it what the page's title, summary and tags match.
 func (s *postgresStore) searchPagesLexical(ctx context.Context, q SearchQuery) ([]ScoredPage, error) {
 	scope, scopeArgs := vendorPredicate(ctx, 2)
-	// #nosec G201 -- column list and FTS columns are constants; the query text is
-	// a parameterized placeholder ($1) and the vendor scope binds only $2; limit
-	// is a sanitized int.
+	// #nosec G201 -- column list and FTS expressions are constants; the query
+	// text is a parameterized placeholder ($1) and the vendor scope binds only
+	// $2; limit and the normalization bitmask are sanitized ints.
 	query := fmt.Sprintf(
-		"SELECT %[1]s, %[2]s AS lex_rank FROM %[3]s WHERE deleted_at IS NULL%[4]s AND (%[5]s @@ %[7]s OR %[6]s @@ %[7]s) ORDER BY lex_rank DESC, id LIMIT %[8]d",
-		pageColumns, sqlrank.ByWords(ftsExpr, headlineFTS, ftsQueryLexical), pagesTable,
-		scope, ftsExpr, headlineFTS, ftsQueryLexical, q.EffectiveLimit())
+		"SELECT %[1]s, 0.25 * ts_rank_cd(%[2]s, %[4]s, %[5]d) + 0.75 * ts_rank_cd(%[3]s, %[4]s, %[5]d) AS lex_rank "+
+			"FROM %[6]s WHERE deleted_at IS NULL%[7]s AND %[2]s @@ %[4]s ORDER BY lex_rank DESC LIMIT %[8]d",
+		pageColumns, ftsExpr, headlineWords, ftsQueryLexical, lexRankNormalization, pagesTable, scope, q.EffectiveLimit())
 	return s.scored(ctx, "lexical", query, append([]any{q.QueryText}, scopeArgs...))
 }

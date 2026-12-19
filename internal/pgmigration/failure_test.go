@@ -65,6 +65,8 @@ func TestLocate(t *testing.T) {
 	}
 	long := statementLine("SELECT '" + strings.Repeat("é", maxStatementLine) + "'")
 	assert.Len(t, []rune(long), maxStatementLine+len("..."))
+	whole := strings.Repeat("é", maxStatementLine)
+	assert.Equal(t, whole, statementLine(whole), "a line as long as is shown is not cut")
 }
 
 // installed is a database holding the extensions named; err fails the read

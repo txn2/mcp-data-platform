@@ -33,7 +33,7 @@ func TestRendererIntegration_AWriteToAnotherOriginIsAskedForFirst_RealDB(t *test
 		var mu sync.Mutex
 		var got []string
 		note := func(s string) { mu.Lock(); defer mu.Unlock(); got = append(got, s) }
-		p := Page{Document: []byte(submitter), Ready: "window.sent", Width: 200, Height: 100}
+		p := Page{Document: []byte(submitter), Ready: AfterLoad("window.sent"), Width: 200, Height: 100}
 		p.Preflight = func(_ *url.URL, h http.Header) (File, bool) {
 			note("asked " + h.Get("Access-Control-Request-Method"))
 			if !listed {

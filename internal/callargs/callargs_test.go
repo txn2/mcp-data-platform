@@ -307,3 +307,36 @@ func TestUpstreamStatus(t *testing.T) {
 	assert.Zero(t, UpstreamStatus(&mcp.CallToolResult{}))
 	assert.Equal(t, 500, UpstreamStatus(&mcp.CallToolResult{Meta: mcp.Meta{MetaStatus: float64(500)}}))
 }
+
+// A tool naming the connection beside the call it carries is decided by that
+// connection, and the call's own arguments are still read for its operation.
+func TestPolicyACallCarriedBesideItsConnection(t *testing.T) {
+	carrying := func(call any) *Call {
+		return policy().Of(t.Context(), "manage_script", map[string]any{
+			"action": "handler_test", "tool": toolInvoke, "connection": "translate", "arguments": call,
+		})
+	}
+	for _, call := range []any{
+		map[string]any{"operation_id": "translateText", "body": secret},
+		`{"operation_id": "translateText", "body": "` + secret + `"}`,
+	} {
+		got := carrying(call)
+		require.NotNil(t, got)
+		assert.Equal(t, "translateText", got.Operation)
+		assert.Equal(t, Marker, got.Args["body"])
+		noSecret(t, got)
+	}
+	got := carrying(secret)
+	require.NotNil(t, got, "arguments that are no object are not kept")
+	assert.Equal(t, map[string]any{"connection": "translate"}, got.Args)
+	noSecret(t, got)
+}
+
+// An argument holding nothing is left out of what is kept, whatever its type.
+func TestPolicyLeavesOutWhatWasNotSent(t *testing.T) {
+	got := policy().Of(t.Context(), toolInvoke, map[string]any{
+		"connection": "translate", "method": "PUT", "body": []any{}, "headers": map[string]any{}, "select": "", "query_params": nil,
+	})
+	require.NotNil(t, got)
+	assert.Equal(t, map[string]any{"connection": "translate", "method": "PUT"}, got.Args)
+}
