@@ -114,7 +114,7 @@ func (p *Platform) reloadCatalogLocal(catalogID string) {
 // reloadPersonaLocal reconciles the persona registry with the store on this
 // replica. Used by the reload subscriber when a peer changes a persona.
 func (p *Platform) reloadPersonaLocal() {
-	p.loadDBPersonas()
+	p.loadDBPersonas(context.Background())
 }
 
 // resyncFromStore re-reads what the reload bus carries, as a restart would,

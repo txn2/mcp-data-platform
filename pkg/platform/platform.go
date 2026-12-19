@@ -1129,7 +1129,7 @@ func (p *Platform) initRegistries(opts *Options) error {
 		if err := p.loadPersonas(); err != nil {
 			return fmt.Errorf("loading personas: %w", err)
 		}
-		p.loadDBPersonas()
+		p.loadDBPersonas(context.Background())
 	}
 	if p.personaRegistry != nil {
 		p.personaRegistry.SetRoleMapping(p.config.Personas.RoleMapping.OIDCToPersona) // one resolution on every surface (#2228)
@@ -2746,8 +2746,8 @@ func (p *Platform) FilePersonaNames() map[string]bool {
 // loadDBPersonas makes the persona registry match the database: stored
 // definitions override file personas of the same name, and a database persona
 // no longer stored is reverted to the file's definition or removed (#1902).
-func (p *Platform) loadDBPersonas() {
-	storeresync.Personas[personastore.Definition](context.Background(), p.personaStore, p.personaRegistry, p.config.Personas.Definitions,
+func (p *Platform) loadDBPersonas(ctx context.Context) {
+	storeresync.Personas[personastore.Definition](ctx, p.personaStore, p.personaRegistry, p.config.Personas.Definitions,
 		storeresync.Sources{File: SourceFile, Database: SourceDatabase, Both: SourceBoth})
 }
 
@@ -2763,7 +2763,7 @@ func (p *Platform) loadDBAPIKeys() {
 	if _, noop := p.apiKeyStore.(*NoopAPIKeyStore); noop {
 		return
 	}
-	p.apiKeyAuth.SetHashedKeySource(p.apiKeyStore)
+	p.apiKeyAuth.SetHashedKeySource(keysWithPersonas(p))
 	// A key issued against a person's account resolves to them through the
 	// known-users directory (#1759). Without one -- no database, so no keys to
 	// bind either -- none is attached and a bound key is refused rather than
