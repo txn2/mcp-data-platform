@@ -1,0 +1,34 @@
+# Imports that go against the area order (#3203): an area importing a later one,
+# or an area importing composition. Tab-separated: importer, imported, and the
+# change that would remove the import. TestAreaOrder fails on one this list
+# lacks and on an entry whose import is gone; `make ratchet-check` refuses an
+# entry the merge base does not have, so the list only gets shorter.
+internal/application/appsvc	internal/site	Declare the release contract's fields in the applications area and have the sites area fill them.
+internal/endpoint/epaddr	internal/application	Take the application's parts and environments through a small type of the endpoints area's own, which appwire and sitewire fill.
+internal/endpoint/epcall	internal/application	Ask a "may this person edit, and which environments" interface declared in epcall, which the applications area implements.
+internal/endpoint/eprun	internal/application/appsecret	Move PersonOf, which lowercases an address, down to the scripts area or shared.
+internal/notification/notifyattach	internal/portal/portaldomain	Declare the few asset fields an attachment reads in notifyattach, and adapt the asset store in notifywiring.
+internal/notification/notifyrender	pkg/portal/mention	Move the mention grammar (Scan and its token) to a shared package; the audience rule stays with assets.
+internal/platform/resourcedownload	internal/portal/contenturl	Move the signed, expiring link to a shared package: it names no asset.
+internal/platform/resourcedownload	pkg/portal/shareguest	Move DeriveKey, an HMAC over a label, to a shared package.
+internal/platform/resourceholds	internal/portal/assetrefs	Declare the rows resourceholds lists as its own type, and adapt the reference store where it is built.
+internal/platform/resourcelayer	pkg/portal/s3adapter	Move the S3 adapter to shared: resources, sites and tables store objects through it as assets do.
+internal/platform/scripthandler	internal/application/appstore	Take the environment lookup as an interface from scriptwiring in place of opening the application store.
+internal/platform/scripthandler	internal/endpoint/epbinding	Have the endpoints area register its handler kind with scripthandler, its errors and its Callable check included.
+internal/platform/scripthandler	internal/endpoint/epcmd	Have the endpoints area register its handler kind with scripthandler through an interface scripthandler declares.
+internal/platform/scripthandler	internal/endpoint/epform	Move DefinesSource, which reads a script's syntax, down to the scripts area.
+internal/platform/scriptlayer/handlercmd	internal/endpoint/epcall	Add the endpoint call command's name and properties when the endpoints area registers it.
+internal/platform/scriptlayer/handlercmd	internal/endpoint/epcmd	Add the form preview command's name when the endpoints area registers it.
+internal/platform/scriptlayer/scriptschema	internal/endpoint/epcmd	Add the endpoint properties when the endpoints area registers its commands.
+internal/platform/scriptlayer	internal/endpoint/epcall	Register the endpoint call command on manage_script from the endpoints area.
+internal/platform/scriptlayer	internal/endpoint/epcmd	Register the form preview command and the endpoint fields on manage_script from the endpoints area.
+internal/platform/scriptlayer	internal/endpoint/eppreview	Register the form preview command on manage_script from the endpoints area.
+internal/platform/scriptlayer	internal/endpoint/epwire	Register the endpoint commands on manage_script from epwire, so scriptlayer no longer holds the assembled endpoints.
+internal/platform/scriptstore	internal/endpoint/epform	Move DefinesSource, which reads a script's syntax, down to the scripts area.
+internal/portal/assetcapture	internal/platform/scriptsession	Move the no-writes mark on a context to a shared package.
+internal/portal/assetcapture	internal/site/sitecapture	Move the capture a page and an asset share (sizes, limits, notes) to a shared package; sitecapture keeps what is about sites.
+internal/portal/assetcapture	internal/site/sitesvc	Return a refusal type from a shared package in place of the sites service's.
+internal/portal/assetcapture	internal/site/sitetile/tilepage	Move the page a tile is drawn from to a shared package: an asset is drawn through it too.
+internal/portal/toolschema	internal/site/sitecapture	Read the capture sizes and formats from the shared capture package, once it is moved.
+internal/portal/toolschema	internal/site/sitepatch	Move the limit on files one edit reads to the shared patch package.
+pkg/portal	internal/endpoint/epform	Take the form viewer's marker and token from an interface pkg/portal declares, which the endpoints area implements.

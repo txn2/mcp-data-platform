@@ -19,6 +19,7 @@ var branchScoped = map[string]string{
 	"scripts/doc-check.sh":             "documentation-worthy changes the pull request carries with no doc change",
 	"scripts/e2e-copy-check.py":        "a spec asserting text the branch removed from ui/src",
 	"scripts/portal-surface-check.py":  "a tool or config section the branch adds with no portal change",
+	"scripts/ratchet-check.py":         "an import ceiling, area exception or suppression count the branch raised, in whichever commit",
 	"scripts/state-readers-check.py":   "state fields the branch changes with no ui/src change",
 	"scripts/verify-step.py":           "the merge base is one input of a step's digest, beside DELTA_BASE; it diffs nothing",
 }

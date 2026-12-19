@@ -60,3 +60,18 @@ A gate in the last two columns is one of:
 | Dead Code Audit | AI Verification | human | `make dead-code` | `make verify` prints deadcode's report; which entries are library-export false positives is a person's call. |
 | No Vaporware | AI Verification | enforced | `TestMigrationTablesHaveConsumers` `TestNoDeadPackages` `TestNoopOnlyInterfaces` | Every migration table has DML, every package has an importer, and no interface has only a noop implementation. |
 | Dependency-First Verification | AI Verification | human | | That an upstream supports an operation is checked before anything is built on it. |
+
+## Coupling and suppressions
+
+These rules are not in `CLAUDE.md`. `CONTRIBUTING.md` ("Structural
+maintainability gates") describes each one and what to do when it fails.
+
+| Rule | Gate | What the gate checks |
+|---|---|---|
+| A product area imports only the areas before it | `TestAreaOrder` `make ratchet-check` | The order is resources, projects, notifications, assets, webhooks, scripts, endpoints, applications, sites. No area imports composition, every package has an area, and the list of exceptions only gets shorter. |
+| An ordinary package imports at most 15 first-party packages | `TestImportCeilings` `make ratchet-check` | A package already above 15 has its count as its ceiling, and a ceiling only goes down. Composition packages have none. |
+| Lint suppressions only decrease | `TestSuppressionCounts` `make ratchet-check` | The count of `nolint` directives in production code for each linter, and of `#nosec`, equals a checked-in table and is no higher than at the merge base. |
+
+The tests hold each table equal to the tree. `make ratchet-check`, a step of
+`make verify` and of CI, compares the tables with the merge base, so a change
+that edits a table together with the code still fails.
