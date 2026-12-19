@@ -798,7 +798,7 @@ func appdbRefusal(err error) error {
 		if failed.Statement != nil {
 			env["postgres"] = map[string]any{
 				"sqlstate": failed.Statement.SQLState, "condition": failed.Statement.Condition,
-				"message": failed.Statement.Message, "detail": failed.Statement.Detail, "hint": failed.Statement.Hint,
+				keyMessage: failed.Statement.Message, "detail": failed.Statement.Detail, "hint": failed.Statement.Hint,
 				"schema": failed.Statement.Schema, argTable: failed.Statement.Table, "column": failed.Statement.Column,
 				"constraint": failed.Statement.Constraint,
 			}
@@ -838,7 +838,7 @@ func withCap(out map[string]any, seconds int) map[string]any {
 }
 
 func refusalEnv(code, message string) map[string]any {
-	return map[string]any{"code": code, "category": "tool_error", "message": message}
+	return map[string]any{"code": code, "category": codeToolError, keyMessage: message}
 }
 
 // copyIn writes copy_in's rows: in the transaction args name, or in one of

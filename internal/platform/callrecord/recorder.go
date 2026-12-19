@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/gqlschema"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/sqltables"
@@ -191,6 +192,8 @@ func (r *Recorder) recordFrom(ctx context.Context, ev audit.Event) (Record, bool
 		DurationMS:    ev.DurationMS,
 		ResponseChars: ev.ResponseChars,
 		CreatedAt:     ev.Timestamp.UTC(),
+
+		ArgumentsNotKept: ev.ArgumentsNotKept,
 	}
 	switch kind {
 	case KindSQL:
@@ -282,6 +285,15 @@ func describeAPI(rec *Record, params map[string]any) {
 	rec.Method = strings.ToUpper(stringParam(params, "method"))
 	rec.Path = stringParam(params, "path")
 	rec.OperationID = stringParam(params, "operation_id")
+	if rec.ArgumentsNotKept {
+		// The path values that tell two calls to one operation apart are not
+		// kept, so the record names no resource and is never compared with
+		// another; a path nothing in the catalog matches is not kept either.
+		if rec.Path == callargs.Marker {
+			rec.Path = ""
+		}
+		return
+	}
 	target := APITarget(rec.Connection, rec.Method, rec.Path, rec.OperationID,
 		stringMapParam(params, "path_params"))
 	if target != "" {

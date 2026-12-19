@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { http, HttpResponse } from "msw";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithQuery, serveApplications, signIn } from "@/test/applicationHarness";
+import { mockDuplicateKey, mockMigrationProblem } from "@/mocks/data/migrationFailure";
 import { ApplicationDetailPage } from "./ApplicationDetailPage";
 
 // The handlers keep state for the whole file, so the tests that write run
@@ -235,6 +237,52 @@ describe("ApplicationDetailPage", () => {
     expect(
       sent.some((r) => r.method === "DELETE" && r.path === "/api/v1/portal/applications/app-shop/parts/script/script-005"),
     ).toBe(true);
+  });
+
+  it.each([
+    { stays: [], says: "Nothing was released. No migration stays applied." },
+    { stays: [2], says: "Nothing was released. Migration 2 stays applied." },
+    { stays: [2, 3], says: "Nothing was released. Migrations 2 and 3 stay applied." },
+  ])("shows what the database said when a release's migration fails ($says)", async ({ stays, says }) => {
+    serveApplications(
+      http.post("/api/v1/portal/applications/:app/release", () =>
+        HttpResponse.json(mockMigrationProblem(422, mockDuplicateKey, stays), { status: 422 }),
+      ),
+    );
+    signIn("admin@example.com", true);
+    renderPage();
+    await loaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "Release" }));
+    fireEvent.click(lastButton("Release"));
+
+    const box = await screen.findByTestId("migration-failure");
+    expect(box).toHaveTextContent("Migration 4 failed (23505, unique_violation)");
+    expect(box).toHaveTextContent("Detail: Key (number)=(10442) is duplicated.");
+    expect(box).toHaveTextContent("Statement 1 of 2");
+    expect(box).toHaveTextContent(says);
+    expect(screen.queryByText(/Release anyway/)).not.toBeInTheDocument();
+    expect(lastButton("Release")).toBeEnabled();
+  });
+
+  it("shows what the database said when a rollback's migration fails", async () => {
+    const { statement: _s, statements: _n, sql: _q, ...atCommit } = mockDuplicateKey;
+    serveApplications(
+      http.post("/api/v1/portal/applications/:app/rollback", () =>
+        HttpResponse.json(mockMigrationProblem(422, atCommit), { status: 422 }),
+      ),
+    );
+    signIn("admin@example.com", true);
+    renderPage();
+    await loaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "Roll back" }));
+    fireEvent.click(lastButton("Roll back"));
+
+    const box = await screen.findByTestId("migration-failure");
+    expect(box).toHaveTextContent("Nothing was rolled back.");
+    expect(box).not.toHaveTextContent("Statement");
+    expect(box).not.toHaveTextContent("stays applied");
   });
 
   it("rolls back to the previous release by default", async () => {

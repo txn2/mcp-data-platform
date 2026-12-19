@@ -31,6 +31,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
+	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity"
 	scriptstore "github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
@@ -129,7 +130,8 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar":  {assetsimilar.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/library":       {library.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags":     {assettags.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/sqlrank":              {sqlrank.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/sqlrank":              {sqlrank.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/ftsquery":             {ftsquery.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/pkg/prompt/postgres":           {promptpg.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore": {scriptstore.SQLSamples, 4},
 	"github.com/txn2/mcp-data-platform/internal/thumbdue":             {thumbdue.SQLSamples, 1},

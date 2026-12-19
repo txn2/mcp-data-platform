@@ -10,10 +10,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/inprocess"
 	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/mcpobs"
@@ -105,6 +107,9 @@ func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[stri
 	params.Meta = mcpobs.WithTraceMeta(ctx, params.Meta)
 	res, err := c.session.CallTool(ctx, params)
 	if err != nil {
+		if refusal := storedRefusal(err); refusal != nil {
+			return nil, refusal
+		}
 		return nil, fmt.Errorf("calling %s: %w", name, err)
 	}
 	jsonnum.Plain(res.StructuredContent)
@@ -210,6 +215,11 @@ type RefusalError struct {
 	// it, decoded from JSON: what platform.query(..., on_error = "return")
 	// hands the script, and what a recording keeps.
 	Envelope map[string]any
+	// Stored is true when Text is what may be stored of a failure whose own
+	// message may not be (#3183): the connection does not keep what callers
+	// send, and an upstream's message can repeat it. The envelope still carries
+	// the message, for a script that asks with on_error = "return".
+	Stored bool
 }
 
 // NewRefusal is the refusal a recorded or declared failure answers with: text
@@ -228,17 +238,43 @@ func NewRefusal(text string, env map[string]any) *RefusalError {
 // Error returns the refusal's text as the tool wrote it.
 func (r *RefusalError) Error() string { return r.Text }
 
+// codeToolError is the code of a failure whose tool gave it none.
+const codeToolError = "tool_error"
+
+// keyMessage is an envelope's text.
+const keyMessage = "message"
+
+// storedAs is a failure whose message may not be stored: stored is its text,
+// and the message the tool gave is in the envelope alone.
+func storedAs(stored, message string, env map[string]any) *RefusalError {
+	whole := map[string]any{"code": codeToolError, keyMessage: message}
+	maps.Copy(whole, env)
+	refusal := NewRefusal(stored, whole)
+	refusal.Stored = true
+	return refusal
+}
+
+// storedRefusal is storedAs for a call the protocol itself refused, nil for an
+// error that may be stored as it is.
+func storedRefusal(err error) *RefusalError {
+	stored := callargs.StoredFailure(err)
+	if stored == "" {
+		return nil
+	}
+	return storedAs(stored, err.Error(), nil)
+}
+
 // refusalError turns a failed tool result into the error a Caller returns: a
 // *RefusalError when the result carries the structured envelope, and a plain
 // error carrying the result's text when it does not (a tool that predates the
 // contract, or an upstream whose refusal was proxied verbatim).
 func refusalError(res *mcp.CallToolResult) error {
 	text := firstText(res)
-	sc, ok := res.StructuredContent.(map[string]any)
-	if !ok {
-		return errors.New(text)
-	}
+	sc, _ := res.StructuredContent.(map[string]any)
 	env, ok := sc["error"].(map[string]any)
+	if stored, _ := res.Meta[callargs.MetaFailure].(string); stored != "" {
+		return storedAs(stored, text, env)
+	}
 	if !ok {
 		return errors.New(text)
 	}

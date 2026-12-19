@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ActionFailure } from "./ActionFailure";
 import { errorText } from "./applicationFormat";
 import { defaultSchema, envSchemaOf, lastEnvName, promoteItems, promotePlan } from "./environmentModel";
 import { ReleasedOnlyField } from "./EnvironmentRules";
@@ -56,7 +57,7 @@ export function AddEnvironmentDialog({
   const [after, setAfter] = useState(lastOf(choices));
   const [who, setWho] = useState<WhoMayRelease>("anyone");
   const [released, setReleased] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const holdsSchema = app.schema !== "";
   const trimmed = name.trim();
   const last = lastEnvName(detail);
@@ -65,7 +66,7 @@ export function AddEnvironmentDialog({
     const input = { name: trimmed, after, who_may_release: who, released_only: released, ...schemaInput(holdsSchema, schema) };
     add.mutate(input, {
       onSuccess: onClose,
-      onError: (e) => setFailure(errorText(e, "The environment could not be added")),
+      onError: setFailure,
     });
   };
   return (
@@ -84,11 +85,7 @@ export function AddEnvironmentDialog({
         <WhoMayReleaseField value={who} onChange={setWho} admin />
         <ReleasedOnlyField checked={released} onChange={setReleased} />
         <p className="text-xs text-muted-foreground">It runs no release until one is promoted to it.</p>
-        {failure && (
-          <Alert variant="destructive">
-            <AlertDescription>{failure}</AlertDescription>
-          </Alert>
-        )}
+        <ActionFailure error={failure} fallback="The environment could not be added" />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={add.isPending}>
             Cancel
@@ -167,14 +164,14 @@ export function PromoteDialog({
   onClose: () => void;
 }) {
   const promote = usePromoteEnvironment(detail.application.id);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const plan = promotePlan(detail, from, to);
   const items = promoteItems(plan, to);
   const submit = () => {
     setFailure(null);
     promote.mutate(
       { environment: from },
-      { onSuccess: onClose, onError: (e) => setFailure(errorText(e, `${from} could not be promoted`)) },
+      { onSuccess: onClose, onError: setFailure },
     );
   };
   return (
@@ -195,11 +192,7 @@ export function PromoteDialog({
         <p className="text-xs text-muted-foreground">
           Data is not copied. {to} keeps its variables and its schema's rows; {from} keeps its own.
         </p>
-        {failure && (
-          <Alert variant="destructive">
-            <AlertDescription>{failure}</AlertDescription>
-          </Alert>
-        )}
+        <ActionFailure error={failure} fallback={`${from} could not be promoted`} outcome="Nothing was promoted." />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={promote.isPending}>
             Cancel

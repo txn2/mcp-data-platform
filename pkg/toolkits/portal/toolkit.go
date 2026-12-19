@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcetext"
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
@@ -259,6 +260,8 @@ type manageAssetInput struct {
 	// directory; leaving it empty asks for a link instead, whose audience is
 	// AccessMode. ShareID selects the share revoke_share ends.
 	Recipient string `json:"recipient,omitempty"`
+	// Recipients names several people in place of Recipient (#3187).
+	Recipients []string `json:"recipients,omitempty"`
 	// Persona addresses a share to a persona instead of a person (#2906):
 	// everyone whose roles resolve to it.
 	Persona string `json:"persona,omitempty"`
@@ -639,7 +642,7 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	"Views: list_views (your saved views and the ones shared with you) and run_view (view_id, limit, offset) " +
 	"return the assets a view's filters match that you can open, with counts per status and per tag, " +
 	"the same rows the portal shows you for it. " +
-	"Bulk: update, delete and share take asset_ids (up to 500) in place of asset_id, each asset checked as " +
+	"Bulk: update, delete, share and revoke_share take asset_ids (up to 500) in place of asset_id, each asset checked as " +
 	"its own call would be; the result lists applied and skipped with why. add_tags and remove_tags change " +
 	"tags on update without replacing them. " +
 	"Status: update with status draft, published or deprecated (status_note says why), or none to clear " +
@@ -654,11 +657,15 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	"reports published_version and newer_than_published, and unpublish serves the newest to everyone " +
 	"again. Publishing an asset with no status, or a draft, marks it published. An asset in a released " +
 	"application is served its release's version and cannot be published. " +
-	"Use 'share' to give a person access to an asset you own — name them with " +
-	"'recipient' (their email, or a name resolved against the user directory) " +
-	"and they get an email with the link; omit 'recipient' for a link instead, " +
+	"Use 'share' to give a person access to an asset or a collection you own (asset_id or collection_id; " +
+	"a collection opens every asset in it) — name them with " +
+	"'recipient' (their email, or a name resolved against the user directory), or several with 'recipients', " +
+	"and they get an email with the link; sharing again with someone changes the share they have. " +
+	"Omit 'recipient' for a link instead, " +
 	"which any signed-in user can open (access_mode public makes it open to " +
 	"anyone holding it and requires expires_in). " +
+	"'revoke_share' takes a share_id, or a recipient or persona with asset_id, asset_ids or collection_id, " +
+	"and says what still lets them in. " +
 	"To make a CSV asset queryable, use the separate manage_table tool. " +
 	"Note: 'list' and 'search' carry a 'provenance_summary' per asset (how many captures and calls it " +
 	"records, when the first and last were taken, and who took the last) rather than the captures " +
@@ -778,7 +785,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		Name:        SaveToolName,
 		Title:       "Save Asset",
 		Description: saveToolDescription,
-		InputSchema: withRefCap(saveAssetSchema, t.contentRefs.Max()),
+		InputSchema: toolschema.WithRefCap(toolschema.SaveAsset, t.contentRefs.Max()),
 		// A save lands a new asset, or a new version of one with the
 		// earlier versions kept, so it only adds.
 		Annotations: toolkit.WriteAnnotations(false),
@@ -788,7 +795,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		Name:        ManageToolName,
 		Title:       "Manage Asset",
 		Description: manageToolDescription,
-		InputSchema: withRefCap(manageAssetSchema, t.contentRefs.Max()),
+		InputSchema: toolschema.WithRefCap(toolschema.ManageAsset, t.contentRefs.Max()),
 		// delete, delete_collection and the content verbs overwrite.
 		Annotations: toolkit.WriteAnnotations(true),
 	}, t.handleManageAsset)
@@ -797,7 +804,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		Name:        ManageTableToolName,
 		Title:       "Manage Table",
 		Description: manageTableToolDescription,
-		InputSchema: manageTableSchema,
+		InputSchema: toolschema.ManageTable,
 		// unregister removes a registration.
 		Annotations: toolkit.WriteAnnotations(true),
 	}, t.handleManageTable)
@@ -806,7 +813,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		Name:        ManageResourceToolName,
 		Title:       "Manage Resource",
 		Description: manageResourceToolDescription,
-		InputSchema: manageResourceSchema,
+		InputSchema: toolschema.ManageResource,
 		// delete removes a file, and replace_content overwrites one.
 		Annotations: toolkit.WriteAnnotations(true),
 	}, t.handleManageResource)
@@ -838,7 +845,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"any on a target you own; thread_id, event_id). Only comments and replies can be edited or deleted, never an " +
 			"approval, rejection, rating, status change or validation result. " +
 			"memory_capture thread_ids=[...] folds a thread into the knowledge loop and resolves it.",
-		InputSchema: manageFeedbackSchema,
+		InputSchema: toolschema.ManageFeedback,
 		// delete removes a message's text from the thread (#2514).
 		Annotations: toolkit.WriteAnnotations(true),
 	}, t.handleManageFeedback)

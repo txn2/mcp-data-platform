@@ -683,18 +683,34 @@ writes to its own application's endpoints (`/endpoints/<name>` on the page's
 address) run as the person capturing, as their own call there would run, and audited
 as their endpoint call (#3113): a step that clicks a form's save writes the row the
 endpoint writes. `writes` lists each write with its `method`, `endpoint` and
-`status`, never what it sent; it is `[]` without `allow_writes`. Every other write is
-still refused: one to another host, to the platform's address, or to another
-application's endpoint. `allow_writes` on any other environment is refused, and a
+`status`, never what it sent; it is `[]` without `allow_writes`.
+
+A write to `/endpoints/<name>` at the platform's own address, which is where the form
+of a site in no application posts, is made as a visitor's browser makes it (#3186):
+as no one, also when an administrator captures, with the environment's address as its
+`Origin`. The endpoint's `allowed_origins` decide, so a write to an endpoint that does
+not list the `dev` address is not made and its entry in `failed` says the endpoint does
+not answer requests from there. Its bot check, rate limits and body limit apply, and an
+`authenticated` endpoint answers as it answers someone not signed in. `writes` lists
+it beside the others; what the browser asks the endpoint first (a preflight) is not a
+write and is not listed. **The submission is a real one**: a form keeps one table for
+every address that posts to it. Fill in values the person can find and remove, such as
+an address at `example.com`, and tell them it was sent.
+
+Every other write is still refused: one to another host, to any other path at the
+platform's address, to an endpoint under `/environments/`, from a frame of another
+site, or to another application's endpoint on the page's own address. `allow_writes` on any other environment is refused, and a
 capture drawn as nobody signed in to the platform is refused it too.
 
 A page at the platform's own address loads what a visitor's browser loads there
 (#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
-(`/endpoints/...`) are answered in process, with every write refused as above, and
+(`/endpoints/...`) are answered in process, with every write the endpoint's script makes refused, and
 as no one: no cookie, API key or viewer token of the person capturing is sent, and an
 authenticated endpoint answers as it answers someone not signed in. The request carries
 the Origin a browser at the environment's address sends (`null` for an asset), so an
-endpoint's `allowed_origins` decide as they do for a visitor. Any other platform path
+endpoint's `allowed_origins` decide as they do for a visitor: the page is not given the
+answer of one that does not list the address, and its entry in `failed` says the endpoint
+does not answer requests from there (#3186). Any other platform path
 (the portal, its API, sign-in) is not loaded, and its entry in `failed` says why in
 `reason`. A tile or a PDF still draws an embedded form as a card and runs none of its
 script.

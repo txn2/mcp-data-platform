@@ -1938,6 +1938,29 @@ Asking for work costs the same in a library of any size (#2084). Each asset, res
 
 Animations are stopped for the picture. Every page is loaded with `prefers-reduced-motion: reduce` and its animation timeline stopped, in every frame; just before the capture an animation that ends is shown ended and one that never ends is removed. A document with an infinite CSS animation -- which, painted in software, never lets the renderer go idle -- draws in the time any other does.
 
+## Refused Address Ranges
+
+The platform refuses loopback, private, link-local, carrier-grade NAT, multicast and cloud metadata addresses wherever it fetches something a person, a script, a document or a site chose. A network that answers on public addresses, such as an office network or another cluster's load balancer, is not one of those. `egress.deny_cidrs` adds ranges to that refusal (#3181).
+
+```yaml
+egress:
+  deny_cidrs:
+    - "203.0.113.0/24"
+    - "2001:db8:40::/48"
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `deny_cidrs` | list of CIDR | empty | Address ranges no fetch reaches. One list covers every guarded fetch: the built-in `util` connection, documents and pages the renderer draws, site page checks and link checks, site certificate checks, bot check and identity providers, imports, branding, and a specification fetched for an API catalog. |
+
+- **It wins.** A range here is refused although an `allow_private_cidrs` list holds it too.
+- **It is checked on the address dialed.** A name is resolved first, and refused when any address it resolves to is in a range; each redirect is checked again. An IPv4 range covers the IPv4-mapped IPv6 form of its addresses.
+- **The refusal names no range.** A caller reads `refusing to connect to files.example.com: address range refused by this deployment`. Refusals count under `reason="denied"` in [`egress_blocked_total`](observability.md).
+- **Connections an administrator registers are not checked against it**: their base URL, their token endpoint and a mail server are the administrator's own choice.
+- **It only adds refusals.** With no list, every fetch is checked as before.
+
+An entry that is not an address range stops the platform at start, naming the entry. The list is read from the configuration file only, so a change applies after a restart; an administrator reads the ranges in force under **Admin > Settings > Refused addresses**, and as `egress_deny_cidrs` from `GET /api/v1/admin/system/info`.
+
 ## File Scanning
 
 The ClamAV server that `platform.scan`, a form's `scan` file fields and a message's `scan` attachments send files to (#3032). These are the settings until an administrator saves others under **Admin > Settings > File scanner**; see [File Scanning](file-scanning.md).

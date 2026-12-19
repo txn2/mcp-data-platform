@@ -32,6 +32,8 @@ export interface AuditEvent {
    */
   purpose?: string;
   parameters?: Record<string, unknown>;
+  /** The connection does not keep what callers send: parameters say what was called, not what was sent (#3183). */
+  arguments_not_kept?: boolean;
   success: boolean;
   error_message?: string;
   /**

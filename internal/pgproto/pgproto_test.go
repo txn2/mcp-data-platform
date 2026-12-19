@@ -46,6 +46,9 @@ func TestNewPassword(t *testing.T) {
 
 func TestCondition(t *testing.T) {
 	assert.Equal(t, "query_canceled", Condition("57014"))
+	// What a migration meets: something it names is not there, or is in the way.
+	assert.Equal(t, "undefined_object", Condition("42704"))
+	assert.Equal(t, "dependent_objects_still_exist", Condition("2BP01"))
 	assert.Empty(t, Condition("XX999"))
 }
 

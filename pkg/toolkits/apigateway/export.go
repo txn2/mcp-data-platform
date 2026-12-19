@@ -18,6 +18,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/apischema"
 	"github.com/txn2/mcp-data-platform/internal/bodyselect"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/calltransform"
 	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/exportstream"
@@ -265,6 +266,10 @@ type exportInput struct {
 	// Options decide what a walk stopped at its page bound, or an unexpected
 	// item count, does (#2057).
 	exporttrunc.Options
+	// withheld is set for a call whose arguments are not kept (#3183): what
+	// the export stores, and every sentence it answers with, name the
+	// operation in place of the path.
+	withheld *callargs.Call
 }
 
 // exportOutput is the response returned to the model. Mirrors
@@ -399,7 +404,7 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 	if in.Host, endpointPath, hostErr = c.cfg.hosts().Resolve(in.Host, endpointPath); hostErr != nil {
 		return toolkit.ErrorResult(hostErr.Error()), nil, nil
 	}
-	in.Method, in.Path = method, endpointPath
+	in.Method, in.Path, in.withheld = method, endpointPath, callargs.From(ctx)
 	ctx = withOperation(ctx, c, InvokeInput{Method: method, Path: endpointPath}, in.OperationID)
 
 	// Honor the same route policy that api_invoke_endpoint does so
@@ -661,7 +666,7 @@ func (*Toolkit) runExport(ctx context.Context, a runExportArgs) (*exportOutput, 
 		ContentType:  ans.contentType,
 		Status:       resp.StatusCode,
 		SizeBytes:    size,
-		Message:      fmt.Sprintf("Exported %d bytes from %s %s.", size, method, in.Path),
+		Message:      fmt.Sprintf("Exported %d bytes from %s %s.", size, method, in.withheld.Path(in.Path)),
 	}, nil
 }
 
@@ -977,11 +982,13 @@ func consumeWalkOutput(ctx context.Context, p persistExportArgs) (walkConsumed, 
 func finishWalkAsset(ctx context.Context, persist persistExportArgs, walk *pagewalk.Walk, obj exportObject, cut exporttrunc.Outcome) (*exportOutput, error) {
 	deps, uc, in := persist.deps, persist.uc, persist.in
 	prov := buildExportProvenance(uc, in, walk.Last.Status, "")
-	prov.ToolCalls[0].Parameters["paginate"] = in.Paginate
 	prov.ToolCalls[0].Parameters["pages_fetched"] = walk.Stats.PagesFetched
 	prov.ToolCalls[0].Parameters["items_merged"] = walk.Stats.ItemsMerged
 	prov.ToolCalls[0].Parameters["stopped_by"] = walk.Stats.StoppedBy
-	prov.ToolCalls[0].Parameters["final_cursor"] = pagewalk.FinalCursor(walk.Lead)
+	if in.withheld == nil {
+		prov.ToolCalls[0].Parameters["paginate"] = in.Paginate
+		prov.ToolCalls[0].Parameters["final_cursor"] = pagewalk.FinalCursor(walk.Lead)
+	}
 	var err error
 	if obj.assetID, obj.version, err = recordExportAsset(ctx, persist, obj, prov); err != nil {
 		return nil, err
@@ -997,7 +1004,7 @@ func finishWalkAsset(ctx context.Context, persist persistExportArgs, walk *pagew
 		Status:       walk.Last.Status,
 		SizeBytes:    obj.size,
 		Message: exporttrunc.Sentences(fmt.Sprintf("Exported %d items from %d pages of %s %s (%d bytes).",
-			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.Path, obj.size), cut.Note),
+			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.withheld.Path(in.Path), obj.size), cut.Note),
 		WalkStats: &walk.Stats,
 		Report:    &cut.Report,
 	}, nil
@@ -1014,7 +1021,7 @@ func walkResourceOutput(in exportInput, walk *pagewalk.Walk, landing *toolkit.Re
 		SizeBytes:   landing.SizeBytes,
 		Resource:    landing,
 		Message: exporttrunc.Sentences(fmt.Sprintf("Exported %d items from %d pages of %s %s.",
-			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.Path), cut.Note, landing.Message),
+			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.withheld.Path(in.Path)), cut.Note, landing.Message),
 		WalkStats: &walk.Stats,
 		Report:    &cut.Report,
 	}
@@ -1119,23 +1126,34 @@ func buildExportProvenance(uc *ExportUserContext, in exportInput, status int, de
 		DeclaredContentType: declaredType,
 		ToolCalls: []ExportProvenanceCall{
 			{
-				ToolName:  exportToolName,
-				Timestamp: time.Now().UTC().Format(time.RFC3339),
-				Parameters: map[string]any{
-					"connection":      in.Connection,
-					"method":          in.Method,
-					"path":            in.Path,
-					"query_params":    in.Query,
-					"body":            in.Body,
-					"upstream_status": status,
-				},
+				ToolName:   exportToolName,
+				Timestamp:  time.Now().UTC().Format(time.RFC3339),
+				Parameters: exportedParameters(in, status),
 			},
 		},
 	}
-	if in.Select != "" {
-		prov.ToolCalls[0].Parameters["select"] = in.Select
-	}
 	return prov
+}
+
+// exportedParameters is what an export's provenance keeps of the call.
+func exportedParameters(in exportInput, status int) map[string]any {
+	if in.withheld != nil {
+		params := maps.Clone(in.withheld.Args)
+		params["upstream_status"] = status
+		return params
+	}
+	params := map[string]any{
+		logKeyConnection:  in.Connection,
+		"method":          in.Method,
+		keyPath:           in.Path,
+		"query_params":    in.Query,
+		"body":            in.Body,
+		"upstream_status": status,
+	}
+	if in.Select != "" {
+		params["select"] = in.Select
+	}
+	return params
 }
 
 // maybeCreateExportShare creates a public share link when the

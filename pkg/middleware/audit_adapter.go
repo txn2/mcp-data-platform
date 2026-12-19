@@ -99,6 +99,7 @@ func (a *auditStoreAdapter) Log(ctx context.Context, event AuditEvent) error {
 	auditEvent.AllowedBy = event.AllowedBy
 	auditEvent.SignedInEmail, auditEvent.SignedInSubject = event.SignedInEmail, event.SignedInSubject
 	auditEvent.FeedbackPrompt = event.FeedbackPrompt
+	auditEvent.ArgumentsNotKept = event.ArgumentsNotKept
 
 	// Keep the id the tool-call middleware minted, so the id the call already
 	// handed to its own caller (and to any asset that cited it as a source) is

@@ -1,6 +1,7 @@
 package scriptlayer
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/scripthash"
 	"github.com/txn2/mcp-data-platform/internal/scriptre"
 	"github.com/txn2/mcp-data-platform/internal/scriptxml"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 )
 
 // This file pins the shipped dialect contract against the environment a script
@@ -196,4 +198,14 @@ func TestDialectContract_ListsEveryReservedWord(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, want, strings.Split(listed[1], ", "))
+}
+
+// The refusal, the help and the API gateway page say the read-only mark in one
+// sentence (#3182), however each wraps its lines.
+func TestDialectContract_SaysTheReadOnlyMarkInTheRefusalsWords(t *testing.T) {
+	page, err := os.ReadFile("../../../docs/server/api-gateway.md")
+	require.NoError(t, err)
+	for name, text := range map[string]string{"help": DialectContract, "docs/server/api-gateway.md": string(page)} {
+		assert.Contains(t, strings.Join(strings.Fields(text), " "), toolwrite.ReadOnlyMark, name)
+	}
 }

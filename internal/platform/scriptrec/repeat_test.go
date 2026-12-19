@@ -61,3 +61,26 @@ func TestOnlyARecordedReadIsRepeated(t *testing.T) {
 	assert.Empty(t, strict.Repeated())
 	assert.Empty(t, r.Repeated())
 }
+
+// Refused names the call whose recorded refusal a failure repeats, by its text
+// or by its envelope's message (#3185); a declared failure, a call the
+// recording lacks and any other text name none.
+func TestRefusedIsWhatTheRecordingRefused(t *testing.T) {
+	args := map[string]any{"name": "k"}
+	r := NewReplay(&Recording{Calls: []Call{{
+		Key: ToolKey("platform.secret_put", args), Tool: "platform.secret_put", Args: args,
+		Error: "refused: in no application", Refusal: map[string]any{"message": "in no application"},
+	}, {Key: ToolKey("search", args), Tool: "search", Args: args, Error: ""}}})
+	_, ok := r.Refused("refused: in no application")
+	assert.False(t, ok, "nothing was refused yet")
+	for _, tool := range []string{"platform.secret_put", "search", "fetch"} {
+		_, _ = r.CallTool(context.Background(), tool, args)
+	}
+	for _, text := range []string{"in platform.secret_put: refused: in no application", "not stored: in no application"} {
+		name, ok := r.Refused(text)
+		assert.True(t, ok, text)
+		assert.Equal(t, "platform.secret_put", name)
+	}
+	_, ok = r.Refused("the recording holds no answer for fetch")
+	assert.False(t, ok)
+}

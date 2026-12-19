@@ -63,6 +63,9 @@ type Toolkit struct {
 	// references finds the saved scripts a rename would break; nil checks
 	// none.
 	references ScriptReferences
+	// readers is who else may read a schema's migrations
+	// (SetMigrationReaders); nil is nobody.
+	readers func(ctx context.Context, connection, schema string) bool
 	// driftCheck and findings add to status and describe (SetSchemaChecks).
 	driftCheck func(ctx context.Context, connection, schema string) any
 	findings   func(ctx context.Context, connection, schema string, d *Description) any

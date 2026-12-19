@@ -133,7 +133,7 @@ func otelTracesFile(t *testing.T) string {
 // readSpans parses every span the collector has written so far.
 func readSpans(t *testing.T) []exportedSpan {
 	t.Helper()
-	f, err := os.Open(otelTracesFile(t))
+	f, err := openOTel(otelTracesFile(t))
 	if err != nil {
 		t.Fatalf("the dev collector's trace file: %v. `make dev` starts the collector (dev/otel-collector.yml) and points the platform at it", err)
 	}

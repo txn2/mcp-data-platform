@@ -45,13 +45,15 @@ func TestSearch_Hybrid(t *testing.T) {
 		"id", "slug", "title", "summary", "body", "tags",
 		"created_by", "created_email", "updated_by", "current_version", "builtin", "vendor_catalog", "vendor",
 		"created_at", "updated_at", "deleted_at", "project_id", "parent_page_id",
-	}, "vec_score", "lex_match")
-	// The vector arm ranks the CHUNK table and scores each page by its best
-	// chunk, so a match in the tail of a large page counts (#1242).
-	mock.ExpectQuery("portal_knowledge_page_embedding_chunks").
+	}, "score")
+	// The nearest chunks are read from the chunk table, so a match in the tail of
+	// a large page counts (#1242), and the query's words from the pages' own
+	// full-text columns (#3188). The statement's score is the answer's.
+	mock.ExpectQuery("WITH worded .*search_fts.*headline_fts.*portal_knowledge_page_embedding_chunks").
+		WithArgs(sqlmock.AnyArg(), "revenue").
 		WillReturnRows(sqlmock.NewRows(cols).
 			AddRow("kp1", "", "Revenue model", "", "body", []byte(`[]`),
-				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.9, true))
+				"", "", "", 1, false, "", "", time.Now(), time.Now(), nil, "", "", 0.93))
 
 	out, err := store.Search(context.Background(), SearchQuery{
 		QueryText: "revenue", Embedding: []float32{0.1, 0.2, 0.3}, Limit: 10,
@@ -59,8 +61,7 @@ func TestSearch_Hybrid(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 	assert.Equal(t, "kp1", out[0].Page.ID)
-	// Hybrid fused score combines semantic + lexical; must be in (0,1].
-	assert.Greater(t, out[0].Score, 0.0)
+	assert.InDelta(t, 0.93, out[0].Score, 1e-9)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -121,7 +122,7 @@ func TestSearch_Errors(t *testing.T) {
 	_, err = store.Search(context.Background(), SearchQuery{QueryText: "x"})
 	assert.Error(t, err)
 
-	mock.ExpectQuery("UNION ALL").WillReturnError(errBoom)
+	mock.ExpectQuery("WITH about").WillReturnError(errBoom)
 	_, err = store.Search(context.Background(), SearchQuery{QueryText: "x", Embedding: []float32{0.1}})
 	assert.Error(t, err)
 }

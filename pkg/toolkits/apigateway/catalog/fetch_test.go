@@ -934,6 +934,40 @@ func TestFetchFromURL_TheInstalledPrefixesAreTheDefault(t *testing.T) {
 	}
 }
 
+// TestFetchFromURL_TheDenyListWins holds #3181 for the spec fetch: an address
+// in the deployment's deny list is refused at the preflight and at the dial,
+// over http and https, although the operator's prefixes hold it. Not parallel:
+// the list is process-wide.
+func TestFetchFromURL_TheDenyListWins(t *testing.T) {
+	if err := egressguard.Configure(egressguard.Config{DenyCIDRs: []string{"127.0.0.0/8", "203.0.113.0/24"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = egressguard.Configure(egressguard.Config{}) })
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked++ }))
+	t.Cleanup(srv.Close)
+	allowed, _ := ParseCIDRs([]string{"127.0.0.0/8", "203.0.113.0/24"})
+	opts := FetchOptions{AllowPrivateCIDRs: allowed}
+	for _, target := range []string{srv.URL, "https://203.0.113.7/openapi.json"} {
+		_, err := FetchFromURL(t.Context(), target, opts)
+		if !errors.Is(err, ErrSSRFBlocked) || !strings.Contains(err.Error(), "in denied range") {
+			t.Errorf("%s: %v", target, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "/8") || strings.Contains(err.Error(), "/24")) {
+			t.Errorf("%s: the refusal names the range: %v", target, err)
+		}
+	}
+	if err := checkDialAddress("tcp4", "203.0.113.7:443", opts); !errors.Is(err, ErrSSRFBlocked) {
+		t.Errorf("the dialer admits a denied address: %v", err)
+	}
+	if asked != 0 {
+		t.Errorf("the denied server was asked %d times", asked)
+	}
+	if got := blockedClass(egressguard.ClassDenied); got != egressguard.ClassDenied {
+		t.Errorf("a denied address is counted as %q", got)
+	}
+}
+
 // TestBlockedIPReason_RefusesWhatTheEgressGuardRefuses holds #2741: one list
 // of refused ranges. Every address the egress guard refuses, in each of its
 // classes, is refused by the spec fetch with the same class, and a public one

@@ -168,8 +168,8 @@ const insertRunSQL = `
 	        COALESCE((SELECT exclusive_mode <> 'off' FROM scripts WHERE id = $2), FALSE),
 	        $6, $7)`
 
-// StartRun records the items a run adds (pending) and removes (removing),
-// queues the run and marks it the operation's run in flight, in one
+// StartRun records the items a run adds (pending), the entries that changed,
+// and the items it removes (removing), queues the run and marks it the operation's run in flight, in one
 // transaction, then tells the run workers.
 func (s *Store) StartRun(ctx context.Context, op string, r NewRun) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -208,8 +208,9 @@ func (s *Store) Lock(ctx context.Context) (release func(), ok bool, err error) {
 	return advisorylock.Try(ctx, s.DB, advisorylock.ID(LockKey)) //nolint:wrapcheck // the caller names the lock
 }
 
-// markItems records the items a run adds as pending and the ones it removes
-// as removing, in the run's transaction.
+// markItems records the items a run adds as pending, the entry now of each one
+// that changed, whose status stays until the run answers, and the ones it
+// removes as removing, in the run's transaction.
 func markItems(ctx context.Context, tx *sql.Tx, op string, r NewRun) error {
 	for _, it := range r.Added {
 		attrs, _ := json.Marshal(it.Entry)
@@ -217,6 +218,13 @@ func markItems(ctx context.Context, tx *sql.Tx, op string, r NewRun) error {
 			INSERT INTO integration_items (operation, item_key, attrs, status) VALUES ($1, $2, $3, 'pending')
 			ON CONFLICT (operation, item_key) DO UPDATE SET attrs = $3, status = 'pending', message = '',
 				removing = FALSE, failed_run = '', checked_at = NULL`, op, it.Key, attrs); err != nil {
+			return fmt.Errorf("recording the %s item %s: %w", op, it.Key, err)
+		}
+	}
+	for _, it := range r.Changed {
+		attrs, _ := json.Marshal(it.Entry)
+		if _, err := tx.ExecContext(ctx, `UPDATE integration_items SET attrs = $3
+			WHERE operation = $1 AND item_key = $2`, op, it.Key, attrs); err != nil {
 			return fmt.Errorf("recording the %s item %s: %w", op, it.Key, err)
 		}
 	}

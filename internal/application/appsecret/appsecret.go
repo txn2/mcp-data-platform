@@ -131,7 +131,8 @@ func (s *Service) appOf(ctx context.Context, at scripttoken.Binding) (*applicati
 		err = application.ErrNotFound
 	}
 	if errors.Is(err, application.ErrNotFound) {
-		return nil, refused("an application's secrets are stored by its own scripts, and this script is not a part of an application")
+		return nil, refused("an application's secrets are stored by its own scripts, and this script is not a part of an application; " +
+			"run_draft takes application, which drafts a script in an application before it is one of its parts")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the run's application: %w", err)

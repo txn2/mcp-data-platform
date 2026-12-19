@@ -64,4 +64,8 @@ func TestScrubErrorLeavesOtherErrors(t *testing.T) {
 	assert.NoError(t, ScrubError(context.Background(), nil))
 	bad := fmt.Errorf("wrapped: %w", &url.Error{Op: "Get", URL: "http://[::1", Err: errors.New("x")})
 	assert.Contains(t, ScrubError(context.Background(), bad).Error(), "[unparsed URL]")
+
+	cause := errors.New("refused")
+	scrubbed := ScrubError(context.Background(), fmt.Errorf("wrapped: %w", &url.Error{Op: "Get", URL: "http://[::1", Err: cause}))
+	assert.ErrorIs(t, scrubbed, cause, "what went wrong is still found through the rewritten message")
 }

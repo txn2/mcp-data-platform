@@ -18,6 +18,20 @@ func TestForPicksTheRuleByRanking(t *testing.T) {
 	}
 }
 
+// EachWord reads the words as data: a bound parameter whose lexemes are never
+// made a tsquery, and no more of them than asked for.
+func TestEachWordIsBoundedAndData(t *testing.T) {
+	got := EachWord("$3", 7)
+	for _, want := range []string{"to_tsvector('english', $3::text)", "ORDER BY positions[1]", "LIMIT 7"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("EachWord lacks %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "tsquery") {
+		t.Errorf("EachWord reads a word as tsquery syntax: %s", got)
+	}
+}
+
 // TestEverySearchBuildsItsQueryHere is the gate behind "one rule" (#2838): a
 // search that spells plainto_tsquery itself is how nine searches came to
 // require every word of an agent's sentence. The session search spells the

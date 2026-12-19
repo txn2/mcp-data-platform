@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
 )
 
@@ -17,7 +18,7 @@ import (
 // of five parameters.
 func TestHelpReadsManageAssetsSchema(t *testing.T) {
 	var schema map[string]any
-	if err := json.Unmarshal(manageAssetSchema, &schema); err != nil {
+	if err := json.Unmarshal(toolschema.ManageAsset, &schema); err != nil {
 		t.Fatal(err)
 	}
 	leaf := func(context.Context, string, mcp.Request) (mcp.Result, error) {
@@ -82,7 +83,7 @@ func TestHelpReadsManageAssetsSchema(t *testing.T) {
 // (#2826).
 func TestExampleForSharedAssetsListsThem(t *testing.T) {
 	var schema map[string]any
-	if err := json.Unmarshal(manageAssetSchema, &schema); err != nil {
+	if err := json.Unmarshal(toolschema.ManageAsset, &schema); err != nil {
 		t.Fatal(err)
 	}
 	ex := toolhelp.Example(schema, "assets shared with me")

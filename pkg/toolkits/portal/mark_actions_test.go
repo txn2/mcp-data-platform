@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetverify"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -378,8 +379,8 @@ func TestUpdateWithAStatusAlone(t *testing.T) {
 
 func TestManageAssetSchemaOffersTheVerifyActions(t *testing.T) {
 	for _, want := range []string{`"verify"`, `"unverify"`, `"status_note"`, `"expires_at"`} {
-		assert.Contains(t, string(manageAssetSchemaBase), want)
+		assert.Contains(t, string(toolschema.ManageAsset), want)
 	}
-	assert.Contains(t, string(saveAssetSchema), `"status"`)
+	assert.Contains(t, string(toolschema.SaveAsset), `"status"`)
 	assert.Equal(t, portaldomain.StatusNone, "none")
 }

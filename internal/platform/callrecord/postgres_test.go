@@ -20,7 +20,7 @@ var recordColumns = []string{
 	"purpose", "user_id", "user_email", "session_id", "persona",
 	"success", "error_message", "duration_ms", "response_chars",
 	"promoted_urn", "promoted_at", "promoted_by",
-	"rejected_at", "rejected_by", "rejection_note", "created_at",
+	"rejected_at", "rejected_by", "rejection_note", "created_at", "arguments_not_kept",
 	"satisfied_by", "superseded", "reuse_count", "outcome",
 }
 
@@ -49,7 +49,7 @@ func recordRow(outcome, satisfiedBy string, reuse int, extra ...any) *sqlmock.Ro
 		"Sizing revenue.", "u1", "analyst@example.com", "dps_abc", "data-engineer",
 		true, "", int64(143), 2450,
 		"", nil, "",
-		nil, "", "", testTime(),
+		nil, "", "", testTime(), false,
 		nullable(satisfiedBy), false, reuse, outcome,
 	}}
 	cols := recordColumns
@@ -112,7 +112,7 @@ func TestListCarriesADecidedRecordsTimestamps(t *testing.T) {
 		"Sizing revenue.", "u1", "analyst@example.com", "dps_abc", "data-engineer",
 		true, "", int64(143), 2450,
 		"urn:li:query:abc", promoted, "reviewer@example.com",
-		rejected, "reviewer@example.com", "Superseded.", testTime(),
+		rejected, "reviewer@example.com", "Superseded.", testTime(), true,
 		"asset", false, 0, OutcomeSatisfied,
 	)
 

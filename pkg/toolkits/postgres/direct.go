@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 )
 
 // Statement is one statement a script or an endpoint runs on an application
@@ -54,6 +56,9 @@ type RefusedError struct {
 	// Code is the platform error code a script branches on.
 	Code string
 	msg  string
+	// failure is the migration the server refused, for the caller who may
+	// read it (MigrationFailureOf); Error() names none of it.
+	failure *pgmigration.Failure
 }
 
 // Error implements error.
@@ -92,6 +97,9 @@ type FailedError struct {
 	// Stopped says which limit stopped the statement and what raises it, in
 	// sentences of limits and settings alone; empty for any other failure.
 	Stopped string
+	// Migration is the migration that failed, for the person or agent running
+	// it (#3180); nil for any other statement. Error() names none of it.
+	Migration *pgmigration.Failure
 }
 
 // Error implements error.

@@ -168,7 +168,10 @@ is never delayed: the runs are written on their own. A failed call queues
 nothing. At most 100 runs of one watch wait at once; past that a call is
 recorded as a skipped run (`skipped_backlog`). A watch's runs hold another
 person's call, so their inputs, prints and recordings are administrators' only,
-and they are not recorded for replay.
+and they are not recorded for replay. On a connection whose
+[`keep_call_arguments`](../server/api-gateway.md#keep-call-arguments) is off,
+`run.call` holds the operation, the sizes and the outcome, and `[REDACTED]` for
+what was sent, since a queued run is stored.
 
 ## Held calls and Approvals
 
@@ -236,7 +239,12 @@ most once per cooldown, as the knowledge review-queue alert does.
 A tool-call handler's run that succeeds is recorded on the call's audit row
 (`audit_logs.handlers`: each handler, its kind, outcome and time). One that
 fails keeps what the script was given and printed for 7 days
-(`call_handler_failures`), administrators' only.
+(`call_handler_failures`), administrators' only. A policy and a transform read
+the whole call while they decide it, whatever the connection's
+[`keep_call_arguments`](../server/api-gateway.md#keep-call-arguments); with it
+off, the stored failure holds neither what was sent nor the error's message. What
+the script printed, the reason it gave and the result it wrote are stored as it
+wrote them.
 
 ## The commands
 

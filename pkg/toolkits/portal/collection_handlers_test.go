@@ -484,12 +484,40 @@ func TestGetCollection_Deleted(t *testing.T) {
 	}
 	tk := toolkitWithCollections(cs)
 
-	result, _, err := tk.handleManageAsset(context.Background(), nil, manageAssetInput{
+	result, _, err := tk.handleManageAsset(collCtx("user1", "user1@example.com"), nil, manageAssetInput{
 		Action: "get_collection", CollectionID: "c1",
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
 	assert.Contains(t, extractError(t, result), "collection has been deleted")
+}
+
+// Who can open a collection is who owns it, who it is shared with, and an
+// administrator; to anyone else it reads as one that is not there.
+func TestGetCollection_WhoCanOpenIt(t *testing.T) {
+	now := time.Now()
+	cs := newInMemoryCollectionStore()
+	cs.collections["c1"] = portal.Collection{ID: "c1", OwnerID: "user1", OwnerEmail: "user1@example.com", Name: "Board pack"}
+	cs.collections["gone"] = portal.Collection{ID: "gone", OwnerID: "user1", OwnerEmail: "user1@example.com", Name: "Old pack", DeletedAt: &now}
+	tk := toolkitWithCollections(cs)
+	get := func(ctx context.Context, id string) *mcp.CallToolResult {
+		t.Helper()
+		result, _, err := tk.handleManageAsset(ctx, nil, manageAssetInput{Action: "get_collection", CollectionID: id})
+		require.NoError(t, err)
+		return result
+	}
+	missing := extractError(t, get(collCtx("user2", "user2@example.com"), "nonexistent"))
+	for name, ctx := range map[string]context.Context{
+		"another person": collCtx("user2", "user2@example.com"),
+		"nobody":         context.Background(),
+	} {
+		for _, id := range []string{"c1", "gone"} {
+			result := get(ctx, id)
+			assert.True(t, result.IsError, "%s, %s", name, id)
+			assert.Equal(t, missing, extractError(t, result), "%s, %s", name, id)
+		}
+	}
+	assert.Equal(t, "Board pack", extractJSON(t, get(collCtx("user1", "user1@example.com"), "c1"))["name"])
 }
 
 // --- update_collection tests ---

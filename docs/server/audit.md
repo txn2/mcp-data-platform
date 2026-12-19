@@ -96,6 +96,7 @@ result: the fields the table below defines.
 | `connection` | VARCHAR(100) | Connection name. For native toolkits, the connection used to route the call (e.g., `prod-trino`). For gateway proxied tools, the upstream MCP connection name (e.g., `vendor`) — populated via the registry's `ConnectionResolver` interface so per-upstream auditing is accurate without relying on caller-supplied args. |
 | `purpose` | TEXT | The one sentence the caller gave for **why** this call was made: the wider task it serves. Stated by the agent as the `purpose` argument and taken off the request before the tool saw it. `NULL` on rows written before the column existed; empty on a call that stated none, including every call by a caller that cannot thread arguments (an MCP App, a script run, the REST shim). It is not an argument value, so [Parameter Sanitization](#parameter-sanitization) does not apply to it. See [Why a call happened](#why-a-call-happened). |
 | `parameters` | JSONB | Tool call arguments with sensitive values redacted, plus a `result` key when the tool reports facts about the call's outcome: an API gateway [page walk](api-gateway.md#walking-a-paginated-operation) records `pages_fetched`, `items_merged`, and `stopped_by` there. See [Parameter Sanitization](#parameter-sanitization). |
+| `arguments_not_kept` | BOOLEAN | `true` for a call on an API connection whose [`keep_call_arguments`](api-gateway.md#keep-call-arguments) is off (#3183): `parameters` says what was called, with `[REDACTED]` for each thing that was sent. `false` for every other call, one that sent nothing included. |
 | `success` | BOOLEAN | `true` if the tool handler returned without error and `IsError` was not set. |
 | `error_message` | TEXT | Error description if `success` is `false`. |
 | `error_category` | VARCHAR(64) | The bounded class of a failed call: one of the platform's error categories (`authentication_failed`, `authorization_denied`, `search_required`, `schema_required`, `setup_required`, `session_required`, `purpose_required`, `rate_limited`, `user_declined`, `client_input`, `not_found`, `feature_unavailable`, `internal`, `tool_error`) or an upstream outcome (`upstream_4xx`, `upstream_5xx`, `upstream_timeout`, `transport_err`, `upstream_error`). Empty on a success; `NULL` on rows written before the column existed. A call the platform refused before the handler ran (a failed authentication, a persona denial, a gate, the rate limit) is audited like any other, and this column names the refusal (#1892). |
@@ -318,6 +319,8 @@ A platform report (`manage_feedback action=report`), and any call carrying `tryi
 
 For your own keys, set `audit.redact_keys`, a case-insensitive list of top-level argument keys whose values are masked in the middleware, before the event ever leaves the request path. These are matched at the top level only; the baseline above already covers nested secrets. For tools whose inputs cannot be made safe to retain even with redaction, set `audit.log_parameters: false` to drop the arguments entirely. A `result` key a tool reports about the call's outcome is not an argument value and is recorded either way; with arguments dropped it is all `parameters` holds.
 
+To keep no argument of the calls on one API connection, whatever its key, set that connection's [`keep_call_arguments`](api-gateway.md#keep-call-arguments) to `false` (#3183). The row then keeps the operation and not what was sent, its `error_message` is the upstream's status without its message, and its `arguments_not_kept` is `true`, which the portal's event shows as a note.
+
 ## Delivery semantics
 
 `audit.delivery` selects how an event travels from the middleware to the store; either mode captures the same fields.
@@ -349,6 +352,7 @@ CREATE TABLE audit_logs (
     connection      VARCHAR(100),
     purpose         TEXT,
     parameters      JSONB,
+    arguments_not_kept BOOLEAN NOT NULL DEFAULT FALSE,
     success         BOOLEAN NOT NULL,
     error_message   TEXT,
     error_category  VARCHAR(64),

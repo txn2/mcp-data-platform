@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import { render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { getResponse } from "msw";
+import { getResponse, type HttpHandler } from "msw";
 import { applicationHandlers } from "@/mocks/handlers/applications";
 import { useAuthStore } from "@/stores/auth";
 
@@ -16,8 +16,8 @@ export interface SentRequest {
   body: unknown;
 }
 
-/** serveApplications routes fetch to the application handlers and records each request. */
-export function serveApplications(): SentRequest[] {
+/** serveApplications routes fetch to the application handlers, and first to any of refusing, and records each request. */
+export function serveApplications(...refusing: HttpHandler[]): SentRequest[] {
   const sent: SentRequest[] = [];
   vi.stubGlobal(
     "fetch",
@@ -25,7 +25,7 @@ export function serveApplications(): SentRequest[] {
       const url = new URL(input, window.location.origin);
       const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
       sent.push({ method: init?.method ?? "GET", path: url.pathname + url.search, body });
-      const res = await getResponse(applicationHandlers, new Request(url, init));
+      const res = await getResponse([...refusing, ...applicationHandlers], new Request(url, init));
       return res ?? new Response(JSON.stringify({ detail: "no handler" }), { status: 404 });
     }),
   );

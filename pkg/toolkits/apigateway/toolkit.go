@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/apibasepath"
 	"github.com/txn2/mcp-data-platform/internal/apischema"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/routers"
@@ -69,6 +70,7 @@ const (
 	logKeyConnection = "connection"
 	logKeyError      = "error"
 	logKeyCatalogID  = "catalog_id"
+	keyPath          = "path"
 )
 
 // Toolkit is the api-gateway toolkit. A single Toolkit manages
@@ -1307,6 +1309,9 @@ func buildInvokeResult(out InvokeOutput, text []byte) *mcp.CallToolResult {
 	result.Meta = mcp.Meta{observability.MetaAuditOutcome: outcome}
 	if msg := auditOutcomeMessage(out); msg != "" {
 		result.Meta[observability.MetaAuditOutcomeMessage] = msg
+	}
+	if out.Status > 0 {
+		result.Meta[callargs.MetaStatus] = out.Status
 	}
 	if outcome == observability.OutcomeTransportErr || outcome == observability.OutcomeUpstreamTimeout {
 		result.IsError = true

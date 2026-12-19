@@ -26,9 +26,10 @@ const mosaicCSS = `html,body{margin:0;width:400px;height:300px;background:#1e293
 .n3,.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
 .n3 img:first-child{grid-column:1 / 3}`
 
-// mosaicReady resolves once every member tile has decoded.
-const mosaicReady = `Promise.all(Array.prototype.map.call(document.images, function(i){ return i.decode(); }))
-  .then(function(){ return ""; }, function(){ return "a member tile could not be decoded"; })`
+// mosaicReady resolves once every member tile has decoded: after the page has
+// loaded, since a document still being parsed holds none of its images.
+var mosaicReady = headless.AfterLoad(`Promise.all(Array.prototype.map.call(document.images, function(i){ return i.decode(); }))
+  .then(function(){ return ""; }, function(){ return "a member tile could not be decoded"; })`)
 
 // mosaicPage is the page a collection's tile is drawn from, with its member
 // tiles served beside it.

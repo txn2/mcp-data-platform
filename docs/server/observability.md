@@ -603,7 +603,9 @@ the renderer's public fetch) and an OpenAPI document fetch whose host the
 catalog's preflight refuses increment `egress_blocked_total{reason}` and log
 `egress blocked` once at WARN with the host sanitized and the kind.
 `reason` is the class of address: `loopback`, `private`, `link_local`,
-`multicast`, `unspecified`, `cgnat`, `embedded_ipv4`, `internal_hostname`.
+`multicast`, `unspecified`, `cgnat`, `embedded_ipv4`, `internal_hostname`, or
+`denied` for a range the deployment lists in
+[`egress.deny_cidrs`](configuration.md#refused-address-ranges) (#3181).
 Before #1895 a blocked egress looked the same as an upstream 403.
 
 **Retries.** `upstream_retries_total{kind}` counts a request issued again

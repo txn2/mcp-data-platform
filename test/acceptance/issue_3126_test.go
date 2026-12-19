@@ -59,7 +59,7 @@ func TestIssue3126_EachEnvironmentIsDrawnAtItsOwnAddress(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc3126-")
 	owner := connectAs(t, keyOwner2604)
 	origin := origin3074(t, owner, s)
-	form, _ := bindForm(t, admin, "acc-3126", formFields, map[string]any{"auth_mode": "public", "allowed_origins": []string{origin}})
+	form, _ := bindForm(t, admin, "acc-3126", formFields, map[string]any{"auth_mode": "public", "allowed_origins": []string{origin, strings.Replace(origin, s.host("dev"), s.host(""), 1)}})
 	owner.call("manage_site", map[string]any{"command": "publish", "site": s.name, "note": "v1", "files": []map[string]any{
 		{"path": "index.html", "content": page3126(s.host("dev"), s.host(""), base+"/endpoints/"+form+"/")},
 		{"path": "data.json", "content": `{"ok":true}`},

@@ -247,16 +247,24 @@ func (s *postgresCollectionStore) List(ctx context.Context, filter portaldomain.
 		return nil, 0, err
 	}
 
-	collections, err := s.executeListQuery(ctx, selectQB)
+	collections, err := s.listedCollections(ctx, selectQB)
 	if err != nil {
 		return nil, 0, err
 	}
-
-	if err := s.populateAssetTags(ctx, collections); err != nil {
-		return nil, 0, fmt.Errorf("populating asset tags: %w", err)
-	}
-
 	return collections, total, nil
+}
+
+// listedCollections reads the listing's page of rows, without counting the rows
+// there are.
+func (s *postgresCollectionStore) listedCollections(ctx context.Context, selectQB sq.SelectBuilder) ([]portaldomain.Collection, error) {
+	collections, err := s.executeListQuery(ctx, selectQB)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.populateAssetTags(ctx, collections); err != nil {
+		return nil, fmt.Errorf("populating asset tags: %w", err)
+	}
+	return collections, nil
 }
 
 // buildListQueries constructs the count and select query builders for listing collections.

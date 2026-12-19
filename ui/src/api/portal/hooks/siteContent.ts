@@ -114,7 +114,7 @@ export interface CaptureBody {
   loaded?: boolean;
   /** Also run the accessibility rules (#3076). */
   accessibility?: boolean;
-  /** On dev only: the page's writes to its own application's endpoints run as the caller (#3113). */
+  /** On dev only: the page's writes to its own application's endpoints run as the caller (#3113), those to an endpoint at the platform's address as a visitor's (#3186). */
   allow_writes?: boolean;
 }
 

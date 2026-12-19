@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/mcpobs"
 	"github.com/txn2/mcp-data-platform/internal/platform/callcatchup"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
@@ -45,6 +46,7 @@ const (
 	mwSchemaGate          mwName = "schema_gate"
 	mwRateLimit           mwName = "rate_limit"
 	mwReflexiveCapture    mwName = "reflexive_capture"
+	mwCallArguments       mwName = "call_arguments"
 	mwTracing             mwName = "tracing"
 	mwMetrics             mwName = "metrics"
 	mwAudit               mwName = "audit"
@@ -122,15 +124,18 @@ func (p *Platform) receivingMiddlewareChain() []mwSpec {
 		{Name: mwOutputSchema, Register: func() { p.mcpServer.AddReceivingMiddleware(middleware.MCPOutputSchemaMiddleware()) }},
 		{Name: mwMCPApps, Register: p.addMCPAppsMiddleware},
 
+		// What is kept of a call's arguments (#3183), decided once, outside everything that records the call.
+		{Name: mwCallArguments, Register: func() { p.mcpServer.AddReceivingMiddleware(callargs.Middleware(callargs.Among(p.toolkitRegistry))) }},
+
 		// Observers of every tools/call (#1892): OUTER to auth/authz and the
 		// gates, so a refused call still yields its span, its
 		// mcp_tool_calls_total increment and its audit row. Each attaches the
 		// PlatformContext auth then fills in (middleware.ensurePlatformContext)
-		// and reads it after the call returns. Tracing is outermost so the span
+		// and reads it after the call returns. Tracing is outermost of them so the span
 		// covers the whole call and parents every child span below.
-		{Name: mwTracing, Register: p.addTracingMiddleware},
+		{Name: mwTracing, Requires: []mwName{mwCallArguments}, Register: p.addTracingMiddleware},
 		{Name: mwMetrics, Register: p.addMetricsMiddleware},
-		{Name: mwAudit, Register: p.addAuditMiddleware},
+		{Name: mwAudit, Requires: []mwName{mwCallArguments}, Register: p.addAuditMiddleware},
 
 		// Auth/authz fills in the PlatformContext the observers above
 		// attached; it must be outer to every reader below, and inner to the

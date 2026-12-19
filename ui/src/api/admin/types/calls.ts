@@ -35,6 +35,8 @@ export interface CallRecord {
   path?: string;
   operation_id?: string;
   targets: string[];
+  /** The connection does not keep what callers send (#3183). */
+  arguments_not_kept?: boolean;
   purpose?: string;
   user_id?: string;
   user_email?: string;

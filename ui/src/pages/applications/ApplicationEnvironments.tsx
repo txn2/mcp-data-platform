@@ -3,10 +3,10 @@ import { ArrowRight } from "lucide-react";
 import { useRollbackEnvironment } from "@/api/portal/hooks/applicationEnvironments";
 import type { ApplicationDetail, ApplicationEnvironment } from "@/api/portal/hooks/applications";
 import { SectionCard } from "@/components/patterns/SectionCard";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { errorText, formatWhen } from "./applicationFormat";
+import { ActionFailure } from "./ActionFailure";
+import { formatWhen } from "./applicationFormat";
 import { AddEnvironmentDialog, PromoteDialog, RemoveEnvironmentDialog } from "./EnvironmentDialogs";
 import { EnvironmentEndpoints, endpointsOf } from "./EnvironmentEndpoints";
 import { counted, envSchemaOf, prepareTotal, siteLabel, sitePartsCalling } from "./environmentModel";
@@ -38,7 +38,7 @@ export function ApplicationEnvironments({ detail, isAdmin, canEdit = isAdmin }: 
   const envs = app.environments ?? [];
   const [adding, setAdding] = useState(false);
   const [preparing, setPreparing] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   if (envs.length === 0) return null;
   const unprepared = prepareTotal(detail.prepare) > 0;
   return (
@@ -62,7 +62,7 @@ export function ApplicationEnvironments({ detail, isAdmin, canEdit = isAdmin }: 
       <div className="space-y-3">
         <EnvironmentsIntro first={envs[0]!.name} last={envs[envs.length - 1]!.name} schema={Boolean(app.schema)} />
         {unprepared && <PrepareBanner detail={detail} onReview={() => setPreparing(true)} />}
-        <FailureAlert failure={failure} />
+        <ActionFailure error={failure} fallback="The environment could not be rolled back" outcome="Nothing was rolled back." />
         <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch" data-testid="application-environments">
           {envs.map((e, i) => (
             <div key={e.name} className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-stretch">
@@ -92,15 +92,6 @@ function EnvironmentsIntro({ first, last, schema }: { first: string; last: strin
       A release lands in {first} and is promoted one environment at a time. Each runs its own release with its own variables
       {schema ? " and its own schema" : ""}; {last} is what the platform's /endpoints serves. A site environment calls the environment with its name.
     </p>
-  );
-}
-
-function FailureAlert({ failure }: { failure: string | null }) {
-  if (!failure) return null;
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>{failure}</AlertDescription>
-    </Alert>
   );
 }
 
@@ -146,7 +137,7 @@ function EnvironmentCard({
   last: boolean;
   isAdmin: boolean;
   canEdit: boolean;
-  onFailure: (msg: string | null) => void;
+  onFailure: (error: unknown) => void;
 }) {
   const schema = envSchemaOf(detail, env.name);
   return (
@@ -261,7 +252,7 @@ function EnvironmentActions({
   env: ApplicationEnvironment;
   next?: ApplicationEnvironment;
   last: boolean;
-  onFailure: (msg: string | null) => void;
+  onFailure: (error: unknown) => void;
 }) {
   const rollback = useRollbackEnvironment(detail.application.id);
   const [promoting, setPromoting] = useState(false);
@@ -291,7 +282,7 @@ function EnvironmentActions({
           onFailure(null);
           rollback.mutate(
             { environment: env.name },
-            { onError: (e: unknown) => onFailure(errorText(e, `${env.name} could not be rolled back`)) },
+            { onError: onFailure },
           );
         }}
       >

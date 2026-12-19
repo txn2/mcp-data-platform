@@ -359,7 +359,8 @@ Each refusal below is the platform's text, with what fixes it.
   environment prod's; each new environment runs in a schema of its own*: name
   another schema.
 - *nothing was promoted: ...* naming a migration: the migration failed in the
-  target's schema and the target is unchanged; fix it with a new migration
+  target's schema and the target is unchanged. The portal's Promote dialog
+  shows the administrator what the database said; fix it with a new migration
   released to dev, then promote again.
 - *statement failed with SQLSTATE 42P01 (undefined_table)* from a draft of a script that is not
   yet a part of the application: draft it with `application=shop`, or add it

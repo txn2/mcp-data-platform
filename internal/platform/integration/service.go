@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -418,29 +420,26 @@ func (s *Service) maybeStart(ctx context.Context, spec Spec, src Source, b *Bind
 	if err != nil {
 		return err //nolint:wrapcheck // the store names what it read
 	}
-	added, removed := diff(now, stored)
+	c := diff(now, stored)
 	due := b.RetryRequested || b.LastStartedAt == nil ||
 		!s.clock().Before(b.LastStartedAt.Add(time.Duration(b.IntervalSeconds)*time.Second))
-	if !due && len(added) == 0 && len(removed) == 0 {
+	if !due && c.reason != ReasonChange {
 		return nil
 	}
-	reason := ReasonTimer
-	if len(added) > 0 || len(removed) > 0 {
-		reason = ReasonChange
-	}
-	return s.start(ctx, spec, b, change{now: now, added: added, removed: removed, reason: reason})
+	return s.start(ctx, spec, b, c)
 }
 
-// start queues one run of the bound script's approved version.
-// change is what a run is made for: the items now, the ones added and
-// removed since the last run, and why.
+// change is what a run is made for: the items now, the ones added, changed
+// and removed since the last run, and why.
 type change struct {
 	now     []Item
 	added   []Item
+	changed []Item
 	removed []StoredItem
 	reason  string
 }
 
+// start queues one run of the bound script's approved version.
 func (s *Service) start(ctx context.Context, spec Spec, b *Binding, c change) error {
 	now, added, removed, reason := c.now, c.added, c.removed, c.reason
 	runAs, ok := s.Approvals.HandlerRunAs(ctx, b.ScriptID)
@@ -465,37 +464,55 @@ func (s *Service) start(ctx context.Context, spec Spec, b *Binding, c change) er
 		return fmt.Errorf("naming the %s run: %w", spec.Name, err)
 	}
 	slog.InfoContext(ctx, "integrations: calling the script", "operation", spec.Name, "reason", reason,
-		"added", len(added), "removed", len(removed), "items", len(now), "run_id", id)
+		"added", len(added), "changed", len(c.changed), "removed", len(removed), "items", len(now), "run_id", id)
 	return s.Store.StartRun(ctx, spec.Name, NewRun{ //nolint:wrapcheck // the store names what it wrote
 		ID: id, ScriptID: b.ScriptID, VersionID: v.ID, Version: v.Version, Approver: runAs.Approver, Roles: runAs.Roles,
-		Call: RunCall(spec, req), Reason: reason, Added: added, Removed: removedKeys,
+		Call: RunCall(spec, req), Reason: reason, Added: added, Changed: c.changed, Removed: removedKeys,
 	})
 }
 
-// diff is the items now that were not handed to the script, and the ones it
-// was handed that are gone. An item whose removal is in flight counts as
-// gone, so one that comes back is added again.
-func diff(now []Item, stored []StoredItem) (added []Item, removed []StoredItem) {
-	had := make(map[string]bool, len(stored))
+// diff is what now holds that the script was not handed: the items it was
+// never handed, the ones whose entry differs from the one it was handed, and
+// the ones it was handed that are gone. An item whose removal is in flight
+// counts as gone, so one that comes back is added again.
+func diff(now []Item, stored []StoredItem) change {
+	c := change{now: now, reason: ReasonTimer}
+	had := make(map[string]map[string]any, len(stored))
 	for _, it := range stored {
 		if !it.Removing {
-			had[it.Key] = true
+			had[it.Key] = it.Entry
 		}
 	}
 	has := make(map[string]bool, len(now))
 	for _, it := range now {
 		has[it.Key] = true
-		if !had[it.Key] {
-			added = append(added, it)
+		entry, ok := had[it.Key]
+		switch {
+		case !ok:
+			c.added = append(c.added, it)
+		case !sameEntry(it.Entry, entry):
+			c.changed = append(c.changed, it)
 		}
 	}
 	for _, it := range stored {
 		if !it.Removing && !has[it.Key] {
-			removed = append(removed, it)
+			c.removed = append(c.removed, it)
 		}
 	}
-	sort.Slice(added, func(i, j int) bool { return added[i].Key < added[j].Key })
-	return added, removed
+	if len(c.added)+len(c.changed)+len(c.removed) > 0 {
+		c.reason = ReasonChange
+	}
+	sort.Slice(c.added, func(i, j int) bool { return c.added[i].Key < c.added[j].Key })
+	return c
+}
+
+// sameEntry reports whether two entries hold the same values (#3178). Both
+// are read as the JSON they are stored as, so neither the order of the keys
+// nor the Go type a value was built with is a difference.
+func sameEntry(a, b map[string]any) bool {
+	left, errA := json.Marshal(a)
+	right, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(left, right)
 }
 
 // entries is items as the request lists them.

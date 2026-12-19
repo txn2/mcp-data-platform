@@ -4,7 +4,6 @@ import (
 	"context"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"path"
 	"slices"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
-	"github.com/txn2/mcp-data-platform/internal/inproc"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 )
 
@@ -29,6 +27,7 @@ const DeclinedReason = "not loaded by a capture: only form pages and endpoint re
 // for one signed-in person and is never reached.
 const (
 	botCheckScript     = "/botcheck/solver.js"
+	botCheckChallenge  = "/botcheck/challenge"
 	formsPrefix        = "/forms/"
 	formsPreview       = "/forms/_preview/"
 	endpointsPrefix    = "/endpoints/"
@@ -44,7 +43,7 @@ const routeTimeout = 30 * time.Second
 // with: what the page's own request carried that changes the answer. No
 // cookie, credential or viewer token is passed: a capture never calls a route
 // as the person capturing (#3074).
-var pageHeaders = []string{"Accept", "Accept-Language", "Range", "Origin", "X-Bot-Check"}
+var pageHeaders = []string{headerAccept, headerLanguage, "Range", headerOrigin, headerBotCheck}
 
 // viewerParams are the query parameters an asset's content route hands a
 // form's page and an endpoint the reader's viewer token in: the asset a
@@ -54,7 +53,8 @@ var viewerParams = []string{epform.ViewerParam, epform.EndpointViewerParam}
 // CaptureRoutes is what a page drawn on demand (a capture, never a tile or a
 // PDF) reaches at the platform's own address (#3074): Public's routes, a
 // form's page and an endpoint read, each answered in process with every write
-// refused. Anything else there is answered 404 with DeclinedReason.
+// refused, and an endpoint a page may write to when its writes run (Submit,
+// #3186). Anything else there is answered 404 with DeclinedReason.
 type CaptureRoutes struct {
 	// Routes is the platform's assembled routes.
 	Routes http.Handler
@@ -111,13 +111,20 @@ func (c CaptureRoutes) Serve(ctx context.Context, target string, header http.Hea
 	// The route is called at the path that was checked, never at one that
 	// cleans to another, and as nobody.
 	u.Path, u.RawPath = clean, ""
+	return c.read(ctx, asNobody(u), header)
+}
+
+// asNobody is u as a path and query with no viewer token among its
+// parameters.
+func asNobody(u *url.URL) *url.URL {
+	out := &url.URL{Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}
 	if q := u.Query(); slices.ContainsFunc(viewerParams, q.Has) {
 		for _, p := range viewerParams {
 			q.Del(p)
 		}
-		u.RawQuery = q.Encode()
+		out.RawQuery = q.Encode()
 	}
-	return c.read(ctx, u, header)
+	return out
 }
 
 // declined is the answer to a path a capture does not load.
@@ -130,24 +137,8 @@ func declined() headless.File {
 // the place a refused call is noted, and nothing else of the capture's, so no
 // identity of the person capturing reaches the route.
 func (c CaptureRoutes) read(ctx context.Context, u *url.URL, header http.Header) headless.File {
-	rctx, cancel := context.WithTimeout(context.Background(), routeTimeout)
-	defer cancel()
-	stop := context.AfterFunc(ctx, cancel)
-	defer stop()
-	rctx, refusal := scriptsession.WithRefusal(scriptsession.WithNoWrites(rctx))
-	req := httptest.NewRequestWithContext(rctx, http.MethodGet, u.RequestURI(), http.NoBody)
-	req.Header = http.Header{}
-	for _, h := range pageHeaders {
-		if v := header.Get(h); v != "" {
-			req.Header.Set(h, v)
-		}
-	}
-	rec := inproc.NewRecorder(headless.MaxFileBytes)
-	c.Routes.ServeHTTP(rec, req)
-	if rec.Over() {
-		return headless.File{Status: http.StatusRequestEntityTooLarge}
-	}
-	f := headless.RouteFile(rec.Code(), rec.Header(), rec.Body.Bytes())
+	rctx, refusal := scriptsession.WithRefusal(scriptsession.WithNoWrites(context.Background()))
+	f := c.call(ctx, rctx, request{method: http.MethodGet, url: u, header: header, pass: pageHeaders, limit: headless.MaxFileBytes})
 	// A refused write is named even when the form's script went on without
 	// it: the page drawn is not the one a visitor would see.
 	f.Reason = refusal.Reason()
@@ -156,10 +147,29 @@ func (c CaptureRoutes) read(ctx context.Context, u *url.URL, header http.Header)
 
 // ServeAs is Serve for a page captured as if it were at origin: the page's
 // own Origin is sent as origin's, and an answer allowing origin allows the
-// page (AsPage, BackToPage).
+// page (AsPage, BackToPage). An endpoint's answer the browser will keep from
+// the page, its allowed_origins not listing origin, says so, as a write's
+// does.
 func (c CaptureRoutes) ServeAs(ctx context.Context, target string, header http.Header, origin string) headless.File {
-	return BackToPage(c.Serve(ctx, target, AsPage(header, origin)), origin, header.Get("Origin"))
+	asked := AsPage(header, origin)
+	f := c.Serve(ctx, target, asked)
+	at, _, _ := strings.Cut(target, "?")
+	own := origin != "" && asked.Get(headerOrigin) == origin
+	if own && f.Reason == "" && f.Status != http.StatusNotFound && strings.Contains(at, endpointsPrefix) && !allows(f, origin) {
+		f.Reason = unlisted(origin)
+	}
+	return BackToPage(f, origin, header.Get(headerOrigin))
 }
+
+// allows reports whether a browser gives f to a page at origin that asked
+// across origins.
+func allows(f headless.File, origin string) bool {
+	by := f.Header[headerAllowOrigin]
+	return by == origin || by == "*"
+}
+
+// unlisted is why a page at origin is not answered by an endpoint.
+func unlisted(origin string) string { return "this endpoint does not answer requests from " + origin }
 
 // AsPage is header with the Origin of the page's own requests replaced by
 // origin, the address the page is captured as (#3074): what a browser opening
@@ -192,13 +202,12 @@ func sameHost(a, b string) bool {
 // address the page was captured as, allows the page's own origin sent, since
 // that is the origin the browser checks it against.
 func BackToPage(f headless.File, origin, sent string) headless.File {
-	const allow = "Access-Control-Allow-Origin"
-	if origin == "" || sent == "" || f.Header[allow] != origin {
+	if origin == "" || sent == "" || f.Header[headerAllowOrigin] != origin {
 		return f
 	}
 	h := make(map[string]string, len(f.Header))
 	maps.Copy(h, f.Header)
-	h[allow] = sent
+	h[headerAllowOrigin] = sent
 	f.Header = h
 	return f
 }

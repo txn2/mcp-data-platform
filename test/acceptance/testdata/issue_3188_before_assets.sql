@@ -1,0 +1,4 @@
+-- The hybrid search of one owner's assets as it was before #3188: $1 is the owner,
+-- $2 the query's text, $3 its vector. The latency criterion runs it, and then the
+-- listing that read the rows, beside the store's search.
+WITH c AS MATERIALIZED (SELECT r.*, (r.search_fts @@ plainto_tsquery('english', $2)) AS lex FROM (SELECT id, name, embedding, search_fts, EXISTS (SELECT 1 FROM portal_asset_verifications v WHERE v.asset_id = portal_assets.id AND (v.expires_at IS NULL OR v.expires_at > NOW())) AS preferred FROM portal_assets WHERE owner_id = $1 AND deleted_at IS NULL) r) SELECT c.id, 0.6 * (CASE WHEN c.embedding IS NULL THEN 0.5 ELSE (2 - (c.embedding <=> $3)) / 2 END) + 0.4 * CASE WHEN c.lex THEN 1 ELSE 0 END AS score, COUNT(*) OVER () AS total FROM c WHERE c.lex OR 0.6 * (CASE WHEN c.embedding IS NULL THEN 0.5 ELSE (2 - (c.embedding <=> $3)) / 2 END) >= 0.45 ORDER BY score DESC, c.preferred DESC, c.name, c.id LIMIT 20 OFFSET 0

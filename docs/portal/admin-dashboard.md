@@ -102,7 +102,7 @@ Features:
     - **Status** — Success/failure, enrichment status
     - **Transport** — HTTP or stdio, request/response sizes, content block count
     - **Purpose** — The full stated purpose, above the parameters; omitted when none was stated
-    - **Parameters** — Full request parameters as JSON
+    - **Parameters** — Full request parameters as JSON. A call to an API connection that [does not keep its call arguments](../server/api-gateway.md#keep-call-arguments) says so, shows its operation with `[REDACTED]` for what was sent, and does not offer Replay
 
 ![Event detail](../images/screenshots/light/admin-admin-audit-event-detail-light.webp#only-light)![Event detail](../images/screenshots/dark/admin-admin-audit-event-detail-dark.webp#only-dark)
 

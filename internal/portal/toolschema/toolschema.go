@@ -1,4 +1,8 @@
-package portal
+// Package toolschema holds the JSON schemas of the arguments the portal toolkit's
+// tools take: save_asset, manage_asset, manage_feedback, manage_table and
+// manage_resource. The toolkit registers each tool with its schema; what an
+// argument does is the toolkit's.
+package toolschema
 
 import (
 	"encoding/json"
@@ -40,7 +44,7 @@ func withPatchProperties(base json.RawMessage, more ...func(props map[string]any
 	return merged
 }
 
-// withRefCap returns schema with its references property stating limit, in
+// WithRefCap returns schema with its references property stating limit, in
 // maxItems and in the description, so an agent plans its document around the
 // number a save will accept (#2021). The cap is a deployment setting, which is
 // why the package-level schemas carry the default and each toolkit advertises
@@ -48,7 +52,7 @@ func withPatchProperties(base json.RawMessage, more ...func(props map[string]any
 //
 // It panics on a schema with no references array, a build-time authoring
 // error in the two schemas it is applied to.
-func withRefCap(schema json.RawMessage, limit int) json.RawMessage {
+func WithRefCap(schema json.RawMessage, limit int) json.RawMessage {
 	var parsed map[string]any
 	if err := json.Unmarshal(schema, &parsed); err != nil {
 		panic(fmt.Sprintf("portal: asset schema is not valid JSON: %v", err))
@@ -68,8 +72,8 @@ func withRefCap(schema json.RawMessage, limit int) json.RawMessage {
 	return out
 }
 
-// saveAssetSchema is the JSON Schema for the save_asset tool input.
-var saveAssetSchema = json.RawMessage(`{
+// SaveAsset is the JSON Schema for the save_asset tool input.
+var SaveAsset = json.RawMessage(`{
   "type": "object",
   "required": ["name", "content_type"],
   "additionalProperties": false,
@@ -127,10 +131,10 @@ var saveAssetSchema = json.RawMessage(`{
   }
 }`)
 
-// manageAssetSchema is the JSON Schema for the manage_asset tool input: the
+// ManageAsset is the JSON Schema for the manage_asset tool input: the
 // asset and collection arguments below, plus the shared content-editing grammar
 // spliced in from pkg/textpatch so it reads identically on manage_prompt.
-var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits, withProjectFilter, withCapture)
+var ManageAsset = withPatchProperties(manageAssetBase, withFileEdits, withProjectFilter, withCapture)
 
 // withCapture adds capture's arguments (#2980).
 func withCapture(props map[string]any) {
@@ -153,7 +157,7 @@ func withCapture(props map[string]any) {
 	sitecapture.LookSchema(props, "capture: ")
 	// format is capture's picture format and export's file format (#3001).
 	props["format"] = map[string]any{
-		schemaType: schemaString, "enum": []string{sitecapture.FormatPNG, sitecapture.FormatJPEG, sitecapture.FormatWebP, exportHTML, exportPDF},
+		schemaType: schemaString, "enum": []string{sitecapture.FormatPNG, sitecapture.FormatJPEG, sitecapture.FormatWebP, ExportHTML, ExportPDF},
 		schemaDescription: "capture: the picture's format, png (the default), jpeg or webp. export (required): pdf, printed by the platform with scripts run and declared references inlined (an HTML asset), or html, one self-contained file with every declared reference inlined that opens from disk (an HTML or JSX asset).",
 	}
 	var resource map[string]any
@@ -184,6 +188,12 @@ func withFileEdits(props map[string]any) {
 	}
 }
 
+// The file formats manage_asset action=export takes (#3001).
+const (
+	ExportHTML = "html"
+	ExportPDF  = "pdf"
+)
+
 // Keys of a JSON schema.
 const (
 	schemaType        = "type"
@@ -193,8 +203,8 @@ const (
 	schemaString = "string"
 )
 
-// manageAssetSchemaBase holds the manage_asset arguments this toolkit owns.
-var manageAssetSchemaBase = json.RawMessage(`{
+// manageAssetBase holds the manage_asset arguments this toolkit owns.
+var manageAssetBase = json.RawMessage(`{
   "type": "object",
   "required": ["action"],
   "additionalProperties": false,
@@ -218,7 +228,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "asset_ids": {
       "type": "array",
-      "description": "Several assets at once, in place of asset_id (update, delete and share actions, and the assets add_to_collection and remove_from_collection file or take out; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",
+      "description": "Several assets at once, in place of asset_id (update, delete, share and revoke_share actions, and the assets add_to_collection and remove_from_collection file or take out; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",
       "items": {"type": "string"},
       "minItems": 1,
       "maxItems": 500
@@ -256,11 +266,18 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "recipient": {
       "type": "string",
-      "description": "Who to share the asset with (share action): an email address, or a person's name resolved against the platform's user directory. A name that matches nobody, or more than one person, is reported with the candidates and no share is created. Omit it to create a link instead of addressing a person."
+      "description": "Who to share the asset or collection with (share action): an email address, or a person's name resolved against the platform's user directory. A name that matches nobody, or more than one person, is reported with the candidates and no share is created. Omit it to create a link instead of addressing a person. For revoke_share, in place of share_id: whose own shares of the asset_id, asset_ids or collection_id end; links stay."
+    },
+    "recipients": {
+      "type": "array",
+      "description": "Several people at once, in place of recipient (share action): each is resolved and shared with as its own call would be, and the result lists shared and skipped, each skipped one with why.",
+      "items": {"type": "string"},
+      "minItems": 1,
+      "maxItems": 50
     },
     "persona": {
       "type": "string",
-      "description": "Share with a persona instead of a person (share action): everyone whose roles resolve to it when they open the asset. Exclusive with recipient. Each member is told in their Inbox, and by email as their own preferences say, unless notify is false."
+      "description": "Share with a persona instead of a person (share action): everyone whose roles resolve to it when they open the asset. Exclusive with recipient. For revoke_share, in place of share_id: the persona whose own share ends. Each member is told in their Inbox, and by email as their own preferences say, unless notify is false."
     },
     "notify": {
       "type": "boolean",
@@ -282,7 +299,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "share_id": {
       "type": "string",
-      "description": "Share ID to revoke (required for revoke_share). Call list_shares to see the shares on an asset."
+      "description": "Share ID to revoke (required for revoke_share, unless recipient or persona says whose access ends), of an asset or a collection. list_shares shows the shares."
     },
     "content": {
       "type": ["string", "object", "array"],
@@ -356,7 +373,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "collection_id": {
       "type": "string",
-      "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections, add_to_collection, remove_from_collection)"
+      "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections, add_to_collection, remove_from_collection; for share, list_shares and revoke_share by person, the collection in place of asset_id)"
     },
     "section_title": {
       "type": "string",
@@ -415,8 +432,8 @@ var manageAssetSchemaBase = json.RawMessage(`{
   }
 }`)
 
-// manageFeedbackSchema is the JSON Schema for the manage_feedback tool input.
-var manageFeedbackSchema = json.RawMessage(`{
+// ManageFeedback is the JSON Schema for the manage_feedback tool input.
+var ManageFeedback = json.RawMessage(`{
   "type": "object",
   "required": ["action"],
   "additionalProperties": false,
@@ -546,11 +563,11 @@ var manageFeedbackSchema = json.RawMessage(`{
   }
 }`)
 
-// manageTableSchema is the JSON Schema for the manage_table tool input
+// ManageTable is the JSON Schema for the manage_table tool input
 // (#1428). It is keyed by reference rather than by an id, which is what lets
 // one tool serve every kind of stored file: the kind travels inside the
 // reference, so there is no per-kind argument and no second tool.
-var manageTableSchema = json.RawMessage(`{
+var ManageTable = json.RawMessage(`{
   "type": "object",
   "required": ["action"],
   "additionalProperties": false,
@@ -589,10 +606,10 @@ var manageTableSchema = json.RawMessage(`{
   }
 }`)
 
-// manageResourceSchema is the JSON Schema for the manage_resource tool input
+// ManageResource is the JSON Schema for the manage_resource tool input
 // (#1487). Content arrives in one of two fields rather than one field with an
 // encoding flag, so a caller cannot declare an encoding the bytes are not in.
-var manageResourceSchema = json.RawMessage(`{
+var ManageResource = json.RawMessage(`{
   "type": "object",
   "required": ["action"],
   "additionalProperties": false,

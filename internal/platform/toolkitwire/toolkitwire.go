@@ -73,6 +73,7 @@ func PostgresGuard(toolkits []registry.Toolkit, platformDB *sql.DB, sealer *fiel
 			pg.SetMigrationStore(store)
 			pg.SetScriptReferences(refs)
 			pg.SetApplications(apps.Holder, apps.RunRole)
+			pg.SetMigrationReaders(apps.Reads)
 			pg.StartTestSweep(platformDB)
 			if saved != nil {
 				if store := saved(postgreskit.Kind, postgreskit.ErrConnectionNotFound); store != nil {

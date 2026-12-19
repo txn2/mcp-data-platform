@@ -20,7 +20,13 @@ import (
 // defines fn.
 func documentedBlock(t *testing.T, fn string) string {
 	t.Helper()
-	raw, err := os.ReadFile("../../../docs/scripts/running.md")
+	return pageBlock(t, "../../../docs/scripts/running.md", fn)
+}
+
+// pageBlock is the fenced Python block of the page at path that defines fn.
+func pageBlock(t *testing.T, path, fn string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path) // #nosec G304 -- a page of this repository
 	require.NoError(t, err)
 	for _, block := range strings.Split(string(raw), "```python\n")[1:] {
 		body, _, _ := strings.Cut(block, "```")
@@ -78,4 +84,18 @@ func TestTheDocumentedDeclaredAnswerExamplePasses(t *testing.T) {
 	}
 	assert.Empty(t, report.Unread)
 	assert.GreaterOrEqual(t, report.Coverage.Percent, 80.0)
+}
+
+// The secrets page's example (#3185) passes as it is written, with no
+// recording, no parameter declared and nothing stored.
+func TestTheSecretsPageExamplePasses(t *testing.T) {
+	source := pageBlock(t, "../knowledgebuiltin/pages/application-secrets.md", "test_a_key_is_stored")
+	report, err := Run(context.Background(), Request{Source: source, Name: "keys"})
+	require.NoError(t, err)
+	require.Len(t, report.Tests, 2)
+	for _, r := range report.Tests {
+		assert.True(t, r.Passed, "%s: %s (line %d)", r.Name, r.Failure, r.Line)
+	}
+	assert.Empty(t, report.Unread)
+	assert.InDelta(t, 100, report.Coverage.Percent, 0.001)
 }

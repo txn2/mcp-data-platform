@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
@@ -247,7 +248,7 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 		outcome, err := scriptdraft.New(h.server, h.destinations, h.classifier).WithEnvironments(h.environments).
 			WithExports(h.draftExports).WithMemoryBudget(h.runLimits.MaxMemoryBytes).
 			WithStatementCeiling(h.runLimits.MaxStatementTimeout).
-			WithRecordings(h.recordings).WithLibraries(h.gate.Libraries).WithResources(h.sources).
+			WithRecordings(h.recordings).WithCallArguments(callargs.Among(h.toolkits)).WithLibraries(h.gate.Libraries).WithResources(h.sources).
 			WithTokens(h.endpoints.TokenIssuer()).WithScanner(h.endpoints.FileScanner()).Run(ctx, scriptdraft.Request{
 			Source: d.Text, Name: sc.Name, Script: sc, Params: params,
 			// The live state, so the draft reads what a platform run created now

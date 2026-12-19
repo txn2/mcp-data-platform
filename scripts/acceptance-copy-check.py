@@ -44,6 +44,10 @@ opens internal/platform/knowledgebuiltin/pages/<page>.md by path and holds a
 string literal the page held before the diff and no longer holds fails, as
 #2558's apex criterion did when #2692 rewrote the page's recipe.
 
+The name a struct tag gives a field in JSON is read as a text of its own, as
+the key of a map is: an answer built as a map and then as a struct still
+holds "still_opens", and one that stops answering it does not.
+
 A criterion may assert text the platform composes at run time, which no
 literal holds: toolwrite names a call as tool + " " + arg + "=" + verb, so
 "manage_resource action=create" is no literal once the last refusal spelling
@@ -93,6 +97,9 @@ TOKEN = re.compile(
     r"|[^\s\"`'/+]+|/",
     re.DOTALL,
 )
+
+# The name a struct tag gives its field in JSON.
+JSON_TAG = re.compile(r'(?:^|\s)json:"([^",]+)')
 
 # A line that asserts text is present: a negated strings test (if
 # !strings.Contains(got, want) { fail }), a testify Contains/Equal, or a != to
@@ -202,7 +209,11 @@ def wordy(text: str) -> bool:
 def production_literals(src: str, rel: str) -> list[Literal]:
     if GENERATED.search(src):
         return []
-    return [(flat(text), rel, line) for line, text in literals(src) if wordy(text)]
+    found: list[Literal] = []
+    for line, text in literals(src):
+        tag = JSON_TAG.search(text)
+        found += [(flat(t), rel, line) for t in (text, tag.group(1) if tag else "") if wordy(t)]
+    return found
 
 
 def changed_literals(base: str, files: list[str]) -> tuple[list[Literal], list[Literal]]:

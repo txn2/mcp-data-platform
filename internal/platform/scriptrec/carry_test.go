@@ -2,16 +2,23 @@ package scriptrec
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 )
+
+// keepsAll is the policy of a deployment whose connections all keep their call
+// arguments, as they do unless an administrator turns it off.
+func keepsAll(context.Context, string, map[string]any) *callargs.Call { return nil }
 
 func recorded(t *testing.T) []byte {
 	t.Helper()
-	r := NewRecorder(Header{RunID: "dpx_1", Params: map[string]any{"conn": "orders"}})
+	r := NewRecorder(Header{RunID: "dpx_1", Params: map[string]any{"conn": "orders"}}).WithArguments(keepsAll)
 	r.OnCall("trino_query", map[string]any{"connection": "orders", "sql": "SELECT 1"}, map[string]any{"rows": []any{}}, nil)
 	r.OnCall("api_invoke_endpoint", map[string]any{"connection": "billing", "headers": map[string]any{"Authorization": "Bearer {{secret:stripe-key}}"}}, map[string]any{"status": 200.0}, nil)
 	data, reason := r.Finish()

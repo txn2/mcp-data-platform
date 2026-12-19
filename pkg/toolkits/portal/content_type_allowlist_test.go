@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -159,7 +160,7 @@ func TestSaveAssetRefusalNamesTheEnforcedTypes(t *testing.T) {
 			} `json:"content_type"`
 		} `json:"properties"`
 	}
-	require.NoError(t, json.Unmarshal(saveAssetSchema, &schema))
+	require.NoError(t, json.Unmarshal(toolschema.SaveAsset, &schema))
 	described := schema.Properties.ContentType.Description
 	assert.Contains(t, described, "the refusal lists every type")
 	assert.NotContains(t, described, contenttype.Graphviz, "the schema no longer enumerates the accepted types")

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { StatCard } from "@/components/cards/StatCard";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import { ArgumentsNotKept } from "@/components/ArgumentsNotKept";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { CallArtifact, CallRecord } from "@/api/admin/types";
@@ -57,6 +58,11 @@ export function CallDetailView({
         </pre>
         {record.error_message && (
           <p className="pt-3 text-sm text-destructive">{record.error_message}</p>
+        )}
+        {record.arguments_not_kept && (
+          <div className="pt-3">
+            <ArgumentsNotKept connection={record.connection} />
+          </div>
         )}
       </SectionCard>
 

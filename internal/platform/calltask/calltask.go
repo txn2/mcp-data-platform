@@ -33,6 +33,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/mcptask"
@@ -276,11 +277,30 @@ func (r *Runner) execute(ctx context.Context, id string, run func(ctx context.Co
 	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
-	if ferr := r.store.Finish(wctx, id, outcome(context.Cause(ctx), res, err)); ferr != nil {
+	storedRes, storedErr := storable(ctx, res, err)
+	if ferr := r.store.Finish(wctx, id, outcome(context.Cause(ctx), storedRes, storedErr)); ferr != nil {
 		slog.ErrorContext(ctx, "failed to record how a call task ended", "task_id", id,
 			"error", logsan.SanitizeForLog(ferr.Error()))
 	}
 	mcptask.Complete(ctx, res, err)
+}
+
+// storable is how a call ended as it may be stored: a failure of a call whose
+// arguments are not kept (#3183) without its message, which can repeat them.
+func storable(ctx context.Context, res mcp.Result, err error) (mcp.Result, error) {
+	call := callargs.From(ctx)
+	if call == nil {
+		return res, err
+	}
+	if err != nil {
+		return nil, internalError(call.Failure(0))
+	}
+	ctr, ok := res.(*mcp.CallToolResult)
+	if !ok || ctr == nil || !ctr.IsError {
+		return res, nil
+	}
+	return middleware.BuildErrorResult(middleware.NewToolError(middleware.CodeToolError, middleware.ErrCategoryToolError,
+		call.Failure(callargs.UpstreamStatus(ctr)), "")), nil
 }
 
 // runGuarded runs the call through the error contract, which a call executed

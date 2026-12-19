@@ -564,12 +564,6 @@ func TestAssetToolsAdvertiseTheConfiguredCap(t *testing.T) {
 	}
 }
 
-// TestWithRefCapPanicsOnASchemaWithNoReferences pins the authoring guard.
-func TestWithRefCapPanicsOnASchemaWithNoReferences(t *testing.T) {
-	assert.Panics(t, func() { withRefCap(json.RawMessage(`{"properties":{}}`), 5) })
-	assert.Panics(t, func() { withRefCap(json.RawMessage(`not json`), 5) })
-}
-
 // refsAtVersionStore is a version store that notes, when a version is
 // created, how many references its asset already had.
 type refsAtVersionStore struct {

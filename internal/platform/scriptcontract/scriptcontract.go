@@ -740,8 +740,8 @@ LIBRARIES
   everything it reaches. Pass a library function what it needs.
   A script loads one version of a library at its top level:
       load("lib:date-windows@2", "last_week", "month_of")
-  The version is required. A saved version never changes, so a new version of
-  the library changes no script until that script names it. A library may load
+  The version is required, so a new version of the library changes no script
+  until that script names it. A library may load
   another library the same way; a load of a library or version that does not
   exist, and a load cycle, are refused on save. validate reports library: true
   for a library and the libraries a script loads with their versions; a run,
@@ -751,10 +751,9 @@ LIBRARIES
   deleted while a script's current source loads it. A script never becomes a
   library; a library defining one of those functions becomes a script unless
   a script loads it.
-  A script loads a managed resource's text the same way, which is how a page
-  script, a SQL file, an HTML template or a GraphQL document is kept as a
-  file of its own, edited and reviewed as itself, instead of escaped into one
-  Starlark string:
+  A script loads a managed resource's text the same way, which keeps a page
+  script, a SQL file, an HTML template or a GraphQL document a file of its
+  own instead of escaped into one Starlark string:
       load("res:global/flows/sync/page.js", PAGE_JS = "text")
   The module is res: and the file's mcp:// address after the scheme
   (res:user/<you>/..., res:persona/<name>/..., res:global/...); it binds the
@@ -762,10 +761,9 @@ LIBRARIES
   each such file under your access and pins the version it read: every run
   of that version reads that version, whatever the file holds now. Edit the
   file with manage_resource, then save the script again to pin the new
-  version. run_draft reads the file as it is now. A run's and a draft's
-  recording keeps the version each load read, so a test replaying it reads
-  the text that run read; a test naming no recording reads the file as it is
-  now. validate reports the files a script loads as resources.
+  version. run_draft, and a test naming no recording, read the file as it is
+  now; a recording keeps the version each load read, and a test replaying it
+  reads that text. validate reports the files a script loads as resources.
   The pinned version is kept however often the file is replaced, and
   manage_resource delete refuses a file a script's running version loads
   unless given force. A library loads no file.
@@ -786,7 +784,9 @@ THE LOOP
   (the answer's "environment"). run_draft also runs unsaved source: send the name it will
   have, the params it declares and the args to bind; it runs as that script
   with empty state, saving nothing. util fetch_url (POST /util/fetch) is a
-  read.
+  read. An administrator can mark a POST that only reads under "Operations
+  that only read" on its connection, and a draft then makes it as it does a
+  GET.
   A draft stops after 60 seconds. An administrator may give run_draft
   timeout_seconds up to help's draft_max_seconds; more runs at your limit and
   timeout_note says so. An administrator's ask over 60 runs in the background:
@@ -830,9 +830,11 @@ TESTS, AND WHAT A SAVE RUNS
   testing.replay("<recording>") names the recording, once, as a string
   literal; every host call the test makes is answered from it and nothing
   reaches an upstream. A call it holds no answer for fails the test naming
-  the call, as the recording holds no answer for platform.query("select 1").
+  the call, and a refusal it holds fails it naming the recorded run.
   testing.answer(tool, args, answer) declares the answer a call gets, alone
-  or on top of a recording: a call to tool whose arguments include every key
+  or on top of a recording. tool is a tool, an appdb call, or a member's whole
+  name, as platform.secret_put, platform.secret_exists and
+  platform.secret_delete; a name nothing calls is refused. A call to tool whose arguments include every key
   and value in args is answered with answer (a dict, as the tool answers), or
   with error= fails instead: the failure's text, or the error a tool
   classifies its failure with, such as error={"category":
@@ -841,10 +843,9 @@ TESTS, AND WHAT A SAVE RUNS
   script's on_error="return" branch as the tool's would. Declared answers are
   matched in order, before the recording, and each answers one call, or n with
   times=n. testing.answers(tool, args, [a1, a2, ...]) answers successive
-  matching calls in order, one each, which is how a test polls a job. A
-  function no run can reach -- one that neither main() nor anything it refers
-  to uses -- may use testing and assert, so tests share a fake_login() that
-  declares a flow's common answers; the test still names its own recording.
+  matching calls in order, one each, as a polled job does. A
+  function main() never reaches may use testing and assert, so tests share
+  declared answers; each test still names its own recording.
   A declared answer is how a test reaches a write no draft performed (a draft
   without allow_writes stops at the write, and its recording holds every call
   before it), a failure path, or a branch no recording takes:
@@ -871,8 +872,8 @@ TESTS, AND WHAT A SAVE RUNS
   trino_execute do): an answer lacking a field the tool always returns, a
   field of another type, or a nested key the tool never returns fails the
   test naming every such field. testing.sample(tool, action) is a valid
-  answer with every field empty (as above). Where the tool declares nothing
-  the answer is not checked, and the test result says so in its notes.
+  answer with every field empty (as above). Where the tool declares nothing,
+  notes says the answer was not checked.
   testing.set_run(state=,
   params=, remaining_ms=, variables=, environment=) sets what run.state,
   run.params, platform.remaining_ms(), platform.env() and

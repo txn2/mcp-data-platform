@@ -19,7 +19,7 @@ import (
 //     kind that has none, status_class 2xx..5xx or other for a transport
 //     failure
 //   - egress_blocked_total{reason}  a fetch the egress guard refused, by the
-//     class of address it refused (loopback, private, link_local, ...)
+//     class of address it refused (loopback, private, link_local, denied, ...)
 //   - upstream_retries_total{kind} and upstream_retries_exhausted_total{kind}
 //     a request issued again after a 429 or 503, and a request given up on
 //   - embedding_calls_total{model, status}, embedding_call_duration_seconds{model}

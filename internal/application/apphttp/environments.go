@@ -82,7 +82,7 @@ type (
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  migrationProblem
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/applications/{app}/environments [post]
@@ -166,7 +166,7 @@ func (h *handler) removeEnvironment(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  migrationProblem
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/applications/{app}/environments/{env}/promote [post]
@@ -195,7 +195,7 @@ func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  migrationProblem
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/applications/{app}/environments/{env}/rollback [post]

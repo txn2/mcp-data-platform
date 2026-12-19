@@ -223,6 +223,33 @@ func TestAcceptanceCopyCheck(t *testing.T) {
 	}
 }
 
+// An answer built as a map and then as a struct holds its keys in the struct's
+// JSON tags, which a criterion still reads; a key no field is tagged with any
+// longer is gone (#3184).
+func TestAcceptanceCopyCheckReadsJSONTags(t *testing.T) {
+	const source = "internal/portal/left.go"
+	criterion := "package acceptance\n\nfunc TestIssue2947_Left(t *testing.T) {\n" +
+		"	if !strings.Contains(asJSON(out[\"still_opens\"]), \"a\") {\n		t.Error(1)\n	}\n}\n"
+	for _, tc := range []struct {
+		name, tag string
+		exp       expect
+	}{
+		{"the key is a tag now", "`json:\"still_opens,omitempty\"`", expect{pass: true}},
+		{"the key is renamed", "`json:\"opens\"`", expect{want: []string{"still_opens", source}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := newGitRepo(t, acceptanceCopyScriptRelPath, map[string]string{
+				source:                               "package portal\n\nvar left = map[string]any{\"still_opens\": nil}\n",
+				"test/acceptance/issue_2947_test.go": criterion,
+			})
+			writeFile(t, root, source, "package portal\n\ntype left struct {\n	Opens []string "+tc.tag+"\n}\n")
+			out, passed := runScript(t, root, []string{acceptanceCopyScriptRelPath}, nil)
+			assertOutput(t, out, passed, tc.exp)
+		})
+	}
+}
+
 // TestAcceptanceCopyCheckReadsBuiltinPages pins #2695: a criterion that reads
 // a built-in page by path and holds text the diff removed from it fails, as
 // #2558's apex criterion did when #2692 rewrote the page's recipe; one that

@@ -10,7 +10,8 @@
 // internal address between the check and the connect. A redirect is re-dialed
 // by the transport and passes the same check. An operator with trusted
 // internal hosts lists their prefixes in an allow-list consulted before the
-// internal-range block.
+// internal-range block. The deployment's deny list (deny.go) is consulted
+// before either, by every guard at every dial.
 package egressguard
 
 import (
@@ -64,9 +65,15 @@ var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
 var embeddedIPv4Prefixes = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64 well-known (RFC 6052)
 	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local-use (RFC 8215)
-	netip.MustParsePrefix("2002::/16"),      // 6to4 (RFC 3056)
+	sixToFourPrefix,                         // 6to4 (RFC 3056)
 	netip.MustParsePrefix("::/96"),          // IPv4-compatible, deprecated (RFC 4291)
 }
+
+// sixToFourPrefix is 6to4, which carries its IPv4 address after the prefix and
+// not in its low bits.
+//
+//nolint:gochecknoglobals // immutable parsed constant
+var sixToFourPrefix = netip.MustParsePrefix("2002::/16")
 
 // blockedHostnames and blockedHostnameSuffixes refuse well-known
 // internal names before resolution. The IP filter is the real defense
@@ -125,6 +132,9 @@ type refusal struct {
 }
 
 func (e *BlockedError) Error() string {
+	if e.Class == ClassDenied {
+		return fmt.Sprintf("refusing to connect to %s: %s", e.Host, e.Reason)
+	}
 	return fmt.Sprintf("destination %q refused: %s", e.Host, e.Reason)
 }
 
@@ -200,9 +210,10 @@ func hostnameBlocked(host string) bool {
 // ipBlockedReason classifies an address as non-public. The zero refusal
 // means the address is a legitimate public-internet destination.
 // v4-mapped v6 addresses are unmapped first so ::ffff:10.0.0.1 cannot
-// smuggle past the v4 checks.
+// smuggle past the v4 checks, and a zone is dropped because Prefix.Contains
+// is false for every address with one.
 func ipBlockedReason(a netip.Addr) refusal {
-	a = a.Unmap()
+	a = a.Unmap().WithZone("")
 	switch {
 	case a.IsLoopback():
 		return refusal{ClassLoopback, "loopback address"}
@@ -227,7 +238,7 @@ func ipBlockedReason(a netip.Addr) refusal {
 // public destination, and "" when it is. It is the one list of refused
 // address ranges: every fetch whose destination a caller or a document chose
 // asks it, the guard's own dialer and the API catalog's spec fetch alike
-// (#2741).
+// (#2741), and asks Denied beside it.
 func Classify(a netip.Addr) string {
 	return ipBlockedReason(a).class
 }
@@ -242,11 +253,14 @@ func containsAny(prefixes []netip.Prefix, a netip.Addr) bool {
 	return false
 }
 
-// permitted applies the operator allow-list before the internal-range
-// block: an explicitly listed prefix is reachable even when the
-// classifier would refuse it.
+// permitted applies the deployment's deny list, then the operator allow-list,
+// then the internal-range block: an explicitly allowed prefix is reachable
+// even when the classifier would refuse it, and a denied one never is.
 func (g *Guard) permitted(a netip.Addr) (ok bool, why refusal) {
 	a = a.Unmap()
+	if Denied(a) {
+		return false, refusal{ClassDenied, deniedReason}
+	}
 	if g.listed(a) {
 		return true, refusal{}
 	}

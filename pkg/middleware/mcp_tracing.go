@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"context"
+	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/mcpobs"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
@@ -106,7 +108,7 @@ func traceToolCall(
 	if status != observability.StatusOK {
 		span.SetAttributes(attribute.String(mcpobs.AttrErrorType, errorType(status, errCategory)))
 	}
-	observability.SetSpanStatus(span, status, spanError(result, err))
+	observability.SetSpanStatus(span, status, withheldError(ctx, spanError(result, err)))
 	return result, err
 }
 
@@ -132,6 +134,15 @@ func spanError(result mcp.Result, err error) error {
 		return callResult.GetError() //nolint:wrapcheck // the tool's own error, recorded as it is after redaction
 	}
 	return nil
+}
+
+// withheldError is err as a span may record it: for a call whose arguments are
+// not kept (#3183), a sentence in place of a message that can repeat them.
+func withheldError(ctx context.Context, err error) error {
+	if call := callargs.From(ctx); call != nil && err != nil {
+		return errors.New(call.Failure(0))
+	}
+	return err
 }
 
 // maxSpanToolNameBytes bounds the tool name a span carries: the name is the

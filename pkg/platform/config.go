@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -152,6 +154,7 @@ type Config struct {
 	Webhooks             whconfig.Config          `yaml:"webhooks"`
 	Sites                scriptwiring.SitesConfig `yaml:"sites"`
 	FileScan             filescan.Config          `yaml:"file_scan"` // the file scanner until an administrator saves another (#3032)
+	Egress               egressguard.Config       `yaml:"egress"`    // ranges no guarded fetch reaches (#3181)
 	ClientLogging        ClientLoggingConfig      `yaml:"client_logging"`
 	Icons                IconsConfig              `yaml:"icons"`
 	Elicitation          ElicitationConfig        `yaml:"elicitation"`
@@ -2105,7 +2108,7 @@ func (c *Config) Validate() error {
 	_, runBudget := c.Scripts.Worker.RunMemoryBudget(0)
 	_, thumbs := c.Thumbnails.Tuning()
 	_, thumbSources := c.Thumbnails.SourceLimits()
-	for _, err := range []error{admission, runBudget, thumbs, thumbSources, dbobs.CheckPoolSize(c.Database.MaxOpenConns), c.Scripts.SQL.Validate(), c.Scripts.Draft.Validate(), c.Webhooks.Validate(), c.Resources.Index.Validate(), c.Tools.ResultBudget.Validate(), c.Portal.AssetRefs.Validate(), c.Portal.Embeds.Validate(), c.FileScan.Validate(), c.Sites.Check(c.Portal.PublicBaseURL, c.Auth.BrowserSession.Domain), ratelimit.CheckTrustedProxies("server.trusted_proxies", c.Server.TrustedProxies), refscheme.Validate(c.Server.ReferenceScheme)} {
+	for _, err := range []error{admission, runBudget, thumbs, thumbSources, dbobs.CheckPoolSize(c.Database.MaxOpenConns), c.Scripts.SQL.Validate(), c.Scripts.Draft.Validate(), c.Webhooks.Validate(), c.Resources.Index.Validate(), c.Tools.ResultBudget.Validate(), c.Portal.AssetRefs.Validate(), c.Portal.Embeds.Validate(), c.FileScan.Validate(), c.Sites.Check(c.Portal.PublicBaseURL, c.Auth.BrowserSession.Domain), ratelimit.CheckTrustedProxies("server.trusted_proxies", c.Server.TrustedProxies), refscheme.Validate(c.Server.ReferenceScheme), c.Egress.Validate()} {
 		if err != nil {
 			errs = append(errs, err.Error())
 		}
@@ -2222,7 +2225,7 @@ func (c *Config) validateSessions(errs []string) []string {
 		// it here gives the operator a precise message instead of the
 		// "memory (postgres unavailable, cross-replica fan-out
 		// disabled)" fallback log.
-		if c.Sessions.BroadcastChannel != "" && !validListenIdentifier(c.Sessions.BroadcastChannel) {
+		if c.Sessions.BroadcastChannel != "" && !listenIdentifier.MatchString(c.Sessions.BroadcastChannel) {
 			errs = append(errs, fmt.Sprintf(
 				"sessions.broadcast_channel %q is not a valid postgres identifier (must match [A-Za-z_][A-Za-z0-9_$]*)",
 				c.Sessions.BroadcastChannel))
@@ -2231,37 +2234,5 @@ func (c *Config) validateSessions(errs []string) []string {
 	return errs
 }
 
-// validListenIdentifier reports whether s is a valid postgres unquoted
-// identifier — start with letter or underscore, then letters, digits,
-// underscores, or dollar signs.
-func validListenIdentifier(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i, r := range s {
-		if !validIdentifierRune(r, i == 0) {
-			return false
-		}
-	}
-	return true
-}
-
-// validIdentifierRune reports whether r is allowed at the given
-// position in a postgres unquoted identifier (first==true gates the
-// digit/dollar suffix-only characters).
-func validIdentifierRune(r rune, first bool) bool {
-	if isLetterOrUnderscore(r) {
-		return true
-	}
-	if first {
-		return false
-	}
-	return r == '$' || (r >= '0' && r <= '9')
-}
-
-// isLetterOrUnderscore reports whether r is an ASCII letter or
-// underscore — the alphabet portion of postgres's unquoted-identifier
-// grammar.
-func isLetterOrUnderscore(r rune) bool {
-	return (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r == '_'
-}
+// listenIdentifier is postgres's unquoted identifier grammar.
+var listenIdentifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$]*$`)

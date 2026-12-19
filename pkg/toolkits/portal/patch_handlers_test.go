@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -637,7 +638,7 @@ func (grantingShareStore) GetUserAssetPermissionViaCollection(context.Context, s
 
 func TestManageAssetSchemaAdvertisesTheSharedGrammar(t *testing.T) {
 	var schema map[string]any
-	require.NoError(t, json.Unmarshal(manageAssetSchema, &schema))
+	require.NoError(t, json.Unmarshal(toolschema.ManageAsset, &schema))
 	props, ok := schema["properties"].(map[string]any)
 	require.True(t, ok)
 
@@ -649,30 +650,6 @@ func TestManageAssetSchemaAdvertisesTheSharedGrammar(t *testing.T) {
 		}
 		assert.Equal(t, shared, got, "property %q must be the shared grammar", name)
 	}
-}
-
-func TestWithPatchPropertiesRefusesToRedefineTheSharedGrammar(t *testing.T) {
-	// The grammar must read identically on every tool, so a toolkit that
-	// redefines one of its names fails the build rather than shipping a tool
-	// whose "shared" argument means something else.
-	base := []byte(`{"type":"object","properties":{"find":{"type":"string","description":"toolkit wording"}}}`)
-	assert.PanicsWithValue(t,
-		`textpatch: tool schema redefines shared property "find"`,
-		func() { withPatchProperties(base) })
-}
-
-func TestWithPatchPropertiesMergesIntoADisjointSchema(t *testing.T) {
-	base := []byte(`{"type":"object","properties":{"asset_id":{"type":"string"}}}`)
-	merged := withPatchProperties(base)
-
-	var schema map[string]any
-	require.NoError(t, json.Unmarshal(merged, &schema))
-	props, ok := schema["properties"].(map[string]any)
-	require.True(t, ok)
-
-	assert.Contains(t, props, "asset_id", "the toolkit's own arguments survive")
-	assert.Contains(t, props, "edits")
-	assert.Contains(t, props, "find")
 }
 
 func TestUploadContentUpdateDefaultsTheChangeSummary(t *testing.T) {

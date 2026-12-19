@@ -877,31 +877,6 @@ func TestRedactConnectionConfig(t *testing.T) {
 	})
 }
 
-func TestMergeRedactedFields(t *testing.T) {
-	submitted := map[string]any{
-		"host":     "new-host",
-		"password": "[REDACTED]",
-		"api_key":  "new-key",
-	}
-	existing := map[string]any{
-		"host":     "old-host",
-		"password": "real-password",
-		"api_key":  "old-key",
-	}
-
-	merged := mergeRedactedFields(submitted, existing)
-	assert.Equal(t, "new-host", merged["host"])
-	assert.Equal(t, "real-password", merged["password"])
-	assert.Equal(t, "new-key", merged["api_key"])
-}
-
-func TestHasRedactedValues(t *testing.T) {
-	assert.True(t, hasRedactedValues(map[string]any{"password": "[REDACTED]"}))
-	assert.False(t, hasRedactedValues(map[string]any{"password": "real"}))
-	assert.False(t, hasRedactedValues(map[string]any{"host": "[REDACTED]"}))
-	assert.False(t, hasRedactedValues(map[string]any{}))
-}
-
 func TestRedactConnectionConfig_StaticHeaders(t *testing.T) {
 	t.Run("redacts inner values, keeps names", func(t *testing.T) {
 		config := map[string]any{
@@ -1047,82 +1022,6 @@ func mintTestLeafForRedactionTest(t *testing.T, notAfter time.Time) string {
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-}
-
-func TestHasRedactedValues_StaticHeaders(t *testing.T) {
-	assert.True(t, hasRedactedValues(map[string]any{
-		"static_headers": map[string]any{"X-Sub": "[REDACTED]"},
-	}))
-	assert.False(t, hasRedactedValues(map[string]any{
-		"static_headers": map[string]any{"X-Sub": "real-value"},
-	}))
-}
-
-func TestHasRedactedValues_StaticHeaders_MapStringString(t *testing.T) {
-	assert.True(t, hasRedactedValues(map[string]any{
-		"static_headers": map[string]string{"X-Sub": "[REDACTED]"},
-	}))
-	assert.False(t, hasRedactedValues(map[string]any{
-		"static_headers": map[string]string{"X-Sub": "real"},
-	}))
-}
-
-func TestNestedMapHasRedacted_NonMapPassthrough(t *testing.T) {
-	assert.False(t, nestedMapHasRedacted(nil))
-	assert.False(t, nestedMapHasRedacted("not-a-map"))
-	assert.False(t, nestedMapHasRedacted(42))
-}
-
-func TestNestedMapAsAny_AllShapes(t *testing.T) {
-	t.Run("map[string]any returned as-is", func(t *testing.T) {
-		in := map[string]any{"k": "v"}
-		got := nestedMapAsAny(in)
-		require.NotNil(t, got)
-		assert.Equal(t, "v", got["k"])
-	})
-	t.Run("map[string]string upcast", func(t *testing.T) {
-		got := nestedMapAsAny(map[string]string{"a": "b"})
-		require.NotNil(t, got)
-		assert.Equal(t, "b", got["a"])
-	})
-	t.Run("nil returns nil", func(t *testing.T) {
-		assert.Nil(t, nestedMapAsAny(nil))
-	})
-	t.Run("non-map returns nil", func(t *testing.T) {
-		assert.Nil(t, nestedMapAsAny("oops"))
-	})
-}
-
-func TestMergeRedactedFields_StaticHeaders(t *testing.T) {
-	t.Run("redacted inner values are restored from existing", func(t *testing.T) {
-		submitted := map[string]any{
-			"static_headers": map[string]any{
-				"X-Goog-User-Project": "[REDACTED]",
-				"X-New":               "freshly-added",
-			},
-		}
-		existing := map[string]any{
-			"static_headers": map[string]any{
-				"X-Goog-User-Project": "real-secret",
-				"X-Removed":           "stale-value",
-			},
-		}
-		merged := mergeRedactedFields(submitted, existing)
-		inner, ok := merged["static_headers"].(map[string]any)
-		require.True(t, ok)
-		assert.Equal(t, "real-secret", inner["X-Goog-User-Project"])
-		assert.Equal(t, "freshly-added", inner["X-New"])
-		_, hasRemoved := inner["X-Removed"]
-		assert.False(t, hasRemoved, "operator-deleted header must not be resurrected")
-	})
-
-	t.Run("absent submitted leaves field absent", func(t *testing.T) {
-		submitted := map[string]any{"base_url": "https://x"}
-		existing := map[string]any{"static_headers": map[string]any{"X": "y"}}
-		merged := mergeRedactedFields(submitted, existing)
-		_, has := merged["static_headers"]
-		assert.False(t, has, "absent static_headers must not be revived from existing")
-	})
 }
 
 func TestLookupToolkitInstanceConfig(t *testing.T) {

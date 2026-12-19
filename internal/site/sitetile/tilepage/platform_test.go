@@ -136,8 +136,11 @@ func TestCaptureRoutes_ServeAsThePagesAddress(t *testing.T) {
 	assert.Equal(t, "https://frame.example.com", m.last().Header.Get("Origin"), "another origin keeps its own")
 	assert.Equal(t, "https://frame.example.com", f.Header["Access-Control-Allow-Origin"])
 
-	c.ServeAs(context.Background(), "/endpoints/cors", http.Header{"Origin": {page}}, "")
+	assert.Empty(t, f.Reason)
+
+	f = c.ServeAs(context.Background(), "/endpoints/cors", http.Header{"Origin": {page}}, "")
 	assert.Equal(t, page, m.last().Header.Get("Origin"), "no address, no change")
+	assert.Empty(t, f.Reason)
 	assert.Equal(t, http.Header{}, AsPage(nil, "null"))
 }
 
@@ -191,4 +194,36 @@ func TestPageHost(t *testing.T) {
 	assert.Empty(t, pageHost("https://PLATFORM.example.com", "platform.example.com"))
 	assert.Empty(t, pageHost("", "platform.example.com"))
 	assert.Empty(t, pageHost("%zz", "platform.example.com"))
+}
+
+// An endpoint's answer the browser keeps from the page says why, as a refused
+// write does; nothing else a page loads is called refused (#3186).
+func TestCaptureRoutes_AReadFromAnUnlistedAddressIsNamed(t *testing.T) {
+	const origin = "https://news.pages.example"
+	answers := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/endpoints/any":
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		case "/endpoints/gone":
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = w.Write([]byte("{}"))
+	})
+	c := CaptureRoutes{Routes: answers, Host: "platform.example.com"}
+	own, refused := http.Header{"Origin": {"https://t-abc.render.invalid"}}, "this endpoint does not answer requests from "+origin
+	for _, tc := range []struct {
+		target, want string
+		header       http.Header
+	}{
+		{"/endpoints/orders?id=1", refused, own},
+		{"/environments/dev/endpoints/orders", refused, own},
+		{"/endpoints/any", "", own},
+		{"/endpoints/gone", "", own},
+		{"/endpoints/orders", "", nil}, // an image or a link asks with no origin, and is given it
+		{"/endpoints/orders", "", http.Header{"Origin": {"https://frame.example.com"}}},
+		{"/forms/signup?next=/endpoints/orders", "", own},
+	} {
+		f := c.ServeAs(t.Context(), tc.target, tc.header, origin)
+		assert.Equal(t, tc.want, f.Reason, "%s %v", tc.target, tc.header)
+	}
 }

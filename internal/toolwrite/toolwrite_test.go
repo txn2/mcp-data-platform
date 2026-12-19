@@ -503,3 +503,61 @@ func TestRefused_NamesTheToolAndMethodOnly(t *testing.T) {
 		assert.Equal(t, d.Refusal(), e.Error(), "the author reads the whole refusal")
 	}
 }
+
+// The person drafting reads which operation an administrator could mark when
+// the refused call is an api POST (#3182); every other refusal, an answer that
+// is kept, and the refusal as anyone else reads it are as they were.
+func TestRefused_ForAuthorNamesTheOperationToMark(t *testing.T) {
+	c := Classifier{ResolveMethod: func(_, _, id string) (string, bool) { return "POST", id == "searchInvoices" }}
+	post := map[string]any{"connection": "billing", "method": "post", "path": "/invoices/search?page=s3cr3t"}
+	for name, tc := range map[string]struct {
+		tool  string
+		args  map[string]any
+		names string
+	}{
+		"by method and path": {ToolInvokeEndpoint, post, `POST /invoices/search on connection "billing".`},
+		"by operation id": {
+			ToolInvokeEndpoint,
+			map[string]any{"connection": "billing", "operation_id": "searchInvoices"},
+			`POST operation "searchInvoices" on connection "billing".`,
+		},
+		"put":     {ToolInvokeEndpoint, map[string]any{"connection": "billing", "method": "PUT", "path": "/invoices/1"}, ""},
+		"delete":  {ToolInvokeEndpoint, map[string]any{"connection": "billing", "method": "DELETE", "path": "/invoices/1"}, ""},
+		"unknown": {ToolInvokeEndpoint, map[string]any{"connection": "billing", "operation_id": "other"}, ""},
+		"a mark does not cover a method override": {
+			ToolInvokeEndpoint,
+			map[string]any{"connection": "billing", "method": "POST", "path": "/invoices/1", "headers": map[string]any{"X-HTTP-Method-Override": "DELETE"}},
+			"",
+		},
+		"another tool": {"manage_resource", map[string]any{"action": "create"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := c.Classify(tc.tool, tc.args).Refused(tc.tool)
+			if tc.names == "" {
+				assert.Equal(t, e.Error(), e.ForAuthor(false))
+				assert.Equal(t, e.Error(), e.ForAuthor(true))
+				return
+			}
+			assert.Equal(t, e.Error()+" "+ReadOnlyMark+" The operation to mark is "+tc.names, e.ForAuthor(false))
+			assert.Equal(t, e.Error()+" "+ReadOnlyMark, e.ForAuthor(true))
+			assert.Contains(t, e.Error(), "allow_writes")
+			for _, text := range []string{e.Error(), e.Named()} {
+				assert.NotContains(t, text, "billing")
+				assert.NotContains(t, text, "nvoices")
+			}
+			assert.NotContains(t, e.ForAuthor(false), "s3cr3t")
+		})
+	}
+}
+
+// Names is every classified name once, in order.
+func TestNames(t *testing.T) {
+	names := Names()
+	for i, name := range names {
+		assert.True(t, Classified(name), name)
+		if i > 0 {
+			assert.Less(t, names[i-1], name)
+		}
+	}
+	assert.Subset(t, names, []string{ToolInvokeEndpoint, ToolGraphQLQuery, "manage_asset", "trino_query", "save_asset", "appdb.execute"})
+}

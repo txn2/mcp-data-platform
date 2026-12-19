@@ -91,7 +91,8 @@ func BindCaptures(p *platform.Platform, routes http.Handler) {
 	public := thumbworker.PublicFiles(routes)
 	// What a captured page reaches at the platform's address beyond the
 	// public routes: a form's page and an endpoint read, writes refused
-	// (#3074). A tile and a PDF reach neither.
+	// (#3074), and an endpoint a page may write to when its writes run
+	// (#3186). A tile and a PDF reach neither.
 	reach := tilepage.CaptureRoutes{Routes: routes, Public: public, Host: platformHost(p)}
 	assetcapture.Default().Bind(renderer, assetcapture.Files(public), reach)
 	rel, ok := siteRelease(p)

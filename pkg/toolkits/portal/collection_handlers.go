@@ -134,18 +134,19 @@ func (t *Toolkit) handleListCollections(ctx context.Context, input manageAssetIn
 	})
 }
 
-// handleGetCollection retrieves a collection by ID. No ownership check — read
-// access is intentionally broader than write, matching the asset get behavior.
+// handleGetCollection answers a collection to a caller who can open it, by the
+// rule a share of it is read by.
 func (t *Toolkit) handleGetCollection(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
 	if input.CollectionID == "" {
 		return toolkit.ErrorResult("collection_id is required for get_collection action"), nil, nil
 	}
-
-	coll, errResult := t.getActiveCollection(ctx, input.CollectionID)
-	if errResult != nil {
-		return errResult, nil, nil
+	coll, denial := t.readableCollection(ctx, input.CollectionID)
+	if denial != nil {
+		return denial, nil, nil
 	}
-
+	if coll.DeletedAt != nil {
+		return toolkit.ErrorResult(collectionDeletedMsg), nil, nil
+	}
 	return toolkit.JSONResultTyped(coll)
 }
 

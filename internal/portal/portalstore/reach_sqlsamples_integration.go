@@ -16,8 +16,8 @@ func reachSQLSamples() map[string]string {
 	vec := make([]float32, 768)
 	owners := []string{"Owner@Example.com"}
 	ranked := func(name string, inner string, args []any) {
-		out[name+"/hybrid"], _ = sqlrank.BuildRanked(sqlrank.Ranking{Candidates: inner, Args: args, FTS: searchFTS, QueryText: "quarterly report", Embedding: vec, Limit: 10, Offset: 10})
-		out[name+"/lexical"], _ = sqlrank.BuildRanked(sqlrank.Ranking{Candidates: inner, Args: args, FTS: searchFTS, QueryText: "quarterly report", Limit: 10})
+		out[name+"/hybrid"], _ = sqlrank.BuildRanked(sqlrank.Ranking{Candidates: inner, Args: args, FTS: searchFTS, Headline: headlineFTS, QueryText: "quarterly report", Embedding: vec, Limit: 10, Offset: 10})
+		out[name+"/lexical"], _ = sqlrank.BuildRanked(sqlrank.Ranking{Candidates: inner, Args: args, FTS: searchFTS, Headline: headlineFTS, QueryText: "quarterly report", Limit: 10})
 	}
 	for _, scope := range []portaldomain.Scope{portaldomain.ScopeMine, portaldomain.ScopeShared, portaldomain.ScopeAll} {
 		r := portaldomain.NewReach("550e8400-e29b-41d4-a716-446655440444", "analyst@example.com", "analyst", scope)

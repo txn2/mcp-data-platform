@@ -2,7 +2,8 @@
 // TLS handshake to the name on port 443, with the name as SNI and no request
 // sent, on add, every 12 hours and when someone asks. A name that resolves to
 // a private, loopback or link-local address, or is an internal name, gets no
-// connection at all, so the check cannot be pointed at an internal host.
+// connection at all, so the check cannot be pointed at an internal host; nor
+// does one that resolves into a range the deployment refuses (#3181).
 package sitecert
 
 import (
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
+	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
@@ -73,6 +75,12 @@ func (c *Checker) Check(ctx context.Context, host string, prev *site.Certificate
 		// No connection is made to a name with any private answer.
 		out.State = site.CertPrivate
 		return out
+	}
+	for _, a := range addrs {
+		if err := egressguard.RefuseDenied(host, a); err != nil {
+			outbound.RecordBlocked(ctx, outbound.KindSite, host, egressguard.ClassDenied)
+			return unreachable(out, prev, err.Error())
+		}
 	}
 	certs, err := c.handshake(ctx, host, addrs, now)
 	if err != nil {

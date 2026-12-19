@@ -17,17 +17,22 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/pkg/connview"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
-// Lookups are the two the toolkit's SetApplications takes; both nil without
-// a database or an encryption key, which governs no schema.
+// Lookups are the two the toolkit's SetApplications takes and the one its
+// SetMigrationReaders does; all nil without a database or an encryption key,
+// which governs no schema.
 type Lookups struct {
 	Holder  func(ctx context.Context, connection, schema string) (string, error)
 	RunRole func(ctx context.Context, connection, application, environment string) (role, password string, err error)
+	// Reads reports whether ctx's caller may read a schema's migrations as
+	// whoever may edit the application holding it does (#3180).
+	Reads func(ctx context.Context, connection, schema string) bool
 }
 
 // New is the lookups over store, opening passwords with sealer.
@@ -36,7 +41,7 @@ func New(store application.Store, sealer appsvc.Sealer) Lookups {
 		return Lookups{}
 	}
 	h := hooks{store: store, sealer: sealer}
-	return Lookups{Holder: h.holder, RunRole: h.runRole}
+	return Lookups{Holder: h.holder, RunRole: h.runRole, Reads: h.reads}
 }
 
 // Over is New over the platform's database; empty without one.
@@ -62,6 +67,18 @@ func (h hooks) holder(ctx context.Context, connection, schema string) (string, e
 		return "", err //nolint:wrapcheck // the toolkit says what it was reading
 	}
 	return a.Name, nil
+}
+
+// reads reports whether the caller may edit the application holding schema
+// on connection, which shows its migrations to whoever may. A holder that
+// cannot be read is nobody's.
+func (h hooks) reads(ctx context.Context, connection, schema string) bool {
+	caller, ok := mcpcontext.GetCaller(ctx)
+	if !ok {
+		return false
+	}
+	a, err := h.store.Holding(ctx, connection, schema)
+	return err == nil && a.MayEdit(application.Actor{Email: caller.Email, Admin: caller.IsAdmin})
 }
 
 // runRole is the run role of the schema the application's environment env

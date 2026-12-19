@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -129,6 +130,54 @@ func TestRecorderCatalogsAnAPICall(t *testing.T) {
 	}
 	if len(got.Targets) != 1 || got.Targets[0] != "api:acme-crm:listOrders" {
 		t.Errorf("targets = %v, want the endpoint identity", got.Targets)
+	}
+}
+
+// TestRecorderNamesNoResourceWhenArgumentsAreNotKept: a call on a connection
+// that does not keep what callers send is cataloged as its operation, with the
+// time, sizes and outcome of any other, and no target: the values that tell two
+// calls apart are not there to compare (#3183).
+func TestRecorderNamesNoResourceWhenArgumentsAreNotKept(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		params   map[string]any
+		path, op string
+	}{
+		"an operation of the catalog": {
+			params: map[string]any{
+				"method": "POST", "path": "/v1/projects/{project}/translate", "operation_id": "translateText",
+				"path_params": callargs.Marker, "body": callargs.Marker,
+			},
+			path: "/v1/projects/{project}/translate", op: "translateText",
+		},
+		"a path nothing matches": {
+			params: map[string]any{"method": "POST", "path": callargs.Marker, "body": callargs.Marker},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := &fakeStore{}
+			rec := NewRecorder(&fakeAudit{}, store, testURN, Exclusion{},
+				WithOperationRefs(func(context.Context, string, string, string, string) string { return "mcp:dataset:(api,x,y)" }))
+			if err := rec.Log(context.Background(), audit.Event{
+				ID: "evt-3", ToolName: "api_invoke_endpoint", Connection: "translate", Success: true,
+				Purpose: "Translating the notice.", ResponseChars: 42, Parameters: tc.params, ArgumentsNotKept: true,
+			}); err != nil {
+				t.Fatalf("Log: %v", err)
+			}
+			got := store.inserted[0]
+			if !got.ArgumentsNotKept || got.Method != "POST" || got.Path != tc.path || got.OperationID != tc.op {
+				t.Errorf("record = %+v", got)
+			}
+			if len(got.Targets) != 0 || got.ResponseChars != 42 {
+				t.Errorf("targets = %v, response chars = %d", got.Targets, got.ResponseChars)
+			}
+			if strings.Contains(IndexText(got), callargs.Marker) {
+				t.Errorf("the index text carries the marker: %q", IndexText(got))
+			}
+		})
 	}
 }
 

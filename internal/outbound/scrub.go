@@ -11,6 +11,7 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
@@ -85,13 +86,21 @@ func (e scrubbedError) Unwrap() error { return e.err }
 
 // spanURL sits under otelhttp and replaces the url.full it recorded from the
 // request with the scrubbed URL (#2358): otelhttp removes userinfo and keeps
-// the query.
-type spanURL struct{ base http.RoundTripper }
+// the query. A util fetch is recorded host only, and so is a call whose
+// arguments are not kept (#3183).
+type spanURL struct {
+	base http.RoundTripper
+	kind Kind
+}
 
 // RoundTrip records the scrubbed URL on the client span and sends req.
 func (s spanURL) RoundTrip(req *http.Request) (*http.Response, error) {
 	if span := trace.SpanFromContext(req.Context()); span.IsRecording() {
-		span.SetAttributes(semconv.URLFull(ScrubURL(req.Context(), req.URL)))
+		u := req.URL
+		if s.kind == KindUtil || callargs.From(req.Context()) != nil {
+			u = &url.URL{Scheme: u.Scheme, Host: u.Host}
+		}
+		span.SetAttributes(semconv.URLFull(ScrubURL(req.Context(), u)))
 	}
 	return s.base.RoundTrip(req) //nolint:wrapcheck // the base transport's error, scrubbed by the chain's outer layer
 }

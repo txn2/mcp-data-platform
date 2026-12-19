@@ -102,6 +102,8 @@ func (contractKit) AnswerContracts() []toolkit.AnswerContract {
 	return []toolkit.AnswerContract{toolkit.ContractFor[row]("plain", "")}
 }
 
+func (contractKit) Tools() []string { return []string{"plain"} }
+
 type lister []registry.Toolkit
 
 func (l lister) All() []registry.Toolkit { return l }
@@ -116,6 +118,9 @@ func TestLiveReadsTheRegistryAtTheCheck(t *testing.T) {
 	assert.True(t, checked)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `lacks "name"`)
+
+	assert.Equal(t, []string{"plain"}, live.ToolNames())
+	assert.Empty(t, Live{}.ToolNames())
 
 	extra := Live{Extra: []toolkit.AnswerContract{toolkit.ContractFor[row]("notify", "action", "send")}}
 	checked, err = extra.Check("notify", map[string]any{"action": "send"}, map[string]any{"name": "x"})

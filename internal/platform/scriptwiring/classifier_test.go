@@ -1,6 +1,7 @@
 package scriptwiring
 
 import (
+	"context"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite"
@@ -54,4 +56,43 @@ func TestEveryReadOnlyExecutionIsGivenTheLiveClassifier(t *testing.T) {
 	require.NotNil(t, classifier(Deps{}), "a deployment with no toolkits classifies from the table")
 	assert.Nil(t, draftEnvironments(nil))
 	assert.NotNil(t, draftEnvironments(db))
+}
+
+// letterToolkit is an API gateway whose connection keeps its calls' arguments
+// when keep says so.
+type letterToolkit struct {
+	registry.Toolkit
+	keep bool
+}
+
+func (letterToolkit) Kind() string       { return "api" }
+func (letterToolkit) Name() string       { return "letters" }
+func (letterToolkit) Connection() string { return "letters" }
+func (letterToolkit) Tools() []string    { return nil }
+
+func (l letterToolkit) CallTarget(context.Context, callargs.Address) callargs.Target {
+	return callargs.Target{Served: true, Keeps: l.keep}
+}
+
+// What a script run records of an API call is its connection's choice, and
+// nothing when there is no connection to ask (#3183).
+func TestCallArguments(t *testing.T) {
+	sent := map[string]any{"connection": "letters", "method": "POST", "path": "/letters", "body": "Dear Ana"}
+	kept := func(reg *registry.Registry) *callargs.Call {
+		return callArguments(reg).Of(t.Context(), "api_invoke_endpoint", sent)
+	}
+	for _, keep := range []bool{true, false} {
+		reg := registry.NewRegistry()
+		require.NoError(t, reg.Register(letterToolkit{keep: keep}))
+		got := kept(reg)
+		if keep {
+			assert.Nil(t, got, "a connection keeping them is recorded as it was called")
+			continue
+		}
+		require.NotNil(t, got)
+		assert.Equal(t, callargs.Marker, got.Args["body"])
+	}
+	got := kept(nil)
+	require.NotNil(t, got, "with no toolkits nothing says they may be kept")
+	assert.Equal(t, callargs.Marker, got.Args["body"])
 }

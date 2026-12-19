@@ -4,7 +4,6 @@ import {
   useImportApplication,
   type ApplicationBundle,
 } from "@/api/portal/hooks/applications";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { errorText } from "./applicationFormat";
+import { ActionFailure } from "./ActionFailure";
 import { Field } from "./NewApplicationDialog";
 
 // ImportApplicationDialog installs an exported release on this deployment
@@ -33,7 +32,7 @@ export function ImportApplicationDialog({
   const importApp = useImportApplication();
   const [bundle, setBundle] = useState<ApplicationBundle | null>(null);
   const [map, setMap] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
 
   const readFile = async (file: File | undefined) => {
     setFailure(null);
@@ -41,7 +40,7 @@ export function ImportApplicationDialog({
     if (!file) return;
     const parsed = parseBundle(await file.text());
     if (!parsed) {
-      setFailure("This file is not an application bundle.");
+      setFailure(new Error("This file is not an application bundle."));
       return;
     }
     setBundle(parsed);
@@ -55,7 +54,7 @@ export function ImportApplicationDialog({
       { bundle, map },
       {
         onSuccess: (r) => onImported(r.application),
-        onError: (e) => setFailure(errorText(e, "The bundle could not be imported")),
+        onError: setFailure,
       },
     );
   };
@@ -95,11 +94,7 @@ export function ImportApplicationDialog({
               ))}
             </div>
           )}
-          {failure && (
-            <Alert variant="destructive">
-              <AlertDescription>{failure}</AlertDescription>
-            </Alert>
-          )}
+          <ActionFailure error={failure} fallback="The bundle could not be imported" />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={importApp.isPending}>

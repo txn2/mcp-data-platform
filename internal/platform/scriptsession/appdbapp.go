@@ -191,7 +191,7 @@ func (c *appdbCaller) reword(connection string, err error) error {
 	}
 	pg, _ := refusal.Envelope["postgres"].(map[string]any)
 	state, _ := pg["sqlstate"].(string)
-	message, _ := pg["message"].(string)
+	message, _ := pg[keyMessage].(string)
 	schema, found := strings.CutPrefix(message, deniedSchemaPrefix)
 	if state != insufficientPrivilege || !found {
 		return err
@@ -205,6 +205,6 @@ func (c *appdbCaller) reword(connection string, err error) error {
 		"reach its data through what application %q exposes: its endpoints and its exports", schema, connection, name, name)
 	env := make(map[string]any, len(refusal.Envelope))
 	maps.Copy(env, refusal.Envelope)
-	env["code"], env["message"], env["application"] = CodeSchemaOfAnotherApplication, text, name
+	env["code"], env[keyMessage], env["application"] = CodeSchemaOfAnotherApplication, text, name
 	return NewRefusal(text, env)
 }

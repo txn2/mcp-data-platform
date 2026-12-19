@@ -131,13 +131,13 @@ func (d *declared) answerBuiltin(_ *starlark.Thread, b *starlark.Builtin, args s
 		"answer?", &answer, "error?", &failure, "times?", &times); err != nil {
 		return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
 	}
+	if err := d.answerable(tool, times); err != nil {
+		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+	}
 	_, isNone := answer.(starlark.NoneType)
 	_, noFailure := failure.(starlark.NoneType)
 	if isNone == noFailure {
 		return nil, fmt.Errorf("in %s: declare an answer or an error=, one of the two", b.Name())
-	}
-	if times < 1 || times > maxTimes {
-		return nil, fmt.Errorf("in %s: times is how many calls the answer answers, 1 to %d", b.Name(), maxTimes)
 	}
 	a := declaredAnswer{tool: tool, left: times}
 	var err error
@@ -152,19 +152,38 @@ func (d *declared) answerBuiltin(_ *starlark.Thread, b *starlark.Builtin, args s
 		return nil, fmt.Errorf("in %s: args: %w", b.Name(), err)
 	}
 	if !isNone {
-		dict, ok := answer.(*starlark.Dict)
-		if !ok {
-			return nil, fmt.Errorf("in %s: answer is a dict, as the tool answers, not %s", b.Name(), answer.Type())
-		}
-		if a.out, err = dictArg(dict); err != nil {
-			return nil, fmt.Errorf("in %s: answer: %w", b.Name(), err)
-		}
-		if err := d.hold(tool, a.args, a.out); err != nil {
+		if a.out, err = d.answerOf(tool, a.args, answer); err != nil {
 			return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 		}
 	}
 	d.answers = append(d.answers, a)
 	return starlark.None, nil
+}
+
+// answerable refuses a name no call is recorded under, and a times no answer
+// is declared for.
+func (d *declared) answerable(tool string, times int) error {
+	if err := d.callable(tool); err != nil {
+		return err
+	}
+	if times < 1 || times > maxTimes {
+		return fmt.Errorf("times is how many calls the answer answers, 1 to %d", maxTimes)
+	}
+	return nil
+}
+
+// answerOf is testing.answer's answer as the call gets it, held to the tool's
+// contract.
+func (d *declared) answerOf(tool string, args map[string]any, answer starlark.Value) (map[string]any, error) {
+	dict, ok := answer.(*starlark.Dict)
+	if !ok {
+		return nil, fmt.Errorf("answer is a dict, as the tool answers, not %s", answer.Type())
+	}
+	out, err := dictArg(dict)
+	if err != nil {
+		return nil, fmt.Errorf("answer: %w", err)
+	}
+	return out, d.hold(tool, args, out)
 }
 
 // answersBuiltin is testing.answers(tool, args, answers): successive calls to
@@ -179,6 +198,9 @@ func (d *declared) answersBuiltin(_ *starlark.Thread, b *starlark.Builtin, args 
 	)
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "tool", &tool, "args", &callArgs, "answers", &answers); err != nil {
 		return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
+	}
+	if err := d.callable(tool); err != nil {
+		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 	}
 	if answers.Len() == 0 || answers.Len() > maxTimes {
 		return nil, fmt.Errorf("in %s: answers is a list of 1 to %d answers, one per call", b.Name(), maxTimes)
@@ -221,6 +243,9 @@ func (d *declared) sampleBuiltin(_ *starlark.Thread, b *starlark.Builtin, args s
 	}
 	out, err := s.Sample(tool, action)
 	if err != nil {
+		if unknown := d.callable(tool); unknown != nil {
+			return nil, fmt.Errorf("in %s: %w; %w", b.Name(), unknown, err)
+		}
 		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 	}
 	v, err := starlarkconv.ToStarlark(out)

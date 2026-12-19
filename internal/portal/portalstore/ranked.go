@@ -27,8 +27,12 @@ var (
 // portal_collection_fts compute into on write (migration 000220, #2292).
 const searchFTS = "search_fts"
 
+// headlineFTS is the stored full text of what a record says it is about: an
+// asset's name and tags, a collection's name (migration 000322, #3188).
+const headlineFTS = "headline_fts"
+
 // rankedColumns is what a ranked statement reads of each candidate.
-var rankedColumns = []string{"id", "name", "embedding", searchFTS}
+var rankedColumns = []string{"id", "name", "embedding", searchFTS, headlineFTS}
 
 // SearchAssets ranks the assets one owner or one producer reaches (a
 // managed-script run ranks what it produced, #1579). A query scoped by
@@ -77,8 +81,7 @@ func (s *postgresAssetStore) rank(ctx context.Context, filter portaldomain.Asset
 	ranking.Prefer = preferredColumn
 	return rankPage(ctx, s.db, ranking, pageRows[portaldomain.Asset, portaldomain.ScoredAsset]{
 		load: func(ids []string) ([]portaldomain.Asset, error) {
-			rows, _, err := s.List(ctx, portaldomain.AssetFilter{IDs: ids, Limit: len(ids)})
-			return rows, err
+			return s.listedAssets(ctx, portaldomain.AssetFilter{IDs: ids, Limit: len(ids)})
 		},
 		idOf: func(a portaldomain.Asset) string { return a.ID },
 		scoredOf: func(a portaldomain.Asset, v float64) portaldomain.ScoredAsset {
@@ -108,7 +111,7 @@ type pageRows[Row, Scored any] struct {
 // rankPage runs a ranking and reads its page's rows, returning them in rank
 // order with their scores and the count of all results.
 func rankPage[Row, Scored any](ctx context.Context, db *sql.DB, r sqlrank.Ranking, rows pageRows[Row, Scored]) (scored []Scored, total int, err error) {
-	r.FTS = searchFTS
+	r.FTS, r.Headline = searchFTS, headlineFTS
 	ranked, err := sqlrank.Rank(ctx, db, r)
 	if err != nil {
 		return nil, 0, fmt.Errorf("ranking: %w", err)
@@ -255,8 +258,8 @@ func (s *postgresCollectionStore) rank(ctx context.Context, filter portaldomain.
 
 // collectionsByID reads the listing's rows for ids.
 func (s *postgresCollectionStore) collectionsByID(ctx context.Context, ids []string) ([]portaldomain.Collection, error) {
-	colls, _, err := s.List(ctx, portaldomain.CollectionFilter{IDs: ids, Limit: len(ids)})
-	return colls, err
+	_, rows := s.buildListQueries(portaldomain.CollectionFilter{IDs: ids}, len(ids))
+	return s.listedCollections(ctx, rows)
 }
 
 // buildCollectionAuthors renders the authors of the collections a reach covers.

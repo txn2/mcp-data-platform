@@ -113,16 +113,16 @@ def test_post():
 func TestDeclaredAnswersAreUsedOnceEachInTheOrderDeclared(t *testing.T) {
 	report := runDeclared(t, `def main():
     """Two writes, then a third nothing answers."""
-    a = platform.call("notify_hook", {"n": 1, "to": "x"})
-    b = platform.call("notify_hook", {"n": 1, "to": "x"})
+    a = platform.call("hooks__notify", {"n": 1, "to": "x"})
+    b = platform.call("hooks__notify", {"n": 1, "to": "x"})
     platform.result([a["id"], b["id"]])
-    platform.call("notify_hook", {"n": 1, "to": "x"})
+    platform.call("hooks__notify", {"n": 1, "to": "x"})
 `+`
 def test_order():
-    testing.answer("notify_hook", {"n": 1}, {"id": "first"})
-    testing.answer("notify_hook", {"to": "x"}, {"id": "second"})
+    testing.answer("hooks__notify", {"n": 1}, {"id": "first"})
+    testing.answer("hooks__notify", {"to": "x"}, {"id": "second"})
     msg = assert.fails(main)
-    assert.contains(msg, "the recording holds no answer for platform.call(\"notify_hook\"")
+    assert.contains(msg, "the recording holds no answer for platform.call(\"hooks__notify\"")
     assert.contains(msg, "testing.answer")
     assert.eq(testing.outputs().result, ["first", "second"])
 `)
@@ -190,13 +190,13 @@ def test_bad_statement():
 
 func TestTestingAnswerRefusesWhatItCannotDeclare(t *testing.T) {
 	for name, call := range map[string]string{
-		"neither":            `testing.answer("t", {})`,
-		"both":               `testing.answer("t", {}, {"a": 1}, error = "x")`,
-		"not dict":           `testing.answer("t", {}, [1])`,
-		"keys":               `testing.answer("t", {1: 2}, {"a": 1})`,
-		"empty error":        `testing.answer("t", {}, error = "")`,
-		"error of a list":    `testing.answer("t", {}, error = [1])`,
-		"retryable not bool": `testing.answer("t", {}, error = {"retryable": "yes"})`,
+		"neither":            `testing.answer("search", {})`,
+		"both":               `testing.answer("search", {}, {"a": 1}, error = "x")`,
+		"not dict":           `testing.answer("search", {}, [1])`,
+		"keys":               `testing.answer("search", {1: 2}, {"a": 1})`,
+		"empty error":        `testing.answer("search", {}, error = "")`,
+		"error of a list":    `testing.answer("search", {}, error = [1])`,
+		"retryable not bool": `testing.answer("search", {}, error = {"retryable": "yes"})`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			report := runDeclared(t, ingest+`
@@ -218,7 +218,7 @@ const stateful = `def main():
     rows = platform.query("select n from counts")["rows"]
     total = sum([r["n"] for r in rows])
     if "last" in run.state:
-        platform.call("notify_hook", {"change": total - run.state["last"]})
+        platform.call("hooks__notify", {"change": total - run.state["last"]})
     platform.save_state({"last": total})
 `
 
@@ -235,7 +235,7 @@ def test_first():
 def test_since():
     testing.set_run(state = {"last": 1}, params = {"region": "east"})
     testing.answer("trino_query", {"sql": "select n from counts"}, `+rows+`)
-    testing.answer("notify_hook", {"change": 4}, {"ok": True})
+    testing.answer("hooks__notify", {"change": 4}, {"ok": True})
     main()
     out = testing.outputs()
     assert.eq(out.calls[1].args, {"change": 4})

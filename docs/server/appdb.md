@@ -334,6 +334,33 @@ A schema exists only inside an [application](applications.md#the-schema-is-a-par
 
 A migration's SQL is kept in the platform's database and in the target's ledger checksum. Do not write a secret into a migration.
 
+### A failed migration
+
+A migration PostgreSQL refuses is answered with what it said (#3180): the migration, the failed statement's place in it, the SQLSTATE, the server's message, its `DETAIL` and `HINT` when it sent them, and the statement's first line. A failure no one statement caused, such as a deferred constraint at the commit, names no statement.
+
+```text
+migration 4 failed: statement 2 of 3 (42703, undefined_column)
+column "shipped_at" does not exist
+HINT: Perhaps you meant to reference the column "orders.ship_date".
+CREATE VIEW late_orders AS SELECT id FROM orders WHERE shipped_at > promised_at
+```
+
+`add`, whose migrations run on a throwaway database, ends with one more line when a type, function, table or schema does not exist (SQLSTATE `42704`, `42883`, `42P01`, `3F000`): the extensions the connection's database has and the throwaway database lacks, or `none`. A migration using one of them creates it first (`CREATE EXTENSION IF NOT EXISTS citext`).
+
+```text
+Extensions orders has and the test database does not: citext, pg_trgm
+```
+
+The server's words can repeat a stored value (`Key (email)=(ada@example.com) is duplicated`), so they reach the caller alone: in the result's second text block, and as `failure` beside `error` in its structured content. The first block and `error` hold the sentence naming the SQLSTATE and the objects, which is what the audit row, the migration's history, the logs, spans and a script's recording keep. A password the statement sets is shown as `[REDACTED]`.
+
+| Where | Who reads the server's words |
+|-------|------------------------------|
+| `manage_schema apply`, `down` | The caller, who may apply on the connection |
+| `manage_schema add` | An administrator, a persona in `schema_apply_personas`, the owner of the application holding the schema, and whoever wrote every other migration of the schema. Anyone else reads the SQLSTATE sentence |
+| `manage_schema plan` | No one: it runs on the live rows and needs no grant, so it answers the SQLSTATE sentence |
+| **Plan** on the connection page, and `POST /api/v1/admin/connection-instances/appdb/{name}/migrations/plan` (`400`) | The administrator |
+| [Releasing, promoting, rolling back](applications.md) and importing an application in the portal (`422`) | The administrator. `stays_applied` lists the migrations applied before the failure that could not be reverted |
+
 ### Describe
 
 `describe` returns, for the migration's schema:
@@ -385,7 +412,7 @@ A refused statement stops the save and the refusal names each one: they need pri
 
 A table the same migration creates is not a live table, and no rule reads a statement on it. Every finding names the statement, the object, what it does to a live table and the safe form, and is returned in `add`'s `findings` and recorded in the migration's history. A warning does not stop the save. A destructive finding does: the migration saves only with `change_summary` (what it removes, in plain words) and `user_agreed: true` once the person the application is built for agreed, and the summary and who agreed are in its history.
 
-Then every migration of the schema, the new one included, is applied from zero on a throwaway database on the connection's test server. A set that does not apply is refused naming the migration and the error. A test server whose user lacks `CREATEDB` cannot run this check: the migration saves with a `from_zero_unchecked` warning naming the privilege. The database built is kept as the schema's template, so the next check or script test that needs the same migrations starts from it.
+Then every migration of the schema, the new one included, is applied from zero on a throwaway database on the connection's test server. A set that does not apply is refused naming the migration, [the statement and what the server said](#a-failed-migration). A test server whose user lacks `CREATEDB` cannot run this check: the migration saves with a `from_zero_unchecked` warning naming the privilege. The database built is kept as the schema's template, so the next check or script test that needs the same migrations starts from it.
 
 ### The outbox template
 

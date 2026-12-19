@@ -851,7 +851,9 @@ contents; `==` between a row and a dict is `False`.
 `fn` failed with. Neither module exists in a run, and a schedule never runs a
 test. A call the recording holds no answer for fails the test naming the call,
 for example `the recording holds no answer for platform.query("select 1")`. A
-test that names no recording answers only what it declares, and its exports
+test that fails on a refusal the recording holds says the refusal was recorded,
+in which run, and that `testing.answer` or a new draft replaces it: the test made
+no call (#3185). A test that names no recording answers only what it declares, and its exports
 are previewed.
 
 A function no run can reach, one that neither a function the platform calls
@@ -917,6 +919,15 @@ Neither the draft nor the save created a resource: the draft stopped at the
 create, and the tests answered it. `testing.outputs().calls` is how a test
 asserts on what would have been written.
 
+- The name is the one the call is recorded under: a tool (`manage_resource`), an
+  `appdb.*` call, a tool an MCP gateway connection serves (`crm__create_invoice`),
+  or, for a platform member that is no tool call, its whole name
+  (`platform.mint_token`, `platform.verify_token`, `platform.decrypt`,
+  `platform.secret_put`, `platform.secret_exists`, `platform.secret_delete`,
+  `platform.scan`). `testing.answer`, `testing.answers` and `testing.sample`
+  refuse any other at that line, naming the closest one, so `mint_token` is told
+  `platform.mint_token`, and `platform.query` is told `trino_query` or
+  `appdb.query` (#3185).
 - Declared answers are matched in the order they were declared, before the
   recording, and each answers one call. A call nothing answers fails the test
   naming it.
@@ -967,6 +978,26 @@ asserts on what would have been written.
   no output under, passes with a line in the test's `notes` saying the name was
   not checked: a run publishes only an output the script has written, or an
   asset's id.
+
+#### Calls recorded without their arguments
+
+A recording leaves out what was sent to an API connection whose
+[`keep_call_arguments`](../server/api-gateway.md#keep-call-arguments) is off
+(#3183). The run's page names those connections. A test that replays the run
+matches a call on one by its order among the calls recorded to the same tool,
+connection and operation, so a test can change what a call sends and still be
+answered, and cannot check what was sent by replaying it: assert on
+`testing.outputs().calls` instead. A call past the last one recorded fails the
+test saying so:
+
+```text
+api_invoke_endpoint on translate: the recording has 1 call to this connection
+and the test made 2. Its arguments are not kept, so calls are matched by their
+order.
+```
+
+A recorded answer is kept when the call succeeded. A recorded failure is its
+status and class, without the upstream's message.
 
 `manage_script command=test` runs the tests of the source sent, or of the saved
 script, and reports each test's result, the failing assertion and its line, and
@@ -1256,7 +1287,8 @@ editor's "Write for real" control beside the Dry run button. The run then
 writes as the caller — the authority it already had — and the response lists
 every call that persisted under `writes`. A POST that only searches does not
 need it once an administrator marked that operation as only reading on its
-connection ([API gateway](../server/api-gateway.md#operations-that-only-read)).
+connection, and the refusal names the connection, method and path to mark
+([API gateway](../server/api-gateway.md#operations-that-only-read)).
 `platform.export` writes too, through
 the same writer a platform run uses (#1822): the record comes back with
 `preview` false and the reference, uri and version of what it wrote, and a

@@ -23,6 +23,8 @@ export interface SystemInfo {
   persona_count: number;
   /** The scheme references are written under, server.reference_scheme (#2776). */
   reference_scheme?: string;
+  /** Ranges no fetch the platform makes reaches, egress.deny_cidrs (#3181). */
+  egress_deny_cidrs?: string[];
 }
 
 export interface SystemFeatures {
@@ -74,6 +76,12 @@ export interface ConnectionHealth {
   last_error?: string;
 }
 
+/** CallArguments is whether an api connection keeps what callers send, and each change of it, oldest first (#3183). */
+export interface CallArguments {
+  kept: boolean;
+  changes: { kept: boolean; by: string; at: string }[];
+}
+
 export interface EffectiveConnection {
   kind: string;
   name: string;
@@ -97,6 +105,9 @@ export interface EffectiveConnection {
   statement_timeout_source?: "connection" | "default";
   max_rows?: number;
   max_rows_source?: "connection" | "default";
+  // Whether the records of calls here keep what callers send (#3183). Absent
+  // for every kind but api.
+  call_arguments?: CallArguments;
 }
 
 // ---------------------------------------------------------------------------

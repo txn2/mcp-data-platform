@@ -173,6 +173,7 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
                 onChange={updateConfig}
                 connectionName={name}
                 isCreate={isCreate}
+                savedKeepsArguments={connection?.call_arguments?.kept ?? true}
               />
             )}
             {kind === "appdb" && (

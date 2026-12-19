@@ -33,6 +33,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
@@ -174,6 +175,8 @@ type Outcome struct {
 	// Recorded is true when the draft's host calls and their answers were
 	// kept (#1939): a test replays it as testing.replay(RunID).
 	Recorded bool
+	// Stored is true for a background draft, whose report is kept for get_run.
+	Stored bool
 }
 
 // Failed reports whether the script itself failed.
@@ -215,6 +218,9 @@ type Runner struct {
 	// recordings keeps what each draft's host calls were answered, for the
 	// script's tests to replay (#1939). Nil keeps nothing.
 	recordings scriptrec.Store
+	// keeps decides what a recording keeps of an API call's arguments (#3183);
+	// nil keeps none.
+	keeps callargs.Policy
 	// libraries is where a draft's loads are read from (#1941).
 	libraries scriptlib.Source
 	// resources reads the files a draft loads as text (#2113); nil refuses them.
@@ -276,6 +282,15 @@ func (r *Runner) WithScanner(scanner *filescan.Scanner) *Runner {
 func (r *Runner) WithRecordings(store scriptrec.Store) *Runner {
 	if r != nil {
 		r.recordings = store
+	}
+	return r
+}
+
+// WithCallArguments returns the Runner keeping in a draft's recording what
+// keeps answers of an API call's arguments (#3183); without it none are kept.
+func (r *Runner) WithCallArguments(keeps callargs.Policy) *Runner {
+	if r != nil {
+		r.keeps = keeps
 	}
 	return r
 }
@@ -408,7 +423,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 		rec = r.record(&opts)
 	}
 	result, runErr := scriptrun.Run(ctx, opts)
-	out := &Outcome{RunID: runID, Result: result, Err: runErr, AllowWrites: req.AllowWrites, Environment: environment}
+	out := &Outcome{RunID: runID, Result: result, Err: runErr, AllowWrites: req.AllowWrites, Environment: environment, Stored: req.Long.RunID != ""}
 	if rec != nil {
 		meta := scriptrec.Meta{
 			RunID: runID, ScriptName: req.Name, Kind: scriptrec.KindDraft,
@@ -480,7 +495,7 @@ func (r *Runner) record(opts *scriptrun.Options) *scriptrec.Recorder {
 		MaxRows: scriptrun.DraftMaxRows, Preview: opts.Exporter == nil,
 		Environment: opts.Environment, Variables: opts.Variables,
 		Files: scriptres.PinsOf(opts.Libraries),
-	})
+	}).WithArguments(r.keeps)
 	opts.OnCall = rec.OnCall
 	opts.Exporter = rec.Exporter(opts.Exporter)
 	return rec

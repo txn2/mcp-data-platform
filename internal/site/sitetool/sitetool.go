@@ -188,7 +188,8 @@ type Input struct {
 	FullPage bool                         `json:"full_page,omitempty"`
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
 	// AllowWrites is capture's on dev: the page's writes to its own
-	// application endpoints run as the caller (#3113).
+	// application endpoints run as the caller (#3113), and those to an
+	// endpoint at the platform's address as a visitor's (#3186).
 	AllowWrites bool `json:"allow_writes,omitempty"`
 	// BranchOf makes create start a branch of that site, from its prod, dev or
 	// empty (#2893).

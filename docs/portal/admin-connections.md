@@ -20,6 +20,7 @@ The Connections page manages toolkit backend instances (Trino, S3, MCP gateway, 
 
 - **Metadata** — Kind, created by, and last updated
 - **Configuration** — Key-value pairs with "Show sensitive" toggle for passwords and tokens
+- **Call arguments** (API connections) — Whether the records of calls here keep the path, query, headers and body that were sent, from when they do not, and who changed it. The editor sets it under **Keep call arguments**, below the trust level. See [Keep call arguments](../server/api-gateway.md#keep-call-arguments)
 - **Actions** — Edit, and Delete for a connection the config file does not declare
 
 **Source tracking:**

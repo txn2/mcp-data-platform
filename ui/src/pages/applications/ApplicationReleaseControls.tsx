@@ -5,6 +5,7 @@ import {
   useRollbackApplication,
   type ApplicationDetail,
 } from "@/api/portal/hooks/applications";
+import { migrationRefusal } from "@/api/migrationFailure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ActionFailure } from "./ActionFailure";
 import { ACTION_LABEL, errorText, formatWhen } from "./applicationFormat";
 import { Field } from "./NewApplicationDialog";
 
@@ -89,20 +91,20 @@ export function blockingProblems(detail: ApplicationDetail): string[] {
 function ReleaseDialog({ app, detail, onClose }: { app: string; detail: ApplicationDetail; onClose: () => void }) {
   const release = useReleaseApplication(app);
   const [note, setNote] = useState("");
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const [moving, setMoving] = useState<string[]>([]);
   const [force, setForce] = useState(false);
   const parts = detail.site_parts ?? [];
   // A refusal over the contract can be overridden by the administrator
   // releasing, which the release records (#2679).
-  const contractRefusal = failure !== null && failure.includes("contract");
+  const contractRefusal = !migrationRefusal(failure) && errorText(failure, "").includes("contract");
   const submit = () => {
     setFailure(null);
     release.mutate(
       { note: note.trim() || undefined, move_sites: moving, force: contractRefusal && force },
       {
         onSuccess: onClose,
-        onError: (e) => setFailure(errorText(e, "The application could not be released")),
+        onError: setFailure,
       },
     );
   };
@@ -144,11 +146,7 @@ function ReleaseDialog({ app, detail, onClose }: { app: string; detail: Applicat
         <Field id="release-note" label="Note">
           <Textarea id="release-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        {failure && (
-          <Alert variant="destructive">
-            <AlertDescription>{failure}</AlertDescription>
-          </Alert>
-        )}
+        <ActionFailure error={failure} fallback="The application could not be released" outcome="Nothing was released." />
         {contractRefusal && (
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
@@ -182,14 +180,14 @@ function RollbackDialog({
   // previous release, which is what a roll back restores unless told otherwise.
   const earlier = detail.releases.filter((r) => r.number < detail.application.current_release);
   const [target, setTarget] = useState(String(earlier[0]?.number ?? ""));
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const submit = () => {
     setFailure(null);
     rollback.mutate(
       { to_release: Number(target) },
       {
         onSuccess: onClose,
-        onError: (e) => setFailure(errorText(e, "The application could not be rolled back")),
+        onError: setFailure,
       },
     );
   };
@@ -213,11 +211,7 @@ function RollbackDialog({
             </SelectContent>
           </Select>
         </Field>
-        {failure && (
-          <Alert variant="destructive">
-            <AlertDescription>{failure}</AlertDescription>
-          </Alert>
-        )}
+        <ActionFailure error={failure} fallback="The application could not be rolled back" outcome="Nothing was rolled back." />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={rollback.isPending}>
             Cancel

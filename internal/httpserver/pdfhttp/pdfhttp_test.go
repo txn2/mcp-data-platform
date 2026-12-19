@@ -1,9 +1,11 @@
 package pdfhttp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,6 +186,26 @@ func TestPDFRouteReportsAPrintThatFailed(t *testing.T) {
 				t.Fatalf("HTTP %d %q, want %d %q", rec.Code, rec.Body.String(), tc.code, tc.want)
 			}
 		})
+	}
+}
+
+// A print that failed is logged by its route's pattern.
+func TestPDFRouteLogsAFailedPrintByItsRoute(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	mux := routes(t)
+	mux.HandleFunc("GET /portal/view/{token}/content", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(deck))
+	})
+	rec := serve(t, New(Deps{Routes: mux, Printer: &fakePrinter{err: headless.ErrUnavailable}}), mux, "/portal/view/segment-one/pdf", false)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(logs.String(), `"route":"GET /portal/view/{token}/pdf"`) || strings.Contains(logs.String(), "segment-one") {
+		t.Errorf("log = %s", logs.String())
 	}
 }
 

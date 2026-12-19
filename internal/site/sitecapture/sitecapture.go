@@ -5,7 +5,8 @@
 // network, and as the person asking: what it shows them is what the
 // environment's own address shows them. Its application endpoints run with
 // every write refused (scriptsession.WithNoWrites), since the page's scripts
-// call them without the person having pressed anything. Someone the
+// call them without the person having pressed anything, unless the person
+// allows them on dev (Request.AllowWrites). Someone the
 // environment does not open for is told the site does not exist.
 package sitecapture
 
@@ -83,8 +84,9 @@ type Request struct {
 	// Look is how the page is drawn beyond its screen (#3029).
 	Look Look
 	// AllowWrites runs the page's writes to its environment's own
-	// application endpoints as the caller (#3113). Only on the site's default
-	// environment, dev.
+	// application endpoints as the caller (#3113), and those to an endpoint at
+	// the platform's address as a visitor's (#3186). Only on the site's
+	// default environment, dev.
 	AllowWrites bool
 }
 

@@ -7,6 +7,7 @@ import {
   useScriptRuns,
 } from "@/api/portal/hooks/scripts";
 import type { ScriptRun, ScriptRunDetail } from "@/api/portal/hooks/scripts";
+import { RecordingLeavesOutArguments } from "@/components/ArgumentsNotKept";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -308,6 +309,7 @@ function RunDetail({
       <RunControl scriptId={scriptId} run={run} />
       <RunHolder run={run} />
       <RunFacts run={run} />
+      <RecordingLeavesOutArguments connections={run.arguments_not_kept_on} />
       {run.error && (
         <pre className="overflow-x-auto rounded-md border border-red-500/30 bg-red-500/5 p-3 font-mono text-xs whitespace-pre-wrap text-red-700 dark:text-red-300">
           {run.error}

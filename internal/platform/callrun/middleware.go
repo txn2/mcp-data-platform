@@ -341,7 +341,7 @@ func (e *Evaluator) fileAnswer(ctx context.Context, pc *middleware.PlatformConte
 		calls = int(n)
 	}
 	reason, _ := r.Content["reason"].(string)
-	filed, err := e.Approvals.SubmitCall(ctx, approval.Actor{Email: pc.UserEmail, Persona: pc.PersonaName, Admin: pc.IsAdmin}, RequestFor(c, v, calls, reason))
+	filed, err := e.Approvals.SubmitCall(ctx, approval.Actor{Email: pc.UserEmail, Persona: pc.PersonaName, Admin: pc.IsAdmin}, RequestFor(stored(ctx, c), v, calls, reason))
 	if err != nil {
 		return refusal("Not run: the approval request could not be filed: "+err.Error(), CategoryApproval)
 	}
@@ -350,7 +350,7 @@ func (e *Evaluator) fileAnswer(ctx context.Context, pc *middleware.PlatformConte
 	return middleware.BuildErrorResult(middleware.NewToolError(CodeApprovalFiled, CategoryApproval, msg, ""))
 }
 
-// RequestFor is the request a held call files: the call as sent, the
+// RequestFor is the request a held call files: the call as it may be stored, the
 // platform's reading of it, and what its policies asked.
 func RequestFor(c *callhandler.Call, v Verdict, calls int, reason string) approval.CallRequest {
 	return approval.CallRequest{

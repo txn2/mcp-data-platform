@@ -189,3 +189,22 @@ func TestRequireSubresources_AnOwnFileThePlatformCouldNotServe(t *testing.T) {
 		})
 	}
 }
+
+// What a page needed and did not get is named as a capture lists an address.
+func TestMissingFilesAreNamedAsListed(t *testing.T) {
+	rs, _ := harness(t, nil, nil)
+	rs.page.RequireSubresources = true
+	rs.noteOwnFailure("/portal/refs/a1/segment-two?thumbnail=1", http.StatusServiceUnavailable)
+	var p pausedRequest
+	p.ResourceType, p.Request.URL = "Stylesheet", "https://cdn.example.com/a.css?v=value-one"
+	rs.noteMissing(p, "it could not be fetched")
+	err := rs.missingFiles()
+	if err == nil || !strings.Contains(err.Error(), "/portal/refs/…?thumbnail= (the platform answered 503)") || !strings.Contains(err.Error(), "https://cdn.example.com/a.css?v=") {
+		t.Fatalf("err = %v", err)
+	}
+	for _, absent := range []string{"segment-two", "value-one"} {
+		if strings.Contains(err.Error(), absent) {
+			t.Errorf("err holds %q: %v", absent, err)
+		}
+	}
+}

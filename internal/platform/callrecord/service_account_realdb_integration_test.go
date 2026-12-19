@@ -95,6 +95,29 @@ func TestServiceAccountRealDBIsAuditedAndNotCataloged(t *testing.T) {
 	}
 }
 
+// TestCallCatalogRealDBSaysWhichArgumentsWereNotKept: a call on a connection
+// that keeps none reads back as its operation, saying so; any other call reads
+// false (#3183).
+func TestCallCatalogRealDBSaysWhichArgumentsWereNotKept(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	calls := callrecord.NewPostgresStore(db, callrecord.Config{RetentionDays: 90})
+	logger := callrecord.NewRecorder(auditpostgres.New(db, auditpostgres.Config{RetentionDays: 30}), calls, nil, calls.Exclusion())
+	withheld := apiEvent("evt-withheld", analystID, "analyst")
+	withheld.ArgumentsNotKept = true
+	withheld.Parameters = map[string]any{"method": "POST", "path": "/letters/{name}", "operation_id": "sendLetter", "body": "[REDACTED]"}
+	require.NoError(t, logger.Log(ctx, withheld))
+	require.NoError(t, logger.Log(ctx, apiEvent("evt-kept", analystID, "analyst")))
+
+	got, err := calls.GetByEventID(ctx, "evt-withheld", analystID)
+	require.NoError(t, err)
+	assert.True(t, got.ArgumentsNotKept)
+	assert.Equal(t, "/letters/{name}", got.Path)
+	got, err = calls.GetByEventID(ctx, "evt-kept", analystID)
+	require.NoError(t, err)
+	assert.False(t, got.ArgumentsNotKept)
+}
+
 func TestServiceAccountRealDBSweepRemovesRecordsAndTheirIndexUnits(t *testing.T) {
 	ctx := context.Background()
 	db := testdb.New(t)

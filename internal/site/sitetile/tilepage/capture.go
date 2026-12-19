@@ -30,17 +30,20 @@ type View struct {
 	// an environment with no address. The page is loaded at its host (#3126).
 	Origin string
 	// Writes, when set, runs the page's writes to its environment's own
-	// application endpoints as the person capturing and lists them (#3113);
+	// application endpoints as the person capturing (#3113) and to an
+	// endpoint at the platform's address as nobody (#3186), and lists them;
 	// nil refuses every write.
 	Writes *Writes
 }
 
 // Writes runs the writes a captured page makes to its environment's own
-// application endpoints (#3113) and lists each: its method, the endpoint's
-// path and the status it answered, never a body.
+// application endpoints (#3113) and to the endpoints at the platform's address
+// (#3186), and lists each: its method, the endpoint's path and the status it
+// answered, never a body.
 type Writes struct {
-	// Ctx is what a write runs under: the capture's, without its refusal of
-	// writes, ending when the capture does.
+	// Ctx is what a write to the environment's own endpoints runs under: the
+	// capture's, without its refusal of writes, ending when the capture does.
+	// One at the platform's address runs under none of it.
 	Ctx context.Context //nolint:containedctx // a write is bounded by the capture that makes it
 
 	mu   sync.Mutex
@@ -70,11 +73,37 @@ func (w *Writes) note(m Write) {
 // maxWriteAnswer bounds the answer of a write a captured page makes.
 const maxWriteAnswer = 1 << 20
 
-// write answers a write the page made on its own origin: an endpoint of the
-// environment's own application, run as the viewer through the gateway's
-// CaptureWrite. Any other path is declined, which refuses it as every write
-// is refused.
-func (t tile) write(method string, u *url.URL, header http.Header, body []byte) (headless.File, bool) {
+// write answers a write the page made: on its own origin by writeOwn, and at
+// the platform's address by CaptureRoutes.Submit (#3186). Any other is
+// declined, which refuses it as every write is refused.
+func (t tile) write(method string, u *url.URL, own bool, header http.Header, body []byte) (headless.File, bool) {
+	if own {
+		return t.writeOwn(method, u, header, body)
+	}
+	if t.writes == nil || t.capture == nil || !t.capture.Owns(u) {
+		return headless.File{}, false
+	}
+	f, made, ok := t.capture.Submit(t.ctx, Submission{Method: method, URL: u, Header: header, Body: body}, t.origin)
+	if made != nil {
+		t.writes.note(*made)
+	}
+	return f, ok
+}
+
+// preflight answers what the browser asks the platform's address before a
+// request of the page's there (#3186). It is asked with writes refused too,
+// so what is refused then is the write.
+func (t tile) preflight(u *url.URL, header http.Header) (headless.File, bool) {
+	if t.capture == nil || !t.capture.Owns(u) {
+		return headless.File{}, false
+	}
+	return t.capture.Preflight(t.ctx, u, header, t.origin)
+}
+
+// writeOwn answers a write the page made on its own origin: an endpoint of
+// the environment's own application, run as the viewer through the gateway's
+// CaptureWrite.
+func (t tile) writeOwn(method string, u *url.URL, header http.Header, body []byte) (headless.File, bool) {
 	clean := path.Clean(u.Path)
 	if strings.HasSuffix(u.Path, "/") {
 		clean += "/" // an endpoint bound at its root is asked with the slash
@@ -89,7 +118,7 @@ func (t tile) write(method string, u *url.URL, header http.Header, body []byte) 
 	target := &url.URL{Scheme: "http", Host: "tile.invalid", Path: clean, RawQuery: u.RawQuery}
 	req := httptest.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
 	header = AsPage(header, t.origin)
-	for _, h := range []string{"Content-Type", "Accept", "Accept-Language", "Origin", "X-Bot-Check"} {
+	for _, h := range []string{headerContentType, headerAccept, headerLanguage, headerOrigin, headerBotCheck} {
 		if v := header.Get(h); v != "" {
 			req.Header.Set(h, v)
 		}
@@ -148,7 +177,7 @@ func (r Release) Capture(ctx context.Context, route *site.Route, viewer *epform.
 			}
 			return t.serve(u, h), true
 		},
-		Substitute: t.substitute, Ready: ready, Quiet: quiet, QuietMax: quietMax,
+		Substitute: t.substitute, Preflight: t.preflight, Ready: ready, Quiet: quiet, QuietMax: quietMax,
 	}
 	if v.FullHeight > 0 {
 		p.Ready = WholePage(ready)

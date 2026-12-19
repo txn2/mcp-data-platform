@@ -133,10 +133,11 @@ func TestStore_Runs(t *testing.T) {
 	r := NewRun{
 		ID: "run1", ScriptID: "s1", VersionID: "v1", Version: 7, Approver: "ops@example.com",
 		Call: map[string]any{"integration": OpSiteRouting}, Reason: ReasonChange,
-		Added: []Item{host("a.example.com")}, Removed: []string{"c.example.com"},
+		Added: []Item{host("a.example.com")}, Changed: []Item{host("b.example.com")}, Removed: []string{"c.example.com"},
 	}
 	mock.ExpectBegin()
 	mock.ExpectExec("INSERT INTO integration_items").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("SET attrs").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("SET removing = TRUE").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO script_runs").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("SET current_run_id").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -144,9 +145,9 @@ func TestStore_Runs(t *testing.T) {
 	mock.ExpectExec("pg_notify").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.StartRun(ctx, OpSiteRouting, r))
 
-	for i, fail := range []string{"INSERT INTO integration_items", "SET removing = TRUE", "INSERT INTO script_runs", "SET current_run_id"} {
+	for i, fail := range []string{"INSERT INTO integration_items", "SET attrs", "SET removing = TRUE", "INSERT INTO script_runs", "SET current_run_id"} {
 		mock.ExpectBegin()
-		steps := []string{"INSERT INTO integration_items", "SET removing = TRUE", "INSERT INTO script_runs", "SET current_run_id"}
+		steps := []string{"INSERT INTO integration_items", "SET attrs", "SET removing = TRUE", "INSERT INTO script_runs", "SET current_run_id"}
 		for _, step := range steps[:i] {
 			mock.ExpectExec(step).WillReturnResult(sqlmock.NewResult(0, 1))
 		}

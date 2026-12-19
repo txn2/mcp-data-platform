@@ -28,6 +28,7 @@ export const mockSystemInfo: SystemInfo = {
   },
   toolkit_count: 8,
   persona_count: 6,
+  egress_deny_cidrs: ["203.0.113.0/24", "198.51.100.64/26", "2001:db8:40::/48"],
 };
 
 export const mockTools: ToolInfo[] = [

@@ -474,7 +474,7 @@ function RecentCalls({ request: r, enabled }: { request: ApprovalRequest; enable
             {data.map((c, i) => (
               <tr key={`${c.at}-${i}`} className="border-t">
                 <td className="py-1 pr-2">{formatWhen(c.at)}</td>
-                <td className="py-1 pr-2">{c.items}</td>
+                <td className="py-1 pr-2">{c.items || "-"}</td>
                 <td className="py-1">{RECENT_OUTCOME[c.outcome] ?? c.outcome}</td>
               </tr>
             ))}

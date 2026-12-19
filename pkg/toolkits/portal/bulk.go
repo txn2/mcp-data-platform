@@ -2,6 +2,7 @@ package portal
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -26,6 +27,9 @@ var bulkActions = map[string]bool{actionUpdate: true, actionDelete: true, action
 func wantsBulk(input manageAssetInput) bool {
 	if collectionItemActions[input.Action] {
 		return false // they file asset_ids into one section themselves (#3017)
+	}
+	if input.Action == actionRevokeShare {
+		return false // it ends one person's shares of them itself (#3187)
 	}
 	if len(input.AssetIDs) > 0 {
 		return true
@@ -74,11 +78,23 @@ func bulkTargets(input manageAssetInput) (ids []string, refusal string) {
 	}
 	switch {
 	case !bulkActions[input.Action]:
-		return nil, fmt.Sprintf("asset_ids applies to update, delete and share; %q acts on one asset_id", input.Action)
+		return nil, fmt.Sprintf("asset_ids applies to update, delete, share and revoke_share; %q acts on one asset_id", input.Action)
+	case input.CollectionID != "" && input.Action == actionShare:
+		return nil, "share assets with asset_ids or one collection with collection_id, not both"
 	case len(ids) > assetbulk.MaxAssets:
 		return nil, fmt.Sprintf("at most %d assets per call; this one names %d", assetbulk.MaxAssets, len(ids))
 	}
 	return ids, bulkArgsRefusal(input)
+}
+
+// shareOneWithEach shares one of several assets with each recipient, returning
+// whom it was not shared with and why, "" when it was with everyone.
+func (t *Toolkit) shareOneWithEach(ctx context.Context, one manageAssetInput) string {
+	item, denial := t.loadSharedItem(ctx, one)
+	if denial != nil {
+		return skipReason(denial)
+	}
+	return t.shareWithEach(ctx, item, one).reason()
 }
 
 // bulkArgsRefusal refuses the arguments a bulk call cannot carry.
@@ -89,6 +105,8 @@ func bulkArgsRefusal(input manageAssetInput) string {
 		return "content is changed one asset at a time: a call with asset_ids changes name, description, tags, status, retention, sharing or deletes"
 	case len(input.Tags) > 0 && changesTags:
 		return "pass tags to replace an asset's tags, or add_tags and remove_tags to change them, not both"
+	case input.Action == actionShare:
+		return refuseRecipients(input)
 	}
 	return ""
 }
@@ -108,6 +126,9 @@ func (t *Toolkit) applyOne(ctx context.Context, input manageAssetInput, id strin
 			one.Tags = []string{}
 		}
 	}
+	if input.Action == actionShare && input.Recipients != nil {
+		return t.shareOneWithEach(ctx, one)
+	}
 	result, _, err := t.actions[input.Action](ctx, one)
 	switch {
 	case err != nil:
@@ -118,12 +139,21 @@ func (t *Toolkit) applyOne(ctx context.Context, input manageAssetInput, id strin
 	return ""
 }
 
-// skipReason is the sentence a refused single-asset call answered with.
+// skipReason is the sentence a refused single-asset call answered with, taken
+// out of the {"error": ...} object a refusal carries it in.
 func skipReason(result *mcp.CallToolResult) string {
 	for _, c := range result.Content {
-		if text, ok := c.(*mcp.TextContent); ok && strings.TrimSpace(text.Text) != "" {
-			return strings.TrimSpace(text.Text)
+		text, ok := c.(*mcp.TextContent)
+		if !ok || strings.TrimSpace(text.Text) == "" {
+			continue
 		}
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal([]byte(text.Text), &refusal) == nil && refusal.Error != "" {
+			return refusal.Error
+		}
+		return strings.TrimSpace(text.Text)
 	}
 	return "refused"
 }

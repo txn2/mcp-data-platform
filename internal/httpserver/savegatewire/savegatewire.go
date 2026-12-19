@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/handlerhttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifylayer"
@@ -103,6 +104,6 @@ func Drafts(p *platform.Platform, gate *scriptsave.Gate) *scriptdraft.Runner {
 	return scriptdraft.New(p.MCPServer(), p.Config().Scripts.ScriptDestinations(), reads).
 		WithEnvironments(draftEnvironments(p.DB())).WithExports(p.ScriptDraftExports()).
 		WithMemoryBudget(p.Config().Scripts.Worker.ProcessRunMemoryBudget()).WithStatementCeiling(p.Config().Scripts.SQL.MaxTimeout()).
-		WithRecordings(gate.Recordings).WithLibraries(gate.Libraries).WithResources(gate.Resources).
+		WithRecordings(gate.Recordings).WithCallArguments(callargs.Among(p.ToolkitRegistry())).WithLibraries(gate.Libraries).WithResources(gate.Resources).
 		WithTokens(p.Endpoints().TokenIssuer()).WithScanner(p.Endpoints().FileScanner())
 }

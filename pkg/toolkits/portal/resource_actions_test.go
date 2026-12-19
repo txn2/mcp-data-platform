@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -684,7 +685,7 @@ func TestReplaceUpgradesAGenericStoredType(t *testing.T) {
 func TestManageResourcePointsAtTheContentTypePage(t *testing.T) {
 	ref := knowledgepage.BuiltinReference(knowledgepage.BuiltinSlugContentTypes)
 
-	assert.Contains(t, string(manageResourceSchema), ref)
+	assert.Contains(t, string(toolschema.ManageResource), ref)
 	assert.Contains(t, resourceContentTypeRequired, ref)
 }
 

@@ -57,7 +57,8 @@ func TestSearchReach_ReadsThePageInRankOrder(t *testing.T) {
 
 	mock.ExpectQuery("WITH c AS MATERIALIZED").
 		WillReturnRows(rankedRows().AddRow("a2", 0.9, 7).AddRow("a1", 0.6, 7))
-	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+	// Two reads follow, the page's rows and their collections: the ranking has
+	// counted already (#3188), and sqlmock fails a statement nobody expects.
 	rows := sqlmock.NewRows(assetSearchCols)
 	addAssetRow(rows, "a1", "one")
 	addAssetRow(rows, "a2", "two")
@@ -111,7 +112,7 @@ func TestSearchAssets_RanksAnOwnersAssetsAndReportsErrors(t *testing.T) {
 	require.Error(t, err)
 
 	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("a1", 0.5, 1))
-	mock.ExpectQuery("SELECT COUNT").WillReturnError(assert.AnError)
+	mock.ExpectQuery("FROM portal_assets").WillReturnError(assert.AnError)
 	_, err = store.SearchAssets(context.Background(), portaldomain.AssetSearchQuery{
 		QueryText: "revenue", Owner: portaldomain.NewAssetOwner("u1", ""),
 	})
@@ -168,7 +169,6 @@ func TestSearchCollections_RanksAndReadsThroughTheListing(t *testing.T) {
 	store := &postgresCollectionStore{db: db}
 
 	mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("c1", 0.8, 1))
-	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	now := time.Now()
 	mock.ExpectQuery("FROM portal_collections").WillReturnRows(sqlmock.NewRows([]string{
 		"id", "owner_id", "owner_email", "name", "description", "thumbnail_s3_key", "config", "created_at", "updated_at", "deleted_at",
@@ -194,6 +194,30 @@ func TestSearchCollections_RanksAndReadsThroughTheListing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, none)
 	assert.Zero(t, total)
+}
+
+// A found collection whose row, or whose assets' tags, cannot be read fails the
+// search: a page missing one would read as a search that found less.
+func TestSearchCollections_AFailedReadOfThePageFailsTheSearch(t *testing.T) {
+	now := time.Now()
+	for _, tags := range []bool{false, true} {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+		mock.ExpectQuery("WITH c AS MATERIALIZED").WillReturnRows(rankedRows().AddRow("c1", 0.8, 1))
+		rows := mock.ExpectQuery("FROM portal_collections")
+		if tags {
+			rows.WillReturnRows(sqlmock.NewRows([]string{
+				"id", "owner_id", "owner_email", "name", "description", "thumbnail_s3_key", "config", "created_at", "updated_at", "deleted_at",
+			}).AddRow("c1", "u1", "a@example.com", "Q4", "", "", []byte(`{}`), now, now, nil))
+			mock.ExpectQuery("portal_collection_items").WillReturnError(assert.AnError)
+		} else {
+			rows.WillReturnError(assert.AnError)
+		}
+		_, err = (&postgresCollectionStore{db: db}).SearchCollections(context.Background(), portaldomain.CollectionSearchQuery{QueryText: "q4", OwnerID: "u1"})
+		require.ErrorIs(t, err, assert.AnError)
+		require.NoError(t, mock.ExpectationsWereMet())
+	}
 }
 
 func TestCollectionAuthors(t *testing.T) {

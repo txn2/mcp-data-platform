@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,53 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
 )
-
-func TestOutboxIdentifier(t *testing.T) {
-	ident, err := OutboxIdentifier("app.outbox")
-	require.NoError(t, err)
-	assert.Equal(t, `"app"."outbox"`, ident)
-	for _, bad := range []string{"outbox", "App.outbox", `app.out"box`, "app.out box", "a.b.c", "app." + strings.Repeat("x", 60)} {
-		_, err := OutboxIdentifier(bad)
-		assert.Error(t, err, bad)
-	}
-	assert.Equal(t, "app.outbox", OutboxChannel("app", "outbox"))
-}
-
-// TestOutboxTemplate names nothing in its schema with the schema (#2709):
-// the migration applies to every environment's schema, the function pins the
-// one it was created in and notifies that one's channel.
-func TestOutboxTemplate(t *testing.T) {
-	up, down, err := OutboxTemplate("app", "events", []string{"orders", "billing.invoices"}, true)
-	require.NoError(t, err)
-	for _, want := range []string{
-		`CREATE TABLE "events"`, `CREATE FUNCTION "events_capture"() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT`,
-		`pg_notify(current_schema() || '.events', '')`, `ON "orders" FOR EACH ROW`, `ON "billing"."invoices" FOR EACH ROW`,
-	} {
-		assert.Contains(t, up, want)
-	}
-	assert.NotContains(t, up, `"app".`, "the schema the template is written for is never named")
-	assert.Equal(t, `DROP TRIGGER IF EXISTS "events_capture" ON "orders";
-DROP TRIGGER IF EXISTS "events_capture" ON "billing"."invoices";
-DROP FUNCTION IF EXISTS "events_capture"();
-DROP TABLE IF EXISTS "events";
-`, down)
-	require.NoError(t, checkMigrationSQL(up, true), "the template passes the checks every migration does")
-	require.NoError(t, checkMigrationSQL(down, true))
-
-	quiet, quietDown, err := OutboxTemplate("app", "events", []string{"orders"}, false)
-	require.NoError(t, err)
-	assert.NotContains(t, quiet, "pg_notify", "notify off writes the row and sends nothing")
-	assert.Contains(t, quiet, `INSERT INTO "events"`)
-	assert.Contains(t, quiet, `ON "orders" FOR EACH ROW`)
-	require.NoError(t, checkMigrationSQL(quiet, true))
-	assert.Contains(t, quietDown, `DROP TABLE IF EXISTS "events"`)
-
-	_, _, err = OutboxTemplate("app", "events", []string{"Orders"}, true)
-	require.Error(t, err)
-	_, _, err = OutboxTemplate("app", "Events", nil, true)
-	require.Error(t, err)
-}
 
 func TestFromTemplate(t *testing.T) {
 	in, err := fromTemplate(schemaInput{Schema: "public", Template: OutboxTemplateName, Capture: []string{"orders"}})
@@ -100,7 +55,7 @@ func TestFromTemplate(t *testing.T) {
 
 // outboxTx is a fake transaction holding rows in the outbox public.outbox.
 func outboxTx(rows [][]any) *fakeTx {
-	sel, _ := outboxSQL(`"public"."outbox"`)
+	sel, _ := pgoutbox.DrainSQL(`"public"."outbox"`)
 	return &fakeTx{statements: map[string]fakeStatement{sel: {rows: rows, tag: "SELECT"}}}
 }
 
@@ -119,7 +74,7 @@ func TestDrainOutbox_FilesThenDeletesInOneTransaction(t *testing.T) {
 		{ID: 1, Table: "public.orders", Op: "INSERT", Payload: `{"id": 7}`, CreatedAt: created},
 		{ID: 2, Table: "public.orders", Op: "DELETE", Payload: `{"id": 6}`, CreatedAt: created},
 	}, got)
-	_, del := outboxSQL(`"public"."outbox"`)
+	_, del := pgoutbox.DrainSQL(`"public"."outbox"`)
 	assert.Contains(t, tx.execs, del, "the filed rows are deleted")
 	assert.True(t, tx.committed, "the read and the delete commit together")
 	assert.Equal(t, pgx.ReadWrite, tx.opts.AccessMode)
@@ -151,7 +106,7 @@ func TestDrainOutbox_EmptyAndRefusals(t *testing.T) {
 	require.Error(t, err)
 
 	failing := outboxTx(nil)
-	sel, _ := outboxSQL(`"public"."outbox"`)
+	sel, _ := pgoutbox.DrainSQL(`"public"."outbox"`)
 	failing.statements[sel] = fakeStatement{execErr: &pgconn.PgError{Code: "42P01", Message: `relation "public.outbox" does not exist`}}
 	_, err = fakeToolkit(baseConfig(), failing).DrainOutbox(context.Background(), "db", "public.outbox", 10, nil)
 	require.ErrorContains(t, err, "42P01")

@@ -29,6 +29,27 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
+// TestRealDB_ARecordingNamesTheConnectionsItLeavesOut: the connections whose
+// calls a recording holds without their arguments read back, [] for a
+// recording that leaves nothing out (#3183).
+func TestRealDB_ARecordingNamesTheConnectionsItLeavesOut(t *testing.T) {
+	s, ctx := New(testdb.New(t)), context.Background()
+	for run, on := range map[string][]string{"dpx_left_out": {"translate", "letters"}, "dpx_whole": nil} {
+		require.NoError(t, s.Save(ctx, scriptrec.Stored{Meta: scriptrec.Meta{
+			RunID: run, ScriptName: "weekly", Kind: scriptrec.KindDraft, RecordedBy: "jane@example.com", Succeeded: true,
+			ArgumentsNotKeptOn: on,
+		}, Data: []byte{0x1f, 0x8b}}))
+	}
+	for run, want := range map[string][]string{"dpx_left_out": {"translate", "letters"}, "dpx_whole": {}} {
+		got, err := s.Get(ctx, run)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.ArgumentsNotKeptOn, run)
+		on, err := s.NotKeptOn(ctx, run)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, want, on, run)
+	}
+}
+
 func TestRealDB_RecordingsAreKeptWhileATestNamesThem(t *testing.T) {
 	db := testdb.New(t)
 	ctx := context.Background()

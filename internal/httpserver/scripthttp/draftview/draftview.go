@@ -180,7 +180,7 @@ func Of(outcome *scriptdraft.Outcome) Response {
 	}
 	if outcome.Failed() {
 		out.Status = script.RunStatusFailed
-		out.Error = outcome.Err.Error()
+		out.Error = outcome.AuthorsError()
 		out.Message = FailureMessage(out.RefusedWrite, scriptguard.Cause(outcome.Err))
 	}
 	return out

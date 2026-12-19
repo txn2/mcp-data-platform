@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,8 +28,9 @@ import (
 // from the moment the delete returns, including the replica that deleted it;
 // a created key is listed by, and authenticates on, the other replica at once;
 // a deleted name can be created again through the other replica at once; a
-// delete of a name no replica holds answers 404; and two replicas creating one
-// name at once hand out one key, which works.
+// delete of a name no replica holds answers 404; two replicas creating one
+// name at once hand out one key, which works; and a key made for a persona
+// created a moment before is answered as that persona by the other replica.
 //
 // Wire forms: the create route decodes its body strictly into
 // authKeyCreateRequest, whose `name` is a string and whose `roles` is a
@@ -288,6 +290,36 @@ func TestIssue1715_TwoReplicasCreatingOneNameHandOutOneKey(t *testing.T) {
 		}
 		if created != 1 {
 			t.Errorf("round %d: %d of two concurrent creates of %q answered 201; want exactly 1", round, created, name)
+		}
+	}
+}
+
+// TestIssue1715_AKeyForANewPersonaIsThatPersonaOnTheOtherReplica: a key is
+// created through one replica for a persona the other has not been told of, and
+// is used on the other at once. It answers as the persona, never as a caller no
+// persona admits. The persona is written to the database alone, which is what a
+// replica sees of one created through a peer until that peer's notice arrives.
+func TestIssue1715_AKeyForANewPersonaIsThatPersonaOnTheOtherReplica(t *testing.T) {
+	a, b := connectReplicaPair(t)
+	db := devDB(t)
+	for _, pair := range [][2]*client{{a, b}, {b, a}} {
+		from, to := pair[0], pair[1]
+		name := issue1715Name("persona")
+		role := strings.ReplaceAll(name, "-", "_")
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO persona_definitions (name, display_name, roles, tools_allow, connections_allow)
+			VALUES ($1, 'Acceptance 1715', jsonb_build_array($2::text), '["*"]', '["*"]')`, name, role); err != nil {
+			t.Fatalf("storing persona %s: %v", name, err)
+		}
+		t.Cleanup(func() { to.rest(http.MethodDelete, "/api/v1/admin/personas/"+name, http.NoBody) })
+		status, key := from.rest(http.MethodPost, issue1715KeysPath, jsonBody(t, map[string]any{"name": name, "roles": []string{role}, "expires_in": "1h"}))
+		if status != http.StatusCreated {
+			t.Fatalf("creating key %s: HTTP %d %v", name, status, key)
+		}
+		t.Cleanup(func() { to.rest(http.MethodDelete, issue1715KeysPath+"/"+name, http.NoBody) })
+		caller := *to
+		caller.apiKey = fmt.Sprint(key["key"])
+		if status, me := caller.rest(http.MethodGet, "/api/v1/portal/me", http.NoBody); status != http.StatusOK || me["persona"] != name {
+			t.Errorf("%s answered the new key with HTTP %d %v; want persona %s", to.base, status, me, name)
 		}
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
@@ -119,6 +120,19 @@ func TestCheckIssued(t *testing.T) {
 	assert.Equal(t, int32(1), dials.Load())
 	read := got.Read(testNow)
 	assert.Equal(t, 90, *read.DaysLeft)
+}
+
+// A name that resolves into a range the deployment refuses gets no connection,
+// and the domain says so without the range (#3181).
+func TestCheckDenied(t *testing.T) {
+	require.NoError(t, egressguard.Configure(egressguard.Config{DenyCIDRs: []string{"203.0.113.0/24"}}))
+	t.Cleanup(func() { require.NoError(t, egressguard.Configure(egressguard.Config{})) })
+	dial, dials := tlsServer(t, newCA(t, []string{"shop.example.com"}, testNow.Add(90*24*time.Hour)).cert)
+	c := &Checker{Resolver: public("198.51.100.4", "203.0.113.10"), Dial: dial}
+	got := c.Check(t.Context(), "shop.example.com", nil, testNow)
+	assert.Equal(t, site.CertNotServed, got.State)
+	assert.Equal(t, "refusing to connect to shop.example.com: address range refused by this deployment", got.LastError)
+	assert.Zero(t, dials.Load())
 }
 
 func TestCheckExpiringAndExpired(t *testing.T) {

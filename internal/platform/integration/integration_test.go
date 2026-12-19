@@ -142,7 +142,7 @@ func TestReturned(t *testing.T) {
 func TestDiff(t *testing.T) {
 	now := []Item{{Key: "b"}, {Key: "a"}, {Key: "d"}}
 	stored := []StoredItem{{Key: "a"}, {Key: "c"}, {Key: "d", Removing: true}, {Key: "e", Removing: true}}
-	added, removed := diff(now, stored)
+	c := diff(now, stored)
 	keys := func(items []Item) []string {
 		out := make([]string, 0, len(items))
 		for _, it := range items {
@@ -150,7 +150,10 @@ func TestDiff(t *testing.T) {
 		}
 		return out
 	}
-	assert.Equal(t, []string{"b", "d"}, keys(added), "an item whose removal is in flight and is back is added again")
-	require.Len(t, removed, 1)
-	assert.Equal(t, "c", removed[0].Key)
+	assert.Equal(t, []string{"b", "d"}, keys(c.added), "an item whose removal is in flight and is back is added again")
+	assert.Empty(t, c.changed)
+	require.Len(t, c.removed, 1)
+	assert.Equal(t, "c", c.removed[0].Key)
+	assert.Equal(t, ReasonChange, c.reason)
+	assert.Equal(t, ReasonTimer, diff(now[1:2], stored[:1]).reason, "nothing differs")
 }

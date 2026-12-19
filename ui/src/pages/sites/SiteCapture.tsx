@@ -152,7 +152,7 @@ export function CaptureDialog({ site, env, onClose }: { site: Site; env: SiteEnv
                 <input type="checkbox" checked={writes} onChange={(e) => setWrites(e.target.checked)} />
                 Allow writes
               </label>
-              <p className="text-xs text-muted-foreground">Saves the page makes go to this environment&apos;s own endpoints, as you.</p>
+              <p className="text-xs text-muted-foreground">Saves the page makes go to this environment&apos;s own endpoints, as you. Forms that post to the platform&apos;s address are sent as a visitor. What they store is real, so use values you can find and remove.</p>
             </div>
           )}
           <details open className="border-t pt-3">

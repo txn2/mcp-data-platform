@@ -145,7 +145,7 @@ apigateway:
     allow_private_cidrs: ["10.20.0.0/16"]
 ```
 
-A host whose every address is inside a listed prefix may also be fetched over http; any other host is held to the usual rules. The list applies to adding a spec by URL, refresh and the scheduled check alike, and is read from the configuration file only. An entry that does not parse is logged and the whole list ignored.
+A host whose every address is inside a listed prefix may also be fetched over http; any other host is held to the usual rules. The list applies to adding a spec by URL, refresh and the scheduled check alike, and is read from the configuration file only. An entry that does not parse is logged and the whole list ignored. A range in [`egress.deny_cidrs`](configuration.md#refused-address-ranges) is refused although it is listed here (#3181).
 
 ## Vendor knowledge
 

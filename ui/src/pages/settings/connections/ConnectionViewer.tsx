@@ -18,6 +18,7 @@ import { lacksCatalog } from "./connectionFilter";
 import { GraphQLSchemaCard } from "./GraphQLSchemaCard";
 import { ConnectionUsedByCard, UpstreamWarningsCard } from "./ApiUsageCards";
 import { AppDBCards } from "./AppDBCards";
+import { CallArgumentsCard } from "./CallArgumentsCard";
 import { ReadOperationsCard } from "./ReadOperationsCard";
 import { ConnectionHandlersCard } from "./ConnectionHandlersCard";
 
@@ -227,6 +228,7 @@ export function ConnectionViewer({
           has said about them (#2485, #2486). */}
       {connection.kind === "api" && (
         <>
+          {connection.call_arguments && <CallArgumentsCard state={connection.call_arguments} />}
           <ReadOperationsCard connectionName={connection.name} readOnly={isReadOnly} />
           <ConnectionUsedByCard connectionName={connection.name} />
           <UpstreamWarningsCard connectionName={connection.name} />

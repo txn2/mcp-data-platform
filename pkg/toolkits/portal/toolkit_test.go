@@ -803,7 +803,7 @@ func (s *inMemoryAssetStore) GetByIdempotencyKey(_ context.Context, ownerID, key
 func TestRegisterTools(t *testing.T) {
 	tk := New(Config{Name: "test", S3Bucket: "bucket"})
 
-	// AddTool validates each tool's input schema, so a bad manageFeedbackSchema
+	// AddTool validates each tool's input schema, so a bad toolschema.ManageFeedback
 	// would panic here.
 	server := mcp.NewServer(&mcp.Implementation{Name: "test-server", Version: "0.0.1"}, nil)
 	tk.RegisterTools(server)

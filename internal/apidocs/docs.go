@@ -5988,7 +5988,7 @@ const docTemplate = `{
         },
         "/admin/connection-instances/appdb/{name}/migrations/plan": {
             "post": {
-                "description": "Runs the pending migrations in a transaction, reports the relations and columns they change and the locks they take, and rolls back. A migration that runs outside a transaction is listed as unplanned.",
+                "description": "Runs the pending migrations in a transaction, reports the relations and columns they change and the locks they take, and rolls back. A migration that runs outside a transaction is listed as unplanned. A migration the database refuses answers 400 with what the database said, the failed statement's place and its first line in failure.",
                 "produces": [
                     "application/json"
                 ],
@@ -6021,7 +6021,7 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/migrationsapi.planProblem"
                         }
                     },
                     "404": {
@@ -18057,7 +18057,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/apphttp.migrationProblem"
                         }
                     },
                     "500": {
@@ -18524,7 +18524,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/apphttp.migrationProblem"
                         }
                     }
                 }
@@ -18896,7 +18896,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/apphttp.migrationProblem"
                         }
                     }
                 }
@@ -18982,7 +18982,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/apphttp.migrationProblem"
                         }
                     }
                 }
@@ -19781,7 +19781,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/apphttp.migrationProblem"
                         }
                     },
                     "500": {
@@ -19927,7 +19927,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                            "$ref": "#/definitions/apphttp.migrationProblem"
                         }
                     },
                     "500": {
@@ -26761,7 +26761,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a share link or user-targeted share for a collection. The owner or an admin; an Editor share does not grant re-sharing.",
+                "description": "Creates a share link or user-targeted share for a collection. A person or persona already holding a share has its permission changed instead (200, outcome changed, or unchanged when there was nothing to change, #3187). The owner or an admin; an Editor share does not grant re-sharing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -26791,6 +26791,12 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/portal.shareResponse"
+                        }
+                    },
                     "201": {
                         "description": "Created",
                         "schema": {
@@ -35977,7 +35983,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revokes a share by its ID. The owner of the shared item, an admin, or an editor of an asset for a share they added (#2940). For an asset, still_opens is what still lets the recipient open it (#2947).",
+                "description": "Revokes a share by its ID. The owner of the shared item, an admin, or an editor of an asset for a share they added (#2940). For an asset or a collection, still_opens is what still lets the recipient open it (#2947, #3187).",
                 "produces": [
                     "application/json"
                 ],
@@ -37803,7 +37809,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused unless allow_writes is set on the site's default environment, dev: then its writes to its own application's endpoints run as the caller and writes lists each with its method, endpoint and status. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused unless allow_writes is set on the site's default environment, dev: then its writes to its own application's endpoints run as the caller, those to /endpoints/\u003cname\u003e at the platform's address run as a visitor's where the endpoint's allowed_origins lists the environment's address, and writes lists each with its method, endpoint and status; a form submitted this way stores a real submission. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -45888,6 +45894,14 @@ const docTemplate = `{
         "admin.effectiveConnection": {
             "type": "object",
             "properties": {
+                "call_arguments": {
+                    "description": "CallArguments says whether records of calls on an API connection keep what callers send, and when that was changed and by whom. Absent for every other kind.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/argchange.State"
+                        }
+                    ]
+                },
                 "config": {
                     "type": "object",
                     "additionalProperties": {}
@@ -46798,6 +46812,16 @@ const docTemplate = `{
                 "description": {
                     "type": "string",
                     "example": "Semantic data platform"
+                },
+                "egress_deny_cidrs": {
+                    "description": "EgressDenyCIDRs are the ranges no fetch the platform makes for someone\nelse's content reaches, egress.deny_cidrs (#3181). Empty for none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "203.0.113.0/24"
+                    ]
                 },
                 "features": {
                     "$ref": "#/definitions/admin.systemFeatures"
@@ -50285,6 +50309,37 @@ const docTemplate = `{
                 }
             }
         },
+        "apphttp.migrationProblem": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string",
+                    "example": "resource not found"
+                },
+                "failure": {
+                    "$ref": "#/definitions/pgmigration.Failure"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "stays_applied": {
+                    "description": "StaysApplied are the versions applied before the failure that could not\nbe reverted, [] for none; absent when the migrations were being\nreverted.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Not Found"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "about:blank"
+                }
+            }
+        },
         "apphttp.partModeRequest": {
             "type": "object",
             "properties": {
@@ -51163,6 +51218,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "items": {
+                    "description": "Items is 0 for a call whose arguments were not kept.",
                     "type": "integer",
                     "example": 5
                 },
@@ -51690,6 +51746,39 @@ const docTemplate = `{
                 }
             }
         },
+        "argchange.Change": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string",
+                    "example": "pat@example.com"
+                },
+                "kept": {
+                    "description": "Kept is what it was changed to.",
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "argchange.State": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "description": "Changes are oldest first, [] for a connection whose setting was never\nchanged here: one the configuration file declares is changed there.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/argchange.Change"
+                    }
+                },
+                "kept": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
         "assetbulk.Request": {
             "type": "object",
             "properties": {
@@ -52030,7 +52119,7 @@ const docTemplate = `{
                     "example": "revoked"
                 },
                 "still_opens": {
-                    "description": "StillOpens is what still lets the person, or the group, open the asset\n(#2947): each a phrase that completes \"They can still open this: \".\nEmpty when nothing does.",
+                    "description": "StillOpens is what still lets the person, or the group, open the item\n(#2947): each a phrase that completes \"They can still open this: \".\nEmpty when nothing does.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -52544,6 +52633,10 @@ const docTemplate = `{
             "properties": {
                 "allowed_by": {
                     "type": "string"
+                },
+                "arguments_not_kept": {
+                    "description": "ArgumentsNotKept is true for a call on a connection that does not keep\nwhat callers send (#3183): its path values, query, headers and body are\nrecorded as \"[REDACTED]\", and an upstream's error as its status.",
+                    "type": "boolean"
                 },
                 "authorized": {
                     "type": "boolean",
@@ -53431,6 +53524,11 @@ const docTemplate = `{
         "callrecord.Record": {
             "type": "object",
             "properties": {
+                "arguments_not_kept": {
+                    "description": "ArgumentsNotKept is true on an API call whose connection does not keep\nwhat callers send (#3183): the record names the operation and no resource.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "artifacts": {
                     "description": "Artifacts are what was built from this call: the assets, exports and\ncaptured insights that cite it.",
                     "type": "array",
@@ -53603,7 +53701,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "allow_writes": {
-                    "description": "AllowWrites runs the page's writes to its own application endpoints\nas the caller, on the site's default environment only (#3113).",
+                    "description": "AllowWrites runs the page's writes to its own application endpoints\nas the caller (#3113), and those to an endpoint at the platform's\naddress as a visitor's (#3186), on the site's default environment only.",
                     "type": "boolean"
                 },
                 "clip": {
@@ -59786,6 +59884,30 @@ const docTemplate = `{
                 }
             }
         },
+        "migrationsapi.planProblem": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string",
+                    "example": "resource not found"
+                },
+                "failure": {
+                    "$ref": "#/definitions/pgmigration.Failure"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Not Found"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "about:blank"
+                }
+            }
+        },
         "notification.Routing": {
             "type": "object",
             "properties": {
@@ -61750,6 +61872,55 @@ const docTemplate = `{
                 "anyone_endpoints": {
                     "description": "AnyoneEndpoints are the enabled public and bot_check endpoints, which\nanswer without a credential.",
                     "type": "integer"
+                }
+            }
+        },
+        "pgmigration.Failure": {
+            "type": "object",
+            "properties": {
+                "condition": {
+                    "type": "string",
+                    "example": "undefined_column"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "hint": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "column \"shipped_at\" does not exist"
+                },
+                "migration": {
+                    "description": "Migration is the version that failed.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "missing_extensions": {
+                    "description": "MissingExtensions are the extensions the connection's database has and\nthe test database a migration is checked on does not, read when that\ncheck met an object that does not exist. Absent when they were not\nread.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "sql": {
+                    "description": "SQL is the first line of the failed statement, a password it sets\nredacted.",
+                    "type": "string",
+                    "example": "CREATE VIEW late_orders AS SELECT id FROM orders WHERE shipped_at \u003e promised_at"
+                },
+                "sqlstate": {
+                    "type": "string",
+                    "example": "42703"
+                },
+                "statement": {
+                    "description": "Statement is the failed statement's place in the migration, counted\nfrom 1, and Statements how many it holds. Both are absent when no one\nstatement failed, as at the commit.",
+                    "type": "integer",
+                    "example": 2
+                },
+                "statements": {
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -63854,7 +64025,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "outcome": {
-                    "description": "Outcome is created, changed or unchanged, and Was the permission the\nrecipient held before, for an asset's share (#2947).",
+                    "description": "Outcome is created, changed or unchanged, and Was the permission the\nrecipient held before, for a share of an asset (#2947) or a collection\n(#3187).",
                     "type": "string",
                     "example": "created"
                 },
@@ -69644,6 +69815,16 @@ const docTemplate = `{
         "scripthttp.portalRunDetail": {
             "type": "object",
             "properties": {
+                "arguments_not_kept_on": {
+                    "description": "ArgumentsNotKeptOn are the connections whose calls the run's recording\nholds without what was sent (#3183): a test that replays the run matches\nthose calls by their order. Only on the read of one run, absent for none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "translate"
+                    ]
+                },
                 "attempt": {
                     "type": "integer"
                 },

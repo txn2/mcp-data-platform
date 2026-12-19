@@ -47,6 +47,9 @@ func schema(t *testing.T, ctx context.Context, tk *Toolkit, in schemaInput, want
 	if res.IsError != wantErr {
 		t.Fatalf("%s: isError = %v, want %v: %s", in.Command, res.IsError, wantErr, text)
 	}
+	if _, enveloped := res.StructuredContent.(json.RawMessage); enveloped {
+		return map[string]any{"error": text} // a failed migration answers its summary as text (#3180)
+	}
 	var out map[string]any
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		t.Fatalf("decoding %s: %v", text, err)

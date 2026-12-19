@@ -15,6 +15,7 @@ import (
 
 	_ "github.com/txn2/mcp-data-platform/internal/apidocs" // register swagger docs
 	"github.com/txn2/mcp-data-platform/internal/buildinfo"
+	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -86,6 +87,20 @@ func TestGetSystemInfo(t *testing.T) {
 		assert.True(t, body.Features.Database, "database should be true when DatabaseAvailable is set")
 		assert.Equal(t, 1, body.ToolkitCount)
 		assert.Equal(t, 2, body.PersonaCount)
+	})
+
+	t.Run("lists the ranges the deployment refuses", func(t *testing.T) {
+		info := func() map[string]any {
+			w := httptest.NewRecorder()
+			NewHandler(Deps{Config: testConfig()}, nil).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/admin/system/info", http.NoBody))
+			var body map[string]any
+			require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
+			return body
+		}
+		assert.Equal(t, []any{}, info()["egress_deny_cidrs"], "none is an empty list, never null")
+		require.NoError(t, egressguard.Configure(egressguard.Config{DenyCIDRs: []string{"203.0.113.0/24"}}))
+		t.Cleanup(func() { require.NoError(t, egressguard.Configure(egressguard.Config{})) })
+		assert.Equal(t, []any{"203.0.113.0/24"}, info()["egress_deny_cidrs"])
 	})
 
 	t.Run("features reflect no-DB mode", func(t *testing.T) {

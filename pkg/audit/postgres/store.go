@@ -75,6 +75,7 @@ var auditColumns = []string{
 	"enrichment_mode", "enrichment_match_kind", "authorized",
 	colEventKind, "call_site", "handlers",
 	"personas", "allowed_by", "signed_in_email", "signed_in_subject",
+	"arguments_not_kept",
 }
 
 // Store implements audit.Logger using PostgreSQL.
@@ -112,8 +113,8 @@ func (s *Store) Log(ctx context.Context, event audit.Event) error {
 
 	query := `
 		INSERT INTO audit_logs
-		(id, timestamp, duration_ms, request_id, session_id, user_id, user_email, persona, tool_name, toolkit_kind, toolkit_name, connection, purpose, parameters, success, error_message, error_category, created_date, response_chars, request_chars, content_blocks, transport, source, enrichment_applied, enrichment_tokens_full, enrichment_tokens_dedup, enrichment_mode, enrichment_match_kind, authorized, event_kind, call_site, handlers, personas, allowed_by, signed_in_email, signed_in_subject, feedback_prompt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, NULLIF($34, ''), NULLIF($35, ''), NULLIF($36, ''), NULLIF($37, ''))
+		(id, timestamp, duration_ms, request_id, session_id, user_id, user_email, persona, tool_name, toolkit_kind, toolkit_name, connection, purpose, parameters, success, error_message, error_category, created_date, response_chars, request_chars, content_blocks, transport, source, enrichment_applied, enrichment_tokens_full, enrichment_tokens_dedup, enrichment_mode, enrichment_match_kind, authorized, event_kind, call_site, handlers, personas, allowed_by, signed_in_email, signed_in_subject, feedback_prompt, arguments_not_kept)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, NULLIF($34, ''), NULLIF($35, ''), NULLIF($36, ''), NULLIF($37, ''), $38)
 	`
 
 	_, err = s.db.ExecContext(ctx, query,
@@ -154,6 +155,7 @@ func (s *Store) Log(ctx context.Context, event audit.Event) error {
 		event.SignedInEmail,
 		event.SignedInSubject,
 		event.FeedbackPrompt,
+		event.ArgumentsNotKept,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting audit log: %w", err)
@@ -509,6 +511,7 @@ func (*Store) scanEvent(rows *sql.Rows) (audit.Event, error) {
 		&allowedBy,
 		&signedInEmail,
 		&signedInSubject,
+		&event.ArgumentsNotKept,
 	)
 	if err != nil {
 		return event, fmt.Errorf("scanning audit log row: %w", err)

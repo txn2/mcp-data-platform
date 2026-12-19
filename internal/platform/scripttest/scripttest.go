@@ -16,11 +16,13 @@
 package scripttest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
@@ -63,6 +65,11 @@ type Request struct {
 	// Libraries is where the libraries the source loads are read from
 	// (#1941), the same pinned source a run reads.
 	Libraries scriptlib.Source
+
+	// timeout is the wall-clock time one test may take; zero is a draft's.
+	// This package's tests of the step limit set it, so a slow machine does
+	// not reach the time limit first.
+	timeout time.Duration
 }
 
 // Result is one test's outcome.
@@ -212,6 +219,7 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 	switch {
 	case err != nil:
 		res.Failure, res.Line = describeFailure(err, req.Name)
+		res.Failure += recordedRefusal(res.Failure, recording, out.replay)
 		res.NotRun = out.notRun
 	case out.asserts == 0:
 		res.Failure = name + " made no assertion; a test asserts on what the script produced, " +
@@ -230,6 +238,22 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 		res.Passed = res.Failure == ""
 	}
 	return res
+}
+
+// recordedRefusal says that a failure repeats a refusal the recording holds
+// (#3185), which nothing made again: in which run it was recorded, and what
+// replaces it. It is "" for any other failure.
+func recordedRefusal(failure, recording string, replay *scriptrec.Replay) string {
+	name, ok := replay.Refused(failure)
+	if !ok {
+		return ""
+	}
+	declare := ""
+	if name != "" {
+		declare = fmt.Sprintf("declare what the call gets with testing.answer(%q, args, answer), or ", name)
+	}
+	return fmt.Sprintf(" (This refusal was recorded in run %s and is replayed here; the test made no call. To replace it, %s"+
+		"run a new draft (run_draft) and name its recording in testing.replay.)", recording, declare)
 }
 
 // testReplay is the replay a test runs against: it answers a call that only
@@ -310,7 +334,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 		RunID: h.RunID, FireTime: h.FireTime, Params: h.Params, State: h.State, Event: h.Event, RunURL: h.RunURL,
 		Environment: h.Environment, Variables: h.Variables, EnvSet: &inputs.Override,
 		Caller: databaseCaller{Replay: replay, dbs: dbs}, Exporter: replay.Exporter(), Destinations: req.Destinations,
-		Live: live, MaxSteps: scriptrun.RunMaxSteps, Timeout: scriptrun.DraftTimeout,
+		Live: live, MaxSteps: scriptrun.RunMaxSteps, Timeout: cmp.Or(req.timeout, scriptrun.DraftTimeout),
 		MaxRows: h.MaxRows, MaxMemoryBytes: req.MaxMemoryBytes, Libraries: req.Libraries,
 		Test: &scriptrun.TestHooks{
 			Entry:       entry,

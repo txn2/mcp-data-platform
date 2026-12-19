@@ -29,6 +29,7 @@ export const SETTINGS_SECTIONS = [
   { id: "integrations", label: "Integrations", group: "Deployment" },
   { id: "references", label: "References", group: "Deployment" },
   { id: "file-scanner", label: "File scanner", group: "Deployment" },
+  { id: "refused-addresses", label: "Refused addresses", group: "Deployment" },
   { id: "personas", label: "Personas", group: "Access" },
   { id: "access-requests", label: "Access requests", group: "Access" },
 ] as const satisfies readonly { id: string; label: string; group: (typeof SECTION_GROUPS)[number] }[];

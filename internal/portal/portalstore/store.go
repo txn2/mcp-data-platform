@@ -253,17 +253,26 @@ func (s *postgresAssetStore) List(ctx context.Context, filter portaldomain.Asset
 		return nil, 0, err
 	}
 
-	assets, err := s.queryAssets(ctx, filter)
+	assets, err := s.listedAssets(ctx, filter)
 	if err != nil {
 		return nil, 0, err
+	}
+	return assets, total, nil
+}
+
+// listedAssets reads the listing's page of rows, without counting the rows
+// there are: a ranking has its own count, and its page is the ids it names.
+func (s *postgresAssetStore) listedAssets(ctx context.Context, filter portaldomain.AssetFilter) ([]portaldomain.Asset, error) {
+	assets, err := s.queryAssets(ctx, filter)
+	if err != nil {
+		return nil, err
 	}
 
 	// Populate collection associations for each asset.
 	if err := s.populateCollections(ctx, assets); err != nil {
-		return nil, 0, fmt.Errorf("populating collections: %w", err)
+		return nil, fmt.Errorf("populating collections: %w", err)
 	}
-
-	return assets, total, nil
+	return assets, nil
 }
 
 // buildAssetCount renders the listing's count statement. It is a function so a

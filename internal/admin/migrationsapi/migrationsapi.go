@@ -16,6 +16,7 @@ import (
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -85,13 +86,13 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // plan handles POST /api/v1/admin/connection-instances/appdb/{name}/migrations/plan.
 //
 // @Summary      Plan an application database's pending migrations
-// @Description  Runs the pending migrations in a transaction, reports the relations and columns they change and the locks they take, and rolls back. A migration that runs outside a transaction is listed as unplanned.
+// @Description  Runs the pending migrations in a transaction, reports the relations and columns they change and the locks they take, and rolls back. A migration that runs outside a transaction is listed as unplanned. A migration the database refuses answers 400 with what the database said, the failed statement's place and its first line in failure.
 // @Tags         Connections
 // @Produce      json
 // @Param        name    path   string  true   "Application database connection name"
 // @Param        schema  query  string  false  "Schema the migrations belong to; defaults to public"
 // @Success      200  {object}  postgres.Plan
-// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      400  {object}  planProblem
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      503  {object}  httpjson.ProblemDetail
 // @Router       /admin/connection-instances/appdb/{name}/migrations/plan [post]
@@ -118,11 +119,24 @@ func schemaOf(r *http.Request) string {
 	return postgreskit.DefaultSchema
 }
 
-// writeFailure answers a refusal as 400 and anything else as 503: the
-// target database answered, or did not, and neither is the platform's fault.
-// Not 502, whose body a CDN in front of the deployment replaces (#1704). Both
-// texts are the toolkit's value-free summaries.
+// planProblem is a plan refused for a migration the database refuses, with
+// what the database said of it.
+type planProblem struct {
+	httpjson.ProblemDetail
+	Failure *pgmigration.Failure `json:"failure,omitempty"`
+}
+
+// writeFailure answers a refusal, the platform's or the database's of a
+// migration, as 400 and anything else as 503: the target database answered,
+// or did not, and neither is the platform's fault. Not 502, whose body a CDN
+// in front of the deployment replaces (#1704). The detail is the toolkit's
+// value-free summary; what the database said of a migration is beside it, for
+// the administrator planning it (#3180), and goes nowhere else.
 func writeFailure(w http.ResponseWriter, err error) {
+	if f := postgreskit.MigrationFailureOf(err); f != nil {
+		httpjson.WriteProblem(w, http.StatusBadRequest, planProblem{ProblemDetail: httpjson.Problem(http.StatusBadRequest, err.Error()), Failure: f})
+		return
+	}
 	if _, ok := errors.AsType[*postgreskit.RefusedError](err); ok {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return

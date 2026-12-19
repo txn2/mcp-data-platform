@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
@@ -1071,7 +1072,7 @@ func executeRequest(p execParams) (InvokeOutput, error) {
 	respContentType := resp.Header.Get(headerContentType)
 	if resp.ContentLength != 0 && !isInlineableContentType(respContentType) {
 		slog.Warn("apigateway: refusing to inline non-text response body",
-			logKeyConnection, p.connection, "path", p.path,
+			logKeyConnection, p.connection, keyPath, callargs.Path(p.req.Context(), p.path),
 			"content_type", respContentType, "content_length", resp.ContentLength)
 		return InvokeOutput{}, &nonInlineableBodyError{
 			connection:  p.connection,
@@ -1089,7 +1090,7 @@ func executeRequest(p execParams) (InvokeOutput, error) {
 	reserved, ok := reserveBodyBudget(p.budget, resp.ContentLength, readCap)
 	if !ok {
 		slog.Warn("apigateway: rejecting buffered request, in-flight memory budget exhausted",
-			logKeyConnection, p.connection, "path", p.path,
+			logKeyConnection, p.connection, keyPath, callargs.Path(p.req.Context(), p.path),
 			"requested_bytes", reserved, "limit_bytes", p.budget.Max(), "in_use_bytes", p.budget.InUse())
 		return InvokeOutput{}, &budgetError{
 			limit:      p.budget.Max(),

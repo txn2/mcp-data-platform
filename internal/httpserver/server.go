@@ -315,7 +315,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// The export routes (PDF, #1983; standalone download, #2530) and the tile worker read the complete mux, through the CORS layer a browser's reads pass; the worker stops after the drain.
 	exportwire.MountFor(mux, p)
 	thumbs := thumbwire.Build(p, corshttp.Middleware(mux))
-	thumbwire.BindCaptures(p, corshttp.Middleware(mux)) // pages of sites captured (#2949)
+	thumbwire.BindCaptures(p, corshttp.WithoutHooks(mux, corshttp.Middleware(mux))) // pages captured (#2949); an endpoint answers its own cross-origin requests, as at the listener (#3186)
 	// The platform-admin connection serves a managed script's call with the same complete mux, as the script's own identity (#2086).
 	if p != nil {
 		selfcall.Install(p.ToolkitRegistry().All(), corshttp.Middleware(mux))

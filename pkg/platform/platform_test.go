@@ -3875,7 +3875,7 @@ func TestLoadDBPersonas(t *testing.T) {
 				},
 			},
 		}
-		p.loadDBPersonas()
+		p.loadDBPersonas(context.Background())
 
 		got, ok := reg.Get("analyst")
 		if !ok {
@@ -3907,7 +3907,7 @@ func TestLoadDBPersonas(t *testing.T) {
 				},
 			},
 		}
-		p.loadDBPersonas()
+		p.loadDBPersonas(context.Background())
 
 		got, _ := reg.Get("analyst")
 		if got.DisplayName != "New Name" {
@@ -3927,12 +3927,12 @@ func TestLoadDBPersonas(t *testing.T) {
 				listErr: errors.New("db error"),
 			},
 		}
-		p.loadDBPersonas() // should not panic
+		p.loadDBPersonas(context.Background()) // should not panic
 	})
 
 	t.Run("nil store is safe", func(_ *testing.T) {
 		p := &Platform{config: &Config{}, personaStore: nil}
-		p.loadDBPersonas() // should not panic
+		p.loadDBPersonas(context.Background()) // should not panic
 	})
 }
 

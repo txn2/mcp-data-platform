@@ -154,7 +154,7 @@ func TestRankedSearchStatementsCarryTheAddressArm(t *testing.T) {
 	inner, args, err := rankedCandidates(portaldomain.AssetFilter{Owner: portaldomain.NewAssetOwner("u1", "alice@example.com")})
 	require.NoError(t, err)
 	for _, emb := range [][]float32{{0.1}, nil} {
-		stmt, stmtArgs := sqlrank.BuildRanked(sqlrank.Ranking{Candidates: inner, Args: args, FTS: searchFTS, QueryText: "revenue", Embedding: emb})
+		stmt, stmtArgs := sqlrank.BuildRanked(sqlrank.Ranking{Candidates: inner, Args: args, FTS: searchFTS, Headline: headlineFTS, QueryText: "revenue", Embedding: emb})
 		assert.Contains(t, stmt, "(owner_id = $1 OR LOWER(owner_email) = LOWER($2))")
 		assert.Equal(t, []any{"u1", "alice@example.com", "revenue"}, stmtArgs[:3])
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
 	"github.com/txn2/mcp-data-platform/internal/sqltag"
 )
 
@@ -23,7 +24,7 @@ func TestPlatformStatementsListEveryTaggedStatement(t *testing.T) {
 		assert.True(t, strings.HasPrefix(s, sqltag.Platform), s)
 	}
 	assert.Contains(t, stmts, c.ledgerReadSQL())
-	sel, del := outboxSQL(`"shop"."outbox"`)
+	sel, del := pgoutbox.DrainSQL(`"shop"."outbox"`)
 	assert.Contains(t, stmts, sel)
 	assert.Contains(t, stmts, del)
 	assert.Contains(t, stmts, claimsSQL, "the per-call claims statement is the platform's own")

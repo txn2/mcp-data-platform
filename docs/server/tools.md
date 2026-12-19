@@ -463,7 +463,14 @@ URN-linked insights, and your URN-linked memory), or both. Ranking is
 hybrid (semantic vector + lexical) when an embedding provider is configured and
 lexical-only otherwise; an entity-only query reports ranking `entity`. A hybrid
 ranking's lexical arm matches the records holding every word of the intent,
-beside the records the vector arm places near it. A lexical ranking, with no
+beside the records the vector arm places near it. For knowledge pages, assets
+and collections, a match in what the record says it is about (a page's title,
+summary and tags; an asset's name and tags; a collection's name) counts three
+times one in the rest of its text, and a title or name holding part of the intent
+is credited for that part, more the fewer titles, names and tags hold the words,
+once it is a quarter of the intent: a page named for a product is found first by
+the product's name, with or without other words beside it, above pages that
+mention it (#3188). A lexical ranking, with no
 embedder or one that did not answer in time (a re-index after an upgrade keeps a
 CPU embedder busy), matches the records holding any word of the intent and
 ranks those holding more of them, and more often, first (#2838): an agent's
@@ -901,11 +908,13 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 | `query` | string | Conditional | - | Free-text relevance query (required for search) |
 | `limit` | integer | No | 50 | Max results for list (max 200); ranked search defaults to 20 (max 100) |
 | `offset` | integer | No | 0 | Rows to skip in list and search, which page; a search pages at most 1,000 results deep |
-| `recipient` | string | No | - | Who to share with (share): an email address, or a name resolved against the user directory. Omit for a link share |
+| `recipient` | string | No | - | Who to share with (share): an email address, or a name resolved against the user directory. Omit for a link share. For revoke_share, whose own shares end, with `asset_id`, `asset_ids` or `collection_id` in place of `share_id` (#3187) |
+| `recipients` | array | No | - | Several people in place of `recipient` (share), at most 50. Each is shared with as its own call would; the answer lists `shared` and `skipped`, with why |
+| `persona` | string | No | - | Share with a persona in place of a person (share), or end a persona's own share (revoke_share) |
 | `permission` | string | No | viewer | `viewer` or `editor` (share). A link is always viewer |
 | `access_mode` | string | No | authenticated | Who a link admits (share, no recipient): `authenticated` or `public` |
 | `expires_in` | string | Conditional | - | Duration bounding a public link (`24h`). Required for `access_mode: public`, refused otherwise |
-| `share_id` | string | Conditional | - | Share to end (required for revoke_share) |
+| `share_id` | string | Conditional | - | Share to end (revoke_share), of an asset or a collection. Omit it and name `recipient` or `persona` to end their shares of the items named |
 | `view_id` | string | Conditional | - | Saved view to run (required for run_view, #2505). run_view returns the assets the view's filters match that you can open (`data`, `total`, `limit`, `offset`) and the counts per status and per tag (`groups`), the same rows the portal shows you for the view; list_views lists the views you own and the ones shared with you. See [Views](../portal/views.md) |
 
 The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, `pattern`, `section`, `selector`, `occurrence`, `line_start`, `line_end`, `context_bytes`, `context_lines`, `from_version`, `to_version`) are the shared content-editing grammar documented in [Editing content in place](#editing-content-in-place). Inside `edits`, `occurrence` is a per-edit field; at the top level it disambiguates a `selector` used to scope `locate` or `get_content`.
@@ -919,7 +928,7 @@ The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, 
 - **delete**: Soft-delete an asset
 - **search**: Rank the assets you can open by relevance to `query`: in `scope` `all` by default (your own and those shared with you by a person, your address or your persona, directly or through a shared collection), narrowed by `owners`, `tags` and `content_type` before ranking. Every asset whose name, description or tags match is a result, and so is one the embedding model places near the query; `total` counts them all and `offset` pages them. Uses the same hybrid (vector + lexical) blend as the prompt and Knowledge & Memory search when an embedding provider is configured, lexical-only otherwise, reported as `ranking`. The set ranked is the one the per-asset access checks grant, applied in SQL, so an asset you cannot open is never ranked or counted. A managed-script run's search ranks what that script produced, whatever `scope` says.
 - **patch / locate / get_content / outline / stats / diff**: read and edit the body without moving the whole document. See below. `get_content`, `locate`, `outline` and `stats` take `version` to read an earlier one (#3161). They also take a text file in the [resource library](../portal/resources.md), named in `asset_id` by its `mcp:resource:<id>` reference or its `mcp://` address (#3088). See **Editing a resource in place** below.
-- **share / list_shares / revoke_share**: give someone access to an asset, see who has it, and take it back. See [Sharing an asset from the session](#sharing-an-asset-from-the-session).
+- **share / list_shares / revoke_share**: give people access to an asset or a collection, see who has it, and take it back. See [Sharing an asset from the session](#sharing-an-asset-from-the-session).
 
 Registering an asset as a queryable table is the separate `manage_table` tool, which serves an uploaded resource on the same action.
 
@@ -1044,19 +1053,25 @@ A [managed script](../scripts/running.md) reaches this tool through `platform.ca
 
 "Share this with John" is one call, not a trip to the portal. `manage_asset action=share` takes the same three decisions the portal's share dialog takes — who, what they may do, how it ends — and mints the same share row, through the same constructor the REST routes use, so a share created here is indistinguishable from one created in the UI.
 
+**An asset or a collection** (#3187). `share` and `list_shares` take `asset_id` or `collection_id`, with the same arguments and the same answer, and `revoke_share` takes a share of either. A collection's share opens every asset in it. Every collection call is answered by the portal's own routes, so who may share one is one decision: its owner or an administrator, and never an editor of it. A collection the caller cannot open reads `not found or no access`, as one that does not exist does.
+
+**Several people.** `recipients` takes up to 50 addresses or names in place of `recipient`. Each is resolved, shared with and told as its own call would be: one name that matches nobody, or more than one person, is listed in `skipped` with the candidates, and the others are still shared with. With `asset_ids` as well, at most 500 shares are made in one call.
+
 **Naming a person.** `recipient` accepts an email address, or a person's name. A name is resolved against the [known-users directory](../portal/admin-access.md#users) — the same directory the portal's share picker reads — matching case-insensitively against email, first name, and last name; a full name ("John Smith") is resolved by narrowing to the entries every word appears in. The lookup refuses to guess: a name matching nobody, or more than one person, comes back as an error naming the candidates, and no share is created. An email address is taken as written, so a person who has never signed in can still be shared with.
 
 A person share is `restricted`: it opens only for the named recipient (and its creator), whoever else holds the URL. It is `viewer` unless `permission: editor` is asked for, it never expires — it ends when it is revoked — and the recipient gets the same "shared with you" email the portal sends, subject to their own notification preferences. The response reports `notified`, so an agent only says someone was emailed when one was actually sent.
 
 **Minting a link.** Omit `recipient` and the share is a link. `access_mode: authenticated` (the default) opens for any signed-in platform user and lasts until revoked. `access_mode: public` opens for anyone holding the URL without signing in; because holding the URL is then the whole of the access check, `expires_in` is required for it and refused for everything else (#1279). A link is always `viewer`: it admits an audience the creator never enumerated, so it can never carry write access.
 
-**Seeing and ending access.** `list_shares` returns the shares on an asset that currently grant access — a revoked or expired share is not one of them — each with its recipient, permission, access mode, view URL, and access count. `revoke_share` ends one by `share_id`; its token stops opening the asset immediately.
+**Seeing and ending access.** `list_shares` returns the shares on an asset that currently grant access — a revoked or expired share is not one of them — each with its recipient, permission, access mode, view URL, and access count. `revoke_share` ends one by `share_id`; its token stops opening the item immediately.
 
-**Sharing again changes the share** (#2947). A person or persona with a live share of the asset keeps one: sharing with them again changes its permission, and the answer's `outcome` is `created`, `changed` (with `was`) or `unchanged`. A call that states no `permission` never lowers one, an unchanged share notifies nobody, and where an asset already holds several shares with one person, changing one changes them all. The portal's Share dialog, its API and a bulk share follow the same rule.
+**Ending a person's access without a share id** (#3187). `revoke_share` with `recipient` or `persona`, and one of `asset_id`, `asset_ids` (up to 500) or `collection_id`, ends every share addressed to that person or persona on those items. Links are left alone. The answer lists `applied`, each item with the `share_ids` that ended and what `still_opens` it to them, and `skipped`, each with why: an asset the caller cannot open, one whose sharing they may not change, or one that was not shared with them directly. A name that matches nobody, or more than one person, ends nothing.
 
-**What a revoke leaves.** The answer to a revoke says what still lets them open the asset, in `message` and as `still_opens`: another share, a persona's, a link, or a collection, named only to someone who can open it. It says access has ended only when it has.
+**Sharing again changes the share** (#2947). A person or persona with a live share of an asset or a collection (#3187) keeps one: sharing with them again changes its permission, and the answer's `outcome` is `created`, `changed` (with `was`) or `unchanged`. A call that states no `permission` never lowers one, an unchanged share notifies nobody, and where an item already holds several shares with one person, changing one changes them all. The portal's Share dialog, its API and a bulk share follow the same rule.
 
-**Who shares** (#2940). The owner and administrators do everything here. An asset's editors can add people and personas who can view it, and remove the ones they added; they cannot grant editing, make a link, or change a share, or remove one the owner made or raised to editing. The owner turns that off with **Editors can share** in the Share dialog (`GET` and `PUT /api/v1/portal/assets/{id}/sharing`, `{"editors_share": false}`); it is on until they do. `list_shares` shows an editor who has access without links or tokens, and each share names who added it. An unauthenticated caller is refused outright.
+**What a revoke leaves.** The answer to a revoke says what still lets them open the asset or the collection, in `message` and as `still_opens`: another share, a persona's, a link, or a collection, named only to someone who can open it. It says access has ended only when it has.
+
+**Who shares** (#2940). The owner and administrators do everything here. An asset's editors, unlike a collection's, can add people and personas who can view it, and remove the ones they added; they cannot grant editing, make a link, or change a share, or remove one the owner made or raised to editing. The owner turns that off with **Editors can share** in the Share dialog (`GET` and `PUT /api/v1/portal/assets/{id}/sharing`, `{"editors_share": false}`); it is on until they do. `list_shares` shows an editor who has access without links or tokens, and each share names who added it. An unauthenticated caller is refused outright.
 
 ---
 

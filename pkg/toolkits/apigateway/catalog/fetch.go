@@ -652,11 +652,15 @@ func preflightHostCheck(ctx context.Context, host string, opts FetchOptions) err
 	return nil
 }
 
-// blockedReason is blockedIPReason with the operator's exemptions: an
-// address inside AllowPrivateCIDRs is permitted, and for an http URL
-// admitted through them any address outside them is refused.
+// blockedReason is blockedIPReason with the operator's deployment-wide
+// egress.deny_cidrs before it, which no exemption overrides (#3181), and the
+// operator's exemptions: an address inside AllowPrivateCIDRs is permitted, and
+// for an http URL admitted through them any address outside them is refused.
 func (o FetchOptions) blockedReason(ip net.IP) string {
 	if a, ok := netip.AddrFromSlice(ip); ok {
+		if egressguard.Denied(a) {
+			return egressguard.ClassDenied
+		}
 		a = a.Unmap()
 		for _, p := range o.AllowPrivateCIDRs {
 			if p.Contains(a) {
@@ -690,7 +694,7 @@ func blockedClass(reason string) string {
 	switch reason {
 	case egressguard.ClassLoopback, egressguard.ClassPrivate, egressguard.ClassLinkLocal,
 		egressguard.ClassMulticast, egressguard.ClassUnspecified, egressguard.ClassCGNAT,
-		egressguard.ClassEmbeddedIPv4:
+		egressguard.ClassEmbeddedIPv4, egressguard.ClassDenied:
 		return reason
 	}
 	return egressguard.ClassPrivate

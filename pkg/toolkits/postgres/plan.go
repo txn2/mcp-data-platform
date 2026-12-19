@@ -9,6 +9,8 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 )
 
 // Lock is a relation lock a planned migration took.
@@ -96,11 +98,11 @@ func (c *conn) runPlanned(ctx context.Context, tx pgx.Tx, pending []Migration) (
 			plan.Unplanned = append(plan.Unplanned, m.Version)
 			continue
 		}
-		if err := checkMigrationSQL(m.Up, true); err != nil {
+		if err := pgmigration.CheckSQL(m.Up, true); err != nil {
 			return nil, migrationFailure(m.Version, refuse(err))
 		}
 		if err := script(ctx, tx, m.Up); err != nil {
-			return nil, migrationFailure(m.Version, c.failure(ctx, err))
+			return nil, c.migrationFailed(ctx, m.Version, m.Up, err)
 		}
 		plan.Migrations = append(plan.Migrations, m.Version)
 	}
