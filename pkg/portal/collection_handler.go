@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachapi"
 )
@@ -683,12 +684,13 @@ func (h *Handler) collectionMosaic(r *http.Request, coll *Collection, variant st
 // createCollectionShare handles POST /api/v1/portal/collections/{id}/shares.
 //
 // @Summary      Create collection share
-// @Description  Creates a share link or user-targeted share for a collection. The owner or an admin; an Editor share does not grant re-sharing.
+// @Description  Creates a share link or user-targeted share for a collection. A person or persona already holding a share has its permission changed instead (200, outcome changed, or unchanged when there was nothing to change, #3187). The owner or an admin; an Editor share does not grant re-sharing.
 // @Tags         Shares
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string              true  "Collection ID"
 // @Param        body  body  createShareRequest  true  "Share configuration"
+// @Success      200  {object}  shareResponse
 // @Success      201  {object}  shareResponse
 // @Failure      400  {object}  problemDetail
 // @Failure      401  {object}  problemDetail
@@ -737,23 +739,18 @@ func (h *Handler) createCollectionShare(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if err := h.deps.ShareStore.Insert(r.Context(), &share); err != nil {
+	granted, err := assetshare.Grant(r.Context(), h.deps.ShareStore, &share, req.Permission != "")
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create share")
 		return
 	}
 
-	if req.wantsNotify() {
+	if req.wantsNotify() && granted.Tells(share) {
 		h.notifyShareRecipients(r.Context(), &share, ShareEvent{
 			Kind: "collection", ItemID: coll.ID, ItemTitle: coll.Name, Message: req.Message,
 		})
 	}
-
-	resp := shareResponse{Share: share}
-	if h.deps.PublicBaseURL != "" {
-		resp.ShareURL = fmt.Sprintf("%s/portal/view/%s", h.deps.PublicBaseURL, share.Token)
-	}
-
-	writeJSON(w, http.StatusCreated, resp)
+	h.writeGranted(w, share, granted)
 }
 
 // listCollectionShares handles GET /api/v1/portal/collections/{id}/shares.

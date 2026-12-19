@@ -451,7 +451,7 @@ func (r *documentRecorder) code() int {
 // printFailed answers a print that did not produce a PDF.
 func (*Handler) printFailed(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Warn("pdfhttp: printing a document failed",
-		"path", logsan.SanitizeForLog(r.URL.Path), "error", logsan.SanitizeForLog(err.Error()))
+		"route", logsan.SanitizeForLog(r.Pattern), "error", logsan.SanitizeForLog(err.Error()))
 	switch {
 	case errors.Is(err, headless.ErrUnavailable):
 		http.Error(w, "The PDF renderer is not available. Try again shortly.", http.StatusServiceUnavailable)

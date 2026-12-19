@@ -42,6 +42,7 @@ func TestReceivingMiddlewareChain_CanonicalOrder(t *testing.T) {
 		mwPurposeSchema,
 		mwOutputSchema,
 		mwMCPApps,
+		mwCallArguments,
 		mwTracing,
 		mwMetrics,
 		mwAudit,
@@ -174,6 +175,9 @@ func TestReceivingMiddlewareChain_DeclaredDependencies(t *testing.T) {
 		mwConnectionRoute: {mwAudit, mwMetrics},
 		// the argument refusal reads the error contract's refusal (#2811).
 		mwArgumentRefusal: {mwAudit, mwMetrics},
+		// the records of a call read what is kept of its arguments (#3183).
+		mwTracing: {mwCallArguments},
+		mwAudit:   {mwCallArguments},
 		// help answers only a caller authorized past the gates (#2815).
 		mwHelp: {mwToolCall, mwWorkflowGate, mwRateLimit, mwErrorContract},
 	}

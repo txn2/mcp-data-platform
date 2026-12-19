@@ -1,12 +1,13 @@
 package apigateway
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"sort"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
@@ -76,7 +77,7 @@ func resolveOperationTarget(c *conn, a operationAddressing) (method, path string
 		}
 		return "", "", fmt.Errorf("apigateway: operation_id %q not found in connection catalog", a.OperationID)
 	}
-	concrete, subErr := substitutePathParams(match.path, a.PathParams)
+	concrete, subErr := pathtemplate.Fill(match.path, a.PathParams)
 	if subErr != nil {
 		return "", "", subErr
 	}
@@ -86,111 +87,6 @@ func resolveOperationTarget(c *conn, a operationAddressing) (method, path string
 		return match.method, c.cfg.hosts().AbsoluteOn(host, concrete), nil
 	}
 	return match.method, concrete, nil
-}
-
-// substitutePathParams replaces each {name} placeholder in an OpenAPI
-// path template with the matching value from params, URL-path-escaping
-// each value so a substituted id cannot smuggle path structure into the
-// request. Placeholders are matched per occurrence rather than per
-// segment, so a segment carrying two of them ("/points/{lat},{lon}") or
-// mixing one with literal text ("/files/{name}.json") resolves to the
-// parameter names the spec actually declares — the same rule
-// segmentMatches applies when routing, so substitution and resolution
-// agree on what a placeholder is (issue #1297). A template with no
-// placeholders returns unchanged.
-//
-// Errors are returned for a missing required parameter, an empty value
-// (which would collapse to an empty path segment), or a stray parameter
-// that matches no placeholder (a typo guard — the caller almost always
-// meant a different name or a query_params entry).
-func substitutePathParams(template string, params map[string]string) (string, error) {
-	segs := strings.Split(template, pathSep)
-	used := make(map[string]bool, len(params))
-	var missing []string
-	for i, seg := range segs {
-		substituted, absent, err := substituteSegment(seg, params, used)
-		if err != nil {
-			return "", err
-		}
-		missing = append(missing, absent...)
-		segs[i] = substituted
-	}
-	if len(missing) > 0 {
-		sort.Strings(missing)
-		return "", fmt.Errorf("apigateway: missing required path parameter(s): %s", strings.Join(missing, ", "))
-	}
-	if unknown := unusedParams(params, used); len(unknown) > 0 {
-		return "", fmt.Errorf("apigateway: path parameter(s) not present in the operation path template: %s", strings.Join(unknown, ", "))
-	}
-	return strings.Join(segs, pathSep), nil
-}
-
-// substituteSegment rewrites one path-template segment, replacing every
-// placeholder it carries with the escaped value from params, and returns
-// the rewritten segment alongside the names params had no value for.
-// Names are returned rather than reported so the caller can collect the
-// misses across every segment and name them all in one error instead of
-// making the caller discover them one retry at a time. A segment with no
-// placeholder is returned verbatim; an unsubstituted placeholder is left
-// in place, which only ever reaches the caller on the error path.
-func substituteSegment(seg string, params map[string]string, used map[string]bool) (
-	substituted string, missing []string, err error,
-) {
-	matches := pathtemplate.Placeholder.FindAllStringSubmatchIndex(seg, -1)
-	if len(matches) == 0 {
-		return seg, nil, nil
-	}
-	var (
-		out    strings.Builder
-		copied int
-	)
-	for _, m := range matches {
-		name := seg[m[nameStart]:m[nameEnd]]
-		val, ok := params[name]
-		if !ok {
-			missing = append(missing, name)
-			continue
-		}
-		if val == "" {
-			return "", nil, fmt.Errorf("apigateway: path parameter %q is empty; provide a non-empty value", name)
-		}
-		_, _ = out.WriteString(seg[copied:m[holeStart]])
-		_, _ = out.WriteString(escapePathParam(val))
-		copied = m[holeEnd]
-		used[name] = true
-	}
-	_, _ = out.WriteString(seg[copied:])
-	return out.String(), missing, nil
-}
-
-// escapePathParam escapes one path_params value as one segment, its "@" as
-// "%40" too: the gateway refuses a raw "@" in a path, and "%40" cannot move
-// the host (#3123).
-func escapePathParam(val string) string {
-	return strings.ReplaceAll(url.PathEscape(val), "@", "%40")
-}
-
-// Offsets into one FindAllStringSubmatchIndex match for
-// placeholderPattern: the pair bounding the whole "{name}" hole, then
-// the pair bounding the captured name inside the braces.
-const (
-	holeStart = 0
-	holeEnd   = 1
-	nameStart = 2
-	nameEnd   = 3
-)
-
-// unusedParams returns the sorted names in params that were not consumed
-// by a placeholder. Empty when every supplied parameter matched.
-func unusedParams(params map[string]string, used map[string]bool) []string {
-	var unknown []string
-	for name := range params {
-		if !used[name] {
-			unknown = append(unknown, name)
-		}
-	}
-	sort.Strings(unknown)
-	return unknown
 }
 
 // ambiguousOperationError formats the "operation_id defined in more than
@@ -255,4 +151,54 @@ func routeTemplateFor(policy RoutePolicy, c *conn, method, path string) string {
 		return ""
 	}
 	return operationTemplate(c, method, path)
+}
+
+// The toolkit answers what a call's records may keep (#3183).
+var _ callargs.Gateway = (*Toolkit)(nil)
+
+// CallTarget is the connection's keep_call_arguments and the catalog operation
+// a call addresses. Every name in it is the catalog's own: a caller's string
+// no operation matches is never in it.
+func (t *Toolkit) CallTarget(ctx context.Context, a callargs.Address) callargs.Target {
+	c, ok := t.serving(ctx, a.Connection)
+	if !ok {
+		return callargs.Target{}
+	}
+	out := callargs.Target{Served: true, Keeps: c.cfg.KeepCallArguments}
+	if out.Keeps {
+		return out
+	}
+	if a.OperationID != "" {
+		return c.declaredTarget(out, a)
+	}
+	method, err := validateMethod(a.Method)
+	if err != nil {
+		return out
+	}
+	out.Method = method
+	_, path, err := c.cfg.hosts().Resolve("", a.Path)
+	if err != nil {
+		return out
+	}
+	path = ensureLeadingSlash(stripQueryAndFragment(path))
+	out.Template = operationTemplate(c, method, path)
+	out.OperationID = c.resolveViaRouter(method, path)
+	return out
+}
+
+// declaredTarget is the target of a call naming an operation id the catalog
+// declares. An id several specs declare is kept without a path, since which of
+// them was meant is not known.
+func (c *conn) declaredTarget(out callargs.Target, a callargs.Address) callargs.Target {
+	if _, ok := c.specs[a.Spec]; ok {
+		out.Spec = a.Spec
+	}
+	match, candidates := resolveOperation(c.specs, a.OperationID, out.Spec)
+	switch {
+	case match != nil:
+		out.OperationID, out.Method, out.Template = a.OperationID, match.method, match.path
+	case len(candidates) > 0:
+		out.OperationID = a.OperationID
+	}
+	return out
 }

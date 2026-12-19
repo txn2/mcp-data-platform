@@ -232,7 +232,7 @@ func (e *Evaluator) Watch(ctx context.Context, c *callhandler.Call) []string {
 		if err != nil {
 			continue
 		}
-		e.Watches.add(watchRun{handler: h, t: t, call: CallMap(c, &h)})
+		e.Watches.add(watchRun{handler: h, t: t, call: storedMap(ctx, c, &h)})
 		queued = append(queued, h.ID)
 	}
 	return queued

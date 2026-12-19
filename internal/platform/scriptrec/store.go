@@ -34,6 +34,10 @@ type Meta struct {
 	// Reason says why there is no recording to replay, when there is none.
 	Reason string `json:"reason,omitempty"`
 	Bytes  int    `json:"bytes"`
+	// ArgumentsNotKeptOn are the connections whose calls the recording holds
+	// without what was sent (#3183), [] for none. A test that replays it
+	// matches those calls by their order.
+	ArgumentsNotKeptOn []string `json:"arguments_not_kept_on"`
 	// Kept is true while a test in the script's latest version names the
 	// recording, which keeps it past the run-retention sweep.
 	Kept      bool      `json:"kept"`

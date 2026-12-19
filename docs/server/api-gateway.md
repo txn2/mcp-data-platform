@@ -333,11 +333,14 @@ An explicit `Content-Type` in `headers` overrides catalog negotiation and sends 
 ## Operations that only read
 
 A script draft without `allow_writes` refuses every POST, and some APIs search by
-POST. An administrator marks such an operation, by method and path, under
-**Operations that only read** on the connection's page (`GET`, `POST` and `DELETE
-/api/v1/admin/connection-instances/api/{name}/read-operations`, #2921). A draft
-then calls it without `allow_writes`, by `operation_id` or by method and path,
-and does not list it under `writes`. Every other POST is still a write. A mark is
+POST. An administrator can mark a POST that only reads under "Operations that
+only read" on its connection, and a draft then makes it as it does a GET. The mark
+is by method and path, on the connection's page or through `GET`, `POST` and
+`DELETE /api/v1/admin/connection-instances/api/{name}/read-operations` (#2921). The
+draft then needs no `allow_writes`, calls the operation by `operation_id` or by
+method and path, and does not list it under `writes`. Every other POST is still a
+write, and its refusal names the operation to mark to the person drafting (#3182).
+A background draft's refusal is kept, so it leaves the path out. A mark is
 audited, is never taken from an imported specification, changes nothing about who
 may call the operation, and goes when the connection is deleted.
 
@@ -498,6 +501,41 @@ In the portal the connection editor lists them under **Additional hosts**, below
 ### Trust level
 
 `trust_level` is `untrusted` (the default) or `trusted`. A trusted connection lets its API catalog import the knowledge pages and automations the vendor publishes, for people whose persona reaches the connection; while no connection of a catalog is trusted, nothing is imported and nothing imported is shown. See [Vendor knowledge for API catalogs](api-knowledge.md).
+
+### Keep call arguments
+
+`keep_call_arguments` is `true` by default: the records of a call keep the path, query, headers and body it was sent with, with [secrets redacted](audit.md#parameter-sanitization). Set it to `false` on a connection whose callers send personal data, such as the text of a letter to a translation service (#3183). **Admin > Connections** shows it on the connection's page as **Call arguments**, and the editor sets it under **Keep call arguments**. A connection the configuration file declares sets it in the file.
+
+```json
+{"base_url": "https://translate.example.com", "catalog_id": "translate", "keep_call_arguments": false}
+```
+
+With it off, a call is audited as any other is (who, when, which connection, the status, the duration and the sizes) and what was sent is replaced by `[REDACTED]`:
+
+```json
+{
+  "connection": "translate",
+  "operation_id": "translateText",
+  "method": "POST",
+  "path": "/v1/projects/{project}/translate",
+  "path_params": "[REDACTED]",
+  "body": "[REDACTED]"
+}
+```
+
+- **The operation is kept** as its id and the path the catalog declares. A path no operation of the catalog matches is kept as its method alone, and so is every path of a connection with no catalog.
+- **It holds for every caller**: an agent, a script's run, draft or endpoint, `api_export`, the REST routes, and a call refused before it is sent.
+- **It holds for every copy the platform makes**: the audit row, the call's record and its search index, a script run's recording, the request filed for a call held for approval, what a watch script is run with, a handler's failure, the provenance `api_export` stores on an asset, a background export's answer, trace spans and the server log.
+- **A failed call is stored as its status**, `The upstream answered 400. Its message is not kept, because it can repeat what was sent.` The caller still gets the whole answer, and a script reads it with [`on_error="return"`](../scripts/running.md). An export run in the background answers a failure with that sentence too, since its answer is stored. A script run's error holds the sentence.
+- **It applies to calls made after it is saved.** Records already stored are not changed. The connection's page says from when, and who turned it off or on; each change has an audit row of its own (`connection_keep_call_arguments`). Only an administrator can change it, and a save through the admin API that does not name the setting leaves it off when it was off.
+- **If the setting cannot be read, the arguments are not kept.**
+
+What it does not cover:
+
+- **What a script does with a value.** A script that prints, saves or returns a value stores it, and so does a policy that names one in its reason or a transform that writes one.
+- **A successful answer in a run's recording.** A test that replays the run needs it. A [test matches those calls by their order](../scripts/running.md#calls-recorded-without-their-arguments), since the recording does not hold what was sent.
+- **The words a caller writes about the call**: its `purpose`, the reason given for an approval, and the name, description and tags given to an export.
+- **What an export saves.** The response `api_export` writes is the file that was asked for.
 
 ### A saved connection is served by every replica at once
 
@@ -1067,6 +1105,8 @@ apigateway:
 ```
 
 With no `util_connection` block, the connection is enabled and the default posture applies: **public destinations open, internal address space closed.** A name the guard treats as internal (`localhost`, `*.localhost`, `*.internal`, `*.cluster.local`) is refused while no prefix is listed, and once prefixes are listed it reaches only the addresses inside them (#2878): the name alone admits nothing.
+
+A range listed in [`egress.deny_cidrs`](configuration.md#refused-address-ranges) is refused whatever `allow_private_cidrs` holds (#3181). That `403` says the address range is refused by this deployment and names no setting, since no allow list admits it.
 
 ## Memory safety and the in-flight budget
 

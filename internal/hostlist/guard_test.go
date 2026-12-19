@@ -53,3 +53,21 @@ func TestGuard(t *testing.T) {
 		t.Errorf("err = %v; want the guard's refusal", err)
 	}
 }
+
+// A base host the deployment refuses is not an internal one, so the hosts
+// listed beside it keep going through the guard (#3181).
+func TestGuard_ADeniedBaseHostAdmitsNothing(t *testing.T) {
+	if err := egressguard.Configure(egressguard.Config{DenyCIDRs: []string{"203.0.113.0/24", "10.0.0.0/8"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = egressguard.Configure(egressguard.Config{}) })
+	next := DialFunc(func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("next") })
+	for _, base := range []string{"https://203.0.113.7", "https://10.0.0.5"} {
+		for _, listed := range []string{"127.0.0.1", "203.0.113.8"} {
+			_, err := List{BaseURL: base, Hosts: []string{listed}}.Guard(next)(t.Context(), "tcp", listed+":443")
+			if _, ok := errors.AsType[*egressguard.BlockedError](err); !ok {
+				t.Errorf("base %s, host %s: %v; want the guard's refusal", base, listed, err)
+			}
+		}
+	}
+}

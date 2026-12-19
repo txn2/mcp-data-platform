@@ -22,14 +22,17 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
 	"github.com/txn2/mcp-data-platform/internal/application/applisting"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
+	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epaddr"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
 // Prefix opens every route.
@@ -191,7 +194,37 @@ func status(err error) int {
 	if _, waits := errors.AsType[*apprename.WaitingError](err); waits {
 		return http.StatusConflict
 	}
+	if postgreskit.MigrationFailureOf(err) != nil {
+		return http.StatusUnprocessableEntity
+	}
 	return identityStatus(err)
+}
+
+// migrationProblem is a release, promotion, rollback or import refused for a
+// migration the database refuses, with what the database said of it.
+type migrationProblem struct {
+	httpjson.ProblemDetail
+	Failure *pgmigration.Failure `json:"failure,omitempty"`
+	// StaysApplied are the versions applied before the failure that could not
+	// be reverted, [] for none; absent when the migrations were being
+	// reverted.
+	StaysApplied *[]int `json:"stays_applied,omitempty"`
+}
+
+// migrationRefused is err as a migrationProblem, false when no migration
+// failed. Its words are for the person making the request: the audit row and
+// the log read err.Error(), which holds none of them (#3180).
+func migrationRefused(err error) (migrationProblem, bool) {
+	f := postgreskit.MigrationFailureOf(err)
+	if f == nil {
+		return migrationProblem{}, false
+	}
+	p := migrationProblem{ProblemDetail: httpjson.Problem(status(err), err.Error()), Failure: f}
+	if applying, ok := errors.AsType[*appschema.FailedError](err); ok {
+		left := append([]int{}, applying.Left...)
+		p.StaysApplied = &left
+	}
+	return p, true
 }
 
 func (*handler) answer(w http.ResponseWriter, v any, err error) {
@@ -200,6 +233,10 @@ func (*handler) answer(w http.ResponseWriter, v any, err error) {
 		msg := err.Error()
 		if code == http.StatusInternalServerError {
 			slog.Warn("application request failed", "error", logsan.SanitizeForLog(msg))
+		}
+		if p, ok := migrationRefused(err); ok {
+			httpjson.WriteProblem(w, code, p)
+			return
 		}
 		httpjson.WriteError(w, code, msg)
 		return
@@ -674,7 +711,7 @@ func (h *handler) removePart(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  migrationProblem
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -708,7 +745,7 @@ func (h *handler) release(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  migrationProblem
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -780,7 +817,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  migrationProblem
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth

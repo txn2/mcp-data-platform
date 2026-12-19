@@ -32,6 +32,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
@@ -173,6 +174,10 @@ type Config struct {
 	// Recordings keeps each run's host calls and their answers (#1939), and
 	// is swept at RunRetention with the runs. Nil keeps none.
 	Recordings scriptrec.Store
+
+	// CallArguments decides what a recording keeps of an API call's arguments
+	// (#3183). Nil keeps none.
+	CallArguments callargs.Policy
 
 	// Lineage records what each run read and wrote as catalog lineage
 	// (#1922). Nil records none.

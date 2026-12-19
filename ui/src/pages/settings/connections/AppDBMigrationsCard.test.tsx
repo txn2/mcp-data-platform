@@ -15,13 +15,15 @@ import {
   type AppDBMigrationPlan,
   type AppDBMigrationReport,
 } from "@/api/admin/hooks";
+import { ApiError } from "@/api/admin/client";
+import { mockMigrationProblem, mockUndefinedColumn } from "@/mocks/data/migrationFailure";
 import { mockAppDBMigrations } from "@/mocks/data/connections";
 import { AppDBMigrationsCard } from "./AppDBMigrationsCard";
 
 type ReportQuery = ReturnType<typeof useAppDBMigrations>;
 type PlanMutation = ReturnType<typeof usePlanAppDBMigrations>;
 
-function renderCard(report: AppDBMigrationReport, plan?: AppDBMigrationPlan) {
+function renderCard(report: AppDBMigrationReport, plan?: AppDBMigrationPlan, planError: Error | null = null) {
   vi.mocked(useAppDBMigrations).mockReturnValue({
     data: report,
     isLoading: false,
@@ -30,7 +32,7 @@ function renderCard(report: AppDBMigrationReport, plan?: AppDBMigrationPlan) {
   vi.mocked(usePlanAppDBMigrations).mockReturnValue({
     mutate: planMutate,
     isPending: false,
-    error: null,
+    error: planError,
     data: plan,
   } as unknown as PlanMutation);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -65,6 +67,24 @@ describe("AppDBMigrationsCard", () => {
     expect(planMutate).toHaveBeenCalled();
     expect(screen.getByText("public.orders.note")).toBeInTheDocument();
     expect(screen.getByText("public.orders: AccessExclusiveLock")).toBeInTheDocument();
+  });
+
+  it("shows what the database said of a migration it refused", () => {
+    renderCard(report, undefined, new ApiError(400, "summary", mockMigrationProblem(400, mockUndefinedColumn)));
+    const box = screen.getByTestId("migration-failure");
+    expect(box).toHaveTextContent("Migration 4 failed (42703, undefined_column)");
+    expect(box).toHaveTextContent('column "shipped_at" does not exist');
+    expect(box).toHaveTextContent('Hint: Perhaps you meant to reference the column "orders.ship_date".');
+    expect(box).toHaveTextContent("Statement 2 of 3");
+    expect(box).toHaveTextContent("CREATE VIEW late_orders AS SELECT id FROM orders");
+    expect(box).not.toHaveTextContent("stays applied");
+    expect(screen.queryByText("summary")).not.toBeInTheDocument();
+  });
+
+  it("shows a refusal that is no migration's as its sentence", () => {
+    renderCard(report, undefined, new ApiError(503, "the database did not answer", { detail: "the database did not answer" }));
+    expect(screen.getByText("the database did not answer")).toBeInTheDocument();
+    expect(screen.queryByTestId("migration-failure")).not.toBeInTheDocument();
   });
 
   it("names drift and disables Plan with nothing pending", () => {

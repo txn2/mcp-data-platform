@@ -1,0 +1,354 @@
+[
+ {
+  "slug": "returns",
+  "title": "Returns policy",
+  "summary": "When a customer may send an order back and what they get.",
+  "tags": [
+   "support"
+  ],
+  "body": "A customer has thirty days from delivery to send something back. Unopened goods are credited in full to the card that paid. Opened goods are credited less a fifteen percent fee. Anything damaged in transit is replaced at no cost once a photo is attached to the support ticket.",
+  "question": "How long does somebody have to bring back what they bought and get their money?",
+  "rank": 1
+ },
+ {
+  "slug": "fiscal",
+  "title": "Fiscal calendar",
+  "summary": "How the year and its quarters are counted in reports.",
+  "tags": [
+   "finance"
+  ],
+  "body": "The year opens on the first of February. Q1 runs February through April, Q2 May through July, Q3 August through October and Q4 November through January. Board reports use these quarters, never the months January to December.",
+  "question": "Which month does our accounting period open in?",
+  "rank": 2
+ },
+ {
+  "slug": "churn",
+  "title": "Churn definition",
+  "summary": "What counts as a lost subscriber.",
+  "tags": [
+   "metrics"
+  ],
+  "body": "A subscriber is lost when no payment has cleared for forty five days after the renewal date. Accounts paused at their own request are left out for up to ninety days. The monthly rate divides lost subscribers by those active on the first of the month.",
+  "question": "When do we say that a paying member has left us for good?",
+  "rank": 1
+ },
+ {
+  "slug": "onboarding",
+  "title": "New starter checklist",
+  "summary": "What a person needs in their first week.",
+  "tags": [
+   "people"
+  ],
+  "body": "Order the laptop two weeks before the start date. On day one the manager walks through the handbook, sets up the badge and adds the person to the team calendar. By Friday they have shipped one small change and met everyone they will work with.",
+  "question": "What should be ready before an employee walks in on Monday?",
+  "rank": 1
+ },
+ {
+  "slug": "incident",
+  "title": "Incident severity levels",
+  "summary": "How an outage is graded and who is paged.",
+  "tags": [
+   "operations"
+  ],
+  "body": "Severity one means customers cannot sign in or pay; the on-call engineer is paged at any hour and a status note goes out in fifteen minutes. Severity two is a broken feature with a workaround and waits for working hours. Severity three is cosmetic.",
+  "question": "Who gets woken up at night if checkout is down?",
+  "rank": 6
+ },
+ {
+  "slug": "warehouse",
+  "title": "Warehouse replenishment",
+  "summary": "When stock is ordered again and how much.",
+  "tags": [
+   "supply"
+  ],
+  "body": "Stock of an item is ordered again when the count on the shelf covers fewer than twelve days of sales. The quantity covers thirty days, rounded up to a full pallet. Perishable items are ordered twice a week whatever the count.",
+  "question": "How do we know it is time to buy more of something before it runs out?",
+  "rank": 1
+ },
+ {
+  "slug": "discount",
+  "title": "Discount approval",
+  "summary": "Who can sign off a price below list.",
+  "tags": [
+   "sales"
+  ],
+  "body": "A representative may take up to ten percent off list without asking. Between ten and twenty five percent the regional manager signs. Anything deeper goes to the finance director with the expected margin and the length of the contract.",
+  "question": "May I knock a third off for a big client without asking anyone?",
+  "rank": 1
+ },
+ {
+  "slug": "retention",
+  "title": "Data retention schedule",
+  "summary": "How long each kind of record is kept.",
+  "tags": [
+   "legal"
+  ],
+  "body": "Invoices and ledgers are kept for seven years. Server logs are kept for ninety days. Recordings of support calls are erased after thirty days. Job applications are erased a year after the role closes unless the applicant asks to stay on file.",
+  "question": "When are old call recordings erased?",
+  "rank": 1
+ },
+ {
+  "slug": "travel",
+  "title": "Travel expenses",
+  "summary": "What is paid back after a trip.",
+  "tags": [
+   "finance"
+  ],
+  "body": "Flights under six hours are economy. Hotels are paid up to two hundred dollars a night, meals up to seventy a day without receipts. Claims are filed within thirty days through the expense form, and money arrives with the next payroll.",
+  "question": "Can I claim back dinner while visiting a customer abroad?",
+  "rank": 2
+ },
+ {
+  "slug": "payroll",
+  "title": "Payroll run",
+  "summary": "The days wages are calculated and paid.",
+  "tags": [
+   "finance"
+  ],
+  "body": "Wages are paid on the twenty fifth, or the last working day before it. Hours must be approved by the twentieth. A correction found after the cut-off is paid the month after, with a note on the slip.",
+  "question": "What day does my salary land in the bank?",
+  "rank": 1
+ },
+ {
+  "slug": "brand",
+  "title": "Brand voice",
+  "summary": "How we write to customers.",
+  "tags": [
+   "marketing"
+  ],
+  "body": "We write in short plain sentences and speak to one reader. We never promise what the product does not do. Headlines use sentence case. Humor is fine in social posts and never in an apology.",
+  "question": "Are jokes allowed when we say sorry to customers?",
+  "rank": 1
+ },
+ {
+  "slug": "backup",
+  "title": "Database backups",
+  "summary": "How copies are taken and restored.",
+  "tags": [
+   "operations"
+  ],
+  "body": "A full copy is taken at two each night and the write-ahead log is shipped every minute, so at most one minute of work can be lost. Copies are kept thirty five days in another region. A restore is rehearsed on the first Tuesday of each month.",
+  "question": "How much work could disappear if the main server dies?",
+  "rank": 3
+ },
+ {
+  "slug": "access",
+  "title": "Access requests",
+  "summary": "How a person gets into a system they cannot open.",
+  "tags": [
+   "security"
+  ],
+  "body": "Ask in the security channel naming the system and the reason. The owner of the system answers within a day. Administrator rights end after eight hours and have to be asked for again. Rights are reviewed each quarter and unused ones removed.",
+  "question": "I need elevated rights for an afternoon, how do I obtain them?",
+  "rank": 1
+ },
+ {
+  "slug": "vendor",
+  "title": "Vendor review",
+  "summary": "What is checked before buying from a supplier.",
+  "tags": [
+   "legal"
+  ],
+  "body": "Before a contract above ten thousand dollars is signed, legal reads the terms, security sends its questionnaire and finance checks two years of accounts. The review takes ten working days. A supplier that will hold personal data also signs the processing agreement.",
+  "question": "What has to happen before we sign with a new software company that keeps customer details?",
+  "rank": 4
+ },
+ {
+  "slug": "shipping",
+  "title": "Shipping zones",
+  "summary": "Delivery times and prices by region.",
+  "tags": [
+   "supply"
+  ],
+  "body": "Zone A is the home country, two days and free above fifty dollars. Zone B is the rest of the continent, five days at nine dollars. Zone C is everywhere else, ten to fifteen days at twenty four dollars, with import duty paid by the recipient.",
+  "question": "How many days until a parcel reaches someone overseas, and who covers customs?",
+  "rank": 1
+ },
+ {
+  "slug": "forecast",
+  "title": "Demand forecast",
+  "summary": "How next month's sales are predicted.",
+  "tags": [
+   "analytics"
+  ],
+  "body": "The model reads three years of daily sales, the holiday calendar and planned promotions. It is trained again every Sunday. Its error is measured as the weighted percentage between predicted and actual units, and a product above thirty percent is predicted by hand.",
+  "question": "What happens with items whose predicted numbers are badly off?",
+  "rank": 1
+ },
+ {
+  "slug": "refactor",
+  "title": "Code review rules",
+  "summary": "What a reviewer looks for.",
+  "tags": [
+   "engineering"
+  ],
+  "body": "Every change is read by one other person. A reviewer looks for a test that fails without the change, names that say what a thing is, and an error for each way a call can fail. Changes above four hundred lines are split.",
+  "question": "Is it fine to merge what I wrote with nobody else looking?",
+  "rank": 1
+ },
+ {
+  "slug": "holiday",
+  "title": "Public holidays by office",
+  "summary": "The days each location is closed.",
+  "tags": [
+   "people"
+  ],
+  "body": "Austin closes on the eleven federal days. Lisbon closes on thirteen national days and the city's own in June. Teams that span both choose a rota, and whoever works a closed day takes another day off within two months.",
+  "question": "Do I get another free day if I work while Lisbon is closed?",
+  "rank": 1
+ },
+ {
+  "slug": "survey",
+  "title": "Satisfaction survey",
+  "summary": "How customers are asked what they think.",
+  "tags": [
+   "support"
+  ],
+  "body": "Two days after a ticket closes the customer is asked one question on a scale of zero to ten. Nine and ten are promoters, zero to six detractors. The score is the share of the first less the share of the second, reported by week. Nobody is asked twice in sixty days.",
+  "question": "Why did a person who complained yesterday not receive our feedback email again?",
+  "rank": 1
+ },
+ {
+  "slug": "pricing",
+  "title": "Subscription plans",
+  "summary": "What each plan costs and includes.",
+  "tags": [
+   "sales"
+  ],
+  "body": "Starter costs nineteen dollars a month for three seats. Team costs forty nine for ten seats with single sign-on. Enterprise is quoted, with an uptime promise and a named contact. Paying yearly takes two months off.",
+  "question": "Is it cheaper to pay for twelve months up front?",
+  "rank": 1
+ },
+ {
+  "slug": "gdpr",
+  "title": "Personal data requests",
+  "summary": "What to do when someone asks for what we hold on them.",
+  "tags": [
+   "legal"
+  ],
+  "body": "A person may ask for a copy of what we hold on them, or for it to be erased. Check who they are by a reply from the address on file. Answer within thirty days. Erasure covers the warehouse tables and the marketing list, and leaves invoices the law says we keep.",
+  "question": "A shopper wants everything about her deleted, what now?",
+  "rank": 1
+ },
+ {
+  "slug": "attribution",
+  "title": "Marketing attribution",
+  "summary": "How a sale is credited to a campaign.",
+  "tags": [
+   "marketing"
+  ],
+  "body": "A sale is credited to the last campaign clicked in the thirty days before it. Direct visits take no credit. Email and paid search are compared on cost for each new customer, and brand keywords are reported apart since they would convert anyway.",
+  "question": "Which advert gets recognition if a buyer clicked several?",
+  "rank": 1
+ },
+ {
+  "slug": "energy",
+  "title": "Cold storage monitoring",
+  "summary": "Temperatures watched in the chilled rooms.",
+  "tags": [
+   "supply"
+  ],
+  "body": "Sensors report every five minutes. Above five degrees for twenty minutes an alarm sounds and the shift lead moves the goods to the second room. Every alarm is written in the log with the cause, and goods above eight degrees for an hour are thrown away.",
+  "question": "When does chilled food have to go in the bin?",
+  "rank": 1
+ },
+ {
+  "slug": "loyalty",
+  "title": "Loyalty points",
+  "summary": "How points are earned and spent.",
+  "tags": [
+   "marketing"
+  ],
+  "body": "Every dollar earns one point, two on a birthday. A hundred points is five dollars off. Points lapse after eighteen months without a purchase. They are not earned on gift cards and are taken back when goods are sent back.",
+  "question": "Do rewards expire if I stop buying?",
+  "rank": 1
+ },
+ {
+  "slug": "interview",
+  "title": "Interview process",
+  "summary": "The steps from application to offer.",
+  "tags": [
+   "people"
+  ],
+  "body": "A call with the recruiter, a work sample of two hours at most, then three conversations in one day. Each person writes their notes before they talk to the others. An answer goes out within three working days, with reasons when it is no.",
+  "question": "How soon will a candidate hear whether they got the job?",
+  "rank": 1
+ },
+ {
+  "slug": "release",
+  "title": "Release train",
+  "summary": "When software goes out.",
+  "tags": [
+   "engineering"
+  ],
+  "body": "A version is cut every Tuesday at noon and goes to one percent of users, then a quarter the same evening, then everyone on Wednesday. It stops by itself when errors double. Nothing goes out on a Friday except a fix for severity one.",
+  "question": "Why can we not deploy just before the weekend?",
+  "rank": 1
+ },
+ {
+  "slug": "fraud",
+  "title": "Fraud screening",
+  "summary": "How suspicious payments are held.",
+  "tags": [
+   "finance"
+  ],
+  "body": "A payment is held when the card and the delivery address are in different countries, when five cards are tried in ten minutes, or when the amount is above two thousand on a new account. An analyst looks within four hours. Nothing ships while it is held.",
+  "question": "What makes us suspect that a stolen card is being used?",
+  "rank": 1
+ },
+ {
+  "slug": "exchange",
+  "title": "Currency conversion",
+  "summary": "The rate used for foreign amounts.",
+  "tags": [
+   "finance"
+  ],
+  "body": "Amounts are converted at the European Central Bank's rate of the day the order was placed. Month-end balances use the rate of the last working day. The difference is booked as a gain or loss, never as revenue.",
+  "question": "Which rate applies to euros from an old order?",
+  "rank": 1
+ },
+ {
+  "slug": "accessibility",
+  "title": "Accessibility standard",
+  "summary": "What every screen must meet.",
+  "tags": [
+   "engineering"
+  ],
+  "body": "Text has a contrast of at least four and a half to one. Every control can be reached with the keyboard and has a name a screen reader says. Video has captions. Motion stops when the reader's system asks for less of it.",
+  "question": "How do we make pages usable for blind people?",
+  "rank": 1
+ },
+ {
+  "slug": "parking",
+  "title": "Office parking",
+  "summary": "Who may park and where.",
+  "tags": [
+   "people"
+  ],
+  "body": "There are forty spaces, taken by the first to arrive. Four by the door are for visitors and two for anyone who cannot walk far. Bicycles go in the cage behind the building, whose code changes monthly. Cars left overnight are not insured.",
+  "question": "Where can I leave my bike during the day?",
+  "rank": 1
+ },
+ {
+  "slug": "glossary",
+  "title": "Margin and markup",
+  "summary": "Two words people mix up.",
+  "tags": [
+   "finance"
+  ],
+  "body": "Margin is profit divided by the selling price; markup is profit divided by the cost. A thing bought at sixty and sold at a hundred has a margin of forty percent and a markup of sixty seven. Reports show margin after shipping and card fees.",
+  "question": "If it costs 60 and sells for 100, what percentage do we report as earnings?",
+  "rank": 1
+ },
+ {
+  "slug": "season",
+  "title": "Retail seasons",
+  "summary": "The weeks each collection is on sale.",
+  "tags": [
+   "sales"
+  ],
+  "body": "Spring goes on the shelf in week five and is marked down from week twenty. Autumn goes on the shelf in week thirty and is marked down from the day after Thanksgiving. Basics stay all year and are never marked down.",
+  "question": "From what moment do we begin lowering prices on summer clothes?",
+  "rank": 1
+ }
+]

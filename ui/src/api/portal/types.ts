@@ -148,7 +148,7 @@ export interface AssetSharing {
   owner_email: string;
 }
 
-/** What removing a share answers; still_opens is what still lets them open an asset (#2947). */
+/** What removing a share answers; still_opens is what still lets them open the asset (#2947) or collection (#3187). */
 export interface RemovedShare {
   status: string;
   still_opens?: string[];

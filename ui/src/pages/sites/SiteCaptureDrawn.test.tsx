@@ -27,12 +27,20 @@ const captured = (sent: { path: string; body?: unknown }[]) => sent.find((r) => 
 describe("Allow writes (#3113)", () => {
   it("is offered on dev with what it does, and lists the writes the page made", async () => {
     const { sent, dialog } = await open("dev", "/account");
-    expect(within(dialog).getByText("Saves the page makes go to this environment's own endpoints, as you.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Saves the page makes go to this environment's own endpoints, as you\. Forms that post to the platform's address are sent as a visitor\./)).toHaveTextContent("What they store is real, so use values you can find and remove.");
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Allow writes" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Capture" }));
     const writes = await within(dialog).findByTestId("capture-writes");
     expect(captured(sent)?.allow_writes).toBe(true);
     expect(writes).toHaveTextContent("POST /endpoints/save-preferences 200");
+  });
+
+  it("lists a form's submission to the platform's address beside the page's own saves (#3186)", async () => {
+    const { dialog } = await open("dev", "/account/signup");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Allow writes" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Capture" }));
+    const writes = await within(dialog).findByTestId("capture-writes");
+    expect(within(writes).getAllByRole("listitem").map((w) => w.textContent)).toEqual(["POST /endpoints/save-preferences 200", "POST /endpoints/join-list 201"]);
   });
 
   it("says when the page made no write", async () => {

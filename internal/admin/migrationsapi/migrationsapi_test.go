@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -84,6 +85,26 @@ func TestFailures(t *testing.T) {
 		rec, _ = serve(t, &fakeKit{err: err}, http.MethodPost, base+"shop/migrations/plan")
 		assert.Equal(t, want, rec.Code, err.Error())
 	}
+}
+
+// A migration the database refuses answers what the database said beside the
+// value-free summary (#3180).
+func TestPlanAnswersWhatTheDatabaseSaid(t *testing.T) {
+	err := &postgreskit.FailedError{
+		Code: postgreskit.CodeStatementFailed, Summary: "migration 4: postgres: statement failed with SQLSTATE 42703 (undefined_column)",
+		Migration: &pgmigration.Failure{
+			Migration: 4, Statement: 2, Statements: 3, SQLState: "42703", Condition: "undefined_column",
+			Message: `column "shipped_at" does not exist`, SQL: "CREATE VIEW late_orders AS",
+		},
+	}
+	rec, body := serve(t, &fakeKit{err: err}, http.MethodPost, base+"shop/migrations/plan")
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
+	assert.Equal(t, err.Summary, body["detail"])
+	assert.Equal(t, map[string]any{
+		"migration": 4.0, "statement": 2.0, "statements": 3.0, "sqlstate": "42703", "condition": "undefined_column",
+		"message": `column "shipped_at" does not exist`, "sql": "CREATE VIEW late_orders AS",
+	}, body["failure"])
 }
 
 func TestNoRegistryNoRoutes(t *testing.T) {

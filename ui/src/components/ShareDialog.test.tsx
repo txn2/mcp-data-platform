@@ -354,6 +354,19 @@ describe("sharing with someone who has access (#2947)", () => {
     expect(await screen.findByText(/They can still open this: the finance group has access\./)).toBeInTheDocument();
     expect(m.revoke.mutateAsync.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["one", "two"]);
   });
+
+  it("does the same for a collection (#3187)", async () => {
+    m.shares = [share({ id: "lee", shared_with_email: "lee@example.com" })];
+    m.directory = [{ email: "lee@example.com", first_name: "Lee", last_name: "Park", confirmed: true }];
+    m.revoke.mutateAsync.mockImplementation(() => Promise.resolve({ status: "revoked", still_opens: ["the finance group has access"] }));
+    renderDialog({ type: "collection", id: "c1" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /can do: Can view/ }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove access" }));
+    expect(await screen.findByText(/They can still open this: the finance group has access\./)).toBeInTheDocument();
+    await type("lee");
+    pick(/Lee Park/);
+    expect(screen.getByTestId("share-change")).toHaveTextContent("Lee Park can view this already.");
+  });
 });
 
 describe("General access (#2291)", () => {

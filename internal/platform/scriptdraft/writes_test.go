@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
 )
 
@@ -184,3 +186,33 @@ func TestRun_RefusesWithoutAClassifier(t *testing.T) {
 	}
 	assert.Empty(t, calls)
 }
+
+// The person drafting reads which POST an administrator could mark (#3182);
+// the failure itself, which the records of a run keep, and a background
+// draft's kept report do not name it.
+func TestReport_ARefusedPostNamesTheOperationToMark(t *testing.T) {
+	var calls []string
+	draft := func(method string) *Outcome {
+		outcome, err := New(writingServer(t, &calls), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
+			Source: `platform.call("api_invoke_endpoint", {"connection": "billing", "method": "` + method + `", "path": "/invoices/search"})`,
+			Name:   "search", Identity: jane,
+		})
+		require.NoError(t, err)
+		require.True(t, outcome.Failed())
+		assert.NotContains(t, outcome.Err.Error(), toolwrite.ReadOnlyMark)
+		return outcome
+	}
+	post := draft("POST")
+	shown := func(o *Outcome) string { s, _ := Report(unsaved, o)["error"].(string); return s }
+	assert.Contains(t, shown(post), "api_invoke_endpoint POST persists outside this run")
+	assert.Contains(t, shown(post), toolwrite.ReadOnlyMark+` The operation to mark is POST /invoices/search on connection "billing".`)
+	post.Stored = true
+	assert.Contains(t, shown(post), toolwrite.ReadOnlyMark)
+	assert.NotContains(t, shown(post), "/invoices/search")
+
+	put := draft("PUT")
+	assert.Equal(t, put.Err.Error(), shown(put))
+}
+
+// unsaved is a script not saved yet.
+var unsaved = &script.Script{Name: "search"}

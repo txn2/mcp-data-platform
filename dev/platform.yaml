@@ -756,6 +756,11 @@ scripts:
 # replica of its own with them set (test/acceptance/issue_2121_test.go), so the
 # criteria about a stalled object store and a killed replica run against a
 # process they can stall and kill without touching the others.
+
+# Documentation ranges, so a refusal is told from a host that does not answer (#3181).
+egress:
+  deny_cidrs: ["203.0.113.0/24", "2001:db8:40::/48"]
+
 # The file scanner (#3032): the clamd dev/docker-compose.yml runs, which knows
 # the EICAR test file and nothing else.
 file_scan:

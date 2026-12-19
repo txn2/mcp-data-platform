@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/connredacted"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
@@ -223,10 +224,10 @@ func (h *Handler) parseTestConnectionConfig(w http.ResponseWriter, r *http.Reque
 	if req.Config == nil {
 		req.Config = map[string]any{}
 	}
-	if hasRedactedValues(req.Config) && h.deps.ConnectionStore != nil {
+	if connredacted.Held(req.Config) && h.deps.ConnectionStore != nil {
 		existing, err := h.deps.ConnectionStore.Get(r.Context(), gatewaykit.Kind, name)
 		if err == nil && existing != nil {
-			req.Config = mergeRedactedFields(req.Config, existing.Config)
+			req.Config = connredacted.Fill(req.Config, existing.Config)
 		}
 	}
 	cfg, err := gatewaykit.ParseConfig(req.Config)

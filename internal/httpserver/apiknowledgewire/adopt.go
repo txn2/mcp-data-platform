@@ -126,6 +126,7 @@ func (f *Feature) keep(ctx context.Context, sc *script.Script, recs carriedRecor
 		if err := f.gate.Recordings.Save(ctx, scriptrec.Stored{
 			RunID: id, ScriptID: sc.ID, ScriptName: sc.Name, Kind: scriptrec.KindDraft, RecordedBy: caller.Email,
 			SourceSHA256: scriptrec.SourceHash(sc.Source), Succeeded: true, Bytes: len(data), Data: data,
+			ArgumentsNotKeptOn: scriptrec.NotKeptOn(data),
 		}); err != nil {
 			return fmt.Errorf("storing recording %s: %w", id, err)
 		}

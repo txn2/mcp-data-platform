@@ -73,6 +73,11 @@ type Deps struct {
 	// checks the lint and the tests with no recording readable.
 	Gate *scriptsave.Gate
 
+	// NotKeptOn lists the connections whose calls a run's recording holds
+	// without their arguments (#3183), which the run's page says. Nil says
+	// nothing.
+	NotKeptOn func(ctx context.Context, runID string) ([]string, error)
+
 	// Drafts executes a draft under the calling person's own identity. Nil
 	// leaves the dry-run route unmounted; validate needs nothing but the
 	// source and stays either way.

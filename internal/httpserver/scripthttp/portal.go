@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/producedview"
+	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -784,6 +785,10 @@ type portalRunDetail struct {
 	// are left out, and state_read is empty for that reason rather than
 	// because the run read no state.
 	Withheld bool `json:"withheld,omitempty"`
+	// ArgumentsNotKeptOn are the connections whose calls the run's recording
+	// holds without what was sent (#3183): a test that replays the run matches
+	// those calls by their order. Only on the read of one run, absent for none.
+	ArgumentsNotKeptOn []string `json:"arguments_not_kept_on,omitempty" example:"translate"`
 }
 
 // adminsOnly reports whether run is one only an administrator reads in full:
@@ -1075,7 +1080,15 @@ func (h *Handler) portalGetRun(w http.ResponseWriter, r *http.Request, user *Por
 		httpjson.WriteJSON(w, http.StatusOK, readerDetail(run))
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, detailRun(run))
+	detail := detailRun(run)
+	if h.deps.NotKeptOn != nil {
+		if detail.ArgumentsNotKeptOn, err = h.deps.NotKeptOn(r.Context(), run.ID); err != nil {
+			reqlog.Failed(r, "scripts: reading what a run's recording left out failed", err)
+			httpjson.WriteError(w, http.StatusInternalServerError, "failed to read the run's recording")
+			return
+		}
+	}
+	httpjson.WriteJSON(w, http.StatusOK, detail)
 }
 
 // ReadableRun reads the run in the path for a caller entitled to all of it,

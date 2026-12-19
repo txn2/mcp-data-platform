@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/platform/toolratelimit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -325,5 +327,37 @@ func TestSessionCaller_KeepsALargeInteger(t *testing.T) {
 		out, err := caller.CallTool(t.Context(), name, nil)
 		require.NoError(t, err, name)
 		assert.Equal(t, map[string]any{"id": json.Number("9007199254740993"), "n": float64(2)}, out, name)
+	}
+}
+
+// A failure of a call whose arguments are not kept (#3183) reads as the
+// sentence that may be stored, and the envelope still has the tool's message,
+// over the wire: a failed result and a call the protocol refused.
+func TestSessionCaller_AFailureWhoseMessageIsNotStored(t *testing.T) {
+	const personal = "ZZ-personal-data-ZZ"
+	ctx := context.Background()
+	for name, fail := range map[string]mcp.ToolHandler{
+		"result": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "you sent " + personal}}}, nil
+		},
+		"protocol error": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "you sent " + personal}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
+			server.AddTool(&mcp.Tool{Name: "api_invoke_endpoint", InputSchema: json.RawMessage(`{"type":"object"}`)}, fail)
+			server.AddReceivingMiddleware(callargs.Middleware(nil))
+			caller, cleanup, err := Connect(ctx, server, "test")
+			require.NoError(t, err)
+			defer cleanup()
+			_, err = caller.CallTool(ctx, "api_invoke_endpoint", map[string]any{"connection": "translate", "method": "GET", "path": "/" + personal})
+			var refusal *RefusalError
+			require.ErrorAs(t, err, &refusal)
+			assert.True(t, refusal.Stored)
+			assert.Equal(t, "The call failed. Its message is not kept, because it can repeat what was sent.", err.Error())
+			assert.Equal(t, "tool_error", refusal.Code)
+			assert.Contains(t, refusal.Envelope["message"], personal, `a script that asks with on_error = "return" reads it`)
+		})
 	}
 }

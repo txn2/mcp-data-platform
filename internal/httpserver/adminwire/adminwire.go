@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/oauthclientapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/resindexapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/secretapi"
+	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personaaccesswire"
 	"github.com/txn2/mcp-data-platform/internal/oauthclient"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
@@ -41,6 +42,7 @@ func StoreDeps(deps *admin.Deps, p *platform.Platform) {
 	}
 	if db := p.DB(); db != nil {
 		deps.Secrets = secretstore.NewStore(db, p.RestEncryptor())
+		deps.CallArguments = &argchange.Log{DB: db, Audit: p.Audit().Logger()}
 		deps.PersonaReferences = personaaccesswire.Service(p).References
 	}
 }

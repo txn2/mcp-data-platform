@@ -403,7 +403,7 @@ func TestCapture_WritesRunAsTheViewerAndAreListed(t *testing.T) {
 	require.NotNil(t, p.Write)
 
 	u, _ := url.Parse("https://shop.example.com/endpoints/save-preferences/../save-preferences?x=1")
-	f, ok := p.Write(http.MethodPost, u, http.Header{"Content-Type": {"application/json"}, "Cookie": {"no"}, "Origin": {"https://shop.example.com"}}, []byte(`{"theme":"dark"}`))
+	f, ok := p.Write(http.MethodPost, u, true, http.Header{"Content-Type": {"application/json"}, "Cookie": {"no"}, "Origin": {"https://shop.example.com"}}, []byte(`{"theme":"dark"}`))
 	require.True(t, ok)
 	assert.Equal(t, http.StatusCreated, f.Status)
 	assert.JSONEq(t, `{"saved":true}`, string(f.Body))
@@ -412,16 +412,16 @@ func TestCapture_WritesRunAsTheViewerAndAreListed(t *testing.T) {
 	assert.Equal(t, []Write{{Method: http.MethodPost, Endpoint: "/endpoints/save-preferences", Status: http.StatusCreated}}, writes.Made())
 
 	u2, _ := url.Parse("https://shop.example.com/endpoints/notes/")
-	_, ok = p.Write(http.MethodPut, u2, nil, nil)
+	_, ok = p.Write(http.MethodPut, u2, true, nil, nil)
 	require.True(t, ok)
 	assert.Equal(t, Write{Method: http.MethodPut, Endpoint: "/endpoints/notes/", Status: http.StatusCreated}, writes.Made()[1], "the root of an endpoint keeps its slash")
 	for _, path := range []string{"/api/v1/anything", "/endpoints/_preview/x", "/environments/prod/endpoints/x", "/endpoints/../api/v1/x", "/endpoints/_preview"} {
 		u, _ := url.Parse("https://shop.example.com" + path)
-		_, ok := p.Write(http.MethodPost, u, nil, nil)
+		_, ok := p.Write(http.MethodPost, u, true, nil, nil)
 		assert.False(t, ok, path)
 	}
 	nobody := (Release{Server: g}).Capture(ctx, route, nil, View{Address: "/", Writes: writes}, CaptureRoutes{})
-	_, ok = nobody.Write(http.MethodPost, u, nil, nil)
+	_, ok = nobody.Write(http.MethodPost, u, true, nil, nil)
 	assert.False(t, ok, "nobody signed in")
 	assert.Len(t, writes.Made(), 2)
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -37,6 +38,9 @@ type systemInfoResponse struct {
 	// ReferenceScheme is the scheme the references the platform hands out
 	// start with, server.reference_scheme (#2776).
 	ReferenceScheme string `json:"reference_scheme" example:"mcp"`
+	// EgressDenyCIDRs are the ranges no fetch the platform makes for someone
+	// else's content reaches, egress.deny_cidrs (#3181). Empty for none.
+	EgressDenyCIDRs []string `json:"egress_deny_cidrs" example:"203.0.113.0/24"`
 }
 
 // systemFeatures lists platform features based on runtime availability.
@@ -66,6 +70,7 @@ func (h *Handler) getSystemInfo(w http.ResponseWriter, r *http.Request) {
 		BuildDate:       buildinfo.Date,
 		ConfigMode:      configModeFile,
 		ReferenceScheme: refscheme.Scheme(),
+		EgressDenyCIDRs: egressguard.DeniedRanges(),
 	}
 	if cfg != nil {
 		resp.Name = cfg.Server.Name

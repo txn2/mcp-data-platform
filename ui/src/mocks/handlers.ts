@@ -1935,6 +1935,7 @@ export const handlers = [
           jwt_issued_at_skew: "30s",
           static_headers: { "x-erp-folder": "[REDACTED]" },
         },
+        call_arguments: { kept: true, changes: [] },
         created_by: "admin@example.com",
         updated_at: new Date(Date.now() - 5 * 86400000).toISOString(),
       },
@@ -1961,6 +1962,12 @@ export const handlers = [
           jwt_audience: "https://login.ledger.example.com",
           jwt_token_lifetime: "180s",
           jwt_issued_at_skew: "30s",
+          keep_call_arguments: false,
+        },
+        // It stopped keeping what callers send (#3183).
+        call_arguments: {
+          kept: false,
+          changes: [{ kept: false, by: "admin@example.com", at: new Date(Date.now() - 6 * 86400000).toISOString() }],
         },
         created_by: "admin@example.com",
         updated_at: new Date(Date.now() - 6 * 86400000).toISOString(),

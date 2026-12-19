@@ -15,6 +15,7 @@ import (
 	"go.starlark.net/starlark"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/filescan/filescantest"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
@@ -497,4 +498,38 @@ func TestRun_ADraftReadsItsApplicationsEnvironment(t *testing.T) {
 		Source: src, Name: "x", Identity: jane, Script: &script.Script{ID: "part"},
 	})
 	require.ErrorContains(t, err, "first environment", "a draft never runs with variables it could not read")
+}
+
+// A draft's recording holds of a call what the policy keeps of it, and a call
+// the policy keeps whole as it was sent (#3183).
+func TestRun_RecordsACallWithoutItsArguments(t *testing.T) {
+	src := "def main():\n    platform.call(\"echo\", {\"text\": \"the letter\"})\n"
+	recorded := func(keeps callargs.Policy) map[string]any {
+		t.Helper()
+		st, s := &recordings{}, server(t)
+		mcp.AddTool(s, &mcp.Tool{Name: "echo", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
+			func(_ context.Context, _ *mcp.CallToolRequest, in struct {
+				Text string `json:"text"`
+			},
+			) (*mcp.CallToolResult, any, error) {
+				return nil, map[string]any{"length": len(in.Text)}, nil
+			})
+		outcome, err := New(s, nil, livewrite.Classifier(nil, nil)).WithRecordings(st).WithCallArguments(keeps).
+			Run(t.Context(), Request{Source: src, Name: "letters", Identity: jane})
+		require.NoError(t, err)
+		require.False(t, outcome.Failed(), "%v", outcome.Err)
+		require.Len(t, st.saved, 1)
+		rec, err := scriptrec.Decode(st.saved[0].Data)
+		require.NoError(t, err)
+		require.Len(t, rec.Calls, 1)
+		return rec.Calls[0].Args
+	}
+	drops := func(context.Context, string, map[string]any) *callargs.Call {
+		kept := map[string]any{"text": callargs.Marker}
+		return &callargs.Call{Connection: "letters", Args: kept, Row: kept}
+	}
+	assert.Equal(t, callargs.Marker, recorded(drops)["text"])
+	assert.Equal(t, "the letter", recorded(func(context.Context, string, map[string]any) *callargs.Call { return nil })["text"])
+	var none *Runner
+	assert.Nil(t, none.WithCallArguments(drops))
 }

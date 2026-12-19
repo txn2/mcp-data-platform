@@ -44,6 +44,10 @@ Collections use the same sharing system as individual assets:
 - **User shares**: share with specific email addresses, restricted to that recipient, with Viewer or Editor permission. The email field suggests known teammates as you type (name + email, with an "Invited" badge for people an admin pre-added who have not signed in yet); you can still type any email that is not in the directory
 - **Share management**: view active shares with their access mode, copy links, revoke access
 
+Each person or persona holds one share of a collection (#3187). Sharing again with somebody who has access changes what they can do instead of adding a second share, and they are told only when it lets them edit. Removing somebody says what still lets them open the collection: a persona they are in, or a link.
+
+An agent does the same with `manage_asset`: `share`, `list_shares` and `revoke_share` take a `collection_id`. See [Sharing an asset from the session](../server/tools.md#sharing-an-asset-from-the-session).
+
 An **Editor** share on a collection grants the collection itself, not only the assets in it: the recipient can rename it, rewrite its description, add and reorder sections, and change the thumbnail size. What an Editor never gets is owner authority — deleting the collection, sharing it onward, and reading its list of shares stay with the owner, so a person you trusted to edit cannot hand your collection to someone else or destroy it. A **Viewer** share reads and nothing more; the viewer is offered no edit control at all rather than one that fails on save.
 
 Platform administrators hold owner authority over every asset, collection, and personal prompt, including sharing one they do not own. That is not an extra power: an admin can already read, edit, and delete any asset from the admin portal, so sharing is the weaker right of the two. Every share still records who created it, so an admin-created share is attributed to the admin rather than to the owner.

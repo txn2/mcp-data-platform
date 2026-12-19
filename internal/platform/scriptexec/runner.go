@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
@@ -75,6 +76,9 @@ type runner struct {
 	// recordings keeps what each run's host calls were answered (#1939);
 	// nil keeps nothing.
 	recordings scriptrec.Store
+	// keeps decides what a recording keeps of an API call's arguments (#3183);
+	// nil keeps none.
+	keeps callargs.Policy
 	// libraries is where a run's loads are read from (#1941), and sources
 	// the files a version loads as text (#2113).
 	libraries scriptlib.Source
@@ -95,7 +99,7 @@ func newRunner(runs script.RunStore, cfg Config) *runner {
 		runs: runs, server: cfg.Server, export: cfg.Export,
 		audit: cfg.Audit, destinations: cfg.Destinations, subjects: cfg.Subjects,
 		portalURL: cfg.PortalURL, limits: cfg.Limits.WithDefaults(),
-		reportEvery: liveReportEvery, recordings: cfg.Recordings, libraries: cfg.libraries(), sources: cfg.Sources,
+		reportEvery: liveReportEvery, recordings: cfg.Recordings, keeps: cfg.CallArguments, libraries: cfg.libraries(), sources: cfg.Sources,
 		lineage: cfg.Lineage, tokens: cfg.Tokens, scanner: cfg.Scanner, environments: cfg.Environments, access: cfg.Access,
 	}
 }
@@ -243,7 +247,7 @@ func (r *runner) record(opts *scriptrun.Options) *scriptrec.Recorder {
 		RunID: opts.RunID, FireTime: opts.FireTime, Params: opts.Params, State: opts.State, Event: opts.Event,
 		RunURL: opts.RunURL, MaxRows: opts.MaxRows, Preview: opts.Exporter == nil,
 		Files: scriptres.PinsOf(opts.Libraries),
-	})
+	}).WithArguments(r.keeps)
 	opts.OnCall = rec.OnCall
 	opts.Exporter = rec.Exporter(opts.Exporter)
 	return rec

@@ -83,12 +83,13 @@ func (s *Store) open(rec *scriptrec.Stored) error {
 
 // columns is the column list every SELECT reads, mirrored by scan.
 const columns = `run_id, COALESCE(script_id::text, ''), script_name, kind, recorded_by,
-	COALESCE(version, 0), source_sha256, succeeded, reason, bytes, kept, created_at, data`
+	COALESCE(version, 0), source_sha256, succeeded, reason, bytes, kept, created_at, arguments_not_kept_on, data`
 
 func scan(row interface{ Scan(...any) error }) (*scriptrec.Stored, error) {
 	var s scriptrec.Stored
 	err := row.Scan(&s.RunID, &s.ScriptID, &s.ScriptName, &s.Kind, &s.RecordedBy,
-		&s.Version, &s.SourceSHA256, &s.Succeeded, &s.Reason, &s.Bytes, &s.Kept, &s.CreatedAt, &s.Data)
+		&s.Version, &s.SourceSHA256, &s.Succeeded, &s.Reason, &s.Bytes, &s.Kept, &s.CreatedAt,
+		pq.Array(&s.ArgumentsNotKeptOn), &s.Data)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // wrapped by the caller, which names the read
 	}
@@ -115,17 +116,28 @@ func (s *Store) Save(ctx context.Context, rec scriptrec.Stored) error {
 	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO script_recordings (run_id, script_id, script_name, kind, recorded_by,
-		                               version, source_sha256, succeeded, reason, bytes, data)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		                               version, source_sha256, succeeded, reason, bytes, data,
+		                               arguments_not_kept_on)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (run_id) DO UPDATE SET
 		    succeeded = EXCLUDED.succeeded, reason = EXCLUDED.reason,
-		    bytes = EXCLUDED.bytes, data = EXCLUDED.data, created_at = NOW()`,
+		    bytes = EXCLUDED.bytes, data = EXCLUDED.data,
+		    arguments_not_kept_on = EXCLUDED.arguments_not_kept_on, created_at = NOW()`,
 		rec.RunID, scriptID, rec.ScriptName, rec.Kind, rec.RecordedBy,
-		version, rec.SourceSHA256, rec.Succeeded, rec.Reason, len(rec.Data), data)
+		version, rec.SourceSHA256, rec.Succeeded, rec.Reason, len(rec.Data), data,
+		pq.Array(notNull(rec.ArgumentsNotKeptOn)))
 	if err != nil {
 		return fmt.Errorf("save script recording: %w", err)
 	}
 	return nil
+}
+
+// notNull is names, [] for none: the column holds no NULL.
+func notNull(names []string) []string {
+	if names == nil {
+		return []string{}
+	}
+	return names
 }
 
 // Get returns one recording.
@@ -142,6 +154,18 @@ func (s *Store) Get(ctx context.Context, runID string) (*scriptrec.Stored, error
 		return nil, err
 	}
 	return rec, nil
+}
+
+// NotKeptOn lists the connections whose calls a run's recording holds without
+// their arguments (#3183): [] for none, and for a run with no recording.
+func (s *Store) NotKeptOn(ctx context.Context, runID string) ([]string, error) {
+	out := []string{}
+	err := s.db.QueryRowContext(ctx,
+		`SELECT arguments_not_kept_on FROM script_recordings WHERE run_id = $1`, runID).Scan(pq.Array(&out))
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read what a script recording left out: %w", err)
+	}
+	return out, nil
 }
 
 // Recent returns the newest replayable recordings of the script's successful

@@ -24,6 +24,8 @@ type memShares struct {
 	colls   []string
 	collErr error
 	err     error
+	// collPerm is what everyone holds on a collection.
+	collPerm portaldomain.SharePermission
 }
 
 func (m *memShares) ListByAsset(context.Context, string) ([]portaldomain.Share, error) {
@@ -59,7 +61,10 @@ func (m *memShares) GetUserAssetPermissionViaCollection(_ context.Context, _, us
 	return "", errors.New("none")
 }
 
-func (*memShares) GetUserCollectionPermission(context.Context, string, string, string) (portaldomain.SharePermission, error) {
+func (m *memShares) GetUserCollectionPermission(context.Context, string, string, string) (portaldomain.SharePermission, error) {
+	if m.collPerm != "" {
+		return m.collPerm, nil
+	}
 	return "", errors.New("none")
 }
 
@@ -80,6 +85,12 @@ type memCollections struct{ portaldomain.CollectionStore }
 
 func (memCollections) Get(_ context.Context, id string) (*portaldomain.Collection, error) {
 	return &portaldomain.Collection{ID: id, Name: "Board pack", OwnerID: "u-dana"}, nil
+}
+
+type noCollections struct{ portaldomain.CollectionStore }
+
+func (noCollections) Get(context.Context, string) (*portaldomain.Collection, error) {
+	return nil, errors.New("none")
 }
 
 type settings struct {
@@ -266,6 +277,51 @@ func TestAfter(t *testing.T) {
 	m.err = errors.New("down")
 	r = svc.After(ctx, gone, dana)
 	assert.Contains(t, r.Sentence(), "could not be checked")
+}
+
+// A collection's revoke answers what still opens the collection (#3187).
+func TestAfterCollection(t *testing.T) {
+	ctx := context.Background()
+	in := func(s portaldomain.Share) portaldomain.Share { s.CollectionID, s.AssetID = "c1", ""; return s }
+	gone := in(to("gone", "lee@example.com", viewer))
+	svc, m, _ := build(gone, in(portaldomain.Share{ID: "g", SharedWithPersona: "analyst"}), in(portaldomain.Share{ID: "l"}))
+	lee := &access.User{UserID: "u-lee", Email: "lee@example.com"}
+	who, persona := lee, "analyst"
+	svc.cfg.Person = func(context.Context, string, string) (*access.User, string) { return who, persona }
+	assert.Equal(t, []string{"the analyst group has access", "anyone with its link can"}, svc.After(ctx, gone, dana).StillOpens)
+
+	m.rows = nil
+	assert.Equal(t, "They can no longer open it.", svc.After(ctx, gone, dana).Sentence())
+	who = dana
+	assert.Equal(t, []string{"they own it"}, svc.After(ctx, gone, dana).StillOpens)
+	who, m.collPerm = lee, viewer
+	assert.Equal(t, []string{"they have access another way"}, svc.After(ctx, gone, dana).StillOpens)
+	svc.cfg.Collections = noCollections{}
+	assert.True(t, svc.After(ctx, gone, dana).Unchecked)
+	m.err = errors.New("down")
+	assert.True(t, svc.After(ctx, gone, dana).Unchecked)
+}
+
+func TestSharesOf(t *testing.T) {
+	dead := to("4", "lee@example.com", viewer)
+	dead.Revoked = true
+	all := []portaldomain.Share{
+		to("1", "Lee@example.com", viewer), to("2", "lee@example.com", editor), to("3", "sam@example.com", viewer),
+		{ID: "p", SharedWithPersona: "finance"},
+		{ID: "link"},
+		dead,
+	}
+	ids := func(whose portaldomain.Share) string {
+		theirs := SharesOf(all, whose)
+		out := make([]string, 0, len(theirs))
+		for _, s := range theirs {
+			out = append(out, s.ID)
+		}
+		return strings.Join(out, " ")
+	}
+	assert.Equal(t, "1 2", ids(portaldomain.Share{SharedWithEmail: "lee@example.com"}))
+	assert.Equal(t, "p", ids(portaldomain.Share{SharedWithPersona: "finance"}))
+	assert.Empty(t, ids(portaldomain.Share{}), "a link is nobody's")
 }
 
 func TestRoutes(t *testing.T) {

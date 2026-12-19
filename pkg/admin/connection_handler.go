@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
+	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
+	"github.com/txn2/mcp-data-platform/internal/connredacted"
 	"github.com/txn2/mcp-data-platform/internal/connsecretref"
 	"github.com/txn2/mcp-data-platform/internal/conntrim"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -311,7 +314,7 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	connsecretref.DropCarriedSessionSecret(req.Config, redactedValue)
 
 	// If any sensitive field is "[REDACTED]", preserve the existing value from the store.
-	if hasRedactedValues(req.Config) {
+	if connredacted.Held(req.Config) {
 		existing, err := h.deps.ConnectionStore.Get(r.Context(), kind, name)
 		if err == nil && existing != nil {
 			// The stored config is canonicalized for the merge too: a row
@@ -322,9 +325,16 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 			if storedErr != nil {
 				stored = existing.Config
 			}
-			req.Config = mergeRedactedFields(req.Config, stored)
+			req.Config = connredacted.Fill(req.Config, stored)
 		}
 	}
+
+	before, err := h.storedAPIConfig(r.Context(), kind, name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to read the stored connection instance")
+		return
+	}
+	callargs.Carry(before, req.Config)
 
 	if msg, ok := h.validateConnectionCatalog(r.Context(), kind, req.Config); !ok {
 		writeError(w, http.StatusBadRequest, msg)
@@ -375,10 +385,39 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	}
 
 	h.activateConnection(inst)
+	if kind == connectionKindAPI {
+		h.deps.CallArguments.Saved(r.Context(), name, author, before, inst.Config)
+	}
 
 	warnings := connectionWarnings(kind, inst.Config)
 	inst.Config = redactConnectionConfig(inst.Config)
 	writeJSON(w, http.StatusOK, connectionSaveResponse{ConnectionInstance: inst, Warnings: warnings})
+}
+
+// storedAPIConfig is the configuration an API connection is saved with now, empty
+// for another kind and for a connection not saved yet. It is what a save is
+// compared with to tell whether it changed keep_call_arguments (#3183). A
+// connection whose secrets no longer open answers with that setting alone, so a
+// save can still replace them; one whose setting cannot be read stops the save.
+func (h *Handler) storedAPIConfig(ctx context.Context, kind, name string) (map[string]any, error) {
+	none := map[string]any{}
+	if kind != connectionKindAPI {
+		return none, nil
+	}
+	stored, err := h.deps.ConnectionStore.Get(ctx, kind, name)
+	if errors.Is(err, platform.ErrConnectionNotFound) || (err == nil && stored == nil) {
+		return none, nil
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "connections: the stored connection does not open; a save replaces it",
+			logKeyName, logsan.SanitizeForLog(name), logKeyError, logsan.SanitizeForLog(err.Error()))
+		setting, settingErr := h.deps.CallArguments.Stored(ctx, name)
+		if settingErr != nil {
+			return nil, fmt.Errorf("reading the stored connection: %w", settingErr)
+		}
+		return setting, nil
+	}
+	return stored.Config, nil
 }
 
 // deleteConnectionInstance handles DELETE /api/v1/admin/connection-instances/{kind}/{name}.
@@ -472,6 +511,8 @@ type effectiveConnection struct {
 	*toolkit.StatementLimits
 	// FileDeclared marks a connection the platform configuration file declares, which cannot be deleted through this API. Source cannot answer it: the connection backfill gives a file-configured connection a stored row too, so it reports "both" as well.
 	FileDeclared bool `json:"file_declared,omitempty" example:"true"`
+	// CallArguments says whether records of calls on an API connection keep what callers send, and when that was changed and by whom. Absent for every other kind.
+	CallArguments *argchange.State `json:"call_arguments,omitempty"`
 }
 
 // listEffectiveConnections returns the merged view of file-configured and DB-managed connections.
@@ -503,7 +544,33 @@ func (h *Handler) listEffectiveConnections(w http.ResponseWriter, r *http.Reques
 		result[i].Config = redactConnectionConfig(result[i].Config)
 		result[i].FileDeclared = h.fileDeclaresConnection(result[i].Kind, result[i].Name)
 	}
+	if err := h.addCallArguments(r.Context(), result); err != nil {
+		slog.WarnContext(r.Context(), "connections: call argument changes", logKeyError, logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, "failed to load when the connections' call arguments were kept")
+		return
+	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// addCallArguments gives each API connection its keep_call_arguments and the
+// changes of it.
+func (h *Handler) addCallArguments(ctx context.Context, conns []effectiveConnection) error {
+	configs := map[string]map[string]any{}
+	for _, c := range conns {
+		if c.Kind == connectionKindAPI {
+			configs[c.Name] = c.Config
+		}
+	}
+	states, err := h.deps.CallArguments.States(ctx, configs)
+	if err != nil {
+		return fmt.Errorf("listing connections: %w", err)
+	}
+	for i := range conns {
+		if conns[i].Kind == connectionKindAPI {
+			conns[i].CallArguments = states[conns[i].Name]
+		}
+	}
+	return nil
 }
 
 // liveConnectionInfo holds metadata from a running toolkit instance.
@@ -807,45 +874,6 @@ func redactNestedMapValues(raw any) any {
 	return raw
 }
 
-// hasRedactedValues returns true if any sensitive key has the "[REDACTED]" placeholder.
-func hasRedactedValues(config map[string]any) bool {
-	for _, key := range connectionSensitiveKeys {
-		if v, ok := config[key]; ok {
-			if s, isStr := v.(string); isStr && s == redactedValue {
-				return true
-			}
-		}
-	}
-	for _, key := range nestedMapSensitiveKeys {
-		if nestedMapHasRedacted(config[key]) {
-			return true
-		}
-	}
-	return false
-}
-
-// nestedMapHasRedacted reports whether any inner string value equals
-// redactedValue. Used so an update that only re-asserts the existing
-// (redacted) header values triggers mergeRedactedFields and preserves
-// the stored secret instead of overwriting it with "[REDACTED]".
-func nestedMapHasRedacted(raw any) bool {
-	switch v := raw.(type) {
-	case map[string]any:
-		for _, val := range v {
-			if s, ok := val.(string); ok && s == redactedValue {
-				return true
-			}
-		}
-	case map[string]string:
-		for _, s := range v {
-			if s == redactedValue {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // activateConnection hot-adds the connection to its toolkit. Extracted to
 // reduce setConnectionInstance complexity.
 func (h *Handler) activateConnection(inst platform.ConnectionInstance) {
@@ -932,67 +960,4 @@ func (h *Handler) hotRemoveConnection(kind, name string) {
 	if h.deps.ReloadNotifier != nil {
 		h.deps.ReloadNotifier.PublishConnectionReload(kind, name, platform.ReloadDelete)
 	}
-}
-
-// mergeRedactedFields replaces "[REDACTED]" values in submitted config with
-// their existing counterparts from the stored config.
-func mergeRedactedFields(submitted, existing map[string]any) map[string]any {
-	for _, key := range connectionSensitiveKeys {
-		if v, ok := submitted[key]; ok {
-			if s, isStr := v.(string); isStr && s == redactedValue {
-				if existingVal, found := existing[key]; found {
-					submitted[key] = existingVal
-				}
-			}
-		}
-	}
-	for _, key := range nestedMapSensitiveKeys {
-		if _, present := submitted[key]; !present {
-			continue
-		}
-		submitted[key] = mergeRedactedNestedMap(submitted[key], existing[key])
-	}
-	return submitted
-}
-
-// mergeRedactedNestedMap merges a submitted nested map with the stored
-// one: any inner string value equal to redactedValue is replaced with
-// the stored counterpart. Inner names absent from submitted are
-// dropped (operator deleted that header); names absent from existing
-// are kept (operator added a new header). Returns the submitted value
-// unchanged when it is not a map (defensive passthrough — a non-map
-// shape under a sensitive nested key is an upstream bug, not this
-// function's to silently rewrite).
-func mergeRedactedNestedMap(submitted, existing any) any {
-	subMap := nestedMapAsAny(submitted)
-	if subMap == nil {
-		return submitted
-	}
-	existMap := nestedMapAsAny(existing)
-	for k, v := range subMap {
-		s, isStr := v.(string)
-		if !isStr || s != redactedValue {
-			continue
-		}
-		if existVal, ok := existMap[k]; ok {
-			subMap[k] = existVal
-		}
-	}
-	return subMap
-}
-
-// nestedMapAsAny coerces a value into map[string]any if it's a map,
-// or returns nil. map[string]string is upcast for uniform handling.
-func nestedMapAsAny(raw any) map[string]any {
-	switch v := raw.(type) {
-	case map[string]any:
-		return v
-	case map[string]string:
-		out := make(map[string]any, len(v))
-		for k, s := range v {
-			out[k] = s
-		}
-		return out
-	}
-	return nil
 }

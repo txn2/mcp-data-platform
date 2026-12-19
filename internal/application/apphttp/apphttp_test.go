@@ -17,9 +17,12 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
+	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
+	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
 type store struct {
@@ -355,6 +358,42 @@ func TestWithoutBundlesAndStatus(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, status(errors.New("boom")))
 	assert.Equal(t, http.StatusConflict, status(application.ErrStale))
 	assert.NotPanics(t, func() { Register(http.NewServeMux(), nil, Config{}) })
+}
+
+// A release whose migration the database refuses answers 422 with what the
+// database said and which migrations stay applied; the audit row's text is the
+// value-free summary alone (#3180).
+func TestAFailedMigrationIsAnsweredToThePersonReleasing(t *testing.T) {
+	failed := &postgreskit.FailedError{
+		Summary:   "migration 4: postgres: statement failed with SQLSTATE 23505 (unique_violation)",
+		Migration: &pgmigration.Failure{Migration: 4, SQLState: "23505", Message: "could not create", Detail: "Key (email)=(marker3180) is duplicated."},
+	}
+	answered := func(err error) (map[string]any, middleware.AuditEvent) {
+		rows := &auditor{}
+		h := &handler{cfg: Config{Audit: rows}}
+		w := httptest.NewRecorder()
+		h.record(httptest.NewRequestWithContext(context.Background(), "POST", "/", http.NoBody), application.Actor{}, "release", nil, err)
+		h.answer(w, nil, err)
+		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		require.Len(t, rows.events, 1)
+		return body, rows.events[0]
+	}
+
+	for name, left := range map[string][]int{"none": nil, "two": {2, 3}} {
+		body, row := answered(fmt.Errorf("nothing was released: %w", &appschema.FailedError{Err: failed, Left: left}))
+		assert.Contains(t, body["detail"], "nothing was released", name)
+		f, _ := body["failure"].(map[string]any)
+		assert.Equal(t, "Key (email)=(marker3180) is duplicated.", f["detail"], name)
+		stays, ok := body["stays_applied"].([]any)
+		assert.True(t, ok, "[] for none, never absent")
+		assert.Len(t, stays, len(left), name)
+		assert.Contains(t, row.ErrorMessage, "SQLSTATE 23505")
+		assert.NotContains(t, fmt.Sprintf("%+v %v", row, body["detail"]), "marker3180", name)
+	}
+	body, _ := answered(fmt.Errorf("nothing was rolled back: %w", failed))
+	assert.NotContains(t, body, "stays_applied", "a rollback reverts; nothing says what stays")
 }
 
 // TestDatabasesRoute is the route the New application dialog fills its

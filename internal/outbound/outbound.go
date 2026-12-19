@@ -184,7 +184,7 @@ func Transport(base http.RoundTripper, o Options) http.RoundTripper {
 		otelOpts = append(otelOpts, otelhttp.WithPropagators(propagation.NewCompositeTextMapPropagator()))
 	}
 	return &transport{
-		next:       useragent.Transport(otelhttp.NewTransport(spanURL{base: base}, otelOpts...)),
+		next:       useragent.Transport(otelhttp.NewTransport(spanURL{base: base, kind: o.Kind}, otelOpts...)),
 		base:       base,
 		kind:       o.Kind,
 		connection: o.Connection,

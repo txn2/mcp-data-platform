@@ -17,6 +17,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/handlertransport"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -30,8 +31,8 @@ const actionExport = "export"
 
 // The formats export writes.
 const (
-	exportHTML = "html"
-	exportPDF  = "pdf"
+	exportHTML = toolschema.ExportHTML
+	exportPDF  = toolschema.ExportPDF
 )
 
 const (

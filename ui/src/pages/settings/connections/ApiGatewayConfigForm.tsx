@@ -17,6 +17,7 @@ import { SensitiveKeyValueEditor } from "./keyvalue";
 import { TLSMaterialEditor } from "./TlsMaterialEditor";
 import { APICatalogPicker, LegacyOpenAPISpecBanner } from "./ApiCatalogPicker";
 import { AdditionalHosts } from "./AdditionalHosts";
+import { KeepCallArgumentsField } from "./CallArgumentsCard";
 
 const TRUST_LEVELS = [
   { value: "untrusted", label: "Untrusted (default)" },
@@ -33,7 +34,13 @@ export function ApiGatewayConfigForm({
   onChange,
   connectionName,
   isCreate,
-}: ConfigFormProps & { connectionName: string; isCreate: boolean }) {
+  savedKeepsArguments = true,
+}: ConfigFormProps & {
+  connectionName: string;
+  isCreate: boolean;
+  /** Whether the saved connection keeps its call arguments (#3183); a new one does. */
+  savedKeepsArguments?: boolean;
+}) {
   const [authHelpOpen, setAuthHelpOpen] = useState(false);
   const [tlsHelpOpen, setTlsHelpOpen] = useState(false);
 
@@ -146,6 +153,8 @@ export function ApiGatewayConfigForm({
         options={TRUST_LEVELS}
         help="Trusted lets this connection's API catalog import its vendor's knowledge pages and automations, for people whose persona reaches this connection. Untrusted imports nothing."
       />
+
+      <KeepCallArgumentsField config={config} onChange={onChange} savedKeeps={savedKeepsArguments} />
 
       <HelpDialog
         open={authHelpOpen}

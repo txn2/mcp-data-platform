@@ -45,6 +45,24 @@ func TestAuditStore_Log_RealDB_RoundTrip(t *testing.T) {
 	assert.True(t, got[0].Success)
 }
 
+// TestAuditStore_RealDB_SaysWhichArgumentsWereNotKept: the column migration
+// 000321 adds reads back as it was written, false for every other row (#3183).
+func TestAuditStore_RealDB_SaysWhichArgumentsWereNotKept(t *testing.T) {
+	store := New(testdb.New(t), Config{RetentionDays: 30})
+	ctx := context.Background()
+	withheld := audit.NewEvent("api_invoke_endpoint").WithParameters(map[string]any{"connection": "translate", "body": "[REDACTED]"})
+	withheld.ArgumentsNotKept = true
+	require.NoError(t, store.Log(ctx, *withheld))
+	require.NoError(t, store.Log(ctx, *audit.NewEvent("trino_query")))
+
+	got, err := store.Query(ctx, audit.QueryFilter{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	for _, ev := range got {
+		assert.Equal(t, ev.ToolName == "api_invoke_endpoint", ev.ArgumentsNotKept, ev.ToolName)
+	}
+}
+
 // TestResourceUsage_RealDB_AggregatesReadEvents exercises the resource usage
 // rollup against the real partitioned audit_logs: the FILTER-ed window counts,
 // the per-surface grouping, and the JSONB parameter extraction the partial

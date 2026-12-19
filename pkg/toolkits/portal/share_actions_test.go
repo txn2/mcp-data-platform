@@ -56,6 +56,19 @@ func (s *recordingShareStore) ListByAsset(_ context.Context, assetID string) ([]
 	return out, nil
 }
 
+func (s *recordingShareStore) ListByCollection(_ context.Context, collectionID string) ([]portal.Share, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	var out []portal.Share
+	for _, sh := range s.shares {
+		if sh.CollectionID == collectionID {
+			out = append(out, sh)
+		}
+	}
+	return out, nil
+}
+
 func (s *recordingShareStore) GetByID(_ context.Context, id string) (*portal.Share, error) {
 	if s.getErr != nil {
 		return nil, s.getErr
@@ -177,7 +190,13 @@ func shareToolkit(t *testing.T, shares portal.ShareStore, dir DirectoryReader) *
 // a tool call is made as. Editors may share, as they may until an owner says
 // otherwise.
 func portalOver(assets portal.AssetStore, shares portal.ShareStore) http.Handler {
-	return portal.NewHandler(portal.Deps{AssetStore: assets, ShareStore: shares, EditorSharing: editorsShare(true)},
+	return portalWith(portal.Deps{AssetStore: assets, ShareStore: shares})
+}
+
+// portalWith is the portal's own routes over deps, as portalOver.
+func portalWith(deps portal.Deps) http.Handler {
+	deps.EditorSharing = editorsShare(true)
+	return portal.NewHandler(deps,
 		func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				c, _ := selfcall.From(r.Context())
@@ -711,15 +730,15 @@ func TestRevokeShareUnknownID(t *testing.T) {
 	assert.Contains(t, resultText(t, res), "share not found")
 }
 
-// A collection or prompt share is somebody else's surface; revoking it here
-// would run the asset ownership check against an asset that does not exist.
-func TestRevokeShareRejectsNonAssetShare(t *testing.T) {
-	shares := &recordingShareStore{shares: []portal.Share{{ID: "c1", CollectionID: "coll_1"}}}
+// A prompt's share is somebody else's surface; revoking it here would run the
+// asset ownership check against an asset that does not exist.
+func TestRevokeShareRejectsAPromptsShare(t *testing.T) {
+	shares := &recordingShareStore{shares: []portal.Share{{ID: "c1", PromptID: "prompt_1"}}}
 	tk := shareToolkit(t, shares, nil)
 
 	res := callManage(ownerCtx(), t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "c1"})
 	assert.True(t, res.IsError)
-	assert.Contains(t, resultText(t, res), "collection or a prompt")
+	assert.Contains(t, resultText(t, res), "on a prompt")
 	assert.False(t, shares.shares[0].Revoked)
 }
 

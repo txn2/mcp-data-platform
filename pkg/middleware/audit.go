@@ -68,6 +68,10 @@ type AuditEvent struct {
 	// FeedbackPrompt is the prompt to post platform feedback or capture
 	// knowledge the call's result carried (#2885), "" for none.
 	FeedbackPrompt string `json:"feedback_prompt,omitempty"`
+	// ArgumentsNotKept is true for a call on a connection whose
+	// keep_call_arguments is off (#3183): Parameters says what was called and
+	// not what was sent.
+	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty"`
 }
 
 // NoopAuditLogger discards all audit events.

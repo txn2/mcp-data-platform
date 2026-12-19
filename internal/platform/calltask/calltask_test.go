@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/mcptask"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -485,4 +486,36 @@ func TestDefaults(t *testing.T) {
 	assert.Nil(t, snap.Error, "an unreadable stored error is left out")
 	assert.Nil(t, nullJSON(nil))
 	assert.Equal(t, []byte(`{}`), nullJSON(json.RawMessage(`{}`)))
+}
+
+// A task's stored answer to a call whose arguments are not kept (#3183) has a
+// failure's status and not its message, and a success as it was.
+func TestATaskKeepsNoMessageThatCanRepeatTheArguments(t *testing.T) {
+	const personal = "ZZ-personal-data-ZZ"
+	for name, tc := range map[string]struct {
+		res  mcp.Result
+		err  error
+		want string
+	}{
+		"success":      {res: textResult("exported 10 rows"), want: "exported 10 rows"},
+		"failure":      {res: &mcp.CallToolResult{IsError: true, Meta: mcp.Meta{callargs.MetaStatus: 400}, Content: []mcp.Content{&mcp.TextContent{Text: personal}}}, want: "The upstream answered 400."},
+		"error":        {err: errors.New(personal), want: "The call failed."},
+		"not a result": {res: &mcp.ListToolsResult{}, want: msgNoToolResult},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newMemStore()
+			r := New(Options{Store: store})
+			ctx := callargs.With(caller("jane", false), &callargs.Call{Connection: "translate"})
+			snap, err := r.Start(ctx, "api_export", func(context.Context) (mcp.Result, error) { return tc.res, tc.err })
+			require.NoError(t, err)
+			<-store.finished
+			got, err := r.Get(caller("jane", false), snap.ID)
+			require.NoError(t, err)
+			raw, err := json.Marshal(got)
+			require.NoError(t, err)
+			stored := string(raw) + string(got.Result)
+			assert.Contains(t, stored, tc.want)
+			assert.NotContains(t, stored, personal)
+		})
+	}
 }

@@ -582,7 +582,64 @@ function automationEvents(): AuditEvent[] {
   return events;
 }
 
-export const mockAuditEvents = [...generateEvents(500), ...automationEvents()].sort(
+// Calls on a connection that does not keep what callers send (#3183): what was
+// called and how it went, and the marker for each thing that was sent. One no
+// operation of the catalog matches keeps its method alone.
+function withheldEvents(): AuditEvent[] {
+  const common = {
+    request_id: "req-withheld",
+    session_id: agentSessions[0]!,
+    user_id: MOCK_CALLER_EMAIL,
+    user_email: MOCK_CALLER_EMAIL,
+    persona: "data-engineer",
+    tool_name: "api_invoke_endpoint",
+    toolkit_kind: "api",
+    toolkit_name: "api",
+    connection: "acme-ledger-api",
+    arguments_not_kept: true,
+    content_blocks: 1,
+    transport: "http",
+    source: "mcp",
+    enrichment_applied: false,
+    authorized: true,
+  };
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return [
+    {
+      ...common,
+      id: "evt-withheld-1",
+      timestamp: ago(90),
+      duration_ms: 412,
+      purpose: "Posting the corrected payroll entry the controller approved.",
+      parameters: {
+        connection: "acme-ledger-api",
+        operation_id: "createEntry",
+        method: "POST",
+        path: "/ledgers/{ledger}/entries",
+        path_params: "[REDACTED]",
+        body: "[REDACTED]",
+      },
+      success: true,
+      request_chars: 640,
+      response_chars: 210,
+    },
+    {
+      ...common,
+      id: "evt-withheld-2",
+      timestamp: ago(95),
+      duration_ms: 120,
+      purpose: "Posting the corrected payroll entry the controller approved.",
+      parameters: { connection: "acme-ledger-api", method: "POST", path: "[REDACTED]", body: "[REDACTED]" },
+      success: false,
+      error_category: "upstream_4xx",
+      error_message: "The upstream answered 400. Its message is not kept, because it can repeat what was sent.",
+      request_chars: 655,
+      response_chars: 388,
+    },
+  ];
+}
+
+export const mockAuditEvents = [...generateEvents(500), ...automationEvents(), ...withheldEvents()].sort(
   (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
 );
 

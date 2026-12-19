@@ -16,6 +16,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/retention"
@@ -363,6 +364,12 @@ func New(opts ...Option) (*Platform, error) {
 	// and resource URIs too unless resources.managed.uri_scheme names its own
 	// (#2776).
 	if err := refscheme.Configure(options.Config.Server.ReferenceScheme, options.Config.Resources.Managed.URIScheme); err != nil {
+		return nil, err //nolint:wrapcheck // names the setting already
+	}
+
+	// Read by every egress guard at each dial, so it is in force before one is
+	// built (#3181).
+	if err := egressguard.Configure(options.Config.Egress); err != nil {
 		return nil, err //nolint:wrapcheck // names the setting already
 	}
 

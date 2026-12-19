@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/egressguard"
 )
 
 // newTestHandler builds the util handler with loopback exempted from
@@ -364,17 +367,17 @@ func TestValidateFetchMethod(t *testing.T) {
 	}
 }
 
-func TestRedactedURL(t *testing.T) {
+func TestHostOnly(t *testing.T) {
 	u, err := url.Parse("https://blob.example.net/container/file.json?sig=SECRET&se=2026")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := redactedURL(u)
-	if got != "https://blob.example.net/container/file.json" {
-		t.Errorf("redactedURL = %q", got)
+	got := hostOnly(u)
+	if got != "https://blob.example.net" {
+		t.Errorf("hostOnly = %q", got)
 	}
-	if redactedURL(nil) != "" {
-		t.Error("redactedURL(nil) should be empty")
+	if hostOnly(nil) != "" {
+		t.Error("hostOnly(nil) should be empty")
 	}
 }
 
@@ -426,5 +429,99 @@ func TestRelayResponse_ContentLengthPassthrough(t *testing.T) {
 	}
 	if !bytes.Equal(rec.Body.Bytes(), payload) {
 		t.Errorf("body mismatch: got %d bytes, want %d", rec.Body.Len(), len(payload))
+	}
+}
+
+// captureLogs routes the default logger to the returned buffer for one test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+// The log and the relayed error text name a fetched URL by scheme and host
+// only: a fetch that arrived, one cut short, one that timed out and one that
+// could not connect.
+func TestHandleFetch_LogsAndErrorsAreHostOnly(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/files/segment-cut/a.csv":
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte("short"))
+		case "/files/segment-slow/a.csv":
+			<-r.Context().Done()
+		default:
+			_, _ = w.Write([]byte("a,b\n"))
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+
+	for name, tc := range map[string]struct {
+		url, log string
+		status   int
+		relayed  bool
+	}{
+		"arrived":     {upstream.URL + "/files/segment-ok/a.csv?q=query-value", "utilhandler: fetch_url", http.StatusOK, false},
+		"cut short":   {upstream.URL + "/files/segment-cut/a.csv?q=query-value", "utilhandler: fetch body relay interrupted", http.StatusOK, false},
+		"timed out":   {upstream.URL + "/files/segment-slow/a.csv?q=query-value", "", http.StatusGatewayTimeout, true},
+		"not reached": {gone.URL + "/files/segment-gone/a.csv?q=query-value", "", http.StatusBadGateway, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			rec := doFetchCtx(ctx, t, newTestHandler(t), fetchRequest{URL: tc.url})
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d; want %d (%s)", rec.Code, tc.status, rec.Body.String())
+			}
+			if !strings.Contains(logs.String(), tc.log) {
+				t.Errorf("the log has no %q: %s", tc.log, logs.String())
+			}
+			host, _, _ := strings.Cut(tc.url, "/files/")
+			if tc.relayed && !strings.Contains(errorField(t, rec), host) {
+				t.Errorf("the error does not name the host: %s", rec.Body.String())
+			}
+			for _, absent := range []string{"/files", "segment-", "a.csv", "query-value"} {
+				if strings.Contains(logs.String(), absent) {
+					t.Errorf("the log holds %q: %s", absent, logs.String())
+				}
+				if tc.relayed && strings.Contains(rec.Body.String(), absent) {
+					t.Errorf("the error holds %q: %s", absent, rec.Body.String())
+				}
+			}
+		})
+	}
+}
+
+// An address the deployment refuses is a 403 that names no range, no allow
+// list and no remedy, whether it was asked for or redirected to, and although
+// the connection's own allow list holds it.
+func TestHandleFetch_ADeniedRangeIs403WithNoRemedy(t *testing.T) {
+	if err := egressguard.Configure(egressguard.Config{DenyCIDRs: []string{"203.0.113.0/24"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = egressguard.Configure(egressguard.Config{}) })
+	h, err := New(Options{AllowPrivateCIDRs: []string{"127.0.0.0/8", "203.0.113.0/24"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.RedirectHandler("http://203.0.113.7/report.csv", http.StatusFound))
+	t.Cleanup(upstream.Close)
+	for _, target := range []string{"http://203.0.113.7/report.csv", "http://[::ffff:203.0.113.7]/report.csv", upstream.URL} {
+		rec := doFetch(t, h, fetchRequest{URL: target})
+		msg := errorField(t, rec)
+		if rec.Code != http.StatusForbidden || !strings.Contains(msg, "address range refused by this deployment") {
+			t.Errorf("%s: %d %q", target, rec.Code, msg)
+		}
+		for _, absent := range []string{"/24", "203.0.113.0", "allow_private_cidrs", "deny_cidrs"} {
+			if strings.Contains(msg, absent) {
+				t.Errorf("%s: the refusal says %q: %q", target, absent, msg)
+			}
+		}
 	}
 }

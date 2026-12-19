@@ -181,6 +181,8 @@ export interface ScriptRunDetail extends ScriptRun {
   params?: Record<string, unknown>;
   log?: string;
   log_truncated?: boolean;
+  /** The connections whose calls the run's recording holds without what was sent (#3183). */
+  arguments_not_kept_on?: string[];
   metrics: {
     steps: number;
     duration_ms: number;

@@ -361,6 +361,7 @@ func (im *importer) keepRecordings(ctx context.Context, sc *script.Script) error
 		if err := im.Recordings.Save(ctx, scriptrec.Stored{
 			RunID: id, ScriptID: sc.ID, ScriptName: sc.Name, Kind: scriptrec.KindDraft, RecordedBy: im.actor.Email,
 			SourceSHA256: scriptrec.SourceHash(sc.Source), Succeeded: true, Bytes: len(data), Data: data,
+			ArgumentsNotKeptOn: scriptrec.NotKeptOn(data),
 		}); err != nil {
 			return fmt.Errorf("storing recording %s of script %s: %w", id, sc.Name, err)
 		}

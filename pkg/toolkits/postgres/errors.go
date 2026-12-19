@@ -21,7 +21,9 @@ import (
 // already exists", "invalid input syntax for type integer: \"...\""), so none
 // of them reaches the result's first text block, which is what the audit row's
 // error text, the reflexive capture and the logs read: those carry Summary,
-// built from the SQLSTATE and the names of the objects involved.
+// built from the SQLSTATE and the names of the objects involved. A failed
+// migration's (#3180) are in the second block, for a caller who may read the
+// schema's migrations (pgmigration.Failure).
 type StatementError struct {
 	SQLState   string `json:"sqlstate"`
 	Condition  string `json:"condition,omitempty"`

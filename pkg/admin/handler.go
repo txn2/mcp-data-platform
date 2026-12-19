@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
 	"github.com/txn2/mcp-data-platform/internal/admin/settingsapi"
 	"github.com/txn2/mcp-data-platform/internal/apidocs"
+	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/platform/connalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
@@ -187,8 +188,11 @@ type Deps struct {
 	// write are stored under (#1903).
 	S3Prefix        string
 	ConnectionStore ConnectionStore
-	ToolkitsConfig  map[string]any
-	PersonaStore    personastore.Store
+	// CallArguments records when an API connection stopped or started keeping
+	// its call arguments (#3183). Nil records nothing.
+	CallArguments  *argchange.Log
+	ToolkitsConfig map[string]any
+	PersonaStore   personastore.Store
 	// PersonaReferences reads the grants other objects hold that name a
 	// persona, which a delete lists and refuses over until confirmed
 	// (#2257). nil deletes without asking.

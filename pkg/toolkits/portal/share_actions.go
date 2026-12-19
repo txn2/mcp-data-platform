@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -18,18 +16,14 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
-	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
-
-// shareKind is the notification's word for what was shared.
-const shareKind = "asset"
 
 // shareOutput is what the share action reports back: enough for the agent to
 // tell the person what was done and hand them the link.
 type shareOutput struct {
-	ShareID    string `json:"share_id"`
-	AssetID    string `json:"asset_id"`
+	ShareID string `json:"share_id"`
+	itemIDs
 	ShareURL   string `json:"share_url,omitempty"`
 	SharedWith string `json:"shared_with,omitempty"`
 	// Persona names the persona a share is addressed to (#2906).
@@ -64,35 +58,48 @@ type shareView struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
-// handleShare grants access to an asset, to a named person, to a persona, or
-// as a link (#1280): its owner, or an editor the owner lets share it (#2940),
-// whom the portal's share route answers.
+// handleShare grants access to an asset or a collection, to a person, to
+// several people, to a persona, or as a link (#1280, #3187).
+func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
+	if refusal := refuseRecipients(input); refusal != "" {
+		return toolkit.ErrorResult(refusal), nil, nil
+	}
+	item, denial := t.loadSharedItem(ctx, input)
+	if denial != nil {
+		return denial, nil, nil
+	}
+	if input.Recipients != nil {
+		out := t.shareWithEach(ctx, item, input)
+		if len(out.Shared) == 0 {
+			return toolkit.ErrorResult(fmt.Sprintf("the %s was shared with nobody: %s", item.kind(), out.reason())), nil, nil
+		}
+		return toolkit.JSONResultTyped(out)
+	}
+	out, refused := t.shareItem(ctx, item, input)
+	if refused != nil {
+		return refused, nil, nil
+	}
+	return toolkit.JSONResultTyped(out)
+}
+
+// shareItem makes one share of an item: its owner, or an editor the owner lets
+// share an asset (#2940), whom the portal's share route answers, as it answers
+// for every collection.
 //
 // The share itself is built by portaldomain.BuildShare, the same constructor
 // the REST share routes use, so what a permission, an access mode and an
 // expiry mean here is what they mean in the portal.
-func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	asset, owner, denial := t.loadSharedAsset(ctx, input.AssetID, actionShare)
-	if denial != nil {
-		return denial, nil, nil
+func (t *Toolkit) shareItem(ctx context.Context, item sharedItem, input manageAssetInput) (out shareOutput, refused *mcp.CallToolResult) {
+	email, refused := t.sharesWith(ctx, input)
+	if refused != nil {
+		return out, refused
 	}
-	if !t.mayShare(ctx) {
-		return toolkit.ErrorResult(access.ErrSharingNotAllowed), nil, nil
-	}
-	if input.Persona != "" && input.Recipient != "" {
-		return toolkit.ErrorResult(errPersonaAndRecipient), nil, nil
-	}
-
-	email, lookupErr := t.resolveRecipient(ctx, input.Recipient)
-	if lookupErr != nil {
-		return toolkit.ErrorResult(lookupErr.Error()), nil, nil
-	}
-	if !owner || input.Persona != "" {
-		return t.sharePortal(ctx, asset, email, input)
+	if !item.owner || input.Persona != "" {
+		return t.sharePortal(ctx, item, email, input)
 	}
 
 	share, err := portaldomain.BuildShare(
-		portaldomain.ShareTarget{AssetID: asset.ID},
+		portaldomain.ShareTarget{AssetID: item.asset.ID},
 		resolveOwnerEmail(ctx),
 		portaldomain.ShareSpec{
 			RecipientEmail: email,
@@ -102,22 +109,38 @@ func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp
 		},
 	)
 	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
+		return out, toolkit.ErrorResult(err.Error())
 	}
 
 	granted, err := assetshare.Grant(ctx, t.shareStore, &share, input.Permission != "")
 	if err != nil {
-		return toolkit.ErrorResult("failed to create share: " + err.Error()), nil, nil
+		return out, toolkit.ErrorResult("failed to create share: " + err.Error())
 	}
-	notified := wantsNotify(input) && granted.Tells(share) && t.announceShare(ctx, &share, asset)
-	return t.shareAnswer(asset.ID, share, granted, notified)
+	notified := wantsNotify(input) && granted.Tells(share) && t.announceShare(ctx, &share, item.asset)
+	return t.shareAnswer(item, share, granted, notified), nil
+}
+
+// sharesWith is the address a share names, "" for a link or a persona, and the
+// refusal of a caller who may not share or who names both.
+func (t *Toolkit) sharesWith(ctx context.Context, input manageAssetInput) (email string, refused *mcp.CallToolResult) {
+	if !t.mayShare(ctx) {
+		return "", toolkit.ErrorResult(access.ErrSharingNotAllowed)
+	}
+	if input.Persona != "" && input.Recipient != "" {
+		return "", toolkit.ErrorResult(errPersonaAndRecipient)
+	}
+	email, err := t.resolveRecipient(ctx, input.Recipient)
+	if err != nil {
+		return "", toolkit.ErrorResult(err.Error())
+	}
+	return email, nil
 }
 
 // shareAnswer reports a share and what granting it did.
-func (t *Toolkit) shareAnswer(assetID string, share portal.Share, granted assetshare.Result, notified bool) (*mcp.CallToolResult, any, error) {
+func (t *Toolkit) shareAnswer(item sharedItem, share portal.Share, granted assetshare.Result, notified bool) shareOutput {
 	out := shareOutput{
 		ShareID:    share.ID,
-		AssetID:    assetID,
+		itemIDs:    item.ids(),
 		SharedWith: cmp.Or(share.SharedWithEmail, share.SharedWithPersona),
 		Persona:    share.SharedWithPersona,
 		Permission: string(share.Permission),
@@ -126,54 +149,38 @@ func (t *Toolkit) shareAnswer(assetID string, share portal.Share, granted assets
 		Outcome:    granted.Outcome,
 		Was:        string(granted.Was),
 		Notified:   notified,
-		Message:    shareMessage(share, granted, notified),
+		Message:    shareMessage(item.kind(), share, granted, notified),
 	}
 	if share.Token != "" {
 		out.ShareURL = t.shareURL(share.Token)
 	}
-	return toolkit.JSONResultTyped(out)
+	return out
 }
 
-// handleListShares reports the shares that currently grant access to an asset:
-// all of them to its owner, and to an editor who may share it the people and
-// groups, as the portal answers them.
+// handleListShares reports the shares that open an asset or a collection now:
+// all of them to its owner, and to an editor who may share an asset the people
+// and groups, as the portal answers them.
 func (t *Toolkit) handleListShares(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	asset, owner, denial := t.loadSharedAsset(ctx, input.AssetID, actionListShares)
+	item, denial := t.loadSharedItem(ctx, input)
 	if denial != nil {
 		return denial, nil, nil
 	}
-
-	var shares []portal.Share
-	if !owner {
-		if refused := t.askPortal(ctx, portalAsk{what: "list the shares", method: http.MethodGet, path: sharesPath(asset.ID)}, &shares); refused != nil {
-			return refused, nil, nil
-		}
-	} else {
-		all, err := t.shareStore.ListByAsset(ctx, asset.ID)
-		if err != nil {
-			return toolkit.ErrorResult("failed to list shares: " + err.Error()), nil, nil
-		}
-		shares = all
+	shares, refused := t.activeShares(ctx, item)
+	if refused != nil {
+		return refused, nil, nil
 	}
-
-	now := time.Now()
 	views := make([]shareView, 0, len(shares))
 	for _, s := range shares {
-		// A revoked or expired share is listed by the REST view because the
-		// portal renders its dead state; an agent asking who has access is
-		// asking about grants that still hold, so the same liveness rule the
-		// viewer gate applies decides what appears here.
-		if shareaccess.Availability(s.Revoked, s.ExpiresAt, now) != "" {
-			continue
-		}
 		views = append(views, t.viewShare(s))
 	}
+	return toolkit.JSONResultTyped(listSharesOutput{itemIDs: item.ids(), Shares: views, Total: len(views)})
+}
 
-	return toolkit.JSONResultTyped(map[string]any{
-		fieldAssetID: asset.ID,
-		"shares":     views,
-		fieldTotal:   len(views),
-	})
+// listSharesOutput is the answer to list_shares.
+type listSharesOutput struct {
+	itemIDs
+	Shares []shareView `json:"shares"`
+	Total  int         `json:"total"`
 }
 
 func (t *Toolkit) viewShare(s portal.Share) shareView {
@@ -194,43 +201,61 @@ func (t *Toolkit) viewShare(s portal.Share) shareView {
 	return v
 }
 
-// handleRevokeShare ends one share of an asset, through the portal, which
-// decides whether the caller may (its owner, or the editor who added it) and
-// says what still lets the recipient in. The share is found first: the asset
-// it belongs to is what that decision is about, so a caller cannot revoke
-// someone else's share by naming their own asset.
+// handleRevokeShare ends a share of an asset or a collection by its id, or,
+// without one, a person's or persona's shares of the items named (revokeFrom).
+// The portal decides whether the caller may (its owner, or the editor who
+// added an asset's share) and says what still lets the recipient in. A share
+// is found first: the item it belongs to is what that decision is about, so a
+// caller cannot revoke someone else's share by naming their own asset.
 func (t *Toolkit) handleRevokeShare(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	if input.ShareID == "" {
-		return toolkit.ErrorResult("share_id is required for revoke_share action"), nil, nil
-	}
 	if resolveOwnerID(ctx) == anonymousUserName {
 		return toolkit.ErrorResult(shareIdentityRequired), nil, nil
+	}
+	if input.ShareID == "" {
+		return t.revokeFrom(ctx, input)
+	}
+	if input.Recipient != "" || input.Persona != "" || input.Recipients != nil {
+		return toolkit.ErrorResult("name the share with share_id, or whose access ends with recipient or persona, not both"), nil, nil
 	}
 
 	share, err := t.shareStore.GetByID(ctx, input.ShareID)
 	if err != nil || share == nil {
-		return middleware.NotFoundResult("share not found",
-			"Call manage_asset action=list_shares with the asset_id to see its shares."), nil, nil
+		return shareNotFound(), nil, nil
 	}
-	if share.AssetID == "" {
-		return toolkit.ErrorResult(
-			"that share is on a collection or a prompt, not an asset; revoke it from the portal"), nil, nil
+	if share.PromptID != "" {
+		return toolkit.ErrorResult("that share is on a prompt, not an asset or a collection; revoke it from the portal"), nil, nil
 	}
-	if _, _, denial := t.loadSharedAsset(ctx, share.AssetID, actionRevokeShare); denial != nil {
+	item, denial := t.loadSharedItem(ctx, manageAssetInput{
+		Action: actionRevokeShare, AssetID: share.AssetID, CollectionID: share.CollectionID,
+	})
+	if denial != nil {
+		if share.CollectionID != "" {
+			return shareNotFound(), nil, nil
+		}
 		return denial, nil, nil
 	}
 
 	var left assetshare.Removed
-	if refused := t.askPortal(ctx, portalAsk{what: "revoke the share", method: http.MethodDelete, path: "/api/v1/portal/shares/" + url.PathEscape(share.ID)}, &left); refused != nil {
+	if refused := t.askRevoke(ctx, share.ID, &left); refused != nil {
 		return refused, nil, nil
 	}
-
-	return toolkit.JSONResultTyped(map[string]any{
-		"share_id":    share.ID,
-		fieldAssetID:  share.AssetID,
-		"still_opens": left.StillOpens,
-		fieldMessage:  revokedMessage(*share, left),
+	return toolkit.JSONResultTyped(revokedShareOutput{
+		ShareID: share.ID, itemIDs: item.ids(), StillOpens: left.StillOpens,
+		Message: revokedMessage(item.kind(), *share, left),
 	})
+}
+
+// revokedShareOutput is the answer to a revoke by share id.
+type revokedShareOutput struct {
+	ShareID string `json:"share_id"`
+	itemIDs
+	StillOpens []string `json:"still_opens"`
+	Message    string   `json:"message"`
+}
+
+func shareNotFound() *mcp.CallToolResult {
+	return middleware.NotFoundResult("share not found",
+		"Call manage_asset action=list_shares with the asset_id or collection_id to see its shares.")
 }
 
 // shareIdentityRequired is the refusal an unauthenticated caller gets. Sharing
@@ -317,7 +342,7 @@ func (t *Toolkit) announceShare(ctx context.Context, share *portal.Share, asset 
 		return false
 	}
 	t.notifier.NotifyShare(ctx, share, portal.ShareEvent{
-		Kind: shareKind, ItemID: asset.ID, ItemTitle: asset.Name,
+		Kind: shareKindAsset, ItemID: asset.ID, ItemTitle: asset.Name,
 	})
 	return true
 }
@@ -334,9 +359,9 @@ func (t *Toolkit) shareURL(token string) string {
 
 // shareMessage states what the share grants and how it ends, because those are
 // the two things the person who asked for it needs to hear back.
-func shareMessage(share portal.Share, granted assetshare.Result, notified bool) string {
+func shareMessage(kind string, share portal.Share, granted assetshare.Result, notified bool) string {
 	var b strings.Builder
-	_, _ = b.WriteString(grantSentence(share, granted))
+	_, _ = b.WriteString(grantSentence(kind, share, granted))
 	if notified && share.SharedWithEmail != "" {
 		_, _ = b.WriteString(" They were told in their Inbox, and by email as their preferences say.")
 	}
@@ -352,14 +377,14 @@ func shareMessage(share portal.Share, granted assetshare.Result, notified bool) 
 }
 
 // grantSentence says what sharing did.
-func grantSentence(share portal.Share, granted assetshare.Result) string {
+func grantSentence(kind string, share portal.Share, granted assetshare.Result) string {
 	who := share.SharedWithEmail
 	if share.SharedWithPersona != "" {
 		who = fmt.Sprintf("everyone in the %s persona", share.SharedWithPersona)
 	}
 	switch {
 	case who == "" && share.AccessMode == portal.AccessModePublic:
-		return "Created a public link: anyone holding it can open the asset without signing in."
+		return "Created a public link: anyone holding it can open the " + kind + " without signing in."
 	case who == "":
 		return "Created a link any signed-in platform user can open."
 	case granted.Outcome == assetshare.Changed:
@@ -372,9 +397,9 @@ func grantSentence(share portal.Share, granted assetshare.Result) string {
 
 // revokedMessage names whose share ended and what still lets them in, so a
 // revoke by share id reads back as something the caller can check.
-func revokedMessage(share portal.Share, left assetshare.Removed) string {
+func revokedMessage(kind string, share portal.Share, left assetshare.Removed) string {
 	if named(share) {
 		return fmt.Sprintf("Revoked the share with %s. %s", cmp.Or(share.SharedWithEmail, share.SharedWithPersona), left.Sentence())
 	}
-	return "Revoked the link. It no longer opens the asset."
+	return "Revoked the link. It no longer opens the " + kind + "."
 }

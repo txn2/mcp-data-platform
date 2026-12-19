@@ -49,6 +49,8 @@ address, so a link can open it directly:
 | Endpoints | Bot checks | `/portal/admin/settings/bot-checks` |
 | Deployment | Integrations | `/portal/admin/settings/integrations` |
 | Deployment | References | `/portal/admin/settings/references` |
+| Deployment | File scanner | `/portal/admin/settings/file-scanner` |
+| Deployment | Refused addresses | `/portal/admin/settings/refused-addresses` |
 | Access | Personas | `/portal/admin/settings/personas` |
 | Access | Access requests | `/portal/admin/settings/access-requests` |
 
@@ -149,6 +151,8 @@ channels](../server/notifications.md#notification-channels).
 **Maps** sets the basemap a map asset draws on. See [Maps](../server/maps.md).
 
 **Embed hosts** lists the https hosts an HTML asset or slide deck may frame and play media from, one per line, in the portal and on share links alike (#2069). It starts from the configuration file's `portal.embeds.hosts` (by default the Wistia, YouTube and Vimeo players), and **Restore the configured list** puts that back in the draft. An entry the platform cannot write into a security policy (another scheme, a path, a bare `*`) is refused naming it, and an empty list turns embeds off. A YouTube or Vimeo video shows as its poster with a link that opens it in a new tab. It is the `portal_embeds` section, at `/api/v1/admin/settings/embed-hosts`. See [Content Types and Viewers](../server/content-viewers.md#the-public-viewers-policy).
+
+**Refused addresses** lists the address ranges the platform never connects to when it fetches something for a person, script, document or site (#3181). It is read-only: the ranges are `egress.deny_cidrs` in the configuration file, and a change there applies after a restart. See [Refused Address Ranges](../server/configuration.md#refused-address-ranges).
 
 **General feedback** is who is told when someone posts to General feedback in the Inbox (#2603); see [Who hears about a reply](feedback.md#who-hears-about-a-reply). Its **Who is told** names the personas whose people are told (everyone who has signed in with roles that map to one, so someone who only uses an API key is not counted), people told as well such as a team list, and the channels a new post is also sent to (replies are not). The people it reaches also change a General thread's status (#2908). Below it is **Tell the author it was received**, off by default, which emails the poster without naming who was told. A list that reaches no person and no channel is marked with a warning naming a chosen persona that has no people. Until it is saved the section shows **Default**: `portal.feedback.standalone_recipients`, or the administrator persona. It is the `general_feedback` section, at `/api/v1/admin/settings/general-feedback`. The composer for a General post says it "is sent to the people who handle feedback", or, when the list reaches nobody, that nobody is told yet.
 

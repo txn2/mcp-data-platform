@@ -68,6 +68,7 @@ const PLACEHOLDER = /\{[^{}/]+\}/;
  * call cannot be told apart from a different one".
  */
 function apiTarget(event: AuditEvent): string[] {
+  if (event.arguments_not_kept) return [];
   const operation = String(event.parameters?.["operation_id"] ?? "");
   if (!operation) return [];
   const params = (event.parameters?.["path_params"] ?? {}) as Record<string, string>;
@@ -125,7 +126,8 @@ function toRecord(event: AuditEvent, kind: CallKind): CallRecord {
     connection: event.connection,
     statement: kind === "sql" ? sql : "",
     method: kind === "api" ? String(event.parameters?.["method"] ?? "").toUpperCase() : "",
-    path: kind === "api" ? String(event.parameters?.["path"] ?? "") : "",
+    path: kind === "api" ? String(event.parameters?.["path"] ?? "").replace("[REDACTED]", "") : "",
+    arguments_not_kept: event.arguments_not_kept,
     operation_id: kind === "api" ? String(event.parameters?.["operation_id"] ?? "") : "",
     targets: targetsOf(event, kind),
     purpose: event.purpose,

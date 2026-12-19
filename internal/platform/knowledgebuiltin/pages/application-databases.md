@@ -259,6 +259,18 @@ the application is built for agreed; the summary is in its history. The
 schema's migrations are then applied from zero on a throwaway database, and a
 set that does not apply is refused naming the migration.
 
+When a migration fails, `add`, `apply` and `down` answer two text blocks. The
+second is what to fix from: the migration, the statement's place in it
+(*statement 2 of 3*), the SQLSTATE, PostgreSQL's message with its DETAIL and
+HINT, and the statement's first line. When a type, function, table or schema
+does not exist, `add` also lists the extensions the connection's database has
+and the throwaway one lacks: add a migration that creates the one it uses
+(`CREATE EXTENSION IF NOT EXISTS citext`) before it. The words can repeat a
+stored value, so only the first block, which names the SQLSTATE, is kept in the
+audit log and the migration's history; do not copy the second into a page or a
+change summary. A caller who may read neither the schema's migrations nor
+apply them gets the first block alone, as `plan` answers everyone.
+
 A statement PostgreSQL runs only outside a transaction block (`CREATE INDEX
 CONCURRENTLY`, `DROP INDEX CONCURRENTLY`, `REINDEX ... CONCURRENTLY`) goes in
 a migration of its own added with `transactional=false`. Such a migration runs

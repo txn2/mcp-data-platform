@@ -18,6 +18,7 @@ import { WebhookAlertCard } from "./WebhookAlertCard";
 import { IntegrationsCard } from "./IntegrationsCard";
 import { ProjectFieldsCard } from "./ProjectFieldsCard";
 import { ReferencesCard } from "./ReferencesCard";
+import { RefusedAddressesCard } from "./RefusedAddressesCard";
 import { PersonasSettingsCard } from "./PersonasSettingsCard";
 import { ChangeNotificationsCard } from "./catalogs/ChangeNotificationsCard";
 import type { SettingsSectionId } from "./settingsSections";
@@ -66,4 +67,5 @@ export const OTHER_SECTION_CARDS: Record<Exclude<SettingsSectionId, "email">, (i
   integrations: (ro) => <IntegrationsCard isReadOnly={ro} />,
   references: () => <ReferencesCard />,
   "file-scanner": (ro) => <FileScannerSettingsCard isReadOnly={ro} />,
+  "refused-addresses": () => <RefusedAddressesCard />,
 };

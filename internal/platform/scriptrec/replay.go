@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/jsonnum"
@@ -34,7 +35,14 @@ type Replay struct {
 	// one (#3078), counted in repeated in the order first repeated.
 	reads    func(tool string, args map[string]any) bool
 	repeated []Repeated
+	// refused is every failure the recording answered a call with.
+	refused []refusedCall
 }
+
+// refusedCall is a failure a replay gave back from the recording (#3185): the
+// call's name, "" for an output's write, the text the recorded run was given,
+// and its envelope's message, which on_error="return" hands the script.
+type refusedCall struct{ name, text, message string }
 
 // Repeated is a call a test's replay answered again with its last recorded
 // answer, and how many times it did (#3078).
@@ -75,9 +83,15 @@ type MissingError struct {
 	// Held is how many answers the recording holds for the call, and so how
 	// many times it could be made.
 	Held int
+	// ByOrder says why no call answers, when the connection's calls are
+	// recorded without their arguments and so matched by their order (#3183).
+	ByOrder string
 }
 
 func (e *MissingError) Error() string {
+	if e.ByOrder != "" {
+		return e.ByOrder
+	}
 	if e.Held == 0 {
 		return "the recording holds no answer for " + e.Call +
 			"; declare the answer it gets with testing.answer(tool, args, answer), or record a run that makes it " +
@@ -119,6 +133,18 @@ func (r *Replay) RepeatingReads(reads func(tool string, args map[string]any) boo
 
 // Repeated is every call answered again with its last recorded answer.
 func (r *Replay) Repeated() []Repeated { return r.repeated }
+
+// Refused reports whether failure repeats one the recording, not a declared
+// answer, gave a call, and the name a test declares that call's answer under,
+// "" for an output's write.
+func (r *Replay) Refused(failure string) (name string, ok bool) {
+	for _, c := range slices.Backward(r.refused) {
+		if (c.text != "" && strings.Contains(failure, c.text)) || (c.message != "" && strings.Contains(failure, c.message)) {
+			return c.name, true
+		}
+	}
+	return "", false
+}
 
 // WithAnswers returns the replay answering a tool call from a before the
 // recording.
@@ -179,13 +205,11 @@ func (r *Replay) Holds(name string, args map[string]any) bool {
 			return true
 		}
 	}
-	key := ToolKey(name, args)
-	for _, i := range r.byID[key] {
-		if !r.usedAt[i] {
-			return true
-		}
+	if r.holdsKey(ToolKey(name, args)) {
+		return true
 	}
-	return false
+	_, ok := r.byOrder(name, args)
+	return ok
 }
 
 // CallTool answers one tool call from the recording.
@@ -201,7 +225,7 @@ func (r *Replay) CallTool(_ context.Context, name string, args map[string]any) (
 			return cloneMap(a.Out), nil
 		}
 	}
-	c, err := r.next(ToolKey(name, args), DescribeCall(name, args))
+	c, err := r.answerTo(name, args)
 	if err != nil {
 		c = r.repeat(name, args, err)
 	}
@@ -211,6 +235,8 @@ func (r *Replay) CallTool(_ context.Context, name string, args map[string]any) (
 	}
 	r.made = append(r.made, Made{Tool: name, Args: args, Out: c.Out, Error: c.Error})
 	if c.Error != "" {
+		message, _ := c.Refusal["message"].(string)
+		r.refused = append(r.refused, refusedCall{name: name, text: c.Error, message: message})
 		return nil, c.failure()
 	}
 	return cloneMap(c.Out), nil
@@ -288,6 +314,7 @@ func (r *Replay) output(key, describe string) (*scriptrun.ExportResult, error) {
 		return nil, err
 	}
 	if c.Error != "" {
+		r.refused = append(r.refused, refusedCall{text: c.Error})
 		return nil, errors.New(c.Error)
 	}
 	if c.Output == nil {

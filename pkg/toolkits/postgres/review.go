@@ -148,7 +148,7 @@ func withServerFindings(err error, findings []pglint.Finding) error {
 	if len(parts) == 0 {
 		return err
 	}
-	return &RefusedError{Code: refused.Code, msg: refused.msg + ". The review found: " + strings.Join(parts, "; ")}
+	return &RefusedError{Code: refused.Code, failure: refused.failure, msg: refused.msg + ". The review found: " + strings.Join(parts, "; ")}
 }
 
 // agreed reports whether an add carries a summary the person agreed to.

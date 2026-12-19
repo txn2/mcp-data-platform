@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appwire"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprtool"
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -117,6 +118,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 		PortalURL:             deps.PortalURL,
 		RunRetention:          deps.RunRetention,
 		Recordings:            recordings,
+		CallArguments:         callArguments(deps.Toolkits),
 		Lineage:               scriptLineage(deps),
 		Tokens:                endpoints.TokenIssuer(),
 		Scanner:               endpoints.FileScanner(),
@@ -317,6 +319,15 @@ func applicationDeps(deps Deps, endpoints *epwire.Endpoints, gate *scriptsave.Ga
 		d.PersonaOf = func(roles []string) string { name, _ := deps.Authority(roles); return name }
 	}
 	return d
+}
+
+// callArguments decides what is kept of an API call's arguments (#3183); nil,
+// which keeps none, for a deployment with no toolkits.
+func callArguments(toolkits *registry.Registry) callargs.Policy {
+	if toolkits == nil {
+		return nil
+	}
+	return callargs.Among(toolkits)
 }
 
 // recordingsOver is the store of every run's and draft's host calls and their

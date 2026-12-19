@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/auditredact"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/jsonwalk"
 	"github.com/txn2/mcp-data-platform/internal/mcptask"
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
@@ -125,13 +127,13 @@ func MCPAuditMiddleware(logger AuditLogger, opts ...AuditOption) mcp.Middleware 
 			ctx, pc := ensurePlatformContext(ctx, req)
 			startTime := time.Now()
 			write := func(pc *PlatformContext, result mcp.Result, err error) {
-				logAuditEvent(ctx, logger, redactEvent(ctx, buildMCPAuditEvent(pc, auditCallInfo{
+				logAuditEvent(ctx, logger, withholdArguments(ctx, result, redactEvent(ctx, buildMCPAuditEvent(pc, auditCallInfo{
 					Request:   req,
 					Result:    result,
 					Err:       err,
 					StartTime: startTime,
 					Duration:  time.Since(startTime),
-				}, policy)))
+				}, policy))))
 			}
 
 			// A call answered with a task (#2009) is recorded when the work
@@ -165,6 +167,32 @@ func redactEvent(ctx context.Context, event AuditEvent) AuditEvent {
 		event.Parameters, _ = params.(map[string]any)
 	}
 	event.ErrorMessage = red.String(event.ErrorMessage)
+	return event
+}
+
+// withholdArguments is event for a call on a connection that does not keep
+// what callers send (#3183): its parameters are what internal/callargs keeps,
+// and a failure is stored as its status, since an upstream's message can
+// repeat the request. Who called, when, the connection, the outcome, the
+// duration and the sizes are as they were. An input request's message is the
+// platform's own words and stays.
+func withholdArguments(ctx context.Context, result mcp.Result, event AuditEvent) AuditEvent {
+	call := callargs.From(ctx)
+	if call == nil {
+		return event
+	}
+	event.ArgumentsNotKept = true
+	facts, reported := event.Parameters[auditResultKey]
+	if event.Parameters != nil {
+		event.Parameters = maps.Clone(call.Row)
+		if reported {
+			event.Parameters[auditResultKey] = facts
+		}
+	}
+	if !event.Success && event.ErrorCategory != audit.CategoryInputRequired {
+		callResult, _ := result.(*mcp.CallToolResult)
+		event.ErrorMessage = call.Failure(callargs.UpstreamStatus(callResult))
+	}
 	return event
 }
 

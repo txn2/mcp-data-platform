@@ -218,3 +218,18 @@ type Live struct {
 func (l Live) Check(tool string, args, answer map[string]any) (bool, error) {
 	return l.set().Check(tool, args, answer)
 }
+
+// ToolNames is every tool the registry's toolkits serve now, which a test may
+// declare an answer for.
+func (l Live) ToolNames() []string {
+	names := []string{}
+	if l.Kits == nil {
+		return names
+	}
+	for _, k := range l.Kits.All() {
+		if k != nil {
+			names = append(names, k.Tools()...)
+		}
+	}
+	return names
+}

@@ -1,8 +1,8 @@
 // Package sqlrank ranks a candidate set of rows in one PostgreSQL statement
-// (#2500): every row whose stored full-text column matches the query, and
-// every row whose blended semantic score reaches opranking.ScoreFloor, scored
-// the way every hybrid ranker on the platform scores and paged with a count of
-// all results.
+// (#2500): every row whose words answer the query, and every row whose blended
+// semantic score reaches opranking.ScoreFloor, paged with a count of all
+// results. How a record is credited for the words it holds (#3188) is Words,
+// which the knowledge pages' search ranks with too.
 //
 // The candidates are a statement the caller builds, which is how a caller's
 // own filter (an owner, a producer, a person's reach) decides what can be
@@ -27,10 +27,12 @@ import (
 // Ranking is what a ranked statement scores a candidate set by.
 type Ranking struct {
 	// Candidates is a statement selecting id, name, embedding and the stored
-	// full-text column named FTS, and its arguments ($-numbered).
+	// full-text columns named FTS (all of a record's text) and Headline (what
+	// it says it is about), and its arguments ($-numbered).
 	Candidates string
 	Args       []any
 	FTS        string
+	Headline   string
 	QueryText  string
 	Embedding  []float32 // nil ranks lexically
 	Limit      int
@@ -41,56 +43,61 @@ type Ranking struct {
 	Prefer string
 }
 
-// hybridSemanticWeight and the lexical match value blend a row's normalized
-// cosine with a lexical match, the way every hybrid ranker on the platform
-// scores (opranking.SemanticWeight).
-const hybridSemanticWeight = opranking.SemanticWeight
-
 // lexRankNormalization divides the lexical rank by 1 + log(document length)
 // and maps it into (0,1), so a short dense match outranks a long single
 // mention (#587).
 const lexRankNormalization = 1 | 32
 
-// BuildRanked renders a ranked statement over the candidates. Every candidate
-// whose text matches is a result, and so is one whose blended semantic score
-// reaches opranking.ScoreFloor: where the embedding model stops telling
-// related text from unrelated. The candidates are materialized and scored by
-// exact distance, because an HNSW scan filters after its nearest-neighbor
-// step and a narrow reach would keep few or none of the rows it returned.
-// Rows come back as (id, score, total).
+// BuildRanked renders a ranked statement over the candidates. A candidate is a
+// result when the query's words find it (Words), and so is one whose blended
+// semantic score reaches opranking.ScoreFloor: where the embedding model stops
+// telling related text from unrelated. The candidates are materialized and
+// scored by exact distance, because an HNSW scan filters after its
+// nearest-neighbor step and a narrow reach would keep few or none of the rows
+// it returned. Rows come back as (id, score, total).
+//
+// A ranking without an embedding keeps the rows holding any of the words, best
+// covered first (#2838).
 func BuildRanked(r Ranking) (query string, args []any) {
 	limit, offset := portaldomain.RankedPage(r.Limit, r.Offset)
-	textPos := len(r.Args) + 1
+	text := fmt.Sprintf("$%d", len(r.Args)+1)
 	args = append(append([]any{}, r.Args...), r.QueryText)
-	// A ranking with an embedding keeps the rows holding every word beside the
-	// rows near the query; one by words alone keeps the rows holding any of
-	// them, best covered first (#2838).
-	tsq := ftsquery.For(fmt.Sprintf("$%d", textPos), len(r.Embedding) > 0)
 
+	prefer, preferred := "", ""
+	if r.Prefer != "" {
+		prefer, preferred = "c."+r.Prefer+" DESC, ", ", "+r.Prefer
+	}
+	candidates, with, from := r.Candidates, "", "c"
 	var score, keep string
 	if len(r.Embedding) > 0 {
 		args = append(args, pgvector.NewVector(r.Embedding))
-		semantic := fmt.Sprintf("CASE WHEN c.embedding IS NULL THEN 0.5 ELSE (2 - (c.embedding <=> $%d)) / 2 END", textPos+1)
-		score = fmt.Sprintf("%g * (%s) + %g * CASE WHEN c.lex THEN 1 ELSE 0 END",
-			hybridSemanticWeight, semantic, 1-hybridSemanticWeight)
-		keep = fmt.Sprintf("c.lex OR %g * (%s) >= %g", hybridSemanticWeight, semantic, opranking.ScoreFloor)
+		words := Words{Param: text, FTS: r.FTS, Headline: r.Headline}
+		// Every candidate is read once and what is kept of it is small: its
+		// distance and whether its text holds every word, in place of the
+		// columns they come from, and its headline only where that holds a word.
+		candidates = fmt.Sprintf("SELECT id, name%[1]s, CASE WHEN embedding IS NULL THEN 0.5 ELSE (2 - (embedding <=> $%[2]d)) / 2 END AS semantic, "+
+			"%[3]s AS whole, CASE WHEN %[4]s THEN %[5]s END AS %[5]s FROM (%[6]s) r",
+			preferred, len(args), words.Whole(), words.About(), r.Headline, r.Candidates)
+		with = ", " + words.Asked("c WHERE "+r.Headline+" IS NOT NULL")
+		from = fmt.Sprintf("(SELECT id, name%s, semantic, GREATEST(CASE WHEN %s IS NOT NULL THEN %s END, CASE WHEN whole THEN %s ELSE 0 END) AS lexical FROM c OFFSET 0) c",
+			preferred, r.Headline, words.Part(), words.InText())
+		counts := words.Counts("c.lexical")
+		score = Blend("c.semantic", "CASE WHEN "+counts+" THEN c.lexical ELSE 0 END")
+		keep = fmt.Sprintf("%s OR %g * c.semantic >= %g", counts, opranking.SemanticWeight, opranking.ScoreFloor)
 	} else {
+		tsq := ftsquery.AnyWord(text)
 		score = fmt.Sprintf("ts_rank_cd(c.%s, %s, %d)", r.FTS, tsq, lexRankNormalization)
-		keep = "c.lex"
+		keep = fmt.Sprintf("c.%s @@ %s", r.FTS, tsq)
 	}
 	// #nosec G201 -- the candidate statement is builder-rendered with bound
-	// placeholders, FTS and Prefer are column names the store chooses, the weights and
-	// floor are constants, and limit and offset are clamped ints. No caller
-	// text reaches the statement.
-	prefer := ""
-	if r.Prefer != "" {
-		prefer = "c." + r.Prefer + " DESC, "
-	}
+	// placeholders, FTS, Headline and Prefer are column names the store chooses,
+	// the weights and floors are constants, and limit and offset are clamped
+	// ints. No caller text reaches the statement.
 	query = fmt.Sprintf(
-		"WITH c AS MATERIALIZED (SELECT r.*, (r.%s @@ %s) AS lex FROM (%s) r) "+
-			"SELECT c.id, %s AS score, COUNT(*) OVER () AS total FROM c WHERE %s "+
+		"WITH c AS MATERIALIZED (%s)%s "+
+			"SELECT c.id, %s AS score, COUNT(*) OVER () AS total FROM %s WHERE %s "+
 			"ORDER BY score DESC, %sc.name, c.id LIMIT %d OFFSET %d",
-		r.FTS, tsq, r.Candidates, score, keep, prefer, limit, offset)
+		candidates, with, score, from, keep, prefer, limit, offset)
 	return query, args
 }
 

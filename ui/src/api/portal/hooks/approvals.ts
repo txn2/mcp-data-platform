@@ -86,6 +86,7 @@ export interface ApprovalRequest {
 /** RecentCall is one of a requester's calls of a held call's operation. */
 export interface RecentCall {
   at: string;
+  /** 0 for a call whose arguments were not kept (#3183). */
   items: number;
   outcome: "ran" | "ran_on_allowance" | "failed" | "held" | "refused";
 }

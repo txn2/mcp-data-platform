@@ -100,6 +100,10 @@ type Event struct {
 	// feedback or capture knowledge (#2885): refusal, missing, gate or
 	// pattern:<name>. A fixed label, never caller text; "" for none.
 	FeedbackPrompt string `json:"feedback_prompt,omitempty"`
+	// ArgumentsNotKept is true for a call on a connection that does not keep
+	// what callers send (#3183): its path values, query, headers and body are
+	// recorded as "[REDACTED]", and an upstream's error as its status.
+	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty"`
 }
 
 // Error categories of calls that ran nothing because a person was asked

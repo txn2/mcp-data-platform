@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -138,7 +139,7 @@ func TestManageAsset_AbsentMaxVersionsIsNotAnUpdate(t *testing.T) {
 // would be rejected before the handler ever saw it.
 func TestManageAssetSchema_MaxVersions(t *testing.T) {
 	var schema map[string]any
-	require.NoError(t, json.Unmarshal(manageAssetSchema, &schema))
+	require.NoError(t, json.Unmarshal(toolschema.ManageAsset, &schema))
 	props, ok := schema["properties"].(map[string]any)
 	require.True(t, ok)
 

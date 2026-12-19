@@ -44,9 +44,10 @@ type Config struct {
 // RecentCall is one of a requester's calls of a held call's operation in the
 // last day: when, how many items, and what came of it, never its arguments.
 type RecentCall struct {
-	At      time.Time `json:"at"`
-	Items   int       `json:"items" example:"5"`
-	Outcome string    `json:"outcome" example:"held"`
+	At time.Time `json:"at"`
+	// Items is 0 for a call whose arguments were not kept.
+	Items   int    `json:"items" example:"5"`
+	Outcome string `json:"outcome" example:"held"`
 }
 
 // RecentCallList is the requester's recent calls, newest first.

@@ -963,3 +963,24 @@ func TestPortalScheduleTimeline_IsMounted(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, rec.Code, "no schedule store, no timeline")
 	assert.NotContains(t, rec.Body.String(), "schedule_id")
 }
+
+// A run whose recording leaves out what was sent says on which connections
+// (#3183), to the readers of the whole run alone.
+func TestPortalGetRun_SaysWhatItsRecordingLeavesOut(t *testing.T) {
+	runs := &stubRuns{runs: []script.Run{{ID: "run_1", ScriptID: "script_1", Status: script.RunStatusSucceeded}}}
+	var err error
+	read := func(who *PortalIdentity) *httptest.ResponseRecorder {
+		deps := portalDeps(portalStore(), runs, nil, who)
+		deps.NotKeptOn = func(_ context.Context, runID string) ([]string, error) {
+			assert.Equal(t, "run_1", runID)
+			return []string{"translate"}, err
+		}
+		return servePortal(t, deps, "/api/v1/portal/scripts/script_1/runs/run_1")
+	}
+	rec := read(owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"arguments_not_kept_on":["translate"]`)
+	assert.NotContains(t, read(stranger).Body.String(), "arguments_not_kept_on")
+	err = errors.New("down")
+	assert.Equal(t, http.StatusInternalServerError, read(owner).Code)
+}

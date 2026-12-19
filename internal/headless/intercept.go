@@ -173,27 +173,46 @@ func (rs *render) refuseWrite(ctx context.Context, at pausedAt, method string, u
 	})
 }
 
-// answerWrite answers a write: on the page's own origin through Page.Write
-// when it takes it (#3113), refused otherwise, as every write was before.
+// preflight reports whether the request is what a browser asks another origin
+// before a request: no script can set the header that says so.
+func (p pausedRequest) preflight() bool {
+	return p.Request.Method == http.MethodOptions && headerValue(p.Request.Headers, "Access-Control-Request-Method") != ""
+}
+
+// answerWrite answers a write through Page.Write when it takes it (#3113),
+// and a preflight through Page.Preflight (#3186); refused otherwise, as every
+// write was before.
 func (rs *render) answerWrite(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) {
-	if !rs.writeOwn(ctx, at, p, u) {
+	if !rs.writeThrough(ctx, at, p, u) {
 		rs.refuseWrite(ctx, at, p.Request.Method, u)
 	}
 }
 
-// writeOwn answers a write on the page's own origin through the page's Write
-// (#3113), and reports whether it did: a page with no Write, a write to
-// another host, a body that was not handed over or is too large, and a write
-// Write declines are all refused as every write is.
-func (rs *render) writeOwn(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) bool {
-	if rs.page.Write == nil || !strings.EqualFold(u.Host, rs.host) {
-		return false
+// askPage is the page's answer to a write or a preflight, false for one it
+// declines: a page with no Write, a body that was not handed over or is too
+// large, and a write Write declines.
+func (rs *render) askPage(p pausedRequest, u *url.URL) (File, bool) {
+	own, header := strings.EqualFold(u.Host, rs.host), requestHeader(p.Request.Headers)
+	if p.preflight() {
+		if own || rs.page.Preflight == nil {
+			return File{}, false
+		}
+		return rs.page.Preflight(u, header)
+	}
+	if rs.page.Write == nil {
+		return File{}, false
 	}
 	body, ok := p.body()
 	if !ok {
-		return false
+		return File{}, false
 	}
-	f, ok := rs.page.Write(p.Request.Method, u, requestHeader(p.Request.Headers), body)
+	return rs.page.Write(p.Request.Method, u, own, header, body)
+}
+
+// writeThrough answers a write or a preflight as the page does, and reports
+// whether it did.
+func (rs *render) writeThrough(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) bool {
+	f, ok := rs.askPage(p, u)
 	if !ok {
 		return false
 	}
@@ -376,7 +395,7 @@ func (rs *render) noteMissing(p pausedRequest, why string) {
 		return
 	}
 	rs.mu.Lock()
-	rs.missing = append(rs.missing, strings.ToLower(p.ResourceType)+" "+p.Request.URL+" ("+why+")")
+	rs.missing = append(rs.missing, strings.ToLower(p.ResourceType)+" "+ListedURL(p.Request.URL, rs.host)+" ("+why+")")
 	rs.mu.Unlock()
 }
 
@@ -389,7 +408,7 @@ func (rs *render) noteOwnFailure(path string, status int) {
 		return
 	}
 	rs.mu.Lock()
-	rs.missing = append(rs.missing, fmt.Sprintf("%s (the platform answered %d)", path, status))
+	rs.missing = append(rs.missing, fmt.Sprintf("%s (the platform answered %d)", ListedURL(path, rs.host), status))
 	rs.mu.Unlock()
 }
 

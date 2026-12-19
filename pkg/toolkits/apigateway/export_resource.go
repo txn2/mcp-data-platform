@@ -42,7 +42,7 @@ func exportDestinationOf(in exportInput) toolkit.ResourceDestination {
 	if strings.TrimSpace(dest.Description) == "" {
 		method, _ := validateMethod(in.Method)
 		dest.Description = fmt.Sprintf("Exported by api_export from the %q connection: %s %s.",
-			in.Connection, method, in.Path)
+			in.Connection, method, in.withheld.Path(in.Path))
 	}
 	return dest
 }
@@ -94,15 +94,21 @@ func checkResourceDestination(ctx context.Context, deps *ExportDeps, in exportIn
 func unchangedResource(in exportInput, resp *http.Response) *exportOutput {
 	dest := exportDestinationOf(in)
 	method, _ := validateMethod(in.Method)
+	headers := selectResponseHeaders(resp.Header)
+	if in.withheld != nil {
+		// The answer of an export run in the background is stored, and what an
+		// upstream refuses with can repeat what was sent (#3183).
+		headers = nil
+	}
 	return &exportOutput{
 		Status:            resp.StatusCode,
-		UpstreamHeaders:   selectResponseHeaders(resp.Header),
+		UpstreamHeaders:   headers,
 		ResourceUnchanged: true,
 		Advice:            upstreamretry.Advise(method, resp.StatusCode, resp.Header, time.Now()),
 		Message: fmt.Sprintf("The upstream answered %d %s to %s %s, and a managed-resource destination lands only "+
 			"a successful response: %s/%s is unchanged. Call api_invoke_endpoint to read what the upstream said "+
 			"about the failure, or export to a portal asset if you want the failed response kept as a file.",
-			resp.StatusCode, http.StatusText(resp.StatusCode), method, in.Path, dest.Path, dest.Filename),
+			resp.StatusCode, http.StatusText(resp.StatusCode), method, in.withheld.Path(in.Path), dest.Path, dest.Filename),
 	}
 }
 
@@ -134,7 +140,7 @@ func landExport(ctx context.Context, deps *ExportDeps, in exportInput, answer up
 		SizeBytes:   landing.SizeBytes,
 		Resource:    landing,
 		Message: fmt.Sprintf("Exported %d bytes from %s %s. %s",
-			landing.SizeBytes, method, in.Path, landing.Message),
+			landing.SizeBytes, method, in.withheld.Path(in.Path), landing.Message),
 	}, nil
 }
 

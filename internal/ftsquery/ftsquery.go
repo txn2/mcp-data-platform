@@ -9,7 +9,12 @@
 // an agent's intent is a sentence, and a sentence whose every word is in one
 // row matches almost nothing, so requiring all of them answered "outbound
 // orders count" with no rows at all.
+//
+// A ranking that weighs the words apart (#3188) reads them one at a time with
+// EachWord.
 package ftsquery
+
+import "strconv"
 
 // AllWords is the tsquery matching rows that hold every word of the text bound
 // at param (a placeholder such as "$2" or "?"): plainto_tsquery, whose
@@ -37,4 +42,11 @@ func For(param string, hybrid bool) string {
 		return AllWords(param)
 	}
 	return AnyWord(param)
+}
+
+// EachWord renders a SELECT of the words of the text bound at param, as a
+// tsvector holds them, in the order they were written and at most limit of
+// them.
+func EachWord(param string, limit int) string {
+	return "SELECT lexeme FROM unnest(to_tsvector('english', " + param + "::text)) ORDER BY positions[1], lexeme LIMIT " + strconv.Itoa(limit)
 }

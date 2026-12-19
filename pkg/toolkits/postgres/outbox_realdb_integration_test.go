@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
 )
 
 // The outbox template's migration applies and reverts through manage_schema;
@@ -27,7 +29,7 @@ func TestOutbox_RealDB(t *testing.T) {
 		}
 		schema(t, ctx, tk, schemaInput{Command: schemaApply}, false)
 
-		l, err := tk.Listen(context.Background(), "target", []string{OutboxChannel("public", "outbox")})
+		l, err := tk.Listen(context.Background(), "target", []string{pgoutbox.Channel("public", "outbox")})
 		if err != nil {
 			t.Fatal(err)
 		}

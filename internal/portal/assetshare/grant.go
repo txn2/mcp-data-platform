@@ -38,7 +38,7 @@ func (r Result) Tells(share portaldomain.Share) bool {
 	return r.Outcome == Created || r.Outcome == Changed && share.Permission == portaldomain.PermissionEditor
 }
 
-// Grant stores an asset's share, or, for a person or persona already holding
+// Grant stores an item's share, or, for a person or persona already holding
 // one, changes the permission of what they hold (#2947): there is one share a
 // recipient, and a lowered permission takes effect. share becomes the one that
 // stands. stated says the permission was asked for rather than defaulted,
@@ -127,13 +127,19 @@ func heldBy(ctx context.Context, shares Grants, share portaldomain.Share) ([]por
 	if err != nil {
 		return nil, fmt.Errorf("reading the shares: %w", err)
 	}
+	return SharesOf(all, share), nil
+}
+
+// SharesOf is the live shares among all addressed to the person or persona
+// whose names, and not whose itself. A link is addressed to nobody.
+func SharesOf(all []portaldomain.Share, whose portaldomain.Share) []portaldomain.Share {
 	var held []portaldomain.Share
 	for _, s := range all {
-		if s.ID != share.ID && access.IsShareActive(s) && sameRecipient(s, share) {
+		if (whose.ID == "" || s.ID != whose.ID) && access.IsShareActive(s) && sameRecipient(s, whose) {
 			held = append(held, s)
 		}
 	}
-	return held, nil
+	return held
 }
 
 // named reports whether a share is addressed to somebody, rather than a link.

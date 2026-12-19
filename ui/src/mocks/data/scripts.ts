@@ -703,6 +703,7 @@ export const mockScriptRunDetails: Record<string, ScriptRunDetail> = {
     params: { report_date: "2026-08-13" },
     log: salesRunLog,
     metrics: { steps: 1_284, duration_ms: 8_420, queries: 1, exports: 1 },
+    arguments_not_kept_on: ["acme-ledger-api"],
     state_revision: 40,
     state_read: { synced_through: "2026-08-12", rows: 1_388 },
     state_written: { synced_through: "2026-08-13", rows: 1_420 },

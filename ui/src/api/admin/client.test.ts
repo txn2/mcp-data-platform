@@ -58,6 +58,13 @@ describe("apiFetch error handling", () => {
       .rejects.toMatchObject({ status: 500, message: "internal failure detail" });
   });
 
+  it("keeps the parsed body, for a refusal that carries more than its sentence", async () => {
+    mockResponse(400, { detail: "migration 4: failed", failure: { migration: 4 } });
+    const apiFetch = await loadApiFetch();
+    await expect(apiFetch("/connection-instances/appdb/x/migrations/plan", { method: "POST" }))
+      .rejects.toMatchObject({ detail: "migration 4: failed", body: { failure: { migration: 4 } } });
+  });
+
   it("prefers body.detail when present (problemDetail-shaped responses)", async () => {
     mockResponse(404, { detail: "not found", error: "ignored", message: "ignored" });
     const apiFetch = await loadApiFetch();

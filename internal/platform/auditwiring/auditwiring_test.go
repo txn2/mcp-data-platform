@@ -138,6 +138,7 @@ func TestProvenQueriesRendersWhatARecordSays(t *testing.T) {
 		"success", "error_message", "duration_ms", "response_chars",
 		"promoted_urn", "promoted_at", "promoted_by",
 		"rejected_at", "rejected_by", "rejection_note", "created_at",
+		"arguments_not_kept",
 		"satisfied_by", "superseded", "reuse_count", "outcome",
 	}
 	mock.ExpectQuery("FROM call_records").WillReturnRows(sqlmock.NewRows(cols).AddRow(
@@ -147,6 +148,7 @@ func TestProvenQueriesRendersWhatARecordSays(t *testing.T) {
 		true, "", int64(12), 100,
 		"urn:li:query:x", nil, "reviewer",
 		nil, "", "", time.Now(),
+		false,
 		"capture", false, 4, "satisfied",
 	))
 

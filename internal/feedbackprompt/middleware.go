@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -113,6 +114,11 @@ func (p *prompter) observe(ctx context.Context, id string, req mcp.Request, resu
 		return result, nil
 	}
 	shape, subject := fingerprint(tool, args)
+	if callargs.From(ctx) != nil {
+		// Not even a hash of what was sent is kept (#3183), so the call is like
+		// no other.
+		shape = digest(ref)
+	}
 	c := call{at: p.o.Now(), tool: tool, shape: shape, subject: subject, ref: ref, refused: ctr.IsError, truncated: truncated(ctr)}
 	if ctr.IsError {
 		return p.refusal(ctx, id, persona, c, ctr), nil

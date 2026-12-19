@@ -132,6 +132,9 @@ type Record struct {
 	ErrorMessage  string `json:"error_message,omitempty"`
 	DurationMS    int64  `json:"duration_ms" example:"143"`
 	ResponseChars int    `json:"response_chars" example:"2450"`
+	// ArgumentsNotKept is true on an API call whose connection does not keep
+	// what callers send (#3183): the record names the operation and no resource.
+	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty" example:"false"`
 
 	// Outcome is derived on every read; see the package comment.
 	Outcome string `json:"outcome" example:"satisfied"`

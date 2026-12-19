@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 )
 
 // session is a pooled connection held for work that spans statements: an
@@ -38,8 +40,7 @@ type poolSession struct{ *pgxpool.Conn }
 
 // Script implements session.
 func (p poolSession) Script(ctx context.Context, sql string) error {
-	_, err := p.Conn.Conn().PgConn().Exec(ctx, sql).ReadAll()
-	return err //nolint:wrapcheck // read by its type
+	return pgmigration.RunScript(ctx, p.Conn.Conn().PgConn(), sql) //nolint:wrapcheck // read by its type
 }
 
 // session takes a pooled connection, waiting at most pool_wait_timeout.
@@ -62,8 +63,7 @@ func script(ctx context.Context, tx pgx.Tx, sql string) error {
 	}); ok {
 		return s.Script(ctx, sql) //nolint:wrapcheck // read by its type
 	}
-	_, err := tx.Conn().PgConn().Exec(ctx, sql).ReadAll()
-	return err //nolint:wrapcheck // read by its type
+	return pgmigration.RunScript(ctx, tx.Conn().PgConn(), sql) //nolint:wrapcheck // read by its type
 }
 
 // ensureLedger creates the ledger on first use.
@@ -319,13 +319,13 @@ func (c *conn) recordApplied(ctx context.Context, q execer, o ApplyOptions, m Mi
 
 // applyOne applies one migration and writes its ledger row.
 func (c *conn) applyOne(ctx context.Context, pc session, o ApplyOptions, m Migration) error {
-	if err := checkMigrationSQL(m.Up, m.Transactional); err != nil {
+	if err := pgmigration.CheckSQL(m.Up, m.Transactional); err != nil {
 		return migrationFailure(m.Version, c.failure(ctx, refuse(err)))
 	}
 	start := time.Now()
 	if !m.Transactional {
 		if err := c.applyAlone(ctx, pc, o, m, start); err != nil {
-			return migrationFailure(m.Version, c.failure(ctx, err))
+			return c.migrationFailed(ctx, m.Version, m.Up, err)
 		}
 		return nil
 	}
@@ -335,16 +335,16 @@ func (c *conn) applyOne(ctx context.Context, pc session, o ApplyOptions, m Migra
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if err := c.prepareMigration(ctx, tx, o.Schema, o.Timeout); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
 	if err := script(ctx, tx, m.Up); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
 	if err := c.recordApplied(ctx, tx, o, m, time.Since(start)); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Up, err)
 	}
 	return nil
 }
@@ -382,12 +382,12 @@ func (c *conn) prepareAlone(ctx context.Context, pc session, o ApplyOptions) err
 // INDEX CONCURRENTLY undoing CREATE INDEX CONCURRENTLY), which PostgreSQL
 // refuses inside a transaction block.
 func (c *conn) revertOne(ctx context.Context, pc session, o ApplyOptions, m Migration) error {
-	if err := checkMigrationSQL(m.Down, m.Transactional); err != nil {
+	if err := pgmigration.CheckSQL(m.Down, m.Transactional); err != nil {
 		return migrationFailure(m.Version, c.failure(ctx, refuse(err)))
 	}
 	if !m.Transactional {
 		if err := c.revertAlone(ctx, pc, o, m); err != nil {
-			return migrationFailure(m.Version, c.failure(ctx, err))
+			return c.migrationFailed(ctx, m.Version, m.Down, err)
 		}
 		return nil
 	}
@@ -397,16 +397,16 @@ func (c *conn) revertOne(ctx context.Context, pc session, o ApplyOptions, m Migr
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if err := c.prepareMigration(ctx, tx, o.Schema, o.Timeout); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
 	if err := script(ctx, tx, m.Down); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM "+c.ledger()+" WHERE schema_name = $1 AND version = $2", o.Schema, m.Version); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return migrationFailure(m.Version, c.failure(ctx, err))
+		return c.migrationFailed(ctx, m.Version, m.Down, err)
 	}
 	return nil
 }

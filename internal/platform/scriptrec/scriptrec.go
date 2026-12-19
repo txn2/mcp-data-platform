@@ -33,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
@@ -97,6 +98,10 @@ type Call struct {
 	// gave one: what a replay answers with, so a classified failure (#2032)
 	// replays as the same class.
 	Refusal map[string]any `json:"refusal,omitempty"`
+	// ArgumentsNotKept is true for a call on a connection that does not keep
+	// what callers send (#3183): Args are what is kept of them, and a replay
+	// matches the call by its operation and its order (byorder.go).
+	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty"`
 }
 
 // Recording is one run's header and its calls, in the order they were made.
@@ -113,6 +118,10 @@ type Recorder struct {
 	gz     *gzip.Writer
 	over   bool
 	failed error
+	// keeps decides what is kept of an API call's arguments; nil keeps none.
+	keeps callargs.Policy
+	// notKeptOn are the connections whose calls were kept without them.
+	notKeptOn []string
 }
 
 // NewRecorder starts a recording of a run that starts from h.
@@ -121,6 +130,13 @@ func NewRecorder(h Header) *Recorder {
 	r.gz = gzip.NewWriter(&r.buf)
 	h.V = formatVersion
 	r.write(h)
+	return r
+}
+
+// WithArguments returns the recorder keeping an API call's arguments as keeps
+// decides (#3183). Without it none are kept.
+func (r *Recorder) WithArguments(keeps callargs.Policy) *Recorder {
+	r.keeps = keeps
 	return r
 }
 
@@ -134,6 +150,10 @@ func (r *Recorder) OnCall(tool string, args, out map[string]any, err error) {
 		if errors.As(err, &refusal) {
 			c.Refusal = refusal.Envelope
 		}
+	}
+	// The call has been made, so there is no context of it left to carry.
+	if call := r.keeps.Of(context.Background(), tool, args); call != nil {
+		r.withhold(&c, call, out, err)
 	}
 	r.write(c)
 }
@@ -341,7 +361,7 @@ func (r *Recorder) SaveTo(ctx context.Context, store Store, m Meta) bool {
 		return false
 	}
 	data, reason := r.Finish()
-	m.Reason = reason
+	m.Reason, m.ArgumentsNotKeptOn = reason, r.argumentsNotKeptOn()
 	if err := store.Save(ctx, Stored{Meta: m, Data: data}); err != nil {
 		slog.WarnContext(ctx, "scripts: keeping a run's recording failed", "run_id", m.RunID, "error", err)
 		return false

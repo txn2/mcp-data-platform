@@ -106,6 +106,7 @@ export const CONFIG_LABELS: Record<string, Record<string, string>> = {
     oauth_endpoint_auth_style: "OAuth Auth Style",
   },
   api: {
+    keep_call_arguments: "Keep Call Arguments",
     base_url: "Base URL",
     auth_mode: "Auth Mode",
     credential: "Credential",

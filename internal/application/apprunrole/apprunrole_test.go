@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -31,7 +32,7 @@ func (s holdingStore) Holding(_ context.Context, connection, schema string) (*ap
 		return nil, s.err
 	}
 	if name, ok := s.apps[[2]string{connection, schema}]; ok {
-		return &application.Application{Name: name}, nil
+		return &application.Application{Name: name, OwnerEmail: "owner@example.com"}, nil
 	}
 	return nil, application.ErrNotFound
 }
@@ -204,4 +205,20 @@ func TestReach(t *testing.T) {
 	got, err = reach(context.Background(), application.Actor{Email: "a@x", Admin: true})
 	require.NoError(t, err)
 	assert.Empty(t, got)
+}
+
+// TestReadsIsWhoeverMayEditTheHolder is #3180: a schema's migrations are read
+// by its application's owner and an administrator.
+func TestReadsIsWhoeverMayEditTheHolder(t *testing.T) {
+	enc, err := fieldcrypt.NewFieldEncryptor(make([]byte, fieldcrypt.KeyLength))
+	require.NoError(t, err)
+	h := New(holdingStore{apps: map[[2]string]string{{"orders", "shop"}: "shop"}}, fieldcrypt.NewRestFieldEncryptor(enc))
+	as := func(email string, admin bool) context.Context {
+		return mcpcontext.WithCaller(context.Background(), mcpcontext.Caller{UserID: "u", Email: email, IsAdmin: admin})
+	}
+	assert.True(t, h.Reads(as("owner@example.com", false), "orders", "shop"))
+	assert.True(t, h.Reads(as("admin@example.com", true), "orders", "shop"))
+	assert.False(t, h.Reads(as("other@example.com", false), "orders", "shop"))
+	assert.False(t, h.Reads(as("owner@example.com", false), "orders", "none"), "a schema no application holds")
+	assert.False(t, h.Reads(context.Background(), "orders", "shop"), "a call that carries no caller")
 }

@@ -1,9 +1,12 @@
 package scriptdraft
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -29,7 +32,7 @@ func Report(sc *script.Script, outcome *Outcome) map[string]any {
 	}
 	if runErr != nil {
 		out["status"] = "failed"
-		out["error"] = runErr.Error()
+		out["error"] = outcome.AuthorsError()
 		out["retryable"] = false
 		out["message"] = failureMessage(result)
 		if refused := refusedWriteOf(result); refused != nil {
@@ -44,6 +47,20 @@ func Report(sc *script.Script, outcome *Outcome) map[string]any {
 		out["saved"] = false
 	}
 	return out
+}
+
+// AuthorsError is why the draft failed, as the person drafting reads it, ""
+// for one that did not: a refused api POST also says how its operation is
+// marked as only reading (#3182), which no record of the run repeats.
+func (o *Outcome) AuthorsError() string {
+	if !o.Failed() {
+		return ""
+	}
+	text := o.Err.Error()
+	if refused, ok := errors.AsType[*toolwrite.RefusedError](o.Err); ok {
+		return strings.Replace(text, refused.Error(), refused.ForAuthor(o.Stored), 1)
+	}
+	return text
 }
 
 // failureMessage states why the draft ended, separating the two failures

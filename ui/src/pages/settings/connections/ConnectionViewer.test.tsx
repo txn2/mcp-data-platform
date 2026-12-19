@@ -51,6 +51,20 @@ describe("ConnectionViewer statement limits", () => {
   });
 });
 
+// Only an api connection sends what its callers write (#3183).
+describe("ConnectionViewer call arguments", () => {
+  it("shows whether they are kept, on an api connection the file declares too", () => {
+    const call_arguments = { kept: false, changes: [] };
+    renderViewer(connection({ kind: "api", name: "translate", file_declared: true, call_arguments }));
+    expect(screen.getByTestId("call-arguments")).toHaveTextContent("Not kept");
+  });
+
+  it("has none on another kind", () => {
+    renderViewer(connection());
+    expect(screen.queryByTestId("call-arguments")).not.toBeInTheDocument();
+  });
+});
+
 describe("ConnectionViewer edit and delete affordances", () => {
   // The API refuses both writes for a connection the configuration file
   // declares: a delete takes it out of every live toolkit until each replica

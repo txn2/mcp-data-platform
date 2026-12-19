@@ -14,7 +14,7 @@ import (
 // Removed is what taking a share away did.
 type Removed struct {
 	Status string `json:"status" example:"revoked"`
-	// StillOpens is what still lets the person, or the group, open the asset
+	// StillOpens is what still lets the person, or the group, open the item
 	// (#2947): each a phrase that completes "They can still open this: ".
 	// Empty when nothing does.
 	StillOpens []string `json:"still_opens" example:"the analyst group has access"`
@@ -43,11 +43,16 @@ type collectionGrants interface {
 // share that has none either.
 const nobody = "-"
 
-// After is what is left to the recipient of an asset's share that was just
-// revoked. by is who revoked it: a collection they cannot open is not named.
+// After is what is left to the recipient of a share that was just revoked, of
+// an asset or of a collection (#3187). by is who revoked it: a collection they
+// cannot open is not named.
 func (s *Service) After(ctx context.Context, revoked portaldomain.Share, by *access.User) Removed {
 	out := Removed{Status: "revoked", StillOpens: []string{}}
-	all, err := s.cfg.Shares.ListByAsset(ctx, revoked.AssetID)
+	list, id := s.cfg.Shares.ListByAsset, revoked.AssetID
+	if revoked.CollectionID != "" {
+		list, id = s.cfg.Shares.ListByCollection, revoked.CollectionID
+	}
+	all, err := list(ctx, id)
 	if err != nil {
 		out.Unchecked = true
 		return out
@@ -58,22 +63,49 @@ func (s *Service) After(ctx context.Context, revoked portaldomain.Share, by *acc
 		return out
 	}
 	held := portaldomain.WithCallerPersona(ctx, persona)
-	ids, err := s.granting(held, revoked.AssetID, person)
-	if err != nil {
+	if revoked.CollectionID != "" {
+		out.ownCollection(held, s, id, person)
+	} else if err := out.throughCollections(held, s, id, person, by); err != nil {
 		out.Unchecked = len(out.StillOpens) == 0
 		return out
-	}
-	for _, id := range ids {
-		out.add(s.collection(ctx, id, by))
-	}
-	if len(out.StillOpens) == 0 {
-		out.lastLook(held, s, revoked.AssetID, person)
 	}
 	out.Unchecked = out.Unchecked || (group && len(out.StillOpens) == 0)
 	return out
 }
 
-// addShares adds the ways the other shares open the asset. group reports that
+// throughCollections adds the collections that open the asset to the person,
+// and, where nothing has been found, what the viewer's own rule says.
+func (r *Removed) throughCollections(ctx context.Context, s *Service, assetID string, person, by *access.User) error {
+	ids, err := s.granting(ctx, assetID, person)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		r.add(s.collection(ctx, id, by))
+	}
+	if len(r.StillOpens) == 0 {
+		r.lastLook(ctx, s, assetID, person)
+	}
+	return nil
+}
+
+// ownCollection is lastLook for a collection.
+func (r *Removed) ownCollection(ctx context.Context, s *Service, id string, person *access.User) {
+	if len(r.StillOpens) > 0 {
+		return
+	}
+	coll, err := s.cfg.Collections.Get(ctx, id)
+	switch {
+	case err != nil || coll == nil:
+		r.Unchecked = true
+	case coll.OwnerID != "" && coll.OwnerID == person.UserID:
+		r.add("they own it")
+	case s.cfg.Access.CanViewCollection(ctx, coll, person):
+		r.add("they have access another way")
+	}
+}
+
+// addShares adds the ways the other shares open the item. group reports that
 // a group has access and whether the person is in it is unknown.
 func (r *Removed) addShares(all []portaldomain.Share, revoked portaldomain.Share, persona string) (group bool) {
 	for _, sh := range all {
@@ -107,7 +139,7 @@ func (r *Removed) lastLook(ctx context.Context, s *Service, assetID string, pers
 	}
 }
 
-// way is how a live share opens the asset to the recipient of a revoked one,
+// way is how a live share opens the item to the recipient of a revoked one,
 // "" when it does not.
 func way(revoked, live portaldomain.Share, persona string) string {
 	switch {

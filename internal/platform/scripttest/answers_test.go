@@ -74,11 +74,11 @@ func TestARepeatedFlowIsDeclaredThroughSharedHelpers(t *testing.T) {
 
 func TestDeclaredAnswersRefuseWhatTheyCannotDeclare(t *testing.T) {
 	cases := map[string]string{
-		"times zero":         `testing.answer("t", {}, {"a": 1}, times = 0)`,
-		"times too many":     `testing.answer("t", {}, {"a": 1}, times = 1001)`,
-		"answers empty":      `testing.answers("t", {}, [])`,
-		"answers not a dict": `testing.answers("t", {}, [1])`,
-		"answers not a list": `testing.answers("t", {}, {"a": 1})`,
+		"times zero":         `testing.answer("search", {}, {"a": 1}, times = 0)`,
+		"times too many":     `testing.answer("search", {}, {"a": 1}, times = 1001)`,
+		"answers empty":      `testing.answers("search", {}, [])`,
+		"answers not a dict": `testing.answers("search", {}, [1])`,
+		"answers not a list": `testing.answers("search", {}, {"a": 1})`,
 	}
 	for name, call := range cases {
 		t.Run(name, func(t *testing.T) {

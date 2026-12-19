@@ -68,6 +68,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceupload"
 	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec/recstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptwiring"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
@@ -399,6 +400,8 @@ func scriptDeps(p *platform.Platform) (scripthttp.Deps, bool) {
 		Produced: producedview.New(
 			producedby.NewPostgres(p.DB()), p.PortalAssetStore(), p.ResourceStore(), p.PortalCollectionStore(), store),
 		Gate: savegatewire.Gate(p),
+		// Which connections a run's recording holds no arguments of (#3183).
+		NotKeptOn: recstore.New(p.DB()).NotKeptOn,
 		// What each environment of a part's application runs after a save (#3105).
 		Environments: savegatewire.Environments(p),
 	}

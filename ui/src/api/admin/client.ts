@@ -8,6 +8,9 @@ class ApiError extends Error {
   constructor(
     public status: number,
     public detail: string,
+    // body is the parsed error response, for a caller that shows more of a
+    // refusal than its sentence (a failed migration, #3180).
+    public body?: unknown,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -103,7 +106,7 @@ async function apiFetchAt<T>(base: string, path: string, init?: RequestInit): Pr
       || (typeof body.message === "string" && body.message)
       || res.statusText
       || `Request failed with status ${res.status}`;
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, body);
   }
 
   return res.json() as Promise<T>;

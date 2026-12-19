@@ -39,6 +39,8 @@ package toolwrite
 
 import (
 	"fmt"
+	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -59,7 +61,29 @@ type Decision struct {
 	// It is false both for a tool no rule names and for a call whose rule could
 	// not read the argument it decides on.
 	Declared bool
+	// post is the api operation a refused POST sends, which an administrator
+	// may mark as only reading (#2921); nil for every other call.
+	post *operation
 }
+
+// operation is an api operation as a script addressed it: a method and path,
+// or an operation id.
+type operation struct{ connection, path, id string }
+
+// String names the operation to mark, as the script gave it.
+func (o operation) String() string {
+	named := "POST " + o.path
+	if o.path == "" {
+		named = fmt.Sprintf("POST operation %q", o.id)
+	}
+	return fmt.Sprintf("%s on connection %q", named, o.connection)
+}
+
+// ReadOnlyMark says what lets a draft make a POST that only reads without
+// allow_writes (#2921). The refusal, manage_script help and
+// docs/server/api-gateway.md all say it in these words.
+const ReadOnlyMark = "An administrator can mark a POST that only reads under \"Operations that only read\" " +
+	"on its connection, and a draft then makes it as it does a GET."
 
 // Refusal states why a draft did not make this call, in the words the author
 // needs to act on it.
@@ -81,9 +105,10 @@ func (decision Decision) Refusal() string {
 		decision.Call)
 }
 
-// RefusedError is a call a write barrier stopped. Its text is the author's
-// (Decision.Refusal) and may repeat what the script wrote, such as a method or
-// an action no rule knows; Named is what may be shown to somebody else.
+// RefusedError is a call a write barrier stopped. Its text (Decision.Refusal)
+// may repeat what the script wrote, such as a method or an action no rule
+// knows; ForAuthor adds what only the script's author reads, and Named is what
+// may be shown to somebody else.
 type RefusedError struct {
 	// Tool is the tool the script called, as it named it.
 	Tool string
@@ -103,8 +128,22 @@ func (decision Decision) Refused(tool string) *RefusedError {
 	return e
 }
 
-// Error is the refusal as the script's author reads it.
+// Error is the refusal, as the records of a run keep it.
 func (e *RefusedError) Error() string { return e.decision.Refusal() }
+
+// ForAuthor is the refusal as the person drafting the script reads it. For an
+// api POST it also says an administrator can mark an operation that only reads
+// (#3182), and names the one to mark unless stored: a path can carry a value,
+// so an answer that is kept leaves it out.
+func (e *RefusedError) ForAuthor(stored bool) string {
+	switch {
+	case e.decision.post == nil:
+		return e.Error()
+	case stored:
+		return e.Error() + " " + ReadOnlyMark
+	}
+	return e.Error() + " " + ReadOnlyMark + " The operation to mark is " + e.decision.post.String() + "."
+}
 
 // Named is the refused call in the platform's own words: the tool, and the
 // method of an api call. It holds nothing a script can put a value in, so a
@@ -452,12 +491,7 @@ var actionTools = map[string]actionRule{
 // ActionTools names every tool classified by the value of an action argument,
 // sorted. It is what the verb-coverage gate iterates.
 func ActionTools() []string {
-	names := make([]string, 0, len(actionTools))
-	for name := range actionTools {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+	return sortedKeys(actionTools)
 }
 
 // UnclassifiedVerbs reports what an action tool's schema admits that its rule
@@ -500,9 +534,9 @@ func (r actionRule) unclassified(subject string, enumOf func(arg string) ([]stri
 	return problems
 }
 
-// sortedKeys returns a split table's verbs in order, so problems are reported
-// deterministically.
-func sortedKeys(m map[string]actionRule) []string {
+// sortedKeys returns a table's keys in order, so what is read off one is
+// reported deterministically.
+func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -553,22 +587,46 @@ func (c Classifier) classifyInvoke(tool string, args map[string]any) Decision {
 	if builtinRead(args) {
 		return Decision{Call: tool + " " + utilFetchMethod, Declared: true}
 	}
-	method := strings.ToUpper(strings.TrimSpace(str(args["method"])))
-	if method == "" && c.ResolveMethod != nil {
-		if id := strings.TrimSpace(str(args["operation_id"])); id != "" {
-			if resolved, ok := c.ResolveMethod(str(args["connection"]), str(args["spec"]), id); ok {
-				method = strings.ToUpper(strings.TrimSpace(resolved))
-			}
-		}
-	}
+	method := c.methodOf(args)
 	if method == "" {
 		// The addressing named an operation nothing here could resolve to a
 		// method. That is not a judgment about the call, so it is reported the
 		// way an unrecognized tool is: the platform cannot tell.
 		return Decision{Writes: true, Call: tool}
 	}
-	reads := readMethods[method] || (c.OnlyReads != nil && c.OnlyReads(args))
-	return Decision{Writes: !reads || overridesMethod(args), Call: tool + " " + method, Declared: true}
+	reads, overridden := readMethods[method] || (c.OnlyReads != nil && c.OnlyReads(args)), overridesMethod(args)
+	decision := Decision{Writes: !reads || overridden, Call: tool + " " + method, Declared: true}
+	if decision.Writes && method == http.MethodPost && !overridden {
+		decision.post = postOf(args)
+	}
+	return decision
+}
+
+// methodOf is the method a call sends: the one it names, or its operation's;
+// "" when neither can be read.
+func (c Classifier) methodOf(args map[string]any) string {
+	if method := strings.TrimSpace(str(args["method"])); method != "" {
+		return strings.ToUpper(method)
+	}
+	id := strings.TrimSpace(str(args["operation_id"]))
+	if id == "" || c.ResolveMethod == nil {
+		return ""
+	}
+	method, ok := c.ResolveMethod(str(args["connection"]), str(args["spec"]), id)
+	if !ok {
+		return ""
+	}
+	return strings.ToUpper(strings.TrimSpace(method))
+}
+
+// postOf is the operation a POST addresses, its path without the query, which
+// a mark does not name.
+func postOf(args map[string]any) *operation {
+	path, _, _ := strings.Cut(strings.TrimSpace(str(args["path"])), "?")
+	return &operation{
+		connection: strings.TrimSpace(str(args["connection"])), path: path,
+		id: strings.TrimSpace(str(args["operation_id"])),
+	}
 }
 
 // overridesMethod reports whether a call asks its upstream to act on another
@@ -659,4 +717,13 @@ func Classified(tool string) bool {
 		return true
 	}
 	return name == ToolInvokeEndpoint || name == ToolGraphQLQuery
+}
+
+// Names is every name a rule here classifies, sorted: the platform's tools and
+// the host calls a script's application database members make.
+func Names() []string {
+	names := slices.Concat([]string{ToolInvokeEndpoint, ToolGraphQLQuery},
+		sortedKeys(actionTools), sortedKeys(readOnlyTools), sortedKeys(writeTools))
+	sort.Strings(names)
+	return names
 }

@@ -80,6 +80,20 @@ func TestStore_RealDB(t *testing.T) {
 	assert.Empty(t, got.CurrentRunID)
 	assert.Equal(t, "run-1", got.LastRunID)
 
+	// A run made for a changed entry keeps the entry now, and the item its
+	// status (#3178); the entry then reads as unchanged.
+	changed := Item{Key: "a.example.com", Entry: map[string]any{"hostname": "a.example.com", "primary": true, "mode": "serve"}}
+	require.NoError(t, s.StartRun(ctx, OpSiteRouting, NewRun{
+		ID: "run-2", ScriptID: sc.ID, VersionID: v.ID, Version: v.Version, Approver: "ops@example.com", Roles: []string{"admin"},
+		Call: RunCall(spec, req), Reason: ReasonChange, Changed: []Item{changed},
+	}))
+	stored, err := s.Items(ctx, OpSiteRouting)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	assert.Equal(t, changed.Entry, stored[0].Entry)
+	assert.Equal(t, StatusReady, stored[0].Status)
+	assert.Empty(t, diff([]Item{changed}, stored).changed)
+
 	release, ok, err := s.Lock(ctx)
 	require.NoError(t, err)
 	require.True(t, ok)

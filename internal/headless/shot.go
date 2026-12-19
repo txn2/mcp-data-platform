@@ -335,6 +335,9 @@ type ask struct {
 	// their listed addresses are the same: the same path with other query
 	// values is another file, and another failure.
 	key string
+	// preflight is true for what the browser asks before a request, which is
+	// no file the page loaded.
+	preflight bool
 	// page is true for the page itself.
 	page bool
 }
@@ -366,7 +369,7 @@ func (d *drawn) asked(session string, p pausedRequest, host string) {
 	if d.frame == "" {
 		d.frame = p.FrameID
 	}
-	a := ask{url: ListedURL(p.Request.URL, host), key: p.Request.URL, page: p.ResourceType == "Document" && p.FrameID == d.frame}
+	a := ask{url: ListedURL(p.Request.URL, host), key: p.Request.URL, preflight: p.preflight(), page: p.ResourceType == "Document" && p.FrameID == d.frame}
 	d.asks[pausedAt{session, p.RequestID}] = a
 }
 
@@ -384,7 +387,7 @@ func (d *drawn) answered(session, requestID string, status int, reason string) {
 		return
 	}
 	delete(d.asks, at)
-	if status > 0 {
+	if status > 0 && !a.preflight {
 		d.load(a.url, status)
 	}
 	if a.page {

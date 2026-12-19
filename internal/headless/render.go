@@ -228,11 +228,15 @@ type Page struct {
 	// stands, and a Shot reports it as not settled, in place of failing at the
 	// render's own deadline with no picture. Zero waits until ctx ends.
 	SettleWithin time.Duration
-	// Write, when set, is asked to answer a request on the page's own origin
-	// that would change something (#3113), with the request's body; ok false
-	// refuses it as every write is refused without Write. It is never asked
-	// for a request to another host.
-	Write func(method string, u *url.URL, header http.Header, body []byte) (File, bool)
+	// Write, when set, is asked to answer a request that would change
+	// something (#3113, #3186), with the request's body; ok false refuses it
+	// as every write is refused without Write. own reports whether u is on
+	// the page's own origin.
+	Write func(method string, u *url.URL, own bool, header http.Header, body []byte) (File, bool)
+	// Preflight, when set, is asked to answer what a browser asks another
+	// origin before a request of the page's (#3186); ok false refuses it. It
+	// changes nothing, so it is asked whether or not Write is set.
+	Preflight func(u *url.URL, header http.Header) (File, bool)
 }
 
 // ErrIncomplete marks a render whose document named a public file it needs

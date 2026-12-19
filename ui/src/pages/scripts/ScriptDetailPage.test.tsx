@@ -750,6 +750,18 @@ describe("ScriptDetailPage: the run history", () => {
     expect(badges[0]).toHaveAttribute("title", "Incomplete: truncated at 100,000 rows");
   });
 
+  // #3183: a test that replays this run cannot match those calls by what was sent.
+  it("says which connections the run's recording leaves the arguments of out", () => {
+    mockRun.mockReturnValue(query({ ...runDetail, arguments_not_kept_on: ["translate", "crm"] }));
+    renderPage();
+    fireEvent.click(screen.getAllByRole("row", { name: /succeeded/ })[0]!);
+    const note = screen.getByTestId("recording-leaves-out-arguments");
+    expect(note).toHaveTextContent("This run's recording leaves out some arguments");
+    expect(note).toHaveTextContent(
+      "Calls on translate and crm are recorded without what was sent. A test that replays this run matches those calls by their order.",
+    );
+  });
+
   // #1405: the cross-script Runs listing links to one run, and that address
   // lands on the run it named rather than on a history the reader has to find
   // it in again.

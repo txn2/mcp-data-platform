@@ -212,21 +212,29 @@ func (h *handler) newClient(follow bool) *http.Client {
 // operator exemption this connection owns.
 const blockedRemedy = " (the util connection fetches public URLs only; internal address space is blocked unless listed in apigateway.util_connection.allow_private_cidrs)"
 
+// blockedText is what the caller reads of a guard refusal. An address the
+// deployment's own list refuses has no remedy: no allow list admits it.
+func blockedText(blocked *egressguard.BlockedError) string {
+	if blocked.Class == egressguard.ClassDenied {
+		return blocked.Error()
+	}
+	return blocked.Error() + blockedRemedy
+}
+
 // writeFetchFailure maps an outbound failure to a status the model can
 // act on: 403 for a guard refusal (fix the destination), 504 for a
 // timeout (narrow the request or raise timeout_seconds), 502 for
-// everything else. The error text is rebuilt around the redacted URL —
-// net/http error strings embed the full URL, which for a presigned
-// link includes the signature.
+// everything else. The error text is rebuilt around the URL's scheme and
+// host, since net/http error strings embed the full URL.
 func writeFetchFailure(w http.ResponseWriter, u *url.URL, err error) {
 	var blocked *egressguard.BlockedError
 	switch {
 	case errors.As(err, &blocked):
-		writeError(w, http.StatusForbidden, blocked.Error()+blockedRemedy)
+		writeError(w, http.StatusForbidden, blockedText(blocked))
 	case errors.Is(err, context.DeadlineExceeded):
-		writeError(w, http.StatusGatewayTimeout, fmt.Sprintf("fetching %s timed out", redactedURL(u)))
+		writeError(w, http.StatusGatewayTimeout, fmt.Sprintf("fetching %s timed out", hostOnly(u)))
 	default:
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("fetching %s failed: %s", redactedURL(u), innermostErrorText(err)))
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("fetching %s failed: %s", hostOnly(u), innermostErrorText(err)))
 	}
 }
 
@@ -270,8 +278,7 @@ type bodyAborter interface {
 // Content-Type verbatim, Content-Length when the upstream declared one
 // (the gateway's export path uses it for its early over-cap check), and
 // Link, which is the pagination signal a walk over a fetched document
-// reads (#1544). The one slog line records host and path only — never
-// the query string, which for a presigned URL is the credential.
+// reads (#1544). The one slog line records the URL's scheme and host only.
 func relayResponse(w http.ResponseWriter, resp *http.Response, u *url.URL) {
 	if ct := resp.Header.Get(contentTypeHeader); ct != "" {
 		w.Header().Set(contentTypeHeader, ct)
@@ -298,21 +305,20 @@ func relayResponse(w http.ResponseWriter, resp *http.Response, u *url.URL) {
 			ab.CloseWithError(fmt.Errorf("upstream fetch stream interrupted after %d bytes: %w", written, copyErr))
 		}
 		slog.Warn("utilhandler: fetch body relay interrupted",
-			"url", redactedURL(u), "written", written, "error", copyErr)
+			"url", hostOnly(u), "written", written, "error", copyErr)
 		return
 	}
 	slog.Info("utilhandler: fetch_url",
-		"url", redactedURL(u), "status", resp.StatusCode, "bytes", written)
+		"url", hostOnly(u), "status", resp.StatusCode, "bytes", written)
 }
 
-// redactedURL renders scheme://host/path, dropping query and fragment.
-// Presigned-URL credentials live in the query string; they must never
-// reach logs or relayed error text.
-func redactedURL(u *url.URL) string {
+// hostOnly renders scheme://host, what logs and relayed error text name a
+// fetched URL by.
+func hostOnly(u *url.URL) string {
 	if u == nil {
 		return ""
 	}
-	r := url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}
+	r := url.URL{Scheme: u.Scheme, Host: u.Host}
 	return r.String()
 }
 

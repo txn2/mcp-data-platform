@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,7 +18,7 @@ import (
 
 var rowColumns = []string{
 	"run_id", "script_id", "script_name", "kind", "recorded_by", "version",
-	"source_sha256", "succeeded", "reason", "bytes", "kept", "created_at", "data",
+	"source_sha256", "succeeded", "reason", "bytes", "kept", "created_at", "arguments_not_kept_on", "data",
 }
 
 func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {
@@ -31,7 +32,7 @@ func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {
 func TestSaveWritesNullsForWhatARecordingDoesNotHave(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO script_recordings")).
-		WithArgs("dpx_1", nil, "w", "draft", "jane@example.com", nil, "", true, "", 0, nil).
+		WithArgs("dpx_1", nil, "w", "draft", "jane@example.com", nil, "", true, "", 0, nil, pq.Array([]string{})).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Save(context.Background(), scriptrec.Stored{Meta: scriptrec.Meta{
 		RunID: "dpx_1", ScriptName: "w", Kind: "draft", RecordedBy: "jane@example.com", Succeeded: true,
@@ -44,12 +45,13 @@ func TestSaveWritesNullsForWhatARecordingDoesNotHave(t *testing.T) {
 func TestGetAndRecentReadRows(t *testing.T) {
 	s, mock := newMock(t)
 	now := time.Now()
-	row := []driver.Value{"srun_1", "s1", "w", "run", "jane@example.com", 1, "h", true, "", 2, false, now, []byte{1, 2}}
+	row := []driver.Value{"srun_1", "s1", "w", "run", "jane@example.com", 1, "h", true, "", 2, false, now, "{translate}", []byte{1, 2}}
 	mock.ExpectQuery("WHERE run_id = \\$1").WithArgs("srun_1").WillReturnRows(sqlmock.NewRows(rowColumns).AddRow(row...))
 	got, err := s.Get(context.Background(), "srun_1")
 	require.NoError(t, err)
 	assert.Equal(t, "s1", got.ScriptID)
 	assert.Equal(t, []byte{1, 2}, got.Data)
+	assert.Equal(t, []string{"translate"}, got.ArgumentsNotKeptOn)
 
 	mock.ExpectQuery("WHERE run_id").WillReturnRows(sqlmock.NewRows(rowColumns))
 	_, err = s.Get(context.Background(), "x")
@@ -137,15 +139,15 @@ func TestSealedStoreSealsAndOpens(t *testing.T) {
 	data := []byte{0x1f, 0x8b, 1, 2}
 	sealed := []byte("encb:script_recording:srun_1|" + string(data))
 	mock.ExpectExec("INSERT INTO script_recordings").
-		WithArgs("srun_1", nil, "s", "run", "a", nil, "", true, "", len(data), sealed).
+		WithArgs("srun_1", nil, "s", "run", "a", nil, "", true, "", len(data), sealed, pq.Array([]string{"translate"})).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	require.NoError(t, s.Save(context.Background(), scriptrec.Stored{
 		RunID: "srun_1", ScriptName: "s", Kind: scriptrec.KindRun, RecordedBy: "a", Succeeded: true,
-		Data: data,
+		ArgumentsNotKeptOn: []string{"translate"}, Data: data,
 	}))
 	assert.Equal(t, []string{"script_recording:srun_1"}, sealer.bindings)
 
-	row := []driver.Value{"srun_1", "", "s", "run", "a", 0, "", true, "", 4, false, time.Now(), sealed}
+	row := []driver.Value{"srun_1", "", "s", "run", "a", 0, "", true, "", 4, false, time.Now(), "{}", sealed}
 	mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows(rowColumns).AddRow(row...))
 	got, err := s.Get(context.Background(), "srun_1")
 	require.NoError(t, err)
@@ -175,14 +177,30 @@ func TestSealedStoreSealsAndOpens(t *testing.T) {
 	off, mock3 := newMock(t)
 	off.Sealed(&fakeSealer{})
 	mock3.ExpectExec("INSERT INTO script_recordings").
-		WithArgs("srun_3", nil, "s", "run", "a", nil, "", true, "", len(data), data).
+		WithArgs("srun_3", nil, "s", "run", "a", nil, "", true, "", len(data), data, pq.Array([]string{"translate"})).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	require.NoError(t, off.Save(context.Background(), scriptrec.Stored{
 		RunID: "srun_3", ScriptName: "s", Kind: scriptrec.KindRun, RecordedBy: "a", Succeeded: true,
-		Data: data,
+		ArgumentsNotKeptOn: []string{"translate"}, Data: data,
 	}))
 	broken, _ := newMock(t)
 	broken.Sealed(&fakeSealer{enabled: true, err: errors.New("no key")})
 	require.ErrorContains(t, broken.Save(context.Background(), scriptrec.Stored{RunID: "srun_4", Data: data}), "sealing")
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestNotKeptOn(t *testing.T) {
+	s, mock := newMock(t)
+	cols := []string{"arguments_not_kept_on"}
+	mock.ExpectQuery("SELECT arguments_not_kept_on").WithArgs("srun_1").WillReturnRows(sqlmock.NewRows(cols).AddRow("{translate}"))
+	got, err := s.NotKeptOn(context.Background(), "srun_1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"translate"}, got)
+	mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows(cols))
+	got, err = s.NotKeptOn(context.Background(), "srun_2")
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, got, "a run with no recording")
+	mock.ExpectQuery("SELECT").WillReturnError(errors.New("down"))
+	_, err = s.NotKeptOn(context.Background(), "srun_1")
+	require.Error(t, err)
 }

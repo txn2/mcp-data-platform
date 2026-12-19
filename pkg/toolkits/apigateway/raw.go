@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -127,7 +128,7 @@ func (*Toolkit) handleInvokeRaw(ctx context.Context, c *conn, in InvokeInput, ra
 	limit := raw.MaxBytes
 	if limit > 0 && resp.ContentLength > limit {
 		slog.Warn("apigateway: rejecting raw passthrough, upstream body exceeds limit",
-			logKeyConnection, in.Connection, "path", in.Path,
+			logKeyConnection, in.Connection, keyPath, callargs.Path(ctx, in.Path),
 			"limit_bytes", limit, "actual_bytes", resp.ContentLength)
 		return bodyTooLargeResult(in.Connection, in.Path, limit, resp.ContentLength), nil, nil
 	}
@@ -138,7 +139,7 @@ func (*Toolkit) handleInvokeRaw(ctx context.Context, c *conn, in InvokeInput, ra
 		// can no longer change. Log and return a non-error sentinel so
 		// the REST shim does not attempt a second response write.
 		slog.Warn("apigateway: raw passthrough stream interrupted",
-			logKeyConnection, in.Connection, "path", in.Path,
+			logKeyConnection, in.Connection, keyPath, callargs.Path(ctx, in.Path),
 			"bytes_streamed", n, logKeyError, streamErr)
 	}
 	return rawStreamedResult(in.Connection, resp.StatusCode, n), nil, nil

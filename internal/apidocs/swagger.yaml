@@ -735,6 +735,12 @@ definitions:
     type: object
   admin.effectiveConnection:
     properties:
+      call_arguments:
+        allOf:
+        - $ref: '#/definitions/argchange.State'
+        description: CallArguments says whether records of calls on an API connection
+          keep what callers send, and when that was changed and by whom. Absent for
+          every other kind.
       config:
         additionalProperties: {}
         type: object
@@ -1481,6 +1487,15 @@ definitions:
       description:
         example: Semantic data platform
         type: string
+      egress_deny_cidrs:
+        description: |-
+          EgressDenyCIDRs are the ranges no fetch the platform makes for someone
+          else's content reaches, egress.deny_cidrs (#3181). Empty for none.
+        example:
+        - 203.0.113.0/24
+        items:
+          type: string
+        type: array
       features:
         $ref: '#/definitions/admin.systemFeatures'
       name:
@@ -4060,6 +4075,31 @@ definitions:
         example: 30
         type: integer
     type: object
+  apphttp.migrationProblem:
+    properties:
+      detail:
+        example: resource not found
+        type: string
+      failure:
+        $ref: '#/definitions/pgmigration.Failure'
+      status:
+        example: 404
+        type: integer
+      stays_applied:
+        description: |-
+          StaysApplied are the versions applied before the failure that could not
+          be reverted, [] for none; absent when the migrations were being
+          reverted.
+        items:
+          type: integer
+        type: array
+      title:
+        example: Not Found
+        type: string
+      type:
+        example: about:blank
+        type: string
+    type: object
   apphttp.partModeRequest:
     properties:
       release_mode:
@@ -4773,6 +4813,7 @@ definitions:
       at:
         type: string
       items:
+        description: Items is 0 for a call whose arguments were not kept.
         example: 5
         type: integer
       outcome:
@@ -5194,6 +5235,31 @@ definitions:
         example: 24
         type: integer
     type: object
+  argchange.Change:
+    properties:
+      at:
+        type: string
+      by:
+        example: pat@example.com
+        type: string
+      kept:
+        description: Kept is what it was changed to.
+        example: false
+        type: boolean
+    type: object
+  argchange.State:
+    properties:
+      changes:
+        description: |-
+          Changes are oldest first, [] for a connection whose setting was never
+          changed here: one the configuration file declares is changed there.
+        items:
+          $ref: '#/definitions/argchange.Change'
+        type: array
+      kept:
+        example: false
+        type: boolean
+    type: object
   assetbulk.Request:
     properties:
       action:
@@ -5496,7 +5562,7 @@ definitions:
         type: string
       still_opens:
         description: |-
-          StillOpens is what still lets the person, or the group, open the asset
+          StillOpens is what still lets the person, or the group, open the item
           (#2947): each a phrase that completes "They can still open this: ".
           Empty when nothing does.
         example:
@@ -5873,6 +5939,12 @@ definitions:
     properties:
       allowed_by:
         type: string
+      arguments_not_kept:
+        description: |-
+          ArgumentsNotKept is true for a call on a connection that does not keep
+          what callers send (#3183): its path values, query, headers and body are
+          recorded as "[REDACTED]", and an upstream's error as its status.
+        type: boolean
       authorized:
         example: true
         type: boolean
@@ -6606,6 +6678,12 @@ definitions:
     type: object
   callrecord.Record:
     properties:
+      arguments_not_kept:
+        description: |-
+          ArgumentsNotKept is true on an API call whose connection does not keep
+          what callers send (#3183): the record names the operation and no resource.
+        example: false
+        type: boolean
       artifacts:
         description: |-
           Artifacts are what was built from this call: the assets, exports and
@@ -6764,7 +6842,8 @@ definitions:
       allow_writes:
         description: |-
           AllowWrites runs the page's writes to its own application endpoints
-          as the caller, on the site's default environment only (#3113).
+          as the caller (#3113), and those to an endpoint at the platform's
+          address as a visitor's (#3186), on the site's default environment only.
         type: boolean
       clip:
         $ref: '#/definitions/headless.Rect'
@@ -11553,6 +11632,23 @@ definitions:
         example: 42
         type: integer
     type: object
+  migrationsapi.planProblem:
+    properties:
+      detail:
+        example: resource not found
+        type: string
+      failure:
+        $ref: '#/definitions/pgmigration.Failure'
+      status:
+        example: 404
+        type: integer
+      title:
+        example: Not Found
+        type: string
+      type:
+        example: about:blank
+        type: string
+    type: object
   notification.Routing:
     properties:
       channels:
@@ -12998,6 +13094,52 @@ definitions:
         description: |-
           AnyoneEndpoints are the enabled public and bot_check endpoints, which
           answer without a credential.
+        type: integer
+    type: object
+  pgmigration.Failure:
+    properties:
+      condition:
+        example: undefined_column
+        type: string
+      detail:
+        type: string
+      hint:
+        type: string
+      message:
+        example: column "shipped_at" does not exist
+        type: string
+      migration:
+        description: Migration is the version that failed.
+        example: 4
+        type: integer
+      missing_extensions:
+        description: |-
+          MissingExtensions are the extensions the connection's database has and
+          the test database a migration is checked on does not, read when that
+          check met an object that does not exist. Absent when they were not
+          read.
+        items:
+          type: string
+        type: array
+      sql:
+        description: |-
+          SQL is the first line of the failed statement, a password it sets
+          redacted.
+        example: CREATE VIEW late_orders AS SELECT id FROM orders WHERE shipped_at
+          > promised_at
+        type: string
+      sqlstate:
+        example: "42703"
+        type: string
+      statement:
+        description: |-
+          Statement is the failed statement's place in the migration, counted
+          from 1, and Statements how many it holds. Both are absent when no one
+          statement failed, as at the commit.
+        example: 2
+        type: integer
+      statements:
+        example: 3
         type: integer
     type: object
   platform.ConnectionInstance:
@@ -14700,7 +14842,8 @@ definitions:
       outcome:
         description: |-
           Outcome is created, changed or unchanged, and Was the permission the
-          recipient held before, for an asset's share (#2947).
+          recipient held before, for a share of an asset (#2947) or a collection
+          (#3187).
         example: created
         type: string
       share:
@@ -19535,6 +19678,16 @@ definitions:
     type: object
   scripthttp.portalRunDetail:
     properties:
+      arguments_not_kept_on:
+        description: |-
+          ArgumentsNotKeptOn are the connections whose calls the run's recording
+          holds without what was sent (#3183): a test that replays the run matches
+          those calls by their order. Only on the read of one run, absent for none.
+        example:
+        - translate
+        items:
+          type: string
+        type: array
       attempt:
         type: integer
       attempts:
@@ -31783,7 +31936,9 @@ paths:
     post:
       description: Runs the pending migrations in a transaction, reports the relations
         and columns they change and the locks they take, and rolls back. A migration
-        that runs outside a transaction is listed as unplanned.
+        that runs outside a transaction is listed as unplanned. A migration the database
+        refuses answers 400 with what the database said, the failed statement's place
+        and its first line in failure.
       parameters:
       - description: Application database connection name
         in: path
@@ -31804,7 +31959,7 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/migrationsapi.planProblem'
         "404":
           description: Not Found
           schema:
@@ -39983,7 +40138,7 @@ paths:
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/apphttp.migrationProblem'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -40240,7 +40395,7 @@ paths:
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/apphttp.migrationProblem'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -40298,7 +40453,7 @@ paths:
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/apphttp.migrationProblem'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -40845,7 +41000,7 @@ paths:
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/apphttp.migrationProblem'
         "500":
           description: Internal Server Error
           schema:
@@ -40946,7 +41101,7 @@ paths:
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/apphttp.migrationProblem'
         "500":
           description: Internal Server Error
           schema:
@@ -41262,7 +41417,7 @@ paths:
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
+            $ref: '#/definitions/apphttp.migrationProblem'
         "500":
           description: Internal Server Error
           schema:
@@ -45506,8 +45661,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a share link or user-targeted share for a collection. The
-        owner or an admin; an Editor share does not grant re-sharing.
+      description: 'Creates a share link or user-targeted share for a collection.
+        A person or persona already holding a share has its permission changed instead
+        (200, outcome changed, or unchanged when there was nothing to change, #3187).
+        The owner or an admin; an Editor share does not grant re-sharing.'
       parameters:
       - description: Collection ID
         in: path
@@ -45523,6 +45680,10 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/portal.shareResponse'
         "201":
           description: Created
           schema:
@@ -51849,9 +52010,9 @@ paths:
       - Shares
   /portal/shares/{id}:
     delete:
-      description: Revokes a share by its ID. The owner of the shared item, an admin,
-        or an editor of an asset for a share they added (#2940). For an asset, still_opens
-        is what still lets the recipient open it (#2947).
+      description: 'Revokes a share by its ID. The owner of the shared item, an admin,
+        or an editor of an asset for a share they added (#2940). For an asset or a
+        collection, still_opens is what still lets the recipient open it (#2947, #3187).'
       parameters:
       - description: Share ID
         in: path
@@ -53092,11 +53253,13 @@ paths:
         busy after 45 seconds is drawn as it stood, with settled false. The page''s
         application endpoints run with every write refused unless allow_writes is
         set on the site''s default environment, dev: then its writes to its own application''s
-        endpoints run as the caller and writes lists each with its method, endpoint
-        and status. A form''s page or an endpoint read at the platform''s own address
-        is loaded the same way, as no one; every other platform route is listed in
-        failed with the reason it was not loaded. A caller may capture 10 pages a
-        minute.'
+        endpoints run as the caller, those to /endpoints/<name> at the platform''s
+        address run as a visitor''s where the endpoint''s allowed_origins lists the
+        environment''s address, and writes lists each with its method, endpoint and
+        status; a form submitted this way stores a real submission. A form''s page
+        or an endpoint read at the platform''s own address is loaded the same way,
+        as no one; every other platform route is listed in failed with the reason
+        it was not loaded. A caller may capture 10 pages a minute.'
       parameters:
       - description: Site name or id
         in: path

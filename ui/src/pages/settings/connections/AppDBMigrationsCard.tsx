@@ -9,6 +9,8 @@ import {
   type AppDBMigrationReport,
   type AppDBUnheldSchema,
 } from "@/api/admin/hooks";
+import { migrationRefusal } from "@/api/migrationFailure";
+import { MigrationFailureAlert } from "@/components/patterns/MigrationFailureAlert";
 import { CopyButton } from "@/components/provenance/parts";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -99,6 +101,18 @@ function PlanResult({ plan }: { plan: AppDBMigrationPlan }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** PlanRefused is why a plan failed: the database's account of a migration it refused, or the refusal's sentence. */
+function PlanRefused({ error }: { error: Error }) {
+  const refusal = migrationRefusal(error);
+  if (refusal) return <MigrationFailureAlert refusal={refusal} />;
+  return (
+    <Alert variant="destructive">
+      <AlertCircle />
+      <AlertDescription>{error.message}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -216,12 +230,7 @@ function ReportBody({
         </Alert>
       ))}
       <MigrationTable migrations={data.migrations} />
-      {planError && (
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertDescription>{planError.message}</AlertDescription>
-        </Alert>
-      )}
+      {planError && <PlanRefused error={planError} />}
       {plan && <PlanResult plan={plan} />}
       <History events={data.events} />
     </div>

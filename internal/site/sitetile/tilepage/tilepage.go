@@ -210,7 +210,7 @@ func (t tile) serve(u *url.URL, h http.Header) headless.File {
 	ctx, refusal := scriptsession.WithRefusal(t.ctx)
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, target.String(), http.NoBody)
 	for k, v := range h {
-		if strings.EqualFold(k, "Range") || strings.EqualFold(k, "Accept") {
+		if strings.EqualFold(k, "Range") || strings.EqualFold(k, headerAccept) {
 			req.Header[k] = v
 		}
 	}
@@ -243,6 +243,9 @@ func (t tile) substitute(u *url.URL, own bool, header http.Header) (headless.Fil
 	host := strings.ToLower(u.Hostname())
 	if t.platformHost != "" && strings.EqualFold(host, t.platformHost) {
 		if t.capture != nil {
+			if f, ok := t.challenge(u, header); ok {
+				return f, true
+			}
 			return t.capture.ServeAs(t.ctx, u.RequestURI(), header, t.origin), true
 		}
 		if t.platform != nil {

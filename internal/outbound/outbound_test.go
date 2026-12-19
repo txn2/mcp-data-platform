@@ -329,3 +329,42 @@ func TestRoundTrip_HandsAnAPIAnswerToTheWarningsRecorder(t *testing.T) {
 		t.Fatal("a graphql connection's answer reached the API warnings recorder")
 	}
 }
+
+// A util fetch's span names the URL host only; every other kind's, the path too.
+func TestNewClient_AUtilSpanIsHostOnly(t *testing.T) {
+	sr := recordingTracer(t)
+	up := newUpstream(t, http.StatusOK)
+	for kind, want := range map[Kind]string{KindUtil: up.srv.URL, KindSite: up.srv.URL + "/files/one"} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, up.srv.URL+"/files/one", http.NoBody)
+		require.NoError(t, err)
+		res, err := NewClient(Options{Kind: kind}).Do(req)
+		require.NoError(t, err)
+		_ = res.Body.Close()
+		spans := sr.Ended()
+		full := ""
+		for _, a := range spans[len(spans)-1].Attributes() {
+			if a.Key == "url.full" {
+				full = a.Value.AsString()
+			}
+		}
+		require.Equal(t, want, full, string(kind))
+	}
+}
+
+// A refusal by the deployment's deny list is counted under its own class.
+func TestNewClient_ADeniedAddressIsCounted(t *testing.T) {
+	require.NoError(t, egressguard.Configure(egressguard.Config{DenyCIDRs: []string{"203.0.113.0/24"}}))
+	t.Cleanup(func() { require.NoError(t, egressguard.Configure(egressguard.Config{})) })
+	m := newMetrics(t)
+	guard, err := egressguard.New([]string{"203.0.113.0/24"})
+	require.NoError(t, err)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://203.0.113.7/", http.NoBody)
+	require.NoError(t, err)
+	res, err := NewClient(Options{Kind: KindRenderer, Base: guard.Transport(), Metrics: m}).Do(req)
+	if err == nil {
+		_ = res.Body.Close()
+	}
+	var blocked *egressguard.BlockedError
+	require.ErrorAs(t, err, &blocked)
+	require.Contains(t, scrape(t, m), `egress_blocked_total{reason="denied"} 1`)
+}

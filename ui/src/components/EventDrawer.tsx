@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/cards/StatusBadge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DrawerShell } from "@/components/patterns/DrawerShell";
+import { ArgumentsNotKept } from "@/components/ArgumentsNotKept";
 import { formatDuration } from "@/lib/formatDuration";
 import { PrincipalLabel } from "@/components/PrincipalLabel";
 import { Play } from "lucide-react";
@@ -57,7 +58,12 @@ export function EventDrawer({
     );
   };
 
-  const replay = onNavigate && replayable ? (
+  const offered = onNavigate && replayable;
+  const replay = !offered ? undefined : event.arguments_not_kept ? (
+    <p className="text-xs text-muted-foreground">
+      Replay is not offered: there are no arguments to fill in.
+    </p>
+  ) : (
     <div>
       <Button
         type="button"
@@ -78,7 +84,7 @@ export function EventDrawer({
         </p>
       )}
     </div>
-  ) : undefined;
+  );
 
   return (
     <DrawerShell title="Event Detail" onClose={onClose} footer={replay}>
@@ -204,6 +210,8 @@ export function EventDrawer({
           </p>
         </div>
       )}
+
+      {event.arguments_not_kept && <ArgumentsNotKept connection={event.connection} />}
 
       {event.parameters && Object.keys(event.parameters).length > 0 && (
         <div>

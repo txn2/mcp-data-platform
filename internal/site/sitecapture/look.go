@@ -323,7 +323,7 @@ func LookSchema(props map[string]any, prefix string) {
 	props["accessibility"] = map[string]any{keyType: boolean, keyDescription: prefix + "also run the accessibility rules (axe-core) on the page as drawn, after its steps, at each size: each problem with its rule, impact, a one-line explanation, how many elements it affects and selectors for the first three; at most 100, with totals by impact. Adds a few seconds."}
 	props["steps"] = map[string]any{
 		keyType: arr, "maxItems": MaxSteps,
-		keyDescription: fmt.Sprintf("%sthings done on the page, in order, before the picture (at most %d): {\"click\": \"#open-menu\"}, {\"wait_for\": \".menu\"} (waits up to %d seconds for it to be shown), {\"fill\": \"#search\", \"value\": \"orders\"}. A fill's value is never stored or logged. Writes the page tries are still refused.", prefix, MaxSteps, int(headless.StepWait.Seconds())),
+		keyDescription: fmt.Sprintf("%sthings done on the page, in order, before the picture (at most %d): {\"click\": \"#open-menu\"}, {\"wait_for\": \".menu\"} (waits up to %d seconds for it to be shown), {\"fill\": \"#search\", \"value\": \"orders\"}. A fill's value is never stored or logged. Writes the page tries are refused unless the capture allows them.", prefix, MaxSteps, int(headless.StepWait.Seconds())),
 		"items": map[string]any{
 			keyType: obj,
 			"properties": map[string]any{

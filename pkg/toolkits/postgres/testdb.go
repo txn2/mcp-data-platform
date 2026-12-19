@@ -421,7 +421,11 @@ func (t *Toolkit) applyFromZero(ctx context.Context, c, srv *conn, build string,
 		}
 		o := ApplyOptions{Connection: c.cfg.ConnectionName, Schema: migrations[start].Schema, Actor: templateActor}
 		if _, err := child.Apply(ctx, o, migrations[start:end]); err != nil {
-			return &RefusedError{Code: CodeFromZeroFailed, msg: fmt.Sprintf(
+			failure := MigrationFailureOf(err)
+			if built, ok := child.lookup(c.cfg.ConnectionName); ok {
+				failure.CompareExtensions(ctx, c.cfg.ConnectionName, c.reader(), built.reader())
+			}
+			return &RefusedError{Code: CodeFromZeroFailed, failure: failure, msg: fmt.Sprintf(
 				"%s: the migrations of connection %q do not apply from zero on a new database: schema %s: %v",
 				errPrefix, c.cfg.ConnectionName, migrations[start].Schema, err)}
 		}

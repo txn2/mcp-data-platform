@@ -49,8 +49,10 @@ flowchart LR
    deployment with an encryption key it is stored sealed, bound to its run.
    The exceptions are an application database's copies: a `copy_in` is kept
    as its table, columns and row count, and a `copy_out` as its row and byte
-   counts, so a test reads a copy's count and never its rows; and a statement
-   that gives a role a password, kept with the password as `'[REDACTED]'`.
+   counts, so a test reads a copy's count and never its rows; a statement
+   that gives a role a password, kept with the password as `'[REDACTED]'`;
+   and a call on an API connection that does not keep call arguments, kept
+   with its operation and its answer, which a test matches by its order.
 2. Write a `test_*` function that names that id with
    `testing.replay("<id>")`, declares the answer the write gets with
    `testing.answer(tool, args, answer)`, calls `main()`, and asserts on

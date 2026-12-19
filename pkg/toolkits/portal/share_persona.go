@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/url"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -21,10 +20,12 @@ import (
 // in the share dialog are the same share and tell the same people.
 
 // An editor's share of an asset goes the same way (#2940), so what an editor
-// may grant is decided in one place, and so does taking a share away, whose
-// answer says what still lets the recipient in (#2947).
+// may grant is decided in one place, as does every share of a collection
+// (#3187) and taking a share away, whose answer says what still lets the
+// recipient in (#2947).
 
-// portalShareRequest is the body of POST /api/v1/portal/assets/{id}/shares.
+// portalShareRequest is the body of POST /api/v1/portal/assets/{id}/shares,
+// and of the same route of a collection.
 type portalShareRequest struct {
 	SharedWithPersona string `json:"shared_with_persona,omitempty"`
 	SharedWithEmail   string `json:"shared_with_email,omitempty"`
@@ -45,27 +46,23 @@ type portalShareAnswer struct {
 // errPersonaAndRecipient refuses a share naming both a persona and a person.
 const errPersonaAndRecipient = "a share is addressed to a person (recipient) or to a persona (persona), not both"
 
-// sharePortal shares the asset through the portal, with a persona or with the
+// sharePortal shares the item through the portal, with a persona or with the
 // person at email, as a link when there is neither.
-func (t *Toolkit) sharePortal(ctx context.Context, asset *portal.Asset, email string, input manageAssetInput) (*mcp.CallToolResult, any, error) {
+func (t *Toolkit) sharePortal(ctx context.Context, item sharedItem, email string, input manageAssetInput) (out shareOutput, refused *mcp.CallToolResult) {
 	raw, err := wirejson.Marshal(portalShareRequest{
 		SharedWithPersona: input.Persona, SharedWithEmail: email, Permission: input.Permission,
 		AccessMode: input.AccessMode, ExpiresIn: input.ExpiresIn, Notify: input.Notify,
 	})
 	if err != nil {
-		return toolkit.ErrorResult("encoding the share: " + err.Error()), nil, nil
+		return out, toolkit.ErrorResult("encoding the share: " + err.Error())
 	}
 	var answer portalShareAnswer
-	if refused := t.askPortal(ctx, portalAsk{what: "share the asset", method: http.MethodPost, path: sharesPath(asset.ID), body: raw}, &answer); refused != nil {
-		return refused, nil, nil
+	if refused := t.askPortal(ctx, portalAsk{what: "share the " + item.kind(), method: http.MethodPost, path: item.sharesPath(), body: raw}, &answer); refused != nil {
+		return out, refused
 	}
 	granted := assetshare.Result{Outcome: answer.Outcome, Was: answer.Was}
 	notified := wantsNotify(input) && t.notifier != nil && named(answer.Share) && granted.Tells(answer.Share)
-	return t.shareAnswer(asset.ID, answer.Share, granted, notified)
-}
-
-func sharesPath(assetID string) string {
-	return "/api/v1/portal/assets/" + url.PathEscape(assetID) + "/shares"
+	return t.shareAnswer(item, answer.Share, granted, notified), nil
 }
 
 // portalAsk is a request of the portal, and what it is for in a refusal.

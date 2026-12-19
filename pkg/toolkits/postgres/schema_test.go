@@ -27,6 +27,10 @@ type fakeLedger struct {
 	// major reads as PostgreSQL 17.
 	target    pglint.Target
 	targetErr error
+	// extensions answers the read of the database's extensions; extErr
+	// fails it.
+	extensions []string
+	extErr     error
 }
 
 func (f *fakeLedger) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
@@ -64,7 +68,14 @@ func (r targetRow) Scan(dest ...any) error {
 	return nil
 }
 
-func (f *fakeLedger) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (f *fakeLedger) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "pg_extension") {
+		rows := &fakeRows{}
+		for _, name := range f.extensions {
+			rows.rows = append(rows.rows, []any{name})
+		}
+		return rows, f.extErr
+	}
 	return &ledgerRows{applied: f.applied}, nil
 }
 

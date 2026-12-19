@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
 )
 
 // platformStatements is every statement the toolkit runs on an application
@@ -34,7 +36,7 @@ func (c *conn) platformStatementsOf() []string {
 	})
 	sort.Strings(idents)
 	for _, ident := range idents {
-		sel, del := outboxSQL(ident)
+		sel, del := pgoutbox.DrainSQL(ident)
 		out = append(out, sel, del)
 	}
 	return out

@@ -2,6 +2,7 @@ package sqlrank
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
@@ -12,10 +13,13 @@ import (
 // The query text and vector are numbered after the candidates' own
 // arguments, and the lexical mode binds no vector.
 func TestBuildRankedNumbering(t *testing.T) {
-	r := Ranking{Candidates: "SELECT id, name, embedding, fts FROM t WHERE owner_id = $1", Args: []any{"u1"}, FTS: "fts", QueryText: "q", Embedding: []float32{0.1}, Limit: 5, Offset: 995}
+	r := Ranking{Candidates: "SELECT id, name, embedding, fts FROM t WHERE owner_id = $1", Args: []any{"u1"}, FTS: "fts", Headline: "headline", QueryText: "q", Embedding: []float32{0.1}, Limit: 5, Offset: 995}
 	hybrid, args := BuildRanked(r)
-	assert.Contains(t, hybrid, "(r.fts @@ plainto_tsquery('english', $2)) AS lex", "a hybrid ranking keeps every-word matches")
-	assert.Contains(t, hybrid, "c.embedding <=> $3")
+	assert.Contains(t, hybrid, "fts @@ plainto_tsquery('english', $2) AS whole", "a hybrid ranking keeps every-word matches")
+	assert.Contains(t, hybrid, "WHERE c.lexical >= 0.25 OR", "and what else the words find (#3188)")
+	assert.NotContains(t, hybrid, "r.*", "a candidate's vector and full text are read and not kept")
+	assert.Contains(t, hybrid, "embedding <=> $3")
+	assert.Equal(t, 1, strings.Count(hybrid, "<=>"), "a candidate's distance is read once")
 	assert.Contains(t, hybrid, ">= 0.45")
 	assert.Contains(t, hybrid, "LIMIT 5 OFFSET 995")
 	assert.Len(t, args, 3)
@@ -24,7 +28,9 @@ func TestBuildRankedNumbering(t *testing.T) {
 	lexical, args := BuildRanked(r)
 	assert.Contains(t, lexical, "ts_rank_cd(c.fts, replace(plainto_tsquery('english', $2)::text, ' & ', ' | ')::tsquery, 33)",
 		"a ranking by words alone matches any word (#2838)")
-	assert.Contains(t, lexical, "WHERE c.lex ORDER BY")
+	assert.NotContains(t, lexical, "headline", "a question in plain words ranks by the whole text")
+	assert.Contains(t, lexical, "WHERE c.fts @@ replace(")
+	assert.NotContains(t, lexical, "asked", "the words are weighed apart only beside a similarity")
 	assert.Contains(t, lexical, "LIMIT 5 OFFSET 995", "paging stops at the ranked depth")
 	assert.Equal(t, []any{"u1", "q"}, args)
 }
@@ -50,4 +56,10 @@ func TestRank(t *testing.T) {
 	_, err = Rank(context.Background(), db, Ranking{Candidates: "SELECT 1", FTS: "fts", QueryText: "q"})
 	require.Error(t, err, "a row that does not scan fails the ranking")
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// By words alone a page's headline weighs three times its text, over the sum
+// of the two weights (#2954).
+func TestByWords(t *testing.T) {
+	assert.Equal(t, "(ts_rank_cd(p.fts, q, 33) + 3 * ts_rank_cd('{0.1, 0.2, 1, 1}', p.headline, q, 33)) / 4", ByWords("p.fts", "p.headline", "q"))
 }

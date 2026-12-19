@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
@@ -140,6 +141,11 @@ func (w *Warnings) observeHeaders(ctx context.Context, connection, operation str
 			continue
 		}
 		detail := cleanDetail(value)
+		if callargs.From(ctx) != nil {
+			// Nothing an upstream answers is stored of a call whose
+			// arguments are not kept (#3183): a header can repeat them.
+			detail = callargs.Marker
+		}
 		w.write(ctx, func(ctx context.Context) error { return w.warn(ctx, connection, operation, kind, detail) })
 	}
 }

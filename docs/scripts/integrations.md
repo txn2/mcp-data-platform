@@ -38,6 +38,11 @@ thing back, a status for each item it handed the script.
   one channel, and the replica holding the integrations' lock computes the
   difference. No call site describes its own change: an environment rename
   arrives as one hostname removed and one added.
+- **An item whose entry changed is a change too** (#3178). The entry is compared
+  by its values: making a domain the primary, setting it to redirect, or making it
+  public or private calls the script, and several changes made together are one
+  call. The entry the settings page shows for an item is the one the script was
+  last handed. The item keeps its status until that call answers.
 - **And on a timer.** With nothing changed, the script is called every interval
   (15 minutes by default, 1 minute to 24 hours) with every item, so it can bring
   the environment back in line.
@@ -78,9 +83,9 @@ saving the chosen one both require it, and the refusal names the line to add.
 
 | Field | Value |
 |---|---|
-| `reason` | `"change"` when hostnames were added or removed since the last run, `"timer"` otherwise |
+| `reason` | `"change"` when hostnames were added or removed, or an entry changed, since the last run, `"timer"` otherwise |
 | `added`, `removed` | The hostname entries added and removed since the last run started; `[]`, never null |
-| `hosts` | Every hostname entry the platform serves now |
+| `hosts` | Every hostname entry the platform serves now. An entry that changed is here and not in `added`, so a script that routes by `primary`, `mode` or `public` reads `hosts` |
 
 A hostname entry has `hostname`, `kind` (`pages`, `application` or `domain`),
 `site` and `environment` or `application`, whichever applies, and `public`. A
@@ -117,7 +122,7 @@ def route(req):
 
 The call hands the ingress the whole set, so a hostname in `removed` is simply
 absent from it; a script whose ingress takes one route at a time reads `added`
-and `removed`. A request the ingress refuses fails the run, which marks every
+and `removed`, and `hosts` for an entry that changed. A request the ingress refuses fails the run, which marks every
 hostname in the call failed; the next timer pass, or **Retry**, calls the script
 again.
 

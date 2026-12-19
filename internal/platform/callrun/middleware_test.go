@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -23,6 +24,8 @@ type fixture struct {
 	called atomic.Int32
 	status int
 	body   map[string]any
+	// kept marks every call as one whose arguments are not kept.
+	kept *callargs.Call
 }
 
 type echoIn struct {
@@ -53,7 +56,7 @@ func (f *fixture) connect(t *testing.T, opts *mcp.ClientOptions, version string)
 			pc := middleware.NewPlatformContext("r1")
 			pc.Connection, pc.UserEmail, pc.PersonaName, pc.ToolkitKind = "billing-api", "jo@example.com", "marketing", apiKind
 			pc.EventID = "evt-1"
-			return next(middleware.WithPlatformContext(ctx, pc), method, req)
+			return next(middleware.WithPlatformContext(callargs.With(ctx, f.kept), pc), method, req)
 		}
 	})
 	ct, st := mcp.NewInMemoryTransports()

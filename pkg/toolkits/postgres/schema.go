@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/personaname"
+	"github.com/txn2/mcp-data-platform/internal/pgmigration"
+	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
 
 	"github.com/txn2/mcp-data-platform/internal/pglex"
 
@@ -169,7 +171,8 @@ func (t *Toolkit) handleSchema(ctx context.Context, _ *mcp.CallToolRequest, in s
 	}
 	out, err := t.runSchema(ctx, in)
 	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
+		res, err := t.schemaRefusal(ctx, in, err)
+		return res, nil, err
 	}
 	return toolkit.JSONResult(out), nil, nil
 }
@@ -395,13 +398,13 @@ func checkAdd(in schemaInput, transactional bool) error {
 	case strings.TrimSpace(in.Up) == "":
 		return errors.New("appdb: add needs the up SQL")
 	}
-	if err := checkMigrationSQL(in.Up, transactional); err != nil {
+	if err := pgmigration.CheckSQL(in.Up, transactional); err != nil {
 		return &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf("%s: up SQL: %v", errPrefix, err)}
 	}
 	if in.Down == "" {
 		return nil
 	}
-	if err := checkMigrationSQL(in.Down, transactional); err != nil {
+	if err := pgmigration.CheckSQL(in.Down, transactional); err != nil {
 		return &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf("%s: down SQL: %v", errPrefix, err)}
 	}
 	if transactional && pglex.RunsConcurrently(in.Down) {
@@ -442,13 +445,13 @@ func fromTemplate(in schemaInput) (schemaInput, error) {
 	if table == "" {
 		table = defaultOutboxTable
 	}
-	up, down, err := OutboxTemplate(in.Schema, table, in.Capture, notifies(in))
+	up, down, err := pgoutbox.Template(in.Schema, table, in.Capture, notifies(in))
 	if err != nil {
 		return in, err
 	}
 	in.Up, in.Down = up, down
 	if strings.TrimSpace(in.Name) == "" {
-		in.Name = "outbox " + OutboxChannel(in.Schema, table)
+		in.Name = "outbox " + pgoutbox.Channel(in.Schema, table)
 	}
 	return in, nil
 }

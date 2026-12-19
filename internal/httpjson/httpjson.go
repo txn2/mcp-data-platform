@@ -62,13 +62,19 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 // derived from the status text; msg becomes the detail and must already be
 // safe to return to the caller.
 func WriteError(w http.ResponseWriter, status int, msg string) {
+	WriteProblem(w, status, Problem(status, msg))
+}
+
+// Problem is the problem detail WriteError writes, for a route that answers
+// more beside it: a body embedding it and WriteProblem.
+func Problem(status int, msg string) ProblemDetail {
+	return ProblemDetail{Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: msg}
+}
+
+// WriteProblem writes body, a problem detail or a struct embedding one.
+func WriteProblem(w http.ResponseWriter, status int, body any) {
 	w.Header().Set(headerContentType, problemJSONType)
-	WriteJSON(w, status, ProblemDetail{
-		Type:   "about:blank",
-		Title:  http.StatusText(status),
-		Status: status,
-		Detail: msg,
-	})
+	WriteJSON(w, status, body)
 }
 
 // ProblemTypePrefix namespaces the platform's own problem types. It is a URN

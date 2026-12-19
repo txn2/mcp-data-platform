@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+import { ApiError } from "@/api/portal/client";
 import type { ApplicationDetail } from "@/api/portal/hooks/applications";
+import { mockDuplicateKey, mockMigrationProblem } from "@/mocks/data/migrationFailure";
 import { renderWithQuery } from "@/test/applicationHarness";
 import { ApplicationEnvironments } from "./ApplicationEnvironments";
 import { ApplicationVariables } from "./ApplicationVariables";
@@ -95,6 +97,25 @@ describe("ApplicationEnvironments", () => {
     expect(calls.promote).toHaveBeenCalledWith({ environment: "dev" }, expect.anything());
     fireEvent.click(within(prod).getByRole("button", { name: "Roll back prod" }));
     expect(calls.rollback).toHaveBeenCalledWith({ environment: "prod" }, expect.anything());
+  });
+
+  it("shows what the database said when a promotion's or a rollback's migration fails", () => {
+    const refuse = (stays?: number[]) => (_v: unknown, o: { onError?: (e: unknown) => void }) =>
+      o.onError?.(new ApiError(422, "summary", mockMigrationProblem(422, mockDuplicateKey, stays)));
+    calls.promote.mockImplementation(refuse([]));
+    calls.rollback.mockImplementation(refuse());
+    render(<ApplicationEnvironments detail={detail()} isAdmin />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Promote dev to stage" }));
+    const dialog = screen.getByTestId("promote-dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Promote" }));
+    const box = within(dialog).getByTestId("migration-failure");
+    expect(box).toHaveTextContent("Detail: Key (number)=(10442) is duplicated.");
+    expect(box).toHaveTextContent("Nothing was promoted. No migration stays applied.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Roll back prod" }));
+    expect(screen.getByTestId("migration-failure")).toHaveTextContent("Nothing was rolled back.");
   });
 
   it("adds an environment before the last", () => {

@@ -520,8 +520,8 @@ func (e *Evaluator) recordFailure(ctx context.Context, h callhandler.Handler, c 
 	}
 	e.mu.Unlock()
 	f := callhandler.Failure{
-		HandlerID: h.ID, Version: version, User: c.User, Call: CallMap(c, &h), Prints: r.prints,
-		Error: err.Error(), Outcome: h.OnFailure, DurationMS: int(r.ms),
+		HandlerID: h.ID, Version: version, User: c.User, Call: storedMap(ctx, c, &h), Prints: r.prints,
+		Error: storedError(ctx, err), Outcome: h.OnFailure, DurationMS: int(r.ms),
 	}
 	if werr := e.Store.RecordFailure(context.WithoutCancel(ctx), f); werr != nil {
 		slog.WarnContext(ctx, "call handlers: recording a failure failed", "error", logsan.SanitizeForLog(werr.Error()))

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/calltransform"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -209,7 +210,7 @@ func (e *Evaluator) HeldRequest(ctx context.Context, held approval.HeldCall) (ap
 	case VerdictDenied:
 		return approval.CallRequest{}, fmt.Errorf("this call is refused by %s (%s); an approval does not change a refusal", v.Handler, v.Reason)
 	}
-	return RequestFor(c, v, held.Calls, held.Reason), nil
+	return RequestFor(stored(ctx, c), v, held.Calls, held.Reason), nil
 }
 
 // Statement puts a script's application database statement through the
@@ -246,4 +247,41 @@ func (e *Evaluator) Statement(ctx context.Context, st callhandler.Statement) (ca
 		return nil, errors.New(firstText(res))
 	}
 	return &transformer{e: e, call: c, transforms: transforms, record: func([]audit.HandlerRun) {}}, nil
+}
+
+// stored is c as it may be stored: c itself, and on a connection that does not
+// keep what callers send (#3183) its operation, with no value the caller sent.
+// A policy or a transform reads the whole call while it decides it; a request
+// filed for a held call, a watch's run and a handler's failure are stored.
+func stored(ctx context.Context, c *callhandler.Call) *callhandler.Call {
+	call := callargs.From(ctx)
+	if call == nil {
+		return c
+	}
+	kept := *c
+	kept.Arguments, kept.Path, kept.SQL = call.Args, call.Path(c.Path), ""
+	kept.PathParams, kept.Query = map[string]string{}, map[string]any{}
+	kept.Body = call.Args["body"]
+	return &kept
+}
+
+// storedMap is CallMap of the stored call. How many items the body carried and
+// whether the call writes are read from the call itself: neither is a value
+// the caller sent.
+func storedMap(ctx context.Context, c *callhandler.Call, h *callhandler.Handler) map[string]any {
+	kept := stored(ctx, c)
+	if kept == c {
+		return CallMap(c, h)
+	}
+	kept.Items, kept.Write = callhandler.ItemCount(c.Body, h.ItemsPath), h.IsWrite(c)
+	return CallMap(kept, nil)
+}
+
+// storedError is what a handler's failure is stored with. An error of a script
+// given the whole call can quote it, a missing key by its name.
+func storedError(ctx context.Context, err error) string {
+	if call := callargs.From(ctx); call != nil {
+		return call.Failure(0)
+	}
+	return err.Error()
 }

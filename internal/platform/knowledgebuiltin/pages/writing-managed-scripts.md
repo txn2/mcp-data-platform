@@ -428,8 +428,10 @@ operation only the deployment knows how to do, in Admin > Settings >
 Integrations: a script that declares `INTEGRATION = "site_routing"` at its top
 level is a Site routing script, and Site routing calls its `route(req)` with
 `reason`, `added`, `removed` and `hosts` and expects a dict keyed by hostname of
-`{"status": "ready" | "failed", "message": "..."}`. A `route` in a script that
-declares no integration is an ordinary helper. It shows among the script's
+`{"status": "ready" | "failed", "message": "..."}`. It is called when a hostname
+is added or removed, when an entry changes (a domain made primary, redirected,
+public or private: the new entry is in `hosts`), and on a timer. A `route` in a
+script that declares no integration is an ordinary helper. It shows among the script's
 handlers and a save that removes the declaration or `route(req)` is refused, but
 it is chosen and cleared on that page, not with `handler_set`.
 

@@ -311,7 +311,10 @@ Tell them so; do not report the site as accessible on a rule set alone.
 - Check a form's save through the real page on `dev`: `manage_site
   command=capture allow_writes=true` with steps that fill and click it runs the
   page's writes to its own endpoints as you, and `writes` lists each with its
-  status.
+  status. A form that posts to `/endpoints/<name>` at the platform's address is
+  sent as a visitor's, once the endpoint's `allowed_origins` lists the `dev`
+  address. Either way the submission is stored as a real one: fill in values
+  the person can find and remove, and tell them.
 - Tell the person who receives each submission and where they find it.
 
 ## Serving

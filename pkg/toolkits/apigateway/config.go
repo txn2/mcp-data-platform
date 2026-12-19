@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
 	"github.com/txn2/mcp-data-platform/internal/hostlist"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
@@ -269,6 +270,11 @@ type Config struct {
 	// an administrator saves a connection whose configuration names a
 	// stored secret (#2066).
 	FillSecrets bool
+	// KeepCallArguments is whether the records of a call keep the path
+	// values, query, headers and body it was sent with (#3183). On unless
+	// keep_call_arguments is false; internal/callargs decides what is kept
+	// of a call when it is off.
+	KeepCallArguments bool
 	// SelfDispatch is upstreamauth.Config.SelfDispatch (#2086).
 	SelfDispatch bool
 	// RequiredPathPrefix is the path every raw method+path call on the
@@ -377,6 +383,7 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 	c.RequiredPathPrefix = trimTrailingSlash(cfgmap.String(cfg, cfgKeyRequiredPathPrefix))
 	c.ProbePath = cfgmap.String(cfg, cfgKeyProbePath)
 	c.FillSecrets = cfgmap.BoolDefault(cfg, cfgKeyFillSecrets, true)
+	c.KeepCallArguments = callargs.Keeps(cfg)
 	c.AdditionalHosts = hostlist.Normalize(cfgmap.Strings(cfg, cfgKeyAdditionalHosts))
 	if c.Handler == HandlerInternal && c.BaseURL == "" {
 		c.BaseURL = internalBaseURL

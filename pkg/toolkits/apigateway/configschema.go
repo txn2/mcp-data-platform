@@ -21,7 +21,8 @@ const ownConfigSchemaProperties = `
     "trust_level": {"type": "string", "enum": ["untrusted", "trusted"], "description": "Trusted lets this connection's API catalog import its vendor's knowledge pages and automations, for people whose persona reaches this connection. Untrusted (the default) imports nothing."},
     "handler": {"type": "string", "description": "Resolve this connection's operations with an in-process handler instead of dialing an upstream. Set by the platform's built-in connections; leave unset."},
     "description": {"type": "string", "description": "What this connection is, as list_connections and search report it. Falls back to the base URL."},
-    "fill_secrets": {"type": "boolean", "description": "Fill a call's {{secret:<name>}} placeholders from the stored secrets as the request is sent. Defaults to true. false sends them as written, for a connection to the platform's own admin API, through which a connection configuration naming a stored secret is saved; the built-in platform-admin connection sets it."}`
+    "fill_secrets": {"type": "boolean", "description": "Fill a call's {{secret:<name>}} placeholders from the stored secrets as the request is sent. Defaults to true. false sends them as written, for a connection to the platform's own admin API, through which a connection configuration naming a stored secret is saved; the built-in platform-admin connection sets it."},
+    "keep_call_arguments": {"type": "boolean", "description": "Whether the records of a call on this connection keep the path values, query, headers and body it was sent with. Defaults to true. false keeps who called, when, the operation, the result and the sizes, and not what was sent: set it when callers send personal data. It applies to calls made from then on."}`
 
 // ConfigSchemaJSON declares what an api connection's config takes. See the same
 // constant on the trino kind for why a kind declares this at all (#1805).

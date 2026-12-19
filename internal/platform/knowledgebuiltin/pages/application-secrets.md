@@ -74,7 +74,56 @@ whatever the rest of the run sends or answers: the value is replaced there by
 its redaction. A draft that may not write is refused `secret_put` and
 `secret_delete`.
 
-## 6. Refusals and their fix
+## 6. Testing a script that stores one
+
+A test never stores, reads or deletes a secret. Declare what each member
+answers, under its whole name with the `platform.` in front. This is a whole
+script, and it passes as written, with no draft run first:
+
+```python
+def keep(entered):
+    """Stores the key a person entered, or removes the stored one when they entered none."""
+    had = platform.secret_exists("ticket-key")["exists"]
+    if entered:
+        receipt = platform.secret_put("ticket-key", entered)
+        return {"stored": receipt["name"], "replaced": had}
+    return {"removed": had and platform.secret_delete("ticket-key")["deleted"]}
+
+def main():
+    """Keeps the key this run was given and reports what it did."""
+    platform.result(keep(run.params.get("key", "")))
+
+def test_a_key_is_stored():
+    """A key entered is stored under the application's name."""
+    testing.answer("platform.secret_exists", {"name": "ticket-key"}, {"exists": False})
+    testing.answer("platform.secret_put", {"name": "ticket-key"}, {
+        "name": "app/support/ticket-key",
+        "set": True,
+        "set_by": "sam@example.com",
+        "set_at": "2026-12-18T09:00:00Z",
+        "for_person": False,
+    })
+    assert.eq(keep("entered-by-a-person"), {"stored": "app/support/ticket-key", "replaced": False})
+
+def test_no_key_removes_the_stored_one():
+    """A run given no key deletes the secret that is there."""
+    testing.answer("platform.secret_exists", {"name": "ticket-key"}, {"exists": True})
+    testing.answer("platform.secret_delete", {"name": "ticket-key"}, {"deleted": True})
+    main()
+    assert.eq(testing.outputs().result, {"removed": True})
+```
+
+A call's arguments show `[secret]` where the value was, so leave `value` out of
+the arguments a declaration matches on.
+
+To see it work before the script is one of the application's parts, draft it in
+the application: `manage_script command=run_draft application=support
+allow_writes=true`. That stores the secret for real, under `app/support/`, and
+its recording holds the answers for a test to replay. Without `application` the
+draft is refused, and a test replaying that recording fails saying the refusal
+was recorded: draft again with `application`, or declare the answer.
+
+## 7. Refusals and their fix
 
 | Refusal | Fix |
 | --- | --- |
@@ -83,4 +132,4 @@ its redaction. A draft that may not write is refused `secret_put` and
 | only that application's runs use it | Call it from a script of that application |
 | is not stored for this run | Store it first, for this person or as the application's own |
 | for_person ... this run is on nobody's behalf | Store it from an authenticated endpoint request, or without for_person |
-| this script is not a part of an application | Add the script to the application |
+| this script is not a part of an application | Add the script to the application, or draft it there with `run_draft application=<name>` |

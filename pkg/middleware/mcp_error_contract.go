@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/cachescope"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/upstreamretry"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -75,8 +76,17 @@ func recoverToInternalError(ctx context.Context, req mcp.Request, r any) *mcp.Ca
 	}
 	slog.ErrorContext(ctx, "tool call panicked; returning categorized internal error",
 		"tool", logsan.SanitizeForLog(tool), "request_id", reqID,
-		"panic", logsan.SanitizeForLog(fmt.Sprint(r)), "stack", string(debug.Stack()))
+		"panic", logsan.SanitizeForLog(panicText(ctx, r)), "stack", string(debug.Stack()))
 	return BuildErrorResult(InternalError("the tool call failed unexpectedly"))
+}
+
+// panicText is a recovered panic as the log names it: its type alone for a
+// call whose arguments are not kept (#3183), whose value can hold them.
+func panicText(ctx context.Context, r any) string {
+	if callargs.From(ctx) != nil {
+		return fmt.Sprintf("%T", r)
+	}
+	return fmt.Sprint(r)
 }
 
 // normalizeErrorResult enriches a bare IsError result into the structured
@@ -136,7 +146,12 @@ func enrichBareErrorResult(ctr *mcp.CallToolResult) *mcp.CallToolResult {
 	if upstreamUnavailable(ctr) {
 		pe.Code, pe.Category = upstreamretry.CodeUnavailable, upstreamretry.CategoryUnavailable
 	}
-	return BuildErrorResult(pe)
+	built := BuildErrorResult(pe)
+	if status, ok := ctr.Meta[callargs.MetaStatus]; ok {
+		// What the records of a call whose arguments are not kept say of it (#3183).
+		built.Meta = mcp.Meta{callargs.MetaStatus: status}
+	}
+	return built
 }
 
 // upstreamUnavailable reports whether a failed result says, in the outcome a

@@ -89,6 +89,7 @@ var storedColumns = []string{
 	"r.success", "r.error_message", "r.duration_ms", "r.response_chars",
 	"r.promoted_urn", "r.promoted_at", "r.promoted_by",
 	"r.rejected_at", "r.rejected_by", "r.rejection_note", "r.created_at",
+	"r.arguments_not_kept",
 }
 
 // satisfiedByCase answers how, if at all, this call was used. It is written
@@ -597,6 +598,7 @@ func recordDest(r *Record, aux *rowAux) []any {
 		&r.Success, &r.ErrorMessage, &r.DurationMS, &r.ResponseChars,
 		&r.PromotedURN, &aux.promotedAt, &r.PromotedBy,
 		&aux.rejectedAt, &r.RejectedBy, &r.RejectionNote, &r.CreatedAt,
+		&r.ArgumentsNotKept,
 		&aux.satisfiedBy, &aux.superseded, &r.ReuseCount, &aux.outcome,
 	}
 }
@@ -772,8 +774,9 @@ const insertQuery = `
 		event_id, kind, tool_name, connection, statement, statement_norm,
 		method, path, operation_id, targets, purpose,
 		user_id, user_email, session_id, persona,
-		success, error_message, duration_ms, response_chars, created_at
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+		success, error_message, duration_ms, response_chars, created_at,
+		arguments_not_kept
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
 	ON CONFLICT (event_id) DO NOTHING`
 
 // Insert records one call.
@@ -791,6 +794,7 @@ func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
 		r.Method, r.Path, r.OperationID, targets, r.Purpose,
 		r.UserID, r.UserEmail, r.SessionID, r.Persona,
 		r.Success, r.ErrorMessage, r.DurationMS, r.ResponseChars, created,
+		r.ArgumentsNotKept,
 	); err != nil {
 		return fmt.Errorf("inserting call record: %w", err)
 	}

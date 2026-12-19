@@ -1936,7 +1936,8 @@ type shareResponse struct {
 	Share    Share  `json:"share"`
 	ShareURL string `json:"share_url,omitempty" example:"https://platform.example.com/portal/view/abc123"`
 	// Outcome is created, changed or unchanged, and Was the permission the
-	// recipient held before, for an asset's share (#2947).
+	// recipient held before, for a share of an asset (#2947) or a collection
+	// (#3187).
 	Outcome string          `json:"outcome,omitempty" example:"created"`
 	Was     SharePermission `json:"was,omitempty" example:"viewer"`
 }
@@ -2023,11 +2024,16 @@ func (h *Handler) createShare(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	h.writeGranted(w, share, granted)
+}
+
+// writeGranted answers a grant of an asset or a collection: the share that
+// stands, what granting it did, and 201 only when one was made.
+func (h *Handler) writeGranted(w http.ResponseWriter, share Share, granted assetshare.Result) {
 	resp := shareResponse{Share: share, Outcome: granted.Outcome, Was: granted.Was}
 	if h.deps.PublicBaseURL != "" && share.Token != "" {
 		resp.ShareURL = fmt.Sprintf("%s/portal/view/%s", h.deps.PublicBaseURL, share.Token)
 	}
-
 	status := http.StatusOK
 	if granted.Outcome == assetshare.Created {
 		status = http.StatusCreated
@@ -2088,7 +2094,7 @@ func (h *Handler) buildGrant(ctx context.Context, target shareTarget, createdBy 
 // revokeShare handles DELETE /api/v1/portal/shares/{id}.
 //
 // @Summary      Revoke share
-// @Description  Revokes a share by its ID. The owner of the shared item, an admin, or an editor of an asset for a share they added (#2940). For an asset, still_opens is what still lets the recipient open it (#2947).
+// @Description  Revokes a share by its ID. The owner of the shared item, an admin, or an editor of an asset for a share they added (#2940). For an asset or a collection, still_opens is what still lets the recipient open it (#2947, #3187).
 // @Tags         Shares
 // @Produce      json
 // @Param        id  path  string  true  "Share ID"
@@ -2151,7 +2157,7 @@ func (h *Handler) revokeShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if share.AssetID != "" {
+	if share.PromptID == "" {
 		writeJSON(w, http.StatusOK, h.shares().After(r.Context(), *share, user))
 		return
 	}

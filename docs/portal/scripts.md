@@ -460,6 +460,11 @@ at** tag, with who looked, when and the note under its error; the script leaves 
 listing's failing count, and its next failed run counts again. Somebody who can open only
 how the run went reads who looked and when, not the note.
 
+Opening a run that called an API connection which
+[does not keep its call arguments](../server/api-gateway.md#keep-call-arguments) says that its
+recording leaves them out, and names the connection (#3183): a test that replays the run
+matches those calls by their order.
+
 A running run whose worker has stopped reporting -- a replica that was killed, most often
 by running out of memory -- does not read as running (#1860). Its badge is **worker not
 responding** (the worker holds the lease but has been silent for 30 seconds) or **worker

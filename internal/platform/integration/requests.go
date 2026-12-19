@@ -30,7 +30,10 @@ type NewRun struct {
 	Call      map[string]any
 	Reason    string
 	Added     []Item
-	Removed   []string
+	// Changed are the items the script was handed before whose entry differs
+	// now.
+	Changed []Item
+	Removed []string
 }
 
 // RunOutcome is how an integration's run ended.

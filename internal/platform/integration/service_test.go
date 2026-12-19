@@ -95,6 +95,11 @@ func (m *memStore) StartRun(_ context.Context, op string, r NewRun) error {
 	for _, it := range r.Added {
 		m.items[op][it.Key] = StoredItem{Key: it.Key, Entry: it.Entry, Status: StatusPending}
 	}
+	for _, c := range r.Changed {
+		it := m.items[op][c.Key]
+		it.Entry = c.Entry
+		m.items[op][c.Key] = it
+	}
 	for _, k := range r.Removed {
 		it := m.items[op][k]
 		it.Removing = true
@@ -395,6 +400,65 @@ func TestPass(t *testing.T) {
 	assert.Nil(t, none)
 	require.NoError(t, svc.Pass(ctx))
 	assert.Len(t, mem.started, 5)
+}
+
+// TestPass_AChangedEntry: an item whose entry changed starts a pass, several
+// changed together start one between them, the stored entry is then the one
+// the script was handed, the item keeps its status while the run is in
+// flight, and an entry that is the same in value starts none (#3178).
+func TestPass_AChangedEntry(t *testing.T) {
+	w := fixture()
+	svc, mem, src := w.svc, w.mem, w.src
+	ctx := context.Background()
+	entry := func(primary bool, mode string) map[string]any {
+		return map[string]any{"hostname": "a.example.com", "kind": "domain", "primary": primary, "mode": mode, "weight": 1}
+	}
+	src.items = []Item{{Key: "a.example.com", Entry: entry(false, "serve")}, host("b.example.com"), host("c.example.com")}
+	_, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true})
+	require.NoError(t, err)
+	require.NoError(t, svc.Pass(ctx))
+	ready := map[string]any{}
+	for _, it := range src.items {
+		ready[it.Key] = map[string]any{"status": "ready", "message": "routed"}
+	}
+	mem.finishRun(t, script.RunStatusSucceeded, ready, "")
+	require.NoError(t, svc.Pass(ctx))
+	require.Len(t, mem.started, 1)
+
+	// The stored entry comes back from the database as JSON does: other key
+	// order, every number a float64. It is the same entry.
+	stored := mem.items[OpSiteRouting]["a.example.com"]
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`{"weight":1.0,"mode":"serve","primary":false,"kind":"domain","hostname":"a.example.com"}`), &decoded))
+	stored.Entry = decoded
+	mem.items[OpSiteRouting]["a.example.com"] = stored
+	require.NoError(t, svc.Pass(ctx))
+	require.Len(t, mem.started, 1, "an entry that did not change starts no pass")
+
+	b := host("b.example.com")
+	b.Entry["redirects_to"] = "a.example.com"
+	src.items = []Item{{Key: "a.example.com", Entry: entry(true, "serve")}, b, host("c.example.com")}
+	require.NoError(t, svc.Pass(ctx))
+	require.Len(t, mem.started, 2, "two changed entries start one pass between them")
+	require.Len(t, mem.started[1].Changed, 2)
+	_, req, err := FromRunCall(mem.started[1].Call)
+	require.NoError(t, err)
+	assert.Equal(t, ReasonChange, req["reason"])
+	assert.Empty(t, req["added"], "a changed item was not added")
+	assert.Empty(t, req["removed"])
+	assert.Equal(t, true, mem.items[OpSiteRouting]["a.example.com"].Entry["primary"], "the stored entry is the one the script was handed")
+	assert.Equal(t, "a.example.com", mem.items[OpSiteRouting]["b.example.com"].Entry["redirects_to"])
+	assert.Equal(t, StatusReady, mem.items[OpSiteRouting]["a.example.com"].Status, "its status stays until the run answers")
+
+	mem.finishRun(t, script.RunStatusSucceeded, ready, "")
+	require.NoError(t, svc.Pass(ctx))
+	require.Len(t, mem.started, 2, "the pass that handled the change starts no other")
+
+	// A field that is gone is a change too.
+	src.items = []Item{{Key: "a.example.com", Entry: entry(true, "serve")}, host("b.example.com"), host("c.example.com")}
+	require.NoError(t, svc.Pass(ctx))
+	require.Len(t, mem.started, 3)
+	assert.NotContains(t, mem.items[OpSiteRouting]["b.example.com"].Entry, "redirects_to")
 }
 
 func siteSpec() Spec { sp, _ := SpecOf(OpSiteRouting); return sp }

@@ -95,6 +95,8 @@ function captureNotes(b: CaptureBody): string[] {
 function captureOutcome(b: CaptureBody, site: string, env: string) {
   const host = env === "prod" ? `${site}.pages.example.net` : `${site}--${env}.pages.example.net`;
   const writes = b.allow_writes && b.path.startsWith("/account") ? [{ method: "POST", endpoint: "/endpoints/save-preferences", status: 200 }] : [];
+  // A form of the page that posts to the platform's address (#3186).
+  if (b.allow_writes && b.path.endsWith("/signup")) writes.push({ method: "POST", endpoint: "/endpoints/join-list", status: 201 });
   return { drawn_at: `https://${host}${b.path}`, settled: !b.path.startsWith("/animated"), writes };
 }
 

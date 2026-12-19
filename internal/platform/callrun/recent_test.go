@@ -32,13 +32,13 @@ func TestRecentCalls(t *testing.T) {
 	at := time.Date(2026, 11, 13, 15, 41, 0, 0, time.UTC)
 	body := `{"connection":"billing-api","method":"POST","path":"/lists/7","body":{"subscribers":[1,2,3,4,5]}}`
 	mock.ExpectQuery(regexp.QuoteMeta("FROM audit_logs")).WithArgs("jo@example.com", "billing-api", "api_invoke_endpoint", sqlmock.AnyArg(), recentLimit).
-		WillReturnRows(sqlmock.NewRows([]string{"timestamp", "parameters", "success", "handlers"}).
-			AddRow(at, []byte(body), false, []byte(`[{"outcome":"require_approval"}]`)).
-			AddRow(at.Add(-time.Hour), []byte(body), true, []byte(`[{"outcome":"require_approval"},{"outcome":"allowance"}]`)).
-			AddRow(at.Add(-2*time.Hour), []byte(body), false, []byte(`[{"outcome":"deny"}]`)).
-			AddRow(at.Add(-3*time.Hour), []byte(body), false, []byte(`[]`)).
-			AddRow(at.Add(-4*time.Hour), []byte(body), true, []byte(`[]`)).
-			AddRow(at.Add(-5*time.Hour), []byte(`{"connection":"billing-api","method":"DELETE","path":"/lists/7"}`), true, []byte(`[]`)))
+		WillReturnRows(sqlmock.NewRows([]string{"timestamp", "parameters", "success", "handlers", "arguments_not_kept"}).
+			AddRow(at, []byte(body), false, []byte(`[{"outcome":"require_approval"}]`), false).
+			AddRow(at.Add(-time.Hour), []byte(body), true, []byte(`[{"outcome":"require_approval"},{"outcome":"allowance"}]`), false).
+			AddRow(at.Add(-2*time.Hour), []byte(body), false, []byte(`[{"outcome":"deny"}]`), false).
+			AddRow(at.Add(-3*time.Hour), []byte(body), false, []byte(`[]`), false).
+			AddRow(at.Add(-4*time.Hour), []byte(body), true, []byte(`[]`), false).
+			AddRow(at.Add(-5*time.Hour), []byte(`{"connection":"billing-api","method":"DELETE","path":"/lists/7"}`), true, []byte(`[]`), false))
 	got, err := e.RecentCalls(context.Background(), db, req)
 	require.NoError(t, err)
 	require.Len(t, got, 5, "a call of another operation is left out")
