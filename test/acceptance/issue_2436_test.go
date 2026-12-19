@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -487,7 +486,7 @@ func devSinkText(t *testing.T) string {
 	var all strings.Builder
 	all.WriteString(readLogs2546(t))
 	for _, file := range []string{"logs.jsonl", "traces.jsonl"} {
-		f, err := os.Open(otelSignalFile(file))
+		f, err := openOTel(otelSignalFile(file))
 		if err != nil {
 			continue
 		}

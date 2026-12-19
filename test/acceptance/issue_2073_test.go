@@ -167,23 +167,30 @@ func TestIssue2073_ALongerTimeoutRunsTheStatementToTheEnd(t *testing.T) {
 			run["status"], run["cause"], run["error"])
 	}
 
-	long := saved2073(t, admin, "long", fmt.Sprintf(`def main():
+	// One script for each way to ask, so a draft, which has sixty seconds in
+	// all, runs the statement once: it takes twenty of them on a busy runner.
+	sums := map[string]any{}
+	for label, call := range map[string]string{
+		"query": fmt.Sprintf(`platform.query(%q, connection = %q, timeout_seconds = 60)`, mediumSQL2073, trinoConnection2073),
+		"call":  fmt.Sprintf(`platform.call("trino_query", {"connection": %q, "sql": %q, "timeout_seconds": 60})`, trinoConnection2073, mediumSQL2073),
+	} {
+		long := saved2073(t, admin, "long-"+label, fmt.Sprintf(`def main():
     """Sums a cross join with time to finish."""
-    rows = platform.query(%q, connection = %q, timeout_seconds = 60)["rows"]
-    called = platform.call("trino_query", {"connection": %q, "sql": %q, "timeout_seconds": 60})
-    platform.result({"n": rows[0]["n"], "called": called["rows"][0]["n"]})
-`, mediumSQL2073, trinoConnection2073, trinoConnection2073, mediumSQL2073))
-	run := run2073(t, admin, long)
-	if run["status"] != "succeeded" {
-		t.Fatalf("the statement given sixty seconds did not finish: %v: %v", run["status"], run["error"])
+    platform.result({"n": %s["rows"][0]["n"]})
+`, call))
+		run := run2073(t, admin, long)
+		if run["status"] != "succeeded" {
+			t.Fatalf("%s: the statement given sixty seconds did not finish: %v: %v", label, run["status"], run["error"])
+		}
+		result, _ := run["result"].(map[string]any)
+		sums[label] = result["n"]
+		slowest, _ := run["slowest_statement"].(map[string]any)
+		if slowest["limit_ms"] != float64(60000) || slowest["limit_source"] != "requested" || slowest["timed_out"] == true {
+			t.Errorf("%s: get_run does not report the slowest statement against its sixty-second limit: %v", label, slowest)
+		}
 	}
-	result, _ := run["result"].(map[string]any)
-	if result["n"] == nil || result["n"] != result["called"] {
-		t.Errorf("the two statements did not both return the sum: %v", result)
-	}
-	slowest, _ := run["slowest_statement"].(map[string]any)
-	if slowest["limit_ms"] != float64(60000) || slowest["limit_source"] != "requested" || slowest["timed_out"] == true {
-		t.Errorf("get_run does not report the slowest statement against its sixty-second limit: %v", slowest)
+	if sums["query"] == nil || sums["query"] != sums["call"] {
+		t.Errorf("the two statements did not both return the sum: %v", sums)
 	}
 }
 

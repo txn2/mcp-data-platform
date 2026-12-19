@@ -754,19 +754,16 @@ func (k *canary2363) fileSinks() []string {
 	return out
 }
 
-// searchFiles reads what each log and collector file gained during the run;
-// a file the collector rotated is read whole.
+// searchFiles reads what each log and collector file gained during the run,
+// across a file the collector replaced.
 func (k *canary2363) searchFiles() {
 	forms := k.patterns(true)
 	logs := 0
 	for _, f := range k.fileSinks() {
-		data, err := os.ReadFile(f)
+		data, err := gained(f, k.marks[f], k.started)
 		if err != nil {
 			k.t.Logf("%s: %v", f, err)
 			continue
-		}
-		if mark := k.marks[f]; mark <= int64(len(data)) {
-			data = data[mark:]
 		}
 		if strings.Contains(f, "air") {
 			logs++

@@ -397,16 +397,13 @@ func (s *letters3183) heldNowhere(want ...string) {
 	}
 	logs := 0
 	for _, f := range sinks3183() {
-		data, err := os.ReadFile(f) // #nosec G304 -- the dev stack's own log
+		data, err := gained(f, s.marks[f], s.since)
 		if err != nil {
 			s.t.Logf("%s: %v", f, err)
 			continue
 		}
 		if strings.Contains(f, "air") {
 			logs++
-		}
-		if mark := s.marks[f]; mark <= int64(len(data)) {
-			data = data[mark:]
 		}
 		check("file "+filepath.Base(f), s.holds(string(data)))
 	}

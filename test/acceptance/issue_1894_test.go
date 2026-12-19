@@ -86,7 +86,7 @@ type exportedLog struct {
 // readLogs parses every record the collector has written to logs.jsonl.
 func readLogs(t *testing.T) []exportedLog {
 	t.Helper()
-	f, err := os.Open(otelSignalFile("logs.jsonl"))
+	f, err := openOTel(otelSignalFile("logs.jsonl"))
 	if err != nil {
 		t.Fatalf("the dev collector's log file: %v. `make dev` starts the platform with OTEL_LOGS_EXPORTER=otlp", err)
 	}
