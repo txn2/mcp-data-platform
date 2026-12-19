@@ -79,7 +79,7 @@ func (p pagedUpstream) Do(req *http.Request) (*http.Response, error) {
 		body := `{"ok":true,"channels":[{"id":"C1","name":"General"},{"id":"G1","name":"secret","is_private":true}]}`
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 	}
-	return p.Upstream.Do(req) //nolint:wrapcheck // test transport
+	return p.Upstream.Do(req)
 }
 
 func TestTargets_SlackWithoutGroupsReadListsThePublicChannels(t *testing.T) {

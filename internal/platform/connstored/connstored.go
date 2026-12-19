@@ -151,11 +151,11 @@ type operationCounter interface {
 // it keeps one and from its specs otherwise.
 func operationCount(ctx context.Context, catalogs apicatalog.Store, catalogID string) (int, error) {
 	if c, ok := catalogs.(operationCounter); ok {
-		return c.OperationCount(ctx, catalogID) //nolint:wrapcheck // the store's error names the catalog read
+		return c.OperationCount(ctx, catalogID)
 	}
 	specs, err := catalogs.ListSpecs(ctx, catalogID)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // the store's error names the catalog read
+		return 0, err
 	}
 	total := 0
 	for _, spec := range specs {

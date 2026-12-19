@@ -282,9 +282,9 @@ func cloneQuery(q map[string]any) map[string]any {
 func nextPage(addr Address, p PaginateInput, sig *PaginationInfo, pageNo int) (*PaginationInfo, error) {
 	switch {
 	case sig != nil && sig.NextURL != "":
-		return sig, addr.FollowURL(sig.NextURL) //nolint:wrapcheck // the address names the refusal
+		return sig, addr.FollowURL(sig.NextURL)
 	case sig != nil && sig.NextCursor != "" && p.CursorParam != "":
-		return sig, addr.SetParam(p.CursorParam, sig.cursor()) //nolint:wrapcheck // the address names the refusal
+		return sig, addr.SetParam(p.CursorParam, sig.cursor())
 	case p.PageParam != "":
 		return advancePageParam(addr, p)
 	case sig != nil && sig.NextCursor != "":
@@ -302,7 +302,7 @@ func advancePageParam(addr Address, p PaginateInput) (*PaginationInfo, error) {
 		return nil, fmt.Errorf("apigateway: paginate.page_param %q is not an integer on the request: %w", p.PageParam, err)
 	}
 	next := strconv.Itoa(cur + p.PageStep)
-	return &PaginationInfo{HasMore: true, NextCursor: next, Source: sourcePageParam}, addr.SetParam(p.PageParam, json.Number(next)) //nolint:wrapcheck // the address names the refusal
+	return &PaginationInfo{HasMore: true, NextCursor: next, Source: sourcePageParam}, addr.SetParam(p.PageParam, json.Number(next))
 }
 
 // FinalCursor is the cursor or link that addressed the last page of a

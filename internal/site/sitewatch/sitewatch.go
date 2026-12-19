@@ -132,7 +132,7 @@ func ping(c connection) (err error) {
 			err = fmt.Errorf("pinging: %v", r)
 		}
 	}()
-	return c.Ping() //nolint:wrapcheck // wrapped by the caller
+	return c.Ping()
 }
 
 // notified records one notification; nil is a reconnect, which may have missed

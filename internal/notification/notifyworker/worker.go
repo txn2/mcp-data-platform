@@ -364,7 +364,7 @@ func displayReferences(batch []notification.Notification) {
 func (w *Worker) deliverByEmail(ctx context.Context, settings *smtp.Settings, batch []notification.Notification) (terminal bool, err error) {
 	email, err := w.renderEmail(ctx, batch)
 	if err != nil {
-		return !scanRetry(err), err //nolint:wrapcheck // the renderer's message is what the history records
+		return !scanRetry(err), err
 	}
 	if w.cfg.Address != nil {
 		if to := w.cfg.Address(ctx, email.To); to != "" {
@@ -372,7 +372,7 @@ func (w *Worker) deliverByEmail(ctx context.Context, settings *smtp.Settings, ba
 		}
 	}
 	if err := w.cfg.Sender.Send(ctx, *settings, *email); err != nil {
-		return false, err //nolint:wrapcheck // the mail server's own words are the operator's answer
+		return false, err
 	}
 	return false, nil
 }
@@ -382,7 +382,7 @@ func (w *Worker) deliverByEmail(ctx context.Context, settings *smtp.Settings, ba
 // included, is the ordinary rendering.
 func (w *Worker) renderEmail(ctx context.Context, batch []notification.Notification) (*notifyrender.Email, error) {
 	if len(batch) != 1 || batch[0].Payload.Document == nil || len(batch[0].Payload.Document.Attachments) == 0 {
-		return w.cfg.Renderer.Render(batch) //nolint:wrapcheck // the renderer's message is what the history records
+		return w.cfg.Renderer.Render(batch)
 	}
 	files, linked, err := w.loadFiles(ctx, batch[0].Payload.Document.Attachments)
 	if err != nil {
@@ -392,7 +392,7 @@ func (w *Worker) renderEmail(ctx context.Context, batch []notification.Notificat
 	for _, a := range linked {
 		links = append(links, notifyrender.AttachmentLink{Name: a.Name, URL: a.Link})
 	}
-	return w.cfg.Renderer.RenderDocument(batch[0], files, links) //nolint:wrapcheck // as above
+	return w.cfg.Renderer.RenderDocument(batch[0], files, links)
 }
 
 // loadFiles reads a document's attachments, returning the files read and the

@@ -253,7 +253,7 @@ type hybridTrailingScanner struct {
 
 // Scan appends the two hybrid destinations to the script column destinations.
 func (s hybridTrailingScanner) Scan(dest ...any) error {
-	return s.rows.Scan(append(dest, s.vecScore, s.lexMatch)...) //nolint:wrapcheck // wrapped by scanScript
+	return s.rows.Scan(append(dest, s.vecScore, s.lexMatch)...)
 }
 
 // buildLexicalSearch renders the lexical statement, for the same reason
@@ -322,7 +322,7 @@ type scoreTrailingScanner struct {
 
 // Scan appends the score destination to the script column destinations.
 func (s scoreTrailingScanner) Scan(dest ...any) error {
-	return s.rows.Scan(append(dest, s.score)...) //nolint:wrapcheck // wrapped by scanScript
+	return s.rows.Scan(append(dest, s.score)...)
 }
 
 // Contract composes the contract document for one script: the live record and

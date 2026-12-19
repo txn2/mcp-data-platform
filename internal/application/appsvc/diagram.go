@@ -81,7 +81,7 @@ func (s *Service) partsAt(ctx context.Context, a *application.Application, versi
 	if version == DiagramCurrent && a.CurrentRelease > 0 {
 		rel, err := s.Store.Release(ctx, a.ID, a.CurrentRelease)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the store's errors are read by identity
+			return nil, err
 		}
 		pins = rel
 	}
@@ -105,7 +105,7 @@ func (s *Service) releasePartsAt(ctx context.Context, a *application.Application
 	}
 	rel, err := s.Store.Release(ctx, a.ID, n)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	return releaseParts(a, rel), nil
 }
@@ -170,7 +170,7 @@ func (r *diagramReader) ScriptVersion(ctx context.Context, id string, version in
 	if r.s.Scripts == nil {
 		return nil, nil //nolint:nilnil // no store, no version
 	}
-	return r.s.Scripts.GetVersion(ctx, id, version) //nolint:wrapcheck // the diagram leaves out what it cannot read
+	return r.s.Scripts.GetVersion(ctx, id, version)
 }
 
 // LibrarySource reads one saved version of a library, when the script store
@@ -189,7 +189,7 @@ func (r *diagramReader) Schedules(ctx context.Context, scriptID string) ([]scrip
 	if r.s.Schedules == nil {
 		return nil, nil
 	}
-	return r.s.Schedules.ListSchedules(ctx, script.ScheduleFilter{ScriptID: scriptID}) //nolint:wrapcheck // the diagram leaves out what it cannot read
+	return r.s.Schedules.ListSchedules(ctx, script.ScheduleFilter{ScriptID: scriptID})
 }
 
 // Bindings reads a script's endpoint bindings.

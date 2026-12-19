@@ -212,9 +212,9 @@ func (l *Lookup) Retry(ctx context.Context, admin bool, st *site.Site, domains [
 		return ErrNoRouting
 	}
 	if admin {
-		return l.Service.Retry(ctx, integration.OpSiteRouting) //nolint:wrapcheck // the integration names its refusal
+		return l.Service.Retry(ctx, integration.OpSiteRouting)
 	}
-	return l.Service.RetryFailed(ctx, integration.OpSiteRouting, siteHosts(l.Addressing().PagesAddresses(st), domains)) //nolint:wrapcheck // the integration names its refusal
+	return l.Service.RetryFailed(ctx, integration.OpSiteRouting, siteHosts(l.Addressing().PagesAddresses(st), domains))
 }
 
 // Refusal is the HTTP status and sentence a retry Retry refused is answered

@@ -172,7 +172,7 @@ func (s *stubStore) Transfer(_ context.Context, req script.TransferRequest, auth
 			continue
 		}
 		if err := s.scripts[i].Transfer(req.NewOwnerEmail); err != nil {
-			return script.Transferred{}, err //nolint:wrapcheck // the fake mirrors the store: the domain refusal is the caller's message
+			return script.Transferred{}, err
 		}
 		s.scripts[i].Version++
 		if req.Outputs == script.OutputsMove {

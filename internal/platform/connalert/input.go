@@ -47,7 +47,7 @@ func (in *SettingsInput) Validate() string {
 func (in *SettingsInput) Settings(stored notification.Routing) (Settings, error) {
 	recipients, err := in.Recipients.Apply(stored)
 	if err != nil {
-		return Settings{}, err //nolint:wrapcheck // the message is the refusal the route answers with
+		return Settings{}, err
 	}
 	return Settings{Enabled: in.Enabled, EscalateAfterHours: in.EscalateAfterHours, Recipients: recipients}, nil
 }

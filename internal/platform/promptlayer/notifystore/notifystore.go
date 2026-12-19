@@ -101,7 +101,7 @@ type notifyingSearchStore struct {
 // Search delegates to the captured base searcher, preserving the prompt.Searcher
 // / knowledge.PromptSearcher capability through the wrapper.
 func (s *notifyingSearchStore) Search(ctx context.Context, q prompt.SearchQuery) ([]prompt.ScoredPrompt, error) {
-	return s.searcher.Search(ctx, q) //nolint:wrapcheck // transparent decorator: pass the searcher's error through unchanged
+	return s.searcher.Search(ctx, q)
 }
 
 // Collections exposes the wrapped store's collection capability (#1010) via
@@ -136,7 +136,7 @@ func (s *notifyingStore) ScriptAttachments() prompt.ScriptAttachmentStore {
 // Create persists a new prompt and notifies on success.
 func (s *notifyingStore) Create(ctx context.Context, p *prompt.Prompt) error {
 	if err := s.Store.Create(ctx, p); err != nil {
-		return err //nolint:wrapcheck // transparent decorator: pass the store's error through unchanged
+		return err
 	}
 	s.notify()
 	return nil
@@ -150,7 +150,7 @@ func (s *notifyingStore) Update(ctx context.Context, p *prompt.Prompt) error {
 		return err
 	}
 	if err := s.Store.Update(ctx, p); err != nil {
-		return err //nolint:wrapcheck // transparent decorator: pass the store's error through unchanged
+		return err
 	}
 	s.notify()
 	return nil
@@ -159,7 +159,7 @@ func (s *notifyingStore) Update(ctx context.Context, p *prompt.Prompt) error {
 // Delete removes a prompt by name and notifies on success.
 func (s *notifyingStore) Delete(ctx context.Context, name string) error {
 	if err := s.Store.Delete(ctx, name); err != nil {
-		return err //nolint:wrapcheck // transparent decorator: pass the store's error through unchanged
+		return err
 	}
 	s.notify()
 	return nil
@@ -168,7 +168,7 @@ func (s *notifyingStore) Delete(ctx context.Context, name string) error {
 // DeleteByID removes a prompt by ID and notifies on success.
 func (s *notifyingStore) DeleteByID(ctx context.Context, id string) error {
 	if err := s.Store.DeleteByID(ctx, id); err != nil {
-		return err //nolint:wrapcheck // transparent decorator: pass the store's error through unchanged
+		return err
 	}
 	s.notify()
 	return nil
@@ -209,7 +209,7 @@ func (s *notifyingVersionStore) UpdateWithVersion(ctx context.Context, p *prompt
 		}
 	}
 	if err := s.VersionStore.UpdateWithVersion(ctx, p, author); err != nil {
-		return err //nolint:wrapcheck // transparent decorator: pass the store's error through unchanged
+		return err
 	}
 	s.notify()
 	return nil
@@ -220,7 +220,7 @@ func (s *notifyingVersionStore) UpdateWithVersion(ctx context.Context, p *prompt
 func (s *notifyingVersionStore) ApproveVersion(ctx context.Context, promptID string, version int, approver string) (*prompt.Prompt, error) {
 	p, err := s.VersionStore.ApproveVersion(ctx, promptID, version, approver)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // transparent decorator: pass the store's error through unchanged
+		return nil, err
 	}
 	s.notify()
 	return p, nil

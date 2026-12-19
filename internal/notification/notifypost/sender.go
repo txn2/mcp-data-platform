@@ -135,7 +135,7 @@ func (s *Senders) Send(ctx context.Context, ch notification.Channel, d notificat
 	if d.Target != "" && notification.ChannelHasTarget(ch.Kind) {
 		ch.Target = d.Target
 	}
-	return snd.Send(ctx, ch, d) //nolint:wrapcheck // the kind's own message is what the operator reads
+	return snd.Send(ctx, ch, d)
 }
 
 // resolve obtains the channel's transport. A channel naming a connection this

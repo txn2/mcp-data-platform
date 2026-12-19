@@ -148,7 +148,7 @@ func (f *Failure) CompareExtensions(ctx context.Context, connection string, data
 func extensions(ctx context.Context, q Querier) ([]string, error) {
 	rows, err := q.Query(ctx, extensionsSQL)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller leaves the list out
+		return nil, err
 	}
 	defer rows.Close()
 	out := []string{}
@@ -187,5 +187,5 @@ func Result(err error, f *Failure) (*mcp.CallToolResult, error) {
 			&mcp.TextContent{Text: f.Text()},
 		},
 		StructuredContent: json.RawMessage(structured),
-	}, encErr //nolint:wrapcheck // strings and numbers, which always encode
+	}, encErr
 }

@@ -176,7 +176,7 @@ func Review(ctx context.Context, store InsightStore, pages PageLookup, id string
 	if d.Status == StatusSuperseded {
 		return SupersedeInsight(ctx, store, pages, id, d.Retirement)
 	}
-	return store.UpdateStatus(ctx, id, d.Status, d.By, d.Notes) //nolint:wrapcheck // the store's own error, as the route has always reported it
+	return store.UpdateStatus(ctx, id, d.Status, d.By, d.Notes)
 }
 
 // ReviewFailure is the HTTP status and message a failed Review answers with.

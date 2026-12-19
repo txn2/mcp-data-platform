@@ -173,7 +173,7 @@ func (l lateRuns) Get(ctx context.Context, id string) (*mcptask.Snapshot, error)
 	if runs == nil {
 		return nil, mcptask.ErrNotFound
 	}
-	return runs.Get(ctx, id) //nolint:wrapcheck // the run source names the run it read
+	return runs.Get(ctx, id)
 }
 
 // Cancel cancels a run as cancel_run does.
@@ -182,7 +182,7 @@ func (l lateRuns) Cancel(ctx context.Context, id string) error {
 	if runs == nil {
 		return mcptask.ErrNotFound
 	}
-	return runs.Cancel(ctx, id) //nolint:wrapcheck // the run source names the run it canceled
+	return runs.Cancel(ctx, id)
 }
 
 // Tools names the calls that become tasks: a run_script run is its own
@@ -230,7 +230,7 @@ func (h *Handle) Drain(ctx context.Context) error {
 	if h == nil {
 		return nil
 	}
-	return h.runner.Drain(ctx) //nolint:wrapcheck // the runner names what it was draining
+	return h.runner.Drain(ctx)
 }
 
 // Stop ends what is still running, recording that its server shut down.

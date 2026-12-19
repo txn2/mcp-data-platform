@@ -133,7 +133,7 @@ func (c *Checker) Check(ctx context.Context) error {
 	if !settings.Crossed(rollup.Pending, rollup.OldestAgeDays) {
 		// Back under threshold: drop the marker so the next crossing is
 		// reported as news rather than waiting out this one's cooldown.
-		return c.cfg.State.Clear(ctx) //nolint:wrapcheck // store errors already name their operation
+		return c.cfg.State.Clear(ctx)
 	}
 	claimed, err := c.cfg.State.ClaimAlert(ctx, settings.Cooldown(), c.cfg.Now())
 	if err != nil {

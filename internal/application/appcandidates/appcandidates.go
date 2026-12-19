@@ -122,7 +122,7 @@ func arrange(all []Candidate, held map[[2]string]AppRef, appID, kind string) *Ca
 func (f Finder) holders(ctx context.Context) (map[[2]string]AppRef, error) {
 	apps, err := f.Apps(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	held := map[[2]string]AppRef{}
 	for _, a := range apps {
@@ -140,7 +140,7 @@ func (f Finder) scriptCandidates(ctx context.Context, actor application.Actor, q
 	}
 	scripts, err := f.Lister.ListScripts(ctx, filter)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
+		return nil, err
 	}
 	out := make([]Candidate, 0, len(scripts))
 	for i := range scripts {
@@ -158,7 +158,7 @@ func (f Finder) assetCandidates(ctx context.Context, actor application.Actor, qu
 	}
 	assets, _, err := f.Lister.ListAssets(ctx, filter)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
+		return nil, err
 	}
 	out := make([]Candidate, 0, len(assets))
 	for i := range assets {
@@ -181,7 +181,7 @@ func (f Finder) sourceCandidates(ctx context.Context, actor application.Actor, q
 	}
 	names, err := f.Lister.ListSources(ctx, query, MaxCandidates)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
+		return nil, err
 	}
 	slices.Sort(names)
 	out := make([]Candidate, 0, len(names))
@@ -201,7 +201,7 @@ func (f Finder) siteCandidates(ctx context.Context, actor application.Actor, que
 	}
 	envs, err := f.Sites.SiteEnvironments(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
+		return nil, err
 	}
 	slices.SortFunc(envs, func(a, b application.SiteEnvironment) int {
 		return cmp.Or(strings.Compare(a.Site, b.Site), strings.Compare(a.Environment, b.Environment))

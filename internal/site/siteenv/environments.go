@@ -34,13 +34,13 @@ func (o Ops) RenameEnvironment(ctx context.Context, actor sitesvc.Actor, ref, fr
 		return nil, refused("the site already has an environment named %q: choose another name", to)
 	}
 	if err := o.CheckNewEnvironment(ctx, st, to); err != nil {
-		return nil, err //nolint:wrapcheck // the service's refusal
+		return nil, err
 	}
 	if err := o.Store.RenameEnvironment(ctx, st.ID, env.Name, to, actor.Email); err != nil {
 		return nil, inUse(err)
 	}
 	o.invalidate(st.Name)
-	return o.Store.Get(ctx, st.ID) //nolint:wrapcheck // read by identity
+	return o.Store.Get(ctx, st.ID)
 }
 
 // RemoveEnvironment removes an environment between dev and prod (#2630). It
@@ -61,7 +61,7 @@ func (o Ops) RemoveEnvironment(ctx context.Context, actor sitesvc.Actor, ref, na
 		return nil, inUse(err)
 	}
 	o.invalidate(st.Name)
-	return o.Store.Get(ctx, st.ID) //nolint:wrapcheck // read by identity
+	return o.Store.Get(ctx, st.ID)
 }
 
 // between is a site and one of its environments between dev and prod, for

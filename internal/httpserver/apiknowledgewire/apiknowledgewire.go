@@ -140,7 +140,7 @@ func fetcher(maxBytes int64) apiknowledge.Fetcher {
 			return nil, apiknowledge.TooLarge(maxBytes)
 		}
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the service scrubs and words it
+			return nil, err
 		}
 		return &apiknowledge.Fetched{Data: []byte(res.Content), ETag: res.ETag, NotModified: res.NotModified}, nil
 	}

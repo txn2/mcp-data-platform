@@ -103,5 +103,5 @@ func (t *Tool) checkPaths(ctx context.Context, actor sitesvc.Actor, in Input) (a
 		}
 		lines = []string{string(body)}
 	}
-	return t.Paths.Check(ctx, actor, in.Site, in.Environment, lines) //nolint:wrapcheck // the service's own refusal is what the caller reads
+	return t.Paths.Check(ctx, actor, in.Site, in.Environment, lines)
 }

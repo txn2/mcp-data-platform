@@ -73,7 +73,7 @@ func Adopt(ctx context.Context, kit AdoptKit, store Store, target Target) (*Adop
 	}
 	st, err := kit.Status(ctx, connection, schema, existing)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	if len(existing) > 0 || len(st.Applied) > 0 {
 		return nil, ErrManaged
@@ -97,7 +97,7 @@ func Adopt(ctx context.Context, kit AdoptKit, store Store, target Target) (*Adop
 	}
 	live, err := kit.Describe(ctx, connection, schema)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	if res.Differences = Compare(live, built); len(res.Differences) > 0 {
 		return res, nil

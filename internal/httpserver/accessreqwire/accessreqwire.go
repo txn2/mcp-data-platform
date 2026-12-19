@@ -232,7 +232,7 @@ func (s stores) sharer() func(ctx context.Context, targetType, id, createdBy, re
 			RecipientEmail: recipient, Permission: permission,
 		})
 		if err != nil {
-			return "", err //nolint:wrapcheck // the caller reports it
+			return "", err
 		}
 		share.Origin = portaldomain.OriginAccessRequest
 		insert := s.shares.Insert
@@ -240,7 +240,7 @@ func (s stores) sharer() func(ctx context.Context, targetType, id, createdBy, re
 			insert = s.resourceShares.Insert
 		}
 		if err := insert(ctx, &share); err != nil {
-			return "", err //nolint:wrapcheck // the caller reports it
+			return "", err
 		}
 		return share.ID, nil
 	}
@@ -301,5 +301,5 @@ func (s sectionSettings) Read(ctx context.Context) accessreq.Settings {
 }
 
 func (s sectionSettings) Write(ctx context.Context, v accessreq.Settings, author string) error {
-	return s.section.Set(ctx, v, author) //nolint:wrapcheck // the section names the write
+	return s.section.Set(ctx, v, author)
 }

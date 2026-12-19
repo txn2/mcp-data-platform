@@ -191,11 +191,11 @@ func (r *Receiver) store(ctx context.Context, src whsource.Source, d delivery) (
 func (r *Receiver) build(req *http.Request, src served, body []byte, verifiedAt time.Time) ([]whevent.Event, error) {
 	doc, err := whevent.JSONBody(req.Header.Get("Content-Type"), body)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // whevent's refusal is the sentence the sender is answered with
+		return nil, err
 	}
 	paths := src.paths
 	paths.Redact = func(doc any) { src.verifier.Redact(doc, verifiedAt) }
-	return whevent.Build(doc, paths, r.now(), r.cfg.Replica) //nolint:wrapcheck // as above
+	return whevent.Build(doc, paths, r.now(), r.cfg.Replica)
 }
 
 // answerSetup answers a sender's setup check (#2223) and counts it as one,

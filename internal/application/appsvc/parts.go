@@ -194,5 +194,5 @@ func (s *Service) FindCandidates(ctx context.Context, actor application.Actor, r
 	if s.Sites != nil {
 		sites = s.Sites
 	}
-	return appcandidates.Finder{Lister: s.Lister, Sites: sites, Apps: s.Store.List}.Find(ctx, actor, a.ID, query, kind) //nolint:wrapcheck // read by identity
+	return appcandidates.Finder{Lister: s.Lister, Sites: sites, Apps: s.Store.List}.Find(ctx, actor, a.ID, query, kind)
 }

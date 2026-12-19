@@ -181,7 +181,7 @@ func (s *Service) Delete(ctx context.Context, at scripttoken.Binding, req script
 	}
 	s.Setter.Removed(ctx, &writeTarget{full: t.full()}, t.actor, err)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the secret
+		return nil, err
 	}
 	return map[string]any{keyName: t.full(), "deleted": true, keyForPerson: t.person != ""}, nil
 }
@@ -198,7 +198,7 @@ func (s *Service) Exists(ctx context.Context, at scripttoken.Binding, req script
 		return map[string]any{keyName: t.full(), "exists": false, keyForPerson: t.person != ""}, nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the secret
+		return nil, err
 	}
 	return map[string]any{
 		keyName: t.full(), "exists": true, "set_by": sec.SetBy, "set_at": sec.SetAt.UTC().Format(time.RFC3339),
@@ -225,7 +225,7 @@ func (w *writeTarget) Store(ctx context.Context, value, actor string, _ time.Tim
 	w.w.Value, w.w.Actor = value, actor
 	_, err := w.store.PutApp(ctx, w.w)
 	w.w.Value = ""
-	return err //nolint:wrapcheck // the store's refusal names the secret, never the value
+	return err
 }
 
 // Kind is what the audit row calls an application secret.

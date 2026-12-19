@@ -36,10 +36,10 @@ type MediaFile struct {
 // mountsOf is the folders an environment serves.
 func (g *Gateway) mountsOf(ctx context.Context, route *site.Route) ([]site.Mount, error) {
 	outlives := func([]site.Mount) bool { return !route.Private }
-	return g.mounts.Get(ctx, "mounts "+route.SiteID+" "+route.Environment, outlives, func(ctx context.Context) (sitecache.Loaded[[]site.Mount], error) { //nolint:wrapcheck // logged by the caller
+	return g.mounts.Get(ctx, "mounts "+route.SiteID+" "+route.Environment, outlives, func(ctx context.Context) (sitecache.Loaded[[]site.Mount], error) {
 		mounts, err := g.deps.Media.Mounts(ctx, route.SiteID, route.Environment)
 		size := int64(mountCost * (len(mounts) + 1))
-		return sitecache.Loaded[[]site.Mount]{Value: mounts, Size: size}, err //nolint:wrapcheck // logged by the caller
+		return sitecache.Loaded[[]site.Mount]{Value: mounts, Size: size}, err
 	})
 }
 
@@ -47,9 +47,9 @@ func (g *Gateway) mountsOf(ctx context.Context, route *site.Route) ([]site.Mount
 func (g *Gateway) mediaAt(ctx context.Context, route *site.Route, m site.Mount, rel string) (*MediaFile, error) {
 	outlives := func(*MediaFile) bool { return !route.Private }
 	key := "media " + strconv.Quote(m.Scope) + strconv.Quote(m.ScopeID) + strconv.Quote(m.Folder) + rel
-	return g.media.Get(ctx, key, outlives, func(ctx context.Context) (sitecache.Loaded[*MediaFile], error) { //nolint:wrapcheck // said by the caller
+	return g.media.Get(ctx, key, outlives, func(ctx context.Context) (sitecache.Loaded[*MediaFile], error) {
 		f, err := g.deps.Media.Find(ctx, m, rel)
-		return sitecache.Loaded[*MediaFile]{Value: f, Size: mediaCost, Miss: f == nil}, err //nolint:wrapcheck // said by the caller
+		return sitecache.Loaded[*MediaFile]{Value: f, Size: mediaCost, Miss: f == nil}, err
 	})
 }
 

@@ -49,7 +49,7 @@ func (o Ops) SetEnvironment(ctx context.Context, actor sitesvc.Actor, ref, name 
 	}
 	res, err := o.Service.SetEnvironment(ctx, actor, ref, name, c)
 	if err != nil || plan == nil || res.Status != StatusDone {
-		return res, err //nolint:wrapcheck // the service's answer
+		return res, err
 	}
 	return o.saveFolders(ctx, actor, plan, res)
 }
@@ -60,12 +60,12 @@ func (o Ops) saveFolders(ctx context.Context, actor sitesvc.Actor, plan *folderP
 		if errors.Is(err, site.ErrFoldersMoved) {
 			return nil, refusedBy(err)
 		}
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	o.invalidate(plan.st.Name)
 	var err error
 	if res.Site, err = o.Store.Get(ctx, plan.st.ID); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return res, nil
 }
@@ -81,10 +81,10 @@ func (o Ops) planFolders(ctx context.Context, actor sitesvc.Actor, ref, name str
 	}
 	st, err := o.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := o.MayEdit(ctx, actor, st); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	name, _ = site.CanonicalEnvironment(name)
 	env := st.Environment(name)
@@ -233,7 +233,7 @@ func (o Ops) Update(ctx context.Context, actor sitesvc.Actor, ref string, u site
 			return nil, err
 		}
 	}
-	return o.Service.Update(ctx, actor, ref, u) //nolint:wrapcheck // the service's answer
+	return o.Service.Update(ctx, actor, ref, u)
 }
 
 func (o Ops) updateDecision(ctx context.Context, actor sitesvc.Actor, ref string, mounts []site.Mount) error {

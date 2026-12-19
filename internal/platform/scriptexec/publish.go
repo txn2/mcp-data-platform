@@ -46,8 +46,8 @@ func (w *outputWriter) PublishData(ctx context.Context, req scriptrun.PublishReq
 	// a document that can itself be at the output ceiling.
 	payload, err := scriptrun.FormatDataPayload(req.Name, req.Data)
 	if err != nil {
-		//nolint:wrapcheck // FormatDataPayload names the output and the corrective
-		// action; a second wrap here would only repeat the output's name.
+		// FormatDataPayload names the output and the corrective action; a second
+		// wrap here would only repeat the output's name.
 		return nil, err
 	}
 	asset, body, err := w.refreshTarget(ctx, req.Name)

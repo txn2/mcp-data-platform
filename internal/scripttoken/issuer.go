@@ -125,7 +125,7 @@ func (b *bound) verify(ctx context.Context, key []byte, args map[string]any) (ma
 		}
 		first, err := b.issuer.Uses.Use(ctx, t.ID, t.Expires)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // names the record it could not write
+			return nil, err
 		}
 		if !first {
 			return refused(ReasonUsed, "token refused: the token was minted for one use and has been used"), nil

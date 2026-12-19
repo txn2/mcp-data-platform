@@ -142,10 +142,8 @@ func (h *handler) refreshSchema(w http.ResponseWriter, r *http.Request) {
 // endpoint when there is not.
 func (*handler) apply(ctx context.Context, tk *graphqlkit.Toolkit, name string, payload []byte) error {
 	if isReread(payload) {
-		//nolint:wrapcheck // the toolkit's message is already operator-facing
 		return tk.RefreshSchema(ctx, name)
 	}
-	//nolint:wrapcheck // as above
 	return tk.SetSchema(ctx, name, payload)
 }
 

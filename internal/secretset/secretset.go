@@ -86,7 +86,7 @@ func (s Setter) Set(ctx context.Context, t Target, value, actor string) (Receipt
 	err := t.Store(ctx, value, actor, at)
 	s.record(ctx, t, actor, err)
 	if err != nil {
-		return Receipt{}, err //nolint:wrapcheck // Target is this package's contract; its refusal is the message the caller renders
+		return Receipt{}, err
 	}
 	return Receipt{Set: true, SetBy: actor, SetAt: at}, nil
 }

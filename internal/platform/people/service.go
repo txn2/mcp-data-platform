@@ -100,7 +100,7 @@ func (s *Service) AssignPersonas(ctx context.Context, email string, personas []s
 		return err
 	}
 	if err := s.Store.SetPersonas(ctx, email, names, by); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	return s.reload(ctx)
 }
@@ -131,7 +131,7 @@ func (s *Service) AddPerson(ctx context.Context, p NewPerson) error {
 		Personas: names, By: p.By,
 	})
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	if seen.Person || seen.Alias || seen.Primary {
 		return &RefusalError{
@@ -153,7 +153,7 @@ func (s *Service) ChooseNotifyTo(ctx context.Context, email, address string) err
 	if address == s.Resolver.PrimaryOf(email) {
 		address = ""
 	}
-	return s.Store.SetNotifyTo(ctx, email, address) //nolint:wrapcheck // the store's error names what it was reading
+	return s.Store.SetNotifyTo(ctx, email, address)
 }
 
 // ReturnToIdentityProvider removes every persona assigned to email.
@@ -163,7 +163,7 @@ func (s *Service) ReturnToIdentityProvider(ctx context.Context, email string) er
 		return err
 	}
 	if err := s.Store.ClearPersonas(ctx, email); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	return s.reload(ctx)
 }
@@ -178,7 +178,7 @@ func (s *Service) SetNoAccess(ctx context.Context, email string, on bool, by str
 	}
 	found, err := s.Store.SetNoAccess(ctx, email, on, by)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	if !found {
 		return ErrNoPerson
@@ -198,7 +198,7 @@ func (s *Service) AddAlias(ctx context.Context, email, alias, by string) (AliasM
 	}
 	check, err := s.Store.AddAlias(ctx, address, email, by)
 	if err != nil {
-		return AliasMoves{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return AliasMoves{}, err
 	}
 	if refusal := aliasRefusal(check, email); refusal != nil {
 		return AliasMoves{}, refusal
@@ -215,7 +215,7 @@ func (s *Service) CheckAlias(ctx context.Context, email, alias string) (AliasMov
 	}
 	check, err := s.Store.CheckAlias(ctx, address, email)
 	if err != nil {
-		return AliasMoves{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return AliasMoves{}, err
 	}
 	if refusal := aliasRefusal(check, email); refusal != nil {
 		return AliasMoves{}, refusal
@@ -269,7 +269,7 @@ func (s *Service) RemoveAlias(ctx context.Context, email, alias string) error {
 	}
 	found, err := s.Store.RemoveAlias(ctx, address, email)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	if !found {
 		return ErrNoPerson
@@ -292,7 +292,7 @@ func (s *Service) MakePrimary(ctx context.Context, email, address string) error 
 		return &RefusalError{Code: RefusedNotAnAddress, Message: "this is not one of the person's addresses"}
 	}
 	if err := s.Store.SetPrimary(ctx, email, address); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	return s.reload(ctx)
 }
@@ -360,7 +360,7 @@ func (s *Service) keepsAnAdmin(ctx context.Context, email string, after func(Per
 	}
 	people, err := s.Store.People(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	target, others := s.splitAdmins(people, email)
 	if target == nil {
@@ -464,7 +464,7 @@ func (s *Service) AddRole(ctx context.Context, email, role, by string) error {
 		return ErrNoPerson
 	}
 	if _, err := s.Store.AddRole(ctx, email, role, by); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was writing
+		return err
 	}
 	return s.reload(ctx)
 }
@@ -484,7 +484,7 @@ func (s *Service) RemoveRole(ctx context.Context, email, role string) error {
 		return err
 	}
 	if _, err := s.Store.RemoveRole(ctx, email, role); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was writing
+		return err
 	}
 	return s.reload(ctx)
 }
@@ -537,7 +537,7 @@ func (s *Service) CheckRole(ctx context.Context, email, role string) (RoleReach,
 	}
 	people, err := s.Store.People(ctx)
 	if err != nil {
-		return RoleReach{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return RoleReach{}, err
 	}
 	i := slices.IndexFunc(people, func(p Person) bool { return p.Email == email })
 	if i < 0 {

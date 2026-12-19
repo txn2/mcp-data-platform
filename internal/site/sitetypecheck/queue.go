@@ -148,7 +148,7 @@ func scanCheck(row interface{ Scan(...any) error }) (*Check, error) {
 	)
 	if err := row.Scan(&c.ID, &c.SiteID, &c.ReleaseNumber, &c.Environment, &c.Tsconfig, &c.Status, &raw,
 		&c.RequestedBy, &c.CreatedAt, &c.StartedAt, &c.FinishedAt); err != nil {
-		return nil, err //nolint:wrapcheck // the caller reads sql.ErrNoRows
+		return nil, err
 	}
 	if len(raw) > 0 {
 		var r Result

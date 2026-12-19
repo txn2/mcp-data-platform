@@ -47,7 +47,7 @@ func Version(ctx context.Context, envs appenv.Resolver, sc *script.Script, env s
 	version, err := appenv.RunVersionIn(ctx, envs, sc, env)
 	switch {
 	case errors.Is(err, appenv.ErrRead):
-		return 0, err //nolint:wrapcheck // names what could not be read
+		return 0, err
 	case err != nil:
 		return 0, refuse("%s", err)
 	}

@@ -499,10 +499,14 @@ linters:
         - .Wrapf(
         - .WithMessage(
         - .WithStack(
-        # toolkit.JSONResultTyped is a result constructor for typed MCP tool
-        # handlers; its (any, error) tail exists only to match the handler
-        # signature and is always (nil, nil), so there is no error to wrap (#899).
-        - .JSONResultTyped(
+      # An error from a first-party package already says what failed: a store
+      # names what it was reading, and a caller reads a sentinel or a typed
+      # error by identity. Reporting those put 1,240 line-level exceptions in
+      # production code (#3202). An error from a third-party or standard
+      # library package is still reported, and so is one from an interface
+      # such a package declares.
+      ignore-package-globs:
+        - github.com/txn2/mcp-data-platform/*
 
     errorlint:
       errorf: true
@@ -554,15 +558,6 @@ linters:
       - path: internal/platform/notifylayer/
         linters:
           - nilerr
-
-      # pkg/portal/domain.go is nothing but aliases and one-line forwarders
-      # onto internal/portal/portaldomain, which exist to keep the portal's
-      # public spelling stable across the #1121 split. A validator's error text
-      # is what the REST API returns to the caller; wrapping it in the
-      # forwarder would change that message and defeat the point of the alias.
-      - path: pkg/portal/domain\.go
-        linters:
-          - wrapcheck
 
       # Main packages can have longer functions
       - path: cmd/

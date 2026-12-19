@@ -290,7 +290,7 @@ func (r *run) scanFile(name string) error {
 
 func (r *run) copyFile(name string) error {
 	r.copied[name] = true
-	return r.sink.Copy(name) //nolint:wrapcheck // the sink's own sentence
+	return r.sink.Copy(name)
 }
 
 func (r *run) scanTemplated(name string) error {

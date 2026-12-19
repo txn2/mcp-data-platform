@@ -303,7 +303,7 @@ func (r *Runner) inEnvironment(ctx context.Context, t *Target, env string, versi
 func (r *Runner) lookup(ctx context.Context, name string) (*Target, error) {
 	stamp, err := r.Bindings.Stamp(ctx, name)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // ErrNotFound is matched by the caller as it is
+		return nil, err
 	}
 	r.mu.Lock()
 	held := r.cache[name]
@@ -329,7 +329,7 @@ func (r *Runner) lookup(ctx context.Context, name string) (*Target, error) {
 func (r *Runner) load(ctx context.Context, name string, stamp epbinding.Stamp, held *Target) (*Target, error) {
 	b, err := r.Bindings.GetByName(ctx, name)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // ErrNotFound is matched by the caller as it is
+		return nil, err
 	}
 	sc, err := r.Scripts.GetByID(ctx, b.ScriptID)
 	if err != nil {
@@ -572,7 +572,7 @@ func (s *secretWatch) CallTool(ctx context.Context, name string, args map[string
 	if name == scripttoken.CapabilityMint || name == scripttoken.CapabilityDecrypt {
 		s.called.Store(true)
 	}
-	return s.Caller.CallTool(ctx, name, args) //nolint:wrapcheck // the member's own answer
+	return s.Caller.CallTool(ctx, name, args)
 }
 
 // used reports whether the run called one; false for no watch.

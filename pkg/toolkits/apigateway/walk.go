@@ -94,13 +94,13 @@ func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) err
 	// links against that host, so it stays there (#3130).
 	base, err := inv.cfg.hosts().BaseFor(in.Host)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // hostlist starts it with this toolkit's "apigateway: " prefix; wrapping would state it twice
+		return nil, err
 	}
 	var authorizeTarget func(pagewalk.Target) error
 	if authorize != nil {
 		authorizeTarget = func(t pagewalk.Target) error { return authorize(withTarget(in, t)) }
 	}
-	return pagewalk.New(pagewalk.Options{ //nolint:wrapcheck // the block's own validation text is the message
+	return pagewalk.New(pagewalk.Options{
 		Paginate: *in.Paginate,
 		Address: pagewalk.AddressSpec{
 			BaseURL: base, Path: in.Path, Query: in.Query, Body: in.Body,

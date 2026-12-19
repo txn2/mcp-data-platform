@@ -74,7 +74,7 @@ func (s *Service) PatchFile(ctx context.Context, actor Actor, req PatchRequest) 
 		Syntax: textpatch.SyntaxForContentType(contentType), MaxResultBytes: int(s.cfg().Limits().MaxFileBytes),
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller reads the edit error's code
+		return nil, err
 	}
 	pub, err := s.Publish(ctx, actor, PublishRequest{
 		Site: req.Ref.Site, Environment: tree.env.Name, Source: "patch " + name, Note: req.Summary, DryRun: req.DryRun,

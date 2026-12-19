@@ -73,11 +73,11 @@ func (b *bound) appSecret(ctx context.Context, name string, args map[string]any)
 	req.ForPerson, _ = args[keySecretPerson].(bool)
 	switch name {
 	case CapabilitySecretPut:
-		return (*p).Put(ctx, b.at, req) //nolint:wrapcheck // the refusal names the secret
+		return (*p).Put(ctx, b.at, req)
 	case CapabilitySecretDelete:
-		return (*p).Delete(ctx, b.at, req) //nolint:wrapcheck // the refusal names the secret
+		return (*p).Delete(ctx, b.at, req)
 	}
-	return (*p).Exists(ctx, b.at, req) //nolint:wrapcheck // the refusal names the secret
+	return (*p).Exists(ctx, b.at, req)
 }
 
 // Builtin is a member's function, as a run guards it.

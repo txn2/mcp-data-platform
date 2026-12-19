@@ -129,7 +129,7 @@ func (p *Postgres) Verify(ctx context.Context, assetID string, v Verification) e
 	}
 	event := assetstatus.Event{Kind: assetstatus.KindVerification, To: valueVerified, Note: note, Actor: v.Actor}
 	if err := assetstatus.RecordEvent(ctx, tx, assetID, event); err != nil {
-		return err //nolint:wrapcheck // RecordEvent names the change
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("committing verification: %w", err)
@@ -154,7 +154,7 @@ func (p *Postgres) Unverify(ctx context.Context, assetID, actor string) (bool, e
 	}
 	event := assetstatus.Event{Kind: assetstatus.KindVerification, From: valueVerified, Actor: actor}
 	if err := assetstatus.RecordEvent(ctx, tx, assetID, event); err != nil {
-		return false, err //nolint:wrapcheck // RecordEvent names the change
+		return false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("committing removal: %w", err)

@@ -139,7 +139,7 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 	if st.Environment(name) == nil || set.Place != nil {
 		order, err := site.Placed(st.Order(), name, set.Place)
 		if err != nil {
-			return err //nolint:wrapcheck // the fake answers with the store's own sentence
+			return err
 		}
 		byName := map[string]site.Environment{name: {Name: name}}
 		for _, e := range st.Environments {

@@ -40,7 +40,7 @@ func query(ctx context.Context, q Querier, connection, sql string, params ...any
 	}
 	res, err := q.Query(ctx, s)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	out := make([]row, 0, len(res.Rows))
 	for _, values := range res.Rows {

@@ -282,7 +282,6 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 	endpoint := trimTrailingSlash(cfgmap.String(cfg, cfgKeyEndpointURL))
 	up, err := upstreamauth.Parse(Kind, upstreamErrPrefix, endpoint, cfg)
 	if err != nil {
-		//nolint:wrapcheck // the seam builds its messages with this toolkit's prefix; wrapping would state it twice
 		return Config{}, err
 	}
 	c := configFromUpstream(up)
@@ -311,11 +310,9 @@ func (c Config) Validate() error {
 		return errors.New("graphql: endpoint_url is required")
 	}
 	if err := up.ValidateAuth(); err != nil {
-		//nolint:wrapcheck // already an operator-facing "graphql: ..." message
 		return err
 	}
 	if err := up.ValidateTransport(); err != nil {
-		//nolint:wrapcheck // as above
 		return err
 	}
 	return firstConfigError(

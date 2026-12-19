@@ -122,12 +122,12 @@ func (s *self) read(r *http.Request, email string, roles []string) (Self, error)
 	}
 	addrs, err := svc.Store.Addresses(r.Context(), record)
 	if err != nil {
-		return Self{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Self{}, err
 	}
 	out.Addresses = addrs
 	entries, err := svc.Store.Directory(r.Context(), record)
 	if err != nil {
-		return Self{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Self{}, err
 	}
 	out.NotifyTo = out.Primary
 	if len(entries) == 1 && entries[0].NotifyTo != "" {

@@ -121,7 +121,7 @@ func (h *Host) Transaction(thread *starlark.Thread, b *starlark.Builtin, args st
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the binding
+		return nil, err
 	}
 	if h.open {
 		return nil, fmt.Errorf("in %s: a transaction is already open in this function; run its statements with tx, "+
@@ -220,7 +220,7 @@ func (h *Host) Batch(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tupl
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the binding
+		return nil, err
 	}
 	stmts, err := statements(list)
 	if err != nil {
@@ -283,7 +283,7 @@ func (t *txValue) savepoint(thread *starlark.Thread, b *starlark.Builtin, args s
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the binding
+		return nil, err
 	}
 	if err := t.usable(b); err != nil {
 		return nil, err
@@ -325,7 +325,7 @@ func (t *txValue) statement(tool string) func(*starlark.Thread, *starlark.Builti
 		}
 		returnFailure, err := scriptfail.OnError(b.Name(), onError)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // names the binding
+			return nil, err
 		}
 		if err := t.usable(b); err != nil {
 			return nil, err
@@ -342,7 +342,7 @@ func (t *txValue) statement(tool string) func(*starlark.Thread, *starlark.Builti
 		if tool == scriptsession.AppDBTxQuery {
 			return t.host.Rows(b.Name(), out)
 		}
-		return starlarkconv.ResultToStarlark(out) //nolint:wrapcheck // a conversion of the platform's own answer
+		return starlarkconv.ResultToStarlark(out)
 	}
 }
 
@@ -351,7 +351,7 @@ func (t *txValue) statement(tool string) func(*starlark.Thread, *starlark.Builti
 func (t *txValue) statementCall(sql string, params *starlark.Dict, timeout int) (map[string]any, error) {
 	positional, values, err := scriptsql.Positional(sql, params)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the placeholder; the binding names itself around it
+		return nil, err
 	}
 	call := map[string]any{argTransaction: t.id, argSQL: positional}
 	if len(values) > 0 {
@@ -385,7 +385,7 @@ func (t *txValue) batch(_ *starlark.Thread, b *starlark.Builtin, args starlark.T
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the binding
+		return nil, err
 	}
 	if err := t.usable(b); err != nil {
 		return nil, err

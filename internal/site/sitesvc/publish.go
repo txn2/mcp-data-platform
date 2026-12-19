@@ -124,11 +124,11 @@ func (s *Service) basisOf(ctx context.Context, st *site.Site, env *site.Environm
 	}
 	rel, err := s.Store.Release(ctx, st.ID, env.Release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	output, err := s.Store.Files(ctx, rel.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if !rel.Rendered {
 		return newBasis(rel, output), nil
@@ -293,7 +293,7 @@ func (s *Service) storeFile(ctx context.Context, siteID string, in InputFile, ba
 		return &f, nil
 	}
 	if err := sitestore.HoldOf(ctx).Renew(ctx); err != nil {
-		return nil, err //nolint:wrapcheck // the hold's own sentence
+		return nil, err
 	}
 	f := &site.File{Path: in.Path, SHA256: in.sum, ContentType: contentType, Size: int64(len(in.Body)), StoredIn: in.storedIn}
 	if err := s.Objects.PutObject(ctx, s.Bucket, ObjectKey(siteID, *f, ""), in.Body, contentType); err != nil {
@@ -434,7 +434,7 @@ func (s *Service) Publish(ctx context.Context, actor Actor, req PublishRequest) 
 func (s *Service) releaseMeta(ctx context.Context, st *site.Site) (*sitebuild.SiteMeta, error) {
 	releases, err := s.Store.Releases(ctx, st.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	next := 1
 	for _, r := range releases {

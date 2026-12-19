@@ -35,7 +35,7 @@ func (l liveRoles) CreateRunRole(ctx context.Context, connection, schema string)
 	if err != nil {
 		return "", "", err
 	}
-	return pg.CreateRunRole(ctx, connection, schema) //nolint:wrapcheck // the toolkit's refusal names the fix
+	return pg.CreateRunRole(ctx, connection, schema)
 }
 
 // GrantRunRole implements appsvc.Roles.
@@ -44,7 +44,7 @@ func (l liveRoles) GrantRunRole(ctx context.Context, connection, schema string) 
 	if err != nil {
 		return "", err
 	}
-	return pg.GrantRunRole(ctx, connection, schema) //nolint:wrapcheck // the toolkit's refusal names the fix
+	return pg.GrantRunRole(ctx, connection, schema)
 }
 
 // DropRunRole implements appsvc.Roles.
@@ -53,7 +53,7 @@ func (l liveRoles) DropRunRole(ctx context.Context, connection, schema string) e
 	if err != nil {
 		return err
 	}
-	return pg.DropRunRole(ctx, connection, schema) //nolint:wrapcheck // the toolkit's refusal names the fix
+	return pg.DropRunRole(ctx, connection, schema)
 }
 
 // members reports whether a role is a member of another on a connection,
@@ -78,7 +78,7 @@ func (l liveRoles) CloneSchema(ctx context.Context, connection, from, to string)
 	}
 	unsupported, err := appdbdrift.Clone(ctx, appdbdrift.Toolkit{Toolkit: pg}, connection, from, to)
 	if err != nil {
-		return err //nolint:wrapcheck // the toolkit's refusal names the fix
+		return err
 	}
 	if len(unsupported) > 0 {
 		names := make([]string, 0, len(unsupported))
@@ -103,5 +103,5 @@ func (l libraries) LibraryNamed(ctx context.Context, name string) (*script.Scrip
 	if err := l.db.QueryRowContext(ctx, `SELECT id FROM scripts WHERE library AND name = $1`, name).Scan(&id); err != nil {
 		return nil, fmt.Errorf("reading library %s: %w", name, err)
 	}
-	return l.GetByID(ctx, id) //nolint:wrapcheck // the store says what it read
+	return l.GetByID(ctx, id)
 }

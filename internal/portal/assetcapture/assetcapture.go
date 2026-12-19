@@ -176,7 +176,7 @@ func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
 	}
 	view, size, err := sitecapture.ScreenOf(req.Size, req.Look.Width, req.Look.Height)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the size's refusal is the caller's to read
+		return nil, err
 	}
 	with, files, routes := s.bound()
 	if with == nil || files == nil {
@@ -184,7 +184,7 @@ func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
 	}
 	done, err := sitecapture.Gated(ctx, s.gate, req.Who)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the gate's refusal is the caller's to read
+		return nil, err
 	}
 	defer done()
 	j := job{with: with, files: files, routes: routes, req: req, sc: screen{width: view.Width, height: view.Height, phone: view.Phone}}
@@ -202,12 +202,12 @@ func (r Request) check() error {
 		return refused("give full_page or slide, not both")
 	}
 	if err := r.Look.CheckSize(r.Size, nil); err != nil {
-		return err //nolint:wrapcheck // the look's refusal is the caller's to read
+		return err
 	}
 	if err := r.Look.CheckFullPage(r.FullPage); err != nil {
-		return err //nolint:wrapcheck // the look's refusal is the caller's to read
+		return err
 	}
-	return r.Look.Check() //nolint:wrapcheck // the look's refusal is the caller's to read
+	return r.Look.Check()
 }
 
 // job is one capture: the renderer, the files the page reaches, the request

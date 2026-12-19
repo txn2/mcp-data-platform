@@ -115,7 +115,7 @@ func (h *Handler) runCalls(ctx context.Context, run *script.Run, withArgs bool) 
 		SortBy: "timestamp", SortOrder: audit.SortAsc, Limit: maxRunCalls + 1,
 	})
 	if err != nil {
-		return nil, false, err //nolint:wrapcheck // answered as a 500 without its text
+		return nil, false, err
 	}
 	truncated := len(events) > maxRunCalls
 	if truncated {

@@ -89,7 +89,7 @@ func transferScriptTx(ctx context.Context, tx *sql.Tx, req script.TransferReques
 		return nil, err
 	}
 	if err := sc.Transfer(req.NewOwnerEmail); err != nil {
-		return nil, err //nolint:wrapcheck // caller-facing domain refusal, deliberately verbatim
+		return nil, err
 	}
 	n, err := nextVersionNumber(ctx, tx, req.ID)
 	if err != nil {

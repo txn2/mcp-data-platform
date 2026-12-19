@@ -463,13 +463,13 @@ func scriptNotFound(name string) string { return fmt.Sprintf("script %q not foun
 func (h *Handle) anyones(ctx context.Context, name string) (*script.Script, *mcp.CallToolResult, error) {
 	found, err := h.names.Named(ctx, name)
 	if err != nil || len(found) == 0 {
-		return nil, nil, err //nolint:wrapcheck // the caller logs it
+		return nil, nil, err
 	}
 	if len(found) > 1 {
 		return nil, errorResult(scriptfind.Several(name, found)), nil
 	}
 	sc, err := h.store.GetByID(ctx, found[0].ID)
-	return sc, nil, err //nolint:wrapcheck // the caller logs it
+	return sc, nil, err
 }
 
 // named reads the script input names by reference, or under the owner it
@@ -480,9 +480,9 @@ func (h *Handle) named(ctx context.Context, input manageScriptInput) (*script.Sc
 		if id == "" {
 			return nil, nil //nolint:nilnil // a malformed reference names no script
 		}
-		return h.store.GetByID(ctx, id) //nolint:wrapcheck // the caller logs it
+		return h.store.GetByID(ctx, id)
 	}
-	return h.store.GetByName(ctx, cmp.Or(input.OwnerEmail, resolveEmail(ctx)), input.Name) //nolint:wrapcheck // the caller logs it
+	return h.store.GetByName(ctx, cmp.Or(input.OwnerEmail, resolveEmail(ctx)), input.Name)
 }
 
 // ownsOrAdmin reports whether the caller may act on sc, for a read that shows

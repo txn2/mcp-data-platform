@@ -108,7 +108,7 @@ func (r *Router) Browse(ctx context.Context, source string, q BrowseQuery) (Brow
 		page, err := b.Browse(ctx, q)
 		if err != nil {
 			// The provider already contextualizes its error; pass it through unchanged.
-			return BrowsePage{}, err //nolint:wrapcheck // provider error is already contextualized
+			return BrowsePage{}, err
 		}
 		page.Offset, page.Limit = q.Offset, q.Limit
 		return page, nil

@@ -24,7 +24,7 @@ type SourceRule interface {
 func (s *Service) checkSource(ctx context.Context, source string, c Caller) error {
 	err := s.Sources.Check(ctx, source, c.Email, c.Admin)
 	if err == nil || errors.Is(err, sourcerule.ErrSourceRefused) {
-		return err //nolint:wrapcheck // the source rule's refusal is what the caller reads
+		return err
 	}
 	return storeErr(err)
 }

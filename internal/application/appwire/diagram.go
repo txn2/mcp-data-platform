@@ -29,7 +29,7 @@ func diagramDeps(d Deps) appsvc.DiagramDeps {
 		Bindings: func(ctx context.Context, scriptID string) ([]appdiagram.Binding, error) {
 			held, err := bindings.ByScript(ctx, scriptID)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the diagram leaves out what it cannot read
+				return nil, err
 			}
 			out := make([]appdiagram.Binding, 0, len(held))
 			for _, b := range held {

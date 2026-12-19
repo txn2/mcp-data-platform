@@ -276,7 +276,7 @@ func (e *Evaluator) invoke(ctx context.Context, h callhandler.Handler, call map[
 		e.queue(ctx, t, queued)
 	}
 	out.ms = e.clock().Sub(started).Milliseconds()
-	return out, err //nolint:wrapcheck // the run's own words, which the failure record keeps
+	return out, err
 }
 
 // acquire takes one of the replica's handler slots, or says why a run cannot

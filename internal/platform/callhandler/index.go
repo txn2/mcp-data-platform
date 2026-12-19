@@ -69,7 +69,7 @@ func (x *Index) read(ctx context.Context) (*snapshot, error) {
 	s := &snapshot{gen: x.gen.Load(), read: x.reads.Add(1)}
 	list, err := x.Reader.Enabled(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own words
+		return nil, err
 	}
 	s.handlers, s.readAt = list, x.clock()
 	for {

@@ -418,7 +418,7 @@ func (t *Toolkit) runExport(ctx context.Context, deps *ExportDeps, uc *ExportUse
 	}
 	data, err := calltransform.Data(ctx, "graphql_export", result.Data)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names graphql_export and the transform
+		return nil, err
 	}
 	payload, err := json.Marshal(exportPayload{Data: data, Errors: result.Errors, Extensions: result.Extensions})
 	if err != nil {

@@ -304,7 +304,7 @@ func (h *Handle) SendGuestLink(ctx context.Context, to, link string) error {
 	}
 	if err := h.sender.Send(ctx, *settings, *email); err != nil {
 		slog.ErrorContext(ctx, "notification: guest link send failed", logKeyError, err)
-		return err //nolint:wrapcheck // sender error already carries context
+		return err
 	}
 	return nil
 }
@@ -366,7 +366,7 @@ func (h *Handle) deliverTest(ctx context.Context, settings smtp.Settings, to str
 	if err != nil {
 		return fmt.Errorf("rendering test email: %w", err)
 	}
-	return h.sender.Send(ctx, settings, *email) //nolint:wrapcheck // sender error already carries context
+	return h.sender.Send(ctx, settings, *email)
 }
 
 // mailboxQuery is where a person's email goes (#2883): the address they chose

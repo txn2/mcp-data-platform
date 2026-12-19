@@ -59,7 +59,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	if r.Sweeper != nil {
 		go bgloop.Run(loopCtx, bgloop.Loop{Name: bgloop.NameCallHandlerSweep, Every: sweepEvery, Body: func(ctx context.Context) error {
-			return r.Sweeper.Sweep(ctx, time.Now()) //nolint:wrapcheck // the store names the sweep
+			return r.Sweeper.Sweep(ctx, time.Now())
 		}})
 	}
 	return nil

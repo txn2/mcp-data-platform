@@ -109,7 +109,7 @@ func mul(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, _ []
 func multiply(thread *starlark.Thread, x, y starlark.Value) (starlark.Value, error) {
 	if size, ok := repeatSize(x, y); ok {
 		if err := scriptguard.Reserve(thread, size, "a repeat (*)"); err != nil {
-			return nil, err //nolint:wrapcheck // the refusal names the operation
+			return nil, err
 		}
 	}
 	return starlark.Binary(syntax.STAR, x, y) //nolint:wrapcheck // the interpreter's own message
@@ -125,7 +125,7 @@ func add(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, _ []
 func plus(thread *starlark.Thread, x, y starlark.Value) (starlark.Value, error) {
 	if size, ok := concatSize(x, y); ok {
 		if err := scriptguard.Reserve(thread, size, "a concatenation (+)"); err != nil {
-			return nil, err //nolint:wrapcheck // the refusal names the operation
+			return nil, err
 		}
 	}
 	return starlark.Binary(syntax.PLUS, x, y) //nolint:wrapcheck // the interpreter's own message
@@ -151,7 +151,7 @@ func inplaceAdd(thread *starlark.Thread, x, y starlark.Value) (starlark.Value, e
 	}
 	if n, known := length(y); known {
 		if err := scriptguard.Reserve(thread, int64(list.Len()+n)*slotBytes, "a list extended (+=)"); err != nil {
-			return nil, err //nolint:wrapcheck // the refusal names the operation
+			return nil, err
 		}
 	}
 	// The elements are read before any is appended, so `x += x` doubles x
@@ -260,7 +260,7 @@ func method(name string, size func(recv starlark.Value, args starlark.Tuple, kwa
 		recv, rest := args[0], args[1:]
 		if n, ok := size(recv, rest, kwargs); ok {
 			if err := scriptguard.Reserve(thread, n, "."+name+"()"); err != nil {
-				return nil, err //nolint:wrapcheck // the refusal names the operation
+				return nil, err
 			}
 		}
 		attrs, ok := recv.(starlark.HasAttrs)
@@ -274,7 +274,7 @@ func method(name string, size func(recv starlark.Value, args starlark.Tuple, kwa
 		if m == nil {
 			return nil, fmt.Errorf("a value of type %s has no .%s field or method", recv.Type(), name)
 		}
-		return starlark.Call(thread, m, rest, kwargs) //nolint:wrapcheck // the method's own failure
+		return starlark.Call(thread, m, rest, kwargs)
 	}
 }
 
@@ -285,9 +285,9 @@ func materializing(name string, per int64) func(*starlark.Thread, *starlark.Buil
 	builtin := starlark.Universe[name]
 	return func(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		if err := scriptguard.Reserve(thread, product(materialized(name, args), per), name+"()"); err != nil {
-			return nil, err //nolint:wrapcheck // the refusal names the operation
+			return nil, err
 		}
-		return starlark.Call(thread, builtin, args, kwargs) //nolint:wrapcheck // the builtin's own result and message
+		return starlark.Call(thread, builtin, args, kwargs)
 	}
 }
 

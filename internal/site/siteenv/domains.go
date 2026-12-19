@@ -46,7 +46,7 @@ func (o Ops) checkNewRole(ctx context.Context, req sitesvc.DomainRequest, role D
 	}
 	st, err := o.Find(ctx, req.Site)
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	name, _ := site.CanonicalEnvironment(req.Environment)
 	peers, err := o.peers(ctx, st.ID, name, "")
@@ -74,10 +74,10 @@ func (o Ops) SetDomainRole(ctx context.Context, actor sitesvc.Actor, hostname st
 	}
 	primary, mode := applied(d, role)
 	if err := o.Store.SetDomainRole(ctx, d.Hostname, primary, mode); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	o.invalidateHosts(d, peers)
-	return o.Store.Domain(ctx, d.Hostname) //nolint:wrapcheck // read by identity
+	return o.Store.Domain(ctx, d.Hostname)
 }
 
 // DomainChange is what one set_domain asks of a domain: its access (Public
@@ -115,7 +115,7 @@ func (o Ops) SetDomain(ctx context.Context, actor sitesvc.Actor, hostname string
 func (o Ops) RemoveDomain(ctx context.Context, actor sitesvc.Actor, hostname string) error {
 	d, err := o.Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if d.Primary {
 		peers, err := o.peers(ctx, d.SiteID, d.Environment, d.Hostname)
@@ -127,24 +127,24 @@ func (o Ops) RemoveDomain(ctx context.Context, actor sitesvc.Actor, hostname str
 				d.Hostname, strings.Join(names, ", "), d.Environment)
 		}
 	}
-	return o.Service.RemoveDomain(ctx, actor, hostname) //nolint:wrapcheck // the service's answer
+	return o.Service.RemoveDomain(ctx, actor, hostname)
 }
 
 // domainOf is a site's domain and its site, for someone who manages the site.
 func (o Ops) domainOf(ctx context.Context, actor sitesvc.Actor, hostname string) (*site.Domain, *site.Site, error) {
 	d, err := o.Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if d.SiteID == "" {
 		return nil, nil, refused("%s maps to an application, which answers by its own rules: it is never a primary and never redirects", d.Hostname)
 	}
 	st, err := o.Store.Get(ctx, d.SiteID)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if err := o.MayEdit(ctx, actor, st); err != nil {
-		return nil, nil, err //nolint:wrapcheck // the service's answer
+		return nil, nil, err
 	}
 	return d, st, nil
 }
@@ -153,7 +153,7 @@ func (o Ops) domainOf(ctx context.Context, actor sitesvc.Actor, hostname string)
 func (o Ops) peers(ctx context.Context, siteID, env, except string) ([]site.Domain, error) {
 	all, err := o.Store.SiteDomains(ctx, siteID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	out := []site.Domain{}
 	for _, p := range all {

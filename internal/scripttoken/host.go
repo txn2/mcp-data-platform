@@ -147,7 +147,7 @@ func (h Host) call(tool string, args map[string]any) (map[string]any, error) {
 		if h.Replay == nil {
 			return nil, errors.New("this test has no recording to answer it from")
 		}
-		return h.Replay.CallTool(h.Ctx, tool, recordedArgs(tool, args)) //nolint:wrapcheck // the recording's answer, named by the binding
+		return h.Replay.CallTool(h.Ctx, tool, recordedArgs(tool, args))
 	}
 	if h.Live == nil {
 		return nil, errors.New("this deployment issues no tokens here")
@@ -159,7 +159,7 @@ func (h Host) call(tool string, args map[string]any) (map[string]any, error) {
 	if h.Record != nil {
 		h.Record(tool, recordedArgs(tool, args), recordedAnswer(tool, out), err)
 	}
-	return out, err //nolint:wrapcheck // the issuer's answer, named by the binding
+	return out, err
 }
 
 // recordedArgs is a call's arguments as a recording keeps them: a verify's

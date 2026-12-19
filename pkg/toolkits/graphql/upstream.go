@@ -25,7 +25,6 @@ var ErrNeedsReauth = upstreamauth.ErrNeedsReauth
 // NewAuthenticator returns the Authenticator implementation for a
 // validated Config.
 func NewAuthenticator(c Config) (Authenticator, error) {
-	//nolint:wrapcheck // the message already carries this toolkit's prefix; wrapping would state it twice
 	return upstreamauth.NewAuthenticator(c.upstream())
 }
 
@@ -115,7 +114,6 @@ func readLimit(limit int64) int64 { return upstreamauth.ReadLimit(limit) }
 // readBody reads at most maxBytes of an upstream response, reporting
 // whether it was cut short.
 func readBody(r io.Reader, maxBytes int64) (body []byte, truncated bool, err error) {
-	//nolint:wrapcheck // the message already carries this toolkit's prefix
 	return upstreamauth.ReadBody(upstreamErrPrefix, r, maxBytes)
 }
 

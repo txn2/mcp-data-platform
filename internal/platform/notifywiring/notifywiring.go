@@ -135,13 +135,13 @@ type assetReader struct {
 
 // Get returns one asset by id.
 func (r assetReader) Get(ctx context.Context, id string) (*portaldomain.Asset, error) {
-	return r.assets.Get(ctx, id) //nolint:wrapcheck // the caller reports in its own terms
+	return r.assets.Get(ctx, id)
 }
 
 // Content returns the asset's stored bytes.
 func (r assetReader) Content(ctx context.Context, asset *portaldomain.Asset) ([]byte, error) {
 	data, _, err := r.blobs.GetObject(ctx, asset.S3Bucket, asset.S3Key)
-	return data, err //nolint:wrapcheck // the caller reports in its own terms
+	return data, err
 }
 
 // assetReaderOf builds the reader, or nil when this deployment has no portal

@@ -119,7 +119,7 @@ func (s *Scanner) save(ctx context.Context, in Settings, author string) error {
 	if err := cfg.check(); err != nil {
 		return err
 	}
-	return s.store.Set(ctx, settingsOf(cfg), author) //nolint:wrapcheck // the section names the write
+	return s.store.Set(ctx, settingsOf(cfg), author)
 }
 
 // describe is the settings in force and whether the scanner answers.

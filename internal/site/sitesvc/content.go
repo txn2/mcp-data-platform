@@ -60,7 +60,7 @@ func (s *Service) grantedTree(ctx context.Context, actor Actor, st *site.Site, e
 	if actor.Email != "" && !actor.EmailUnverified {
 		level, err := s.Store.HeldLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
 		if err != nil {
-			return "", err //nolint:wrapcheck // read by identity
+			return "", err
 		}
 		if level == site.LevelManage {
 			return site.TreeSource, nil
@@ -84,7 +84,7 @@ func (s *Service) treeFiles(ctx context.Context, rel *site.Release, tree string)
 	}
 	files, err := s.Store.Tree(ctx, rel.ID, tree)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return files, nil
 }
@@ -105,7 +105,7 @@ func (s *Service) treeOf(ctx context.Context, st *site.Site, environment, tree s
 	}
 	rel, err := s.Store.Release(ctx, st.ID, env.Release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	files, err := s.servedFiles(ctx, st, env, rel, tree)
 	if err != nil {
@@ -121,7 +121,7 @@ func (s *Service) servedFiles(ctx context.Context, st *site.Site, env *site.Envi
 	if tree == site.TreeOutput && s.Content != nil {
 		files, ok, err := s.Store.ServedRender(ctx, st.ID, env.Name, rel.Number)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // read by identity
+			return nil, err
 		}
 		if ok {
 			return files, nil
@@ -269,7 +269,7 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 		return nil, err
 	}
 	if _, err := textpatch.Locate("", q, textpatch.Options{}); err != nil {
-		return nil, err //nolint:wrapcheck // the caller reads the edit error's code
+		return nil, err
 	}
 	files := under(tree, ref.Path)
 	found := make([]*sitetree.FileMatches, len(files))

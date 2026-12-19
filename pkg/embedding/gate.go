@@ -428,14 +428,14 @@ type background struct {
 // Embed embeds one text as a background call.
 func (b *background) Embed(ctx context.Context, text string) ([]float32, error) {
 	return preemptible(ctx, b.gate, sizesOf(text), func(ctx context.Context) ([]float32, error) {
-		return b.inner.Embed(ctx, text) //nolint:wrapcheck // transparent wrapper; callers classify the provider's own error
+		return b.inner.Embed(ctx, text)
 	})
 }
 
 // EmbedBatch embeds texts as one background call.
 func (b *background) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	return preemptible(ctx, b.gate, sizesOf(texts...), func(ctx context.Context) ([][]float32, error) {
-		return b.inner.EmbedBatch(ctx, texts) //nolint:wrapcheck // transparent wrapper; callers classify the provider's own error
+		return b.inner.EmbedBatch(ctx, texts)
 	})
 }
 
@@ -469,7 +469,7 @@ func (g *gated) Embed(ctx context.Context, text string) ([]float32, error) {
 		return nil, err
 	}
 	defer g.after()
-	return g.inner.Embed(ctx, text) //nolint:wrapcheck // transparent wrapper; callers classify the provider's own error
+	return g.inner.Embed(ctx, text)
 }
 
 // EmbedBatch embeds texts once the gate lets them through, returning the
@@ -479,7 +479,7 @@ func (g *gated) EmbedBatch(ctx context.Context, texts []string) ([][]float32, er
 		return nil, err
 	}
 	defer g.after()
-	return g.inner.EmbedBatch(ctx, texts) //nolint:wrapcheck // transparent wrapper; callers classify the provider's own error
+	return g.inner.EmbedBatch(ctx, texts)
 }
 
 // Dimension reports the wrapped provider's dimension.

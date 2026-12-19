@@ -280,7 +280,7 @@ type ApprovalVersions struct {
 
 // ApproveFor records an administrator's approval of a version for handlers.
 func (a ApprovalVersions) ApproveFor(ctx context.Context, c Caller, sc *script.Script, version int) error {
-	return a.Approvals.ApproveForHandlers(ctx, actorOf(c), sc, version) //nolint:wrapcheck // read by identity
+	return a.Approvals.ApproveForHandlers(ctx, actorOf(c), sc, version)
 }
 
 // State is the version sc's handlers run, who approved it, and the version

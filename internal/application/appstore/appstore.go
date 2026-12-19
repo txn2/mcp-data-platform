@@ -66,7 +66,7 @@ func scan(r rowScanner) (scanned, error) {
 	var conns pq.StringArray
 	if err := r.Scan(&a.ID, &a.Name, &a.Description, &a.OwnerEmail, &a.Connection, &a.Schema,
 		&a.CurrentRelease, &a.CreatedBy, &a.CreatedAt, &a.UpdatedAt, &a.SchemaAdoptedVersion, &addedBy, &addedAt, &a.ContractVersion, &conns); err != nil {
-		return scanned{}, err //nolint:wrapcheck // each caller says what it was reading
+		return scanned{}, err
 	}
 	a.SecretConnections = append(make([]string, 0, len(conns)), conns...)
 	out := scanned{app: a}
@@ -470,7 +470,7 @@ func scanRelease(r rowScanner) (*application.Release, error) {
 	var changes []byte
 	if err := r.Scan(&rel.Number, &rel.Action, &rel.MigrationVersion, &rel.Restored, &changes, &rel.Note,
 		&rel.CreatedBy, &rel.CreatedAt); err != nil {
-		return nil, err //nolint:wrapcheck // each caller says what it was reading
+		return nil, err
 	}
 	if err := json.Unmarshal(changes, &rel.Changes); err != nil {
 		return nil, fmt.Errorf("read release changes: %w", err)

@@ -203,13 +203,13 @@ const sizeProbe = 4
 // Size learns an object's whole size from one small ranged read.
 func Size(ctx context.Context, objects tablecsv.RangeGetter, bucket, key string) (int64, error) {
 	_, size, err := objects.GetObjectRange(ctx, bucket, key, 0, sizeProbe)
-	return size, err //nolint:wrapcheck // named by the caller
+	return size, err
 }
 
 // size learns the object's whole size from one small ranged read.
 func (r *rangeReader) size() (int64, error) {
 	_, size, err := r.objects.GetObjectRange(r.ctx, r.bucket, r.key, 0, sizeProbe)
-	return size, err //nolint:wrapcheck // named by the caller
+	return size, err
 }
 
 // ReadAt reads len(p) bytes at off.
@@ -222,7 +222,7 @@ func (r *rangeReader) ReadAt(p []byte, off int64) (int, error) {
 		if r.err == nil {
 			r.err = err
 		}
-		return 0, err //nolint:wrapcheck // kept on r.err and named by the caller
+		return 0, err
 	}
 	n := copy(p, body)
 	if r.read != nil {

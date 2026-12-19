@@ -105,7 +105,7 @@ func recentCalls(rt *callrun.Runtime, db *sql.DB) func(ctx context.Context, r *a
 	return func(ctx context.Context, r *approval.Request) ([]apprhttp.RecentCall, error) {
 		got, err := rt.Evaluator.RecentCalls(ctx, db, r)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the route answers 500 without reading it
+			return nil, err
 		}
 		out := make([]apprhttp.RecentCall, 0, len(got))
 		for _, c := range got {

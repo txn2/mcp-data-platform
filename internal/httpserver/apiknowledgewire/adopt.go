@@ -60,7 +60,7 @@ func (f *Feature) adopt(ctx context.Context, a vendortemplates.Adoption) (*scrip
 		return nil, err.Error(), nil //nolint:nilerr // a refusal is the person's to read, not a failure
 	}
 	if err := f.scripts.Create(ctx, sc, script.Author{Email: a.Caller.Email, Roles: a.Caller.Roles}); err != nil {
-		return nil, "", err //nolint:wrapcheck // the store names the write
+		return nil, "", err
 	}
 	if err := f.keep(ctx, sc, recs, caller); err != nil {
 		return nil, "", err
@@ -75,7 +75,7 @@ func (f *Feature) nameTaken(ctx context.Context, a vendortemplates.Adoption) (st
 	case err == nil && existing != nil:
 		return fmt.Sprintf("you already have an automation named %s; choose another name", a.Name), nil
 	case err != nil && !errors.Is(err, script.ErrNotFound):
-		return "", err //nolint:wrapcheck // the store names the read
+		return "", err
 	}
 	return "", nil
 }
@@ -174,7 +174,7 @@ func (f *Feature) loads(ctx context.Context, id string) ([]string, error) {
 		return nil, apiknowledge.ErrNotFound
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, err
 	}
 	out := []string{}
 	for _, l := range sc.Loads {

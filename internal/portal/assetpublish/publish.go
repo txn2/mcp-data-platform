@@ -76,7 +76,7 @@ func (s *Service) Publish(ctx context.Context, asset *portaldomain.Asset, versio
 	}
 	published, err := s.Store.Publish(ctx, asset.ID, version, actor)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // the store's refusal is what the caller is shown, as it is
+		return 0, err
 	}
 	if s.SetsStatus && s.Status != nil && marksPublished(asset.Status) {
 		if err := s.Status.Set(ctx, asset.ID, assetstatus.Change{Status: portaldomain.StatusPublished, Actor: actor}); err != nil {
@@ -88,7 +88,7 @@ func (s *Service) Publish(ctx context.Context, asset *portaldomain.Asset, versio
 
 // Unpublish stops pinning the asset: readers are served the newest again.
 func (s *Service) Unpublish(ctx context.Context, asset *portaldomain.Asset, actor string) (bool, error) {
-	return s.Store.Unpublish(ctx, asset.ID, actor) //nolint:wrapcheck // the store's errors name the write
+	return s.Store.Unpublish(ctx, asset.ID, actor)
 }
 
 // marksPublished reports a status publishing may replace: none, or Draft.

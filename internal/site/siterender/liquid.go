@@ -183,7 +183,7 @@ func (e *engine) renderInclude(root render.Node, w io.Writer, vars map[string]an
 
 // render runs a parsed template with vars, blank and empty bound (#3009).
 func (e *engine) render(root render.Node, w io.Writer, vars map[string]any) error {
-	return render.Render(root, w, liquidblank.WithKeywords(vars), e.cfg) //nolint:wrapcheck // the engine's error carries the file and line
+	return render.Render(root, w, liquidblank.WithKeywords(vars), e.cfg)
 }
 
 func (e *engine) loadInclude(ctx render.Context, target expressions.Expression) (render.Node, error) {
@@ -294,7 +294,7 @@ func (e *engine) renderMetered(w io.Writer, ctx render.Context) error {
 }
 
 func (e *engine) renderChildren(w io.Writer, ctx render.Context) error {
-	return ctx.RenderChildren(meterWriter{w: w, m: e.meter}) //nolint:wrapcheck // break and continue are read from this error
+	return ctx.RenderChildren(meterWriter{w: w, m: e.meter})
 }
 
 type meterWriter struct {

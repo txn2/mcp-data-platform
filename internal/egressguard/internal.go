@@ -28,7 +28,7 @@ func InternalName(host string) bool {
 // here (#3181), so being refused admits nothing.
 func Internal(ctx context.Context, host string) bool {
 	return internalVia(ctx, host, func(ctx context.Context, host string) ([]netip.Addr, error) {
-		return net.DefaultResolver.LookupNetIP(ctx, "ip", host) //nolint:wrapcheck // transparent resolver seam
+		return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	})
 }
 

@@ -208,27 +208,27 @@ func (h *Handler) scriptHandlers(ctx context.Context, sc *script.Script, c scrip
 	svc := h.deps.Handlers
 	rows, _, err := svc.List(ctx, scripthandler.Filter{ScriptIDs: []string{sc.ID}}, scripthandler.Caller{Admin: true})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the service's error is read by identity
+		return nil, err
 	}
 	out := &ScriptHandlers{Handlers: []map[string]any{}, Add: svc.Offers(sc, c), MaxPerKind: scripthandler.MaxPerKind}
 	for _, row := range rows {
 		one, err := svc.Get(ctx, row.ID, c)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the service's error is read by identity
+			return nil, err
 		}
 		one["type"] = row.Type
 		out.Handlers = append(out.Handlers, one)
 	}
 	if svc.Endpoints != nil {
 		if out.Endpoint, err = svc.Endpoints.Choices(ctx, sc); err != nil {
-			return nil, err //nolint:wrapcheck // the endpoint kind names what it could not read
+			return nil, err
 		}
 	}
 	if out.Sources, err = svc.SourceNames(ctx, c); err != nil {
-		return nil, err //nolint:wrapcheck // the service's error is read by identity
+		return nil, err
 	}
 	if out.Environments, err = svc.EnvironmentNames(ctx, sc.ID); err != nil {
-		return nil, err //nolint:wrapcheck // the service's error is read by identity
+		return nil, err
 	}
 	return out, nil
 }

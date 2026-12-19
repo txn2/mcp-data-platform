@@ -488,7 +488,7 @@ func scanReread(row interface{ Scan(dest ...any) error }) (Reread, error) {
 	err := row.Scan(&r.Source, &r.Folder, &r.Since, &r.StartedBy, &r.StartedAt, &r.State, &r.UpdatedAt,
 		&r.FinishedAt, &r.Read, &c.Filed, &c.AlreadyFiled, &c.NotAllowed, &c.Unauthenticated, &c.Unreadable,
 		&r.Limited, &r.Error)
-	return r, err //nolint:wrapcheck // the callers name the read
+	return r, err
 }
 
 // Start records a waiting re-read of source, replacing the source's last

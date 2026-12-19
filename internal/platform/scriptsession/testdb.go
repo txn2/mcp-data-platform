@@ -153,7 +153,7 @@ func (r testRunner) Query(ctx context.Context, s postgres.Statement) (*postgres.
 	if err != nil {
 		return nil, err
 	}
-	return db.Query(ctx, s) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.Query(ctx, s)
 }
 
 // Execute implements AppDBRunner.
@@ -162,7 +162,7 @@ func (r testRunner) Execute(ctx context.Context, s postgres.Statement) (*postgre
 	if err != nil {
 		return nil, err
 	}
-	return db.Execute(ctx, s) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.Execute(ctx, s)
 }
 
 // Batch implements AppDBRunner.
@@ -171,7 +171,7 @@ func (r testRunner) Batch(ctx context.Context, connection string, stmts []postgr
 	if err != nil {
 		return nil, err
 	}
-	return db.Batch(ctx, connection, stmts) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.Batch(ctx, connection, stmts)
 }
 
 // OpenCursor implements AppDBRunner.
@@ -180,7 +180,7 @@ func (r testRunner) OpenCursor(ctx context.Context, s postgres.Statement, pageRo
 	if err != nil {
 		return nil, err
 	}
-	return db.OpenCursor(ctx, s, pageRows) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.OpenCursor(ctx, s, pageRows)
 }
 
 // CopyIn implements AppDBRunner.
@@ -189,7 +189,7 @@ func (r testRunner) CopyIn(ctx context.Context, in postgres.CopyIn) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	return db.CopyIn(ctx, in) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.CopyIn(ctx, in)
 }
 
 // CopyOut implements AppDBRunner.
@@ -198,7 +198,7 @@ func (r testRunner) CopyOut(ctx context.Context, s postgres.Statement, format st
 	if err != nil {
 		return nil, err
 	}
-	return db.CopyOut(ctx, s, format, w, maxBytes) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.CopyOut(ctx, s, format, w, maxBytes)
 }
 
 // Begin implements AppDBRunner.
@@ -207,7 +207,7 @@ func (r testRunner) Begin(ctx context.Context, o postgres.TxOptions) (AppDBTx, e
 	if err != nil {
 		return nil, err
 	}
-	return db.Begin(ctx, o) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.Begin(ctx, o)
 }
 
 // RunMaintenance implements AppDBRunner: platform.maintain in a test runs on
@@ -217,7 +217,7 @@ func (r testRunner) RunMaintenance(ctx context.Context, connection, stmt string,
 	if err != nil {
 		return err
 	}
-	return db.RunMaintenance(ctx, connection, stmt, lockTimeout, timeout) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.RunMaintenance(ctx, connection, stmt, lockTimeout, timeout)
 }
 
 // MaintainableTables implements AppDBRunner.
@@ -226,7 +226,7 @@ func (r testRunner) MaintainableTables(ctx context.Context, connection, schema, 
 	if err != nil {
 		return nil, err
 	}
-	return db.MaintainableTables(ctx, connection, schema, table) //nolint:wrapcheck // the database's typed failure, read by the caller
+	return db.MaintainableTables(ctx, connection, schema, table)
 }
 
 // ApplyPersonas implements AppDBRunner.

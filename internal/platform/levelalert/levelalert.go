@@ -220,7 +220,7 @@ func (e *Engine) Check(ctx context.Context, to notification.Routing) error {
 	if e == nil || e.sender == nil {
 		return nil
 	}
-	return e.sender.Check(ctx, to) //nolint:wrapcheck // the message names the persona or channel
+	return e.sender.Check(ctx, to)
 }
 
 // tell writes one notification to each person the routing reaches.
@@ -309,7 +309,7 @@ func (s *PostgresStore) Delete(ctx context.Context, key string) error {
 func Locked(ctx context.Context, db *sql.DB, key int64, fn func(ctx context.Context) error) error {
 	release, got, err := advisorylock.Try(ctx, db, advisorylock.ID(key))
 	if err != nil {
-		return err //nolint:wrapcheck // the lock session names the statement
+		return err
 	}
 	if !got {
 		return bgloop.ErrSkipped

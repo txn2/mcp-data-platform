@@ -160,9 +160,9 @@ var errNeedsAdmin = fmt.Errorf("releasing and rolling back an application is for
 // Find reads an application by id or name.
 func (s *Service) Find(ctx context.Context, ref string) (*application.Application, error) {
 	if strings.HasPrefix(ref, "app_") {
-		return s.Store.Get(ctx, ref) //nolint:wrapcheck // the store's errors are read by identity
+		return s.Store.Get(ctx, ref)
 	}
-	return s.Store.GetByName(ctx, ref) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.GetByName(ctx, ref)
 }
 
 // Create makes an application owned by the actor.
@@ -193,7 +193,7 @@ func (s *Service) Create(ctx context.Context, actor application.Actor, a applica
 	connection, schema := a.Connection, a.Schema
 	a.Connection, a.Schema = "", ""
 	if err := s.Store.Create(ctx, &a); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	if schema == "" {
 		return &a, nil
@@ -229,7 +229,7 @@ func (s *Service) Update(ctx context.Context, actor application.Actor, ref strin
 		return nil, &RefusedError{Msg: err.Error()}
 	}
 	if err := s.Store.Update(ctx, a); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	return a, nil
 }
@@ -255,7 +255,7 @@ func (s *Service) Delete(ctx context.Context, actor application.Actor, ref strin
 			return fmt.Errorf("dropping the application's run role: %w", err)
 		}
 	}
-	return s.Store.Delete(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Delete(ctx, a.ID)
 }
 
 func (s *Service) editable(ctx context.Context, actor application.Actor, ref string) (*application.Application, error) {
@@ -307,9 +307,9 @@ func (s *Service) AddPartMode(ctx context.Context, actor application.Actor, ref 
 		if errors.Is(err, application.ErrPartTaken) {
 			return nil, s.taken(ctx, kind, id)
 		}
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
-	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Get(ctx, a.ID)
 }
 
 // taken names the application holding a part.
@@ -450,7 +450,7 @@ func (s *Service) RemovePart(ctx context.Context, actor application.Actor, ref, 
 	if !actor.Admin && a.CurrentRelease > 0 {
 		cur, err := s.Store.Release(ctx, a.ID, a.CurrentRelease)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the store's errors are read by identity
+			return nil, err
 		}
 		if cur.PinOf(kind, id) > 0 || kind == application.KindSchema {
 			return nil, fmt.Errorf("removing a part the current release pins changes what the application serves, "+
@@ -461,9 +461,9 @@ func (s *Service) RemovePart(ctx context.Context, actor application.Actor, ref, 
 		return s.removeSchema(ctx, a, id)
 	}
 	if err := s.Store.RemovePart(ctx, a.ID, kind, id); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
-	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Get(ctx, a.ID)
 }
 
 // Status is where an application stands: its record, its current release,
@@ -506,7 +506,7 @@ func (s *Service) StatusOf(ctx context.Context, ref string) (*Status, error) {
 	st := &Status{Application: a, Pending: []application.PinChange{}, Problems: []string{}}
 	if a.CurrentRelease > 0 {
 		if st.Current, err = s.Store.Release(ctx, a.ID, a.CurrentRelease); err != nil {
-			return nil, err //nolint:wrapcheck // the store's errors are read by identity
+			return nil, err
 		}
 	}
 	pins, problems := s.newestPins(ctx, a, nil)
@@ -707,7 +707,7 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	rel.Changes.Findings = appdiagram.Problems(&appdiagram.Diagram{Findings: found})
 	recorded, err := s.Store.Record(ctx, a.ID, application.Recorded{Release: rel, After: running, Environment: env})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.afterRecord(ctx, actor, a, o.Contract != nil, pinsCalling(a, pins, env)); err != nil {
 		return nil, err
@@ -751,7 +751,7 @@ func (s *Service) current(ctx context.Context, a *application.Application) (*app
 	if a.CurrentRelease == 0 {
 		return &application.Release{Pins: []application.Pin{}}, nil
 	}
-	return s.Store.Release(ctx, a.ID, a.CurrentRelease) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Release(ctx, a.ID, a.CurrentRelease)
 }
 
 // actorName is who a release's migrations are recorded as applied by.
@@ -806,7 +806,7 @@ func (s *Service) rollbackDecided(ctx context.Context, actor application.Actor, 
 	rel.Changes.Parts = application.Diff(prev.Pins, target.Pins)
 	recorded, err := s.Store.Record(ctx, a.ID, application.Recorded{Release: rel, After: a.CurrentRelease})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.applySitePins(ctx, actor, pinsCalling(a, rollbackSitePins(a, prev, target), lastName(a))); err != nil {
 		return nil, err
@@ -823,7 +823,7 @@ func (s *Service) rollbackTarget(ctx context.Context, a *application.Application
 	if to <= 0 || to >= a.CurrentRelease {
 		return nil, refused("application %q has no earlier release to roll back to (current release %d)", a.Name, a.CurrentRelease)
 	}
-	return s.Store.Release(ctx, a.ID, to) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Release(ctx, a.ID, to)
 }
 
 // pinsReadable refuses pins whose version can no longer be read.

@@ -103,7 +103,7 @@ func (d *Directory) Record(ctx context.Context, email, firstName, lastName strin
 	if err != nil {
 		return err
 	}
-	return d.store.Observe(ctx, normalized, SanitizeName(firstName), SanitizeName(lastName), roles) //nolint:wrapcheck // the store names its own failure
+	return d.store.Observe(ctx, normalized, SanitizeName(firstName), SanitizeName(lastName), roles)
 }
 
 // shouldWrite returns true if key has not been observed within the TTL,

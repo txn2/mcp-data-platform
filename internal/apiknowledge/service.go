@@ -115,7 +115,7 @@ var ErrUntrusted = errors.New("no connection of this catalog is trusted, so noth
 func (s *Service) Check(ctx context.Context, catalog, trigger, author string) (Result, error) {
 	src, err := s.Store.Get(ctx, catalog)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Result{}, err
 	}
 	if !s.trusted(ctx, catalog) {
 		return s.record(ctx, catalog, Outcome{Result: ResultUntrusted}, Result{Result: ResultUntrusted})
@@ -190,7 +190,7 @@ func (s *Service) failed(ctx context.Context, catalog, reason string) (Result, e
 
 func (s *Service) record(ctx context.Context, catalog string, o Outcome, r Result) (Result, error) {
 	if err := s.Store.Record(ctx, catalog, o); err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Result{}, err
 	}
 	return r, nil
 }
@@ -226,7 +226,7 @@ func (s *Service) plan(ctx context.Context, catalog string, arc *Archive) (*plan
 	}
 	current, err := s.Pages.VendorPages(ctx, catalog)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return nil, err
 	}
 	p := &plan{
 		report:  Report{Pages: []ItemChange{}, Automations: []ItemChange{}, Held: held, Skipped: []Finding{}},
@@ -291,7 +291,7 @@ func nonNil(tags []string) []string {
 func (s *Service) planAutomations(ctx context.Context, p *plan) error {
 	cur, err := s.Store.CurrentAutomations(ctx, []string{p.catalog})
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	currentNames := map[string]int{}
 	for _, a := range cur {
@@ -360,7 +360,7 @@ func (s *Service) planAutomation(ctx context.Context, catalog string, a Automati
 	if current > 0 {
 		existing, err := s.Store.Automation(ctx, catalog, a.Name, current)
 		if err != nil {
-			return automationPlan{}, err //nolint:wrapcheck // the store's error names what it was reading
+			return automationPlan{}, err
 		}
 		if existing.Source == a.Source {
 			va.Version = current
@@ -369,7 +369,7 @@ func (s *Service) planAutomation(ctx context.Context, catalog string, a Automati
 	}
 	latest, err := s.Store.LatestVersion(ctx, catalog, a.Name)
 	if err != nil {
-		return automationPlan{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return automationPlan{}, err
 	}
 	va.Version = latest + 1
 	return automationPlan{va: va, change: versionChange(a.Name, va.Version, current)}, nil
@@ -384,7 +384,7 @@ func (s *Service) planLibrary(ctx context.Context, va VendorAutomation, a Automa
 	va.Version = a.Version
 	hash, err := s.Store.VersionHash(ctx, va.Catalog, a.Name, a.Version)
 	if err != nil {
-		return automationPlan{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return automationPlan{}, err
 	}
 	switch {
 	case hash != "" && hash != SourceHash(a.Source):
@@ -406,7 +406,7 @@ func versionChange(name string, version, from int) *ItemChange {
 func (s *Service) hold(ctx context.Context, catalog, trigger, author string, arc *Archive, p *plan, tag string) (Result, error) {
 	id, err := s.Store.AddChange(ctx, Change{Catalog: catalog, Status: ChangePending, Trigger: trigger, Report: p.report, CreatedBy: author}, arc, tag)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Result{}, err
 	}
 	s.notify(ctx, Notice{
 		Key: "api_knowledge:" + id, Catalog: catalog, Title: "Knowledge update waiting for review: " + arc.Vendor,
@@ -423,7 +423,7 @@ func (s *Service) apply(ctx context.Context, catalog, trigger, author string, ar
 	if !p.report.Empty() || len(p.report.Held) > 0 || len(p.report.Skipped) > 0 {
 		id, err := s.Store.AddChange(ctx, Change{Catalog: catalog, Status: ChangeApplied, Trigger: trigger, Report: p.report, CreatedBy: author}, nil, "")
 		if err != nil {
-			return Result{}, err //nolint:wrapcheck // the store's error names what it was reading
+			return Result{}, err
 		}
 		if !p.report.Empty() {
 			s.notify(ctx, Notice{Key: "api_knowledge:" + id, Catalog: catalog, Title: "Knowledge updated: " + arc.Vendor, Body: Summary(p.report)})
@@ -436,24 +436,24 @@ func (s *Service) apply(ctx context.Context, catalog, trigger, author string, ar
 // write applies a plan: pages, automations, items.
 func (s *Service) write(ctx context.Context, catalog string, p *plan) error {
 	if _, err := s.Pages.ReconcileVendor(ctx, catalog, p.pages); err != nil {
-		return err //nolint:wrapcheck // the store names the catalog
+		return err
 	}
 	for _, a := range p.autos {
 		if err := s.Store.PutAutomation(ctx, a); err != nil {
-			return err //nolint:wrapcheck // the store's error names what it was reading
+			return err
 		}
 	}
 	if err := s.Store.RetireAutomations(ctx, catalog, p.kept); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
-	return s.Store.ReplaceItems(ctx, catalog, p.items) //nolint:wrapcheck // the store's error names what it was reading
+	return s.Store.ReplaceItems(ctx, catalog, p.items)
 }
 
 // Accept applies the catalog's held update.
 func (s *Service) Accept(ctx context.Context, catalog, by string) (Result, error) {
 	c, err := s.Store.Pending(ctx, catalog)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Result{}, err
 	}
 	arc, tag := c.Held, c.HeldETag
 	if !s.trusted(ctx, catalog) {
@@ -467,7 +467,7 @@ func (s *Service) Accept(ctx context.Context, catalog, by string) (Result, error
 		return Result{}, err
 	}
 	if _, err := s.Store.Decide(ctx, c.ID, ChangeApplied, by); err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Result{}, err
 	}
 	return s.record(ctx, catalog, Outcome{Result: ResultApplied, ETag: &tag, Vendor: arc.Vendor, Entry: arc.Entry, Applied: true},
 		Result{Result: ResultApplied, Report: &p.report})
@@ -477,10 +477,10 @@ func (s *Service) Accept(ctx context.Context, catalog, by string) (Result, error
 func (s *Service) Discard(ctx context.Context, catalog, by string) error {
 	c, err := s.Store.Pending(ctx, catalog)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	_, err = s.Store.Decide(ctx, c.ID, ChangeDiscarded, by)
-	return err //nolint:wrapcheck // the store's error names what it was reading
+	return err
 }
 
 func (s *Service) notify(ctx context.Context, n Notice) {
@@ -541,7 +541,7 @@ func (o *overlay) LibrarySource(ctx context.Context, name string, version int) (
 		return "", scriptlib.ErrNotFound
 	}
 	if err != nil {
-		return "", err //nolint:wrapcheck // the store's error names what it was reading
+		return "", err
 	}
 	return va.Source, nil
 }

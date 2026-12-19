@@ -309,7 +309,7 @@ func validateCreateInput(fields url.Values) (*createInput, error) {
 	index := fields.Get("index")
 	if index != "" {
 		if _, err := indexpolicy.Parse(index); err != nil {
-			return nil, err //nolint:wrapcheck // the sentence names the field's values
+			return nil, err
 		}
 	}
 
@@ -977,7 +977,7 @@ func validateUpdate(u Update) error {
 	}
 	if u.Index != nil {
 		if _, err := indexpolicy.Parse(*u.Index); err != nil {
-			return err //nolint:wrapcheck // the sentence names the field's values
+			return err
 		}
 	}
 	return nil

@@ -65,7 +65,7 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		AllowWrites: in.AllowWrites,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
+		return nil, err
 	}
 	out := captured{Result: got}
 	if dest == nil {

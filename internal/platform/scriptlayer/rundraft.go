@@ -262,7 +262,7 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 			AllowWrites: input.AllowWrites, Long: long, Application: app, ApplicationConnection: appConn,
 		})
 		if err != nil {
-			return nil, false, err //nolint:wrapcheck // the runner's sentence
+			return nil, false, err
 		}
 		return scriptdraft.Report(sc, outcome), outcome.Err != nil, nil
 	}

@@ -96,7 +96,7 @@ func (h *Handle) Start(ctx context.Context) error {
 	if h == nil {
 		return nil
 	}
-	return h.reload.Start(ctx) //nolint:wrapcheck // the reloader names its own failure
+	return h.reload.Start(ctx)
 }
 
 // Stop ends the people resolver's reload loop.
@@ -104,7 +104,7 @@ func (h *Handle) Stop(ctx context.Context) error {
 	if h == nil {
 		return nil
 	}
-	return h.reload.Stop(ctx) //nolint:wrapcheck // the reloader names its own failure
+	return h.reload.Stop(ctx)
 }
 
 // Wrap puts the people resolver and the directory's observer around a token
@@ -253,7 +253,7 @@ func (h *Handle) Record(ctx context.Context, subject, email, authType string, ro
 	}
 	info := &middleware.UserInfo{UserID: subject, Email: email, AuthType: authType, Roles: roles}
 	if err := h.subjects.Record(ctx, info); err != nil {
-		return err //nolint:wrapcheck // subjects names its own failure
+		return err
 	}
 	if info.AuthType != authTypeLabelOIDC && info.AuthType != authTypeLabelOAuth {
 		return nil

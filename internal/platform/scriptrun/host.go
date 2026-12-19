@@ -254,10 +254,10 @@ type hostFunc = func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []star
 func (h *hostState) guarded(fn hostFunc) hostFunc {
 	return func(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		if err := h.mem.Check(thread, b.Name()); err != nil {
-			return nil, err //nolint:wrapcheck // the refusal names the binding and is the script's error
+			return nil, err
 		}
 		if err := h.tx.Refuse(b.Name()); err != nil {
-			return nil, err //nolint:wrapcheck // names the binding
+			return nil, err
 		}
 		h.site = scriptcallsite.Of(thread)
 		v, err := fn(thread, b, args, kwargs)
@@ -265,7 +265,7 @@ func (h *hostState) guarded(fn hostFunc) hostFunc {
 			return nil, err
 		}
 		if err := h.mem.Handed(thread, b.Name(), v); err != nil {
-			return nil, err //nolint:wrapcheck // the refusal names the binding and is the script's error
+			return nil, err
 		}
 		return v, nil
 	}
@@ -356,7 +356,7 @@ func (h *hostState) clock() scriptpace.Clock {
 // one takes effect on the next run. A draft resolves through the same set, so
 // a destination a real run would refuse fails while the author is iterating.
 func (h *hostState) resolveDestination(name string) (script.Destination, error) {
-	return scriptdest.Resolve(name, h.opts.Destinations) //nolint:wrapcheck // the refusal is the author's to read, in validate's words
+	return scriptdest.Resolve(name, h.opts.Destinations)
 }
 
 // runValue builds the frozen run record — the script's ONLY source of time and
@@ -429,7 +429,7 @@ func (h *hostState) query(_ *starlark.Thread, b *starlark.Builtin, args starlark
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the refusal names the binding and is the script's error
+		return nil, err
 	}
 	if h.opts.Caller == nil {
 		return nil, fmt.Errorf("host binding %s is not available in this context", b.Name())
@@ -474,7 +474,7 @@ func (h *hostState) call(_ *starlark.Thread, b *starlark.Builtin, args starlark.
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the refusal names the binding and is the script's error
+		return nil, err
 	}
 	if tool == "" {
 		return nil, fmt.Errorf("in %s: tool is empty; name the tool to call, as %s(\"trino_execute\", {\"connection\": \"warehouse\", \"sql\": \"...\"})", b.Name(), b.Name())
@@ -510,7 +510,7 @@ func (h *hostState) execute(_ *starlark.Thread, b *starlark.Builtin, args starla
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the refusal names the binding and is the script's error
+		return nil, err
 	}
 	if h.opts.Caller == nil {
 		return nil, fmt.Errorf("host binding %s is not available in this context", b.Name())
@@ -1279,17 +1279,17 @@ type OutputIdentity = scriptout.Identity
 func FormatOutput(req ExportRequest) ([]byte, OutputIdentity, error) {
 	switch {
 	case req.Spooled != nil:
-		return req.Spooled.Data() //nolint:wrapcheck // names the output
+		return req.Spooled.Data()
 	case req.Workbook != nil:
-		return scriptout.Workbook(req.Name, req.Workbook) //nolint:wrapcheck // names the output
+		return scriptout.Workbook(req.Name, req.Workbook)
 	case req.Body != nil:
-		return scriptout.Document(req.Name, req.Format, *req.Body) //nolint:wrapcheck // names the output
+		return scriptout.Document(req.Name, req.Format, *req.Body)
 	default:
-		return scriptout.Rows(req.Name, req.Format, req.Columns, req.Rows) //nolint:wrapcheck // names the output
+		return scriptout.Rows(req.Name, req.Format, req.Columns, req.Rows)
 	}
 }
 
 // FormatDataPayload serializes one publish_data payload; see scriptout.DataPayload.
 func FormatDataPayload(name string, data any) ([]byte, error) {
-	return scriptout.DataPayload(name, data) //nolint:wrapcheck // names the output
+	return scriptout.DataPayload(name, data)
 }

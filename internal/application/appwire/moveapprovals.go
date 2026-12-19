@@ -40,7 +40,7 @@ func (m moveApprovals) FileMove(ctx context.Context, actor application.Actor, mv
 			Rendering: mv.Question(), Stamp: mv.Stamp, Reason: reason,
 		})
 	if err != nil {
-		return "", err //nolint:wrapcheck // the queue's refusal
+		return "", err
 	}
 	return req.ID, nil
 }

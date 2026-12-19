@@ -99,7 +99,7 @@ func (s Settings) Interval() time.Duration { return time.Duration(s.IntervalSeco
 func (s Settings) Validate() error {
 	r := s.Recipients
 	if _, err := (&notification.RoutingInput{People: &r.People, Personas: &r.Personas, Channels: &r.Channels}).Apply(notification.Routing{}); err != nil {
-		return err //nolint:wrapcheck // the message is the refusal the route answers with
+		return err
 	}
 	switch {
 	case s.IntervalSeconds != 0 && s.IntervalSeconds < MinIntervalSeconds:

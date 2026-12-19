@@ -127,7 +127,7 @@ func (r *Renamer) Preview(ctx context.Context, actor application.Actor, ref, to 
 func (r *Renamer) editable(ctx context.Context, actor application.Actor, ref string) (*application.Application, error) {
 	a, err := r.Apps.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	if !a.MayEdit(actor) {
 		return nil, fmt.Errorf("application %q is renamed by its owner and administrators: %w", a.Name, application.ErrNotAllowed)
@@ -174,7 +174,7 @@ func (r *Renamer) check(ctx context.Context, a *application.Application, to stri
 	}
 	holder, err := r.Store.Holder(ctx, to)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names it
+		return err
 	}
 	return taken(holder, to, r.origin(to))
 }
@@ -287,12 +287,12 @@ func (r *Renamer) Rename(ctx context.Context, actor application.Actor, ref, to, 
 				return nil, refusal
 			}
 		}
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	r.record(ctx, actor, a, to)
 	renamed, err := r.Apps.Find(ctx, a.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	return &Result{Application: renamed, RenamedFrom: a.Name, Changes: p.Changes}, nil
 }
@@ -325,7 +325,7 @@ func (r *Renamer) RequestRename(ctx context.Context, actor application.Actor, m 
 	req, err := r.Approvals.SubmitRename(ctx, approval.Actor{Email: actor.Email, Admin: actor.Admin, Persona: persona, Agent: actor.Agent, Roles: actor.Roles},
 		approval.SubmitRename{Purpose: approval.PurposeApplicationRename, SubjectID: m.AppID, From: m.From, To: m.To, Stamp: m.Stamp, Reason: reason})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the queue's refusal
+		return nil, err
 	}
 	return req, nil
 }

@@ -207,7 +207,7 @@ func (l *Loop) runSweeps(ctx context.Context, sweeps []Sweep) error {
 func (l *Loop) runLocked(ctx context.Context, s Sweep) (removed int64, ran bool, err error) {
 	release, got, err := advisorylock.Try(ctx, l.db, advisorylock.ID(s.LockKey))
 	if err != nil {
-		return 0, false, err //nolint:wrapcheck // the lock session names the statement
+		return 0, false, err
 	}
 	if !got {
 		return 0, false, nil

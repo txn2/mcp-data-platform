@@ -79,10 +79,10 @@ func (w *Worker) scriptJob(s scripttiles.Work) job {
 		attempts: s.Attempts,
 		draw:     func(ctx context.Context) error { return w.drawScript(ctx, s) },
 		hold: func(ctx context.Context, hold time.Duration, attempts int) error {
-			return w.deps.Scripts.Hold(ctx, s.ScriptID, hold, attempts) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Scripts.Hold(ctx, s.ScriptID, hold, attempts)
 		},
 		fail: func(ctx context.Context, reason string) error {
-			return w.deps.Scripts.RecordFailure(ctx, s.ScriptID, s.Version, reason) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Scripts.RecordFailure(ctx, s.ScriptID, s.Version, reason)
 		},
 	}
 }
@@ -234,10 +234,10 @@ func (w *Worker) siteJob(s sitetile.Work) job {
 		attempts: s.Attempts,
 		draw:     func(ctx context.Context) error { return w.drawSite(ctx, s) },
 		hold: func(ctx context.Context, hold time.Duration, _ int) error {
-			return w.deps.Sites.Hold(ctx, s.SiteID, s.Environment, hold) //nolint:wrapcheck // logged by the caller with the environment named
+			return w.deps.Sites.Hold(ctx, s.SiteID, s.Environment, hold)
 		},
 		fail: func(ctx context.Context, reason string) error {
-			return w.deps.Sites.RecordFailure(ctx, s, reason, sitetile.Renderer) //nolint:wrapcheck // logged by the caller
+			return w.deps.Sites.RecordFailure(ctx, s, reason, sitetile.Renderer)
 		},
 	}
 }

@@ -413,7 +413,7 @@ func (s *Store) WriteAspect(
 		}
 		normalized, err := catalog.NormalizeAspect(e.kind, name, value)
 		if err != nil {
-			return err //nolint:wrapcheck // the catalog sentinel is the caller's to match
+			return err
 		}
 		out, err = writeAspect(ctx, tx, aspectWrite{entity: e, name: name, value: normalized, by: by})
 		return err

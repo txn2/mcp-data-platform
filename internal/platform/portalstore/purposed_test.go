@@ -25,7 +25,7 @@ type observedS3 struct{ closed bool }
 func (*observedS3) op(ctx context.Context, op string) error {
 	_, err := objectobs.Do(ctx, observability.StoragePurposePortalAssets, op, "b",
 		func(context.Context) (int64, error) { return 0, nil })
-	return err //nolint:wrapcheck // test double
+	return err
 }
 
 func (o *observedS3) PutObject(ctx context.Context, _, _ string, _ []byte, _ string) error {

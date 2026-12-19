@@ -151,7 +151,7 @@ func (r *Reconciler) Validate(kind, name string, config map[string]any) error {
 	for _, cm := range r.managers(kind) {
 		if v, ok := cm.(toolkit.ConnectionValidator); ok {
 			if err := v.ValidateConnection(name, config); err != nil {
-				return err //nolint:wrapcheck // the toolkit's refusal names the connection and the fix
+				return err
 			}
 		}
 	}

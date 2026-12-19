@@ -535,9 +535,9 @@ func (srv *conn) drop(ctx context.Context, name string) error {
 	}
 	defer s.Release()
 	if _, err := s.Exec(ctx, "SELECT set_config('statement_timeout', $1, false)", millis(dropStatementTimeout)); err != nil {
-		return err //nolint:wrapcheck // read by its type
+		return err
 	}
-	return s.Script(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") //nolint:wrapcheck // read by its type
+	return s.Script(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 }
 
 // SweepTestDatabases drops every build and clone older than olderThan on each

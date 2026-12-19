@@ -60,7 +60,7 @@ func scan(r rowScanner) (*epbinding.Binding, error) {
 		&b.CallerRateLimit, &b.Enabled, &b.CreatedBy, &b.UpdatedBy, &b.CreatedAt, &b.UpdatedAt, &b.ResponseMode, pq.Array(&b.PageCDNs),
 		pq.Array(&b.PageFrameOrigins), pq.Array(&b.PageConnectOrigins), pq.Array(&b.PageFormOrigins), &b.IPRateLimit, pq.Array(&b.TokenAudiences))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // each caller says what it was reading
+		return nil, err
 	}
 	for _, list := range []*[]string{&b.AllowedOrigins, &b.Callers, &b.CheckedMethods, &b.PageCDNs, &b.PageFrameOrigins, &b.PageConnectOrigins, &b.PageFormOrigins, &b.TokenAudiences} {
 		if *list == nil {

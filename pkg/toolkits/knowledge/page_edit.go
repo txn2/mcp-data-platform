@@ -93,7 +93,7 @@ func mergePage(in pagePromotionInput, existing *knowledgepage.Page) (pageTarget,
 	if len(in.Edits) > 0 {
 		res, err := textpatch.Apply(existing.Body, in.Edits, textpatch.Options{Syntax: textpatch.SyntaxMarkdown, MaxResultBytes: maxPageBodyLen})
 		if err != nil {
-			return pageTarget{}, err //nolint:wrapcheck // the caller reads the edit error's code
+			return pageTarget{}, err
 		}
 		in.Body, target.patch = res.Body, &res
 	}

@@ -245,9 +245,9 @@ func (r *Registrar) finishFollow(
 // it waited on its conversion completed.
 func (r *Registrar) record(ctx context.Context, a attempt) error {
 	if a.held {
-		return r.deps.Store.Relocate(ctx, a.p.reg.ID, a.p.reg) //nolint:wrapcheck // named by the caller
+		return r.deps.Store.Relocate(ctx, a.p.reg.ID, a.p.reg)
 	}
-	return r.deps.Store.Insert(ctx, a.p.reg) //nolint:wrapcheck // named by the caller
+	return r.deps.Store.Insert(ctx, a.p.reg)
 }
 
 // superseded reports a record write refused because a later conversion took

@@ -40,7 +40,7 @@ func (d directory) Get(ctx context.Context, email string) (*user.User, error) {
 	}
 	u, err := d.users.Get(ctx, record)
 	if err != nil || u == nil {
-		return nil, err //nolint:wrapcheck // the caller matches user.ErrNotFound
+		return nil, err
 	}
 	out := *u
 	out.Roles = d.roles(out)
@@ -52,7 +52,7 @@ func (d directory) Get(ctx context.Context, email string) (*user.User, error) {
 func (d directory) List(ctx context.Context, filter user.Filter) ([]user.User, int, error) {
 	found, total, err := d.users.List(ctx, filter)
 	if err != nil {
-		return nil, 0, err //nolint:wrapcheck // the caller reports in its own terms
+		return nil, 0, err
 	}
 	listed := len(found)
 	found = slices.DeleteFunc(slices.Clone(found), func(u user.User) bool { return d.resolver.NoAccess(u.Email) })

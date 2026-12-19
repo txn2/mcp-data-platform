@@ -306,17 +306,17 @@ func (s *Service) check(in IssueRequest, claims resource.Claims) error {
 // checks them.
 func checkPlacement(in IssueRequest) error {
 	if err := resource.ValidateScope(in.Scope, in.ScopeID); err != nil {
-		return err //nolint:wrapcheck // the rule's own sentence
+		return err
 	}
 	if err := resource.ValidatePath(in.Path); err != nil {
-		return err //nolint:wrapcheck // the rule's own sentence
+		return err
 	}
 	if len(in.ContentTypes) == 0 {
 		if strings.TrimSpace(in.ContentType) == "" {
 			return errors.New("content_type is required: the type of the file the link takes, or content_types for several")
 		}
 		if err := resource.ValidateMIMEType(in.ContentType); err != nil {
-			return err //nolint:wrapcheck // the rule's own sentence
+			return err
 		}
 	}
 	switch in.IfExists {
@@ -433,7 +433,7 @@ func fileName(name string) (string, error) {
 	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.ContainsFunc(name, unicode.IsControl) {
 		return "", errors.New("it is not one plain file name")
 	}
-	return resource.SanitizeFilename(name) //nolint:wrapcheck // the rule's own sentence
+	return resource.SanitizeFilename(name)
 }
 
 // describe gives a file a link issued with no display name or description,
@@ -480,7 +480,7 @@ func (s *Service) write(ctx context.Context, l *link, up Put) (*resource.Resourc
 		return nil, err
 	}
 	if err := resource.ValidateMIMEType(mimeType); err != nil {
-		return nil, err //nolint:wrapcheck // the type rule's own refusal
+		return nil, err
 	}
 	content := io.MultiReader(bytes.NewReader(prefix), bounded)
 	if l.IfExists == "replace" {
@@ -488,7 +488,7 @@ func (s *Service) write(ctx context.Context, l *link, up Put) (*resource.Resourc
 			Scope: string(l.Scope), ScopeID: l.ScopeID, Path: l.Path, Filename: l.Filename,
 		}, l.Claims)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the writer's own refusal
+			return nil, err
 		}
 		if existing != nil {
 			res, _, err := s.Writer.Replace(ctx, existing.ID, resource.RevisionUpload{

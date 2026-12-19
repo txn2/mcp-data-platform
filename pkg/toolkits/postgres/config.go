@@ -413,7 +413,6 @@ func (c Config) validateTLS() error {
 	if c.SSLMode == SSLModeDisable && (c.CABundlePEM != "" || c.ClientCertPEM != "") {
 		return errors.New("postgres: TLS material is set but sslmode is disable")
 	}
-	//nolint:wrapcheck // apigwtls builds the message in this kind's voice
 	return apigwtls.Validate(c.tlsMaterial())
 }
 

@@ -126,7 +126,7 @@ type SettingsInput struct {
 func (in *SettingsInput) Settings(stored notification.Routing) (Settings, error) {
 	recipients, err := in.Recipients.Apply(stored)
 	if err != nil {
-		return Settings{}, err //nolint:wrapcheck // the message is the refusal the route answers with
+		return Settings{}, err
 	}
 	return Settings{Recipients: recipients}, nil
 }

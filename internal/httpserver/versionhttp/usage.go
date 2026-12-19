@@ -160,7 +160,7 @@ func (h *Handler) writeUsage(ctx context.Context, w http.ResponseWriter, ids []s
 func (h *Handler) promptIDs(ctx context.Context, filter prompt.ListFilter) ([]string, error) {
 	prompts, err := h.deps.Store.List(ctx, filter)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // callers map any store failure to one HTTP error
+		return nil, err
 	}
 	ids := make([]string, 0, len(prompts))
 	for i := range prompts {

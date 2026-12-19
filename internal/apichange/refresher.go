@@ -89,7 +89,7 @@ type Result struct {
 func (r *Refresher) Check(ctx context.Context, k SpecKey, trigger, _ string) (Result, error) {
 	spec, err := r.Catalogs.GetSpec(ctx, k.CatalogID, k.SpecName)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's not-found is the caller's 404
+		return Result{}, err
 	}
 	watch, err := r.watch(ctx, k)
 	if err != nil {
@@ -112,7 +112,7 @@ func (r *Refresher) watch(ctx context.Context, k SpecKey) (Watch, error) {
 	if r.Store == nil {
 		return Watch{SpecKey: k}, nil
 	}
-	return r.Store.GetWatch(ctx, k) //nolint:wrapcheck // the store names the spec
+	return r.Store.GetWatch(ctx, k)
 }
 
 // stamp records a check on the watch and returns the check's own error. A
@@ -125,7 +125,7 @@ func (r *Refresher) stamp(ctx context.Context, k SpecKey, checkErr error, rec Ch
 		rec.Err = checkErr.Error()
 	}
 	if err := r.Store.RecordCheck(ctx, k, rec); err != nil && checkErr == nil {
-		return err //nolint:wrapcheck // the store names the spec
+		return err
 	}
 	return checkErr
 }
@@ -264,7 +264,7 @@ func (r *Refresher) held(ctx context.Context, k SpecKey) (*Change, error) {
 	}
 	pending, err := r.Store.PendingFor(ctx, k.CatalogID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the catalog
+		return nil, err
 	}
 	id, ok := pending[k.SpecName]
 	if !ok {
@@ -272,7 +272,7 @@ func (r *Refresher) held(ctx context.Context, k SpecKey) (*Change, error) {
 	}
 	c, err := r.Store.GetChange(ctx, k, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the change
+		return nil, err
 	}
 	return &c, nil
 }
@@ -290,7 +290,7 @@ func (r *Refresher) applyEntry(ctx context.Context, k SpecKey, next apicatalog.S
 func (r *Refresher) record(ctx context.Context, res Result, c Change) (Result, error) {
 	if r.Store != nil {
 		if err := r.Store.AddChange(ctx, c); err != nil {
-			return res, err //nolint:wrapcheck // the store names the spec
+			return res, err
 		}
 		if r.Notify != nil {
 			r.Notify.Changed(ctx, c)
@@ -346,14 +346,14 @@ func (r *Refresher) Apply(ctx context.Context, k SpecKey, id, by string) (Result
 	}
 	c, err := r.Store.GetChange(ctx, k, id)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's ErrNoChange is the caller's 404
+		return Result{}, err
 	}
 	if c.Status != StatusPending {
 		return Result{}, ErrNotPending
 	}
 	spec, err := r.Catalogs.GetSpec(ctx, k.CatalogID, k.SpecName)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the store's not-found is the caller's 404
+		return Result{}, err
 	}
 	next := *spec
 	next.Content, next.OpenAPIContent, next.ETag, next.LastFetchedAt = c.PendingContent, "", c.PendingETag, time.Now().UTC()
@@ -365,7 +365,7 @@ func (r *Refresher) Apply(ctx context.Context, k SpecKey, id, by string) (Result
 		return res, err
 	}
 	if err := r.Store.Decide(ctx, k, id, StatusApplied, by); err != nil {
-		return res, err //nolint:wrapcheck // the store's ErrNotPending is the caller's 409
+		return res, err
 	}
 	c.Status, c.DecidedBy = StatusApplied, by
 	res.Change = &c
@@ -378,9 +378,9 @@ func (r *Refresher) Discard(ctx context.Context, k SpecKey, id, by string) error
 		return ErrNoChange
 	}
 	if _, err := r.Store.GetChange(ctx, k, id); err != nil {
-		return err //nolint:wrapcheck // the store's ErrNoChange is the caller's 404
+		return err
 	}
-	return r.Store.Decide(ctx, k, id, StatusDiscarded, by) //nolint:wrapcheck // the store's ErrNotPending is the caller's 409
+	return r.Store.Decide(ctx, k, id, StatusDiscarded, by)
 }
 
 // attachCallers fills each reported operation's callers, read through the

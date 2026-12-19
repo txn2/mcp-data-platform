@@ -137,7 +137,7 @@ func scanRegion(row rowScanner) (*Region, error) {
 		&a.Bucket, &a.Key, &a.Size, &a.Build, &a.MinZoom, &a.MaxZoom,
 		&a.Bounds.MinLon, &a.Bounds.MinLat, &a.Bounds.MaxLon, &a.Bounds.MaxLat, &readyAt, &r.CreatedBy)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // callers wrap with what they were reading
+		return nil, err
 	}
 	if started.Valid {
 		r.StartedAt = &started.Time

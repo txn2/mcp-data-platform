@@ -48,22 +48,22 @@ func (p purposedS3) ctx(ctx context.Context) context.Context {
 
 // PutObject stores one object.
 func (p purposedS3) PutObject(ctx context.Context, bucket, key string, data []byte, contentType string) error {
-	return p.c.PutObject(p.ctx(ctx), bucket, key, data, contentType) //nolint:wrapcheck // a pass-through
+	return p.c.PutObject(p.ctx(ctx), bucket, key, data, contentType)
 }
 
 // PutObjectStream streams one object.
 func (p purposedS3) PutObjectStream(ctx context.Context, bucket, key string, body io.Reader, contentType string) (int64, error) {
-	return p.c.PutObjectStream(p.ctx(ctx), bucket, key, body, contentType) //nolint:wrapcheck // a pass-through
+	return p.c.PutObjectStream(p.ctx(ctx), bucket, key, body, contentType)
 }
 
 // GetObject reads one object.
 func (p purposedS3) GetObject(ctx context.Context, bucket, key string) (body []byte, contentType string, err error) {
-	return p.c.GetObject(p.ctx(ctx), bucket, key) //nolint:wrapcheck // a pass-through
+	return p.c.GetObject(p.ctx(ctx), bucket, key)
 }
 
 // DeleteObject removes one object.
 func (p purposedS3) DeleteObject(ctx context.Context, bucket, key string) error {
-	return p.c.DeleteObject(p.ctx(ctx), bucket, key) //nolint:wrapcheck // a pass-through
+	return p.c.DeleteObject(p.ctx(ctx), bucket, key)
 }
 
 // Close is a no-op: the view does not own the client, the Handle does, and a
@@ -83,5 +83,5 @@ func (p purposedS3) Walk(ctx context.Context, bucket, prefix string, fn func(s3a
 	if !ok {
 		return errNoWalk
 	}
-	return w.Walk(p.ctx(ctx), bucket, prefix, fn) //nolint:wrapcheck // a pass-through
+	return w.Walk(p.ctx(ctx), bucket, prefix, fn)
 }

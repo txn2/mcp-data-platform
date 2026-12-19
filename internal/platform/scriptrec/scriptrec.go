@@ -222,14 +222,14 @@ type recordingExporter struct {
 func (e *recordingExporter) Export(ctx context.Context, req scriptrun.ExportRequest) (*scriptrun.ExportResult, error) {
 	res, err := e.inner.Export(ctx, req)
 	e.rec.output(ExportKey(req), res, err)
-	return res, err //nolint:wrapcheck // the writer's answer, passed through unchanged
+	return res, err
 }
 
 // PublishData refreshes through the run's writer and records what it answered.
 func (e *recordingExporter) PublishData(ctx context.Context, req scriptrun.PublishRequest) (*scriptrun.ExportResult, error) {
 	res, err := e.inner.PublishData(ctx, req)
 	e.rec.output(PublishKey(req), res, err)
-	return res, err //nolint:wrapcheck // the writer's answer, passed through unchanged
+	return res, err
 }
 
 // RecordToolOutput passes on an output a tool wrote for the run (#1854) to

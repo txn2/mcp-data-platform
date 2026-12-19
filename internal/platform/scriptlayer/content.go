@@ -148,7 +148,7 @@ func (h *Handle) patched(ctx context.Context, sc *script.Script, input *manageSc
 	}
 	if p == nil {
 		res, err := textpatch.Apply(sc.Source, input.Edits, opts)
-		return res, nil, err //nolint:wrapcheck // patchmcp reads it by type
+		return res, nil, err
 	}
 	res := textpatch.Result{
 		Body: p.Source, Edits: []textpatch.EditResult{}, Diff: textpatch.UnifiedDiff(sc.Source, p.Source, 0),
@@ -163,7 +163,7 @@ func (h *Handle) patched(ctx context.Context, sc *script.Script, input *manageSc
 			res, err = textpatch.Apply(p.Source, input.Edits, opts)
 		}
 	}
-	return res, nil, err //nolint:wrapcheck // patchmcp reads it by type
+	return res, nil, err
 }
 
 // handleDiff compares two versions of a script. With no versions named it

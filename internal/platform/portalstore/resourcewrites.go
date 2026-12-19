@@ -116,7 +116,7 @@ func (a extractorAdapter) MeasureArchive(
 	ctx context.Context, req portalkit.ArchiveExtraction, claims resource.Claims,
 ) (portalkit.ArchiveMeasure, error) {
 	m, err := a.x.MeasureArchive(ctx, extraction(req), claims)
-	return portalkit.ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err //nolint:wrapcheck // the writer's sentence names the archive
+	return portalkit.ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err
 }
 
 // ExtractArchive runs the extraction and reports what it wrote, including on a
@@ -126,7 +126,7 @@ func (a extractorAdapter) ExtractArchive(
 ) (*portalkit.ExtractedArchive, error) {
 	out, err := a.x.ExtractArchive(ctx, extraction(req), claims)
 	if out == nil {
-		return nil, err //nolint:wrapcheck // the writer's sentence names the archive and what stopped it
+		return nil, err
 	}
 	result := &portalkit.ExtractedArchive{
 		Format: out.Format, Members: make([]portalkit.ExtractedMember, 0, len(out.Members)), Skipped: out.Skipped,
@@ -134,7 +134,7 @@ func (a extractorAdapter) ExtractArchive(
 	for _, m := range out.Members {
 		result.Members = append(result.Members, portalkit.ExtractedMember{Member: m.Member, ResourceLanding: m.Landing})
 	}
-	return result, err //nolint:wrapcheck // as above
+	return result, err
 }
 
 // prefixAdapter carries an extraction from a bucket prefix (#2593) across
@@ -150,7 +150,7 @@ type prefixAdapter struct {
 // MeasurePrefix lists the prefix and answers its size (#3141).
 func (a prefixAdapter) MeasurePrefix(ctx context.Context, req portalkit.PrefixExtraction) (portalkit.ArchiveMeasure, error) {
 	m, err := a.x.MeasurePrefix(ctx, prefixExtraction(req))
-	return portalkit.ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err //nolint:wrapcheck // the writer's sentence names the source
+	return portalkit.ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err
 }
 
 // prefixExtraction is the writer's form of an extraction from a bucket prefix.
@@ -169,13 +169,13 @@ func (a prefixAdapter) ExtractPrefix(
 ) (*portalkit.ExtractedArchive, error) {
 	out, err := a.x.ExtractPrefix(ctx, prefixExtraction(req), claims)
 	if out == nil {
-		return nil, err //nolint:wrapcheck // the writer's sentence names the source and what stopped it
+		return nil, err
 	}
 	result := &portalkit.ExtractedArchive{Format: out.Format, Members: make([]portalkit.ExtractedMember, 0, len(out.Members)), Skipped: out.Skipped}
 	for _, m := range out.Members {
 		result.Members = append(result.Members, portalkit.ExtractedMember{Member: m.Member, ResourceLanding: m.Landing})
 	}
-	return result, err //nolint:wrapcheck // as above
+	return result, err
 }
 
 // ResourceSources reads the managed-resource text a managed script is made

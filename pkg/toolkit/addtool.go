@@ -70,7 +70,7 @@ func encodeOutput(value any) (json.RawMessage, error) {
 	}
 	b, err := wirejson.Marshal(value)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller names what failed to marshal
+		return nil, err
 	}
 	return b, nil
 }

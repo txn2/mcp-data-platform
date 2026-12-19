@@ -58,7 +58,7 @@ func (s *Service) Copy(ctx context.Context, actor sitesvc.Actor, req CopyRequest
 	}
 	orig, err := s.Sites.Find(ctx, st.Branch.OriginalID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.manages(ctx, actor, orig, "Copying from "+orig.Name); err != nil {
 		return nil, err
@@ -158,7 +158,7 @@ func wanted(changes []Change, req CopyRequest) []Change {
 func (s *Service) bodies(ctx context.Context, orig *site.Site, number int, paths []string) ([]sitesvc.InputFile, error) {
 	rel, err := s.Sites.Store.Release(ctx, orig.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	tree := site.TreeSource
 	if !rel.Rendered {
@@ -166,7 +166,7 @@ func (s *Service) bodies(ctx context.Context, orig *site.Site, number int, paths
 	}
 	files, err := s.Sites.Store.Tree(ctx, rel.ID, tree)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	byPath := make(map[string]site.File, len(files))
 	for _, f := range files {

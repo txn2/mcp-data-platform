@@ -373,7 +373,7 @@ type holdReader struct {
 func (h holdReader) ResourceHolds(ctx context.Context, resourceID string) (portalkit.ResourceHolds, error) {
 	holds, err := h.checker.ResourceHolds(ctx, resourceID)
 	if err != nil {
-		return portalkit.ResourceHolds{}, err //nolint:wrapcheck // the checker's sentence names the lookup
+		return portalkit.ResourceHolds{}, err
 	}
 	return portalkit.ResourceHolds{
 		Assets: holds.Assets, Prompts: holds.Prompts, Scripts: holds.Scripts, Sites: holds.Sites, More: holds.More,

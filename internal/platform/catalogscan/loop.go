@@ -150,7 +150,7 @@ const scanDue = `SELECT started_at, requested_at FROM catalog_scan_state WHERE i
 func (l *Loop) lockedScan(ctx context.Context) (ran bool, err error) {
 	release, got, err := advisorylock.Try(ctx, l.db, advisorylock.ID(LockKey))
 	if err != nil {
-		return false, err //nolint:wrapcheck // the lock session names the statement
+		return false, err
 	}
 	if !got {
 		return false, bgloop.ErrSkipped

@@ -56,7 +56,7 @@ func (s pageStore) Create(ctx context.Context, projectID string, in project.Page
 		ID: id, Title: in.Title, Body: in.Body, Tags: []string{}, CreatedBy: by, CreatedEmail: by, UpdatedBy: by,
 		ProjectID: projectID, ParentPageID: in.ParentPageID,
 	})
-	return id, err //nolint:wrapcheck // the page store says what failed
+	return id, err
 }
 
 // List is projectID's pages, without bodies.
@@ -69,7 +69,7 @@ func (s pageStore) List(ctx context.Context, projectID string) ([]project.Page, 
 	for {
 		pages, total, err := s.store.List(ctx, knowledgepage.Filter{ProjectID: projectID, Limit: knowledgepage.MaxHonoredLimit, Offset: len(out)})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the page store says what failed
+			return nil, err
 		}
 		for _, p := range pages {
 			out = append(out, toPage(p, false))
@@ -84,7 +84,7 @@ func (s pageStore) List(ctx context.Context, projectID string) ([]project.Page, 
 func (s pageStore) Read(ctx context.Context, projectID, id string) (*project.Page, error) {
 	p, err := s.store.Get(forProject(ctx, projectID), id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the page store says what failed
+		return nil, err
 	}
 	if p.ProjectID != projectID {
 		return nil, knowledgepage.ErrNotFound
@@ -102,7 +102,7 @@ func (s pageStore) Update(ctx context.Context, projectID string, edit project.Pa
 	if errors.Is(err, knowledgepage.ErrVersionMoved) {
 		return project.ErrPageMoved
 	}
-	return err //nolint:wrapcheck // the page store says what failed
+	return err
 }
 
 func toPage(p knowledgepage.Page, body bool) project.Page {

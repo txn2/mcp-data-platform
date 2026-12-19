@@ -127,7 +127,7 @@ func (c *current) byPath() map[string]site.File {
 func (r *Renderer) list(ctx context.Context, siteID, env string) (*folder, error) {
 	mounts, err := r.Store.ServedMedia(ctx, siteID, env)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	out := &folder{files: map[string]sitestore.ContentFile{}, mounts: mounts}
 	sum := sha256.New()
@@ -139,7 +139,7 @@ func (r *Renderer) list(ctx context.Context, siteID, env string) (*folder, error
 		out.content = true
 		files, err := r.Store.ContentFiles(ctx, m)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the store's own sentence
+			return nil, err
 		}
 		for _, f := range files {
 			at := path.Join(siterender.RecordDir(f.Collection), f.Name)
@@ -384,7 +384,7 @@ func named(err error) error {
 func (r *Renderer) served(ctx context.Context, siteID, env string) (*current, error) {
 	envs, err := r.Store.ContentEnvironments(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	for _, e := range envs {
 		if e.SiteID == siteID && e.Name == env {
@@ -401,7 +401,7 @@ func (r *Renderer) load(ctx context.Context, renderID string) (*current, error) 
 	}
 	files, ok, err := r.Store.RenderState(ctx, renderID, &out.state)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	if !ok {
 		return &current{}, nil
@@ -416,7 +416,7 @@ func (r *Renderer) save(ctx context.Context, j *job, res *result, good map[strin
 		State: state{Release: j.release, Mounts: mountsKey(j.folder.mounts), Index: res.index, Records: good, Failed: failed},
 	})
 	if err != nil {
-		return site.Rendering{}, err //nolint:wrapcheck // the store's own sentence
+		return site.Rendering{}, err
 	}
 	return site.Rendering{ID: res.id, Stamp: j.folder.stamp, Failures: failuresOf(failed)}, nil
 }
@@ -466,11 +466,11 @@ func (r *Renderer) rendered(ctx context.Context, e sitestore.ContentEnvironment,
 	}
 	rel, err := r.Store.Release(ctx, e.SiteID, e.Release)
 	if err != nil {
-		return site.Rendering{}, err //nolint:wrapcheck // the store's own sentence
+		return site.Rendering{}, err
 	}
 	trees, err := r.Service.Trees(ctx, e.SiteID, e.Site, rel)
 	if err != nil {
-		return site.Rendering{}, err //nolint:wrapcheck // the service's own sentence
+		return site.Rendering{}, err
 	}
 	job := newJob(r, e.SiteID, trees, cur, f)
 	if !job.active() {
@@ -517,7 +517,7 @@ func contentFailure(f siterender.Failure) site.ContentFailure {
 func (r *Renderer) serve(ctx context.Context, e sitestore.ContentEnvironment, out site.Rendering) error {
 	moved, err := r.Store.SetRender(ctx, e, out)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	if !moved {
 		slog.DebugContext(ctx, "sites: an environment moved while its content was rendered", "site", logsan.SanitizeForLog(e.Site), "environment", e.Name)

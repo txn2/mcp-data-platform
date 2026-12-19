@@ -250,7 +250,7 @@ func (r *Runner) storable(spec epform.Spec) error {
 	case !c.CanSaveFiles():
 		return epcollect.ErrCannotSaveFiles
 	}
-	return spec.CheckUploads(c.MaxFileBytes) //nolint:wrapcheck // the spec's own words
+	return spec.CheckUploads(c.MaxFileBytes)
 }
 
 // submission is a submission that passed its spec, on its way to form_submit

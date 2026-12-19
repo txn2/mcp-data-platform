@@ -64,7 +64,7 @@ func (h hooks) holder(ctx context.Context, connection, schema string) (string, e
 		return "", nil
 	}
 	if err != nil {
-		return "", err //nolint:wrapcheck // the toolkit says what it was reading
+		return "", err
 	}
 	return a.Name, nil
 }
@@ -90,7 +90,7 @@ func (h hooks) runRole(ctx context.Context, connection, applicationID, env strin
 		return "", "", nil
 	}
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // the toolkit says what it was reading
+		return "", "", err
 	}
 	if rr.Connection != connection {
 		return "", "", nil

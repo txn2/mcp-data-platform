@@ -665,7 +665,7 @@ func FindReleases(ctx context.Context, store Store, siteID, text string, rels []
 	}
 	numbers, err := store.FindReleases(ctx, siteID, text)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	return slices.DeleteFunc(rels, func(rel Release) bool { return !slices.Contains(numbers, rel.Number) }), nil
 }

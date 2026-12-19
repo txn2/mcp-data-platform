@@ -228,7 +228,7 @@ const probePrefix = "_mcp_platform_probe/"
 // Ping lists the probe prefix.
 func (o objectProbe) Ping(ctx context.Context) error {
 	_, _, err := o.objects.ListDirectory(ctx, o.bucket, probePrefix)
-	return err //nolint:wrapcheck // the probe reports up or down; the error is never shown
+	return err
 }
 
 // idpProbe fetches the issuer's discovery document.
@@ -241,7 +241,7 @@ type idpProbe struct {
 func (i idpProbe) Ping(ctx context.Context) error {
 	doc, err := oidcdiscovery.Fetch(ctx, i.client, i.issuer)
 	if err != nil {
-		return err //nolint:wrapcheck // the probe reports up or down; the error is never shown
+		return err
 	}
 	if doc.JWKSURI == "" {
 		return errNoJWKS

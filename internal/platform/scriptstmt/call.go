@@ -39,7 +39,7 @@ func Call(write bool, connection, sql string, params *starlark.Dict, timeout int
 func appdbCall(write bool, sql string, params *starlark.Dict) (tool string, call map[string]any, err error) {
 	positional, args, err := scriptsql.Positional(sql, params)
 	if err != nil {
-		return "", nil, err //nolint:wrapcheck // names the placeholder; the binding names itself around it
+		return "", nil, err
 	}
 	tool, call = scriptsession.AppDBQuery, map[string]any{argSQL: positional}
 	if write {
@@ -55,7 +55,7 @@ func appdbCall(write bool, sql string, params *starlark.Dict) (tool string, call
 func engineCall(write bool, sql string, params *starlark.Dict) (tool string, call map[string]any, err error) {
 	bound, err := scriptsql.Bind(sql, params)
 	if err != nil {
-		return "", nil, err //nolint:wrapcheck // names the placeholder; the binding names itself around it
+		return "", nil, err
 	}
 	tool = ToolQuery
 	if write {

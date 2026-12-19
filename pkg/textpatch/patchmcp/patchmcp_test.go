@@ -52,7 +52,7 @@ func applyErr(t *testing.T, body string, edits ...textpatch.Edit) error {
 	t.Helper()
 	_, err := textpatch.Apply(body, edits, textpatch.Options{})
 	require.Error(t, err)
-	return err //nolint:wrapcheck // the patch error is the subject under test
+	return err
 }
 
 func TestErrorResultCarriesCodeAndHint(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 func Managed(ctx context.Context, svc *sitesvc.Service, actor sitesvc.Actor, hostname string) (*site.Domain, error) {
 	d, err := svc.Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if d.SiteID == "" {
 		if !actor.Admin {
@@ -22,10 +22,10 @@ func Managed(ctx context.Context, svc *sitesvc.Service, actor sitesvc.Actor, hos
 	}
 	st, err := svc.Store.Get(ctx, d.SiteID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := svc.MayEdit(ctx, actor, st); err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return d, nil
 }

@@ -29,7 +29,7 @@ func scanBinding(row interface{ Scan(...any) error }) (*Binding, error) {
 	if err := row.Scan(&b.ID, &b.Operation, &b.ScriptID, &b.IntervalSeconds, &b.CurrentRunID, &b.RetryRequested,
 		&b.LastStartedAt, &b.LastRunID, &b.LastStatus, &b.LastReason, &b.LastError, &b.LastFinishedAt,
 		&b.CreatedBy, &b.UpdatedBy, &b.CreatedAt, &b.UpdatedAt); err != nil {
-		return nil, err //nolint:wrapcheck // callers wrap
+		return nil, err
 	}
 	return b, nil
 }
@@ -205,7 +205,7 @@ func (s *Store) StartRun(ctx context.Context, op string, r NewRun) error {
 
 // Lock takes the advisory lock one replica's pass holds.
 func (s *Store) Lock(ctx context.Context) (release func(), ok bool, err error) {
-	return advisorylock.Try(ctx, s.DB, advisorylock.ID(LockKey)) //nolint:wrapcheck // the caller names the lock
+	return advisorylock.Try(ctx, s.DB, advisorylock.ID(LockKey))
 }
 
 // markItems records the items a run adds as pending, the entry now of each one

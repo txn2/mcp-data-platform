@@ -32,7 +32,7 @@ func (s *Service) editable(ctx context.Context, actor application.Actor, ref str
 		app, err = s.Apps.Get(ctx, ref)
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if !app.MayEdit(actor) {
 		return nil, ErrNotAllowed
@@ -52,7 +52,7 @@ func (s *Service) List(ctx context.Context, actor application.Actor, ref string)
 func (s *Service) panel(ctx context.Context, app *application.Application) (Panel, error) {
 	list, err := s.Secrets.ListApp(ctx, app.ID, app.Name)
 	if err != nil {
-		return Panel{}, err //nolint:wrapcheck // the store names what it read
+		return Panel{}, err
 	}
 	conns := append(make([]string, 0, len(app.SecretConnections)), app.SecretConnections...)
 	return Panel{Prefix: secretref.AppPrefix + app.Name + "/", Connections: conns, Secrets: list}, nil
@@ -67,7 +67,7 @@ func (s *Service) Remove(ctx context.Context, actor application.Actor, ref, secr
 		return Panel{}, err
 	}
 	if err := s.Secrets.DeleteApp(ctx, app.ID, secret, person); err != nil {
-		return Panel{}, err //nolint:wrapcheck // read by identity
+		return Panel{}, err
 	}
 	return s.panel(ctx, app)
 }

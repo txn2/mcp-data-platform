@@ -39,7 +39,7 @@ func refusedBy(err error) error { return &sitesvc.RefusedError{Msg: err.Error()}
 func (o Ops) takesReleases(ctx context.Context, ref string) error {
 	st, err := o.Find(ctx, ref)
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if err := st.Branch.ReadOnly(); err != nil {
 		return refusedBy(err)
@@ -62,10 +62,10 @@ func (o Ops) invalidate(name string) {
 func (o Ops) siteFor(ctx context.Context, actor sitesvc.Actor, ref, name string) (*site.Site, *site.Environment, error) {
 	st, err := o.Find(ctx, ref)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if err := o.MayEdit(ctx, actor, st); err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	name, _ = site.CanonicalEnvironment(name)
 	env := st.Environment(name)

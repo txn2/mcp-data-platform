@@ -32,7 +32,7 @@ func WithPersonas(store Store, answered func(roles []string) bool, load func(ctx
 func (k withPersonas) HashedKeys(ctx context.Context) ([]auth.APIKey, error) {
 	keys, err := k.Store.HashedKeys(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the authenticator names the store it read
+		return nil, err
 	}
 	if k.unanswered(keys) {
 		k.load(ctx)
@@ -59,7 +59,7 @@ func (k withPersonas) unanswered(keys []auth.APIKey) bool {
 // RecordKeyDigest passes a digest to a store that keeps them.
 func (k withPersonas) RecordKeyDigest(ctx context.Context, name, keyHash, digest string) error {
 	if rec, ok := k.Store.(auth.DigestRecorder); ok {
-		return rec.RecordKeyDigest(ctx, name, keyHash, digest) //nolint:wrapcheck // as above
+		return rec.RecordKeyDigest(ctx, name, keyHash, digest)
 	}
 	return nil
 }

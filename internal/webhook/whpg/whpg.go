@@ -317,7 +317,7 @@ func (m *Manager) listen(ctx context.Context, src whsource.Source) error {
 	}
 	l, err := db.Listen(ctx, p.Connection, p.Channels)
 	if err != nil {
-		return err //nolint:wrapcheck // the toolkit names the connection and channel
+		return err
 	}
 	defer l.Close()
 	for ctx.Err() == nil {
@@ -329,7 +329,7 @@ func (m *Manager) listen(ctx context.Context, src whsource.Source) error {
 		if err := bgloop.Unit(ctx, bgloop.NameWebhookPGDeliver, func(ctx context.Context) error {
 			return m.fileNotifications(ctx, src, batch)
 		}); err != nil {
-			return err //nolint:wrapcheck // the delivery's own failure, which names its step
+			return err
 		}
 	}
 	return nil
@@ -357,7 +357,7 @@ func (m *Manager) outbox(ctx context.Context, db Database, src whsource.Source) 
 	p := src.Config.Postgres
 	l, err := db.Listen(ctx, p.Connection, []string{p.Table})
 	if err != nil {
-		return err //nolint:wrapcheck // the toolkit names the connection and channel
+		return err
 	}
 	defer l.Close()
 	poll := time.Duration(p.PollSeconds) * time.Second
@@ -365,7 +365,7 @@ func (m *Manager) outbox(ctx context.Context, db Database, src whsource.Source) 
 		if err := bgloop.Unit(ctx, bgloop.NameWebhookPGDeliver, func(ctx context.Context) error {
 			return m.drain(ctx, db, src)
 		}); err != nil {
-			return err //nolint:wrapcheck // the delivery's own failure, which names its step
+			return err
 		}
 		wctx, cancel := context.WithTimeout(ctx, poll)
 		_, err := l.Wait(wctx)
@@ -386,7 +386,7 @@ func (m *Manager) drain(ctx context.Context, db Database, src whsource.Source) e
 			return m.fileRows(ctx, src, rows)
 		})
 		if err != nil {
-			return err //nolint:wrapcheck // the toolkit's or the writer's failure, naming the step
+			return err
 		}
 		if n < outboxBatch {
 			return nil

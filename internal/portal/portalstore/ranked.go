@@ -214,7 +214,7 @@ func (s *postgresAssetStore) AssetGroupCounts(ctx context.Context, filter portal
 
 // ReachPermissions reports the share permission the reach holds on each id.
 func (s *postgresAssetStore) ReachPermissions(ctx context.Context, ids []string, r *portaldomain.Reach) (map[string]portaldomain.SharePermission, error) { //nolint:revive // interface impl
-	return reachstore.Permissions(ctx, s.db, ids, r) //nolint:wrapcheck // reachstore wraps
+	return reachstore.Permissions(ctx, s.db, ids, r)
 }
 
 // SearchCollections ranks one owner's collections.
@@ -282,5 +282,5 @@ func (s *postgresCollectionStore) CollectionAuthors(ctx context.Context, r *port
 	if err != nil {
 		return nil, err
 	}
-	return reachstore.Facet(ctx, s.db, query, args) //nolint:wrapcheck // reachstore wraps
+	return reachstore.Facet(ctx, s.db, query, args)
 }

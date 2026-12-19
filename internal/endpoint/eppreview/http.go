@@ -159,7 +159,7 @@ func (h *Handler) exec(rec *Record, sc *script.Script, source string) eprun.Exec
 			}},
 		})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the draft's own refusal (busy, no identity) is what the author reads
+			return nil, err
 		}
 		if out.Err != nil {
 			return nil, out.Err

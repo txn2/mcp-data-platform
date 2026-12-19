@@ -453,7 +453,7 @@ type scanTail struct {
 }
 
 // Scan scans the row into dest followed by extra; scanChange wraps its error.
-func (t scanTail) Scan(dest ...any) error { return t.row.Scan(append(dest, t.extra...)...) } //nolint:wrapcheck // scanChange wraps it
+func (t scanTail) Scan(dest ...any) error { return t.row.Scan(append(dest, t.extra...)...) }
 
 // Decide marks the pending update applied or discarded by an administrator,
 // and reports whether one was pending.

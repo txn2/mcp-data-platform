@@ -773,7 +773,7 @@ func (*handler) connectionOAuthConfig(w http.ResponseWriter, handler OAuthKindHa
 func oauthConfigFor(handler OAuthKindHandler, kind, name string, raw map[string]any) (connoauth.Config, error) {
 	cfg, err := handler.ParseOAuthConfig(raw)
 	if err != nil {
-		return connoauth.Config{}, err //nolint:wrapcheck // the kind's own operator-facing refusal
+		return connoauth.Config{}, err
 	}
 	cfg.SecretsFor = connsecretref.FilledFor(kind, name, raw)
 	return cfg, nil

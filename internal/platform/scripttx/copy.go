@@ -101,7 +101,7 @@ func copyInCall(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tupl
 	}
 	returnFailure, err = scriptfail.OnError(b.Name(), a.onError)
 	if err != nil {
-		return nil, false, err //nolint:wrapcheck // names the binding
+		return nil, false, err
 	}
 	names, err := columnNames(a.columns)
 	if err != nil {
@@ -232,7 +232,7 @@ func (h *Host) CopyOut(thread *starlark.Thread, b *starlark.Builtin, args starla
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the binding
+		return nil, err
 	}
 	if format == "" {
 		format = "csv"

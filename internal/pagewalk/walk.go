@@ -218,7 +218,7 @@ func (w *Walk) fetchPage(ctx context.Context, target Target) (Page, error) {
 	for pauses := 0; ; pauses++ {
 		resp, err := w.req.Do(ctx, target)
 		if err != nil {
-			return Page{}, err //nolint:wrapcheck // Run names the page; the requester's text is the cause
+			return Page{}, err
 		}
 		wait, retry := retryAfterPause(resp, w.now())
 		if !retry {
@@ -226,7 +226,7 @@ func (w *Walk) fetchPage(ctx context.Context, target Target) (Page, error) {
 			if err == nil {
 				w.Last = page
 			}
-			return page, err //nolint:wrapcheck // Run names the page; the requester's text is the cause
+			return page, err
 		}
 		_ = resp.Body.Close() // the body of a refusal is not read
 		if pauses >= maxRetryAfterPauses {

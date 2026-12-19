@@ -1483,12 +1483,12 @@ func (h *heldRegistry) HoldStore() func() {
 
 func (h *heldRegistry) Register(p *persona.Persona) error {
 	h.steps = append(h.steps, "register")
-	return h.Registry.Register(p) //nolint:wrapcheck // test double
+	return h.Registry.Register(p)
 }
 
 func (h *heldRegistry) Unregister(name string) error {
 	h.steps = append(h.steps, "unregister")
-	return h.Registry.Unregister(name) //nolint:wrapcheck // test double
+	return h.Registry.Unregister(name)
 }
 
 type heldStore struct {

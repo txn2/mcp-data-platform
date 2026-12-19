@@ -72,7 +72,7 @@ func (s *Service) ApproveForHandlers(ctx context.Context, actor Actor, sc *scrip
 		return err
 	}
 	_, err = s.Store.Decide(ctx, id, Decision{Status: StatusApproved, By: actor.Email, SelfApproved: true, At: s.now(), Roles: actor.Roles})
-	return err //nolint:wrapcheck // read by identity
+	return err
 }
 
 // HandlerVersionSaved is what a save of a script holding tool-call handlers
@@ -113,11 +113,11 @@ func (s *Service) handlerRequest(ctx context.Context, actor Actor, sc *script.Sc
 	}
 	err = s.Store.Insert(ctx, r)
 	if !errors.Is(err, ErrPending) {
-		return r.ID, err //nolint:wrapcheck // read by identity
+		return r.ID, err
 	}
 	pending, err := s.Store.List(ctx, Filter{Status: StatusPending, ScriptID: sc.ID, Purpose: PurposeCallHandler})
 	if err != nil {
-		return "", err //nolint:wrapcheck // read by identity
+		return "", err
 	}
 	for _, p := range pending {
 		if p.Version == version {

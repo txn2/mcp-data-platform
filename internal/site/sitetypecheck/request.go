@@ -35,7 +35,7 @@ func ReleaseSource(r Releases) Source {
 	return func(ctx context.Context, siteID string, release int) (fs.FS, error) {
 		b, err := r.ReadBuild(ctx, platformActor, siteID, "", release)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // read by identity
+			return nil, err
 		}
 		return b.Source, nil
 	}
@@ -95,11 +95,11 @@ type RecheckRequest struct {
 func Recheck(ctx context.Context, q Enqueuer, r Releases, req RecheckRequest) (int, *Queued, error) {
 	env := cmp.Or(req.Environment, site.EnvDev)
 	if err := r.MayPublish(ctx, req.Actor, req.Site, env); err != nil {
-		return 0, nil, err //nolint:wrapcheck // the caller's message
+		return 0, nil, err
 	}
 	b, err := r.ReadBuild(ctx, req.Actor, req.Site, env, req.Release)
 	if err != nil {
-		return 0, nil, err //nolint:wrapcheck // the caller's message
+		return 0, nil, err
 	}
 	tc := Asked(b.Source)
 	if tc == nil {
@@ -107,7 +107,7 @@ func Recheck(ctx context.Context, q Enqueuer, r Releases, req RecheckRequest) (i
 	}
 	id, err := q.Enqueue(ctx, Request{SiteID: b.Release.SiteID, Release: b.Release.Number, Environment: env, Tsconfig: tc.TsconfigPath(), By: req.Actor.Email})
 	if err != nil {
-		return 0, nil, err //nolint:wrapcheck // names the write
+		return 0, nil, err
 	}
 	return b.Release.Number, &Queued{ID: id, Status: "queued"}, nil
 }

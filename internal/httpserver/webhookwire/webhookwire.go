@@ -417,9 +417,9 @@ type rawWindows struct {
 func (r rawWindows) EnsureRawWindow(ctx context.Context, src whsource.Source, start time.Time) error {
 	tg, err := r.tables.TargetFor(src.Connection)
 	if err != nil {
-		return err //nolint:wrapcheck // the connection refusal says what is wrong
+		return err
 	}
-	return r.tables.RegisterRawWindow(ctx, tg, src, start) //nolint:wrapcheck // names the window and source
+	return r.tables.RegisterRawWindow(ctx, tg, src, start)
 }
 
 // newRegistrationID mints the id of a source's table registration.
@@ -523,7 +523,6 @@ func rereadStore(db *sql.DB) whimap.RereadStore {
 // imapLock holds an imap source's poll to one replica at a time.
 func imapLock(db *sql.DB) whimap.Lock {
 	return func(ctx context.Context, source string) (func(), bool, error) {
-		//nolint:wrapcheck // the lock package names itself
 		return advisorylock.Try(ctx, db, advisorylock.Pair(whimap.LockKeyspace, whimap.LockKey(source)))
 	}
 }

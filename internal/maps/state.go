@@ -54,7 +54,7 @@ func NewReader(db *sql.DB) *Reader {
 func (rd *Reader) State(ctx context.Context) (State, error) {
 	settings, err := rd.Settings.Get(ctx)
 	if err != nil {
-		return State{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return State{}, err
 	}
 	out := State{Enabled: settings.Enabled, Regions: make([]Ready, 0)}
 	if !settings.Enabled {
@@ -62,7 +62,7 @@ func (rd *Reader) State(ctx context.Context) (State, error) {
 	}
 	regions, err := rd.Regions.List(ctx)
 	if err != nil {
-		return State{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return State{}, err
 	}
 	for _, r := range regions {
 		if r.Archive == nil {
@@ -91,7 +91,7 @@ var ErrUnavailable = errors.New("maps: no such archive")
 func (s *Service) ServedArchive(ctx context.Context, id string) (Archive, Objects, error) {
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return Archive{}, nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return Archive{}, nil, err
 	}
 	if !settings.Enabled || !ValidRegionID(id) {
 		return Archive{}, nil, ErrUnavailable
@@ -101,7 +101,7 @@ func (s *Service) ServedArchive(ctx context.Context, id string) (Archive, Object
 		return Archive{}, nil, ErrUnavailable
 	}
 	if err != nil {
-		return Archive{}, nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return Archive{}, nil, err
 	}
 	bucket, err := s.d.Open(ctx, settings)
 	if err != nil {

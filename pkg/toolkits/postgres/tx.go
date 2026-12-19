@@ -17,7 +17,7 @@ func (c *conn) inTx(ctx context.Context, opts pgx.TxOptions, timeout time.Durati
 	opts.BeginQuery = beginSQL(opts, timeout, 0)
 	tx, err := c.begin(ctx, opts)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by its type
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	out, err := fn(tx)

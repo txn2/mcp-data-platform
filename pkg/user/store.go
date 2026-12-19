@@ -262,7 +262,7 @@ func scanUser(row rowScanner) (*User, error) {
 	if err := row.Scan(&u.Email, &u.FirstName, &u.LastName, &u.Source,
 		&u.Confirmed, &u.AddedBy, &lastSeen, &roles, &rolesSeen,
 		&u.CreatedAt, &u.UpdatedAt); err != nil {
-		return nil, err //nolint:wrapcheck // callers add context per call site
+		return nil, err
 	}
 	if lastSeen.Valid {
 		u.LastSeenAt = &lastSeen.Time

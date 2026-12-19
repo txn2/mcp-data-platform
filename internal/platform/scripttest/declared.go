@@ -302,7 +302,7 @@ func (d *declared) hold(tool string, args, out map[string]any) error {
 	if d.contracts != nil {
 		var err error
 		if checked, err = d.contracts.Check(tool, args, out); err != nil {
-			return err //nolint:wrapcheck // the contract names the tool and the field
+			return err
 		}
 	}
 	if !checked && !slices.Contains(d.unchecked, tool) {
@@ -451,7 +451,7 @@ func boundParams(defs []script.Param, values *starlark.Dict) (map[string]any, er
 		bound, err = script.BindParams(defs, given)
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the message a run gives, which names the parameter
+		return nil, err
 	}
 	// As the run's row keeps them, so a number reads the same in both.
 	return jsonMap(bound), nil
@@ -464,7 +464,7 @@ func dictArg(d *starlark.Dict) (map[string]any, error) {
 	}
 	v, err := starlarkconv.FromStarlark(d)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the conversion names the value
+		return nil, err
 	}
 	m, ok := v.(map[string]any)
 	if !ok {

@@ -75,7 +75,7 @@ func Submissions(p *platform.Platform) *epsubmit.Reader {
 		Query: func(ctx context.Context, connection, sql string) ([]map[string]any, error) {
 			res, err := tt.Query(ctx, connection, sql, trinoclient.QueryOptions{Limit: epsubmit.MaxLimit})
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the toolkit names the query
+				return nil, err
 			}
 			return res.Rows, nil
 		},

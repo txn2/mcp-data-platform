@@ -90,7 +90,7 @@ func (l *Loop) pass(ctx context.Context) error {
 func (r *Renderer) Pass(ctx context.Context) error {
 	envs, err := r.Store.ContentEnvironments(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	var failed error
 	for _, e := range envs {
@@ -106,7 +106,7 @@ func (r *Renderer) Pass(ctx context.Context) error {
 func (r *Renderer) sweep(ctx context.Context) error {
 	sites, err := r.Store.ExpireRenders(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	for _, id := range sites {
 		if err := r.sweepSite(ctx, id); err != nil {
@@ -119,7 +119,7 @@ func (r *Renderer) sweep(ctx context.Context) error {
 func (r *Renderer) sweepSite(ctx context.Context, siteID string) error {
 	files, err := r.Store.RenderedFiles(ctx, siteID)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	named := make(map[string]bool, len(files))
 	for _, f := range files {

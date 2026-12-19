@@ -150,7 +150,7 @@ func workbookOf(r *http.Request, opts blobserve.Options) (*xlsxread.Workbook, er
 	}
 	wb, err := xlsxread.Read(r.Context(), body, xlsxread.DefaultLimits)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the reader's sentences are what the caller is shown
+		return nil, err
 	}
 	sheetCache.put(key, wb)
 	return wb, nil

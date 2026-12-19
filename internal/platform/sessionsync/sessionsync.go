@@ -287,14 +287,14 @@ type sentTables struct {
 func (s sentTables) LoadSent(ctx context.Context, sessionID string) (map[string]middleware.SentTableEntry, error) {
 	sess, err := s.store.Get(ctx, sessionID)
 	if err != nil || sess == nil {
-		return nil, err //nolint:wrapcheck // the cache logs it as the store said it
+		return nil, err
 	}
 	return dedup.ParseState(sess.State[dedup.StateKey]), nil
 }
 
 // SaveSent writes the session's sent tables into its row.
 func (s sentTables) SaveSent(ctx context.Context, sessionID string, sent map[string]middleware.SentTableEntry) error {
-	return s.store.UpdateState(ctx, sessionID, map[string]any{dedup.StateKey: sent}) //nolint:wrapcheck // the cache logs it as the store said it
+	return s.store.UpdateState(ctx, sessionID, map[string]any{dedup.StateKey: sent})
 }
 
 // SessionStore returns the externalized session store, or nil on a nil Handle.

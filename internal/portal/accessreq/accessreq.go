@@ -128,7 +128,7 @@ func scan(row interface{ Scan(...any) error }) (*Request, error) {
 	var decided sql.NullTime
 	if err := row.Scan(&r.ID, &r.TargetType, &r.TargetID, &r.RequesterID, &r.RequesterEmail, &r.OwnerEmail,
 		&r.Message, &r.Status, &r.Permission, &r.DecidedBy, &decided, &r.ShareID, &r.CreatedAt, &r.ExpiresAt); err != nil {
-		return nil, err //nolint:wrapcheck // the caller names the read
+		return nil, err
 	}
 	if decided.Valid {
 		r.DecidedAt = &decided.Time

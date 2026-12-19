@@ -160,7 +160,7 @@ func (o previewOwners) Owner(ctx context.Context, id string) (string, error) {
 	if errors.Is(err, eppreview.ErrNotFound) {
 		return "", epformpage.ErrNoPreview
 	}
-	return owner, err //nolint:wrapcheck // logged by the page, never shown
+	return owner, err
 }
 
 // portalAuth is the portal's authentication of a request.

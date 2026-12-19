@@ -166,7 +166,7 @@ func (s *Service) advisoryLock(ctx context.Context) (unlock func(), ok bool, err
 func (s *Service) Pass(ctx context.Context) error {
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	if !settings.Enabled {
 		return nil
@@ -189,7 +189,7 @@ func (s *Service) passLocked(ctx context.Context, settings Settings) error {
 		return fmt.Errorf("maps: opening the bucket: %w", err)
 	}
 	if err := s.d.Regions.ResetStale(ctx); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was doing
+		return err
 	}
 	if err := s.scanUploads(ctx, bucket); err != nil {
 		slog.WarnContext(ctx, "maps: reading uploaded archives", "error", logsan.SanitizeForLog(err.Error()))
@@ -208,14 +208,14 @@ func (s *Service) fetchQueued(ctx context.Context, settings Settings, bucket Buc
 	for {
 		current, err := s.d.Settings.Get(ctx)
 		if err != nil {
-			return err //nolint:wrapcheck // the store's error names what it was reading
+			return err
 		}
 		if !current.Enabled || current.S3Connection != settings.S3Connection || current.Bucket != settings.Bucket {
 			return nil
 		}
 		region, err := s.d.Regions.ClaimNext(ctx)
 		if err != nil || region == nil {
-			return err //nolint:wrapcheck // the store's error names what it was doing
+			return err
 		}
 		err = bgloop.Unit(ctx, bgloop.NameMapFetchRegion, func(ctx context.Context) error {
 			return s.fetch(ctx, current, bucket, *region)
@@ -243,7 +243,7 @@ func (s *Service) fetch(ctx context.Context, settings Settings, bucket Bucket, r
 	prev, ok, err := s.d.Regions.Finish(ctx, r.ID, archive)
 	if err != nil {
 		removeObject(ctx, bucket.Objects, bucket.Name, key)
-		return err //nolint:wrapcheck // the store's error names what it was doing
+		return err
 	}
 	if !ok {
 		// Deleted while it was fetched: nothing serves what was written.
@@ -282,11 +282,11 @@ func (s *Service) extract(ctx context.Context, settings Settings, bucket Bucket,
 	src := newHTTPSource(s.d.Client, ref.url, s.d.RetryPause)
 	plan, err := pmtiles.NewPlan(ctx, src, pmtiles.Request{Bounds: r.Bounds, MaxZoom: uint8(r.MaxZoom)}) // #nosec G115 -- validated to 0..15
 	if err != nil {
-		return "", Archive{}, err //nolint:wrapcheck // the extract's errors name what failed
+		return "", Archive{}, err
 	}
 	size := int64(plan.Size()) // #nosec G115 -- an archive is far below 2^63 bytes
 	if err := s.d.Regions.Progress(ctx, r.ID, 0, size); err != nil {
-		return "", Archive{}, err //nolint:wrapcheck // the store's error names what it was doing
+		return "", Archive{}, err
 	}
 	build := ref.build
 	if meta, err := plan.Metadata(); err == nil {
@@ -385,7 +385,7 @@ func (s *Service) scanUploads(ctx context.Context, bucket Bucket) error {
 	}
 	gone, err := s.d.Regions.DeleteUploadsExcept(ctx, keep)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was doing
+		return err
 	}
 	if changed || len(gone) > 0 {
 		s.d.Changed(ctx)
@@ -410,7 +410,7 @@ func (s *Service) recordUploads(ctx context.Context, bucket Bucket, entries []s3
 			continue
 		}
 		if err := s.d.Regions.PutUpload(ctx, readUpload(ctx, bucket, id, e)); err != nil {
-			return nil, false, err //nolint:wrapcheck // the store's error names what it was doing
+			return nil, false, err
 		}
 		changed = true
 	}
@@ -421,7 +421,7 @@ func (s *Service) recordUploads(ctx context.Context, bucket Bucket, entries []s3
 func (s *Service) regionsByID(ctx context.Context) (map[string]Region, error) {
 	known, err := s.d.Regions.List(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was doing
+		return nil, err
 	}
 	byID := make(map[string]Region, len(known))
 	for _, r := range known {
@@ -503,5 +503,5 @@ func readMetadata(ctx context.Context, bucket Bucket, key string, h pmtiles.Head
 	if err != nil {
 		return nil, fmt.Errorf("reading archive metadata: %w", err)
 	}
-	return pmtiles.DecodeMetadata(raw, h.InternalCompression) //nolint:wrapcheck // names what failed
+	return pmtiles.DecodeMetadata(raw, h.InternalCompression)
 }

@@ -28,7 +28,7 @@ const selectNotApplied = ". select was not applied: it reads the whole response,
 func compileSelect(ctx context.Context, in InvokeInput) (*bodyselect.Selector, error) {
 	selector, err := bodyselect.New(ctx, in.Select)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the package's sentence is the tool error
+		return nil, err
 	}
 	if selector != nil && in.Decode == DecodeText {
 		return nil, errors.New(bodyselect.ErrorPrefix + "it reads a parsed body, and decode \"text\" asks for the body unparsed; send one of them")
@@ -57,7 +57,7 @@ func selectable(dec decoded, raw []byte) (any, error) {
 	if dec.xml {
 		return dec.body, nil
 	}
-	return bodyselect.Parse(raw) //nolint:wrapcheck // the package's sentence is the tool error
+	return bodyselect.Parse(raw)
 }
 
 // applySelect puts what the call's select gives in place of the body. An
@@ -114,7 +114,7 @@ func selectPage(inv invocation, read *int64) func(context.Context, []byte) ([]js
 		if read != nil {
 			*read += int64(len(body))
 		}
-		return inv.selector.Page(ctx, body, readLimit(inv.cfg.MaxResponseBytes)) //nolint:wrapcheck // the walk names the page
+		return inv.selector.Page(ctx, body, readLimit(inv.cfg.MaxResponseBytes))
 	}
 }
 

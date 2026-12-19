@@ -146,7 +146,7 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings, author string) 
 		return settingsjson.Stored[Settings]{}, errors.New("platform feedback settings are not stored on this deployment")
 	}
 	if err := s.d.Section.Set(ctx, in.withDefaults(), author); err != nil {
-		return settingsjson.Stored[Settings]{}, err //nolint:wrapcheck // names the section
+		return settingsjson.Stored[Settings]{}, err
 	}
 	s.mu.Lock()
 	s.cachedAt = time.Time{}

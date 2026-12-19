@@ -27,7 +27,7 @@ func sizedServer(t *testing.T) *SessionCaller {
 			func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				var in struct{ Size int }
 				err := json.Unmarshal(req.Params.Arguments, &in)
-				return answer(in.Size), err //nolint:wrapcheck // the test's own arguments
+				return answer(in.Size), err
 			})
 	}
 	add("structured", func(size int) *mcp.CallToolResult {

@@ -169,7 +169,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Report, error) {
 		rep.add(sr)
 	}
 	if err := r.Store.RecordSweep(ctx, &rep.Sweep); err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	slog.InfoContext(ctx, "sites: release sweep", "mode", logsan.SanitizeForLog(rep.Mode), "sites", rep.Sweep.Sites, "releases", rep.Releases,
 		"files", rep.Files, "bytes", rep.Bytes, "orphans", rep.Orphans, "skipped", rep.Skipped, "refused", rep.Refused, "failed", rep.Failed)
@@ -209,11 +209,11 @@ func (r *Runner) lock(ctx context.Context) (func(), error) {
 
 func (r *Runner) targets(ctx context.Context, name string) ([]sitestore.SiteRef, error) {
 	if name == "" {
-		return r.Store.SiteRefs(ctx) //nolint:wrapcheck // the store's own sentence
+		return r.Store.SiteRefs(ctx)
 	}
 	st, err := r.Store.GetByName(ctx, name)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return []sitestore.SiteRef{{ID: st.ID, Name: st.Name}}, nil
 }
@@ -237,7 +237,7 @@ func (r *Runner) sweepSite(ctx context.Context, t sitestore.SiteRef, apply bool,
 	if err != nil || res.Skipped {
 		hold.Release(ctx)
 		sr.Skipped = err == nil
-		return sr, err //nolint:wrapcheck // the store's own sentence
+		return sr, err
 	}
 	sr.Releases, sr.Rewritten, sr.Files, sr.Bytes = res.Releases, res.Rewritten, len(res.Objects), res.Bytes
 	if apply && r.Objects != nil {
@@ -272,7 +272,7 @@ func (r *Runner) holdFor(ctx context.Context, siteID string, apply bool) (hold *
 	}
 	hold, err = r.Store.HoldSweep(ctx, siteID)
 	if err != nil {
-		return nil, false, err //nolint:wrapcheck // the store's own sentence
+		return nil, false, err
 	}
 	return hold, hold != nil, nil
 }
@@ -372,7 +372,7 @@ func (r *Runner) scheduled(ctx context.Context) error {
 func (r *Runner) due(ctx context.Context) (bool, error) {
 	recent, err := r.Store.Sweeps(ctx, 0)
 	if err != nil {
-		return false, err //nolint:wrapcheck // the store's own sentence
+		return false, err
 	}
 	for _, w := range recent {
 		if w.RunBy == "" && w.Scope == "" {
@@ -436,7 +436,7 @@ func (r *Runner) removeOrphans(ctx context.Context, siteID string, candidates []
 	if p.apply {
 		h, err := r.Store.HoldSweep(ctx, siteID)
 		if err != nil {
-			return err //nolint:wrapcheck // the store's own sentence
+			return err
 		}
 		if h == nil {
 			return errUploading
@@ -469,7 +469,7 @@ func (r *Runner) removeOrphans(ctx context.Context, siteID string, candidates []
 func (r *Runner) named(ctx context.Context, siteID string) (map[string]bool, error) {
 	files, err := r.Store.StoredFiles(ctx, siteID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	out := make(map[string]bool, len(files))
 	for _, f := range files {

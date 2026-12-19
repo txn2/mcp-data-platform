@@ -82,7 +82,7 @@ func (r *Resolver) Write(ctx context.Context, hosts []string, author string) ([]
 		return nil, err
 	}
 	if err := r.section.Write(ctx, Settings{Hosts: clean}, author); err != nil {
-		return nil, err //nolint:wrapcheck // the section names the write
+		return nil, err
 	}
 	r.mu.Lock()
 	r.hosts, r.fetched = clean, r.now()

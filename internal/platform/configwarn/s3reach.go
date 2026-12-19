@@ -39,7 +39,7 @@ type reacher struct{ tk *s3kit.Toolkit }
 
 // BucketNames is the buckets a connection's credentials list.
 func (r reacher) BucketNames(ctx context.Context, connection string) ([]string, error) {
-	return r.tk.BucketNames(ctx, connection) //nolint:wrapcheck // the toolkit's own sentence
+	return r.tk.BucketNames(ctx, connection)
 }
 
 // ListConnections is the toolkit's connections by name.

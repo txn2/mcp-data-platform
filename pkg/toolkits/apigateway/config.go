@@ -371,7 +371,6 @@ func ParseMultiConfig(defaultName string, raw map[string]map[string]any) (MultiC
 func ParseConfig(cfg map[string]any) (Config, error) {
 	up, err := upstreamauth.Parse(Kind, upstreamErrPrefix, cfgmap.String(cfg, cfgKeyBaseURL), cfg)
 	if err != nil {
-		//nolint:wrapcheck // the seam builds its messages with this toolkit's prefix; wrapping would state it twice
 		return Config{}, err
 	}
 	c := configFromUpstream(up)
@@ -407,7 +406,6 @@ func (c Config) Validate() error {
 		return errors.New("apigateway: base_url is required")
 	}
 	if err := up.ValidateAuth(); err != nil {
-		//nolint:wrapcheck // as above: already an operator-facing "apigateway: ..." message
 		return err
 	}
 	switch c.TrustLevel {
@@ -416,7 +414,6 @@ func (c Config) Validate() error {
 		return fmt.Errorf("apigateway: invalid trust_level %q (want untrusted or trusted)", c.TrustLevel)
 	}
 	if err := up.ValidateTransport(); err != nil {
-		//nolint:wrapcheck // as above
 		return err
 	}
 	return firstConfigError(

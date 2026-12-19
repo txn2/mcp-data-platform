@@ -884,7 +884,7 @@ var _ runstate.FailureStreakReader = (*Store)(nil)
 
 // FailureStreaks reads each script's failure streak.
 func (s *Store) FailureStreaks(ctx context.Context, scriptIDs []string) (map[string]runstate.FailureStreak, error) {
-	return streaks.Read(ctx, s.db, scriptIDs) //nolint:wrapcheck // names the read that failed
+	return streaks.Read(ctx, s.db, scriptIDs)
 }
 
 // exclusiveOpenIndex is the index that holds an exclusive script to one open

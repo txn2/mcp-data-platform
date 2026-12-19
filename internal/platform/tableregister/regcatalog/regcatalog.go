@@ -70,7 +70,7 @@ func New(inner tableregister.Store, cat Writer, instance func(bound string) stri
 // the converted file.
 func (s *Store) Insert(ctx context.Context, r tableregister.Registration) error {
 	if err := s.Store.Insert(ctx, r); err != nil {
-		return err //nolint:wrapcheck // the decorated store's error, unchanged
+		return err
 	}
 	if r.Created() {
 		s.catalogTable(ctx, r)
@@ -82,7 +82,7 @@ func (s *Store) Insert(ctx context.Context, r tableregister.Registration) error 
 // declares.
 func (s *Store) Relocate(ctx context.Context, id string, moved tableregister.Registration) error {
 	if err := s.Store.Relocate(ctx, id, moved); err != nil {
-		return err //nolint:wrapcheck // the decorated store's error, unchanged
+		return err
 	}
 	r, err := s.Get(ctx, id)
 	switch {
@@ -105,7 +105,7 @@ func (s *Store) Relocate(ctx context.Context, id string, moved tableregister.Reg
 func (s *Store) Delete(ctx context.Context, id string) error {
 	r, getErr := s.Get(ctx, id)
 	if err := s.Store.Delete(ctx, id); err != nil {
-		return err //nolint:wrapcheck // the decorated store's error, unchanged
+		return err
 	}
 	switch {
 	case getErr != nil:

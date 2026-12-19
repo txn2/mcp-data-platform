@@ -28,7 +28,7 @@ type Toolkit struct{ *postgres.Toolkit }
 func (t Toolkit) ReadTx(ctx context.Context, connection string) (Tx, error) {
 	tx, err := t.Begin(ctx, postgres.TxOptions{Connection: connection, ReadOnly: true})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	return tx, nil
 }
@@ -219,7 +219,7 @@ const baselineHeader = "-- Baseline adopted from the schema the database held (#
 func Render(ctx context.Context, kit Reader, connection, schema string) (string, []Unsupported, error) {
 	tx, err := kit.ReadTx(ctx, connection)
 	if err != nil {
-		return "", nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return "", nil, err
 	}
 	defer tx.Rollback()
 	// With only pg_catalog on the path, format_type and the pg_get_*def
@@ -228,7 +228,7 @@ func Render(ctx context.Context, kit Reader, connection, schema string) (string,
 		Connection: connection,
 		SQL:        "SELECT set_config('search_path', 'pg_catalog', true)",
 	}); err != nil {
-		return "", nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return "", nil, err
 	}
 	unsupported, err := readUnsupported(ctx, tx, connection, schema)
 	if err != nil || len(unsupported) > 0 {
@@ -242,7 +242,7 @@ func Render(ctx context.Context, kit Reader, connection, schema string) (string,
 func readUnsupported(ctx context.Context, tx Tx, connection, schema string) ([]Unsupported, error) {
 	res, err := tx.Query(ctx, postgres.Statement{Connection: connection, SQL: unsupportedSQL, Params: []any{schema}})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	out := []Unsupported{}
 	for _, r := range res.Rows {
@@ -263,7 +263,7 @@ func renderDDL(ctx context.Context, tx Tx, connection, schema string) (string, e
 	for _, sql := range renderSections {
 		res, err := tx.Query(ctx, postgres.Statement{Connection: connection, SQL: sql, Params: []any{schema}})
 		if err != nil {
-			return "", err //nolint:wrapcheck // the toolkit's value-free summary is the text
+			return "", err
 		}
 		if res.Truncated {
 			return "", ErrTooLarge

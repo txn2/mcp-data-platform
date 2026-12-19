@@ -212,15 +212,15 @@ func (s *Service) openOnce(ctx context.Context, actor Actor, id string) (*access
 	}
 	p, err := s.Repo.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	chain, err := s.Repo.Chain(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	members, err := s.Repo.Members(ctx, chain)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	a := &access{project: p, chain: chain, members: members, role: effectiveRole(actor, chain, members), admin: actor.Admin}
 	if !a.admin && a.role == "" {
@@ -256,7 +256,7 @@ func roleWord(role string) string {
 func (s *Service) Reach(ctx context.Context, email string, personas []string) (read, write []string, err error) {
 	visible, err := s.Repo.Visible(ctx, email, personas)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the store says what failed
+		return nil, nil, err
 	}
 	roles, err := s.roles(ctx, Actor{Email: email, Personas: personas}, visible)
 	if err != nil {
@@ -282,7 +282,7 @@ func (s *Service) roles(ctx context.Context, actor Actor, projects []Project) (m
 	}
 	members, err := s.Repo.Members(ctx, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	out := map[string]string{}
 	for _, p := range projects {
@@ -324,7 +324,7 @@ func (s *Service) List(ctx context.Context, actor Actor, f ListFilter) ([]Summar
 		all, err = s.Repo.Visible(ctx, actor.Email, actor.Personas)
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	roles, err := s.roles(ctx, actor, all)
 	if err != nil {
@@ -386,7 +386,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Pro
 	}
 	p := &Project{ID: NewID("prj_"), Name: name, Description: strings.TrimSpace(in.Description), Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email, PageOrder: []string{}}
 	if err := s.Repo.Insert(ctx, p, Member{ProjectID: p.ID, Email: strings.ToLower(actor.Email), Role: RoleLead, AddedBy: actor.Email}); err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	if err := s.setValues(ctx, p.ID, values, actor.Email); err != nil {
 		return nil, err
@@ -410,7 +410,7 @@ func (s *Service) setValues(ctx context.Context, id string, values map[string]st
 	if len(values) == 0 {
 		return nil
 	}
-	return s.Repo.SetValues(ctx, id, values, by) //nolint:wrapcheck // the store says what failed
+	return s.Repo.SetValues(ctx, id, values, by)
 }
 
 // addBrief gives a new project its brief page. A project is made without
@@ -494,7 +494,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Patch) 
 	}
 	if in.leadOnly() || in.Description != nil {
 		if err := s.Repo.Update(ctx, p); err != nil {
-			return nil, err //nolint:wrapcheck // the store says what failed
+			return nil, err
 		}
 	}
 	if err := s.updateValues(ctx, actor, a, in.Values); err != nil {
@@ -511,14 +511,14 @@ func (s *Service) updateValues(ctx context.Context, actor Actor, a *access, patc
 	id := a.project.ID
 	current, err := s.Repo.Values(ctx, id)
 	if err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	values, err := s.checkValues(ctx, current, patch, a.atLeast(RoleLead), false)
 	if err != nil {
 		return err
 	}
 	if err := s.Repo.SetValues(ctx, id, values, actor.Email); err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	s.record(ctx, actor, "set_fields", id, map[string]any{"fields": fieldIDs(values)})
 	return nil
@@ -567,14 +567,14 @@ func (s *Service) move(ctx context.Context, actor Actor, p *Project, parent stri
 	if parent != "" {
 		chain, err := s.Repo.Chain(ctx, parent)
 		if err != nil {
-			return err //nolint:wrapcheck // the store says what failed
+			return err
 		}
 		if slices.Contains(chain, p.ID) {
 			return refused("a project cannot sit under itself or one of its own sub-projects")
 		}
 		height, err := s.Repo.Height(ctx, p.ID)
 		if err != nil {
-			return err //nolint:wrapcheck // the store says what failed
+			return err
 		}
 		if err := s.placeUnder(ctx, actor, parent, height); err != nil {
 			return err
@@ -592,19 +592,19 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 	}
 	if kids, err := s.Repo.HasChildren(ctx, id); err != nil || kids {
 		if err != nil {
-			return err //nolint:wrapcheck // the store says what failed
+			return err
 		}
 		return refused(fmt.Sprintf("project %s has sub-projects; move or delete them first", a.project.Name))
 	}
 	if s.Unlinked != nil {
 		links, err := s.Repo.Links(ctx, []string{id})
 		if err != nil {
-			return err //nolint:wrapcheck // the store says what failed
+			return err
 		}
 		s.Unlinked(ctx, actor, id, links)
 	}
 	if err := s.Repo.Delete(ctx, id); err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	s.record(ctx, actor, "delete", id, map[string]any{keyName: a.project.Name})
 	return nil
@@ -641,7 +641,7 @@ func (s *Service) SetMember(ctx context.Context, actor Actor, id string, in Memb
 	}
 	added, err := s.Repo.SetMember(ctx, m)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	m.AddedAt = added
 	s.record(ctx, actor, "set_member", id, map[string]any{"member": m.Email + m.Persona, "role": m.Role})
@@ -715,7 +715,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, id, email, pers
 	}
 	ok, err := s.Repo.RemoveMember(ctx, id, email, persona)
 	if err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	if !ok {
 		return refused(fmt.Sprintf("%s is not on %s's own team; a member it inherits is removed from the parent project", email+persona, a.project.Name))
@@ -750,7 +750,7 @@ func (s *Service) linkOne(ctx context.Context, actor Actor, id, kind, item strin
 		return "", refused(fmt.Sprintf("no %s %q that you can open", strings.ReplaceAll(kind, "_", " "), itemID))
 	}
 	if err := s.Repo.AddLink(ctx, Link{ProjectID: id, Kind: kind, ItemID: itemID, LinkedBy: actor.Email}); err != nil {
-		return "", err //nolint:wrapcheck // the store says what failed
+		return "", err
 	}
 	s.record(ctx, actor, "link", id, map[string]any{"kind": kind, "item": itemID})
 	return itemID, nil
@@ -790,7 +790,7 @@ func (s *Service) unlinkOne(ctx context.Context, actor Actor, id, kind, item str
 		}
 	}
 	if err != nil {
-		return "", err //nolint:wrapcheck // the store says what failed
+		return "", err
 	}
 	if !ok {
 		return "", refused(fmt.Sprintf("%s %q is not linked to this project", kind, item))
@@ -814,7 +814,7 @@ func (s *Service) Relate(ctx context.Context, actor Actor, id, other, label stri
 		return err
 	}
 	if err := s.Repo.Relate(ctx, Relation{A: id, B: other, Label: strings.TrimSpace(label), CreatedBy: actor.Email}); err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	s.record(ctx, actor, "relate", id, map[string]any{"related": other, "label": label})
 	return nil
@@ -826,7 +826,7 @@ func (s *Service) Unrelate(ctx context.Context, actor Actor, id, other string) e
 		return err
 	}
 	if err := s.Repo.Unrelate(ctx, id, other); err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	s.record(ctx, actor, "unrelate", id, map[string]any{"related": other})
 	return nil
@@ -836,7 +836,7 @@ func (s *Service) Unrelate(ctx context.Context, actor Actor, id, other string) e
 func (s *Service) ProjectsOf(ctx context.Context, actor Actor, kind, itemID string) ([]Summary, error) {
 	ids, err := s.Repo.ProjectsOf(ctx, kind, itemID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	out := []Summary{}
 	for _, id := range ids {
@@ -867,7 +867,7 @@ func (s *Service) ItemsProjects(ctx context.Context, actor Actor, kind string, i
 	}
 	links, err := s.Repo.ProjectsOfItems(ctx, kind, itemIDs)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	opened := map[string]*Ref{}
 	ref := func(id string) *Ref {
@@ -951,7 +951,7 @@ var shapes = map[string]shape{ //nolint:gochecknoglobals // a fixed table
 func (s *Service) checkValues(ctx context.Context, current, values map[string]string, lead, creating bool) (map[string]string, error) {
 	fields, err := s.Repo.Fields(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	byID := map[string]Field{}
 	for _, f := range fields {

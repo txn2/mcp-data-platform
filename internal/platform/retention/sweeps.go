@@ -81,7 +81,7 @@ const (
 func FeedbackPrompts(db *sql.DB) []Sweep {
 	store := feedbackprompt.NewPostgres(db)
 	return []Sweep{{Name: "feedback_prompts", LockKey: lockFeedbackPrompts, Run: func(ctx context.Context) (int64, error) {
-		return store.Sweep(ctx, time.Now().Add(-feedbackprompt.RecordRetention)) //nolint:wrapcheck // the store names the delete
+		return store.Sweep(ctx, time.Now().Add(-feedbackprompt.RecordRetention))
 	}}}
 }
 
@@ -91,7 +91,7 @@ func FeedbackPrompts(db *sql.DB) []Sweep {
 // nothing; it reports how many assets it read.
 func AssetSources(db *sql.DB) []Sweep {
 	return []Sweep{{Name: "asset_sources", LockKey: lockAssetSources, Run: func(ctx context.Context) (int64, error) {
-		return assetsources.Backfill(ctx, db) //nolint:wrapcheck // the loop logs the sweep's error with its name
+		return assetsources.Backfill(ctx, db)
 	}}}
 }
 
@@ -204,7 +204,7 @@ func ExpiredCallTasks(db *sql.DB) []Sweep {
 func EndpointFailures(db *sql.DB) []Sweep {
 	store := epstore.New(db)
 	return []Sweep{{Name: "endpoint_failures", LockKey: lockEndpointFailures, Run: func(ctx context.Context) (int64, error) {
-		return store.SweepFailures(ctx, time.Now().UTC().Add(-epbinding.FailureRetention)) //nolint:wrapcheck // the store names the delete
+		return store.SweepFailures(ctx, time.Now().UTC().Add(-epbinding.FailureRetention))
 	}}}
 }
 
@@ -214,7 +214,7 @@ func EndpointFailures(db *sql.DB) []Sweep {
 func EndpointRefusals(db *sql.DB) []Sweep {
 	store := eprefusal.NewStore(db)
 	return []Sweep{{Name: "endpoint_refusals", LockKey: lockEndpointRefusals, Run: func(ctx context.Context) (int64, error) {
-		return store.Sweep(ctx, time.Now().UTC().Add(-eprefusal.Retention)) //nolint:wrapcheck // the store names the delete
+		return store.Sweep(ctx, time.Now().UTC().Add(-eprefusal.Retention))
 	}}}
 }
 
@@ -224,7 +224,7 @@ func EndpointRefusals(db *sql.DB) []Sweep {
 func BotCheckAnswers(db *sql.DB) []Sweep {
 	store := botcheck.NewAnswerStore(db)
 	return []Sweep{{Name: "bot_check_answers", LockKey: lockBotCheckAnswers, Run: func(ctx context.Context) (int64, error) {
-		return store.Sweep(ctx, time.Now()) //nolint:wrapcheck // the store names the delete
+		return store.Sweep(ctx, time.Now())
 	}}}
 }
 
@@ -234,7 +234,7 @@ func BotCheckAnswers(db *sql.DB) []Sweep {
 func ScriptTokenUses(db *sql.DB) []Sweep {
 	store := scripttoken.NewUses(db)
 	return []Sweep{{Name: "script_token_uses", LockKey: lockScriptTokenUses, Run: func(ctx context.Context) (int64, error) {
-		return store.Sweep(ctx, time.Now()) //nolint:wrapcheck // the store names the delete
+		return store.Sweep(ctx, time.Now())
 	}}}
 }
 

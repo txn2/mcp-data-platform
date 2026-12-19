@@ -88,7 +88,7 @@ func (e *Enqueuer) environmentOf(ctx context.Context, scriptID, source string) (
 	if !ok {
 		return "", nil
 	}
-	return he.HandlerEnvironment(ctx, scriptID, source) //nolint:wrapcheck // the store names what failed
+	return he.HandlerEnvironment(ctx, scriptID, source)
 }
 
 // Stored enqueues one run of each script that names source for each of
@@ -129,7 +129,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events 
 	}
 	version, err := appenv.RunVersionIn(ctx, e.Environments, sc, env)
 	if err != nil {
-		return err //nolint:wrapcheck // the resolver's sentence is the refusal
+		return err
 	}
 	v, err := e.Scripts.GetVersion(ctx, sc.ID, version)
 	if err != nil || v == nil {
@@ -157,7 +157,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events 
 	}
 	got, err := e.Store.EnqueueEvents(ctx, runs, e.maxQueued())
 	if err != nil {
-		return err //nolint:wrapcheck // the store names what failed
+		return err
 	}
 	slog.InfoContext(ctx, "scripts: event runs enqueued", "source", logsan.SanitizeForLog(source), "script_id", sc.ID,
 		"enqueued", got.Enqueued, "skipped", got.Skipped, "already", got.Already)

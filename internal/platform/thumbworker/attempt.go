@@ -252,11 +252,11 @@ func (w *Worker) assetJob(a portaldomain.Asset) job {
 		attempts: a.ThumbnailAttempts,
 		draw:     func(ctx context.Context) error { return w.drawAsset(ctx, a) },
 		hold: func(ctx context.Context, hold time.Duration, attempts int) error {
-			return w.deps.Assets.HoldThumbnailWork(ctx, a.ID, hold, attempts) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Assets.HoldThumbnailWork(ctx, a.ID, hold, attempts)
 		},
 		fail: func(ctx context.Context, reason string) error {
 			version := a.CurrentVersion
-			return w.deps.Assets.Update(ctx, a.ID, portaldomain.AssetUpdate{ //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Assets.Update(ctx, a.ID, portaldomain.AssetUpdate{
 				ThumbnailFailure: &reason, ThumbnailFailedVersion: &version, ReleaseThumbnailClaim: true,
 			})
 		},
@@ -270,10 +270,10 @@ func (w *Worker) resourceJob(r resource.Resource) job {
 		attempts: r.ThumbnailAttempts,
 		draw:     func(ctx context.Context) error { return w.drawResource(ctx, r) },
 		hold: func(ctx context.Context, hold time.Duration, attempts int) error {
-			return w.deps.Resources.HoldThumbnailWork(ctx, r.ID, hold, attempts) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Resources.HoldThumbnailWork(ctx, r.ID, hold, attempts)
 		},
 		fail: func(ctx context.Context, reason string) error {
-			return w.deps.Resources.RecordThumbnailFailure(ctx, r.ID, reason, r.UpdatedAt) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Resources.RecordThumbnailFailure(ctx, r.ID, reason, r.UpdatedAt)
 		},
 	}
 }
@@ -285,10 +285,10 @@ func (w *Worker) collectionJob(c portaldomain.CollectionThumbnailWork) job {
 		attempts: c.Attempts,
 		draw:     func(ctx context.Context) error { return w.drawCollection(ctx, c) },
 		hold: func(ctx context.Context, hold time.Duration, attempts int) error {
-			return w.deps.Collections.HoldCollectionThumbnailWork(ctx, c.ID, hold, attempts) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Collections.HoldCollectionThumbnailWork(ctx, c.ID, hold, attempts)
 		},
 		fail: func(ctx context.Context, reason string) error {
-			return w.deps.Collections.RecordCollectionThumbnailFailure(ctx, c.ID, c.Source, reason) //nolint:wrapcheck // logged by the caller with the document named
+			return w.deps.Collections.RecordCollectionThumbnailFailure(ctx, c.ID, c.Source, reason)
 		},
 	}
 }

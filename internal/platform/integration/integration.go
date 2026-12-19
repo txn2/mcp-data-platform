@@ -391,7 +391,7 @@ func Handler(call map[string]any, into *json.RawMessage) (*scriptdialect.Handler
 			}
 			raw, err := Returned(call, goValue)
 			if err != nil {
-				return err //nolint:wrapcheck // names the contract and what was wrong
+				return err
 			}
 			*into = raw
 			return nil

@@ -29,7 +29,7 @@ func (h *Host) Maintain(_ *starlark.Thread, b *starlark.Builtin, args starlark.T
 	}
 	returnFailure, err := scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the binding
+		return nil, err
 	}
 	call := map[string]any{argConnection: connection, "command": command}
 	switch t := table.(type) {

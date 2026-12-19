@@ -159,7 +159,7 @@ func testDatabase(ctx context.Context, pg *postgreskit.Toolkit, connection strin
 	}
 	db, err := pg.TestDatabase(ctx, connection, schemas)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the toolkit's refusal names the connection and the fix
+		return nil, nil, err
 	}
 	return appdbRunner{Toolkit: db.Toolkit}, db.Close, nil
 }
@@ -203,7 +203,7 @@ func (r appdbRunner) ServesConnection(ctx context.Context, name string) bool {
 func (r appdbRunner) Begin(ctx context.Context, o postgreskit.TxOptions) (scriptsession.AppDBTx, error) {
 	tx, err := r.Toolkit.Begin(ctx, o)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's typed failure, read by the session
+		return nil, err
 	}
 	return appdbTx{tx}, nil
 }
@@ -217,7 +217,7 @@ func (r appdbRunner) OpenCursor(ctx context.Context, s postgreskit.Statement, pa
 // cursor, never a nil one in an interface, with a failure.
 func cursorOf(k *postgreskit.Cursor, err error) (scriptsession.AppDBCursor, error) {
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's typed failure, read by the session
+		return nil, err
 	}
 	return k, nil
 }

@@ -328,17 +328,17 @@ func (t *Tool) handlers() map[string]handler {
 	s := t.Service
 	return map[string]handler{
 		CmdCreate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.Create(ctx, actor, application.Application{ //nolint:wrapcheck // the caller's message
+			return s.Create(ctx, actor, application.Application{
 				Name: in.Name, Description: deref(in.Description), Connection: in.Connection, Schema: in.Schema,
 			})
 		},
 		CmdGet: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
-			return s.StatusOf(ctx, in.Application) //nolint:wrapcheck // the caller's message
+			return s.StatusOf(ctx, in.Application)
 		},
 		CmdList: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
 			ids, narrows, err := in.IDs(ctx, linkfilter.KindApplication)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // worded for the caller
+				return nil, err
 			}
 			apps, err := s.List(ctx)
 			apps = slices.DeleteFunc(apps, func(a applisting.Listed) bool { return !linkfilter.Keep(ids, narrows, a.Name) })
@@ -349,30 +349,30 @@ func (t *Tool) handlers() map[string]handler {
 		},
 		CmdDelete: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
 			if err := s.Delete(ctx, actor, in.Application); err != nil {
-				return nil, err //nolint:wrapcheck // the caller's message
+				return nil, err
 			}
 			return map[string]any{"deleted": in.Application}, nil
 		},
 		CmdAddPart: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.AddPartMode(ctx, actor, in.Application, application.Part{Kind: in.Kind, ID: in.PartID, ReleaseMode: in.ReleaseMode}) //nolint:wrapcheck // the caller's message
+			return s.AddPartMode(ctx, actor, in.Application, application.Part{Kind: in.Kind, ID: in.PartID, ReleaseMode: in.ReleaseMode})
 		},
 		CmdRemovePart: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.RemovePart(ctx, actor, in.Application, in.Kind, in.PartID) //nolint:wrapcheck // the caller's message
+			return s.RemovePart(ctx, actor, in.Application, in.Kind, in.PartID)
 		},
 		CmdSetPart: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.SetPartMode(ctx, actor, in.Application, in.PartID, in.ReleaseMode) //nolint:wrapcheck // the caller's message
+			return s.SetPartMode(ctx, actor, in.Application, in.PartID, in.ReleaseMode)
 		},
 		CmdRelease: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.ReleaseWith(ctx, actor, in.Application, appsvc.ReleaseOptions{ //nolint:wrapcheck // the caller's message
+			return s.ReleaseWith(ctx, actor, in.Application, appsvc.ReleaseOptions{
 				Note: in.Note, MoveSites: in.MoveSites, Contract: in.Contract, Force: in.Force,
 			})
 		},
 		CmdRollback: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.RollbackIn(ctx, actor, in.Application, in.Environment, in.ToRelease) //nolint:wrapcheck // the caller's message
+			return s.RollbackIn(ctx, actor, in.Application, in.Environment, in.ToRelease)
 		},
 		CmdPromote: t.promote,
 		CmdPrepare: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.Prepare(ctx, actor, in.Application, in.Save) //nolint:wrapcheck // the caller's message
+			return s.Prepare(ctx, actor, in.Application, in.Save)
 		},
 		CmdAddEnvironment:    t.addEnvironment,
 		CmdRemoveEnvironment: t.removeEnvironment,
@@ -416,7 +416,7 @@ func listResult(apps []applisting.Listed, err error) (any, error) {
 func (t *Tool) releases(ctx context.Context, ref string) (any, error) {
 	a, err := t.Service.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	rels, err := t.Service.Store.Releases(ctx, a.ID)
 	if err != nil {
@@ -430,9 +430,9 @@ func (t *Tool) bundle(ctx context.Context, actor application.Actor, in Input) (a
 		return nil, &appsvc.RefusedError{Msg: "this deployment cannot export or import applications: it has no managed resources"}
 	}
 	if in.Command == CmdExport {
-		return t.Bundles.Export(ctx, actor, in.Application, in.Release) //nolint:wrapcheck // the message is the caller's
+		return t.Bundles.Export(ctx, actor, in.Application, in.Release)
 	}
-	return t.Bundles.Import(ctx, actor, in.Bundle, in.Map) //nolint:wrapcheck // the message is the caller's
+	return t.Bundles.Import(ctx, actor, in.Bundle, in.Map)
 }
 
 // message is the caller-facing text of an error.

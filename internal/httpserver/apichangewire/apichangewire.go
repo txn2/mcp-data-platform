@@ -82,7 +82,7 @@ func (f *Feature) withDatabase(db *sql.DB, portalBase string, notify *notifydeli
 		return apichange.ReadSettings(ctx, settings)
 	}
 	f.routes.SaveSettings = func(ctx context.Context, s apichange.Settings, by string) error {
-		return settings.Set(ctx, s, by) //nolint:wrapcheck // the section names itself
+		return settings.Set(ctx, s, by)
 	}
 	if s := notify.AlertChannels(); s != nil {
 		f.routes.CheckRecipients = s.Check

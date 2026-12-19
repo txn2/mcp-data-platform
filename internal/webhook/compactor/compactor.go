@@ -345,7 +345,7 @@ func (w *Worker) WindowEvents(ctx context.Context, _ whsource.Source, h whstore.
 
 // Live returns the windows of a source not yet expired.
 func (w *Worker) Live(ctx context.Context, source string) ([]whstore.Window, error) {
-	return w.deps.Windows.Live(ctx, source) //nolint:wrapcheck // the store names itself
+	return w.deps.Windows.Live(ctx, source)
 }
 
 // recordRun keeps one compaction's figures for the webhooks page and reports

@@ -178,7 +178,7 @@ func (h *Handle) documentFromAsset(ctx context.Context, asset *portaldomain.Asse
 	}
 	doc.Body = strings.Join(parts, "\n\n")
 	if err := notification.ValidateDocument(doc); err != nil {
-		return doc, err //nolint:wrapcheck // the message is already the caller's
+		return doc, err
 	}
 	return doc, nil
 }

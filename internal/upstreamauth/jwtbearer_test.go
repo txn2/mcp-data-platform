@@ -143,7 +143,7 @@ func newWiredJWTBearer(t *testing.T, c Config) (Authenticator, *sinkRecorder) {
 func applyTo(t *testing.T, a Authenticator) (*http.Request, error) {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://erp.example.com/v1/thing", http.NoBody)
-	return req, a.Apply(req) //nolint:wrapcheck // the test reads the authenticator's own error
+	return req, a.Apply(req)
 }
 
 func TestParseJWTBearerAppliesTheGrantDefaults(t *testing.T) {

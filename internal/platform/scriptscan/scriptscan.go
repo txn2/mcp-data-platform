@@ -123,7 +123,7 @@ func (h Host) answer(resource string, data []byte) (map[string]any, error) {
 		}
 		out, err := h.Calls.CallTool(h.Ctx, Capability, kept)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the recording's answer, named by the binding
+			return nil, err
 		}
 		return declared(out)
 	}
@@ -158,7 +158,7 @@ func (h Host) read(resource string) ([]byte, error) {
 	}
 	out, err := h.Calls.CallTool(h.Ctx, scriptsession.ResourceRead, map[string]any{keyResource: resource})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the read names the resource
+		return nil, err
 	}
 	encoded, ok := out[keyContent].(string)
 	if !ok {

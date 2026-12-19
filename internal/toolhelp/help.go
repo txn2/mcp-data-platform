@@ -185,7 +185,7 @@ func helpResult(h toolHelp) (mcp.Result, error) {
 	sort.SliceStable(h.Common, func(i, j int) bool { return h.Common[i].Required && !h.Common[j].Required })
 	b, err := wirejson.Marshal(h)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a fixed struct of strings and maps
+		return nil, err
 	}
 	return &mcp.CallToolResult{
 		Content:           []mcp.Content{&mcp.TextContent{Text: string(b)}},

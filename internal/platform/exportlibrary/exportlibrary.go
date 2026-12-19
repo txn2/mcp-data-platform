@@ -130,7 +130,7 @@ func CheckArgs(library bool, scope, scopeID, index string) (string, error) {
 	}
 	p, err := indexpolicy.Parse(index)
 	if err != nil {
-		return "", err //nolint:wrapcheck // the sentence names the argument's values
+		return "", err
 	}
 	return string(p), nil
 }

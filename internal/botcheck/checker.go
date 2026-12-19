@@ -91,7 +91,7 @@ func (c *Checker) Usable(ctx context.Context, name string) error {
 func (c *Checker) Issue(ctx context.Context, check, endpoint string) (Challenge, error) {
 	chk, err := c.Checks.Get(ctx, check)
 	if err != nil {
-		return Challenge{}, err //nolint:wrapcheck // the store names the read
+		return Challenge{}, err
 	}
 	if chk.NeedsBrowser() {
 		return Challenge{Check: chk.Name, Provider: chk.Provider, SiteKey: chk.SiteKey}, nil
@@ -118,7 +118,7 @@ func (c *Checker) Issue(ctx context.Context, check, endpoint string) (Challenge,
 func (c *Checker) Verify(ctx context.Context, check, endpoint, answer string) error {
 	chk, err := c.Checks.Get(ctx, check)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names the read
+		return err
 	}
 	if answer == "" {
 		return ErrMissing
@@ -152,7 +152,7 @@ func (c *Checker) verifyProvider(ctx context.Context, chk Check, endpoint, token
 		return fmt.Errorf("reading the %s secret key: %w", chk.Provider, err)
 	}
 	if err := c.Verifier.Verify(ctx, chk.Provider, secret, token); err != nil {
-		return err //nolint:wrapcheck // ErrInvalid and ErrReplayed are matched by the caller as they are
+		return err
 	}
 	sum := sha256.Sum256([]byte(token))
 	return c.use(ctx, chk.Provider+":"+hex.EncodeToString(sum[:]), endpoint, c.now().Add(providerTokenTTL))
@@ -162,7 +162,7 @@ func (c *Checker) verifyProvider(ctx context.Context, chk Check, endpoint, token
 func (c *Checker) use(ctx context.Context, id, endpoint string, expires time.Time) error {
 	first, err := c.Answers.Use(ctx, id, endpoint, expires)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was doing
+		return err
 	}
 	if !first {
 		return ErrReplayed

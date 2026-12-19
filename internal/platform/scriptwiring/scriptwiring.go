@@ -235,7 +235,7 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 		Buckets: bucketsource.FromToolkits(deps.Toolkits, deps.Personas),
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the configuration's own sentence
+		return nil, err
 	}
 	if rt != nil && endpoints.Commands != nil {
 		endpoints.Commands.PageAllowed = rt.PageAllowed

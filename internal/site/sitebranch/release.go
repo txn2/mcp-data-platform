@@ -47,7 +47,7 @@ func (s *Service) Release(ctx context.Context, actor sitesvc.Actor, req ReleaseR
 	}
 	orig, err := s.Sites.Find(ctx, st.Branch.OriginalID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.manages(ctx, actor, orig, "Releasing into "+orig.Name); err != nil {
 		return nil, err
@@ -103,7 +103,7 @@ func (s *Service) into(ctx context.Context, actor sitesvc.Actor, l landing) (*si
 		return nil, err
 	}
 	if err := s.Store.ReleaseBranch(c.ctx, st.ID, number, rel, move); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return rel, nil
 }

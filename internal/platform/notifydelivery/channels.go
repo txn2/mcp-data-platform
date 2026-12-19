@@ -75,7 +75,7 @@ func (h *Handle) ChannelActivity(ctx context.Context, name string) (notification
 	if h == nil || h.activity == nil {
 		return notification.ChannelActivity{}, errors.New("notification channels unavailable: no database configured")
 	}
-	return h.activity.ChannelActivity(ctx, name) //nolint:wrapcheck // the store names the channel
+	return h.activity.ChannelActivity(ctx, name)
 }
 
 // testDocument is what a test send delivers: enough for the administrator to

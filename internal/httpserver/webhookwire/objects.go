@@ -38,7 +38,7 @@ func (o objects) PutObject(ctx context.Context, bucket, key string, data []byte,
 		_, err := o.c.PutObject(ctx, &s3client.PutObjectInput{
 			Bucket: bucket, Key: key, Body: data, ContentType: contentType,
 		})
-		return int64(len(data)), err //nolint:wrapcheck // wrapped below, once
+		return int64(len(data)), err
 	})
 	if err != nil {
 		return fmt.Errorf("s3 put: %w", err)
@@ -52,7 +52,7 @@ func (o objects) GetObject(ctx context.Context, bucket, key string) ([]byte, err
 	_, err := objectobs.Do(ctx, purpose, objectobs.OpGet, bucket, func(ctx context.Context) (int64, error) {
 		var err error
 		obj, err = o.c.GetObject(ctx, bucket, key)
-		return 0, err //nolint:wrapcheck // wrapped below, once
+		return 0, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("s3 get: %w", err)
@@ -90,7 +90,7 @@ func (o objects) listPage(ctx context.Context, bucket, prefix, token string) (*s
 	_, err := objectobs.Do(ctx, purpose, objectobs.OpList, bucket, func(ctx context.Context) (int64, error) {
 		var err error
 		out, err = o.c.ListObjects(ctx, bucket, prefix, "", listPage, token)
-		return 0, err //nolint:wrapcheck // wrapped below, once
+		return 0, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("s3 list: %w", err)
@@ -101,7 +101,7 @@ func (o objects) listPage(ctx context.Context, bucket, prefix, token string) (*s
 // DeleteObject removes one object.
 func (o objects) DeleteObject(ctx context.Context, bucket, key string) error {
 	_, err := objectobs.DoObject(ctx, purpose, objectobs.OpDelete, objectobs.Object{Bucket: bucket, Key: key}, func(ctx context.Context) (int64, error) {
-		return 0, o.c.DeleteObject(ctx, bucket, key) //nolint:wrapcheck // wrapped below, once
+		return 0, o.c.DeleteObject(ctx, bucket, key)
 	})
 	if err != nil {
 		return fmt.Errorf("s3 delete: %w", err)

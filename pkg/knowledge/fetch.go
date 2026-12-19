@@ -233,7 +233,7 @@ func (r *Router) Fetch(ctx context.Context, ref string, caller Caller) (*Documen
 			// the caller matches with errors.Is and renders as a structured not-found) or
 			// a provider error the provider already contextualized; wrapping here would
 			// add a redundant layer and obscure the sentinel.
-			return nil, err //nolint:wrapcheck // deliberate passthrough; preserves the ErrNotFound sentinel
+			return nil, err
 		}
 		return doc, nil
 	}

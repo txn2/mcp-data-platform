@@ -229,7 +229,7 @@ func scanMeta(row scanner, extra ...any) (Secret, error) {
 		&s.Kind, &p.Algorithm, &p.Digits, &p.Period,
 	}, extra...)
 	if err := row.Scan(dest...); err != nil {
-		return Secret{}, err //nolint:wrapcheck // callers wrap, and test for sql.ErrNoRows
+		return Secret{}, err
 	}
 	s.AllowConnections = append(make([]string, 0, len(conns)), conns...)
 	s.AllowPersonas = append(make([]string, 0, len(personas)), personas...)

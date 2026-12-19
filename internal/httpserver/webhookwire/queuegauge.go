@@ -21,7 +21,7 @@ func registerCompactionGauge(m *observability.Metrics, windows *whstore.Store) {
 	m.RegisterBackgroundQueue(bgloop.NameWebhookCompactor, func(ctx context.Context) ([]observability.BackgroundQueueSample, error) {
 		st, err := windows.CompactionState(ctx)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the store's message names the read
+			return nil, err
 		}
 		return []observability.BackgroundQueueSample{{
 			Pending: st.Pending, Running: st.Running, Waiting: st.Waiting, OldestAge: st.OldestOwed,

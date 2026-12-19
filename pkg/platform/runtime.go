@@ -108,7 +108,7 @@ func (p *Platform) WireRuntime(rc RuntimeConfig) error {
 	// compared with the inventory the deployment names.
 	ctx := context.Background()
 	if err := toolinventory.Verify(ctx, toolInventoryDeps(ctx, p)); err != nil {
-		return err //nolint:wrapcheck // the seam's message is the whole finding; wrapping would say "runtime wiring" twice
+		return err
 	}
 	p.lifecycle.MarkWired()
 	readGraphQLSchemas(ctx)

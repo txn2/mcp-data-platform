@@ -65,16 +65,16 @@ func (r *Recorder) Log(ctx context.Context, event audit.Event) error {
 				"error", logsan.SanitizeForLog(lerr.Error()))
 		}
 	}
-	return err //nolint:wrapcheck // the audit store's error, unchanged
+	return err
 }
 
 // Query passes through to the audit store.
 func (r *Recorder) Query(ctx context.Context, filter audit.QueryFilter) ([]audit.Event, error) {
-	return r.inner.Query(ctx, filter) //nolint:wrapcheck // a pass-through
+	return r.inner.Query(ctx, filter)
 }
 
 // Close passes through to the audit store.
-func (r *Recorder) Close() error { return r.inner.Close() } //nolint:wrapcheck // a pass-through
+func (r *Recorder) Close() error { return r.inner.Close() }
 
 // edgesOf returns the edges a successful writing statement makes, or none.
 func (r *Recorder) edgesOf(event audit.Event) []catalog.Edge {

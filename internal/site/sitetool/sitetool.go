@@ -650,7 +650,7 @@ func (t *Tool) handlers() map[string]handler {
 			}
 			made, err := s.Create(ctx, a, in.Name, in.Description)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
+				return nil, err
 			}
 			return created{Site: made, Next: nextGuide}, nil
 		},
@@ -665,7 +665,7 @@ func (t *Tool) handlers() map[string]handler {
 			}
 			if in.MainEnvironment != nil {
 				if _, err := s.SetMainEnvironment(ctx, a, in.Site, *in.MainEnvironment); err != nil {
-					return nil, err //nolint:wrapcheck // the caller's message
+					return nil, err
 				}
 			}
 			if in.Description != "" {
@@ -715,7 +715,7 @@ func (t *Tool) handlers() map[string]handler {
 				// answers for it (#2659).
 				res.Routing = t.Routing.Of(ctx, a.Admin, []string{res.Hostname})[res.Hostname]
 			}
-			return res, err //nolint:wrapcheck // the caller's message
+			return res, err
 		},
 		CmdSetDomain: t.setDomain,
 		CmdRemoveDomain: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
@@ -733,7 +733,7 @@ func (t *Tool) handlers() map[string]handler {
 		CmdRemoveEnvironment: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			st, err := t.ops().RemoveEnvironment(ctx, a, in.Site, in.Environment)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the caller's message
+				return nil, err
 			}
 			return map[string]any{keyRemoved: in.Environment, keySite: st}, nil
 		},
@@ -770,7 +770,7 @@ func (t *Tool) renameEnvironment(ctx context.Context, a sitesvc.Actor, in Input)
 	}
 	st, err := t.ops().RenameEnvironment(ctx, a, in.Site, in.Environment, in.RenameTo)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return &sitesvc.EnvironmentResult{Site: st, Status: sitesvc.StatusDone}, nil
 }
@@ -790,10 +790,10 @@ func (t *Tool) changeSettings(ctx context.Context, a sitesvc.Actor, in Input) (a
 		return t.setStatus(ctx, a, in)
 	}
 	if err != nil || in.Main == nil || !*in.Main {
-		return res, err //nolint:wrapcheck // the caller's message
+		return res, err
 	}
 	if res.Site, err = t.Service.SetMainEnvironment(ctx, a, in.Site, in.Environment); err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return res, nil
 }
@@ -823,7 +823,7 @@ func (t *Tool) setStatus(ctx context.Context, a sitesvc.Actor, in Input) (any, e
 		}
 		c.BackAt = &at
 	}
-	return t.ops().SetStatus(ctx, a, in.Site, in.Environment, c) //nolint:wrapcheck // the caller's message
+	return t.ops().SetStatus(ctx, a, in.Site, in.Environment, c)
 }
 
 // placeOf is the place a call names, nil for none.
@@ -840,7 +840,7 @@ func placeOf(in Input) *site.Place {
 func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	st, err := t.Service.Find(ctx, in.Site)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	t.ops().MarkUnmatched(ctx, st)
 	domains, err := t.Service.Store.SiteDomains(ctx, st.ID)
@@ -863,7 +863,7 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 	}
 	perms, err := t.Service.PermissionsOf(ctx, actor, st)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	if guide := readGuide(ctx, t.Service, actor, st.Name); guide != nil {
 		out[fieldGuide] = guide
@@ -939,7 +939,7 @@ func (t *Tool) releases(ctx context.Context, _ sitesvc.Actor, in Input) (any, er
 	}
 	st, err := t.Service.Find(ctx, in.Site)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	all, err := t.Service.Store.Releases(ctx, st.ID)
 	if err != nil {
@@ -956,7 +956,7 @@ func (t *Tool) releases(ctx context.Context, _ sitesvc.Actor, in Input) (any, er
 func (t *Tool) deployments(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
 	st, err := t.Service.Find(ctx, in.Site)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	list, err := t.Service.Store.Deployments(ctx, st.ID, in.Environment, 0)
 	if err != nil {
@@ -972,7 +972,7 @@ func (t *Tool) deployments(ctx context.Context, _ sitesvc.Actor, in Input) (any,
 func (t *Tool) publish(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	if in.Archive != "" || in.Folder != "" || in.FromBucket != nil || namesContentRef(in.Files) {
 		if err := t.Service.MayPublish(ctx, actor, in.Site, in.Environment); err != nil {
-			return nil, err //nolint:wrapcheck // the caller's message
+			return nil, err
 		}
 	}
 	set, err := t.filesOf(ctx, in)
@@ -983,7 +983,7 @@ func (t *Tool) publish(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		Site: in.Site, Environment: in.Environment, Source: set.source, Note: in.Note, Files: set.files, Base: in.Base, Remove: set.removed, DryRun: in.DryRun,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	answer, err := publishAnswer(pub, in.Verbose)
 	if err != nil {
@@ -1031,10 +1031,10 @@ func (t *Tool) filesOf(ctx context.Context, in Input) (*fileSet, error) {
 	}
 	if in.Archive != "" {
 		files, err := t.Sources.Archive(ctx, in.Archive)
-		return &fileSet{files: files, source: in.Archive}, err //nolint:wrapcheck // the caller's message
+		return &fileSet{files: files, source: in.Archive}, err
 	}
 	files, err := t.Sources.Folder(ctx, in.Scope, in.ScopeID, in.Folder)
-	return &fileSet{files: files, source: in.Folder}, err //nolint:wrapcheck // the caller's message
+	return &fileSet{files: files, source: in.Folder}, err
 }
 
 // bucketFiles reads a publish's files from a bucket prefix.
@@ -1044,7 +1044,7 @@ func (t *Tool) bucketFiles(ctx context.Context, src bucketsource.Source) (*fileS
 		return nil, &sitesvc.RefusedError{Msg: "this deployment cannot publish from a bucket"}
 	}
 	files, err := bs.Bucket(ctx, src)
-	return &fileSet{files: files, source: src.String()}, err //nolint:wrapcheck // the caller's message
+	return &fileSet{files: files, source: src.String()}, err
 }
 
 // decodeFiles reads a publish's file entries into the files it writes, the
@@ -1102,17 +1102,17 @@ func (t *Tool) crawl(ctx context.Context, actor sitesvc.Actor, in Input) (any, e
 		return nil, &sitesvc.RefusedError{Msg: "this deployment cannot crawl a site"}
 	}
 	if err := t.Service.MayPublish(ctx, actor, in.Site, in.Environment); err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	got, err := t.Crawler.Crawl(ctx, sitecrawl.Request{Start: in.URL, FormMap: in.FormMap, PortalURL: t.PortalURL})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	pub, err := t.Service.Publish(ctx, actor, sitesvc.PublishRequest{
 		Site: in.Site, Environment: in.Environment, Source: "crawl " + sitecrawl.SourceOf(in.URL), Note: in.Note, Files: got.Files,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	skipped := got.Skipped
 	if skipped == nil {
@@ -1154,7 +1154,7 @@ func listSites(ctx context.Context, s *sitesvc.Service, in Input) (any, error) {
 	}
 	list, err := s.Store.List(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	domains, err := s.Store.Domains(ctx)
 	if err != nil {
@@ -1166,7 +1166,7 @@ func listSites(ctx context.Context, s *sitesvc.Service, in Input) (any, error) {
 	}
 	ids, narrows, err := in.IDs(ctx, linkfilter.KindSite)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // worded for the caller
+		return nil, err
 	}
 	list = slices.DeleteFunc(list, func(st site.Site) bool {
 		return !site.Matches(&st, bySite[st.ID], in.Query) || !linkfilter.Keep(ids, narrows, st.Name)
@@ -1200,7 +1200,7 @@ func (t *Tool) setDomain(ctx context.Context, a sitesvc.Actor, in Input) (any, e
 		Public: in.Public, Reason: in.Reason, Role: siteenv.DomainRole{Primary: in.Primary, Mode: in.Mode},
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return res, nil
 }
@@ -1212,13 +1212,13 @@ func (t *Tool) domains(ctx context.Context, a sitesvc.Actor, in Input) (any, err
 	if in.Hostname != "" && t.Certificates != nil {
 		d, err := sitecert.Managed(ctx, t.Service, a, in.Hostname)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the caller's message
+			return nil, err
 		}
-		return t.Certificates.CheckAgain(ctx, d.Hostname) //nolint:wrapcheck // the caller's message
+		return t.Certificates.CheckAgain(ctx, d.Hostname)
 	}
 	list, err := t.Service.Store.Domains(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return map[string]any{"domains": t.certified(ctx, a, t.Routing.Domains(ctx, a.Admin, list))}, nil
 }

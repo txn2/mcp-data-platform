@@ -228,7 +228,7 @@ func (p *Pattern) matches(thread *starlark.Thread, s string, limit int, name str
 	}
 	all := p.re.FindAllStringSubmatchIndex(s, limit)
 	if err := scriptguard.Reserve(thread, int64(len(all))*per, name); err != nil {
-		return nil, err //nolint:wrapcheck // the refusal names the call
+		return nil, err
 	}
 	return all, nil
 }

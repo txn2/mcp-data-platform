@@ -22,7 +22,7 @@ import (
 func (h *hostState) notify(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	payload, err := scriptnotify.Send(b, args, kwargs, h.runLink())
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the reader names the binding
+		return nil, err
 	}
 	return h.issueNotify(b, payload)
 }
@@ -32,7 +32,7 @@ func (h *hostState) notify(_ *starlark.Thread, b *starlark.Builtin, args starlar
 func (h *hostState) publish(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	payload, err := scriptnotify.Publish(b, args, kwargs)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the reader names the binding
+		return nil, err
 	}
 	return h.issueNotify(b, payload)
 }
@@ -45,7 +45,7 @@ func (h *hostState) publish(_ *starlark.Thread, b *starlark.Builtin, args starla
 // is not something a dry run may do.
 func (h *hostState) issueNotify(b *starlark.Builtin, payload map[string]any) (starlark.Value, error) {
 	if h.opts.Notices != nil {
-		return scriptdecide.Queue(b, h.opts.Notices, payload) //nolint:wrapcheck // the binding names itself
+		return scriptdecide.Queue(b, h.opts.Notices, payload)
 	}
 	if h.opts.Caller == nil {
 		return nil, fmt.Errorf("host binding %s is not available in this context", b.Name())
@@ -62,7 +62,7 @@ func (h *hostState) issueNotify(b *starlark.Builtin, payload map[string]any) (st
 		h.writes = append(h.writes, WriteRecord{Tool: scriptnotify.Tool, Call: decision.Call})
 	}
 	h.noteChannel(payload, out)
-	return starlarkconv.ToStarlark(out) //nolint:wrapcheck // the converter names the value it could not convert
+	return starlarkconv.ToStarlark(out)
 }
 
 // runLink is the page of the run making the call, or nothing when this
@@ -73,5 +73,5 @@ func (h *hostState) runLink() string {
 
 // count is platform.count, through the run's counter (scriptdecide.Count).
 func (h *hostState) count(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-	return scriptdecide.Count(h.ctx, h.opts.Counter, b, args, kwargs) //nolint:wrapcheck // the binding names itself
+	return scriptdecide.Count(h.ctx, h.opts.Counter, b, args, kwargs)
 }

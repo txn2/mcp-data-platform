@@ -234,14 +234,14 @@ func (s *Service) List(ctx context.Context, actor Actor, f Filter) ([]Request, e
 	if !actor.Admin {
 		f.Requester, f.Approver, f.ApproverPersona = actor.Email, actor.Email, actor.Persona
 	}
-	return s.Store.List(ctx, f) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.List(ctx, f)
 }
 
 // Get is one request actor may read.
 func (s *Service) Get(ctx context.Context, actor Actor, id string) (*Request, error) {
 	r, err := s.Store.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if !mayRead(actor, r) {
 		return nil, ErrNotFound
@@ -271,7 +271,7 @@ func (s *Service) DecideAllowance(ctx context.Context, actor Actor, id string, r
 	}
 	cur, err := s.Store.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if k := kindOf(cur.SubjectKind, cur.Purpose); actor.Agent && (k == KindSite || k == KindApplication) {
 		// #2643: moving an environment people use, making a domain public or
@@ -315,7 +315,7 @@ func (s *Service) decideVersion(ctx context.Context, actor Actor, cur *Request, 
 func (s *Service) record(ctx context.Context, actor Actor, cur *Request, d Decision) (*Request, error) {
 	r, err := s.Store.Decide(ctx, cur.ID, d)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if s.Notifier == nil {
 		return r, nil
@@ -421,7 +421,7 @@ func (s *Service) RecordSelfApproval(ctx context.Context, actor Actor, sc *scrip
 		return err
 	}
 	_, err = s.Store.Decide(ctx, id, Decision{Status: StatusApproved, By: actor.Email, SelfApproved: true, At: s.now()})
-	return err //nolint:wrapcheck // read by identity
+	return err
 }
 
 // selfRequest files the request an administrator's binding decides, or names
@@ -441,11 +441,11 @@ func (s *Service) selfRequest(ctx context.Context, actor Actor, sc *script.Scrip
 	}
 	err = s.Store.Insert(ctx, r)
 	if !errors.Is(err, ErrPending) {
-		return r.ID, err //nolint:wrapcheck // read by identity
+		return r.ID, err
 	}
 	pending, err := s.Store.List(ctx, Filter{Status: StatusPending, ScriptID: sc.ID})
 	if err != nil {
-		return "", err //nolint:wrapcheck // read by identity
+		return "", err
 	}
 	for _, p := range pending {
 		if p.Version == version && p.Purpose == PurposeFormPublic {
@@ -713,5 +713,5 @@ func (s *Service) RecordReleaseSelfApproval(ctx context.Context, actor Actor, in
 		return fmt.Errorf("recording the approval: %w", err)
 	}
 	_, err := s.Store.Decide(ctx, id, Decision{Status: StatusApproved, By: actor.Email, SelfApproved: true, At: s.now()})
-	return err //nolint:wrapcheck // read by identity
+	return err
 }

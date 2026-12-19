@@ -230,7 +230,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	}
 	portal := parsePortal(d.PortalURL)
 	if err := d.Config.Validate(portal.Hostname(), d.CookieDomain); err != nil {
-		return nil, err //nolint:wrapcheck // the configuration's own sentence
+		return nil, err
 	}
 	store := sitestore.New(d.DB)
 	apps := appstore.New(d.DB)
@@ -321,7 +321,7 @@ func contentPages(d Deps, store *sitestore.Store, svc *sitesvc.Service) *sitecon
 		Store: store, Service: svc, Objects: objects, Bucket: svc.Bucket, MaxFiles: func() int { return svc.Limits().MaxFiles },
 		Read: func(ctx context.Context, key string) ([]byte, error) {
 			body, _, err := blobs.GetObject(ctx, bucket, key)
-			return body, err //nolint:wrapcheck // said by the renderer
+			return body, err
 		},
 		Invalidate: func(name string) {
 			if svc.Invalidate != nil {
@@ -518,7 +518,7 @@ func (s sources) archiveSource(ctx context.Context, res *resource.Resource, limi
 	}
 	body, err := s.reader.Bytes(ctx, res, limit)
 	if err != nil {
-		return unarchive.Source{}, err //nolint:wrapcheck // the reader's own sentence
+		return unarchive.Source{}, err
 	}
 	return unarchive.Source{Name: res.Filename, Size: int64(len(body)), Fetch: func(_ context.Context, off, length int64) ([]byte, error) {
 		end := min(off+length, int64(len(body)))
@@ -535,9 +535,9 @@ func (s sources) archiveSource(ctx context.Context, res *resource.Resource, limi
 func (s sources) File(ctx context.Context, ref string) ([]byte, error) {
 	res, err := s.reader.Resolve(ctx, ref, resourcewrite.CallerClaims(ctx))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the reader's own sentence, the same for missing and unreadable
+		return nil, err
 	}
-	return s.reader.Bytes(ctx, res, s.limits().MaxFileBytes) //nolint:wrapcheck // the reader's own sentence
+	return s.reader.Bytes(ctx, res, s.limits().MaxFileBytes)
 }
 
 // Folder reads a managed-resource folder's files.

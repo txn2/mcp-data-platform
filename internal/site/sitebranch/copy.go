@@ -42,12 +42,12 @@ type copier struct {
 func (s *Service) copying(ctx context.Context, from, to *site.Site) (*copier, func(), error) {
 	source, err := s.Store.HoldUpload(ctx, from.ID)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	target, err := s.Store.HoldUpload(ctx, to.ID)
 	if err != nil {
 		source.Release(ctx)
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	done := func() {
 		source.Release(ctx)
@@ -64,17 +64,17 @@ func (s *Service) copying(ctx context.Context, from, to *site.Site) (*copier, fu
 func (c *copier) release(number int) (*site.Release, error) {
 	src, err := c.svc.Store.Release(c.ctx, c.from.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if src.Pruned {
 		return nil, refused("release %d of %s was removed by the release limit, so its files are gone", number, c.from.Name)
 	}
 	if c.copied, err = c.svc.Trees(c.ctx, c.from.ID, c.to.Name, src); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	index, err := c.svc.Store.Tree(c.ctx, src.ID, site.TreeRender)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := c.files(slices.Concat(c.copied.Output, c.copied.Source, index)); err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func byDigest(files []site.File) []site.File {
 func (c *copier) files(files []site.File) error {
 	stored, err := c.svc.Store.StoredFiles(c.ctx, c.to.ID)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	held := make(map[string]bool, len(stored))
 	for _, f := range stored {
@@ -137,7 +137,7 @@ func objectOf(f site.File) string {
 func (c *copier) file(ctx context.Context, f site.File) error {
 	for _, h := range c.holds {
 		if err := h.Renew(ctx); err != nil {
-			return err //nolint:wrapcheck // read by identity
+			return err
 		}
 	}
 	for _, form := range storedForms {
@@ -165,7 +165,7 @@ func (c *copier) content(rel *site.Release) (site.Rendering, error) {
 	}
 	releases, err := c.svc.Store.Releases(c.ctx, c.to.ID)
 	if err != nil {
-		return site.Rendering{}, err //nolint:wrapcheck // the store's own sentence
+		return site.Rendering{}, err
 	}
 	next := 1
 	for _, r := range releases {
@@ -179,5 +179,5 @@ func (c *copier) content(rel *site.Release) (site.Rendering, error) {
 	if _, ok := errors.AsType[*siterender.RenderError](err); ok {
 		return out, refused("the release does not render with the content of %s, so nothing was released: %s", c.to.Name, err.Error())
 	}
-	return out, err //nolint:wrapcheck // the renderer's own sentence
+	return out, err
 }

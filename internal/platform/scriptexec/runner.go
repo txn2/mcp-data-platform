@@ -507,7 +507,7 @@ func (r *runner) librariesFor(ctx context.Context, v *script.Version) (scriptlib
 	if pr, ok := r.libraries.(pinReader); ok && r.sources != nil {
 		var err error
 		if pins, err = pr.ResourcePins(ctx, v.ID); err != nil {
-			return nil, err //nolint:wrapcheck // the store names the read
+			return nil, err
 		}
 	}
 	return scriptres.With(r.libraries, r.sources, pins, nil), nil

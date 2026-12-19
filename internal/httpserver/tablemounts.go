@@ -518,7 +518,7 @@ func buildWebhooks(p *platform.Platform, address string) (*webhookwire.Webhooks,
 	if exec == nil {
 		return nil, nil //nolint:nilnil // as above
 	}
-	return webhookwire.Build(p, address, exec) //nolint:wrapcheck // names the spool directory
+	return webhookwire.Build(p, address, exec)
 }
 
 // mountTableAdmin registers the administrator's view of table registrations

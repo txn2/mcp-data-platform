@@ -72,15 +72,15 @@ func thumbnailCtx(ctx context.Context) context.Context {
 
 // GetObject reads one object.
 func (t tileBlobs) GetObject(ctx context.Context, bucket, key string) (body []byte, contentType string, err error) {
-	return t.b.GetObject(thumbnailCtx(ctx), bucket, key) //nolint:wrapcheck // a pass-through
+	return t.b.GetObject(thumbnailCtx(ctx), bucket, key)
 }
 
 // PutObject stores one object.
 func (t tileBlobs) PutObject(ctx context.Context, bucket, key string, data []byte, contentType string) error {
-	return t.b.PutObject(thumbnailCtx(ctx), bucket, key, data, contentType) //nolint:wrapcheck // a pass-through
+	return t.b.PutObject(thumbnailCtx(ctx), bucket, key, data, contentType)
 }
 
 // DeleteObject removes one object.
 func (t tileBlobs) DeleteObject(ctx context.Context, bucket, key string) error {
-	return t.b.DeleteObject(thumbnailCtx(ctx), bucket, key) //nolint:wrapcheck // a pass-through
+	return t.b.DeleteObject(thumbnailCtx(ctx), bucket, key)
 }

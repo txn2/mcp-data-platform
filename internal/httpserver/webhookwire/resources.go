@@ -145,7 +145,7 @@ func (h windowResources) Put(ctx context.Context, src whsource.Source, start tim
 			return compactor.StoredWindow{ResourceID: res.ID, Key: res.S3Key}, nil
 		}
 		if !errors.Is(err, resourcewrite.ErrNoSuchResource) {
-			return compactor.StoredWindow{}, err //nolint:wrapcheck // the writer's message names the resource
+			return compactor.StoredWindow{}, err
 		}
 	}
 	folder, filename := address(source, start)
@@ -162,7 +162,7 @@ func (h windowResources) Put(ctx context.Context, src whsource.Source, start tim
 		Origin:      indexpolicy.OriginWebhook,
 	}, systemClaims())
 	if err != nil {
-		return compactor.StoredWindow{}, err //nolint:wrapcheck // the writer's message names the resource
+		return compactor.StoredWindow{}, err
 	}
 	return compactor.StoredWindow{ResourceID: res.ID, Key: res.S3Key}, nil
 }
@@ -174,7 +174,7 @@ func (h windowResources) Key(ctx context.Context, id string) (key string, found 
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, err //nolint:wrapcheck // the writer's message names the resource
+		return "", false, err
 	}
 	return res.S3Key, true, nil
 }
@@ -185,7 +185,7 @@ func (h windowResources) Delete(ctx context.Context, id string) error {
 	if err == nil || errors.Is(err, resourcewrite.ErrNoSuchResource) {
 		return nil
 	}
-	return err //nolint:wrapcheck // the writer's message names the resource
+	return err
 }
 
 // PutFile writes a file of a source into its library at folder/filename: a
@@ -208,7 +208,7 @@ func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whi
 			Content: bytes.NewReader(f.Data), MIMEType: f.ContentType, ChangeSummary: "Read again from the mailbox", Index: src.Config.Index,
 		}, systemClaims())
 		if err != nil {
-			return "", "", err //nolint:wrapcheck // the writer's message names the resource
+			return "", "", err
 		}
 		return res.URI, res.ID, nil
 	}
@@ -223,7 +223,7 @@ func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whi
 		Origin:      indexpolicy.OriginWebhook,
 	}, systemClaims())
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // the writer's message names the resource
+		return "", "", err
 	}
 	return res.URI, res.ID, nil
 }
@@ -268,7 +268,7 @@ func (h formFiles) PutFile(ctx context.Context, src whsource.Source, f epcollect
 		Origin:      indexpolicy.OriginWebhook,
 	}, systemClaims())
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // the writer's message names the resource
+		return "", "", err
 	}
 	return res.URI, res.ID, nil
 }
@@ -350,7 +350,7 @@ func (h windowResources) ListAttachments(ctx context.Context, src whsource.Sourc
 // address.
 func (h windowResources) MoveFolder(ctx context.Context, src whsource.Source, from, to string) error {
 	scope, scopeID := h.libraryOf(src)
-	return h.w.MoveFolder(ctx, resource.FolderRename{ //nolint:wrapcheck // the writer's message names the folder
+	return h.w.MoveFolder(ctx, resource.FolderRename{
 		Library: resource.ScopeFilter{Scope: scope, ScopeID: scopeID}, From: from, To: to,
 	}, systemClaims())
 }
@@ -378,5 +378,5 @@ func (h windowResources) DeleteFolder(ctx context.Context, src whsource.Source, 
 	if err == nil || errors.Is(err, resource.ErrFolderEmpty) || errors.Is(err, resource.ErrFoldersUnsupported) {
 		return nil
 	}
-	return err //nolint:wrapcheck // the writer's message names the folder
+	return err
 }

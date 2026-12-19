@@ -36,7 +36,7 @@ type pgDatabase struct{ *postgreskit.Toolkit }
 func (d pgDatabase) Listen(ctx context.Context, connection string, channels []string) (whpg.Listener, error) {
 	l, err := d.Toolkit.Listen(ctx, connection, channels)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit names the connection and channel
+		return nil, err
 	}
 	return l, nil
 }
@@ -44,7 +44,6 @@ func (d pgDatabase) Listen(ctx context.Context, connection string, channels []st
 // pgLock holds a postgres source's listener to one replica at a time.
 func pgLock(db *sql.DB) whpg.Lock {
 	return func(ctx context.Context, source string) (func(), bool, error) {
-		//nolint:wrapcheck // the lock package names itself
 		return advisorylock.Try(ctx, db, advisorylock.Pair(whpg.LockKeyspace, whpg.LockKey(source)))
 	}
 }
@@ -77,11 +76,11 @@ func (d sourceDatabase) Check(ctx context.Context, src whsource.Source) error {
 	}
 	p := src.Config.Postgres
 	if p.Mode == whsource.PostgresOutbox {
-		return db.CheckOutbox(ctx, p.Connection, p.Table) //nolint:wrapcheck // names the connection and the table
+		return db.CheckOutbox(ctx, p.Connection, p.Table)
 	}
 	l, err := db.Toolkit.Listen(ctx, p.Connection, p.Channels)
 	if err != nil {
-		return err //nolint:wrapcheck // names the connection and the channel
+		return err
 	}
 	l.Close()
 	return nil
@@ -89,7 +88,7 @@ func (d sourceDatabase) Check(ctx context.Context, src whsource.Source) error {
 
 // Listener implements whadmin.Database.
 func (d sourceDatabase) Listener(ctx context.Context, source string) (whpgstate.State, error) {
-	return d.states.Get(ctx, source) //nolint:wrapcheck // the store names itself
+	return d.states.Get(ctx, source)
 }
 
 // adminDatabase is the admin side of the postgres input, nil when the

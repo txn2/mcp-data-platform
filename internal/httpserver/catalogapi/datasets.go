@@ -220,7 +220,7 @@ func (h *Handler) liveReference(ctx context.Context, c *caller, d *catalog.Datas
 func (h *Handler) lineage(ctx context.Context, c *caller, ref string, dir catalog.Direction) ([]catalog.Hop, error) {
 	hops, err := h.deps.Store.Lineage(ctx, ref, dir, lineageDepth)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // writeStoreError reports it
+		return nil, err
 	}
 	out := make([]catalog.Hop, 0, len(hops))
 	for _, hop := range hops {

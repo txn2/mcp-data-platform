@@ -79,7 +79,7 @@ func testExtraction(req ArchiveExtraction) resourcewrite.Extraction {
 
 func (e testExtractor) MeasureArchive(ctx context.Context, req ArchiveExtraction, claims resource.Claims) (ArchiveMeasure, error) {
 	m, err := e.x.MeasureArchive(ctx, testExtraction(req), claims)
-	return ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err //nolint:wrapcheck // the extractor's own sentence
+	return ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err
 }
 
 func (e testExtractor) ExtractArchive(
@@ -87,13 +87,13 @@ func (e testExtractor) ExtractArchive(
 ) (*ExtractedArchive, error) {
 	out, err := e.x.ExtractArchive(ctx, testExtraction(req), claims)
 	if out == nil {
-		return nil, err //nolint:wrapcheck // the extractor's own sentence, as the platform's adapter passes it
+		return nil, err
 	}
 	result := &ExtractedArchive{Format: out.Format, Skipped: out.Skipped}
 	for _, m := range out.Members {
 		result.Members = append(result.Members, ExtractedMember{Member: m.Member, ResourceLanding: m.Landing})
 	}
-	return result, err //nolint:wrapcheck // as above
+	return result, err
 }
 
 func zipArchive(t *testing.T, name, body string) string {

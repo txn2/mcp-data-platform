@@ -259,7 +259,7 @@ func (s *Service) lockedPass(ctx context.Context) error {
 func (s *Service) Pass(ctx context.Context) error {
 	due, err := s.Store.DueCertificates(ctx, s.now().Add(-RecheckEvery), passBatch)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names the step
+		return err
 	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallel)

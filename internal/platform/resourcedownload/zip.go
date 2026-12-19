@@ -428,7 +428,7 @@ func (s *Service) openObject(ctx context.Context, p pinned) (io.ReadCloser, erro
 	if reader, ok := s.objects.(blobserve.RangeReader); ok && p.size > 0 {
 		return io.NopCloser(blobserve.NewRangeSource(p.size, func(offset, length int64) ([]byte, error) {
 			body, _, err := reader.GetObjectRange(ctx, s.bucket, p.key, offset, length)
-			return body, err //nolint:wrapcheck // named by RangeSource.Read
+			return body, err
 		})), nil
 	}
 	body, _, err := s.objects.GetObject(ctx, s.bucket, p.key)

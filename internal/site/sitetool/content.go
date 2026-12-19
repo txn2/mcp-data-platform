@@ -113,7 +113,7 @@ func (c *Content) run(ctx context.Context, actor sitesvc.Actor, q contentCall) (
 func (c *Content) onFile(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
 	file, err := c.Service.ReadFile(ctx, actor, q.ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	syntax := textpatch.SyntaxForContentType(file.ContentType)
 	var fields map[string]any
@@ -130,7 +130,7 @@ func (c *Content) onFile(ctx context.Context, actor sitesvc.Actor, q contentCall
 		})
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	fields[fieldVersion], fields[fieldType], fields[fieldEnv] = file.Release, file.ContentType, file.Environment
 	return fields, nil
@@ -149,7 +149,7 @@ func (c *Content) onTree(ctx context.Context, actor sitesvc.Actor, q contentCall
 	case actionLocate:
 		found, err := c.Service.LocateTree(ctx, actor, q.ref, locateQuery(q.in), sitetree.Page{Offset: q.in.Offset, Release: q.in.Version})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // read by fail
+			return nil, err
 		}
 		fields := map[string]any{
 			fieldVersion: found.Release, fieldEnv: found.Environment, fieldFiles: found.Files, textpatch.FieldCount: found.Count,
@@ -163,13 +163,13 @@ func (c *Content) onTree(ctx context.Context, actor sitesvc.Actor, q contentCall
 	case actionOutline:
 		list, err := c.Service.Tree(ctx, actor, q.ref, q.in.Offset, q.in.Limit)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // read by fail
+			return nil, err
 		}
 		return map[string]any{fieldVersion: list.Release, fieldEnv: list.Environment, fieldFiles: list.Files, fieldTotal: list.Total, textpatch.FieldTruncated: list.Truncated}, nil
 	case actionStats:
 		list, err := c.Service.Tree(ctx, actor, q.ref, 0, 1)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // read by fail
+			return nil, err
 		}
 		return map[string]any{fieldVersion: list.Release, fieldEnv: list.Environment, fieldTotal: list.Total}, nil
 	}
@@ -184,18 +184,18 @@ func (c *Content) folder(ctx context.Context, actor sitesvc.Actor, q contentCall
 		return nil, &sitesvc.RefusedError{Msg: "section, selector and line_start and line_end read part of one file: name one with mcp:site:<site>/<environment>/<path>"}
 	}
 	if err := sitepatch.CheckPattern(in.PathPattern); err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	open, err := c.Service.OpenFolder(ctx, actor, q.ref, in.Version)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	got, err := sitefolder.Read(ctx, open.Tree, sitefolder.Request{
 		Match:  func(p string) bool { return sitepatch.Matches(in.PathPattern, p) },
 		Offset: in.Offset, Limit: sitefolder.Limit(mcpcontext.ResultBudget(ctx)),
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	fields := map[string]any{
 		fieldVersion: open.Release, fieldEnv: open.Environment, fieldFiles: got.Files, fieldTotal: got.Total,
@@ -227,7 +227,7 @@ func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall)
 		Ref: q.ref, Base: q.in.BaseVersion, Edits: q.in.Edits, Summary: summary, DryRun: q.in.DryRun,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	fields := textpatch.PatchFields(done.Result, q.in.Verbose)
 	maps.Copy(fields, map[string]any{fieldVersion: done.Release, fieldType: done.ContentType, "change_summary": summary, "address": done.Address})
@@ -252,14 +252,14 @@ func (c *Content) patchFiles(ctx context.Context, actor sitesvc.Actor, q content
 	req := sitesvc.PatchRequest{Ref: q.ref, Base: q.in.BaseVersion, Summary: summary}
 	tree, release, err := c.Service.OpenSource(ctx, actor, req)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	res, err := sitepatch.Apply(ctx, *tree, sitepatch.Request{
 		Folder: q.ref.Path, Edits: q.in.Edits, PathPattern: q.in.PathPattern, Named: q.in.Files,
 		MaxBytes: int(c.Service.Config.Limits().MaxFileBytes),
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	files, changed := make([]sitesvc.InputFile, len(res.Changes)), make([]map[string]any, len(res.Changes))
 	for i, ch := range res.Changes {
@@ -278,7 +278,7 @@ func (c *Content) patchFiles(ctx context.Context, actor sitesvc.Actor, q content
 		DryRun: q.in.DryRun, Base: release, Files: files,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	return patchedFields(q, pub, changed, res, summary), nil
 }
@@ -321,7 +321,7 @@ const maxDiffs = 20
 func (c *Content) diff(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
 	got, err := c.Service.Diff(ctx, actor, q.ref, q.in.FromVersion, q.in.ToVersion)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by fail
+		return nil, err
 	}
 	fields := map[string]any{"from_version": got.From, "to_version": got.To}
 	if got.Comparison != nil {

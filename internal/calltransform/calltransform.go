@@ -42,7 +42,7 @@ func Covered(ctx context.Context) bool { return of(ctx) != nil }
 // they are when none covers it.
 func Rows(ctx context.Context, columns []string, rows []map[string]any) ([]map[string]any, error) {
 	if t := of(ctx); t != nil {
-		return t.Rows(ctx, columns, rows) //nolint:wrapcheck // the transform's own words name it
+		return t.Rows(ctx, columns, rows)
 	}
 	return rows, nil
 }
@@ -51,7 +51,7 @@ func Rows(ctx context.Context, columns []string, rows []map[string]any) ([]map[s
 // is when none covers it.
 func Body(ctx context.Context, body any) (any, error) {
 	if t := of(ctx); t != nil {
-		return t.Body(ctx, body) //nolint:wrapcheck // the transform's own words name it
+		return t.Body(ctx, body)
 	}
 	return body, nil
 }

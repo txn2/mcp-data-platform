@@ -162,5 +162,5 @@ func (c *countingSchema) State(ctx context.Context, connection, schema string) (
 	c.mu.Lock()
 	c.read[schema] = true
 	c.mu.Unlock()
-	return c.Schema.State(ctx, connection, schema) //nolint:wrapcheck // a fake
+	return c.Schema.State(ctx, connection, schema)
 }

@@ -30,7 +30,7 @@ func wireIntegrations(deps Deps, endpoints *epwire.Endpoints, sites *sitewire.Ru
 			Sites:   sites.Store.List,
 			Domains: sites.Store.Domains,
 			Apps: func(ctx context.Context) ([]application.Application, error) {
-				return sites.Apps.List(ctx) //nolint:wrapcheck // the source names what it listed
+				return sites.Apps.List(ctx)
 			},
 			Addressing: func() site.Addressing { return sites.Service.Addressing() },
 		}

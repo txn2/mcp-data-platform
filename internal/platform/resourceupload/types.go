@@ -31,7 +31,7 @@ func linkTypes(in IssueRequest) ([]string, error) {
 			return nil, fmt.Errorf("content_types: %q is not a media type", t)
 		}
 		if err := resource.ValidateMIMEType(norm); err != nil {
-			return nil, err //nolint:wrapcheck // the type rule's own sentence
+			return nil, err
 		}
 		if !slices.Contains(out, norm) {
 			out = append(out, norm)

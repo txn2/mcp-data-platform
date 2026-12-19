@@ -28,7 +28,7 @@ func Clone(ctx context.Context, kit CloneKit, connection, from, to string) ([]Un
 	if err != nil || len(unsupported) > 0 {
 		return unsupported, err
 	}
-	return nil, kit.BuildSchema(ctx, connection, to, Retarget(up, from, to), []string{from}) //nolint:wrapcheck // the toolkit's value-free summary is the text
+	return nil, kit.BuildSchema(ctx, connection, to, Retarget(up, from, to), []string{from})
 }
 
 // Retarget is ddl with every name qualified by schema from qualified by to

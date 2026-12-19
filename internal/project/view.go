@@ -98,7 +98,7 @@ func (s *Service) UsesOf(ctx context.Context, actor Actor, id string) (*Uses, er
 	}
 	links, err := s.Repo.Links(ctx, []string{id})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	work, err := s.resolveKinds(ctx, actor, links, workKinds, "")
 	if err != nil {
@@ -131,7 +131,7 @@ func (s *Service) view(ctx context.Context, actor Actor, id string) (*View, []Li
 	}
 	links, err := s.Repo.Links(ctx, []string{id})
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the store says what failed
+		return nil, nil, err
 	}
 	if v.Items, err = s.itemsIn(ctx, actor, links, "", ""); err != nil {
 		return nil, nil, err
@@ -145,7 +145,7 @@ func (s *Service) view(ctx context.Context, actor Actor, id string) (*View, []Li
 func (s *Service) family(ctx context.Context, actor Actor, v *View) error {
 	children, err := s.Repo.Children(ctx, []string{v.ID})
 	if err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	v.Children = refsOf(children)
 	if v.Related, err = s.related(ctx, actor, v.ID); err != nil {
@@ -233,7 +233,7 @@ func refsOf(ps []Project) []Ref {
 func (s *Service) related(ctx context.Context, actor Actor, id string) ([]Ref, error) {
 	rels, err := s.Repo.Relations(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	out := []Ref{}
 	for _, r := range rels {
@@ -252,11 +252,11 @@ func (s *Service) related(ctx context.Context, actor Actor, id string) ([]Ref, e
 func (s *Service) fieldValues(ctx context.Context, actor Actor, a *access) ([]FieldValue, error) {
 	fields, err := s.Repo.Fields(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	values, err := s.Repo.Values(ctx, a.project.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	out := []FieldValue{}
 	for _, f := range fields {
@@ -289,7 +289,7 @@ func (s *Service) ItemsOf(ctx context.Context, actor Actor, id, kind, search str
 	}
 	links, err := s.Repo.Links(ctx, []string{id})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	return s.itemsIn(ctx, actor, links, kind, search)
 }
@@ -394,7 +394,7 @@ func found(it Item, search string) bool {
 // a project form shows them, but leads-only ones are listed to administrators
 // and leads only by Get.
 func (s *Service) Fields(ctx context.Context) ([]Field, error) {
-	return s.Repo.Fields(ctx) //nolint:wrapcheck // the store says what failed
+	return s.Repo.Fields(ctx)
 }
 
 // FieldsFor is the field definitions as actor reads them: to an
@@ -403,11 +403,11 @@ func (s *Service) Fields(ctx context.Context) ([]Field, error) {
 func (s *Service) FieldsFor(ctx context.Context, actor Actor) ([]Field, error) {
 	fields, err := s.Repo.Fields(ctx)
 	if err != nil || !actor.Admin {
-		return fields, err //nolint:wrapcheck // the store says what failed
+		return fields, err
 	}
 	counts, err := s.Repo.FieldUseCounts(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	for i := range fields {
 		n := counts[fields[i].ID]
@@ -434,7 +434,7 @@ func (s *Service) SaveField(ctx context.Context, actor Actor, f Field) (*Field, 
 		return nil, err
 	}
 	if err := s.Repo.SaveField(ctx, &f, actor.Email); err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	s.record(ctx, actor, "save_field", "", map[string]any{"field": f.ID, "label": f.Label, "type": f.Type, "visibility": f.Visibility})
 	return &f, nil
@@ -475,7 +475,7 @@ func (s *Service) fieldChange(ctx context.Context, f *Field) error {
 	}
 	fields, err := s.Repo.Fields(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	i := slices.IndexFunc(fields, func(o Field) bool { return o.ID == f.ID })
 	if i < 0 {
@@ -521,7 +521,7 @@ func (s *Service) DeleteField(ctx context.Context, actor Actor, id string) error
 		return errFieldsAdmin
 	}
 	if err := s.Repo.DeleteField(ctx, id); err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return err
 	}
 	s.record(ctx, actor, "delete_field", "", map[string]any{"field": id})
 	return nil
@@ -538,7 +538,7 @@ func (s *Service) Knowledge(ctx context.Context, actor Actor, id string) ([]Page
 	}
 	pages, err := s.Pages.List(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the page store says what failed
+		return nil, err
 	}
 	slices.SortStableFunc(pages, func(x, y Page) int {
 		if x.ID == a.project.BriefPageID {
@@ -566,12 +566,12 @@ func (s *Service) ReadPage(ctx context.Context, actor Actor, id, pageID string) 
 	}
 	pages, err := s.Pages.List(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the page store says what failed
+		return nil, err
 	}
 	if !slices.ContainsFunc(pages, func(p Page) bool { return p.ID == pageID }) {
 		return nil, refused(fmt.Sprintf("project %s has no page %q", a.project.Name, pageID))
 	}
-	return s.Pages.Read(ctx, id, pageID) //nolint:wrapcheck // the page store says what failed
+	return s.Pages.Read(ctx, id, pageID)
 }
 
 // PageInput is a new knowledge page: its title, body, and the page it sits
@@ -600,7 +600,7 @@ func (s *Service) AddPage(ctx context.Context, actor Actor, id string, in PageIn
 	}
 	pid, err := s.Pages.Create(ctx, id, in, actor.Email)
 	if err != nil {
-		return "", err //nolint:wrapcheck // the page store says what failed
+		return "", err
 	}
 	s.record(ctx, actor, "add_page", id, map[string]any{"page": pid, "title": title})
 	return pid, nil
@@ -615,7 +615,7 @@ func (s *Service) parentInProject(ctx context.Context, id, parent string) error 
 	}
 	pages, err := s.Pages.List(ctx, id)
 	if err != nil {
-		return err //nolint:wrapcheck // the page store says what failed
+		return err
 	}
 	if !slices.ContainsFunc(pages, func(p Page) bool { return p.ID == parent }) {
 		return refused("a page is placed under one of the project's own pages")

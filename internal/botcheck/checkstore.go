@@ -35,7 +35,7 @@ func scanCheck(r rowScanner) (Check, error) {
 	var c Check
 	err := r.Scan(&c.Name, &c.Provider, &c.SiteKey, &c.SecretName, &c.Difficulty, &c.MaxDifficulty,
 		&c.RateThreshold, &c.ChallengeTTLSeconds, &c.CreatedBy, &c.UpdatedBy, &c.CreatedAt, &c.UpdatedAt)
-	return c, err //nolint:wrapcheck // each caller says what it was reading
+	return c, err
 }
 
 // List reads every check, by name.

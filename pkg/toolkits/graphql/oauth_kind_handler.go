@@ -48,6 +48,5 @@ func (h *OAuthKindHandler) AfterConnect(ctx context.Context, name string, _ map[
 	if h.tk == nil || !h.tk.HasConnection(name) {
 		return nil
 	}
-	//nolint:wrapcheck // already an operator-facing "graphql: ..." message
 	return h.tk.RefreshSchema(ctx, name)
 }

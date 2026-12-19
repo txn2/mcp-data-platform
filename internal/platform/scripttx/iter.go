@@ -63,7 +63,7 @@ func iterCall(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple,
 	}
 	returnFailure, err = scriptfail.OnError(b.Name(), onError)
 	if err != nil {
-		return nil, false, err //nolint:wrapcheck // names the binding
+		return nil, false, err
 	}
 	if pageRows < 0 {
 		return nil, false, fmt.Errorf("in %s: page_rows is %d; pass a positive number of rows per page, or leave it out for the connection's max_rows", b.Name(), pageRows)

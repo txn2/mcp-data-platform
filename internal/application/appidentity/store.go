@@ -89,7 +89,7 @@ func scanProvider(s scanner) (*Provider, error) {
 		&p.ClaimSubject, &p.ClaimEmail, &p.ClaimName, &p.ClaimRoles, &p.RequireVerifiedEmail, &p.SessionSeconds,
 		&p.IdleSeconds, &p.SignedOutRedirect, &p.UpdatedBy, &p.UpdatedAt)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity (sql.ErrNoRows)
+		return nil, err
 	}
 	return &p, nil
 }
@@ -222,7 +222,7 @@ func scanSession(s scanner) (*Session, error) {
 	var claims []byte
 	if err := s.Scan(&se.ID, &se.ApplicationID, &se.Environment, &se.Issuer, &se.Subject, &se.Email, &se.EmailVerified,
 		&se.Name, &claims, &se.CreatedAt, &se.LastSeenAt, &se.ExpiresAt, &se.IdleSeconds); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	se.Claims = map[string]any{}
 	_ = json.Unmarshal(claims, &se.Claims)

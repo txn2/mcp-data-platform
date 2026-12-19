@@ -223,7 +223,6 @@ func (*Toolkit) newRequest(ctx context.Context, c *conn, payload []byte) (*http.
 		req.Header.Set(name, value)
 	}
 	if c.cfg.IdentityPassthrough {
-		//nolint:wrapcheck // the seam speaks in this toolkit's voice
 		return c.cfg.upstream().PassthroughRequest(ctx, req, c.cfg.ConnectionName)
 	}
 	if err := c.auth.Apply(req); err != nil {

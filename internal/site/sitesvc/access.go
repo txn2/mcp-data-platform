@@ -39,7 +39,7 @@ func (s *Service) PermissionsOf(ctx context.Context, actor Actor, st *site.Site)
 	}
 	level, err := s.Store.HeldLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
 	if err != nil {
-		return Permissions{}, err //nolint:wrapcheck // read by identity
+		return Permissions{}, err
 	}
 	// Only internal people manage a site. A grant made to an address before
 	// its first sign-in could not be judged then; it is judged on use.
@@ -80,7 +80,7 @@ func (s *Service) Grants(ctx context.Context, actor Actor, ref string) ([]site.G
 	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
-	return s.Store.Grants(ctx, st.ID) //nolint:wrapcheck // read by identity
+	return s.Store.Grants(ctx, st.ID)
 }
 
 // GrantRequest gives a person, by email, or a persona access. A persona is
@@ -123,7 +123,7 @@ func (s *Service) Grant(ctx context.Context, actor Actor, ref string, req GrantR
 		return nil, err
 	}
 	if err := s.Store.SetGrant(ctx, st.ID, g); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return g, nil
 }
@@ -179,7 +179,7 @@ func (s *Service) mayChange(ctx context.Context, actor Actor, st *site.Site, ema
 	if email != "" {
 		var err error
 		if current, err = s.Store.GrantLevel(ctx, st.ID, email); err != nil {
-			return err //nolint:wrapcheck // read by identity
+			return err
 		}
 	}
 	if level == site.LevelManage || current == site.LevelManage {
@@ -202,7 +202,7 @@ func (s *Service) Revoke(ctx context.Context, actor Actor, ref, email, persona s
 	level := site.LevelView
 	if email != "" {
 		if level, err = s.Store.GrantLevel(ctx, st.ID, email); err != nil {
-			return err //nolint:wrapcheck // read by identity
+			return err
 		}
 		if level == "" {
 			return site.ErrNoGrant
@@ -211,7 +211,7 @@ func (s *Service) Revoke(ctx context.Context, actor Actor, ref, email, persona s
 	if err := s.mayChange(ctx, actor, st, email, level); err != nil {
 		return err
 	}
-	return s.Store.RemoveGrant(ctx, st.ID, email, persona) //nolint:wrapcheck // read by identity
+	return s.Store.RemoveGrant(ctx, st.ID, email, persona)
 }
 
 // OpenableEnvironments is the environments of a site the actor can open: each
@@ -243,7 +243,7 @@ func (s *Service) Opens(ctx context.Context, actor Actor, st *site.Site, env str
 	}
 	a, err := s.Store.SiteAccess(ctx, st.ID, env, actor.Email, actor.Persona)
 	if err != nil {
-		return false, err //nolint:wrapcheck // read by identity
+		return false, err
 	}
 	if GrantOpens(actor, a) || s.internalOpens(ctx, actor, a) {
 		return true, nil

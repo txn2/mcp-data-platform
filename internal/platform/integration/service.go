@@ -126,7 +126,7 @@ func (s *Service) Bind(ctx context.Context, a Actor, req BindRequest) (*Binding,
 			return nil, fmt.Errorf("approving version %d of %s: %w", sc.Version, sc.Name, err)
 		}
 	}
-	return s.Store.Bind(ctx, spec.Name, sc.ID, interval, a.Email) //nolint:wrapcheck // the store names what it wrote
+	return s.Store.Bind(ctx, spec.Name, sc.ID, interval, a.Email)
 }
 
 // runSource is the version an operation's runs of sc execute and its source:
@@ -161,7 +161,7 @@ func (s *Service) interval(ctx context.Context, op string, asked int) (int, erro
 	}
 	b, err := s.Store.Binding(ctx, op)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // the store names what it read
+		return 0, err
 	}
 	if b != nil {
 		return b.IntervalSeconds, nil
@@ -178,7 +178,7 @@ func (s *Service) Clear(ctx context.Context, a Actor, op string) error {
 	}
 	cleared, err := s.Store.Clear(ctx, spec.Name)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names what it cleared
+		return err
 	}
 	if !cleared {
 		return ErrNotBound
@@ -192,7 +192,7 @@ func (s *Service) Retry(ctx context.Context, op string) error {
 	if _, ok := SpecOf(op); !ok {
 		return fmt.Errorf("operation %q: %w", op, ErrUnknown)
 	}
-	return s.Store.RequestRetry(ctx, op) //nolint:wrapcheck // read by identity (ErrNotBound)
+	return s.Store.RequestRetry(ctx, op)
 }
 
 // RetryInterval is how long after a run starts a reader's retry is refused.
@@ -208,14 +208,14 @@ func (s *Service) RetryFailed(ctx context.Context, op string, keys []string) err
 	}
 	b, err := s.Store.Binding(ctx, op)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names what it read
+		return err
 	}
 	if b == nil {
 		return ErrNotBound
 	}
 	stored, err := s.Store.ItemsByKey(ctx, op, keys)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names what it read
+		return err
 	}
 	if !slices.ContainsFunc(keys, func(k string) bool { it, ok := stored[k]; return ok && it.Status == StatusFailed }) {
 		return fmt.Errorf("retrying: %w", ErrNothingFailed)
@@ -226,7 +226,7 @@ func (s *Service) RetryFailed(ctx context.Context, op string, keys []string) err
 				RetryInterval, wait.Round(time.Second), ErrTooSoon)
 		}
 	}
-	return s.Store.RequestRetry(ctx, op) //nolint:wrapcheck // read by identity (ErrNotBound)
+	return s.Store.RequestRetry(ctx, op)
 }
 
 // adminSpec is the operation once the actor may change it.
@@ -265,13 +265,13 @@ func (s *Service) overviewOf(ctx context.Context, spec Spec) (Overview, error) {
 	}
 	b, err := s.Store.Binding(ctx, spec.Name)
 	if err != nil || b == nil {
-		return o, err //nolint:wrapcheck // the store names what it read
+		return o, err
 	}
 	o.Binding = b
 	s.describeScript(ctx, &o)
 	items, err := s.Store.Items(ctx, spec.Name)
 	if err != nil {
-		return o, err //nolint:wrapcheck // the store names what it read
+		return o, err
 	}
 	for _, it := range items {
 		if !it.Removing {
@@ -306,11 +306,11 @@ func (s *Service) Statuses(ctx context.Context, op string, keys []string, admin 
 	}
 	b, err := s.Store.Binding(ctx, op)
 	if err != nil || b == nil {
-		return nil, err //nolint:wrapcheck // the store names what it read; no binding is no statuses
+		return nil, err
 	}
 	stored, err := s.Store.ItemsByKey(ctx, op, keys)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names what it read
+		return nil, err
 	}
 	out := make(map[string]ItemStatus, len(keys))
 	for _, k := range keys {
@@ -367,7 +367,7 @@ func (s *Service) passOne(ctx context.Context, spec Spec) error {
 	}
 	b, err := s.Store.Binding(ctx, spec.Name)
 	if err != nil || b == nil {
-		return err //nolint:wrapcheck // the store names what it read
+		return err
 	}
 	if b.CurrentRunID != "" {
 		done, err := s.finish(ctx, spec, b.CurrentRunID)
@@ -375,7 +375,7 @@ func (s *Service) passOne(ctx context.Context, spec Spec) error {
 			return err
 		}
 		if b, err = s.Store.Binding(ctx, spec.Name); err != nil || b == nil {
-			return err //nolint:wrapcheck // the store names what it read
+			return err
 		}
 	}
 	return s.maybeStart(ctx, spec, src, b)
@@ -385,7 +385,7 @@ func (s *Service) passOne(ctx context.Context, spec Spec) error {
 func (s *Service) finish(ctx context.Context, spec Spec, runID string) (bool, error) {
 	out, err := s.Store.RunOutcome(ctx, runID)
 	if err != nil || !out.Finished {
-		return false, err //nolint:wrapcheck // the store names what it read
+		return false, err
 	}
 	var items, removed []string
 	if _, req, err := FromRunCall(out.Call); err == nil {
@@ -407,7 +407,7 @@ func (s *Service) finish(ctx context.Context, spec Spec, runID string) (bool, er
 		}
 		a.Failed, a.FailWith = items, spec.FailedMessage
 	}
-	return true, s.Store.Apply(ctx, spec.Name, a) //nolint:wrapcheck // the store names what it wrote
+	return true, s.Store.Apply(ctx, spec.Name, a)
 }
 
 // maybeStart starts the operation's next run when it is owed one.
@@ -418,7 +418,7 @@ func (s *Service) maybeStart(ctx context.Context, spec Spec, src Source, b *Bind
 	}
 	stored, err := s.Store.Items(ctx, spec.Name)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names what it read
+		return err
 	}
 	c := diff(now, stored)
 	due := b.RetryRequested || b.LastStartedAt == nil ||
@@ -444,14 +444,14 @@ func (s *Service) start(ctx context.Context, spec Spec, b *Binding, c change) er
 	now, added, removed, reason := c.now, c.added, c.removed, c.reason
 	runAs, ok := s.Approvals.HandlerRunAs(ctx, b.ScriptID)
 	if !ok {
-		return s.Store.RecordRefusal(ctx, spec.Name, "no version of the chosen script is approved for handlers") //nolint:wrapcheck // the store names what it wrote
+		return s.Store.RecordRefusal(ctx, spec.Name, "no version of the chosen script is approved for handlers")
 	}
 	v, err := s.Scripts.GetVersion(ctx, b.ScriptID, runAs.Version)
 	if err != nil || v == nil {
-		return s.Store.RecordRefusal(ctx, spec.Name, fmt.Sprintf("the approved version %d of the chosen script could not be read", runAs.Version)) //nolint:wrapcheck // the store names what it wrote
+		return s.Store.RecordRefusal(ctx, spec.Name, fmt.Sprintf("the approved version %d of the chosen script could not be read", runAs.Version))
 	}
 	if !spec.Serves(v.Source) {
-		return s.Store.RecordRefusal(ctx, spec.Name, fmt.Sprintf("version %d defines no top-level %s", v.Version, spec.Contract())) //nolint:wrapcheck // the store names what it wrote
+		return s.Store.RecordRefusal(ctx, spec.Name, fmt.Sprintf("version %d defines no top-level %s", v.Version, spec.Contract()))
 	}
 	req := Request{Reason: reason, Added: entries(added), Items: entries(now), Removed: make([]map[string]any, 0, len(removed))}
 	removedKeys := make([]string, 0, len(removed))
@@ -465,7 +465,7 @@ func (s *Service) start(ctx context.Context, spec Spec, b *Binding, c change) er
 	}
 	slog.InfoContext(ctx, "integrations: calling the script", "operation", spec.Name, "reason", reason,
 		"added", len(added), "changed", len(c.changed), "removed", len(removed), "items", len(now), "run_id", id)
-	return s.Store.StartRun(ctx, spec.Name, NewRun{ //nolint:wrapcheck // the store names what it wrote
+	return s.Store.StartRun(ctx, spec.Name, NewRun{
 		ID: id, ScriptID: b.ScriptID, VersionID: v.ID, Version: v.Version, Approver: runAs.Approver, Roles: runAs.Roles,
 		Call: RunCall(spec, req), Reason: reason, Added: added, Changed: c.changed, Removed: removedKeys,
 	})

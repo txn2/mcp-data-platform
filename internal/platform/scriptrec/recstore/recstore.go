@@ -91,7 +91,7 @@ func scan(row interface{ Scan(...any) error }) (*scriptrec.Stored, error) {
 		&s.Version, &s.SourceSHA256, &s.Succeeded, &s.Reason, &s.Bytes, &s.Kept, &s.CreatedAt,
 		pq.Array(&s.ArgumentsNotKeptOn), &s.Data)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // wrapped by the caller, which names the read
+		return nil, err
 	}
 	return &s, nil
 }

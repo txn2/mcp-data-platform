@@ -55,7 +55,7 @@ func (r registryClients) ReadClient(connection, bucket string) (Client, error) {
 			}
 			c, err := s3tk.ReadClient(connection, bucket)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the toolkit's own sentence
+				return nil, err
 			}
 			ranged, ok := c.(Client)
 			if !ok {

@@ -92,7 +92,7 @@ func readSchemas(kit func() *postgreskit.Toolkit) func(ctx context.Context, conn
 		}
 		res, err := pg.Query(ctx, postgreskit.Statement{Connection: connection, SQL: schemasQuery, Limit: maxSchemas})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // logged, never shown
+			return nil, err
 		}
 		out := make([]string, 0, len(res.Rows))
 		for _, row := range res.Rows {

@@ -304,7 +304,6 @@ func (t *Toolkit) readEndpoint(ctx context.Context, c *conn) (*gqlschema.Schema,
 	if err := introspectionFailure(res); err != nil {
 		return nil, err
 	}
-	//nolint:wrapcheck // the loader's message is already operator-facing, and is recorded on the connection as it is
 	return gqlschema.LoadIntrospection(res.body)
 }
 

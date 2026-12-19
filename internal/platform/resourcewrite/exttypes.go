@@ -52,7 +52,7 @@ func extensionType(ext, declared string) (key, ct string, err error) {
 		return "", "", fmt.Errorf("the type %q is not a media type", declared)
 	}
 	if err := resource.ValidateMIMEType(ct); err != nil {
-		return "", "", err //nolint:wrapcheck // the type rule's own sentence
+		return "", "", err
 	}
 	if why := disagreement(key, ct); why != "" {
 		return "", "", errors.New(why)

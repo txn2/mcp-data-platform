@@ -55,7 +55,7 @@ func readWorkbook(ctx context.Context, body []byte, limit int, view SheetView) (
 	}
 	out, err := xlsxread.Render(wb, limit, view)
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the sentence names the sheets the workbook has
+		return Result{}, err
 	}
 	res := textResult(out.Text, limit)
 	res.Truncated = res.Truncated || out.Truncated

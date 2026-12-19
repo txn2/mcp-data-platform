@@ -106,18 +106,18 @@ func publishReader(ctx context.Context, src sitetool.Sources, in PublishBody) (r
 		}
 		from := *in.FromBucket
 		if err := bs.CheckBucket(ctx, from); err != nil {
-			return nil, "", err //nolint:wrapcheck // the source's own refusal
+			return nil, "", err
 		}
 		return func(ctx context.Context) ([]sitesvc.InputFile, error) {
-			return bs.Bucket(ctx, from) //nolint:wrapcheck // said by the job
+			return bs.Bucket(ctx, from)
 		}, from.String(), nil
 	case in.Archive != "":
 		return func(ctx context.Context) ([]sitesvc.InputFile, error) {
-			return src.Archive(ctx, in.Archive) //nolint:wrapcheck // said by the job
+			return src.Archive(ctx, in.Archive)
 		}, in.Archive, nil
 	}
 	return func(ctx context.Context) ([]sitesvc.InputFile, error) {
-		return src.Folder(ctx, in.Scope, in.ScopeID, in.Folder) //nolint:wrapcheck // said by the job
+		return src.Folder(ctx, in.Scope, in.ScopeID, in.Folder)
 	}, in.Folder, nil
 }
 
@@ -160,7 +160,7 @@ func (a *portalAPI) copySite(w http.ResponseWriter, r *http.Request) {
 				MaxPages: lowered(in.MaxPages, limits.CrawlMaxPages), MaxBytes: lowered(in.MaxBytes, limits.CrawlMaxBytes),
 			})
 			if err != nil {
-				return nil, err //nolint:wrapcheck // said by the job
+				return nil, err
 			}
 			return &siteenv.CopyResult{Files: got.Files, Pages: got.Pages, Redirects: got.Redirects, Skipped: got.Skipped}, nil
 		},
@@ -457,7 +457,7 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 		}
 		st, err := a.ops().RenameEnvironment(ctx, c.actor, ref, name, in.RenameTo)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the service's error, answered by fail
+			return nil, err
 		}
 		return &environmentOutcome{Site: st, Status: sitesvc.StatusDone}, nil
 	}
@@ -468,7 +468,7 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 			Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in.After), Access: optionalText(in.Access),
 		})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the service's error, answered by fail
+			return nil, err
 		}
 		out.Site, out.Status, out.Note, out.Approval = res.Site, res.Status, res.Note, res.Approval
 	}
@@ -479,7 +479,7 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 		Status: in.Status, Message: in.Message, BackAt: in.BackAt, RedirectTo: in.RedirectTo, KeepPath: in.KeepPath, Reason: in.Reason,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the service's error, answered by fail
+		return nil, err
 	}
 	out.Site, out.Status, out.Approval = res.Site, res.Status, res.Approval
 	return out, nil
@@ -561,7 +561,7 @@ func (a *portalAPI) setMainEnvironment(w http.ResponseWriter, r *http.Request) {
 func (a *portalAPI) fullView(ctx context.Context, c *caller, st *site.Site) (SiteView, error) {
 	domains, err := a.svc().Store.SiteDomains(ctx, st.ID)
 	if err != nil {
-		return SiteView{}, err //nolint:wrapcheck // answered by fail
+		return SiteView{}, err
 	}
 	v, err := a.view(ctx, c, st, domains)
 	if err != nil {
@@ -694,11 +694,11 @@ func (a *portalAPI) removeDomain(w http.ResponseWriter, r *http.Request) {
 func (a *portalAPI) belongs(ctx context.Context, ref, hostname string) error {
 	st, err := a.svc().Find(ctx, ref)
 	if err != nil {
-		return err //nolint:wrapcheck // answered by fail
+		return err
 	}
 	d, err := a.svc().Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
-		return err //nolint:wrapcheck // answered by fail
+		return err
 	}
 	if d.SiteID != st.ID {
 		return site.ErrNoDomain

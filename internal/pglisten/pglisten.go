@@ -113,7 +113,7 @@ func (l *Listener) Start(_ context.Context) error {
 		l.listener = nil
 		l.mu.Unlock()
 		l.started.Store(false)
-		return err //nolint:wrapcheck // direct return so callers can errors.Is the underlying pq error
+		return err
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

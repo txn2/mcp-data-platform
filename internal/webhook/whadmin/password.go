@@ -46,7 +46,7 @@ func (s *Service) PasswordsFor(ctx context.Context, email string) ([]whsource.So
 func (s *Service) SetPassword(ctx context.Context, name, value, actor string, at time.Time) (whsource.Source, error) {
 	cur, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, err
 	}
 	if !Setter(cur.WithDefaults(), actor) {
 		return whsource.Source{}, ErrNotSetter
@@ -59,7 +59,7 @@ func (s *Service) SetPassword(ctx context.Context, name, value, actor string, at
 	next.Auth.SecretSetBy, next.Auth.SecretSetAt = strings.ToLower(strings.TrimSpace(actor)), at.UTC()
 	updatedAt, err := s.deps.Sources.Update(ctx, next)
 	if err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, err
 	}
 	next.UpdatedAt = updatedAt
 	s.deps.Changed()

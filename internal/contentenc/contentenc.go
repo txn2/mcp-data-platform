@@ -145,7 +145,7 @@ func encodeFor(acceptEncoding string, body []byte) (out []byte, form string) {
 	case gz:
 		form = EncodingGzip
 		out, err = compressed(body, form, func(dst io.Writer) (io.WriteCloser, error) {
-			return gzip.NewWriterLevel(dst, fastGzipLevel) //nolint:wrapcheck // compressTo names the form
+			return gzip.NewWriterLevel(dst, fastGzipLevel)
 		})
 	default:
 		return nil, ""

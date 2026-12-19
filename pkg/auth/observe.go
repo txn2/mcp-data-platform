@@ -33,7 +33,7 @@ func (a *ObservingAuthenticator) Authenticate(ctx context.Context) (*middleware.
 	if err == nil && info != nil && a.observe != nil {
 		a.observe(info)
 	}
-	return info, err //nolint:wrapcheck // transparent decorator: preserve the inner error verbatim
+	return info, err
 }
 
 // Verify interface compliance.

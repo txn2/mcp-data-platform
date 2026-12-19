@@ -100,7 +100,7 @@ func (t *Toolkit) wroteEvery(ctx context.Context, in schemaInput) bool {
 // schemaRefusal answers a manage_schema command that failed.
 func (t *Toolkit) schemaRefusal(ctx context.Context, in schemaInput, err error) (*mcp.CallToolResult, error) {
 	if f := MigrationFailureOf(err); f != nil && t.mayReadFailure(ctx, in) {
-		return pgmigration.Result(err, f) //nolint:wrapcheck // a result, which no caller reads an error from
+		return pgmigration.Result(err, f)
 	}
 	return toolkit.ErrorResult(err.Error()), nil
 }

@@ -103,7 +103,7 @@ func (c *conn) readLedger(ctx context.Context, q ledgerReader, schema string) ([
 	}
 	rows, err := q.Query(ctx, c.ledgerReadSQL(), schema)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by its type
+		return nil, err
 	}
 	defer rows.Close()
 	applied := []Applied{}

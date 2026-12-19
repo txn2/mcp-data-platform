@@ -224,7 +224,7 @@ func buildTrinoQueryFunc(p *platform.Platform) sources.TrinoQueryFunc {
 		return func(ctx context.Context, connection, sql string) ([]map[string]any, error) {
 			res, err := trinoTk.Query(ctx, connection, sql, trinoclient.DefaultQueryOptions())
 			if err != nil {
-				return nil, err //nolint:wrapcheck // Query names the engine and the connection
+				return nil, err
 			}
 			return res.Rows, nil
 		}

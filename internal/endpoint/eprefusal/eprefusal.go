@@ -198,7 +198,7 @@ func (c *Counter) Flush(ctx context.Context) error {
 			c.pending[k] += n
 		}
 		c.mu.Unlock()
-		return err //nolint:wrapcheck // the store names the write
+		return err
 	}
 	return nil
 }

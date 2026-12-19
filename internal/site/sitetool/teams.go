@@ -20,7 +20,7 @@ func (t *Tool) teamGrant(ctx context.Context, a sitesvc.Actor, in Input) (any, e
 	if t.Teams == nil {
 		return nil, &sitesvc.RefusedError{Msg: "this deployment has no projects to grant a team from"}
 	}
-	return t.Teams.Grant(ctx, a, in.Site, siteteam.GrantRequest{Project: in.Project, Level: in.Level, Environments: in.Environments}) //nolint:wrapcheck // the caller's message
+	return t.Teams.Grant(ctx, a, in.Site, siteteam.GrantRequest{Project: in.Project, Level: in.Level, Environments: in.Environments})
 }
 
 // teamRevoke removes a project team's access.
@@ -31,7 +31,7 @@ func (t *Tool) teamRevoke(ctx context.Context, a sitesvc.Actor, in Input) (any, 
 	if t.Teams == nil {
 		return nil, &sitesvc.RefusedError{Msg: "this deployment has no projects to grant a team from"}
 	}
-	return map[string]any{"revoked": in.Project}, t.Teams.Revoke(ctx, a, in.Site, in.Project) //nolint:wrapcheck // the caller's message
+	return map[string]any{"revoked": in.Project}, t.Teams.Revoke(ctx, a, in.Site, in.Project)
 }
 
 // grant gives a person, a persona or a project's team access; a grant to a
@@ -42,7 +42,7 @@ func (t *Tool) grant(ctx context.Context, a sitesvc.Actor, in Input) (any, error
 	}
 	g, err := t.Service.Grant(ctx, a, in.Site, sitesvc.GrantRequest{Email: in.Email, Persona: in.Persona, Level: in.Level, Environments: in.Environments})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return siteaccount.Answer(ctx, t.Service.SignedIn, g), nil
 }
