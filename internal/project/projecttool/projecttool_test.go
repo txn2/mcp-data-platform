@@ -3,6 +3,7 @@ package projecttool
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -189,6 +190,10 @@ func TestToolNameIsThePlatformsName(t *testing.T) {
 	}
 }
 
+// managersRate is the amount only a project's managers see. It is matched as a
+// whole number, since the digits also turn up inside a random id.
+var managersRate = regexp.MustCompile(`\b185\b`)
+
 // TestManageProject_Attributes sets and reads a project's attributes in every
 // form the argument takes, and lists projects by them; a Member reads and
 // filters on no managers-only one, in no message either.
@@ -219,7 +224,7 @@ func TestManageProject_Attributes(t *testing.T) {
 	for _, want := range []string{"ACME-2041", "2026-11-03", "b@example.com", "Mobile", "Priority", "12 people"} {
 		assert.Contains(t, seen, want)
 	}
-	assert.NotContains(t, seen, "185")
+	assert.NotRegexp(t, managersRate, seen)
 	assert.NotContains(t, seen, `"rate"`, "left out, not shown as empty")
 	_, seen, _ = call(t, lead, map[string]any{"command": "get", "project": id})
 	assert.Contains(t, seen, "185.00 USD")
@@ -233,12 +238,12 @@ func TestManageProject_Attributes(t *testing.T) {
 	} {
 		_, text, isErr := call(t, member, args)
 		assert.True(t, isErr, what)
-		assert.NotContains(t, text, "185", what)
+		assert.NotRegexp(t, managersRate, text, what)
 	}
 	found, text, _ := call(t, member, map[string]any{"command": "list", "attributes": `{"client-project.billing-code": "acme-2041"}`})
 	require.Len(t, found["projects"], 1, text)
 	assert.Contains(t, text, "ACME-2041")
-	assert.NotContains(t, text, "185")
+	assert.NotRegexp(t, managersRate, text)
 	none, _, _ := call(t, member, map[string]any{"command": "list", "attributes": map[string]any{"client-project.billing-code": "ACME-2042"}})
 	assert.Empty(t, none["projects"])
 	groups, text, _ := call(t, member, map[string]any{"command": "attributes", "kind": "site"})

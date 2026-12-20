@@ -128,7 +128,7 @@ func TestItem(t *testing.T) {
 	s.read(lead, http.MethodGet, item, "", &card)
 	assert.True(t, card.CanManage)
 	_, text := s.do(member, http.MethodGet, item, "")
-	assert.NotContains(t, text, "185")
+	assert.NotRegexp(t, `\b185\b`, text, "a whole number, since the digits also turn up inside a random id")
 	assert.NotContains(t, text, `"rate"`)
 	code, missing := s.do(stranger, http.MethodGet, portal+"item-attributes?kind=project&id=prj_none", "")
 	assert.Equal(t, http.StatusNotFound, code)
