@@ -280,7 +280,7 @@ func scanNotification(row interface{ Scan(dest ...any) error }) (*notification.N
 	var channel sql.NullString
 	if err := row.Scan(&n.ID, &n.Recipient, &n.Category, &payload, &n.Digest,
 		&n.Status, &n.Attempts, &n.LastError, &n.ScheduledFor, &sentAt, &n.CreatedAt, &channel, &n.VisibleAt); err != nil {
-		return nil, err //nolint:wrapcheck // callers add context per call site
+		return nil, err
 	}
 	if err := json.Unmarshal(payload, &n.Payload); err != nil {
 		return nil, fmt.Errorf("decoding notification payload: %w", err)

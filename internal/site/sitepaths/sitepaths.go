@@ -129,7 +129,7 @@ func envOrDev(env string) string {
 func (c *Checker) route(ctx context.Context, actor sitesvc.Actor, ref, env string) (*site.Route, bool, error) {
 	st, err := c.Sites.Find(ctx, ref)
 	if err != nil {
-		return nil, false, err //nolint:wrapcheck // the service's own refusal is what the caller reads
+		return nil, false, err
 	}
 	tree, err := c.Sites.Sees(ctx, actor, st, env)
 	if err != nil {

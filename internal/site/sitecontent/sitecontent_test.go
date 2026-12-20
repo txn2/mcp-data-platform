@@ -115,7 +115,7 @@ func (w *world) Trees(context.Context, string, string, *site.Release) (sitesvc.R
 }
 
 func (*world) RenderTree(ctx context.Context, fsys fs.FS, opts siterender.Options, sink siterender.Sink, _ func(string)) (*siterender.Index, error) {
-	return siterender.Render(ctx, fsys, opts, sink) //nolint:wrapcheck // the renderer itself
+	return siterender.Render(ctx, fsys, opts, sink)
 }
 
 func (w *world) PutFile(_ context.Context, siteID, storedIn, name string, body []byte) (*site.File, error) {

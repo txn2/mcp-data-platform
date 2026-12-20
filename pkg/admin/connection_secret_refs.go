@@ -14,5 +14,5 @@ type SecretScopes = connsecretref.Scopes
 // stored secret where it would not be filled or may not be used (#2066); see
 // connsecretref.Check.
 func (h *Handler) checkSecretReferences(ctx context.Context, kind, name string, config map[string]any) error {
-	return connsecretref.Check(ctx, h.deps.Secrets, kind, name, config) //nolint:wrapcheck // the refusal names the field and the secret
+	return connsecretref.Check(ctx, h.deps.Secrets, kind, name, config)
 }

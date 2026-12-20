@@ -286,7 +286,7 @@ func (h *handler) read(ctx context.Context, b *epbinding.Binding, rng string, si
 	}
 	refused, err := h.refusals.Since(ctx, b.ID, since)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, err
 	}
 	step := bucketOf(rng)
 	classes, err := h.traffic.series(ctx, b.Name, since, step)
@@ -299,7 +299,7 @@ func (h *handler) read(ctx context.Context, b *epbinding.Binding, rng string, si
 	}
 	failures, err := h.cfg.Bindings.Failures(ctx, b.ID, maxFailures)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, err
 	}
 	if failures == nil {
 		failures = []epbinding.Failure{}

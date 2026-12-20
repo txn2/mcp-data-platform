@@ -137,10 +137,10 @@ func (t *Tool) export(ctx context.Context, actor sitesvc.Actor, in Input) (any, 
 func (e *Exports) Export(ctx context.Context, actor sitesvc.Actor, req ExportRequest) (*Exported, error) {
 	st, err := e.Service.Find(ctx, req.Site)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	if err := e.Service.MayEdit(ctx, actor, st); err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	if e.Lander == nil || e.Service.Objects == nil {
 		return nil, &sitesvc.RefusedError{Msg: "this deployment has no resource library to file a release's zip in"}
@@ -182,7 +182,7 @@ func (e *Exports) release(ctx context.Context, st *site.Site, req ExportRequest)
 	}
 	rel, err := e.Service.Store.Release(ctx, st.ID, number)
 	if err != nil {
-		return nil, "", err //nolint:wrapcheck // the caller's message
+		return nil, "", err
 	}
 	if rel.Pruned {
 		return nil, "", &sitesvc.RefusedError{Msg: fmt.Sprintf("release %d was removed by the daily cleanup and its files are gone", number)}

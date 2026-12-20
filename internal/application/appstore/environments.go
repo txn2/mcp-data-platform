@@ -23,7 +23,7 @@ const envColumns = `name, release, who_may_release, released_only, schema_name, 
 func scanEnvironment(r rowScanner) (application.Environment, error) {
 	var e application.Environment
 	err := r.Scan(&e.Name, &e.Release, &e.WhoMayRelease, &e.ReleasedOnly, &e.Schema, &e.UpdatedBy, &e.UpdatedAt)
-	return e, err //nolint:wrapcheck // each caller says what it was reading
+	return e, err
 }
 
 // environments is an application's environments in promotion order.

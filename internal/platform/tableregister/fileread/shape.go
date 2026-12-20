@@ -129,7 +129,7 @@ func ParseColumnSpecs(specs []string) ([]tablecsv.Column, error) {
 func parseColumnSpec(spec string) (tablecsv.Column, error) {
 	name, typ, _ := strings.Cut(strings.TrimSpace(spec), " ")
 	if err := tabletype.CheckName(name); err != nil {
-		return tablecsv.Column{}, err //nolint:wrapcheck // named by the caller
+		return tablecsv.Column{}, err
 	}
 	typ = strings.TrimSpace(typ)
 	if typ == "" {
@@ -137,7 +137,7 @@ func parseColumnSpec(spec string) (tablecsv.Column, error) {
 	}
 	t, err := tabletype.Parse(typ)
 	if err != nil {
-		return tablecsv.Column{}, err //nolint:wrapcheck // named by the caller
+		return tablecsv.Column{}, err
 	}
 	if !specKinds[t.Kind] {
 		return tablecsv.Column{}, errors.New("a CSV column may be BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE, DECIMAL(p,s), VARCHAR, DATE or TIMESTAMP")

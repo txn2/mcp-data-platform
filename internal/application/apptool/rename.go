@@ -32,7 +32,7 @@ func (t *Tool) update(ctx context.Context, req *mcp.CallToolRequest, actor appli
 			move, _ := m.(apprename.Move)
 			filed, err := t.Renamer.RequestRename(ctx, actor, move, in.Reason)
 			if err != nil {
-				return "", err //nolint:wrapcheck // the caller's message
+				return "", err
 			}
 			return filed.ID, nil
 		},
@@ -45,7 +45,7 @@ func (t *Tool) update(ctx context.Context, req *mcp.CallToolRequest, actor appli
 	return flow.Run(ctx, req, func(decided string) (any, error) {
 		done, err := t.Renamer.Rename(ctx, actor, in.Application, in.RenameTo, decided)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the caller's message
+			return nil, err
 		}
 		if !in.updatesRecord() {
 			return done, nil
@@ -70,7 +70,7 @@ func (t *Tool) updateRecord(ctx context.Context, actor application.Actor, ref st
 	s := t.Service
 	a, err := s.Update(ctx, actor, ref, in.Description, in.OwnerEmail)
 	if err != nil || in.ContractVersion == nil {
-		return a, err //nolint:wrapcheck // the caller's message
+		return a, err
 	}
-	return s.SetContract(ctx, actor, ref, *in.ContractVersion) //nolint:wrapcheck // the caller's message
+	return s.SetContract(ctx, actor, ref, *in.ContractVersion)
 }

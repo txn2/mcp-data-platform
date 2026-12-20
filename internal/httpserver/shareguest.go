@@ -102,7 +102,7 @@ func optOutStatusFn(prefs notification.PrefsStore) func(ctx context.Context, ema
 	return func(ctx context.Context, email string) (bool, error) {
 		p, err := prefs.Get(ctx, canonicalEmail(email))
 		if err != nil {
-			return false, err //nolint:wrapcheck // store error already carries context
+			return false, err
 		}
 		return p.ModeFor(notification.CategoryShare) == notification.ModeOff, nil
 	}
@@ -117,7 +117,7 @@ func resubscribeFn(prefs notification.PrefsStore) func(ctx context.Context, emai
 		_, err := prefs.Set(ctx, canonicalEmail(email), notification.PrefsUpdate{
 			Categories: map[string]string{notification.CategoryShare: notification.ModeImmediate},
 		})
-		return err //nolint:wrapcheck // store error already carries context
+		return err
 	}
 }
 

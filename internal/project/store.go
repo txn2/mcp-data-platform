@@ -25,7 +25,7 @@ func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var order pq.StringArray
 	if err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Status, &p.ParentID, &p.BriefPageID, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
 		&order, &p.PinnedPage); err != nil {
-		return nil, err //nolint:wrapcheck // each caller says what it read
+		return nil, err
 	}
 	p.PageOrder = []string(order)
 	if p.PageOrder == nil {

@@ -68,7 +68,7 @@ func (r *Receiver) flushMinutes(ctx context.Context) error {
 			cur.OldestAgeSeconds = max(cur.OldestAgeSeconds, m.OldestAgeSeconds)
 		}
 		r.statsMu.Unlock()
-		return err //nolint:wrapcheck // flushStats wraps
+		return err
 	}
 	return nil
 }

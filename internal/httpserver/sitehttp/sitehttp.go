@@ -145,7 +145,7 @@ func accessOver(p *platform.Platform, rt *sitewire.Runtime, portal *url.URL) *si
 		a.Session = func(r *http.Request) (*sitegw.SiteViewer, error) {
 			info, err := ba.AuthenticateHTTP(r)
 			if err != nil || info == nil {
-				return nil, err //nolint:wrapcheck // nobody is signed in
+				return nil, err
 			}
 			v := &sitegw.SiteViewer{UserID: info.UserID, Email: info.Email, Roles: info.Roles}
 			if found, ok := reg.GetForRoles(info.Roles); ok {
@@ -181,7 +181,7 @@ func (l *Layer) Start(ctx context.Context, instance string, notify *notification
 	var loops sync.WaitGroup
 	loops.Go(func() {
 		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameSiteHandoffSweep, Every: sweepEvery, Stop: l.stop, Body: func(ctx context.Context) error {
-			return l.runtime.Store.ExpireHandoffs(ctx, time.Now()) //nolint:wrapcheck // the loop records it
+			return l.runtime.Store.ExpireHandoffs(ctx, time.Now())
 		}})
 	})
 	loops.Go(func() {
@@ -251,7 +251,7 @@ func (l *Layer) sweepTraffic(ctx context.Context) error {
 	now := time.Now()
 	n, err := l.runtime.TrafficStore.Sweep(ctx, now.Add(-cfg.Minutes()), now.Add(-cfg.Hours()))
 	bgloop.Purged(ctx, bgloop.NameSiteTrafficSweep, n)
-	return err //nolint:wrapcheck // the loop records it
+	return err
 }
 
 func (l *Layer) shutdown() {

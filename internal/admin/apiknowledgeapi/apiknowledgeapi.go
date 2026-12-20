@@ -212,7 +212,7 @@ func (h *handler) view(ctx context.Context, id string) (View, error) {
 		return view, nil
 	}
 	if err != nil {
-		return view, err //nolint:wrapcheck // the store's error names what it was reading
+		return view, err
 	}
 	view.Configured, view.URL, view.Hold, view.Interval = true, apiknowledge.MaskedURL(src.URL), src.Hold, src.Interval
 	view.Vendor, view.Entry, view.LastCheckedAt, view.LastResult = src.Vendor, src.Entry, src.LastCheckedAt, src.LastResult
@@ -226,7 +226,7 @@ func (h *handler) view(ctx context.Context, id string) (View, error) {
 func (h *handler) contents(ctx context.Context, id string, view *View) error {
 	items, err := h.cfg.Knowledge.Items(ctx, id)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	if view.Pages, err = h.pages(ctx, id, items); err != nil {
 		return err
@@ -235,14 +235,14 @@ func (h *handler) contents(ctx context.Context, id string, view *View) error {
 		return err
 	}
 	if view.History, err = h.cfg.Knowledge.History(ctx, id, historyLimit); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	pending, err := h.cfg.Knowledge.Pending(ctx, id)
 	switch {
 	case err == nil:
 		view.Pending = pending
 	case !errors.Is(err, apiknowledge.ErrNotFound):
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	return nil
 }
@@ -270,7 +270,7 @@ func itemFor(items []apiknowledge.Item, kind, name string) apiknowledge.Item {
 func (h *handler) pages(ctx context.Context, id string, items []apiknowledge.Item) ([]PageView, error) {
 	states, err := h.cfg.Pages.VendorPages(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return nil, err
 	}
 	out := []PageView{}
 	seen := map[string]bool{}
@@ -300,7 +300,7 @@ func statusOr(s, fallback string) string {
 func (h *handler) automations(ctx context.Context, id string, items []apiknowledge.Item) ([]AutomationView, error) {
 	current, err := h.cfg.Knowledge.CurrentAutomations(ctx, []string{id})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return nil, err
 	}
 	out := []AutomationView{}
 	seen := map[string]bool{}
@@ -311,7 +311,7 @@ func (h *handler) automations(ctx context.Context, id string, items []apiknowled
 		if a.Kind == apiknowledge.KindLibrary {
 			loaders, err := h.cfg.Knowledge.Loaders(ctx, id, a.Name)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the store's error names what it was reading
+				return nil, err
 			}
 			v.Loaders = map[string]int{}
 			for version, n := range loaders {

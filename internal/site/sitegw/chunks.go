@@ -50,7 +50,7 @@ func (g *Gateway) earlierChunk(ctx context.Context, route *site.Route, p string)
 func (g *Gateway) findChunk(ctx context.Context, lister releaseLister, route *site.Route, name string) (sitecache.Loaded[*site.File], error) {
 	releases, err := lister.Releases(ctx, route.SiteID)
 	if err != nil {
-		return sitecache.Loaded[*site.File]{}, err //nolint:wrapcheck // answered as a path the site does not hold
+		return sitecache.Loaded[*site.File]{}, err
 	}
 	for _, rel := range before(releases, route.Release.Number) {
 		m, err := g.manifestOf(ctx, &rel)

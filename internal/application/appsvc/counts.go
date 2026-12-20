@@ -46,7 +46,7 @@ func (st *Status) Counts() applisting.Counts {
 func (s *Service) List(ctx context.Context) ([]applisting.Listed, error) {
 	apps, err := s.Store.List(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	return s.counted(ctx, apps), nil
 }
@@ -56,7 +56,7 @@ func (s *Service) List(ctx context.Context) ([]applisting.Listed, error) {
 func (s *Service) Page(ctx context.Context, limit, offset int) (page []applisting.Listed, total int, err error) {
 	apps, total, err := s.Store.Page(ctx, limit, offset)
 	if err != nil {
-		return nil, 0, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, 0, err
 	}
 	return s.counted(ctx, apps), total, nil
 }

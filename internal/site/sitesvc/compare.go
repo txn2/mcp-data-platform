@@ -67,7 +67,7 @@ func (s *Service) compareTree(ctx context.Context, st *site.Site, pair comparePa
 func (s *Service) comparable(ctx context.Context, st *site.Site, number int) (*site.Release, error) {
 	rel, err := s.Store.Release(ctx, st.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if rel.Pruned {
 		return nil, &RefusedError{Err: site.ErrPruned, Msg: fmt.Sprintf("release %d was removed by the release limit, so it cannot be compared", number)}

@@ -79,7 +79,7 @@ func (a *ClientAdapter) PutObject(ctx context.Context, bucket, key string, data 
 			Body:        bytes.NewReader(data),
 			ContentType: contentType,
 		})
-		return int64(len(data)), err //nolint:wrapcheck // wrapped below, once
+		return int64(len(data)), err
 	})
 	if err != nil {
 		return fmt.Errorf("s3 put: %w", err)
@@ -103,7 +103,7 @@ func (a *ClientAdapter) PutObjectStream(ctx context.Context, bucket, key string,
 			Body:        counter,
 			ContentType: contentType,
 		})
-		return counter.n, err //nolint:wrapcheck // wrapped below, once
+		return counter.n, err
 	})
 	if err != nil {
 		return counter.n, fmt.Errorf("s3 put stream: %w", err)
@@ -128,7 +128,7 @@ func (a *ClientAdapter) GetObject(ctx context.Context, bucket, key string) (body
 	var obj *s3client.ObjectContent
 	_, err = objectobs.Do(ctx, a.purpose, objectobs.OpGet, bucket, func(ctx context.Context) (int64, error) {
 		obj, err = a.client.GetObject(ctx, bucket, key)
-		return 0, err //nolint:wrapcheck // wrapped below, once
+		return 0, err
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("s3 get: %w", err)
@@ -145,7 +145,7 @@ func (a *ClientAdapter) GetObjectRange(
 	var obj *s3client.ObjectContent
 	_, err = objectobs.Do(ctx, a.purpose, objectobs.OpGetRange, bucket, func(ctx context.Context) (int64, error) {
 		obj, err = a.client.GetObjectRange(ctx, bucket, key, offset, length)
-		return 0, err //nolint:wrapcheck // wrapped below, once
+		return 0, err
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("s3 get range: %w", err)
@@ -174,7 +174,7 @@ func (a *ClientAdapter) ListDirectory(
 	var out *s3client.ListObjectsOutput
 	_, err = objectobs.Do(ctx, a.purpose, objectobs.OpList, bucket, func(ctx context.Context) (int64, error) {
 		out, err = a.client.ListObjects(ctx, bucket, prefix, "/", maxDirectoryEntries, "")
-		return 0, err //nolint:wrapcheck // wrapped below, once
+		return 0, err
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("s3 list: %w", err)
@@ -212,7 +212,7 @@ func (a *ClientAdapter) Walk(ctx context.Context, bucket, prefix string, fn func
 		_, err := objectobs.Do(ctx, a.purpose, objectobs.OpList, bucket, func(ctx context.Context) (int64, error) {
 			var err error
 			out, err = a.client.ListObjects(ctx, bucket, prefix, "", walkPageSize, token)
-			return 0, err //nolint:wrapcheck // wrapped below, once
+			return 0, err
 		})
 		if err != nil {
 			return fmt.Errorf("s3 walk: %w", err)
@@ -232,7 +232,7 @@ func (a *ClientAdapter) Walk(ctx context.Context, bucket, prefix string, fn func
 // DeleteObject removes the object at the given bucket and key.
 func (a *ClientAdapter) DeleteObject(ctx context.Context, bucket, key string) error {
 	_, err := objectobs.DoObject(ctx, a.purpose, objectobs.OpDelete, objectobs.Object{Bucket: bucket, Key: key}, func(ctx context.Context) (int64, error) {
-		return 0, a.client.DeleteObject(ctx, bucket, key) //nolint:wrapcheck // wrapped below, once
+		return 0, a.client.DeleteObject(ctx, bucket, key)
 	})
 	if err != nil {
 		return fmt.Errorf("s3 delete: %w", err)

@@ -280,7 +280,7 @@ func (r *Resolver) CheckPromotion(ctx context.Context, promptID, targetScope str
 	}
 	// Unwrapped by design: the rule's error is written for the author and is
 	// surfaced verbatim by every caller.
-	return prompt.CheckPromotionAttachments(targetScope, targetPersonas, scopes) //nolint:wrapcheck // caller-facing message, deliberately verbatim
+	return prompt.CheckPromotionAttachments(targetScope, targetPersonas, scopes)
 }
 
 // Content renders resolved attachments as MCP prompt-message content: embedded

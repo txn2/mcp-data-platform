@@ -138,7 +138,6 @@ func tlsConfig(c Config) (*tls.Config, error) {
 	}
 	base, err := apigwtls.Build(c.tlsMaterial())
 	if err != nil {
-		//nolint:wrapcheck // already in this kind's voice
 		return nil, err
 	}
 	if base == nil {

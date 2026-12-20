@@ -163,7 +163,7 @@ func (s *Service) addSchema(ctx context.Context, actor application.Actor, a *app
 	if err := s.giveOwnSchemas(ctx, actor, &taking); err != nil {
 		return nil, err
 	}
-	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Get(ctx, a.ID)
 }
 
 // holdSchema records held as the application's schema with a run role of its
@@ -177,7 +177,7 @@ func (s *Service) holdSchema(ctx context.Context, applicationID string, held app
 		if errors.Is(err, application.ErrSchemaHeld) {
 			return s.schemaTaken(ctx, held.Connection, held.Schema)
 		}
-		return err //nolint:wrapcheck // the store's errors are read by identity
+		return err
 	}
 	return nil
 }
@@ -193,7 +193,7 @@ func (s *Service) schemaToHold(ctx context.Context, actor application.Actor, nam
 		return application.HeldSchema{}, fmt.Errorf("schema %s belongs to application %q: %w",
 			application.SchemaPartID(conn, schema), other.Name, application.ErrSchemaHeld)
 	} else if !errors.Is(err, application.ErrNotFound) {
-		return application.HeldSchema{}, err //nolint:wrapcheck // the store's errors are read by identity
+		return application.HeldSchema{}, err
 	}
 	if err := s.canSeal(); err != nil {
 		return application.HeldSchema{}, err
@@ -211,7 +211,7 @@ func (s *Service) repairRunRole(ctx context.Context, a *application.Application)
 	if _, err := s.Store.RunRoleOf(ctx, a.ID); err == nil {
 		return a, nil
 	} else if !errors.Is(err, application.ErrNoRunRole) {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	if err := s.canSeal(); err != nil {
 		return nil, err
@@ -222,9 +222,9 @@ func (s *Service) repairRunRole(ctx context.Context, a *application.Application)
 	}
 	if err := s.Store.SetRunRole(ctx, a.ID, held); err != nil {
 		s.dropRunRole(ctx, a.Connection, a.Schema)
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
-	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Get(ctx, a.ID)
 }
 
 // schemaTaken names the application holding a schema.
@@ -299,9 +299,9 @@ func (s *Service) removeSchema(ctx context.Context, a *application.Application, 
 		}
 	}
 	if err := s.Store.ClearSchema(ctx, a.ID); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
-	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Get(ctx, a.ID)
 }
 
 // grantRunRole gives the run role of schema what its statements need there

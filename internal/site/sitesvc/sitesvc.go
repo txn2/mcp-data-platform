@@ -158,9 +158,9 @@ func noEnvironment(name string) error {
 // Find reads a site by name or id.
 func (s *Service) Find(ctx context.Context, ref string) (*site.Site, error) {
 	if strings.HasPrefix(ref, "site_") {
-		return s.Store.Get(ctx, ref) //nolint:wrapcheck // read by identity
+		return s.Store.Get(ctx, ref)
 	}
-	return s.Store.GetByName(ctx, ref) //nolint:wrapcheck // read by identity
+	return s.Store.GetByName(ctx, ref)
 }
 
 // Create makes a site with dev, where changes are made, and prod, holding the main
@@ -191,9 +191,9 @@ func (s *Service) Create(ctx context.Context, actor Actor, name, description str
 		}
 	}
 	if err := s.Store.Create(ctx, st); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
-	return s.Store.Get(ctx, st.ID) //nolint:wrapcheck // read by identity
+	return s.Store.Get(ctx, st.ID)
 }
 
 // notAnApplication refuses a pages-domain label an application holds.
@@ -232,10 +232,10 @@ func (s *Service) Update(ctx context.Context, actor Actor, ref string, u UpdateR
 	}
 	if u.Description != nil || u.Owner != nil {
 		if err := s.Store.Update(ctx, st); err != nil {
-			return nil, err //nolint:wrapcheck // read by identity
+			return nil, err
 		}
 	}
-	return s.Store.Get(ctx, st.ID) //nolint:wrapcheck // read by identity
+	return s.Store.Get(ctx, st.ID)
 }
 
 func (s *Service) applyUpdate(ctx context.Context, actor Actor, st *site.Site, u UpdateRequest) error {
@@ -279,7 +279,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, ref string) error {
 	}
 	keys := s.objectKeys(ctx, st.ID)
 	if err := s.Store.Delete(ctx, st.ID); err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	s.removeObjects(ctx, keys)
 	if s.Content != nil {
@@ -409,7 +409,7 @@ func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name str
 	}
 	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, SharedCacheSeconds: c.SharedCacheSeconds, Access: c.Access, WhoMayRelease: c.WhoMayRelease, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
 	if err := s.Store.SetEnvironment(ctx, st.ID, name, set, actor.Email); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(st.Name)
@@ -419,7 +419,7 @@ func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name str
 		out.Note = site.AliasNote
 	}
 	if out.Site, err = s.Store.Get(ctx, st.ID); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return out, nil
 }
@@ -527,12 +527,12 @@ func (s *Service) SetMainEnvironment(ctx context.Context, actor Actor, ref, env 
 		return nil, noEnvironment(env)
 	}
 	if err := s.Store.SetMainEnvironment(ctx, st.ID, env); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(st.Name)
 	}
-	return s.Store.Get(ctx, st.ID) //nolint:wrapcheck // read by identity
+	return s.Store.Get(ctx, st.ID)
 }
 
 // repoint is one decided move of an environment's pointer.
@@ -685,7 +685,7 @@ func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, moun
 		}
 	}
 	if err := s.MediaStore.SetMedia(ctx, st.ID, clean, actor.Email); err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(st.Name)

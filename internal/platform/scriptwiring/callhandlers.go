@@ -82,7 +82,7 @@ type querier interface {
 // views through their definitions.
 func protectWith(toolkits *registry.Registry) func(ctx context.Context, connection, sql string, protected map[string]string) error {
 	return func(ctx context.Context, connection, sql string, protected map[string]string) error {
-		return sqlprotect.Check(ctx, sql, protected, viewsOn(toolkits, connection)) //nolint:wrapcheck // the refusal names the column and handler
+		return sqlprotect.Check(ctx, sql, protected, viewsOn(toolkits, connection))
 	}
 }
 

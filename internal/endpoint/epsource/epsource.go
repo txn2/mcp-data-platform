@@ -108,7 +108,7 @@ func (m *Maker) existing(ctx context.Context, src whsource.Source, req SourceReq
 	if req.DecryptPersonas != nil {
 		updated, err := m.Admin.SetDecryptPersonas(ctx, src.Name, req.DecryptPersonas)
 		if err != nil {
-			return SourceResult{}, err //nolint:wrapcheck // the refusal names the persona
+			return SourceResult{}, err
 		}
 		src = updated
 	}
@@ -175,5 +175,5 @@ func resultOf(s whsource.Source, created bool) SourceResult {
 // refusal is a setting the binding has to change, as whsource refuses one:
 // ErrInvalid, rendered as written.
 func refusal(format string, args ...any) error {
-	return whsource.Refusal(format, args...) //nolint:wrapcheck // ErrInvalid is what a surface renders
+	return whsource.Refusal(format, args...)
 }

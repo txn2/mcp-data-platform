@@ -515,7 +515,7 @@ func (h *handler) detail(r *http.Request, email string) (PersonDetail, error) {
 	address := h.cfg.Service.Resolver.RecordOf(email)
 	entries, err := h.cfg.Service.Store.Directory(r.Context(), address)
 	if err != nil {
-		return PersonDetail{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return PersonDetail{}, err
 	}
 	if len(entries) == 0 {
 		return PersonDetail{}, people.ErrNoPerson
@@ -523,7 +523,7 @@ func (h *handler) detail(r *http.Request, email string) (PersonDetail, error) {
 	e := entries[0]
 	addrs, err := h.cfg.Service.Store.Addresses(r.Context(), e.Email)
 	if err != nil {
-		return PersonDetail{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return PersonDetail{}, err
 	}
 	d := PersonDetail{PersonRow: h.row(e), Addresses: addrs, NotifyTo: e.NotifyTo, RoleGrants: []RoleGrant{}}
 	if d.NotifyTo == "" {
@@ -543,7 +543,7 @@ func (h *handler) detail(r *http.Request, email string) (PersonDetail, error) {
 	}
 	d.FromIDP = h.refs(fromIDP)
 	if d.AssignedRoles, err = h.cfg.Service.Store.AssignedRoles(r.Context(), e.Email); err != nil {
-		return PersonDetail{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return PersonDetail{}, err
 	}
 	return d, nil
 }

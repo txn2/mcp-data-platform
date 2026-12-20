@@ -147,7 +147,7 @@ func (s *Store) refuseOtherScope(ctx context.Context, w AppWrite) error {
 func scanApp(row scanner, appName string, extra ...any) (AppSecret, error) {
 	var a AppSecret
 	if err := row.Scan(append([]any{&a.Secret, &a.Person, &a.Kind, &a.SetBy, &a.SetAt}, extra...)...); err != nil {
-		return AppSecret{}, err //nolint:wrapcheck // callers wrap, and test for sql.ErrNoRows
+		return AppSecret{}, err
 	}
 	a.Name = AppName(appName, a.Secret)
 	return a, nil

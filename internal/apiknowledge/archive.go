@@ -144,7 +144,7 @@ func Read(ctx context.Context, data []byte, lim Limits) (*Archive, error) {
 	r := reader{lim: lim, out: &Archive{}}
 	if err := arc.Extract(ctx, r.member); err != nil {
 		if _, ok := errors.AsType[*RefusedError](err); ok {
-			return nil, err //nolint:wrapcheck // a refusal is read by its type and shown as it is
+			return nil, err
 		}
 		return nil, refused("the archive could not be read: %s", archiveReason(err))
 	}

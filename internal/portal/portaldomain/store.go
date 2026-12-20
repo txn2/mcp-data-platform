@@ -199,11 +199,11 @@ type VersionPage struct{ Limit, Offset int }
 func ListUpTo(ctx context.Context, store VersionLister, a *Asset, newest int, page VersionPage) ([]AssetVersion, int, error) {
 	assetID, limit, offset := a.ID, page.Limit, page.Offset
 	if newest >= a.CurrentVersion {
-		return store.ListByAsset(ctx, assetID, limit, offset) //nolint:wrapcheck // the store's error names the read
+		return store.ListByAsset(ctx, assetID, limit, offset)
 	}
 	head, total, err := store.ListByAsset(ctx, assetID, MaxLimit, 0)
 	if err != nil {
-		return nil, 0, err //nolint:wrapcheck // the store's error names the read
+		return nil, 0, err
 	}
 	hidden := 0
 	for _, v := range head {
@@ -212,11 +212,11 @@ func ListUpTo(ctx context.Context, store VersionLister, a *Asset, newest int, pa
 		}
 	}
 	if hidden == 0 {
-		return store.ListByAsset(ctx, assetID, limit, offset) //nolint:wrapcheck // as above
+		return store.ListByAsset(ctx, assetID, limit, offset)
 	}
 	rows, _, err := store.ListByAsset(ctx, assetID, limit, offset+hidden)
 	if err != nil {
-		return nil, 0, err //nolint:wrapcheck // as above
+		return nil, 0, err
 	}
 	kept := rows[:0]
 	for _, v := range rows {

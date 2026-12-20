@@ -156,7 +156,7 @@ func BuildShare(target ShareTarget, createdBy string, spec ShareSpec) (Share, er
 
 	mode, modeErr := shareaccess.Resolve(spec.AccessMode, spec.hasRecipient())
 	if modeErr != nil {
-		return Share{}, modeErr //nolint:wrapcheck // message is the verbatim error the caller reports
+		return Share{}, modeErr
 	}
 
 	share := Share{

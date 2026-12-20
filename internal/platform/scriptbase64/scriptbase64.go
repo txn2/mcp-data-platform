@@ -32,7 +32,7 @@ var Module = &starlarkstruct.Module{Name: Name, Members: starlark.StringDict{
 func pay(thread *starlark.Thread, b *starlark.Builtin, n, size int) error {
 	thread.Steps += uint64(n/BytesPerStep) + 1 // #nosec G115 -- a length, never negative
 	if err := scriptguard.Reserve(thread, 2*int64(size), b.Name()); err != nil {
-		return err //nolint:wrapcheck // it names the call and is read by type
+		return err
 	}
 	return nil
 }

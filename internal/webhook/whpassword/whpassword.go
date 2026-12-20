@@ -185,7 +185,7 @@ type target struct {
 func (t *target) Store(ctx context.Context, value, actor string, at time.Time) error {
 	saved, err := t.svc.SetPassword(ctx, t.name, value, actor, at)
 	if err != nil {
-		return err //nolint:wrapcheck // the service's refusal is what the route renders
+		return err
 	}
 	t.saved = saved
 	return nil

@@ -244,6 +244,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: make acceptance-copy-check
 
+      # The tables under test/structure/testdata that only shrink (import
+      # ceilings, area exceptions, suppression counts) against the merge base
+      # (#3202, #3203), the same target `make verify` runs. The structure tests
+      # hold them equal to the tree, which an edited table also passes.
+      - name: Structure tables only shrink
+        if: github.event_name == 'pull_request'
+        run: make ratchet-check
+
       # Every Go package the pull request changed, at -race -cpu=1,2 -count=5,
       # the same target `make verify` runs (#1711). A test whose assertion
       # depends on goroutine ordering passes the single run above and fails

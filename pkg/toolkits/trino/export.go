@@ -902,7 +902,7 @@ func validateExportInput(input exportInput, cfg ExportConfig) error {
 		return fmt.Errorf("limit %d exceeds deployment maximum of %d rows", input.Limit, cfg.MaxRows)
 	}
 	if err := input.Validate(); err != nil {
-		return err //nolint:wrapcheck // the sentence is written for the caller
+		return err
 	}
 	if input.TimeoutSeconds > int(cfg.MaxTimeout.Seconds()) {
 		return fmt.Errorf("timeout_seconds %d exceeds maximum of %d", input.TimeoutSeconds, int(cfg.MaxTimeout.Seconds()))

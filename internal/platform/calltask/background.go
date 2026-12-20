@@ -113,7 +113,7 @@ func (e *Exports) Find(ctx context.Context, tool, key string) (*exportasync.Run,
 func (e *Exports) Ended(ctx context.Context, userID string, since time.Time, limit int) ([]exportasync.Run, error) {
 	tasks, err := e.r.store.EndedBackground(ctx, userID, since, limit)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names what it read
+		return nil, err
 	}
 	out := make([]exportasync.Run, 0, len(tasks))
 	for i := range tasks {

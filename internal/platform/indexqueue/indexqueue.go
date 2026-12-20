@@ -399,7 +399,7 @@ func (h *Handle) registerDataConsumers(cfg Config) {
 			resourceindex.NewSource(resStore, cfg.ResourceBlobs, cfg.ResourceBucket, cfg.ResourceDocs),
 			resourceindex.NewSink(resStore, cfg.ModelName),
 		); err != nil {
-			return err //nolint:wrapcheck // tryRegister names the consumer
+			return err
 		}
 		// A folder holding files that are not indexed one by one is searchable
 		// as one entry (#2111).

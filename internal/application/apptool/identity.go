@@ -51,7 +51,7 @@ func (t *Tool) identityProviders(ctx context.Context, actor application.Actor, i
 	}
 	list, err := m.Providers(ctx, actor, in.Application)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return map[string]any{keyApplication: in.Application, "identity_providers": list}, nil
 }
@@ -69,7 +69,7 @@ func (t *Tool) setIdentityProvider(ctx context.Context, actor application.Actor,
 	}
 	res, err := m.Set(ctx, actor, in.Application, p, in.Reason)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	if res.Status == appidentity.StatusAwaitingApproval && actor.Agent {
 		// An agent cannot decide it (#2643): a person does, in the portal.
@@ -85,7 +85,7 @@ func (t *Tool) removeIdentityProvider(ctx context.Context, actor application.Act
 		return nil, err
 	}
 	if err := m.Remove(ctx, actor, in.Application, in.Environment); err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return map[string]any{keyApplication: in.Application, keyEnvironment: in.Environment, "removed": true}, nil
 }
@@ -97,7 +97,7 @@ func (t *Tool) sessions(ctx context.Context, actor application.Actor, in Input) 
 	}
 	list, err := m.Sessions(ctx, actor, in.Application, in.Environment)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return map[string]any{keyApplication: in.Application, keyEnvironment: in.Environment, "sessions": list}, nil
 }
@@ -109,7 +109,7 @@ func (t *Tool) endSessions(ctx context.Context, actor application.Actor, in Inpu
 	}
 	n, err := m.EndSession(ctx, actor, in.Application, in.Environment, in.SessionID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return map[string]any{keyApplication: in.Application, keyEnvironment: in.Environment, "ended": n}, nil
 }

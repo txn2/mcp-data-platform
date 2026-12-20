@@ -55,5 +55,5 @@ func (w *Worker) replaceView(ctx context.Context, src whsource.Source) error {
 	if err != nil {
 		return fmt.Errorf("resolving the connection of source %s: %w", src.Name, err)
 	}
-	return w.deps.Tables.ReplaceView(ctx, tg, src) //nolint:wrapcheck // the table names the source
+	return w.deps.Tables.ReplaceView(ctx, tg, src)
 }

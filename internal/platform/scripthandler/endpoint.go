@@ -25,7 +25,7 @@ func (s *Service) setEndpoint(ctx context.Context, req SetRequest) (map[string]a
 	r.Input, r.TimeoutSeconds, r.Binding = req.Endpoint, req.TimeoutSeconds, req.Handler
 	out, err := s.Endpoints.Set(ctx, r)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the endpoint kind's refusal is what the caller reads
+		return nil, err
 	}
 	return out, nil
 }
@@ -48,7 +48,7 @@ func (s *Service) enableEndpoint(ctx context.Context, h Handler, sc *script.Scri
 		return err
 	}
 	_, err = s.Endpoints.Enable(ctx, endpointRequest(sc, c), b, enabled)
-	return err //nolint:wrapcheck // the endpoint kind's refusal is what the caller reads
+	return err
 }
 
 func (s *Service) deleteEndpoint(ctx context.Context, h Handler, sc *script.Script, c Caller) error {
@@ -59,7 +59,7 @@ func (s *Service) deleteEndpoint(ctx context.Context, h Handler, sc *script.Scri
 	if err != nil {
 		return err
 	}
-	return s.Endpoints.Delete(ctx, endpointRequest(sc, c), b) //nolint:wrapcheck // the endpoint kind's refusal is what the caller reads
+	return s.Endpoints.Delete(ctx, endpointRequest(sc, c), b)
 }
 
 func (s *Service) describeEndpoint(ctx context.Context, h Handler, sc *script.Script) (map[string]any, error) {
@@ -69,7 +69,7 @@ func (s *Service) describeEndpoint(ctx context.Context, h Handler, sc *script.Sc
 	}
 	out, err := s.Endpoints.Describe(ctx, sc, b)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the endpoint kind names what it could not read
+		return nil, err
 	}
 	return out, nil
 }

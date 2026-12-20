@@ -91,7 +91,7 @@ func (xf *extractFixture) storeArchive(t *testing.T, data []byte) *resource.Reso
 
 func (xf *extractFixture) extract(t *testing.T, req resourcewrite.Extraction) (*resourcewrite.Extracted, error) {
 	t.Helper()
-	return xf.extractor.ExtractArchive(context.Background(), req, analyst()) //nolint:wrapcheck // the test reads the extractor's own error
+	return xf.extractor.ExtractArchive(context.Background(), req, analyst())
 }
 
 func (xf *extractFixture) contentAt(t *testing.T, uri string) string {

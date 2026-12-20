@@ -308,7 +308,7 @@ func (h *Handle) Close() error {
 	if h == nil {
 		return nil
 	}
-	return h.pdfText.Close() //nolint:wrapcheck // the extractor's error is already named for a reader
+	return h.pdfText.Close()
 }
 
 // Store returns the managed resource store, or nil on a nil Handle (managed

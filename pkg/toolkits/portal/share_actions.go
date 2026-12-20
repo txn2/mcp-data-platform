@@ -331,7 +331,7 @@ func (t *Toolkit) resolveRecipient(ctx context.Context, recipient string) (strin
 		return "", fmt.Errorf(
 			"nobody in the directory matches %q; give the recipient's email address instead", recipient)
 	}
-	return person.Email, err //nolint:wrapcheck // the message is the caller's to act on
+	return person.Email, err
 }
 
 // announceShare tells the recipient of a person share and reports whether

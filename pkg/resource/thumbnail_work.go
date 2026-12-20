@@ -175,7 +175,7 @@ func (s *postgresStore) ThumbnailBacklog(ctx context.Context, renderer int) (pen
 // at the first start after the rule changed, so a file the old rule passed
 // over is read under the new one. It returns how many it marked.
 func (s *postgresStore) SweepThumbnailWork(ctx context.Context, renderer int) (int64, error) {
-	return thumbdue.Sweep(ctx, s.db, thumbdue.Resources, thumbnailRule(renderer)) //nolint:wrapcheck // thumbdue names itself
+	return thumbdue.Sweep(ctx, s.db, thumbdue.Resources, thumbnailRule(renderer))
 }
 
 // ClearThumbnailWork takes up to limit due resources the renderer owes

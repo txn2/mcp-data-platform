@@ -541,7 +541,7 @@ func CheckEnvironment(e Environment) error {
 	if e.WhoMayRelease == "" {
 		return nil
 	}
-	return releasepolicy.Check(e.WhoMayRelease) //nolint:wrapcheck // the caller's message
+	return releasepolicy.Check(e.WhoMayRelease)
 }
 
 // CheckVariable refuses a variable the store would not hold.

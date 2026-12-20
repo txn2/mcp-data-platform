@@ -192,24 +192,24 @@ func (t *Tool) run(ctx context.Context, actor approval.Actor, in Input) (any, er
 		}
 		r, err := s.Submit(ctx, actor, approval.Submit{Script: in.Script, Version: in.Version, Purpose: in.Purpose, Reason: in.Reason})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the caller's message
+			return nil, err
 		}
 		return map[string]any{"request": r, "message": fmt.Sprintf(
 			"Requested approval of version %d of %s. An administrator decides it; you are notified then.", r.Version, r.ScriptName)}, nil
 	case CmdList:
 		rs, err := s.List(ctx, actor, approval.Filter{Status: in.Status, Limit: in.Limit, Kind: in.Kind, Purpose: in.Purpose})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the caller's message
+			return nil, err
 		}
 		return listed{Requests: rs, Count: len(rs)}, nil
 	case CmdGet:
-		return s.Get(ctx, actor, in.ID) //nolint:wrapcheck // the caller's message
+		return s.Get(ctx, actor, in.ID)
 	case CmdDecide:
 		a, err := allowanceOf(in)
 		if err != nil {
 			return nil, err
 		}
-		return s.DecideAllowance(ctx, actor, in.ID, approval.Ruling{Decision: in.Decision, Comment: in.Comment, Allowance: a}) //nolint:wrapcheck // the caller's message
+		return s.DecideAllowance(ctx, actor, in.ID, approval.Ruling{Decision: in.Decision, Comment: in.Comment, Allowance: a})
 	}
 	return nil, &approval.RefusedError{Msg: fmt.Sprintf("unknown command %q: one of %v", in.Command, Commands)}
 }
@@ -231,7 +231,7 @@ func (t *Tool) submitCall(ctx context.Context, actor approval.Actor, in Input) (
 	}
 	r, err := t.Service.SubmitCall(ctx, actor, req)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return r, nil
 }

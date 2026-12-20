@@ -381,7 +381,7 @@ func (g *Gateway) lookup(ctx context.Context, host string) (*site.Route, error) 
 	domain := g.pagesDomain()
 	label, under := strings.CutSuffix(host, "."+domain)
 	if !under || domain == "" {
-		return g.deps.Store.RouteHost(ctx, host) //nolint:wrapcheck // read by identity
+		return g.deps.Store.RouteHost(ctx, host)
 	}
 	if strings.Contains(label, ".") {
 		return nil, site.ErrNoDomain
@@ -394,9 +394,9 @@ func (g *Gateway) lookup(ctx context.Context, host string) (*site.Route, error) 
 		return &site.Route{Application: label}, nil
 	}
 	if siteName, env, ok := site.ParseEnvLabel(label); ok {
-		return g.deps.Store.RouteEnv(ctx, siteName, env) //nolint:wrapcheck // read by identity
+		return g.deps.Store.RouteEnv(ctx, siteName, env)
 	}
-	return g.deps.Store.RouteOwn(ctx, label) //nolint:wrapcheck // read by identity
+	return g.deps.Store.RouteOwn(ctx, label)
 }
 
 // manifestOf is the files by path of a release, or of the render of it the
@@ -416,7 +416,7 @@ func (g *Gateway) manifestOf(ctx context.Context, rel *site.Release) (*manifest,
 	v, err, _ := g.group.Do("manifest:"+id, func() (any, error) {
 		files, err := read(shared, id)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // said by the caller
+			return nil, err
 		}
 		built := &manifest{files: make(map[string]site.File, len(files))}
 		var size int64
@@ -645,10 +645,10 @@ type turns struct {
 func (t turns) GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) (part []byte, size int64, err error) {
 	done, err := t.reads.Wait(ctx, t.site)
 	if err != nil {
-		return nil, 0, err //nolint:wrapcheck // says what it waited for
+		return nil, 0, err
 	}
 	defer done()
-	return t.rangeReader.GetObjectRange(ctx, bucket, key, offset, length) //nolint:wrapcheck // said by the caller
+	return t.rangeReader.GetObjectRange(ctx, bucket, key, offset, length)
 }
 
 // bytesFrom is an object's content: from memory, disk, or object storage, one
@@ -671,12 +671,12 @@ func (g *Gateway) bytesFrom(ctx context.Context, from wholeReader, obj object, c
 		}
 		done, err := g.reads.Wait(shared, obj.site)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // says what it waited for
+			return nil, err
 		}
 		defer done()
 		body, _, err := from.GetObject(shared, obj.bucket, obj.key)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // said by the caller
+			return nil, err
 		}
 		g.cache.put(cacheKey, body)
 		g.cache.writeDisk(cacheKey, body)

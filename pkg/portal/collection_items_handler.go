@@ -121,7 +121,7 @@ func (h *Handler) seedCollection(ctx context.Context, collectionID, assetID stri
 	}}
 	if err := h.deps.CollectionStore.SetSections(ctx, collectionID, sections); err != nil {
 		_ = h.deps.CollectionStore.SoftDelete(ctx, collectionID)
-		return err //nolint:wrapcheck // the handler reports a fixed message
+		return err
 	}
 	return nil
 }
@@ -205,7 +205,7 @@ func (h *Handler) editableCollections(ctx context.Context, user *User, search st
 	}
 	owned, _, err := h.deps.CollectionStore.List(ctx, filter)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the handler reports a fixed message
+		return nil, err
 	}
 	targets := make([]portaldomain.CollectionTarget, 0, len(owned))
 	seen := make(map[string]bool, len(owned))
@@ -218,7 +218,7 @@ func (h *Handler) editableCollections(ctx context.Context, user *User, search st
 	}
 	shared, _, err := h.deps.ShareStore.ListSharedCollectionsWithUser(ctx, user.UserID, user.Email, portaldomain.MaxLimit, 0)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the handler reports a fixed message
+		return nil, err
 	}
 	for _, sc := range shared {
 		c := sc.Collection

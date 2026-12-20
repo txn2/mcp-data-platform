@@ -344,7 +344,7 @@ func placeEnvironment(ctx context.Context, tx *sql.Tx, siteID, name string, p *s
 	}
 	placed, err := site.Placed(order, name, p)
 	if err != nil {
-		return err //nolint:wrapcheck // the sentence a caller reads
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE site_environments e SET position = o.ord - 1

@@ -288,7 +288,7 @@ func (d *drainer) fail(err error) error {
 func (d *drainer) drain(ctx context.Context, seg whspool.Segment) error {
 	recs, err := d.r.cfg.Spool.Read(seg)
 	if err != nil {
-		return err //nolint:wrapcheck // names the file
+		return err
 	}
 	var events []whevent.Event
 	for _, rec := range recs {
@@ -305,7 +305,7 @@ func (d *drainer) drain(ctx context.Context, seg whspool.Segment) error {
 		return fmt.Errorf("draining %s: %w", whlayout.SegmentKey(d.source, seg.Oldest, seg.Writer, seg.Seq), err)
 	}
 	if err := d.r.cfg.Spool.Remove(seg); err != nil {
-		return err //nolint:wrapcheck // names the file
+		return err
 	}
 	d.r.spool.drainedAt(d.r.now(), d.source, len(events))
 	if d.r.cfg.Metrics != nil {
@@ -343,7 +343,7 @@ func (r *Receiver) sourceDeleted(ctx context.Context, name string) bool {
 // were acknowledged, and an administrator deleted the source they belong to.
 func (d *drainer) discard(seg whspool.Segment, events int) error {
 	if err := d.r.cfg.Spool.Remove(seg); err != nil {
-		return err //nolint:wrapcheck // names the file
+		return err
 	}
 	d.r.cfg.Logger.Warn("webhooks: spooled events of a deleted source discarded",
 		"source", logsan.SanitizeForLog(d.source), "replica", logsan.SanitizeForLog(d.r.cfg.Replica), "events", events)
@@ -426,7 +426,7 @@ func (r *Receiver) flushSpool(ctx context.Context) error {
 	}
 	if err := r.cfg.Recorder.RecordSpool(ctx, st); err != nil {
 		r.cfg.Logger.WarnContext(ctx, "webhooks: writing the spool state", logKeyError, logsan.SanitizeForLog(err.Error()))
-		return err //nolint:wrapcheck // flushStats wraps
+		return err
 	}
 	return nil
 }

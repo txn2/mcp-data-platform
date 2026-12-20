@@ -28,7 +28,7 @@ type adminSelfCalls struct {
 func (a adminSelfCalls) Authenticate(r *http.Request) (*admin.User, error) {
 	c, ok := selfcall.From(r.Context())
 	if !ok {
-		return a.next.Authenticate(r) //nolint:wrapcheck // the wrapped authenticator's answer, as it gave it
+		return a.next.Authenticate(r)
 	}
 	if resolved, found := a.registry.GetForRoles(c.Roles); found && resolved.Name == a.persona {
 		return &admin.User{UserID: c.UserID, Email: c.Email, Roles: c.Roles}, nil

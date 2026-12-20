@@ -65,7 +65,7 @@ func (h *hostState) callToolWith(tool string, args map[string]any, opts callOpts
 	bounds := scriptstmt.Bounds{Ceiling: h.opts.MaxStatementTimeout, Remaining: h.remaining(), Clamp: h.opts.ClampStatementTimeout, Log: h.log.Print}
 	stmt, err := scriptstmt.BeginRun(tool, args, bounds)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the tool; the binding names itself around it
+		return nil, err
 	}
 	var out map[string]any
 	if h.opts.Test != nil {
@@ -82,7 +82,7 @@ func (h *hostState) callToolWith(tool string, args map[string]any, opts callOpts
 	if h.opts.Test == nil && h.opts.OnCall != nil {
 		h.opts.OnCall(tool, args, out, err)
 	}
-	return out, scriptfail.Classify(tool, err) //nolint:wrapcheck // the tool's own failure, attributed; the calling binding names itself around it
+	return out, scriptfail.Classify(tool, err)
 }
 
 // pacedCall issues one call, waiting and issuing it again as callTool says.

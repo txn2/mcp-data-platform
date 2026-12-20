@@ -64,11 +64,11 @@ func (o Ops) SetStatus(ctx context.Context, actor sitesvc.Actor, ref, name strin
 		}
 	}
 	if err := o.Store.SetStatus(ctx, st.ID, env.Name, want, actor.Email); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	o.invalidate(st.Name)
 	if out.Site, err = o.Store.Get(ctx, st.ID); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return out, nil
 }

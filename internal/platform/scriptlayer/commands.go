@@ -740,7 +740,7 @@ func (h *Handle) putChange(ctx context.Context, sc *script.Script, input manageS
 	if err != nil {
 		return fmt.Errorf("encoding the change's fields: %w", err)
 	}
-	return h.changes.PutChange(ctx, scriptpending.Change{ //nolint:wrapcheck // the caller logs it
+	return h.changes.PutChange(ctx, scriptpending.Change{
 		ScriptID: sc.ID, Author: resolveEmail(ctx), BaseVersion: sc.Version, Source: source, Fields: fields,
 	})
 }

@@ -75,7 +75,7 @@ func landExport(ctx context.Context, deps *ExportDeps, in exportInput, res lande
 	}
 	landing, err := deps.ResourceLander.LandResource(ctx, dest, bytes.NewReader(res.payload), exportContentType)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the lander's sentence is written for whoever made the call
+		return nil, err
 	}
 	return &exportOutput{
 		ContentType:   landing.ContentType,

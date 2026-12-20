@@ -37,5 +37,5 @@ func (g gatedShares) Insert(ctx context.Context, share *portal.Share) error {
 	if pc == nil || (!pc.IsAdmin && !g.allowed(pc.PersonaName)) {
 		return errSharingNotAllowed
 	}
-	return g.ShareStore.Insert(ctx, share) //nolint:wrapcheck // the store's own error is what the export logs
+	return g.ShareStore.Insert(ctx, share)
 }

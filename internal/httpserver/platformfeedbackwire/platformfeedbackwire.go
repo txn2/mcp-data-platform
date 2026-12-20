@@ -74,7 +74,7 @@ func KnownValues(p *platform.Platform) secretscan.Known {
 	return func(ctx context.Context) ([]string, error) {
 		values, err := secretstore.NewStore(p.DB(), p.RestEncryptor()).Values(ctx)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // names the read
+			return nil, err
 		}
 		store := p.ConnectionStore()
 		if store == nil {
@@ -82,7 +82,7 @@ func KnownValues(p *platform.Platform) secretscan.Known {
 		}
 		conns, err := store.List(ctx)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // names the read
+			return nil, err
 		}
 		for _, c := range conns {
 			values = append(values, sealedValues(c.Config)...)

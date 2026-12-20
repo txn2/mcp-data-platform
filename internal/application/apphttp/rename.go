@@ -49,7 +49,7 @@ func (h *handler) rename(r *http.Request, actor application.Actor, ref, to strin
 	}
 	done, err := h.cfg.Renamer.Rename(r.Context(), actor, ref, to, "")
 	if err != nil {
-		return "", err //nolint:wrapcheck // answered by status
+		return "", err
 	}
 	return done.Application.ID, nil
 }

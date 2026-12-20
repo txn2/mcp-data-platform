@@ -146,7 +146,7 @@ func (h *Handle) reachable(ch notification.Channel, personaName string, unrestri
 func (h *Handle) reachableChannels(ctx context.Context, personaName string, unrestricted bool) ([]notification.Channel, error) {
 	all, err := h.cfg.Channels.List(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller states what it was doing
+		return nil, err
 	}
 	out := make([]notification.Channel, 0, len(all))
 	for _, ch := range all {

@@ -45,7 +45,7 @@ func linkOne(ctx context.Context, s *project.Service, a project.Actor, in Input,
 		err = s.Link(ctx, a, in.Project, in.Kind, item)
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by Message
+		return nil, err
 	}
 	return map[string]any{"ok": true}, nil
 }
@@ -71,7 +71,7 @@ func linkMany(ctx context.Context, s *project.Service, a project.Actor, in Input
 	}
 	out, err := s.LinkMany(ctx, a, in.Project, items, unlink)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by Message
+		return nil, err
 	}
 	out.Requested = len(in.Items)
 	out.Skipped = append(refusedForms, out.Skipped...)

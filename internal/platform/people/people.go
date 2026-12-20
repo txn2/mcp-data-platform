@@ -92,7 +92,7 @@ func (r *Resolver) Reload(ctx context.Context) error {
 	}
 	snap, err := r.loader.Load(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names its own failure
+		return err
 	}
 	r.Set(snap)
 	return nil
@@ -379,7 +379,7 @@ type resolving struct {
 func (a *resolving) Authenticate(ctx context.Context) (*middleware.UserInfo, error) {
 	info, err := a.inner.Authenticate(ctx)
 	if err != nil || info == nil {
-		return info, err //nolint:wrapcheck // transparent decorator: preserve the inner error verbatim
+		return info, err
 	}
 	info, record := a.r.Canonical(info)
 	if record && a.observe != nil {

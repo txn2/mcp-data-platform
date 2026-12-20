@@ -153,7 +153,7 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings, author string) e
 	}
 	v = v.normalized()
 	if err := s.d.Engine.Check(ctx, v.Recipients); err != nil {
-		return err //nolint:wrapcheck // the message names the persona or channel
+		return err
 	}
 	if err := s.d.Settings.Set(ctx, v, author); err != nil {
 		return fmt.Errorf("saving application database health settings: %w", err)

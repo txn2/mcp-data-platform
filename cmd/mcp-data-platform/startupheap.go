@@ -58,7 +58,7 @@ func newHeapWatch(dir string) *heapWatch {
 	return &heapWatch{
 		dir: dir, pid: os.Getpid(), next: startupHeapFirst,
 		read:  liveHeap,
-		write: func(w io.Writer) error { return pprof.Lookup("heap").WriteTo(w, 0) }, //nolint:wrapcheck // observe wraps it
+		write: func(w io.Writer) error { return pprof.Lookup("heap").WriteTo(w, 0) },
 		now:   time.Now,
 	}
 }

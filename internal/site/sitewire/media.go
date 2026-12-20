@@ -36,7 +36,7 @@ type mediaSource struct {
 
 // Mounts is the folders an environment serves.
 func (m mediaSource) Mounts(ctx context.Context, siteID, env string) ([]site.Mount, error) {
-	return m.store.ServedMedia(ctx, siteID, env) //nolint:wrapcheck // the store's own sentence
+	return m.store.ServedMedia(ctx, siteID, env)
 }
 
 // Find is the file at rel under a mount, read from the library's bucket by
@@ -44,7 +44,7 @@ func (m mediaSource) Mounts(ctx context.Context, siteID, env string) ([]site.Mou
 func (m mediaSource) Find(ctx context.Context, mt site.Mount, rel string) (*sitegw.MediaFile, error) {
 	res, err := m.reader.AtPath(ctx, libraryOf(mt), mt.Folder+"/"+rel)
 	if err != nil || res == nil {
-		return nil, err //nolint:wrapcheck // the reader's own sentence
+		return nil, err
 	}
 	blobs, bucket := m.reader.Blobs()
 	return &sitegw.MediaFile{

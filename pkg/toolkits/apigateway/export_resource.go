@@ -131,7 +131,7 @@ func landExport(ctx context.Context, deps *ExportDeps, in exportInput, answer up
 	dest := exportDestinationOf(in)
 	landing, err := deps.ResourceLander.LandResource(ctx, dest, answer.body, answer.contentType)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the lander's sentence is written for whoever made the call
+		return nil, err
 	}
 	method, _ := validateMethod(in.Method)
 	return &exportOutput{

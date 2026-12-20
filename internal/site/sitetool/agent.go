@@ -24,7 +24,7 @@ func (t *Tool) decisionFlow(actor sitesvc.Actor, result func(any) *mcp.CallToolR
 			move, _ := m.(siteenv.AgentMove)
 			filed, err := t.ops().RequestMove(ctx, actor, move)
 			if err != nil {
-				return "", err //nolint:wrapcheck // the queue's refusal is the caller's message
+				return "", err
 			}
 			return filed.ID, nil
 		},

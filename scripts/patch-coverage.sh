@@ -57,7 +57,23 @@ MODULE=$(head -c 500 go.mod | grep '^module ' | awk '{print $2}')
 # Only non-test .go files; skip pure-deletion hunks.
 # Use diff against merge-base including working tree changes so coverage
 # is checked before the commit is created.
+# A line that differs from the one it replaces only by its nolint directive is
+# not a change to cover: its code is what it was. #3202 removed 1,272 of them,
+# and the untested error returns they sat on failed a diff that changed no
+# production code. Codecov has no such rule and still counts the line.
 git diff --unified=0 "$MERGE_BASE" | awk '
+    # code is a line without its nolint directive and the space before it.
+    function code(line) { sub(/[ \t]*\/\/[ \t]*nolint([: \t].*)?$/, "", line); return line }
+    # flush prints the lines of the hunk just read. A hunk replacing each line
+    # with one other is compared pair by pair.
+    function flush(   i) {
+        for (i = 1; i <= added; i++)
+            if (added != removed || code(new[i]) != code(old[i])) print f, start + i - 1
+        added = removed = 0
+    }
+    /^diff --git / { flush(); hunk = 0; f = ""; next }
+    hunk && /^-/ { old[++removed] = substr($0, 2); next }
+    hunk && /^\+/ { if (f != "") new[++added] = substr($0, 2); next }
     /^\+\+\+ b\// {
         f = substr($0, 7)
         # skip non-Go and test files; skip dev-only fixtures whose
@@ -82,7 +98,10 @@ git diff --unified=0 "$MERGE_BASE" | awk '
         if (f == "internal/httpserver/dbmounts.go") f = ""
         next
     }
-    f != "" && /^@@ / {
+    /^@@ / {
+        flush()
+        hunk = 1
+        if (f == "") next
         # Find the +N or +N,M part in the hunk header.
         # Format: @@ -old[,oldcount] +new[,newcount] @@
         n = split($0, tokens, " ")
@@ -95,15 +114,11 @@ git diff --unified=0 "$MERGE_BASE" | awk '
         }
         if (plus_part == "") next
 
-        # Split on comma: start[,count]
+        # Split on comma: start[,count]. The + lines that follow are the count.
         nc = split(plus_part, sc, ",")
         start = sc[1] + 0
-        count = (nc > 1) ? sc[2] + 0 : 1
-        if (count == 0) next  # pure deletion
-        for (i = start; i < start + count; i++) {
-            print f, i
-        }
     }
+    END { flush() }
 ' | sort -u > "$TMPDIR_PC/changed.txt"
 
 if [ ! -s "$TMPDIR_PC/changed.txt" ]; then

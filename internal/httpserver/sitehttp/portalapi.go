@@ -287,7 +287,7 @@ func (a *portalAPI) limits() SiteLimits {
 func (a *portalAPI) view(ctx context.Context, c *caller, st *site.Site, domains []site.Domain) (SiteView, error) {
 	perms, err := a.svc().PermissionsOf(ctx, c.actor, st)
 	if err != nil {
-		return SiteView{}, err //nolint:wrapcheck // answered by fail
+		return SiteView{}, err
 	}
 	if !perms.Manage {
 		// Someone who does not manage the site sees the environments they
@@ -295,7 +295,7 @@ func (a *portalAPI) view(ctx context.Context, c *caller, st *site.Site, domains 
 		// they are shared with, is the managers' to know.
 		trimmed := *st
 		if trimmed.Environments, err = a.svc().OpenableEnvironments(ctx, c.actor, st); err != nil {
-			return SiteView{}, err //nolint:wrapcheck // answered by fail
+			return SiteView{}, err
 		}
 		st = &trimmed
 		domains = slices.DeleteFunc(slices.Clone(domains), func(d site.Domain) bool { return trimmed.Environment(d.Environment) == nil })
@@ -335,14 +335,14 @@ type envScope struct {
 func (a *portalAPI) scopeOf(ctx context.Context, c *caller, st *site.Site) (envScope, error) {
 	perms, err := a.svc().PermissionsOf(ctx, c.actor, st)
 	if err != nil {
-		return envScope{}, err //nolint:wrapcheck // answered by fail
+		return envScope{}, err
 	}
 	if perms.Manage {
 		return envScope{manage: true}, nil
 	}
 	envs, err := a.svc().OpenableEnvironments(ctx, c.actor, st)
 	if err != nil {
-		return envScope{}, err //nolint:wrapcheck // answered by fail
+		return envScope{}, err
 	}
 	open := make(map[string]bool, len(envs))
 	for _, e := range envs {
@@ -816,7 +816,7 @@ func (a *portalAPI) matchingReleases(r *http.Request, ss *scopedSite) ([]site.Re
 	if env != "" && (ss.Environment(env) == nil || !ss.scope.sees(env)) {
 		return nil, site.ErrNoEnvironment
 	}
-	return site.MatchingReleases(r.Context(), a.svc().Store, ss.ID, r.URL.Query().Get("find"), env) //nolint:wrapcheck // the store's own sentence
+	return site.MatchingReleases(r.Context(), a.svc().Store, ss.ID, r.URL.Query().Get("find"), env)
 }
 
 // keptBy is what keeps each of the site's releases; none where the deployment
@@ -825,7 +825,7 @@ func (a *portalAPI) keptBy(r *http.Request, siteID string) (map[int][]string, er
 	if a.d.Runtime.Store == nil {
 		return map[int][]string{}, nil
 	}
-	return a.d.Runtime.Store.KeptBy(r.Context(), siteID) //nolint:wrapcheck // the store's own sentence
+	return a.d.Runtime.Store.KeptBy(r.Context(), siteID)
 }
 
 // release handles GET /api/v1/portal/sites/{site}/releases/{number}.

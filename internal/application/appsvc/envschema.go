@@ -295,7 +295,7 @@ func (s *Service) schemaFree(ctx context.Context, a *application.Application, sc
 		return fmt.Errorf("schema %s belongs to application %q: %w", application.SchemaPartID(a.Connection, schema), other.Name, application.ErrSchemaHeld)
 	}
 	if !errors.Is(err, application.ErrNotFound) {
-		return err //nolint:wrapcheck // the store's errors are read by identity
+		return err
 	}
 	return nil
 }
@@ -330,7 +330,7 @@ func (s *Service) applyToEnvironment(ctx context.Context, actor application.Acto
 	waiting := appoutbox.Waiting(ctx, s.Outboxes, a)
 	applied, err := s.Schema.ApplyIn(ctx, at, actorName(actor, a), upTo)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // each caller says what was not done
+		return nil, err
 	}
 	s.grantRunRole(ctx, a, at.Schema)
 	// A source waiting for an outbox these migrations created is enabled
@@ -351,7 +351,7 @@ func (s *Service) revertEnvironment(ctx context.Context, actor application.Actor
 		e = &a.Environments[i]
 	}
 	rev, err = s.Schema.RollbackIn(ctx, schemaTarget(a, e), actorName(actor, a), max(to, a.SchemaAdoptedVersion))
-	return rev, err == nil, err //nolint:wrapcheck // each caller says what was not done
+	return rev, err == nil, err
 }
 
 // Preparer is what prepare does to an application (appprepare.Preparer).
@@ -403,7 +403,7 @@ func (s *Service) Prepare(ctx context.Context, actor application.Actor, ref stri
 	}
 	caller := scriptsave.Caller{Email: actor.Email, Admin: actor.Admin, Roles: slices.Clone(actor.Roles)}
 	if !save {
-		return s.Preparer.Plan(ctx, a, caller) //nolint:wrapcheck // the preparer says what it read
+		return s.Preparer.Plan(ctx, a, caller)
 	}
 	if !actor.Admin {
 		return nil, errPrepareNeedsAdmin
@@ -412,5 +412,5 @@ func (s *Service) Prepare(ctx context.Context, actor application.Actor, ref stri
 	if errors.Is(err, appprepare.ErrNotReady) {
 		return plan, &RefusedError{Msg: err.Error()}
 	}
-	return plan, err //nolint:wrapcheck // the preparer says what it saved
+	return plan, err
 }

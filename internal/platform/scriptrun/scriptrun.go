@@ -722,7 +722,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		PeakMemory:       host.mem.Peak(),
 	}
 	result.StepsByFunction = opts.Profile.Top(scriptprofile.TopN)
-	return result, runErr //nolint:wrapcheck // the interpreter's failure, attributed; its backtrace is the message
+	return result, runErr
 }
 
 // watchCancel cancels the interpreter thread when ctx ends, unless the run

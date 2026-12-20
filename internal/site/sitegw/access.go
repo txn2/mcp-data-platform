@@ -227,7 +227,7 @@ func (a *Access) decide(ctx context.Context, route *site.Route, v epform.Viewer)
 	}
 	access, err := a.Store.SiteAccess(ctx, route.SiteID, route.Environment, v.Email, v.Persona)
 	if err != nil {
-		return verdictRefused, err //nolint:wrapcheck // logged by the caller
+		return verdictRefused, err
 	}
 	if access.ByPersona {
 		return verdictOpen, nil

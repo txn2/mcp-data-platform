@@ -584,7 +584,7 @@ func (a runExportArgs) exportedBody(ctx context.Context, resp *http.Response) (e
 	}
 	// A transform covering the caller changes the body before any is written (#2634).
 	if body, err = calltransform.Export(ctx, "api_export", body, a.deps.Config.MaxBytes); err != nil {
-		return exportedAnswer{}, err //nolint:wrapcheck // names api_export and the transform
+		return exportedAnswer{}, err
 	}
 	return exportedAnswer{body: body, declaredType: declaredType, contentType: contentType}, nil
 }
@@ -972,7 +972,7 @@ func consumeWalkOutput(ctx context.Context, p persistExportArgs) (walkConsumed, 
 	dest.Metadata = p.meta
 	landing, err := p.deps.ResourceLander.LandResource(ctx, dest, p.body, applicationJSON)
 	if err != nil {
-		return walkConsumed{}, err //nolint:wrapcheck // the lander's sentence is written for whoever made the call
+		return walkConsumed{}, err
 	}
 	return walkConsumed{landing: landing}, nil
 }

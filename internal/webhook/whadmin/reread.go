@@ -33,7 +33,7 @@ type RereadRequest struct {
 func (s *Service) Reread(ctx context.Context, name string, req RereadRequest) (whimap.Reread, error) {
 	src, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return whimap.Reread{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whimap.Reread{}, err
 	}
 	src = src.WithDefaults()
 	day, err := s.rereadable(src, req)
@@ -41,7 +41,7 @@ func (s *Service) Reread(ctx context.Context, name string, req RereadRequest) (w
 		return whimap.Reread{}, err
 	}
 	if s.deps.Mailbox == nil {
-		return whimap.Reread{}, whsource.Refusal("this deployment has no mailbox input") //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whimap.Reread{}, whsource.Refusal("this deployment has no mailbox input")
 	}
 	r, err := s.deps.Mailbox.StartReread(ctx, whimap.Reread{
 		Source: src.Name, Folder: req.Folder, Since: day.Format(time.DateOnly), StartedBy: req.By,
@@ -55,19 +55,19 @@ func (s *Service) Reread(ctx context.Context, name string, req RereadRequest) (w
 // rereadable is the day a re-read of src reads from, or why it is refused.
 func (s *Service) rereadable(src whsource.Source, req RereadRequest) (time.Time, error) {
 	if !src.IsIMAP() {
-		return time.Time{}, whsource.Refusal("only a mailbox source's folder is re-read") //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return time.Time{}, whsource.Refusal("only a mailbox source's folder is re-read")
 	}
 	if !src.Enabled {
-		return time.Time{}, whsource.Refusal("the source is turned off; turn it on to re-read a folder") //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return time.Time{}, whsource.Refusal("the source is turned off; turn it on to re-read a folder")
 	}
 	if !slices.Contains(src.Config.IMAP.Folders, req.Folder) {
-		return time.Time{}, whsource.Refusal("folder is one of the folders the source reads: %s", //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return time.Time{}, whsource.Refusal("folder is one of the folders the source reads: %s",
 			strings.Join(src.Config.IMAP.Folders, ", "))
 	}
 	today := s.deps.Now().UTC().Truncate(24 * time.Hour)
 	day := req.Since.UTC().Truncate(24 * time.Hour)
 	if req.Since.IsZero() || day.After(today) || day.Before(today.AddDate(0, 0, -whimap.MaxRereadDays)) {
-		return time.Time{}, whsource.Refusal("since is a day within the last %d days", whimap.MaxRereadDays) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return time.Time{}, whsource.Refusal("since is a day within the last %d days", whimap.MaxRereadDays)
 	}
 	return day, nil
 }
@@ -78,5 +78,5 @@ func (s *Service) LatestReread(ctx context.Context, name string) (*whimap.Reread
 	if s.deps.Mailbox == nil {
 		return nil, nil //nolint:nilnil // no mailbox input, no re-read
 	}
-	return s.deps.Mailbox.LatestReread(ctx, name) //nolint:wrapcheck // the store names itself
+	return s.deps.Mailbox.LatestReread(ctx, name)
 }

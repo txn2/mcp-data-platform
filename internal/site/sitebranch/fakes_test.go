@@ -112,7 +112,7 @@ func (m *mem) RecordRelease(_ context.Context, r *site.Release, move *site.Point
 func (m *mem) record(r *site.Release, move *site.Pointer) error {
 	st := m.sites[r.SiteID]
 	if err := st.Branch.ReadOnly(); err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	next := len(m.releases[r.SiteID]) + 1
 	if r.Number != 0 && r.Number != next {
@@ -248,7 +248,7 @@ func (m *mem) Branches(_ context.Context, originalID string) ([]site.BranchSumma
 func (m *mem) end(siteID, status string) error {
 	b := m.sites[siteID].Branch
 	if err := b.ReadOnly(); err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	b.Status = status
 	return nil
@@ -268,7 +268,7 @@ func (m *mem) ReleaseBranch(_ context.Context, siteID string, released int, r *s
 		return err
 	}
 	if err := m.sites[siteID].Branch.ReadOnly(); err != nil {
-		return err //nolint:wrapcheck // the store's own sentence
+		return err
 	}
 	if err := m.record(r, move); err != nil {
 		return err

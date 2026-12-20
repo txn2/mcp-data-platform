@@ -263,7 +263,7 @@ func checkFolder(folder string) error {
 		return errors.New("folder is required: a grant is on one Global folder, never the whole library")
 	}
 	if err := resource.ValidatePath(folder); err != nil {
-		return err //nolint:wrapcheck // the path rule's own sentence
+		return err
 	}
 	return nil
 }

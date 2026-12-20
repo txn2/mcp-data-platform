@@ -281,7 +281,7 @@ func Gated(ctx context.Context, gate *capturegate.Gate, who string) (func(), err
 	if errors.As(err, &r) {
 		return nil, refused("%s", r.Msg)
 	}
-	return done, err //nolint:wrapcheck // the gate's own wrap
+	return done, err
 }
 
 // Bind gives the service the renderer and the pages it draws.
@@ -448,7 +448,7 @@ func (s *Service) admit(ctx context.Context, actor sitesvc.Actor, req Request) (
 	}
 	st, err := s.sites.Find(ctx, req.Site)
 	if err != nil {
-		return seen{}, err //nolint:wrapcheck // read by identity
+		return seen{}, err
 	}
 	tree, err := s.sites.Sees(ctx, actor, st, env)
 	if err != nil {

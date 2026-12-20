@@ -120,7 +120,7 @@ func (p Placer) Move(ctx context.Context, claims resource.Claims, req Request, t
 	}
 	return p.run(ctx, claims, req, placing{action: "move", done: "moved", verb: "Moved", place: func(res *resource.Resource) (*resource.Resource, int, error) {
 		moved, err := p.Writer.Move(ctx, res.ID, to, claims)
-		return moved, 0, err //nolint:wrapcheck // the move's own sentence is the skipped file's reason
+		return moved, 0, err
 	}})
 }
 

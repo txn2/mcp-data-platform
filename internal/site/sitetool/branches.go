@@ -46,7 +46,7 @@ func (t *Tool) startBranch(ctx context.Context, a sitesvc.Actor, in Input) (any,
 	}
 	made, err := t.Branches.Start(ctx, a, sitebranch.StartRequest{Original: in.BranchOf, Name: in.Name, Description: in.Description, From: in.From})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return startedBranch{Started: made, Next: nextInBranch}, nil
 }
@@ -55,7 +55,7 @@ func (t *Tool) branchCheck(ctx context.Context, a sitesvc.Actor, in Input) (any,
 	if t.Branches == nil {
 		return nil, errNoBranches
 	}
-	return t.Branches.Check(ctx, a, in.Site) //nolint:wrapcheck // the caller's message
+	return t.Branches.Check(ctx, a, in.Site)
 }
 
 // releasedBranch is a branch released, and who moves it on.
@@ -74,7 +74,7 @@ func (t *Tool) releaseBranch(ctx context.Context, a sitesvc.Actor, in Input) (an
 	}
 	done, err := t.Branches.Release(ctx, a, sitebranch.ReleaseRequest{Branch: in.Site, Release: in.Release, Note: in.Note})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return releasedBranch{Released: done, Next: nextAfterRelease}, nil
 }
@@ -83,7 +83,7 @@ func (t *Tool) closeBranch(ctx context.Context, a sitesvc.Actor, in Input) (any,
 	if t.Branches == nil {
 		return nil, errNoBranches
 	}
-	return t.Branches.Close(ctx, a, in.Site) //nolint:wrapcheck // the caller's message
+	return t.Branches.Close(ctx, a, in.Site)
 }
 
 func (t *Tool) branchCopy(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
@@ -92,7 +92,7 @@ func (t *Tool) branchCopy(ctx context.Context, a sitesvc.Actor, in Input) (any, 
 	}
 	done, err := t.Branches.Copy(ctx, a, sitebranch.CopyRequest{Branch: in.Site, Paths: in.Paths, AllUnchanged: in.AllUnchanged, Replace: in.Replace})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return done, nil
 }

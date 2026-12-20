@@ -181,7 +181,7 @@ func PreflightToolkits(toolkits map[string]any) error {
 	if !ok || err != nil {
 		return err
 	}
-	return multiCfg.Validate() //nolint:wrapcheck // each error already names its connection
+	return multiCfg.Validate()
 }
 
 // RefusedConnections reports, by kind and connection name, each connection in

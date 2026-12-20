@@ -55,7 +55,7 @@ func takesReleases(ctx context.Context, tx *sql.Tx, siteID string) error {
 	if err != nil {
 		return err
 	}
-	return b.ReadOnly() //nolint:wrapcheck // the sentence a caller reads
+	return b.ReadOnly()
 }
 
 // StartBranch records a site as a branch of another, filling when. A site that

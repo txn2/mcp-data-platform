@@ -33,7 +33,7 @@ func RegisterGauges(m *observability.Metrics, runs, schedules any) {
 		m.RegisterBackgroundQueue(bgloop.NameScriptWorker, func(ctx context.Context) ([]observability.BackgroundQueueSample, error) {
 			st, err := q.RunQueueState(ctx)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the store's message names the read
+				return nil, err
 			}
 			return []observability.BackgroundQueueSample{{
 				Pending: st.Pending, Running: st.Running, Waiting: st.Waiting, OldestAge: st.OldestDue,
@@ -44,7 +44,7 @@ func RegisterGauges(m *observability.Metrics, runs, schedules any) {
 		m.RegisterBackgroundQueue(bgloop.NameScriptScheduler, func(ctx context.Context) ([]observability.BackgroundQueueSample, error) {
 			due, oldest, err := s.DueScheduleState(ctx)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // the store's message names the read
+				return nil, err
 			}
 			return []observability.BackgroundQueueSample{{Pending: due, OldestAge: oldest}}, nil
 		})

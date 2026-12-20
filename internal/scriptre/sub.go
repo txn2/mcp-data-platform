@@ -52,7 +52,7 @@ func (p *Pattern) sub(thread *starlark.Thread, name string, args starlark.Tuple,
 		}
 		if grown := out.Len() + len(text) + len(s) - idx[1]; grown >= next {
 			if err := scriptguard.Reserve(thread, int64(grown), name); err != nil {
-				return nil, err //nolint:wrapcheck // the refusal names the operation
+				return nil, err
 			}
 			next = grown + reserveStep
 		}

@@ -59,7 +59,7 @@ func (s *Service) subProjects(ctx context.Context, actor Actor, children []Proje
 	}
 	below, err := s.Repo.Children(ctx, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	count := map[string]int{}
 	for _, p := range below {
@@ -193,7 +193,7 @@ func (s *Service) LinkedIDs(ctx context.Context, actor Actor, id, kind string, s
 	}
 	links, err := s.Repo.Links(ctx, projects)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	ids := []string{}
 	for _, l := range links {

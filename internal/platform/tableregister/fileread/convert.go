@@ -129,7 +129,7 @@ func (e *rowError) Unwrap() error { return e.err }
 func writeRows(reader *csv.Reader, out io.Writer, cols []tabletype.Column, first []string) (int64, error) {
 	w, err := tableparquet.NewStreamWriter(out, cols)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // named by the caller
+		return 0, err
 	}
 	values := make([]any, len(cols))
 	line := 1
@@ -152,7 +152,7 @@ func writeRows(reader *csv.Reader, out io.Writer, cols []tabletype.Column, first
 		}
 	}
 	if err := w.Close(); err != nil {
-		return 0, err //nolint:wrapcheck // named by the caller
+		return 0, err
 	}
 	return w.Rows(), nil
 }
@@ -166,7 +166,7 @@ func writeRecord(w *tableparquet.StreamWriter, cols []tabletype.Column, record [
 		}
 		values[i] = v
 	}
-	return w.WriteRow(values) //nolint:wrapcheck // named by the caller
+	return w.WriteRow(values)
 }
 
 // csvValue reads one CSV field as a value of its column's type. A VARCHAR

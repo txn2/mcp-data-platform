@@ -119,21 +119,17 @@ func (r *Recorder) Log(ctx context.Context, event audit.Event) error {
 	if rec, ok := r.recordFrom(ctx, event); ok {
 		r.catalog(ctx, rec)
 	}
-	//nolint:wrapcheck // the audit store's error is the caller's to interpret;
-	// wrapping it here would make this decorator look like the failure.
+	// The audit store's error is the caller's to interpret; wrapping it here
+	// would make this decorator look like the failure.
 	return err
 }
 
 // Query passes through to the audit store.
-//
-//nolint:wrapcheck // a pass-through must not relabel the store's own error.
 func (r *Recorder) Query(ctx context.Context, filter audit.QueryFilter) ([]audit.Event, error) {
 	return r.inner.Query(ctx, filter)
 }
 
 // Close passes through to the audit store, which owns the connection.
-//
-//nolint:wrapcheck // a pass-through must not relabel the store's own error.
 func (r *Recorder) Close() error { return r.inner.Close() }
 
 // catalog stores the record and credits whatever it re-ran.

@@ -54,11 +54,11 @@ type ResolvedBucket func(s Settings) string
 func (s *Service) View(ctx context.Context, bucketOf ResolvedBucket) (View, error) {
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return View{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return View{}, err
 	}
 	regions, err := s.d.Regions.List(ctx)
 	if err != nil {
-		return View{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return View{}, err
 	}
 	v := SettingsView{
 		Enabled: settings.Enabled, S3Connection: settings.S3Connection, Bucket: settings.Bucket,
@@ -92,7 +92,7 @@ func (s *Service) SaveSettings(ctx context.Context, in SettingsInput, author str
 		settings.AllowedOrigins = nil
 	}
 	if err := s.d.Settings.Set(ctx, settings, author); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was writing
+		return err
 	}
 	s.d.Changed(ctx)
 	s.poke()
@@ -123,17 +123,17 @@ func (s *Service) AddRegion(ctx context.Context, in RegionInput, author string) 
 	}
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return nil, err
 	}
 	r.MaxZoom = settings.MaxZoom
 	if err := s.d.Regions.Create(ctx, r); err != nil {
 		if errors.Is(err, ErrRegionExists) {
 			return nil, inputErr("a region with id %q already exists", r.ID)
 		}
-		return nil, err //nolint:wrapcheck // the store's error names what it was writing
+		return nil, err
 	}
 	s.poke()
-	return s.d.Regions.Get(ctx, r.ID) //nolint:wrapcheck // the store's error names what it was reading
+	return s.d.Regions.Get(ctx, r.ID)
 }
 
 // RefreshRegion queues a fetch of the newest build, at the settings' zoom.
@@ -141,20 +141,20 @@ func (s *Service) AddRegion(ctx context.Context, in RegionInput, author string) 
 func (s *Service) RefreshRegion(ctx context.Context, id string) (*Region, error) {
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return nil, err
 	}
 	r, err := s.d.Regions.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was reading
+		return nil, err
 	}
 	if r.Origin == OriginUpload {
 		return nil, inputErr("an uploaded archive is replaced by uploading a new file, not fetched")
 	}
 	if err := s.d.Regions.Requeue(ctx, id, settings.MaxZoom); err != nil {
-		return nil, err //nolint:wrapcheck // the store's error names what it was writing
+		return nil, err
 	}
 	s.poke()
-	return s.d.Regions.Get(ctx, id) //nolint:wrapcheck // the store's error names what it was reading
+	return s.d.Regions.Get(ctx, id)
 }
 
 // DeleteRegion removes a region and its archive. An uploaded region is
@@ -163,14 +163,14 @@ func (s *Service) RefreshRegion(ctx context.Context, id string) (*Region, error)
 func (s *Service) DeleteRegion(ctx context.Context, id string) error {
 	r, err := s.d.Regions.Get(ctx, id)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	if _, err := s.d.Regions.Delete(ctx, id); err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was writing
+		return err
 	}
 	key := ""
 	bucketName := ""
@@ -204,7 +204,7 @@ func (s *Service) Estimate(ctx context.Context, in EstimateInput) (Estimate, err
 	}
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {
-		return Estimate{}, err //nolint:wrapcheck // the store's error names what it was reading
+		return Estimate{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, estimateTimeout)
 	defer cancel()
@@ -215,7 +215,7 @@ func (s *Service) Estimate(ctx context.Context, in EstimateInput) (Estimate, err
 	plan, err := pmtiles.NewPlan(ctx, newHTTPSource(s.d.Client, ref.url, s.d.RetryPause),
 		pmtiles.Request{Bounds: p.Bounds, MaxZoom: uint8(settings.MaxZoom)}) // #nosec G115 -- validated to 0..15
 	if err != nil {
-		return Estimate{}, err //nolint:wrapcheck // the extract's errors name what failed
+		return Estimate{}, err
 	}
 	build := ref.build
 	if meta, err := plan.Metadata(); err == nil {

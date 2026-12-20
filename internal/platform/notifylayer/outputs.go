@@ -85,7 +85,7 @@ func (h *Handle) namedOutput(ctx context.Context, name string) (id, hint string,
 	}
 	outputs, err := h.cfg.Outputs.Outputs(ctx, scriptID, name)
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // says what was being read
+		return "", "", err
 	}
 	if len(outputs) == 0 {
 		return "", "; this script has written no outputs of its own", nil

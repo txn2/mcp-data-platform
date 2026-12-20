@@ -32,7 +32,7 @@ func (t siteTeams) Standing(ctx context.Context, projectID, email, roles string)
 	personas := personaname.Names(roles)
 	st, err := t.svc.Standing(ctx, projectID, email, personas, externalPersonas(t.reg, personas))
 	if err != nil {
-		return teamgrant.Standing{}, err //nolint:wrapcheck // the project store says what failed
+		return teamgrant.Standing{}, err
 	}
 	return teamgrant.Standing{ByEmail: st.ByEmail, ByPersona: st.ByPersona, Manages: st.Manages}, nil
 }

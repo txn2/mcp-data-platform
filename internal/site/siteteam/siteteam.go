@@ -140,11 +140,11 @@ func refused(format string, args ...any) error {
 func (s *Service) permissions(ctx context.Context, actor sitesvc.Actor, ref string) (*site.Site, sitesvc.Permissions, error) {
 	st, err := s.Sites.Find(ctx, ref)
 	if err != nil {
-		return nil, sitesvc.Permissions{}, err //nolint:wrapcheck // read by identity
+		return nil, sitesvc.Permissions{}, err
 	}
 	p, err := s.Sites.PermissionsOf(ctx, actor, st)
 	if err != nil {
-		return nil, sitesvc.Permissions{}, err //nolint:wrapcheck // read by identity
+		return nil, sitesvc.Permissions{}, err
 	}
 	if !p.Manage {
 		return nil, p, fmt.Errorf("site %q is changed by its owner, the people they add, or an administrator: %w", st.Name, site.ErrNotAllowed)
@@ -160,7 +160,7 @@ func (s *Service) List(ctx context.Context, actor sitesvc.Actor, ref string) ([]
 	}
 	grants, err := s.Store.TeamGrants(ctx, st.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	out := make([]Grant, 0, len(grants))
 	projects := s.projects()
@@ -221,7 +221,7 @@ func (s *Service) Grant(ctx context.Context, actor sitesvc.Actor, ref string, re
 		return nil, fmt.Errorf("only the owner of site %q or an administrator changes a team's manage grant: %w", st.Name, site.ErrNotAllowed)
 	}
 	if err := s.Store.SetTeamGrant(ctx, st.ID, &g); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	projects.Note(ctx, actor, ActionGrant, g.ProjectID, map[string]any{
 		keySite: st.Name, keyLevel: g.Level, "environments": g.Environments, "project_name": name, "changed": had,
@@ -252,7 +252,7 @@ func grantOf(st *site.Site, perms sitesvc.Permissions, actor sitesvc.Actor, req 
 func (s *Service) current(ctx context.Context, siteID, projectID string) (teamgrant.Grant, bool, error) {
 	grants, err := s.Store.TeamGrants(ctx, siteID)
 	if err != nil {
-		return teamgrant.Grant{}, false, err //nolint:wrapcheck // read by identity
+		return teamgrant.Grant{}, false, err
 	}
 	for _, g := range grants {
 		if g.ProjectID == projectID {
@@ -281,7 +281,7 @@ func (s *Service) Revoke(ctx context.Context, actor sitesvc.Actor, ref, projectI
 		return fmt.Errorf("only the owner of site %q or an administrator removes a team's manage grant: %w", st.Name, site.ErrNotAllowed)
 	}
 	if err := s.Store.RemoveTeamGrant(ctx, st.ID, g.ProjectID); err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if projects := s.projects(); projects != nil {
 		projects.Note(ctx, actor, ActionRevoke, g.ProjectID, map[string]any{keySite: st.Name, keyLevel: g.Level})

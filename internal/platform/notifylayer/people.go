@@ -305,7 +305,7 @@ func (h *Handle) enqueuePeople(ctx context.Context, send notifypeople.Send, from
 	send.RepeatAfter, send.PerHour = window, h.cfg.PeoplePerHour
 	res, err := notifypeople.Notify(ctx, h.cfg.Enqueuer, send)
 	if err != nil {
-		return sendResult{}, err //nolint:wrapcheck // the message is the caller's to act on
+		return sendResult{}, err
 	}
 	out := sendResult{
 		Kind: kindPeople, Queued: len(res.Sent), Suppressed: res.Suppressed, Link: send.Document.Link,

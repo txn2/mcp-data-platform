@@ -92,7 +92,7 @@ func serveArchive(w http.ResponseWriter, r *http.Request, svc Service) {
 			length = min(length, end-offset+1)
 		}
 		body, _, err := objects.GetObjectRange(r.Context(), archive.Bucket, archive.Key, offset, length)
-		return body, err //nolint:wrapcheck // named by RangeSource
+		return body, err
 	})
 	w.Header().Set("Cache-Control", archiveCacheControl)
 	w.Header().Set("ETag", archive.ETag())

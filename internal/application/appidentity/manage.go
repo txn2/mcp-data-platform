@@ -54,7 +54,7 @@ const (
 func (m *Manager) target(ctx context.Context, actor application.Actor, ref, env string) (*application.Application, *application.Environment, error) {
 	a, err := m.Apps.Find(ctx, ref)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if !a.MayEdit(actor) {
 		return nil, nil, ErrNotAllowed
@@ -98,12 +98,12 @@ func (m *Manager) Set(ctx context.Context, actor application.Actor, ref string, 
 				Rendering: p.Issuer + " as client " + p.ClientID, Reason: reason,
 			})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the queue's refusal
+			return nil, err
 		}
 		return &SetResult{Provider: &p, Status: StatusAwaitingApproval, Approval: req}, nil
 	}
 	if err := m.Service.Store.PutProvider(ctx, &p); err != nil {
-		return nil, err //nolint:wrapcheck // the store names it
+		return nil, err
 	}
 	return &SetResult{Provider: &p, Status: StatusSaved}, nil
 }
@@ -143,19 +143,19 @@ func (m *Manager) Remove(ctx context.Context, actor application.Actor, ref, env 
 	if err != nil {
 		return err
 	}
-	return m.Service.Store.DeleteProvider(ctx, a.ID, e.Name) //nolint:wrapcheck // the store names it
+	return m.Service.Store.DeleteProvider(ctx, a.ID, e.Name)
 }
 
 // Providers lists an application's providers.
 func (m *Manager) Providers(ctx context.Context, actor application.Actor, ref string) ([]Provider, error) {
 	a, err := m.Apps.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if !a.MayEdit(actor) {
 		return nil, ErrNotAllowed
 	}
-	return m.Service.Store.Providers(ctx, a.ID) //nolint:wrapcheck // the store names it
+	return m.Service.Store.Providers(ctx, a.ID)
 }
 
 // Sessions lists env's live sessions.
@@ -164,7 +164,7 @@ func (m *Manager) Sessions(ctx context.Context, actor application.Actor, ref, en
 	if err != nil {
 		return nil, err
 	}
-	return m.Service.Store.Sessions(ctx, a.ID, e.Name, m.Service.now()) //nolint:wrapcheck // the store names it
+	return m.Service.Store.Sessions(ctx, a.ID, e.Name, m.Service.now())
 }
 
 // EndSession ends one session of env by its id; "" ends every one. It
@@ -176,11 +176,11 @@ func (m *Manager) EndSession(ctx context.Context, actor application.Actor, ref, 
 	}
 	now := m.Service.now()
 	if id == "" {
-		return m.Service.Store.EndSessions(ctx, a.ID, e.Name, now) //nolint:wrapcheck // the store names it
+		return m.Service.Store.EndSessions(ctx, a.ID, e.Name, now)
 	}
 	ended, err := m.Service.Store.EndSession(ctx, a.ID, e.Name, id, now)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // the store names it
+		return 0, err
 	}
 	if !ended {
 		return 0, refused("no live session %q in environment %q", id, e.Name)
@@ -193,7 +193,7 @@ func (m *Manager) EndSession(ctx context.Context, actor application.Actor, ref, 
 func (m *Manager) SessionCounts(ctx context.Context, actor application.Actor, ref string) (map[string]int, error) {
 	a, err := m.Apps.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if !a.MayEdit(actor) {
 		return nil, ErrNotAllowed

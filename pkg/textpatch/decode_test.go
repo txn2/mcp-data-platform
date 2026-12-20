@@ -25,7 +25,7 @@ func decodeEdits(t *testing.T, body string) []textpatch.Edit {
 func applyJSON(t *testing.T, doc, editsJSON string) (body string, patchErr error) {
 	t.Helper()
 	res, err := textpatch.Apply(doc, decodeEdits(t, editsJSON), textpatch.Options{})
-	return res.Body, err //nolint:wrapcheck // the error is the assertion
+	return res.Body, err
 }
 
 const threeLines = "AAA = \"one\"\nBBB = \"two\"\nCCC = \"three\"\n"

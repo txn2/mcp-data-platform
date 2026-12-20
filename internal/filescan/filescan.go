@@ -193,7 +193,7 @@ func (s *Scanner) inForce(ctx context.Context) (Config, settingsjson.Stored[Sett
 		return s.config, settingsjson.Stored[Settings]{}, nil
 	}
 	if err != nil {
-		return Config{}, settingsjson.Stored[Settings]{}, err //nolint:wrapcheck // the section names the read
+		return Config{}, settingsjson.Stored[Settings]{}, err
 	}
 	return saved.Value.config(), saved, nil
 }

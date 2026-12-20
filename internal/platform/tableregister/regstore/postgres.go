@@ -250,7 +250,7 @@ func scanRow(sc rowScanner) (*tableregister.Registration, error) {
 		&reg.RegisteredBy, &reg.RegisteredAt, &reg.Follow, &reg.Repair, &reg.FollowError, &reg.Format,
 		&reg.AllVarchar, &reg.Headerless, &reg.ColumnsGiven, &reg.ConvertedKey, &reg.Rows, &reg.State,
 		&reg.ReadBytes, &reg.TotalBytes, &reg.Error, &at, &reg.Token); err != nil {
-		return nil, err //nolint:wrapcheck // callers distinguish sql.ErrNoRows
+		return nil, err
 	}
 	reg.At = at.Time
 	if len(cols) > 0 {

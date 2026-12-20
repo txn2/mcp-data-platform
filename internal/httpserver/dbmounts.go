@@ -494,7 +494,7 @@ func promptVersionDeps(p *platform.Platform) (versionhttp.Deps, bool) {
 		deps.SharedPromptIDs = func(ctx context.Context, userID, email string) ([]string, error) {
 			refs, err := ss.ListSharedPromptsWithUser(ctx, userID, email)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // handler maps any failure to one HTTP error
+				return nil, err
 			}
 			ids := make([]string, 0, len(refs))
 			for _, ref := range refs {
@@ -543,11 +543,11 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 	if downloads != nil {
 		deps.DownloadLink = func(res *resource.Resource, expires string) (string, time.Time, error) {
 			link, err := downloads.Mint(res, expires)
-			return link.URL, link.ExpiresAt, err //nolint:wrapcheck // the minter's sentence is the refusal
+			return link.URL, link.ExpiresAt, err
 		}
 		deps.ZipLink = func(ctx context.Context, by, name string, folder resource.ScopeFilter, path string, files []*resource.Resource, whole bool, expires string) (string, time.Time, error) {
 			link, err := downloads.MintZip(ctx, resourcedownload.Zip{Name: name, Folder: folder, Path: path, Files: files, By: by, Whole: whole}, expires)
-			return link.URL, link.ExpiresAt, err //nolint:wrapcheck // as above
+			return link.URL, link.ExpiresAt, err
 		}
 	}
 	// Content revision and version history are a capability of the store, not a

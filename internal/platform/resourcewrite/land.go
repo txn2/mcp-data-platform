@@ -329,17 +329,17 @@ func (l *Lander) address(dest toolkit.ResourceDestination, claims resource.Claim
 		return landing{}, err
 	}
 	if err := resource.ValidateDisplayName(dest.DisplayName); err != nil {
-		return landing{}, err //nolint:wrapcheck // the validator's sentence names the field and the rule
+		return landing{}, err
 	}
 	if err := resource.ValidateDescription(dest.Description); err != nil {
-		return landing{}, err //nolint:wrapcheck // the validator's sentence names the field and the rule
+		return landing{}, err
 	}
 	if err := resource.ValidateTags(normalizedTags(dest.Tags)); err != nil {
-		return landing{}, err //nolint:wrapcheck // the validator's sentence names the field and the rule
+		return landing{}, err
 	}
 	if dest.Index != "" {
 		if _, err := indexpolicy.Parse(dest.Index); err != nil {
-			return landing{}, err //nolint:wrapcheck // the sentence names the field's values
+			return landing{}, err
 		}
 	}
 	return p, nil

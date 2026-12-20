@@ -1925,7 +1925,7 @@ func (req *createShareRequest) normalizeRecipient() error {
 	}
 	addr, err := portaldomain.ParseEmail(req.SharedWithEmail)
 	if err != nil {
-		return err //nolint:wrapcheck // message is the verbatim 400 body
+		return err
 	}
 	req.SharedWithEmail = addr
 	return nil
@@ -2072,7 +2072,7 @@ func buildShare(target shareTarget, createdBy string, req createShareRequest) (S
 		HideExpiration:   req.HideExpiration,
 	})
 	if err != nil {
-		return Share{}, err //nolint:wrapcheck // message is the verbatim 400 body the caller must act on
+		return Share{}, err
 	}
 	return share, nil
 }
@@ -2086,7 +2086,7 @@ func (h *Handler) buildGrant(ctx context.Context, target shareTarget, createdBy 
 		return Share{}, err
 	}
 	if err := portaldomain.GuestCheck(ctx, share.SharedWithEmail, share.Permission, h.deps.HasAccount); err != nil {
-		return Share{}, err //nolint:wrapcheck // message is the verbatim 400 body
+		return Share{}, err
 	}
 	return share, nil
 }
@@ -2821,7 +2821,7 @@ func changeSummaryFromHeader(r *http.Request, fallback string) string {
 // links. Exported so out-of-package share creators (e.g. the export adapters)
 // mint tokens with the same length and encoding as portal-issued shares.
 func GenerateShareToken() (string, error) {
-	return portaldomain.GenerateShareToken() //nolint:wrapcheck // pass-through to the canonical generator
+	return portaldomain.GenerateShareToken()
 }
 
 // canViewAsset checks owner or any share access, writing an HTTP error on failure.

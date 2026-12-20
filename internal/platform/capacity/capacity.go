@@ -373,7 +373,7 @@ const recentFraction = 0.9
 func (s *Service) locked(ctx context.Context, fn func(context.Context) error) (bool, error) {
 	release, got, err := advisorylock.Try(ctx, s.src.DB, advisorylock.ID(scanLockKey))
 	if err != nil {
-		return false, err //nolint:wrapcheck // the lock session names the statement
+		return false, err
 	}
 	if !got {
 		return false, nil

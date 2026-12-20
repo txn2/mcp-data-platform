@@ -76,7 +76,7 @@ func Columns(body []byte) ([]tablecsv.Column, error) {
 	}
 	inferred, err := infer.Columns()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the inference's sentence is the refusal
+		return nil, err
 	}
 	columns := make([]tablecsv.Column, 0, len(inferred))
 	for _, c := range inferred {
@@ -121,7 +121,7 @@ func record(line []byte) (keys []string, values []any, err error) {
 		return nil, nil, errors.New("the line holds more than one JSON value, and the reader keeps only the first; " +
 			"put each record on its own line")
 	case errors.Is(err, tabletype.ErrTooDeep):
-		return nil, nil, err //nolint:wrapcheck // the sentence names the limit
+		return nil, nil, err
 	case err != nil:
 		return nil, nil, notAnObject(err)
 	case v == nil:
@@ -135,7 +135,7 @@ func record(line []byte) (keys []string, values []any, err error) {
 	keys = make([]string, 0, len(obj.Keys))
 	for _, key := range obj.Keys {
 		if err := tabletype.CheckName(key); err != nil {
-			return nil, nil, err //nolint:wrapcheck // the sentence names the key
+			return nil, nil, err
 		}
 		lower := strings.ToLower(key)
 		if prior, dup := folded[lower]; dup {

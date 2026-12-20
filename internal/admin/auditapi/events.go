@@ -40,10 +40,10 @@ func (h *handler) countEvents(ctx context.Context, filter audit.QueryFilter) (to
 	bc, ok := h.cfg.Events.(boundedCounter)
 	if !ok {
 		total, err = h.cfg.Events.Count(ctx, filter)
-		return total, false, err //nolint:wrapcheck // the handler answers 500 without the cause
+		return total, false, err
 	}
 	if total, err = bc.CountUpTo(ctx, filter, totalCap+1); err != nil {
-		return 0, false, err //nolint:wrapcheck // as above
+		return 0, false, err
 	}
 	if total > totalCap {
 		return totalCap, true, nil

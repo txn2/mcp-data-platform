@@ -150,11 +150,11 @@ func Build(deps Deps) *Endpoints {
 	scripts := scriptstore.New(deps.DB)
 	secrets := secretstore.NewStore(deps.DB, deps.Encryptor)
 	checker := botcheck.NewChecker(deps.DB, deps.Key, func(ctx context.Context, name string) (string, error) {
-		return secrets.ConnectionValue(ctx, name, botcheck.SecretUse) //nolint:wrapcheck // the store's refusal names the secret and what allows it
+		return secrets.ConnectionValue(ctx, name, botcheck.SecretUse)
 	})
 	tokens := &scripttoken.Issuer{
 		Keys: func(ctx context.Context, name, persona string, admin bool) (string, error) {
-			return secrets.UseValue(ctx, name, scripttoken.SecretUse, persona, admin) //nolint:wrapcheck // the store's refusal names the secret and what allows it
+			return secrets.UseValue(ctx, name, scripttoken.SecretUse, persona, admin)
 		},
 		Uses: scripttoken.NewUses(deps.DB), Authority: deps.Authority,
 	}
@@ -240,7 +240,7 @@ func libraries(scripts *scriptstore.Store, sources *scriptsrc.Reader) func(conte
 		if sources != nil {
 			var err error
 			if pins, err = scripts.ResourcePins(ctx, v.ID); err != nil {
-				return nil, err //nolint:wrapcheck // the store names the read
+				return nil, err
 			}
 		}
 		return scriptres.With(scripts, sources, pins, nil), nil
@@ -257,7 +257,7 @@ func (e *Endpoints) Start(ctx context.Context) error {
 	if e.Refusals == nil {
 		return nil
 	}
-	return e.Refusals.Start(ctx) //nolint:wrapcheck // never fails
+	return e.Refusals.Start(ctx)
 }
 
 // Stop ends it, adding what is still counted. Nil-safe.
@@ -269,7 +269,7 @@ func (e *Endpoints) Stop(ctx context.Context) error {
 	if e.Refusals == nil {
 		return nil
 	}
-	return e.Refusals.Stop(ctx) //nolint:wrapcheck // never fails
+	return e.Refusals.Stop(ctx)
 }
 
 // Forms is what an asset's declaration of mcp:form:<endpoint> reads (#2177):

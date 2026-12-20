@@ -63,7 +63,7 @@ func (o Ops) ContentOf(ctx context.Context, actor sitesvc.Actor, siteRef, path s
 func (o Ops) filesOf(ctx context.Context, actor sitesvc.Actor, siteRef, name string, release int) (*fileRead, error) {
 	st, err := o.Find(ctx, siteRef)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if release != 0 {
 		rel, files, err := o.releaseFiles(ctx, actor, st, release)
@@ -71,11 +71,11 @@ func (o Ops) filesOf(ctx context.Context, actor sitesvc.Actor, siteRef, name str
 	}
 	listing, err := o.Tree(ctx, actor, site.Ref{Site: siteRef, Environment: site.EnvDev, Path: name}, 0, sitesvc.DefaultTreeLimit)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the service's refusal
+		return nil, err
 	}
 	rel, err := o.Store.Release(ctx, st.ID, listing.Release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return &fileRead{st: st, rel: rel, files: listing.Files}, nil
 }
@@ -95,7 +95,7 @@ func (o Ops) releaseFiles(ctx context.Context, actor sitesvc.Actor, st *site.Sit
 	}
 	rel, err := o.Store.Release(ctx, st.ID, number)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if rel.Pruned {
 		return nil, nil, refused("release %d was removed by the release limit, so its files can no longer be read", number)
@@ -105,7 +105,7 @@ func (o Ops) releaseFiles(ctx context.Context, actor sitesvc.Actor, st *site.Sit
 	}
 	files, err := o.Store.Tree(ctx, rel.ID, tree)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	return rel, files, nil
 }
@@ -116,14 +116,14 @@ func (o Ops) releaseFiles(ctx context.Context, actor sitesvc.Actor, st *site.Sit
 func (o Ops) releaseTree(ctx context.Context, actor sitesvc.Actor, st *site.Site, number int) (string, error) {
 	perms, err := o.PermissionsOf(ctx, actor, st)
 	if err != nil {
-		return "", err //nolint:wrapcheck // read by identity
+		return "", err
 	}
 	if perms.Manage {
 		return site.TreeSource, nil
 	}
 	envs, err := o.OpenableEnvironments(ctx, actor, st)
 	if err != nil {
-		return "", err //nolint:wrapcheck // read by identity
+		return "", err
 	}
 	for _, e := range envs {
 		if e.Release == number {

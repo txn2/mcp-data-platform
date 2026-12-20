@@ -41,7 +41,7 @@ const handlerColumns = `id, script_id, source, enabled, created_by, updated_by, 
 func scanHandler(row interface{ Scan(...any) error }) (Handler, error) {
 	var h Handler
 	err := row.Scan(&h.ID, &h.ScriptID, &h.Source, &h.Enabled, &h.CreatedBy, &h.UpdatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Environment)
-	return h, err //nolint:wrapcheck // each caller says what it was reading
+	return h, err
 }
 
 // AddHandler binds a script to a source, or answers the handler that already

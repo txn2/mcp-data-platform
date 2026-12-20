@@ -576,7 +576,7 @@ func (s *Service) RunVersion(ctx context.Context, sc *script.Script) (int, error
 	if s == nil {
 		return sc.RunVersion(), nil
 	}
-	return appenv.RunVersionIn(ctx, s.Environments, sc, "") //nolint:wrapcheck // the resolver's sentence is the refusal
+	return appenv.RunVersionIn(ctx, s.Environments, sc, "")
 }
 
 // environmentLister lists the environments of the application holding a

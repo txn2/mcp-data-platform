@@ -448,11 +448,11 @@ func (s Config) renderBodyWith(body, secret string) string {
 func (s Config) signInBody(lookup secretref.Lookup) (string, error) {
 	body, err := secretref.Fill(s.LoginBody, lookup, func(v string) string { return escapeFor(s.LoginContentType, v) })
 	if err != nil {
-		return "", err //nolint:wrapcheck // the lookup's refusal, which names the secret and the connection
+		return "", err
 	}
 	secret, err := secretref.Fill(s.Secret, lookup, secretref.Raw)
 	if err != nil {
-		return "", err //nolint:wrapcheck // as above
+		return "", err
 	}
 	return s.renderBodyWith(body, secret), nil
 }

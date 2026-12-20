@@ -35,7 +35,7 @@ type SettingsInput struct {
 func (in SettingsInput) Apply(stored Settings) (Settings, error) {
 	recipients, err := in.Recipients.Apply(stored.Recipients)
 	if err != nil {
-		return stored, err //nolint:wrapcheck // the message is the refusal the route answers with
+		return stored, err
 	}
 	return Settings{Recipients: recipients}, nil
 }

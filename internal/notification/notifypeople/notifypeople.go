@@ -118,7 +118,7 @@ func Notify(ctx context.Context, enq *notification.Enqueuer, s Send) (Result, er
 			"and your automations' messages, can reach in an hour; nobody was sent it: %w", gate.MaxPerHour, err)
 	}
 	if err != nil {
-		return Result{}, err //nolint:wrapcheck // the enqueuer names what failed
+		return Result{}, err
 	}
 	if out.Queued == 0 {
 		return Result{NotSent: res.NotSent, Suppressed: out.Suppressed, RateLimited: out.RateLimited, Unavailable: out.Unavailable}, nil
@@ -138,7 +138,7 @@ func check(s Send) error {
 	if len(s.To) > MaxPerMessage {
 		return fmt.Errorf("a message names at most %d people, not %d", MaxPerMessage, len(s.To))
 	}
-	return notification.ValidateDocument(s.Document) //nolint:wrapcheck // the message is the caller's to act on
+	return notification.ValidateDocument(s.Document)
 }
 
 // gateFor is the gate a message's rows are written behind. The key is scoped

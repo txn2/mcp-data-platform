@@ -66,7 +66,7 @@ func Signal(ctx context.Context, s Signaller, connection, signal string, pid int
 	}
 	res, err := s.Query(ctx, postgres.Statement{Connection: connection, SQL: fmt.Sprintf(signalSQL, fn), Params: []any{pid, rolesParam}})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	if len(res.Rows) == 1 {
 		sent, _ := res.Rows[0][0].(bool)

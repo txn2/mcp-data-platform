@@ -50,7 +50,7 @@ func indexedOver(versions portaldomain.VersionStore, links Recorder, blobs Gette
 func (i *Indexed) CreateVersion(ctx context.Context, v portaldomain.AssetVersion) (int, error) {
 	n, err := i.VersionStore.CreateVersion(ctx, v)
 	if err != nil {
-		return n, err //nolint:wrapcheck // the wrapped store's own error
+		return n, err
 	}
 	if err := i.links.Replace(ctx, v.AssetID, i.linked(ctx, v)); err != nil {
 		slog.Warn("asset links not recorded", // #nosec G706 -- structured slog call; values sanitized

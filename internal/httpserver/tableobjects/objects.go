@@ -32,12 +32,12 @@ type ObjectReadWriter struct {
 func (a ObjectReadWriter) PutObjectStream(
 	ctx context.Context, bucket, key string, body io.Reader, contentType string,
 ) (int64, error) {
-	return a.Writer.PutObjectStream(ctx, bucket, key, body, contentType) //nolint:wrapcheck // transparent pass-through
+	return a.Writer.PutObjectStream(ctx, bucket, key, body, contentType)
 }
 
 // DeleteObject removes a converted file.
 func (a ObjectReadWriter) DeleteObject(ctx context.Context, bucket, key string) error {
-	return a.Writer.DeleteObject(ctx, bucket, key) //nolint:wrapcheck // transparent pass-through
+	return a.Writer.DeleteObject(ctx, bucket, key)
 }
 
 // BlobStore is the half of the shared S3 adapter the registrar reads through.
@@ -59,14 +59,14 @@ type ObjectAdapter struct {
 func (a ObjectAdapter) GetObject(
 	ctx context.Context, bucket, key string,
 ) (body []byte, contentType string, err error) {
-	return a.Client.GetObject(ctx, bucket, key) //nolint:wrapcheck // transparent pass-through
+	return a.Client.GetObject(ctx, bucket, key)
 }
 
 // GetObjectRange reads part of an object and reports its whole size.
 func (a ObjectAdapter) GetObjectRange(
 	ctx context.Context, bucket, key string, offset, length int64,
 ) (body []byte, size int64, err error) {
-	return a.Client.GetObjectRange(ctx, bucket, key, offset, length) //nolint:wrapcheck // transparent pass-through
+	return a.Client.GetObjectRange(ctx, bucket, key, offset, length)
 }
 
 // ListDirectory lists the objects directly under a prefix.
@@ -75,7 +75,7 @@ func (a ObjectAdapter) ListDirectory(
 ) ([]tableregister.ObjectEntry, bool, error) {
 	entries, truncated, err := a.Client.ListDirectory(ctx, bucket, prefix)
 	if err != nil {
-		return nil, false, err //nolint:wrapcheck // transparent pass-through
+		return nil, false, err
 	}
 	out := make([]tableregister.ObjectEntry, 0, len(entries))
 	for _, e := range entries {

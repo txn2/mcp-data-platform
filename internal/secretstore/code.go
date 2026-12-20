@@ -40,7 +40,7 @@ func (s *Store) issueCode(ctx context.Context, sec Secret, seed string) (string,
 			return "", err
 		}
 	}
-	return totp.Code(seed, p, counter) //nolint:wrapcheck // the totp refusal names what is wrong with the stored seed
+	return totp.Code(seed, p, counter)
 }
 
 // claimPeriod records counter as the last period sec issued a code for, when

@@ -23,13 +23,11 @@ func (c Config) tlsMaterial() apigwtls.Material {
 // a misconfiguration is refused at admin write time rather than on the first
 // outbound call.
 func (c Config) ValidateTLSMaterial() error {
-	//nolint:wrapcheck // the message already names the kind an operator sees refuse the write; wrapping would prefix it twice
 	return apigwtls.Validate(c.tlsMaterial())
 }
 
 // BuildTLSConfig returns the *tls.Config this connection's transport presents,
 // or nil when it carries neither a client keypair nor a CA bundle.
 func (c Config) BuildTLSConfig() (*tls.Config, error) {
-	//nolint:wrapcheck // as above: the error is already an operator-facing, kind-prefixed message
 	return apigwtls.Build(c.tlsMaterial())
 }

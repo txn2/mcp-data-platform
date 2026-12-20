@@ -118,7 +118,7 @@ func (s *AdminStore) List(ctx context.Context, filter ListFilter) ([]Job, error)
 func (s *AdminStore) Get(ctx context.Context, id int64) (*Job, error) {
 	j, err := s.jobs.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // pass ErrNotFound through unwrapped so callers can errors.Is it
+		return nil, err
 	}
 	job := fromIndexJob(*j)
 	return &job, nil

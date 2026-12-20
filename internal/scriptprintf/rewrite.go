@@ -40,7 +40,7 @@ var formatBuiltin = starlark.NewBuiltin("format", func(thread *starlark.Thread, 
 	if method == nil {
 		return nil, fmt.Errorf("a value of type %s has no .format field or method", args[0].Type())
 	}
-	return starlark.Call(thread, method, args[1:], kwargs) //nolint:wrapcheck // the method's own failure
+	return starlark.Call(thread, method, args[1:], kwargs)
 })
 
 // Bind returns env with PercentName and FormatName bound, for the module a

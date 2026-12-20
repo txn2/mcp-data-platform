@@ -1011,7 +1011,7 @@ func (r *Registrar) Unregister(ctx context.Context, caller Caller, id, source st
 func (r *Registrar) mayUnregister(ctx context.Context, caller Caller, id string) (*Registration, error) {
 	reg, err := r.deps.Store.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's ErrNotFound is what a surface renders
+		return nil, err
 	}
 	if reg == nil {
 		return nil, ErrNotFound
@@ -1073,7 +1073,7 @@ func (r *Registrar) BySource(ctx context.Context, kind, sourceID string) ([]Regi
 	if !r.Available() {
 		return nil, nil //nolint:nilnil // no registrations is an answer, not a failure
 	}
-	return r.deps.Store.BySource(ctx, kind, sourceID) //nolint:wrapcheck // transparent read pass-through
+	return r.deps.Store.BySource(ctx, kind, sourceID)
 }
 
 // ForSources returns the registrations of many sources at once.
@@ -1081,7 +1081,7 @@ func (r *Registrar) ForSources(ctx context.Context, kind string, ids []string) (
 	if !r.Available() || len(ids) == 0 {
 		return nil, nil //nolint:nilnil // no registrations is an answer, not a failure
 	}
-	return r.deps.Store.ForSources(ctx, kind, ids) //nolint:wrapcheck // transparent read pass-through
+	return r.deps.Store.ForSources(ctx, kind, ids)
 }
 
 // TablesFor is ForSources, plus, for managed resources that are compacted
@@ -1099,7 +1099,7 @@ func (r *Registrar) TablesFor(ctx context.Context, kind string, ids []string) (m
 func (r *Registrar) withHourTables(ctx context.Context, found map[string][]Registration, ids []string) (map[string][]Registration, error) {
 	holders, err := r.deps.Holders.SourcesForResources(ctx, ids)
 	if err != nil || len(holders) == 0 {
-		return found, err //nolint:wrapcheck // transparent read pass-through
+		return found, err
 	}
 	names := make([]string, 0, len(holders))
 	for _, source := range holders {
@@ -1107,7 +1107,7 @@ func (r *Registrar) withHourTables(ctx context.Context, found map[string][]Regis
 	}
 	bySource, err := r.deps.Store.ForSources(ctx, KindWebhook, names)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // transparent read pass-through
+		return nil, err
 	}
 	if found == nil {
 		found = make(map[string][]Registration, len(holders))
@@ -1129,7 +1129,7 @@ func (r *Registrar) TablesOf(ctx context.Context, kind, id string) ([]Registrati
 	}
 	holders, err := r.deps.Holders.SourcesForResources(ctx, []string{id})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // transparent read pass-through
+		return nil, err
 	}
 	source, ok := holders[id]
 	if !ok {
@@ -1137,7 +1137,7 @@ func (r *Registrar) TablesOf(ctx context.Context, kind, id string) ([]Registrati
 	}
 	own, err := r.deps.Store.BySource(ctx, KindWebhook, source)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // transparent read pass-through
+		return nil, err
 	}
 	return append(regs, own...), nil
 }
@@ -1152,7 +1152,7 @@ func (r *Registrar) List(ctx context.Context, f Filter) ([]Registration, int, er
 	if !r.Available() {
 		return nil, 0, nil
 	}
-	return r.deps.Store.List(ctx, f) //nolint:wrapcheck // transparent read pass-through
+	return r.deps.Store.List(ctx, f)
 }
 
 // Visible reads one registration for a caller who may see it.
@@ -1168,7 +1168,7 @@ func (r *Registrar) Visible(ctx context.Context, caller Caller, id string) (*Reg
 	}
 	reg, err := r.deps.Store.Get(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's ErrNotFound is what a surface renders
+		return nil, err
 	}
 	if reg == nil {
 		return nil, ErrNotFound

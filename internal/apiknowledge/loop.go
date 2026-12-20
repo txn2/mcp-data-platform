@@ -73,7 +73,7 @@ func (l *Loop) Stop() {
 func (l *Loop) RunOnce(ctx context.Context) error {
 	release, ok, err := advisorylock.Try(ctx, l.DB, advisorylock.ID(LockKey))
 	if err != nil {
-		return err //nolint:wrapcheck // the lock package names itself
+		return err
 	}
 	if !ok {
 		return bgloop.ErrSkipped
@@ -84,7 +84,7 @@ func (l *Loop) RunOnce(ctx context.Context) error {
 	}
 	due, err := l.Service.Store.Due(ctx, time.Now())
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	for _, catalog := range due {
 		if _, err := l.Service.Check(ctx, catalog, TriggerSchedule, ""); err != nil && !errors.Is(err, context.Canceled) {

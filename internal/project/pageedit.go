@@ -57,10 +57,10 @@ func (s *Service) UpdatePage(ctx context.Context, actor Actor, id, pageID string
 		if errors.Is(err, ErrPageMoved) {
 			return nil, refused("the page was saved by someone else while this edit was made; read_page it again and make the change against the new version")
 		}
-		return nil, err //nolint:wrapcheck // the page store says what failed
+		return nil, err
 	}
 	s.record(ctx, actor, "update_page", id, map[string]any{"page": pageID, "version": cur.Version + 1})
-	return s.Pages.Read(ctx, id, pageID) //nolint:wrapcheck // the page store says what failed
+	return s.Pages.Read(ctx, id, pageID)
 }
 
 // check refuses an edit that names neither or both of body and edits.
@@ -97,12 +97,12 @@ func (s *Service) ownPage(ctx context.Context, a *access, pageID string) (*Page,
 	}
 	pages, err := s.Pages.List(ctx, a.project.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the page store says what failed
+		return nil, err
 	}
 	if !slices.ContainsFunc(pages, func(p Page) bool { return p.ID == pageID }) {
 		return nil, refused(fmt.Sprintf("project %s has no page %q", a.project.Name, pageID))
 	}
-	return s.Pages.Read(ctx, a.project.ID, pageID) //nolint:wrapcheck // the page store says what failed
+	return s.Pages.Read(ctx, a.project.ID, pageID)
 }
 
 // stale refuses an edit made against a version the page has moved past.
@@ -146,7 +146,7 @@ func (s *Service) ArrangePages(ctx context.Context, actor Actor, id string, in P
 		return nil, refused("the pinned page is one linked to the project")
 	}
 	if err := s.Repo.SetPageArrangement(ctx, id, order, in.Pinned); err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	p := a.project
 	p.PageOrder, p.PinnedPage = order, in.Pinned
@@ -158,7 +158,7 @@ func (s *Service) ArrangePages(ctx context.Context, actor Actor, id string, in P
 func (s *Service) linkedPages(ctx context.Context, id string) ([]string, error) {
 	links, err := s.Repo.Links(ctx, []string{id})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err
 	}
 	out := []string{}
 	for _, l := range links {

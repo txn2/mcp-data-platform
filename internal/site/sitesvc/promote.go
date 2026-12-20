@@ -144,7 +144,7 @@ func (s *Service) StepRelease(ctx context.Context, ref, environment string) (int
 	}
 	rels, err := s.Store.Releases(ctx, st.ID)
 	if err != nil || len(rels) == 0 {
-		return 0, err //nolint:wrapcheck // read by identity
+		return 0, err
 	}
 	return rels[0].Number, nil
 }
@@ -191,7 +191,7 @@ func (s *Service) Rollback(ctx context.Context, actor Actor, ref, environment st
 	}
 	history, err := s.Store.Deployments(ctx, st.ID, env.Name, 0)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	gone, err := s.prunedNumbers(ctx, st.ID)
 	if err != nil {
@@ -214,7 +214,7 @@ func (s *Service) Rollback(ctx context.Context, actor Actor, ref, environment st
 func (s *Service) prunedNumbers(ctx context.Context, siteID string) (map[int]bool, error) {
 	rels, err := s.Store.Releases(ctx, siteID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	out := map[int]bool{}
 	for _, r := range rels {
@@ -252,7 +252,7 @@ func (s *Service) checkKeep(ctx context.Context, actor Actor, st *site.Site, c E
 func (s *Service) liveRelease(ctx context.Context, st *site.Site, number int) (*site.Release, error) {
 	rel, err := s.Store.Release(ctx, st.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if rel.Pruned {
 		return nil, prunedRefusal(st, number)

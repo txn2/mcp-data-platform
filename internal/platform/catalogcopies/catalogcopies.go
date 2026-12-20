@@ -56,7 +56,7 @@ func New(store Store, toolkits trinoengine.ToolkitLister) *Finder {
 func (f *Finder) Current(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error) {
 	d, err := f.store.GetDataset(ctx, ref.Dataset())
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the caller maps the store's not-found to its own
+		return nil, nil, err
 	}
 	if d.RemovedAt == nil {
 		return d, nil, nil
@@ -79,7 +79,7 @@ func (f *Finder) Current(ctx context.Context, ref catalog.Ref, reach func(refere
 	}
 	current, err := f.store.GetDataset(ctx, liveRef)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // as above
+		return nil, nil, err
 	}
 	return current, retired, nil
 }

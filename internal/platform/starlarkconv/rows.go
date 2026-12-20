@@ -146,7 +146,7 @@ func QueryResult(out map[string]any, rows []any, carried ...string) (*starlark.D
 		if err != nil {
 			return fmt.Errorf("converting the %s field: %w", field, err)
 		}
-		return result.SetKey(starlark.String(field), v) //nolint:wrapcheck // a string key cannot fail to hash
+		return result.SetKey(starlark.String(field), v)
 	}
 	if err := set("columns"); err != nil {
 		return nil, err

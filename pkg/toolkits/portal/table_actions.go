@@ -251,7 +251,7 @@ func (t *Toolkit) CheckTableTarget(ctx context.Context, connection string) error
 		return errTableRegistrationUnavailable
 	}
 	_, err := t.tables.Check(ctx, connection, "")
-	return err //nolint:wrapcheck // the registrar's refusal, as written
+	return err
 }
 
 // tableCheckOutput is the result of the check action.

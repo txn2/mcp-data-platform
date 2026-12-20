@@ -307,7 +307,7 @@ func partitionMissing(err error) bool {
 // classify turns the catalog's refusal of the partition procedures, by its
 // properties or by access control, into the sentence an operator acts on.
 func classify(tg Target, err error) error {
-	return scratchcatalog.Classify(tg.Connection, tg.Catalog, err) //nolint:wrapcheck // every caller wraps err with its window first; Classify adds the remedy
+	return scratchcatalog.Classify(tg.Connection, tg.Catalog, err)
 }
 
 // partitionCall renders a call of the catalog's register_partition or

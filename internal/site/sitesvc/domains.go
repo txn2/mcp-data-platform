@@ -85,12 +85,12 @@ func (s *Service) DNSFor(hostname string) sitedns.Guide {
 // storeDomain stores a domain, has every replica route it, and reads it back.
 func (s *Service) storeDomain(ctx context.Context, d *site.Domain) (*site.Domain, error) {
 	if err := s.Store.AddDomain(ctx, d); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(d.Hostname)
 	}
-	return s.Store.Domain(ctx, d.Hostname) //nolint:wrapcheck // read by identity
+	return s.Store.Domain(ctx, d.Hostname)
 }
 
 // claimable refuses a hostname a domain may not map (site.Claimable).
@@ -123,7 +123,7 @@ func (s *Service) target(ctx context.Context, actor Actor, d *site.Domain, req D
 		return nil, err
 	}
 	if st, err = s.Store.Get(ctx, st.ID); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	d.SiteID, d.Environment = st.ID, req.Environment
 	return &envTarget{st: st, name: req.Environment, env: st.Environment(req.Environment)}, nil
@@ -221,13 +221,13 @@ func (s *Service) SetDomainAccess(ctx context.Context, actor Actor, hostname str
 		return out, nil
 	}
 	if err := s.Store.SetDomainPublic(ctx, d.Hostname, public); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(d.Hostname)
 	}
 	if out.Domain, err = s.Store.Domain(ctx, d.Hostname); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return out, nil
 }
@@ -237,14 +237,14 @@ func (s *Service) SetDomainAccess(ctx context.Context, actor Actor, hostname str
 func (s *Service) domainSite(ctx context.Context, actor Actor, hostname string) (*site.Domain, *site.Site, error) {
 	d, err := s.Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if d.SiteID == "" {
 		return nil, nil, refused("%s maps to an application, which answers by its own rules: it has no public setting", d.Hostname)
 	}
 	st, err := s.Store.Get(ctx, d.SiteID)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // read by identity
+		return nil, nil, err
 	}
 	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, nil, err
@@ -300,13 +300,13 @@ func (s *Service) RemoveDomain(ctx context.Context, actor Actor, hostname string
 	host := site.NormalizeHost(hostname)
 	d, err := s.Store.Domain(ctx, host)
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if err := s.mayRemoveDomain(ctx, actor, d); err != nil {
 		return err
 	}
 	if err := s.Store.RemoveDomain(ctx, host); err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(host)
@@ -323,7 +323,7 @@ func (s *Service) mayRemoveDomain(ctx context.Context, actor Actor, d *site.Doma
 	}
 	st, err := s.Store.Get(ctx, d.SiteID)
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return err

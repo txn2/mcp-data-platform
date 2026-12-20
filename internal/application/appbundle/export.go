@@ -175,7 +175,7 @@ func (b *Bundler) Build(ctx context.Context, ref string, release int) (*Bundle, 
 	svc := b.Service
 	a, err := svc.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	if release == 0 {
 		release = a.CurrentRelease
@@ -185,7 +185,7 @@ func (b *Bundler) Build(ctx context.Context, ref string, release int) (*Bundle, 
 	}
 	rel, err := svc.Store.Release(ctx, a.ID, release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	out := &Bundle{
 		Format: Format, FormatVersion: FormatVersion, Release: rel.Number, Note: rel.Note,

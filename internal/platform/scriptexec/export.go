@@ -97,8 +97,8 @@ func (w *outputWriter) Export(ctx context.Context, req scriptrun.ExportRequest) 
 
 	data, identity, err := scriptrun.FormatOutput(req)
 	if err != nil {
-		//nolint:wrapcheck // FormatOutput names the output, what went wrong with it,
-		// and what to do; a second wrap here would only repeat the output's name.
+		// FormatOutput names the output, what went wrong with it, and what to
+		// do; a second wrap here would only repeat the output's name.
 		return nil, err
 	}
 

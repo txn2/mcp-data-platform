@@ -38,7 +38,7 @@ func (s *Service) releaseOf(ctx context.Context, a *application.Application, num
 	if number == 0 {
 		return &application.Release{Pins: []application.Pin{}}, nil
 	}
-	return s.Store.Release(ctx, a.ID, number) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Release(ctx, a.ID, number)
 }
 
 func (s *Service) envStore() (application.EnvironmentStore, error) {
@@ -127,7 +127,7 @@ func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, fro
 	}
 	move := application.Move{Environment: dst.Name, Number: src.Release, Expect: dst.Release, By: actor.Email}
 	if err := store.SetEnvironmentRelease(ctx, a.ID, move); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	// The site parts calling the target move with it (#2709), to the site
 	// release the source ran this release with.
@@ -177,7 +177,7 @@ func promotion(a *application.Application, from string) (src, dst *application.E
 func (s *Service) releaseReadable(ctx context.Context, a *application.Application, number int) (*application.Release, error) {
 	rel, err := s.Store.Release(ctx, a.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.pinsReadable(ctx, rel.Pins); err != nil {
 		return nil, err
@@ -232,7 +232,7 @@ func lastOrOnly(a *application.Application, env string) bool {
 func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *application.Application, e *application.Environment, to int) (*application.Release, error) {
 	target, err := s.Store.Release(ctx, a.ID, to)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.pinsReadable(ctx, target.Pins); err != nil {
 		return nil, err
@@ -250,7 +250,7 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 		return nil, fmt.Errorf("nothing was rolled back: %w", err)
 	}
 	if err := store.SetEnvironmentRelease(ctx, a.ID, application.Move{Environment: e.Name, Number: to, Expect: e.Release, By: actor.Email}); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	// Only the site parts calling this environment return with it (#2709).
 	if err := s.applySitePins(ctx, actor, pinsCalling(a, rollbackSitePins(a, current, target), e.Name)); err != nil {
@@ -315,7 +315,7 @@ func (s *Service) AddEnvironment(ctx context.Context, actor application.Actor, r
 		if errors.Is(err, application.ErrNameTaken) {
 			return nil, refused("application %q already has an environment %q", a.Name, e.Name)
 		}
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return s.Find(ctx, a.ID)
 }
@@ -353,7 +353,7 @@ func (s *Service) RemoveEnvironment(ctx context.Context, actor application.Actor
 		return nil, refused("%s can't be removed: site part %s calls it. Remove that site part first%s", env, part, kept)
 	}
 	if err := store.RemoveEnvironment(ctx, a.ID, env); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	s.forgetEnvironmentSchema(ctx, a, removed)
 	return s.Find(ctx, a.ID)
@@ -412,7 +412,7 @@ func (s *Service) applyRules(ctx context.Context, actor application.Actor, store
 	if c.rules.WhoMayRelease == nil && c.rules.ReleasedOnly == nil {
 		return nil
 	}
-	return store.SetEnvironmentRules(ctx, c.app.ID, c.env, c.rules, actor.Email) //nolint:wrapcheck // read by identity
+	return store.SetEnvironmentRules(ctx, c.app.ID, c.env, c.rules, actor.Email)
 }
 
 // checkRules refuses rules that set nothing, or a choice there is not.
@@ -455,7 +455,7 @@ func (s *Service) Variables(ctx context.Context, actor application.Actor, ref st
 	if !a.MayEdit(actor) {
 		return nil, errVarsNotAllowed
 	}
-	return store.Variables(ctx, a.ID) //nolint:wrapcheck // read by identity
+	return store.Variables(ctx, a.ID)
 }
 
 // SetVariable writes NAME=value in env, "" for the application-wide
@@ -469,7 +469,7 @@ func (s *Service) SetVariable(ctx context.Context, actor application.Actor, ref 
 		return refused("%s", err.Error())
 	}
 	v.UpdatedBy = actor.Email
-	return store.SetVariable(ctx, a.ID, v) //nolint:wrapcheck // read by identity
+	return store.SetVariable(ctx, a.ID, v)
 }
 
 // DeleteVariable removes NAME from env, "" for the default.
@@ -478,7 +478,7 @@ func (s *Service) DeleteVariable(ctx context.Context, actor application.Actor, r
 	if err != nil {
 		return err
 	}
-	return store.DeleteVariable(ctx, a.ID, env, name) //nolint:wrapcheck // read by identity
+	return store.DeleteVariable(ctx, a.ID, env, name)
 }
 
 func (s *Service) variableTarget(ctx context.Context, actor application.Actor, ref, env string) (application.EnvironmentStore, *application.Application, error) {

@@ -165,7 +165,7 @@ func conflict() error {
 
 func run(t *testing.T, source string, caller scriptrun.Caller, writes scriptrun.WriteBarrier) (*scriptrun.Result, error) {
 	t.Helper()
-	return scriptrun.Run(context.Background(), scriptrun.Options{ //nolint:wrapcheck // the run's own error is what each test reads
+	return scriptrun.Run(context.Background(), scriptrun.Options{
 		Source: source, Name: "test", RunID: "run_1", FireTime: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
 		Caller: caller, Writes: writes,
 	})

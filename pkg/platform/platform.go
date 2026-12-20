@@ -358,19 +358,19 @@ func New(opts ...Option) (*Platform, error) {
 
 	// Read by the stores' claims and every asset and resource read (#2072).
 	if err := options.Config.Thumbnails.InstallSourceLimits(); err != nil {
-		return nil, err //nolint:wrapcheck // names the setting already
+		return nil, err
 	}
 	// Every reference handed out is written under the deployment's scheme,
 	// and resource URIs too unless resources.managed.uri_scheme names its own
 	// (#2776).
 	if err := refscheme.Configure(options.Config.Server.ReferenceScheme, options.Config.Resources.Managed.URIScheme); err != nil {
-		return nil, err //nolint:wrapcheck // names the setting already
+		return nil, err
 	}
 
 	// Read by every egress guard at each dial, so it is in force before one is
 	// built (#3181).
 	if err := egressguard.Configure(options.Config.Egress); err != nil {
-		return nil, err //nolint:wrapcheck // names the setting already
+		return nil, err
 	}
 
 	p := &Platform{
@@ -389,7 +389,7 @@ func New(opts ...Option) (*Platform, error) {
 // initializeComponents initializes all platform components, in order, as
 // named phases the startup seam times and reports (#1898).
 func (p *Platform) initializeComponents(opts *Options) error {
-	return startup.Run([]startup.Phase{ //nolint:wrapcheck // each phase returns its own wrapped error
+	return startup.Run([]startup.Phase{
 		// Observability has no deps; first, so later steps can record.
 		{Name: "observability", Run: p.initObservability},
 		{Name: "data", Run: func() error { return p.initDataInfra(opts) }},

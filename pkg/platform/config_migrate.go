@@ -19,7 +19,7 @@ func MigrateConfig(r io.Reader, w io.Writer, targetVersion string) error {
 	}
 	out, err := migrateConfigBytes(data, targetVersion)
 	if err != nil {
-		return err //nolint:wrapcheck // migrateConfigBytes already wraps errors
+		return err
 	}
 	if _, err := w.Write(out); err != nil {
 		return fmt.Errorf("writing output: %w", err)

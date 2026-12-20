@@ -157,7 +157,7 @@ func (o Ops) StartCopy(ctx context.Context, actor sitesvc.Actor, in CopyJob) (*s
 func (o Ops) newJob(ctx context.Context, job *site.Job) (*site.Job, error) {
 	job.ID = sitestore.NewJobID()
 	if err := o.Store.CreateJob(ctx, job); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	return job, nil
 }
@@ -212,7 +212,7 @@ func (o Ops) JobOf(ctx context.Context, ref, id string) (*site.Job, error) {
 	}
 	job, err := o.Store.Job(ctx, id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if job.SiteID != st.ID {
 		return nil, site.ErrNoJob
@@ -235,7 +235,7 @@ func (o Ops) ActiveJobs(ctx context.Context, ref string) ([]site.Job, error) {
 	}
 	jobs, err := o.Store.ActiveJobs(ctx, st.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	running := make([]site.Job, 0, len(jobs))
 	for i := range jobs {
@@ -258,10 +258,10 @@ func (o Ops) StopJob(ctx context.Context, actor sitesvc.Actor, ref, id string) e
 	}
 	job, err := o.Store.Job(ctx, id)
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if job.SiteID != st.ID {
 		return site.ErrNoJob
 	}
-	return o.Store.StopJob(ctx, id) //nolint:wrapcheck // read by identity
+	return o.Store.StopJob(ctx, id)
 }

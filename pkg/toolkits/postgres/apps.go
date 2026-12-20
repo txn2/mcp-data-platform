@@ -258,7 +258,7 @@ func (t *Toolkit) CreateRunRole(ctx context.Context, connection, schema string) 
 	}
 	password, verifier, err := pgproto.NewPassword()
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // names the step itself
+		return "", "", err
 	}
 	create := "/* mcp-data-platform */ CREATE ROLE " + pgx.Identifier{role}.Sanitize() +
 		" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" + verifier + "'"

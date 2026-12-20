@@ -19,7 +19,7 @@ def handle(req):
 func execHandler(t *testing.T, source string, h *Handler) error {
 	t.Helper()
 	_, err := Exec(&starlark.Thread{Name: "test"}, "endpoint", source, starlark.StringDict{}, Hooks{Handler: h})
-	return err //nolint:wrapcheck // the test reads Exec's own error
+	return err
 }
 
 func TestExecCallsTheHandlerWithItsArgumentsInPlaceOfMain(t *testing.T) {

@@ -1,0 +1,39 @@
+# Ordinary packages importing more than 15 first-party packages (#3202), each
+# with its count. TestImportCeilings holds each count equal to the tree, and
+# `make ratchet-check` refuses a count above the merge base's and an entry it
+# does not have, so the list only shrinks. Remove an entry at 15 or fewer.
+internal/application/appbundle	19
+internal/application/apphttp	21
+internal/application/appsvc	20
+internal/endpoint/eprun	24
+internal/platform/callrun	28
+internal/platform/indexqueue	21
+internal/platform/notifydelivery	19
+internal/platform/notifylayer	19
+internal/platform/platformstate	16
+internal/platform/portalstore	32
+internal/platform/promptlayer	22
+internal/platform/scriptdraft	19
+internal/platform/scriptexec	45
+internal/platform/scripthandler	19
+internal/platform/scriptlayer	63
+internal/platform/scriptrun	45
+internal/platform/scriptsession	17
+internal/platform/scripttest	21
+internal/platform/searchfed	20
+internal/platform/thumbworker	20
+internal/portal/feedbackapi	16
+internal/site/sitegw	28
+internal/site/sitesvc	18
+internal/site/sitetool	40
+internal/upstreamauth	17
+pkg/knowledge	24
+pkg/middleware	32
+pkg/portal	53
+pkg/resource	16
+pkg/toolkits/apigateway	50
+pkg/toolkits/graphql	26
+pkg/toolkits/knowledge	18
+pkg/toolkits/portal	54
+pkg/toolkits/postgres	24
+pkg/toolkits/trino	23

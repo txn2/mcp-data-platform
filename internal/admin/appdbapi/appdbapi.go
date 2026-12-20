@@ -86,12 +86,12 @@ func Wrap(pg *postgres.Toolkit) Kit { return wrapped{pg} }
 
 // ReadTx implements appdbdrift.Reader.
 func (w wrapped) ReadTx(ctx context.Context, connection string) (appdbdrift.Tx, error) {
-	return appdbdrift.Toolkit{Toolkit: w.Toolkit}.ReadTx(ctx, connection) //nolint:wrapcheck // the adapter's error
+	return appdbdrift.Toolkit{Toolkit: w.Toolkit}.ReadTx(ctx, connection)
 }
 
 // ConsoleTx implements appdbconsole.Transactor.
 func (w wrapped) ConsoleTx(ctx context.Context, connection string, readOnly bool) (appdbconsole.Tx, error) {
-	return appdbconsole.Toolkit{Toolkit: w.Toolkit}.ConsoleTx(ctx, connection, readOnly) //nolint:wrapcheck // the adapter's error
+	return appdbconsole.Toolkit{Toolkit: w.Toolkit}.ConsoleTx(ctx, connection, readOnly)
 }
 
 // Config carries what the routes need from the parent.

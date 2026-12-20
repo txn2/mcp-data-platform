@@ -90,7 +90,7 @@ func (s *Sampler) Close(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	return s.capacity.Close(ctx) //nolint:wrapcheck // the service's error names its step
+	return s.capacity.Close(ctx)
 }
 
 // New returns a sampler over deps. It has probed nothing until the first

@@ -33,7 +33,7 @@ func (m *measured) Embed(ctx context.Context, text string) ([]float32, error) {
 	start := time.Now()
 	out, err := m.Provider.Embed(ctx, text)
 	m.metrics.RecordEmbeddingCall(ctx, m.model, callStatus(err), time.Since(start))
-	return out, err //nolint:wrapcheck // the provider's error, as it is
+	return out, err
 }
 
 // EmbedBatch records the wrapped provider's batch call.
@@ -41,7 +41,7 @@ func (m *measured) EmbedBatch(ctx context.Context, texts []string) ([][]float32,
 	start := time.Now()
 	out, err := m.Provider.EmbedBatch(ctx, texts)
 	m.metrics.RecordEmbeddingCall(ctx, m.model, callStatus(err), time.Since(start))
-	return out, err //nolint:wrapcheck // the provider's error, as it is
+	return out, err
 }
 
 // Model is the wrapped provider's model, so ModelName reads through.

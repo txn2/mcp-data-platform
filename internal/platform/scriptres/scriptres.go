@@ -82,7 +82,7 @@ func (s Source) LibrarySource(ctx context.Context, name string, version int) (st
 	if s.Libraries == nil {
 		return "", scriptlib.ErrNotFound
 	}
-	return s.Libraries.LibrarySource(ctx, name, version) //nolint:wrapcheck // the library store's own answer
+	return s.Libraries.LibrarySource(ctx, name, version)
 }
 
 // ResourceText implements scriptlib.ResourceSource.
@@ -93,7 +93,7 @@ func (s Source) ResourceText(ctx context.Context, module string) (string, error)
 	if pin, ok := s.Pins[module]; ok {
 		res, err := s.Reader.ByID(ctx, pin.ResourceID)
 		if err != nil {
-			return "", err //nolint:wrapcheck // names the file
+			return "", err
 		}
 		// A run reads what its version pinned under the identity it presents.
 		// A test or a save replaying a run reads it under the access of the
@@ -102,16 +102,16 @@ func (s Source) ResourceText(ctx context.Context, module string) (string, error)
 		if s.Claims != nil && !resource.CanAccessResource(*s.Claims, res) {
 			return "", fmt.Errorf("load(%q): %w", module, scriptsrc.ErrNotFound)
 		}
-		return s.Reader.Text(ctx, res, pin.Version, MaxTextBytes) //nolint:wrapcheck // names the file and version
+		return s.Reader.Text(ctx, res, pin.Version, MaxTextBytes)
 	}
 	if s.Claims == nil {
 		return "", errors.New("the script version does not pin this file; save the script again to pin it")
 	}
 	res, err := s.Reader.Resolve(ctx, URI(module, s.Reader.Scheme()), *s.Claims)
 	if err != nil {
-		return "", err //nolint:wrapcheck // names the reference
+		return "", err
 	}
-	return s.Reader.Text(ctx, res, 0, MaxTextBytes) //nolint:wrapcheck // names the file
+	return s.Reader.Text(ctx, res, 0, MaxTextBytes)
 }
 
 // With wraps libraries so an execution can read res: modules: pinned, or

@@ -164,21 +164,21 @@ func (s *errStore) GetCatalog(ctx context.Context, id string) (*catalog.Catalog,
 	if s.failGetCatalog != nil {
 		return nil, s.failGetCatalog
 	}
-	return s.Store.GetCatalog(ctx, id) //nolint:wrapcheck // transparent delegation to the wrapped store; errors.Is identity must be preserved
+	return s.Store.GetCatalog(ctx, id)
 }
 
 func (s *errStore) CreateCatalog(ctx context.Context, c catalog.Catalog) error {
 	if s.failCreateCatalog != nil {
 		return s.failCreateCatalog
 	}
-	return s.Store.CreateCatalog(ctx, c) //nolint:wrapcheck // transparent delegation to the wrapped store
+	return s.Store.CreateCatalog(ctx, c)
 }
 
 func (s *errStore) UpsertSpec(ctx context.Context, catalogID string, spec catalog.SpecEntry) error {
 	if s.failUpsertSpec != nil {
 		return s.failUpsertSpec
 	}
-	return s.Store.UpsertSpec(ctx, catalogID, spec) //nolint:wrapcheck // transparent delegation to the wrapped store
+	return s.Store.UpsertSpec(ctx, catalogID, spec)
 }
 
 func TestSeed_ErrorPaths(t *testing.T) {

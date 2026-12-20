@@ -95,7 +95,7 @@ func (s *postgresAssetStore) SweepThumbnailWork(ctx context.Context, renderer in
 	if err != nil {
 		return 0, fmt.Errorf("building the thumbnail rule: %w", err)
 	}
-	return thumbdue.Sweep(ctx, s.db, thumbdue.Assets, thumbdue.Rule(owed, args...)) //nolint:wrapcheck // thumbdue names itself
+	return thumbdue.Sweep(ctx, s.db, thumbdue.Assets, thumbdue.Rule(owed, args...))
 }
 
 // ClearThumbnailWork takes up to limit due assets the renderer owes nothing
@@ -288,7 +288,7 @@ var collectionRule = thumbdue.Rule(collectionMosaicSources(dueNow) + collectionM
 // SweepCollectionThumbnailWork marks every collection due once per mosaic
 // rule (#2084) and returns how many it marked.
 func (s *postgresCollectionStore) SweepCollectionThumbnailWork(ctx context.Context) (int64, error) {
-	return thumbdue.Sweep(ctx, s.db, thumbdue.Collections, collectionRule) //nolint:wrapcheck // thumbdue names itself
+	return thumbdue.Sweep(ctx, s.db, thumbdue.Collections, collectionRule)
 }
 
 // ClearCollectionThumbnailWork takes up to limit due collections whose mosaic

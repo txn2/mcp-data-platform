@@ -33,7 +33,7 @@ func (e *serverTooOldError) Error() string {
 func floor(version string) error {
 	major, err := pgproto.Major(version)
 	if err != nil {
-		return err //nolint:wrapcheck // names the version it could not read
+		return err
 	}
 	if major < MinServerMajor {
 		return &serverTooOldError{Version: version, Major: major}

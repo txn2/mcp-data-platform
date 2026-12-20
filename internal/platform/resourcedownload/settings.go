@@ -91,7 +91,7 @@ func (s *Settings) read(ctx context.Context) (settingsjson.Stored[ResourceSettin
 		return settingsjson.Stored[ResourceSettings]{}, nil
 	}
 	if err != nil {
-		return settingsjson.Stored[ResourceSettings]{}, err //nolint:wrapcheck // the section names the read
+		return settingsjson.Stored[ResourceSettings]{}, err
 	}
 	return saved, nil
 }

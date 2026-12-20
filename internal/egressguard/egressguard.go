@@ -168,10 +168,10 @@ func New(allowPrivateCIDRs []string) (*Guard, error) {
 	return &Guard{
 		allowPrivate: prefixes,
 		lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host) //nolint:wrapcheck // transparent resolver seam
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
 		dialIP: func(ctx context.Context, network string, addr netip.AddrPort) (net.Conn, error) {
-			return d.DialContext(ctx, network, addr.String()) //nolint:wrapcheck // transparent dialer seam
+			return d.DialContext(ctx, network, addr.String())
 		},
 	}, nil
 }

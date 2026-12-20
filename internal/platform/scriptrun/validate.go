@@ -183,7 +183,7 @@ func Validate(source string) Report {
 // Parse parses and resolves source under the script dialect, for a reader of
 // a script's syntax tree (scriptdialect.Parse).
 func Parse(source string) (*syntax.File, error) {
-	return scriptdialect.Parse(source, isPredeclaredName) //nolint:wrapcheck // the dialect's own error
+	return scriptdialect.Parse(source, isPredeclaredName)
 }
 
 // isPredeclaredName reports whether a name is part of the script environment.

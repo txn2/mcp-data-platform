@@ -192,7 +192,7 @@ func (in Input) Apply(stored Settings) (Settings, error) {
 	out := stored.normalized()
 	recipients, err := in.Recipients.Apply(out.Recipients)
 	if err != nil {
-		return out, err //nolint:wrapcheck // the message is the refusal the route answers with
+		return out, err
 	}
 	out.Recipients = recipients
 	if err := applyThresholds(in, &out); err != nil {

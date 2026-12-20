@@ -47,11 +47,11 @@ func (s section) Read(ctx context.Context) (embedhosts.Settings, bool, error) {
 		return embedhosts.Settings{}, false, nil
 	}
 	if err != nil {
-		return embedhosts.Settings{}, false, err //nolint:wrapcheck // the section names the read
+		return embedhosts.Settings{}, false, err
 	}
 	return stored.Value, true, nil
 }
 
 func (s section) Write(ctx context.Context, v embedhosts.Settings, author string) error {
-	return s.s.Set(ctx, v, author) //nolint:wrapcheck // the section names the write
+	return s.s.Set(ctx, v, author)
 }

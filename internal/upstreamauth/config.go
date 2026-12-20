@@ -541,7 +541,7 @@ func (c Config) ValidateAuth() error {
 	case AuthModeHMAC:
 		return c.validateHMACAuth()
 	case AuthModeSessionLogin:
-		return c.Session.Validate(prefixOr(c.ErrPrefix)) //nolint:wrapcheck // the message already carries the kind's prefix
+		return c.Session.Validate(prefixOr(c.ErrPrefix))
 	case AuthModeMTLS:
 		// The mTLS material is validated centrally by
 		// ValidateTLSMaterial so the same rules apply whether mTLS is
@@ -867,7 +867,7 @@ type GoogleKeyConfig struct {
 func applyGoogleServiceAccount(cfg map[string]any) (map[string]any, GoogleKeyConfig, error) {
 	cfg, err := googlekey.Normalize(cfg)
 	if err != nil {
-		return nil, GoogleKeyConfig{}, err //nolint:wrapcheck // Parse states it in the kind's voice
+		return nil, GoogleKeyConfig{}, err
 	}
 	raw := cfgmap.String(cfg, googlekey.ConfigKey)
 	secret := strings.TrimSpace(cfgmap.String(cfg, cfgKeyGoogleServiceAccountSecret))
@@ -893,7 +893,7 @@ func applyGoogleServiceAccount(cfg map[string]any) (map[string]any, GoogleKeyCon
 	}
 	sa, err := googlekey.Parse(raw)
 	if err != nil {
-		return nil, GoogleKeyConfig{}, err //nolint:wrapcheck // Parse states it in the kind's voice
+		return nil, GoogleKeyConfig{}, err
 	}
 	setDefault(connoauth.ConfigKeyTokenURL, sa.TokenURI)
 	setDefault(cfgKeyJWTPrivateKeyPEM, sa.PrivateKey)

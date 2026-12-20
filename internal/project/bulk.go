@@ -95,7 +95,7 @@ func reasonOf(err error) string {
 func (s *Service) itemID(ctx context.Context, actor Actor, kind, item string) (string, error) {
 	item = strings.TrimSpace(item)
 	if l, ok := s.Items.(Lookup); ok && item != "" {
-		return l.LookupID(ctx, actor, kind, item) //nolint:wrapcheck // the lookup's refusal is the caller's to read
+		return l.LookupID(ctx, actor, kind, item)
 	}
 	return item, nil
 }

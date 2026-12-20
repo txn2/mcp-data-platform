@@ -183,7 +183,7 @@ func sortedKeys(m map[string]operation) []string {
 func operationsOf(raw string) (ops map[string]operation, version string, err error) {
 	doc, err := apicatalog.ParseSpec(raw)
 	if err != nil {
-		return nil, "", err //nolint:wrapcheck // the parser names the defect
+		return nil, "", err
 	}
 	if doc.Info != nil {
 		version = clean(doc.Info.Version)

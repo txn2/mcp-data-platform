@@ -331,12 +331,12 @@ func rewritten(load scripttest.Loader, text func(string) string) scripttest.Load
 func rewriteRecording(rec *scriptrec.Recording, text func(string) string) (*scriptrec.Recording, error) {
 	data, err := scriptrec.Encode(rec)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the recording says what it could not encode
+		return nil, err
 	}
 	if data, err = scriptrec.Renamed(data, text); err != nil {
-		return nil, err //nolint:wrapcheck // the recording says what it could not read
+		return nil, err
 	}
-	return scriptrec.Decode(data) //nolint:wrapcheck // the recording says what it could not read
+	return scriptrec.Decode(data)
 }
 
 // carriedFirst reads a recording the save carries, and any other through
@@ -473,7 +473,7 @@ func (g *Gate) Loader(existing *script.Script, caller Caller) scripttest.Loader 
 		}
 		stored, err := g.Recordings.Get(ctx, runID)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the store names the read
+			return nil, err
 		}
 		if !Readable(stored.Meta, existing, caller) {
 			return nil, scriptrec.ErrNotFound
@@ -520,7 +520,7 @@ func (g *Gate) Keep(ctx context.Context, sc *script.Script, author string) error
 	if g.Recordings == nil || sc == nil || sc.ID == "" {
 		return nil
 	}
-	return g.Recordings.Keep(ctx, sc.ID, author, scripttest.RecordingsNamed(sc.Source)) //nolint:wrapcheck // the store names the write
+	return g.Recordings.Keep(ctx, sc.ID, author, scripttest.RecordingsNamed(sc.Source))
 }
 
 // changeRefusal is what a save that changes behavior without a summary and

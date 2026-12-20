@@ -35,7 +35,7 @@ const (
 func (s *Service) renderedBasis(ctx context.Context, siteID string, rel *site.Release, output []site.File) (*basis, error) {
 	source, err := s.Store.Tree(ctx, rel.ID, site.TreeSource)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	b := newBasis(rel, source)
 	b.output = output
@@ -53,7 +53,7 @@ func (s *Service) renderedBasis(ctx context.Context, siteID string, rel *site.Re
 func (s *Service) readIndex(ctx context.Context, siteID string, rel *site.Release) (*siterender.Index, error) {
 	files, err := s.Store.Tree(ctx, rel.ID, site.TreeRender)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if len(files) == 0 {
 		return nil, nil //nolint:nilnil // no record is a full render
@@ -153,7 +153,7 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 	if s.Content != nil && p.st.HasContent(p.env.Name) {
 		var err error
 		if made, err = s.Content.Preview(ctx, p.st, p.env.Name, t); err != nil {
-			return nil, err //nolint:wrapcheck // the renderer's refusal
+			return nil, err
 		}
 	}
 	out.OutputsChanged, out.Outputs = sitetree.DryRun(p.env.Name, p.base.output, t.Output, made)
@@ -186,7 +186,7 @@ func (s *Service) ReadBuild(ctx context.Context, actor Actor, ref, environment s
 	}
 	rel, err := s.Store.Release(ctx, st.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	source, err := s.treeFiles(ctx, rel, site.TreeSource)
 	if err != nil {
@@ -194,7 +194,7 @@ func (s *Service) ReadBuild(ctx context.Context, actor Actor, ref, environment s
 	}
 	output, err := s.Store.Files(ctx, rel.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	index, err := s.readIndex(ctx, st.ID, rel)
 	if err != nil {
@@ -230,7 +230,7 @@ func (s *Service) render(ctx context.Context, job renderJob, p publication, sink
 		err = werr
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the renderer's own sentence, naming the files
+		return nil, err
 	}
 	return index, nil
 }
@@ -248,7 +248,7 @@ func (s *Service) RenderTree(ctx context.Context, fsys fs.FS, opts siterender.Op
 	limits := s.cfg().Limits()
 	opts.Limits = siterender.Limits{PageBytes: limits.MaxFileBytes, TotalBytes: limits.MaxReleaseBytes, Pages: limits.MaxFiles}
 	opts.Fetch, opts.Stylesheets = s.Fetch, s.Stylesheets
-	return siterender.Render(ctx, fsys, opts, sink) //nolint:wrapcheck // the renderer's own sentence, naming the files
+	return siterender.Render(ctx, fsys, opts, sink)
 }
 
 // ContentRenderer renders a release with an environment's content (#2955).
@@ -292,7 +292,7 @@ type ReleaseTrees struct {
 func (s *Service) Trees(ctx context.Context, siteID, name string, rel *site.Release) (ReleaseTrees, error) {
 	output, err := s.Store.Files(ctx, rel.ID)
 	if err != nil {
-		return ReleaseTrees{}, err //nolint:wrapcheck // read by identity
+		return ReleaseTrees{}, err
 	}
 	t := ReleaseTrees{Redirects: rel.Redirects, Source: output, Output: output, Meta: &sitebuild.SiteMeta{
 		Release: rel.Number, PublishedAt: rel.CreatedAt.UTC().Format(time.RFC3339), Site: name,
@@ -301,7 +301,7 @@ func (s *Service) Trees(ctx context.Context, siteID, name string, rel *site.Rele
 		return t, nil
 	}
 	if t.Source, err = s.Store.Tree(ctx, rel.ID, site.TreeSource); err != nil {
-		return t, err //nolint:wrapcheck // read by identity
+		return t, err
 	}
 	t.Index, err = s.readIndex(ctx, siteID, rel)
 	return t, err
@@ -315,7 +315,7 @@ func (s *Service) moveContent(ctx context.Context, m repoint) (site.Rendering, e
 	}
 	rel, err := s.Store.Release(ctx, m.st.ID, m.to)
 	if err != nil {
-		return site.Rendering{}, err //nolint:wrapcheck // read by identity
+		return site.Rendering{}, err
 	}
 	t, err := s.Trees(ctx, m.st.ID, m.st.Name, rel)
 	if err != nil {
@@ -329,7 +329,7 @@ func (s *Service) prepareContent(ctx context.Context, st *site.Site, env string,
 	if _, ok := errors.AsType[*siterender.RenderError](err); ok {
 		return out, refused("the release does not render with the content of %s, so %s is unchanged: %s", env, env, err.Error())
 	}
-	return out, err //nolint:wrapcheck // the renderer's own sentence
+	return out, err
 }
 
 // PutFile stores a file a content render wrote, under the render's own prefix.

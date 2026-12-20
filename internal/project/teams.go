@@ -31,11 +31,11 @@ func (s *Service) Standing(ctx context.Context, projectID, email string, persona
 		return Standing{}, nil
 	}
 	if err != nil {
-		return Standing{}, err //nolint:wrapcheck // the store says what failed
+		return Standing{}, err
 	}
 	members, err := s.Repo.Members(ctx, chain)
 	if err != nil {
-		return Standing{}, err //nolint:wrapcheck // the store says what failed
+		return Standing{}, err
 	}
 	actor := Actor{Email: email, Personas: personas}
 	for _, id := range chain {

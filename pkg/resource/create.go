@@ -238,7 +238,7 @@ func storeContent(ctx context.Context, deps Deps, key string, body io.Reader, mi
 	}
 	written, err := deps.S3Client.PutObjectStream(ctx, deps.S3Bucket, key, body, mimeType)
 	if err != nil {
-		return storedContent{}, err //nolint:wrapcheck // classified by contentWriteError, which needs the cause intact
+		return storedContent{}, err
 	}
 	return storedContent{size: written, sha256: hex.EncodeToString(digest.Sum(nil))}, nil
 }

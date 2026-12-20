@@ -151,7 +151,8 @@ test: add tests for persona filtering
   Codecov project target and the CI threshold are the same figure; the
   `TestGateFiguresAgree` test fails if they drift apart)
 - Coverage of the lines your change touches must be at least 80% (`make
-  patch-coverage`, mirroring the Codecov patch check)
+  patch-coverage`, mirroring the Codecov patch check). A line that differs only
+  by its `nolint` directive is not counted
 - Test both success and failure paths
 - Use descriptive test names: `TestFunctionName_Scenario_ExpectedResult`
 - Run `make verify` once, when the change is done. It is the one gate, the
@@ -310,10 +311,10 @@ rather than from its own directory, so no gate depends on where it is invoked
 from.
 
 Two gates bound a package's *volume*: the LOC/file size budget (gate 3) and the
-exported-surface budget (gate 6, its harder-to-game public-API counterpart). The
-other three measure the *structure of its relationships* — which direction
-dependencies point (gates 1 and 4) and whether a package's own declarations
-actually cohere (gate 5). Structure is what distinguishes good decomposition from
+exported-surface budget (gate 6, its harder-to-game public-API counterpart).
+Five measure the *structure of its relationships*: which direction
+dependencies point (gates 1, 4 and 8), how many a package has (gate 9) and
+whether a package's own declarations actually cohere (gate 5). Structure is what distinguishes good decomposition from
 mechanical shattering. The direction gates (1 and 4) are **exact**: they cannot
 be satisfied by moving lines around. The cohesion gate (5) is a graph
 **heuristic** — much harder to game than size, but not impossible (see its
@@ -455,7 +456,8 @@ go test -run TestPackageImportRatchet ./test/structure/ -args -update-imports
 Regeneration rewrites the file wholesale from the current graph, so it handles
 additions and removals alike. The golden is a **ceiling to ratchet down**: as
 coupling is removed, edges drop out on regeneration and the surface shrinks. It
-is not a list to pad.
+is not a list to pad. Regenerating it records an import; it does not admit one
+that gate 8 or gate 9 refuses.
 
 ### 5. Package cohesion (`TestPackageCohesion`)
 
@@ -589,6 +591,84 @@ A stale entry fails the gate too, so an exemption cannot outlive the condition
 that justified it. The supported-surface list in the test and the table in
 `docs/library/stability.md` must be kept in step: the doc is the promise, the
 test is the gate.
+
+### 8. Area order (`TestAreaOrder`)
+
+depguard (gate 1) fixes the direction between layers. This gate fixes it between
+the product areas, which had grown to import each other in both directions
+(#3203). An area imports the areas it can reach by following the arrows, and
+none of the others:
+
+```mermaid
+flowchart LR
+    sites --> applications --> endpoints --> scripts --> webhooks --> assets --> notifications --> projects --> resources
+```
+
+| Area | Holds |
+| --- | --- |
+| Resources | Managed files and folders: storing, scanning, finding and downloading them. |
+| Projects | A project, its team, its links and its pages. |
+| Notifications | What a person is told and how it reaches them: the queue, rendering, channels and preferences. |
+| Assets | The portal's saved assets and collections, and sharing, feedback and the other portal surfaces over them. |
+| Webhooks | Inbound sources: receiving an event, verifying it, storing it and reading it as a table. |
+| Scripts | Managed scripts: writing, checking, scheduling and running them. |
+| Endpoints | Scripts served over HTTP: bindings, calls and forms. |
+| Applications | An application's parts, environments, releases and schemas. |
+| Sites | Sites, their branches, domains, builds and serving. |
+
+`test/structure/testdata/area_map.tsv` gives every first-party package an area,
+or one of `composition`, `platform`, `connections`, `tools` and `shared`. The
+longest matching path wins, and a package no entry covers fails, so a new
+package is placed on purpose. Place it by what it holds: `appenv` sits under
+`internal/application` and is scripts, because it is how a run finds its
+version and variables.
+
+- **Composition** packages (`cmd/`, `internal/httpserver`, `pkg/platform` and the
+  wiring packages) may import any area, and no area may import them. Each entry
+  carries the reason it is one.
+- **Shared and platform** packages are classified, and their imports of the areas
+  are not checked yet. Several are features without an area of their own:
+  knowledge, approvals, prompts and the notify tool.
+
+When the test refuses an import, either define an interface in the lower area
+and implement it in the higher one, or move the type both use down. The imports
+that went against the order when the gate was added are in `area_exceptions.tsv`,
+each with the change that would remove it. The list takes no new entry: `make
+ratchet-check` compares it with the merge base.
+
+### 9. Import ceilings (`TestImportCeilings`)
+
+The ratchet (gate 4) records a new import and never refuses one. This gate caps
+how many first-party packages an ordinary package imports at **15**; the median
+package imports three (#3202). A package already above that is listed in
+`test/structure/testdata/import_ceilings.tsv` with its count.
+
+- An import above the ceiling fails. Move the code that needs it to another
+  package, or invert the dependency behind an interface.
+- Removing an import fails until the ceiling is lowered to match, and at 15 or
+  fewer the entry is removed.
+- A ceiling never rises and no package is added to the list: `make
+  ratchet-check` compares it with the merge base, and names the imports the
+  branch added.
+
+Composition packages, whose job is to import, have no ceiling. Their counts are
+logged by `go test -v -run TestImportCeilings ./test/structure/`.
+
+### 10. Suppression counts (`TestSuppressionCounts`)
+
+`test/structure/testdata/suppression_counts.tsv` holds the number of `nolint`
+directives in production code for each linter, and of `#nosec` (#3202). The test
+holds it equal to the tree, and `make ratchet-check` refuses a count above the
+merge base's. A change that has to add a suppression removes another one of the
+same linter. After removing one, rewrite the table:
+
+```bash
+go test -run TestSuppressionCounts ./test/structure/ -args -update-suppressions
+```
+
+`wrapcheck` is configured to accept an unwrapped error from a first-party
+package, which already says what failed. An error from a third-party or standard
+library package is still wrapped.
 
 ## Security
 

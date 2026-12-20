@@ -141,10 +141,10 @@ func partContractProblem(ctx context.Context, cs ContractSites, a *application.A
 // contract: the pinned one when the release moves it, else the one it serves.
 func contractAfter(ctx context.Context, cs ContractSites, name, env string, pinned int) (int, *site.Contract, error) {
 	if pinned == 0 {
-		return cs.ServedContract(ctx, name, env) //nolint:wrapcheck // the check reads it as data
+		return cs.ServedContract(ctx, name, env)
 	}
 	c, err := cs.ReleaseContract(ctx, name, pinned)
-	return pinned, c, err //nolint:wrapcheck // the check reads it as data
+	return pinned, c, err
 }
 
 // rollbackSitePins is the site pins a rollback applies: a coupled part's pin
@@ -187,9 +187,9 @@ func (s *Service) SetPartMode(ctx context.Context, actor application.Actor, ref,
 		return nil, refused("%s has no site part %q", a.Name, id)
 	}
 	if err := s.Store.SetPartMode(ctx, a.ID, id, mode); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
-	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+	return s.Store.Get(ctx, a.ID)
 }
 
 // SetContract sets the contract version the application declares (#2679):
@@ -205,7 +205,7 @@ func (s *Service) SetContract(ctx context.Context, actor application.Actor, ref 
 	}
 	a.ContractVersion = version
 	if err := s.Store.Update(ctx, a); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+		return nil, err
 	}
 	return a, nil
 }

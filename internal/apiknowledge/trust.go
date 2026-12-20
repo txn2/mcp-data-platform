@@ -49,14 +49,14 @@ func (s *Store) LoaderOwners(ctx context.Context, catalog string) (Owners, error
 func (s *Service) Revoked(ctx context.Context) error {
 	sources, err := s.Store.Sources(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
+		return err
 	}
 	for _, src := range sources {
 		if src.LastResult == ResultUntrusted || src.LastResult == "" || s.trusted(ctx, src.Catalog) {
 			continue
 		}
 		if err := s.Store.Record(ctx, src.Catalog, Outcome{Result: ResultUntrusted}); err != nil {
-			return err //nolint:wrapcheck // the store's error names what it was reading
+			return err
 		}
 		owners, err := s.Store.LoaderOwners(ctx, src.Catalog)
 		if err != nil {

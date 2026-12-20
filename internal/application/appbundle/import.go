@@ -386,7 +386,7 @@ func (im *importer) application(ctx context.Context, bundle *Bundle) error {
 		Name: bundle.Application.Name, Description: bundle.Application.Description, Connection: conn, Schema: schema,
 	})
 	if err != nil {
-		return err //nolint:wrapcheck // the service's refusals are the caller's
+		return err
 	}
 	im.imported.Created = true
 	im.app, im.imported.Application = a, a.Name
@@ -402,7 +402,7 @@ func (im *importer) takeSchema(ctx context.Context, bundle *Bundle) error {
 	}
 	a, err := im.Service.AddPart(ctx, im.actor, im.app.ID, application.KindSchema, application.SchemaPartID(conn, schema))
 	if err != nil {
-		return err //nolint:wrapcheck // the service's refusals are the caller's
+		return err
 	}
 	im.app = a
 	return nil

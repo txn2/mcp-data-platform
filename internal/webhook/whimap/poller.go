@@ -376,7 +376,7 @@ func (p *Poller) read(ctx context.Context, fp *folderPoll, uids []uint32) (event
 	for start := 0; start < len(uids); start += headerBatch {
 		envs, bad, err := fp.s.Headers(uids[start:min(start+headerBatch, len(uids))])
 		if err != nil {
-			return nil, 0, err //nolint:wrapcheck // the protocol package names itself
+			return nil, 0, err
 		}
 		fp.skipped = append(fp.skipped, bad...)
 		got, stopped, err := p.batch(ctx, fp, envs)
@@ -463,13 +463,13 @@ func (p *Poller) file(ctx context.Context, fp *folderPoll, env imapmail.Envelope
 	m := &message{
 		src: fp.src, folder: fp.folder, validity: fp.validity, env: env, headers: h, judgment: j,
 		parts: func(lim imapmail.PartLimits, file imapmail.FileFunc) (imapmail.PartText, error) {
-			return fp.s.ReadParts(env, lim, file) //nolint:wrapcheck // the protocol package names itself
+			return fp.s.ReadParts(env, lim, file)
 		},
 	}
 	if limit := fp.src.Config.IMAP.MaxMessageBytes; env.Size <= limit {
 		raw, err := fp.s.Whole(env.UID, limit)
 		if err != nil && !errors.Is(err, imapmail.ErrMessageTooLarge) {
-			return whevent.Event{}, err //nolint:wrapcheck // the protocol package names itself
+			return whevent.Event{}, err
 		}
 		m.raw, m.received = raw, int64(len(raw))
 	}
@@ -480,7 +480,7 @@ func (p *Poller) file(ctx context.Context, fp *folderPoll, env imapmail.Envelope
 
 // write files the events as segments through the shared writer.
 func (p *Poller) write(ctx context.Context, src whsource.Source, events []whevent.Event) error {
-	return p.writer.Write(ctx, src, events) //nolint:wrapcheck // the writer names the step that failed
+	return p.writer.Write(ctx, src, events)
 }
 
 func policyOf(m whsource.IMAP) mailtrust.Policy {

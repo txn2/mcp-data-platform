@@ -155,7 +155,7 @@ func ForRun(ctx context.Context, r Resolver, run *script.Run) (name string, vars
 	}
 	res, err := r.ForScript(ctx, run.ScriptID, run.Environment)
 	if err != nil || !res.OK {
-		return "", nil, err //nolint:wrapcheck // read by identity
+		return "", nil, err
 	}
 	if err := res.Admit(run.Version); err != nil {
 		return "", nil, err

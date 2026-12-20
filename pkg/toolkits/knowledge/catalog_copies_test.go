@@ -28,7 +28,7 @@ func (f followTo) Current(ctx context.Context, ref catalog.Ref, reach func(strin
 	}
 	d, err := f.cat.GetDataset(ctx, ref.Dataset())
 	if err != nil || d.RemovedAt == nil {
-		return d, nil, err //nolint:wrapcheck // the fake returns what the store does
+		return d, nil, err
 	}
 	rc := &semantic.RetiredCopy{Reference: d.Reference, RetiredAt: *d.RemovedAt, Note: "This copy was retired."}
 	if f.live.Kind == "" {
@@ -40,7 +40,7 @@ func (f followTo) Current(ctx context.Context, ref catalog.Ref, reach func(strin
 	}
 	rc.LiveReference = f.live.String()
 	d, err = f.cat.GetDataset(ctx, f.live)
-	return d, rc, err //nolint:wrapcheck // as above
+	return d, rc, err
 }
 
 // retiredFixture is a toolkit whose test dataset is retired, and the live

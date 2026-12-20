@@ -40,7 +40,7 @@ type poolSession struct{ *pgxpool.Conn }
 
 // Script implements session.
 func (p poolSession) Script(ctx context.Context, sql string) error {
-	return pgmigration.RunScript(ctx, p.Conn.Conn().PgConn(), sql) //nolint:wrapcheck // read by its type
+	return pgmigration.RunScript(ctx, p.Conn.Conn().PgConn(), sql)
 }
 
 // session takes a pooled connection, waiting at most pool_wait_timeout.
@@ -61,9 +61,9 @@ func script(ctx context.Context, tx pgx.Tx, sql string) error {
 	if s, ok := tx.(interface {
 		Script(ctx context.Context, sql string) error
 	}); ok {
-		return s.Script(ctx, sql) //nolint:wrapcheck // read by its type
+		return s.Script(ctx, sql)
 	}
-	return pgmigration.RunScript(ctx, tx.Conn().PgConn(), sql) //nolint:wrapcheck // read by its type
+	return pgmigration.RunScript(ctx, tx.Conn().PgConn(), sql)
 }
 
 // ensureLedger creates the ledger on first use.
@@ -72,7 +72,7 @@ func (c *conn) ensureLedger(ctx context.Context, s session) error {
 		"CREATE TABLE IF NOT EXISTS " + c.ledger() + " (schema_name text NOT NULL, version integer NOT NULL, " +
 		"name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(), " +
 		"applied_by text NOT NULL DEFAULT '', duration_ms bigint NOT NULL DEFAULT 0, PRIMARY KEY (schema_name, version))"
-	return s.Script(ctx, ddl) //nolint:wrapcheck // read by its type
+	return s.Script(ctx, ddl)
 }
 
 // prepareMigration bounds a migration's transaction and points it at its
@@ -314,7 +314,7 @@ type execer interface {
 func (c *conn) recordApplied(ctx context.Context, q execer, o ApplyOptions, m Migration, took time.Duration) error {
 	_, err := q.Exec(ctx, "INSERT INTO "+c.ledger()+" (schema_name, version, name, checksum, applied_by, duration_ms) "+
 		"VALUES ($1, $2, $3, $4, $5, $6)", o.Schema, m.Version, m.Name, m.Checksum, o.Actor, took.Milliseconds())
-	return err //nolint:wrapcheck // read by its type
+	return err
 }
 
 // applyOne applies one migration and writes its ledger row.
@@ -356,10 +356,10 @@ func (c *conn) applyAlone(ctx context.Context, pc session, o ApplyOptions, m Mig
 		return err
 	}
 	if _, err := pc.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+o.Schema); err != nil {
-		return err //nolint:wrapcheck // read by its type
+		return err
 	}
 	if err := pc.Script(ctx, m.Up); err != nil {
-		return err //nolint:wrapcheck // read by its type
+		return err
 	}
 	return c.recordApplied(ctx, pc, o, m, time.Since(start))
 }
@@ -373,7 +373,7 @@ func (c *conn) prepareAlone(ctx context.Context, pc session, o ApplyOptions) err
 	}
 	_, err := pc.Exec(ctx, "SELECT set_config('lock_timeout', $1, false), set_config('statement_timeout', $2, false), "+
 		"set_config('search_path', $3, false)", millis(migrationLockTimeout), millis(timeout), migrationSearchPath(o.Schema))
-	return err //nolint:wrapcheck // read by its type
+	return err
 }
 
 // revertOne reverts one migration and deletes its ledger row. A migration
@@ -420,8 +420,8 @@ func (c *conn) revertAlone(ctx context.Context, pc session, o ApplyOptions, m Mi
 		return err
 	}
 	if err := pc.Script(ctx, m.Down); err != nil {
-		return err //nolint:wrapcheck // read by its type
+		return err
 	}
 	_, err := pc.Exec(ctx, "DELETE FROM "+c.ledger()+" WHERE schema_name = $1 AND version = $2", o.Schema, m.Version)
-	return err //nolint:wrapcheck // read by its type
+	return err
 }

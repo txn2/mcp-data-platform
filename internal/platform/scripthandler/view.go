@@ -72,7 +72,7 @@ func scanHandler(row interface{ Scan(...any) error }, extra ...any) (Handler, er
 	var h Handler
 	dest := append([]any{&h.ID, &h.Kind, &h.Type, &h.ScriptID, &h.ScriptName, &h.OwnerEmail, &h.Target, &h.Enabled, &h.CreatedBy, &h.CreatedAt}, extra...)
 	err := row.Scan(dest...)
-	return h, err //nolint:wrapcheck // each caller says what it was reading
+	return h, err
 }
 
 // List is one page of the handlers filter matches, by script name, and how

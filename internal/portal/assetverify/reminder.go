@@ -66,7 +66,7 @@ func (r *Reminder) Pass(ctx context.Context) error {
 	}
 	due, err := r.Store.ClaimDue(ctx, now, now.Add(lead), reminderBatch)
 	if err != nil {
-		return err //nolint:wrapcheck // ClaimDue names the step
+		return err
 	}
 	for _, d := range due {
 		r.remind(ctx, d)

@@ -26,7 +26,7 @@ func registerQueueGauge(m *observability.Metrics, queue any) {
 	m.RegisterBackgroundQueue(bgloop.NameNotifyWorker, func(ctx context.Context) ([]observability.BackgroundQueueSample, error) {
 		states, err := q.QueueState(ctx)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the store's message names the read
+			return nil, err
 		}
 		out := make([]observability.BackgroundQueueSample, 0, len(states))
 		for _, s := range states {

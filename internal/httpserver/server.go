@@ -272,7 +272,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	endpointwire.Mount(mux, p, func() func(http.Handler) http.Handler { return buildAdminAuth(p) }, adminEmail)           // endpoints (#2170)
 	sites, err := sitehttp.Build(mux, p, func() func(http.Handler) http.Handler { return buildAdminAuth(p) }, adminEmail) // sites and pages (#2517, #2518)
 	if err != nil {
-		return err //nolint:wrapcheck // the configuration's own sentence
+		return err
 	}
 	catalogScan := catalogwire.Build(p) // the catalog scan (#1918)
 	catalogScan.MountAdmin(mux, buildAdminAuth, adminEmail)

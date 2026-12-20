@@ -32,7 +32,7 @@ func ErrorResult(msg string) *mcp.CallToolResult {
 // the encoder the result is actually built with. It is the platform's response
 // encoder (internal/wirejson), so an empty list is [] rather than null (#1832).
 func MarshalResultJSON(v any) ([]byte, error) {
-	return wirejson.MarshalIndent(v, "", "  ") //nolint:wrapcheck // the caller reports the marshal failure in its own terms
+	return wirejson.MarshalIndent(v, "", "  ")
 }
 
 // JSONResult marshals v to indented JSON and returns it as an MCP tool result.

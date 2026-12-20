@@ -235,7 +235,7 @@ func (o Ops) Promote(ctx context.Context, actor sitesvc.Actor, req sitesvc.Promo
 		}
 		actor.DecidedBy = decided
 	}
-	return o.Service.Promote(ctx, actor, req) //nolint:wrapcheck // the service's answer
+	return o.Service.Promote(ctx, actor, req)
 }
 
 func (o Ops) promoteDecision(ctx context.Context, actor sitesvc.Actor, req sitesvc.PromoteRequest) (string, error) {
@@ -281,7 +281,7 @@ func (o Ops) Rollback(ctx context.Context, actor sitesvc.Actor, ref, environment
 		}
 		actor.DecidedBy = decided
 	}
-	return o.Service.Rollback(ctx, actor, ref, environment, to) //nolint:wrapcheck // the service's answer
+	return o.Service.Rollback(ctx, actor, ref, environment, to)
 }
 
 func (o Ops) rollbackDecision(ctx context.Context, actor sitesvc.Actor, ref, environment string, to int) (string, error) {
@@ -334,7 +334,7 @@ func (o Ops) AddDomain(ctx context.Context, actor sitesvc.Actor, req sitesvc.Dom
 	private := req
 	private.Public = false
 	if _, err := o.Service.AddDomain(ctx, actor, private); err != nil {
-		return nil, err //nolint:wrapcheck // the service's answer
+		return nil, err
 	}
 	return o.openAdded(ctx, actor, host, req.Reason)
 }

@@ -46,7 +46,7 @@ func Wire(deps *portal.Deps, p *platform.Platform) {
 				if errors.Is(err, platform.ErrAPIKeyNotFound) {
 					return userkeyhttp.ErrNoSuchKey
 				}
-				return err //nolint:wrapcheck // the handler logs it and answers 500
+				return err
 			}
 			return nil
 		},
@@ -96,5 +96,5 @@ func settle(r *http.Request, rec callerRecorder) error {
 	if user == nil {
 		return nil
 	}
-	return rec.Record(r.Context(), user.UserID, user.Email, user.AuthType, user.Roles) //nolint:wrapcheck // the recorder names its own failure
+	return rec.Record(r.Context(), user.UserID, user.Email, user.AuthType, user.Roles)
 }

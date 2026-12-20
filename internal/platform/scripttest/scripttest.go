@@ -348,7 +348,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 	}
 	result, err := scriptrun.Run(ctx, opts)
 	out.notRun = dbs.NotRun()
-	return out, result, err //nolint:wrapcheck // the run's own failure, which the caller describes
+	return out, result, err
 }
 
 // testingModule is the testing module one test is handed.

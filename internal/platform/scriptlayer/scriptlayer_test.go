@@ -273,7 +273,7 @@ func (m *memStore) Transfer(_ context.Context, req script.TransferRequest, autho
 	}
 	moved := *stored
 	if err := moved.Transfer(req.NewOwnerEmail); err != nil {
-		return script.Transferred{}, err //nolint:wrapcheck // the fake mirrors the store: the domain refusal is the caller's message
+		return script.Transferred{}, err
 	}
 	for _, other := range m.scripts {
 		if other.ID != req.ID && other.Name == moved.Name && other.OwnerEmail == moved.OwnerEmail {

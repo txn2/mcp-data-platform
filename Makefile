@@ -55,7 +55,7 @@ GOFMT := gofmt
 GOLINT := golangci-lint
 
 .PHONY: all migrate-check-diff build test lint lint-full fmt clean install help docs-serve docs-build docs-images-check verify verify-release alert-rules-test builtin-pages-check \
-	load-endpoint-up load-platform load-test load-lint mutate-diff fuzz bench-allocs bench-allocs-update bench-trend tools-check dead-code mutate patch-coverage patch-coverage-check coverage-summary doc-check acceptance acceptance-release acceptance-check acceptance-release-check release-tag-check schedule-lane schedule-lane-ui realdb-lane state-readers-check e2e-copy-check acceptance-copy-check route-manifest-check posture-check migrate-check-lane swagger swagger-check verify-checks verify-go verify-static verify-docker verify-ui verify-static-ui vet-tags e2e-standalone \
+	load-endpoint-up load-platform load-test load-lint mutate-diff fuzz bench-allocs bench-allocs-update bench-trend tools-check dead-code mutate patch-coverage patch-coverage-check coverage-summary doc-check acceptance acceptance-release acceptance-check acceptance-release-check release-tag-check schedule-lane schedule-lane-ui realdb-lane state-readers-check e2e-copy-check acceptance-copy-check ratchet-check route-manifest-check posture-check migrate-check-lane swagger swagger-check verify-checks verify-go verify-static verify-docker verify-ui verify-static-ui vet-tags e2e-standalone \
 	semgrep semgrep-diff semgrep-changed codeql sast osv osv-release embed-clean migrate-check \
 	frontend-install frontend-build frontend-build-content-viewer content-viewer-embed \
 	frontend-dev frontend-mock frontend-test frontend-lint frontend-e2e \
@@ -777,6 +777,13 @@ e2e-copy-check:
 acceptance-copy-check:
 	@python3 scripts/acceptance-copy-check.py
 
+## ratchet-check: Fail when an import ceiling, an area exception or a suppression count rose since the merge base (#3202, #3203)
+## The tests in test/structure hold each table equal to the tree, so a change
+## that edits the table with the code would pass them. This compares the tables
+## with the merge base's: they only shrink.
+ratchet-check:
+	@python3 scripts/ratchet-check.py
+
 ## docs-build: Build the documentation site with mkdocs --strict (#2138)
 ## The deploy workflow builds the site only after a merge to main, so a broken
 ## nav entry used to stop the site deploying with every gate green. This builds
@@ -1148,6 +1155,7 @@ verify:
 	@# diff-scoped steps (security-diff, route-template-diff, migrate-check-diff,
 	@# dev-smoke-diff) skip in a tenth of a second when the diff gives them
 	@# nothing to do (#2186, #2239, #2248). lint is last: it is the costliest.
+	@python3 scripts/verify-step.py --keep-going $(MAKE) ratchet-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) acceptance-copy-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) acceptance-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) state-readers-check

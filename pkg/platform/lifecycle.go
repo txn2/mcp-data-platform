@@ -175,7 +175,7 @@ func (l *Lifecycle) OnDrain(drain func(context.Context) error) { l.drains.Add(dr
 
 // Drain runs every registered drain concurrently, each bounded by ctx.
 func (l *Lifecycle) Drain(ctx context.Context) error {
-	return l.drains.Run(ctx) //nolint:wrapcheck // the drains' own errors, joined
+	return l.drains.Run(ctx)
 }
 
 // IsStarted returns whether the lifecycle has been started.

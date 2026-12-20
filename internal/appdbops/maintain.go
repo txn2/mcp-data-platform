@@ -161,7 +161,7 @@ func statementFor(ctx context.Context, m Maintainer, req Request) (string, error
 	}
 	found, err := m.MaintainableTables(ctx, req.Connection, req.Schema, table)
 	if err != nil {
-		return "", err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return "", err
 	}
 	if len(found) == 0 {
 		return "", &NotInSchemaError{Connection: req.Connection, Schema: req.Schema, Table: req.Table}
@@ -185,7 +185,7 @@ func Maintain(ctx context.Context, m Maintainer, req Request) (*Outcome, error) 
 	}
 	start := time.Now()
 	if err := m.RunMaintenance(ctx, req.Connection, stmt, lock, req.Timeout); err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	return &Outcome{
 		Connection: req.Connection, Command: req.Command, Table: req.Table, Statement: stmt,

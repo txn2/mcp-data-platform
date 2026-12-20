@@ -322,7 +322,7 @@ func Exec(thread *starlark.Thread, name, source string, env starlark.StringDict,
 		env = bindMainEnd(dialectEnv(env), hooks.AtMainEnd, nil)
 		prog, err := h.Program.compile(name, source, env)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the parser's or resolver's own message is what the author reads
+			return nil, err
 		}
 		return run(thread, prog, env, hooks, "")
 	}
@@ -379,7 +379,7 @@ func run(thread *starlark.Thread, prog *starlark.Program, env starlark.StringDic
 	if err == nil {
 		err = returned(hooks, entry == main, out)
 	}
-	return globals, err //nolint:wrapcheck // the interpreter's failure, whose backtrace is the message
+	return globals, err
 }
 
 // returned hands what the called function returned to the hook that reads

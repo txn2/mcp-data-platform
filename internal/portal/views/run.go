@@ -99,7 +99,7 @@ func (rn *Runner) rows(ctx context.Context, v *View, filter portaldomain.AssetFi
 	if out.Assets == nil {
 		out.Assets = []portaldomain.Asset{}
 	}
-	return err //nolint:wrapcheck // Run wraps
+	return err
 }
 
 // ranked runs a view with a query through the portal's ranked search.
@@ -115,7 +115,7 @@ func (rn *Runner) ranked(ctx context.Context, searcher portaldomain.ReachSearche
 		Narrow: filter.Narrow, Limit: limit, Offset: offset,
 	})
 	if err != nil {
-		return err //nolint:wrapcheck // Run wraps
+		return err
 	}
 	out.Limit, out.Offset, out.Total = limit, offset, total
 	for i := range scored {

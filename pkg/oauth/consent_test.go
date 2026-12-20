@@ -435,7 +435,7 @@ func (r refusingConsentStore) SaveState(ctx context.Context, key string, st *Aut
 	if strings.HasPrefix(key, consentKeyPrefix) {
 		return ErrStorageFailure
 	}
-	return r.StateStore.SaveState(ctx, key, st) //nolint:wrapcheck // the wrapped store's own error
+	return r.StateStore.SaveState(ctx, key, st)
 }
 
 func TestConsent_ARequestThatCannotBeHeldSendsNoPage(t *testing.T) {

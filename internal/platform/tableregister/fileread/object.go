@@ -77,7 +77,7 @@ func ConvertObject(ctx context.Context, store Store, req ConvertRequest) (*Conve
 	}
 	conv, err := convert(ctx, store, req, func(body io.Reader) error {
 		_, err := store.PutObjectStream(ctx, req.Bucket, req.Key, body, tableparquet.ContentType)
-		return err //nolint:wrapcheck // named by the caller
+		return err
 	})
 	if err != nil {
 		_ = store.DeleteObject(context.WithoutCancel(ctx), req.Bucket, req.Key)
@@ -127,7 +127,7 @@ func widenParquet(ctx context.Context, store Store, req ConvertRequest, put func
 	err = streamTo(put, func(w io.Writer) (err error) {
 		out.w = w
 		done, err = tableparquet.Widen(ra, size, out, req.MaxBytes)
-		return err //nolint:wrapcheck // named below
+		return err
 	})
 	var tooLarge *tableparquet.TooLargeError
 	switch {
@@ -219,7 +219,7 @@ type reporting struct {
 func (r *reporting) Read(p []byte) (int, error) {
 	n, err := r.stream.Read(p)
 	r.progress(r.stream.Consumed(), r.stream.Size)
-	return n, err //nolint:wrapcheck // the stream's own error, read by Convert
+	return n, err
 }
 
 // TooLarge is the refusal of a file holding more CSV than a conversion reads.

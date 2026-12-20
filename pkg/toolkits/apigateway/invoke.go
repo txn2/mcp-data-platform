@@ -395,7 +395,7 @@ func invokeWalk(ctx context.Context, inv invocation, authorize func(InvokeInput)
 	}
 	start := time.Now()
 	if err := walk.Run(callCtx); err != nil {
-		return InvokeOutput{}, err //nolint:wrapcheck // the walk names the failed page; the caller renders it as the tool error
+		return InvokeOutput{}, err
 	}
 	size := merge.Size()
 	out := InvokeOutput{
@@ -468,7 +468,7 @@ func buildFilledRequest(ctx context.Context, cfg Config, auth Authenticator, cat
 	sop := resolveSOAPOperation(cat.specs, method, in.Path)
 	base, err := cfg.hosts().BaseFor(in.Host)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // hostlist starts it with this toolkit's "apigateway: " prefix; wrapping would state it twice
+		return nil, err
 	}
 	reqURL, err := buildURL(base, wirePath(sop, in.Path), in.Query)
 	if err != nil {
@@ -492,7 +492,6 @@ func buildFilledRequest(ctx context.Context, cfg Config, auth Authenticator, cat
 		return nil, err
 	}
 	if cfg.IdentityPassthrough {
-		//nolint:wrapcheck // the seam speaks in this toolkit's voice
 		return cfg.upstream().PassthroughRequest(ctx, req, cfg.ConnectionName)
 	}
 	if err := auth.Apply(req); err != nil {
@@ -618,7 +617,7 @@ type encodedBody struct {
 func encodeFormData(body any) (encodedBody, error) {
 	data, contentType, err := formdata.Encode(body)
 	if err != nil {
-		return encodedBody{}, err //nolint:wrapcheck // the encoder's sentence is written for the caller
+		return encodedBody{}, err
 	}
 	return encodedBody{data: data, contentType: contentType, authoritative: true}, nil
 }

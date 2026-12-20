@@ -142,7 +142,7 @@ func withGuide(v any, g *Guide) any {
 func (t *Tool) imports(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	b, err := t.Service.ReadBuild(ctx, actor, in.Site, in.Environment, in.Release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	data, err := fs.ReadFile(b.Source, sitebuild.ControlFile)
 	if err != nil {
@@ -182,7 +182,7 @@ func (t *Tool) imports(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 func (t *Tool) buildReport(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	b, err := t.Service.ReadBuild(ctx, actor, in.Site, in.Environment, in.Release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	builds := []sitebuild.Report{}
 	if b.Index != nil {
@@ -240,7 +240,7 @@ func (t *Tool) typecheck(ctx context.Context, actor sitesvc.Actor, in Input) (an
 		Actor: actor, Site: in.Site, Environment: in.Environment, Release: in.Release,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	return map[string]any{
 		fieldRelease:   number,
@@ -261,7 +261,7 @@ func (t *Tool) symbolicate(ctx context.Context, actor sitesvc.Actor, in Input) (
 	}
 	b, err := t.Service.ReadBuild(ctx, actor, in.Site, in.Environment, in.Release)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
 	maps := map[string]*sourcemap.Map{}
 	frames := sourcemap.Locations(in.Stack)

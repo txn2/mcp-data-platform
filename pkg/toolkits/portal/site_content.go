@@ -52,7 +52,7 @@ func (t *Toolkit) handleSiteTarget(ctx context.Context, input manageAssetInput) 
 	if len(input.References) > 0 || len(input.Sources) > 0 {
 		return toolkit.ErrorResult("references and sources apply to assets, not site files: a site loads its own files by URL"), nil, nil
 	}
-	return t.siteContent.Handle(ctx, SiteContentInput{ //nolint:wrapcheck // the sites layer writes the result
+	return t.siteContent.Handle(ctx, SiteContentInput{
 		Action: input.Action, Target: input.AssetID,
 		Find: input.Find, Pattern: input.Pattern, Section: input.Section, Selector: input.Selector,
 		Occurrence: input.Occurrence, ChangeSummary: input.ChangeSummary,

@@ -475,7 +475,7 @@ func (h *Handler) caller(r *http.Request, t *eprun.Target) (*eprun.Caller, error
 func (h *Handler) viewer(token, endpoint string) (*eprun.Caller, error) {
 	v, err := epform.OpenViewer(h.ViewerKey, endpoint, token, time.Now())
 	if err != nil {
-		return nil, err //nolint:wrapcheck // answered 401 like any absent credential
+		return nil, err
 	}
 	return &eprun.Caller{UserID: v.UserID, Email: v.Email, AuthType: v.AuthType, Admin: v.Admin, Persona: v.Persona}, nil
 }

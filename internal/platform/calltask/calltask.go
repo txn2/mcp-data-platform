@@ -311,7 +311,7 @@ func runGuarded(ctx context.Context, run func(ctx context.Context) (mcp.Result, 
 	contract := middleware.MCPErrorContractMiddleware()(func(ctx context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
 		return run(ctx)
 	})
-	return contract(ctx, methodToolsCall, nil) //nolint:wrapcheck // the call's own error, recorded as the task's
+	return contract(ctx, methodToolsCall, nil)
 }
 
 // methodToolsCall is the request a call task is.

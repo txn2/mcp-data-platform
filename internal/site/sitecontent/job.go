@@ -85,7 +85,7 @@ func (j *job) render(ctx context.Context, recs map[string]record) (*result, erro
 		err = werr
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the renderer's own sentence
+		return nil, err
 	}
 	slices.SortFunc(w.files, func(a, b site.File) int { return strings.Compare(a.Path, b.Path) })
 	out.files, out.written, out.pages = w.files, w.written, j.pagesOf(out.index, collections)
@@ -183,7 +183,7 @@ func (j *job) tree(ctx context.Context, recs map[string]record) fs.FS {
 		if body, ok := unstored[name]; ok {
 			return slices.Clone(body), nil
 		}
-		return j.r.Service.ReadStored(ctx, j.siteID, byPath[name]) //nolint:wrapcheck // the service's own sentence
+		return j.r.Service.ReadStored(ctx, j.siteID, byPath[name])
 	})
 }
 
@@ -313,7 +313,7 @@ func (w *writer) Put(name string, body []byte) error {
 	w.group.Go(func() error {
 		f, err := w.j.r.Service.PutFile(w.ctx, w.j.siteID, w.storedIn, name, body)
 		if err != nil {
-			return err //nolint:wrapcheck // the service's own sentence
+			return err
 		}
 		return w.add(*f, true)
 	})

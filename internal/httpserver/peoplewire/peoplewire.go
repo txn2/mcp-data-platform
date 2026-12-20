@@ -137,14 +137,14 @@ type settings struct{ s *settingsjson.Section[value] }
 func (s settings) Get(ctx context.Context) (peopleapi.PersonasSettings, error) {
 	got, err := s.s.Get(ctx)
 	if err != nil {
-		return peopleapi.PersonasSettings{}, err //nolint:wrapcheck // settingsjson names its own failure
+		return peopleapi.PersonasSettings{}, err
 	}
 	return peopleapi.PersonasSettings{Combine: got.Value.Combine, UpdatedBy: got.UpdatedBy, UpdatedAt: &got.UpdatedAt}, nil
 }
 
 // Set saves personas.combine as by.
 func (s settings) Set(ctx context.Context, mode, by string) error {
-	return s.s.Set(ctx, value{Combine: mode}, by) //nolint:wrapcheck // settingsjson names its own failure
+	return s.s.Set(ctx, value{Combine: mode}, by)
 }
 
 // MountSelf adds the signed-in person's own account routes to the portal.

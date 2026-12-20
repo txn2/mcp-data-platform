@@ -225,7 +225,7 @@ func structuredValue(ti *typeInfo, text string) (any, error) {
 	case kindRange:
 		r, err := pgtext.ParseRange(text)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // names the syntax; the caller names the type
+			return nil, err
 		}
 		return rangeValue(r, ti.elem), nil
 	case kindMultirange:
@@ -241,7 +241,7 @@ func structuredValue(ti *typeInfo, text string) (any, error) {
 func multirangeValue(ti *typeInfo, text string) (any, error) {
 	rs, err := pgtext.ParseMultirange(text)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the syntax; the caller names the type
+		return nil, err
 	}
 	inner := ti.elem
 	if inner != nil {
@@ -265,7 +265,7 @@ func baseValue(name, text string) (any, error) {
 	}
 	v, err := pgtext.ParseVector(text)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the syntax; the caller names the type
+		return nil, err
 	}
 	out := make([]any, len(v))
 	for i, f := range v {
@@ -294,7 +294,7 @@ func rangeValue(r pgtext.Range, elem *typeInfo) map[string]any {
 func compositeValue(ti *typeInfo, text string) (any, error) {
 	fields, err := pgtext.ParseComposite(text)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the syntax; the caller names the type
+		return nil, err
 	}
 	out := make(map[string]any, len(ti.attrs))
 	for i, a := range ti.attrs {
@@ -318,7 +318,7 @@ func intervalValue(text string) (any, error) {
 func hstoreValue(text string) (any, error) {
 	pairs, err := pgtext.ParseHstore(text)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // names the syntax; the caller names the type
+		return nil, err
 	}
 	out := make(map[string]any, len(pairs))
 	for k, v := range pairs {

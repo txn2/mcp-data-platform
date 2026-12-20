@@ -1648,6 +1648,13 @@ Gates added with the table (#2550):
 
 - No tag while a security finding is open: an issue reporting a secret reaching a sink, an authorization bypass or a decryption oracle carries the `security` label, and scripts/release-tag.py check refuses every tag, candidate or final, while one is open, in the release workflow and in `make release-tag-check`.
 - Pinned Dependencies: TestDependenciesArePinnedByDigest fails on a GitHub Action not pinned to a commit, or a Dockerfile base image (other than scratch) or compose image not pinned to a digest.
+
+Coupling and suppressions (#3202, #3203), described in CONTRIBUTING.md under "Structural maintainability gates":
+
+- A product area imports only the areas before it in this order: resources, projects, notifications, assets, webhooks, scripts, endpoints, applications, sites. No area imports composition (cmd/, internal/httpserver, pkg/platform and the wiring packages). TestAreaOrder reads test/structure/testdata/area_map.tsv, which gives every first-party package an area, and area_exceptions.tsv, which lists each import that already went against the order with the change that would remove it.
+- An ordinary package imports at most 15 first-party packages. A package already above that has its count in import_ceilings.tsv as its ceiling (TestImportCeilings). Composition packages have no ceiling.
+- The count of nolint directives in production code for each linter, and of #nosec, equals suppression_counts.tsv (TestSuppressionCounts).
+- `make ratchet-check`, in `make verify` and CI, compares those tables with the merge base and fails when an exception was added or a ceiling or count rose, so editing a table together with the code does not admit the growth.
 - Diagrams: TestDocsDrawDiagramsInMermaid fails on a box drawn in characters in a tracked Markdown file; a directory tree passes.
 
 Human steps named as such: the Factual Integrity rules, the threat model and the attacker's review, integration tests for cross-component behavior, Epics Run to Release (a person sets an epic's tickets, answers and mockups up front; the agent then merges only on a clean CI, which the agent checks; work outside an epic is committed by a person), tautological tests, dependency-first verification, coverage of each new function on top of the patch-coverage gate, and reading the dead-code report `make verify` prints.

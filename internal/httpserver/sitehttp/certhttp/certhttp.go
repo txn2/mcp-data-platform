@@ -72,7 +72,7 @@ func (d Deps) checkAgain(ctx context.Context, c teamhttp.Caller, siteRef, host s
 	}
 	dom, err := sitecert.Managed(ctx, d.Service, c.Actor, host)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller's message
+		return nil, err
 	}
-	return certs.CheckAgain(ctx, dom.Hostname) //nolint:wrapcheck // answered by Fail
+	return certs.CheckAgain(ctx, dom.Hostname)
 }

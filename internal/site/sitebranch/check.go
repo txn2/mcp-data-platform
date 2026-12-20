@@ -94,7 +94,7 @@ func (s *Service) Check(ctx context.Context, actor sitesvc.Actor, ref string) (*
 	}
 	orig, err := s.Sites.Find(ctx, st.Branch.OriginalID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	now := current(orig)
 	manage, err := s.sees(ctx, actor, orig, now.Name)
@@ -126,11 +126,11 @@ func (s *Service) Check(ctx context.Context, actor sitesvc.Actor, ref string) (*
 func (s *Service) sees(ctx context.Context, actor sitesvc.Actor, orig *site.Site, env string) (manage bool, err error) {
 	p, err := s.Sites.PermissionsOf(ctx, actor, orig)
 	if err != nil || p.Manage {
-		return p.Manage, err //nolint:wrapcheck // read by identity
+		return p.Manage, err
 	}
 	open, err := s.Sites.OpenableEnvironments(ctx, actor, orig)
 	if err != nil {
-		return false, err //nolint:wrapcheck // read by identity
+		return false, err
 	}
 	if !slices.ContainsFunc(open, func(e site.Environment) bool { return e.Name == env }) {
 		return false, notAllowed("Comparing with %s needs access to it. Ask its owner, %s.", orig.Name, orig.OwnerEmail)
@@ -218,7 +218,7 @@ func (s *Service) filesAt(ctx context.Context, st *site.Site, number int, tree s
 	}
 	rel, err := s.Sites.Store.Release(ctx, st.ID, number)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if rel.Pruned {
 		return nil, refused("release %d of %s was removed by the release limit, so it cannot be compared", number, st.Name)
@@ -228,7 +228,7 @@ func (s *Service) filesAt(ctx context.Context, st *site.Site, number int, tree s
 	}
 	files, err := s.Sites.Store.Tree(ctx, rel.ID, tree)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	for _, name := range []string{site.RedirectsFile, site.HeadersFile, site.ApplicationFile} {
 		if text, _, present := rel.DataFile(name); present {
@@ -253,14 +253,14 @@ func (s *Service) pagesOf(ctx context.Context, st *site.Site, env site.Environme
 	}
 	rel, err := s.Sites.Store.Release(ctx, st.ID, env.Release)
 	if err != nil {
-		return out, err //nolint:wrapcheck // read by identity
+		return out, err
 	}
 	files, rendered, err := s.Sites.Store.ServedRender(ctx, st.ID, env.Name, env.Release)
 	if err == nil && !rendered {
 		files, err = s.Sites.Store.Files(ctx, rel.ID)
 	}
 	if err != nil {
-		return out, err //nolint:wrapcheck // the store's own sentence
+		return out, err
 	}
 	for _, f := range files {
 		out.files[f.Path] = true
@@ -324,7 +324,7 @@ func (s *Service) missing(ctx context.Context, st, orig *site.Site, now site.Env
 	}
 	gone, err := s.Store.LeftGone(ctx, st.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own sentence
+		return nil, err
 	}
 	out := []MissingPage{}
 	near := here.byName()
@@ -391,14 +391,14 @@ func (s *Service) AddRedirects(ctx context.Context, actor sitesvc.Actor, ref str
 	}
 	rel, err := s.Sites.Store.Release(ctx, st.ID, dev)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	for _, r := range rel.Redirects {
 		if !slices.ContainsFunc(rules, func(n site.Redirect) bool { return n.From == r.From }) {
 			rules = append(rules, r)
 		}
 	}
-	return s.Sites.Publish(ctx, actor, sitesvc.PublishRequest{ //nolint:wrapcheck // the service's own sentence
+	return s.Sites.Publish(ctx, actor, sitesvc.PublishRequest{
 		Site: st.ID, Base: dev, Source: "missing pages", Note: fmt.Sprintf("Redirects for %d pages of %s", len(in), st.Branch.Original),
 		Files: []sitesvc.InputFile{{Path: site.RedirectsFile, Body: []byte(site.RenderRedirects(rules))}},
 	})

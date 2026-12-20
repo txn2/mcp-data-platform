@@ -148,7 +148,7 @@ func scanChannel(row interface{ Scan(dest ...any) error }) (*notification.Channe
 	var ch notification.Channel
 	var cfgJSON []byte
 	if err := row.Scan(&ch.Name, &ch.Kind, &cfgJSON, &ch.Enabled, &ch.CreatedBy, &ch.UpdatedAt); err != nil {
-		return nil, err //nolint:wrapcheck // callers add context per call site
+		return nil, err
 	}
 	var cfg channelConfig
 	if err := json.Unmarshal(cfgJSON, &cfg); err != nil {

@@ -51,7 +51,7 @@ func (s sources) Bucket(ctx context.Context, src bucketsource.Source) ([]sitesvc
 		g.Go(func() error {
 			body, _, err := b.Read(gctx, o)
 			if err != nil {
-				return err //nolint:wrapcheck // a refusal naming the object
+				return err
 			}
 			files[i] = sitesvc.InputFile{Path: o.Path, Body: body}
 			return nil

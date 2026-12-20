@@ -78,7 +78,7 @@ func (s *Service) treeAt(ctx context.Context, current *sourceTree, release int, 
 		return nil, gone
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	files, err := s.treeFiles(ctx, rel, kind)
 	if err != nil {
@@ -92,7 +92,7 @@ func (s *Service) treeAt(ctx context.Context, current *sourceTree, release int, 
 func (s *Service) servedLately(ctx context.Context, current *sourceTree, release int) (bool, error) {
 	moves, err := s.Store.Deployments(ctx, current.st.ID, current.env.Name, 0)
 	if err != nil {
-		return false, err //nolint:wrapcheck // read by identity
+		return false, err
 	}
 	since := time.Now().Add(-folderHold)
 	return slices.ContainsFunc(moves, func(d site.Deployment) bool {

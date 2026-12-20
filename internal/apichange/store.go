@@ -99,7 +99,7 @@ func scanWatch(row rowScanner) (Watch, error) {
 	var next, last sql.NullTime
 	if err := row.Scan(&w.CatalogID, &w.SpecName, &seconds, &w.HoldChanges, &w.UpstreamURL,
 		&w.UpstreamETag, &w.UpstreamContent, &next, &last, &w.LastError, &w.UpdatedBy, &w.UpdatedAt); err != nil {
-		return Watch{}, err //nolint:wrapcheck // callers name the spec
+		return Watch{}, err
 	}
 	w.RefreshInterval = time.Duration(seconds) * time.Second
 	if next.Valid {
@@ -209,7 +209,7 @@ func scanChange(row rowScanner) (Change, error) {
 	var decided sql.NullTime
 	if err := row.Scan(&c.ID, &c.CatalogID, &c.SpecName, &c.Status, &c.Trigger, &report,
 		&c.PendingContent, &c.PendingETag, &c.CreatedAt, &c.DecidedBy, &decided); err != nil {
-		return Change{}, err //nolint:wrapcheck // callers name the change
+		return Change{}, err
 	}
 	if err := json.Unmarshal(report, &c.Report); err != nil {
 		return Change{}, fmt.Errorf("decoding change %s: %w", c.ID, err)

@@ -65,7 +65,7 @@ type databaseCaller struct {
 // CallTool implements scriptrun.Caller.
 func (c databaseCaller) CallTool(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
 	if c.dbs.Active() && scriptsession.IsAppDBCall(name) {
-		return c.dbs.Call(ctx, name, args) //nolint:wrapcheck // the database's answer, as a run's
+		return c.dbs.Call(ctx, name, args)
 	}
-	return c.Replay.CallTool(ctx, name, args) //nolint:wrapcheck // the recording's answer, as a run's
+	return c.Replay.CallTool(ctx, name, args)
 }

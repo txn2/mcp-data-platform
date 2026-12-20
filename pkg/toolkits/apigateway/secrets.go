@@ -83,7 +83,7 @@ func fillSecrets(ctx context.Context, in InvokeInput) (InvokeInput, error) {
 	ct, _ := callerContentType(in.Headers)
 	req, err := secretref.FillRequest(secretref.Request{Path: in.Path, Headers: in.Headers, Query: in.Query, Body: in.Body, ContentType: ct}, record)
 	if err != nil {
-		return in, err //nolint:wrapcheck // the lookup's refusal, which names the secret
+		return in, err
 	}
 	out := in
 	out.Path, out.Headers, out.Query, out.Body = req.Path, req.Headers, req.Query, req.Body

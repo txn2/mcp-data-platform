@@ -124,7 +124,7 @@ func (q *queryTelemetry) query(
 		c.span.SetAttributes(attribute.String(attrQueryID, res.Stats.QueryID))
 	}
 	q.finish(ctx, c, false, err, errorState(err))
-	return res, err //nolint:wrapcheck // the caller wraps with what the statement was for
+	return res, err
 }
 
 // queryObserver measures the mcp-trino tools' upstream calls. Before opens

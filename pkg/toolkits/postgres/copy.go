@@ -306,7 +306,7 @@ func streamRows(rr rowSource, res *CopyOutResult, sink copySink) error {
 		res.Rows++
 	}
 	_, err := rr.Close()
-	return err //nolint:wrapcheck // read by its type
+	return err
 }
 
 // copyWriter writes copy_out's records to its sink, counting the bytes.
@@ -362,7 +362,7 @@ func (c *conn) copiedFrom(over bool, rows int64, err error) (int64, error) {
 	case over:
 		return 0, c.pastCopyBytes(CopyIn{}, 0)
 	case err != nil:
-		return 0, err //nolint:wrapcheck // read by its type
+		return 0, err
 	case rows > c.cfg.CopyMaxRows:
 		return 0, &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf("%s: the file holds %d rows, more than copy_max_rows (%d) on connection %q; nothing was kept",
 			errPrefix, rows, c.cfg.CopyMaxRows, c.cfg.ConnectionName)}

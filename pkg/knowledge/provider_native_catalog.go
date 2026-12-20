@@ -266,9 +266,9 @@ func (p *NativeCatalogProvider) fetchDataset(ctx context.Context, r catalog.Ref,
 func (p *NativeCatalogProvider) readDataset(ctx context.Context, r catalog.Ref, caller Caller) (*catalog.Dataset, *semantic.RetiredCopy, error) {
 	if p.copies == nil {
 		d, err := p.store.GetDataset(ctx, r)
-		return d, nil, err //nolint:wrapcheck // fetchDataset maps the store's not-found
+		return d, nil, err
 	}
-	return p.copies.Current(ctx, r, func(reference string) bool { return p.reaches(reference, caller) }) //nolint:wrapcheck // as above
+	return p.copies.Current(ctx, r, func(reference string) bool { return p.reaches(reference, caller) })
 }
 
 // retiredNote is what a document says about the retired entry it was asked

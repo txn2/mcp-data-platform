@@ -69,7 +69,7 @@ type pageRunner struct {
 }
 
 func (p *pageRunner) Resolve(ctx context.Context, name string) (*eprun.Target, error) {
-	return p.real.Resolve(ctx, name) //nolint:wrapcheck // the test's own pass-through
+	return p.real.Resolve(ctx, name)
 }
 
 func (p *pageRunner) Serve(ctx context.Context, t *eprun.Target, req eprun.Request) eprun.Response {

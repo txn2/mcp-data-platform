@@ -233,7 +233,7 @@ func scanItem(row rowScanner, it *Item, extra ...any) error {
 		&it.Proposal, &it.Benefit, &it.BenefitKind, &it.Status, &it.StatusRelease, &it.StatusReason, &it.ReportCount,
 		&it.Personas, &it.Sessions, &it.CreatedAt, &it.LastReportedAt, &it.StatusChangedBy, &it.StatusChangedAt,
 	}, extra...)
-	return row.Scan(dest...) //nolint:wrapcheck // callers name the read
+	return row.Scan(dest...)
 }
 
 // listOrder is the list's order: the newest report first, or by how wanted a

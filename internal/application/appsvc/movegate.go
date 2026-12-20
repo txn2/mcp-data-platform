@@ -146,7 +146,7 @@ func (s *Service) RequestMove(ctx context.Context, actor application.Actor, m Mo
 	if s.MoveApprovals == nil {
 		return "", errors.New("this deployment keeps no approvals, so a person makes this move in the portal")
 	}
-	return s.MoveApprovals.FileMove(ctx, actor, m, reason) //nolint:wrapcheck // the queue's refusal
+	return s.MoveApprovals.FileMove(ctx, actor, m, reason)
 }
 
 // nextRelease is the number a release of a would be recorded under now; 0

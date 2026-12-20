@@ -216,7 +216,7 @@ func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) 
 		IPRateLimit: in.IPRateLimit,
 	}, time.Now())
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the binding's own refusal is what the caller reads
+		return nil, err
 	}
 	if err := h.checkBinding(ctx, req, b); err != nil {
 		return nil, err
@@ -325,7 +325,7 @@ func (h *Handler) setError(ctx context.Context, b *epbinding.Binding, err error)
 		}
 		return fmt.Errorf("endpoint name %q is taken by endpoint handler %s of script %s; choose another", b.Name, holder.ID, owner)
 	case errors.Is(err, epbinding.ErrNoSuchCheck), errors.Is(err, epbinding.ErrNotFound):
-		return err //nolint:wrapcheck // names the check, or the handler, the request named
+		return err
 	}
 	return storeErr("failed to set the endpoint handler", err)
 }
@@ -587,7 +587,7 @@ func (h *Handler) Preview(ctx context.Context, req Request) (map[string]any, err
 	}
 	opened, err := h.Previews.Open(ctx, o, req.Script, req.Input.PreviewVersion, req.Source)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the refusal names what to change
+		return nil, err
 	}
 	what := "the unsaved source"
 	if req.Source == "" {

@@ -255,7 +255,7 @@ func (r *Renamer) Rename(ctx context.Context, actor Actor, sc *script.Script, to
 		return nil, err
 	}
 	if err := r.Store.Rename(ctx, sc, to); err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are the caller's message
+		return nil, err
 	}
 	r.record(ctx, actor, sc, to)
 	return &Result{ID: sc.ID, Name: to, RenamedFrom: sc.Name, Outputs: p.Outputs, Changes: p.Changes}, nil
@@ -289,7 +289,7 @@ func (r *Renamer) RequestRename(ctx context.Context, actor Actor, m Move, reason
 	req, err := r.Approvals.SubmitRename(ctx, approval.Actor{Email: actor.Email, Admin: actor.Admin, Persona: persona, Agent: actor.Agent, Roles: actor.Roles},
 		approval.SubmitRename{Purpose: approval.PurposeScriptRename, SubjectID: m.ScriptID, From: m.From, To: m.To, Stamp: m.Stamp, Reason: reason})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the queue's refusal
+		return nil, err
 	}
 	return req, nil
 }

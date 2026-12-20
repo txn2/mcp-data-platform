@@ -1026,7 +1026,7 @@ func promptJSONResult(v any) (*mcp.CallToolResult, any, error) {
 func projectPrompts(ctx context.Context, f linkfilter.Filter) (func(*prompt.Prompt) bool, error) {
 	ids, narrows, err := f.IDs(ctx, linkfilter.KindPrompt)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // worded for the caller
+		return nil, err
 	}
 	return func(p *prompt.Prompt) bool {
 		return linkfilter.Keep(ids, narrows, p.ID) ||

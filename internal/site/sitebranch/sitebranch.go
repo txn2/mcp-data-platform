@@ -108,7 +108,7 @@ func (s *Service) Start(ctx context.Context, actor sitesvc.Actor, req StartReque
 	}
 	made, err := s.Sites.Create(ctx, actor, req.Name, req.Description)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the service's own sentence
+		return nil, err
 	}
 	b := &site.Branch{OriginalID: orig.ID, Original: orig.Name, StartedFrom: from, StartRelease: start, CreatedBy: actor.Email}
 	out, err := s.fill(ctx, actor, orig, made, b)
@@ -129,7 +129,7 @@ func (s *Service) undo(ctx context.Context, siteID string) {
 func (s *Service) branchable(ctx context.Context, actor sitesvc.Actor, ref string) (*site.Site, error) {
 	orig, err := s.Sites.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.manages(ctx, actor, orig, "Starting a branch of "+orig.Name); err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (s *Service) branchable(ctx context.Context, actor sitesvc.Actor, ref strin
 func (s *Service) manages(ctx context.Context, actor sitesvc.Actor, st *site.Site, doing string) error {
 	p, err := s.Sites.PermissionsOf(ctx, actor, st)
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return err
 	}
 	if !p.Manage {
 		return notAllowed("%s needs manage access to it. Ask its owner, %s.", doing, st.OwnerEmail)
@@ -186,7 +186,7 @@ func other(orig *site.Site, from string) string {
 // fill records made as a branch and gives it its folders and first release.
 func (s *Service) fill(ctx context.Context, actor sitesvc.Actor, orig, made *site.Site, b *site.Branch) (*Started, error) {
 	if err := s.Store.StartBranch(ctx, made.ID, b); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	out := &Started{Site: made, FoldersLeftOut: []string{}}
 	if b.StartedFrom != site.FromEmpty {
@@ -195,7 +195,7 @@ func (s *Service) fill(ctx context.Context, actor sitesvc.Actor, orig, made *sit
 			return nil, err
 		}
 		if out.Site, err = s.Sites.Find(ctx, made.ID); err != nil {
-			return nil, err //nolint:wrapcheck // read by identity
+			return nil, err
 		}
 		if out.Release, err = s.firstRelease(ctx, actor, orig, out.Site, b); err != nil {
 			return nil, err
@@ -203,7 +203,7 @@ func (s *Service) fill(ctx context.Context, actor sitesvc.Actor, orig, made *sit
 	}
 	st, err := s.Sites.Find(ctx, made.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	out.Site, out.Address = st, s.Sites.Address(ctx, st, site.EnvDev)
 	return out, nil
@@ -216,7 +216,7 @@ func (s *Service) copyFolders(ctx context.Context, actor sitesvc.Actor, orig, ma
 	left := []string{}
 	served, err := s.Store.ServedMedia(ctx, orig.ID, env)
 	if err != nil || len(served) == 0 {
-		return left, err //nolint:wrapcheck // the store's own sentence
+		return left, err
 	}
 	kept := make([]site.Mount, 0, len(served))
 	for _, m := range served {
@@ -230,7 +230,7 @@ func (s *Service) copyFolders(ctx context.Context, actor sitesvc.Actor, orig, ma
 		return left, nil
 	}
 	_, err = s.Sites.Update(ctx, actor, made.ID, sitesvc.UpdateRequest{Media: &kept})
-	return left, err //nolint:wrapcheck // the service's own sentence
+	return left, err
 }
 
 // firstRelease copies the release a branch starts from into it.
@@ -251,7 +251,7 @@ func (s *Service) firstRelease(ctx context.Context, actor sitesvc.Actor, orig, m
 		return 0, err
 	}
 	if err := s.Sites.Store.RecordRelease(c.ctx, rel, move); err != nil {
-		return 0, err //nolint:wrapcheck // read by identity
+		return 0, err
 	}
 	s.published(ctx, made.Name, rel, actor)
 	return rel.Number, nil
@@ -269,12 +269,12 @@ func (s *Service) published(ctx context.Context, name string, rel *site.Release,
 func (s *Service) List(ctx context.Context, actor sitesvc.Actor, ref string) ([]site.BranchSummary, error) {
 	st, err := s.Sites.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.Sites.MayEdit(ctx, actor, st); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
-	return s.Store.Branches(ctx, st.ID) //nolint:wrapcheck // the store's own sentence
+	return s.Store.Branches(ctx, st.ID)
 }
 
 // Closed is a branch ended without being released.
@@ -306,10 +306,10 @@ func (s *Service) Close(ctx context.Context, actor sitesvc.Actor, ref string) (*
 func (s *Service) open(ctx context.Context, actor sitesvc.Actor, ref string) (*site.Site, error) {
 	st, err := s.Sites.Find(ctx, ref)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if err := s.Sites.MayEdit(ctx, actor, st); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+		return nil, err
 	}
 	if st.Branch == nil {
 		return nil, refused("%s is not a branch of another site", st.Name)

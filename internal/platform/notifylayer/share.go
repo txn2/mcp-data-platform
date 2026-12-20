@@ -163,7 +163,7 @@ func (h *Handle) linkFor(ctx context.Context, asset *portaldomain.Asset, c calle
 	}
 	share, err := portaldomain.BuildShare(portaldomain.ShareTarget{AssetID: asset.ID}, c.email, spec)
 	if err != nil {
-		return postLink{}, err //nolint:wrapcheck // the message is the caller's to act on
+		return postLink{}, err
 	}
 	share.Origin, share.PostedTo = portaldomain.OriginChannelPost, where
 	if err := h.cfg.Shares.Insert(ctx, &share); err != nil {

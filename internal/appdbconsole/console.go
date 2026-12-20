@@ -89,7 +89,7 @@ type Toolkit struct{ *postgres.Toolkit }
 func (t Toolkit) ConsoleTx(ctx context.Context, connection string, readOnly bool) (Tx, error) {
 	tx, err := t.Begin(ctx, postgres.TxOptions{Connection: connection, ReadOnly: readOnly})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	return tx, nil
 }
@@ -135,7 +135,7 @@ func RunConsole(ctx context.Context, kit Transactor, connection string, req Cons
 	out := &ConsoleResult{Connection: connection, ReadOnly: req.IsReadOnly(), Results: []StatementResult{}}
 	tx, err := kit.ConsoleTx(ctx, connection, out.ReadOnly)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the toolkit's value-free summary is the text
+		return nil, err
 	}
 	defer tx.Rollback()
 	for i, s := range stmts {

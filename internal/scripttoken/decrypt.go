@@ -63,7 +63,7 @@ func (b *bound) decrypt(ctx context.Context, args map[string]any) (map[string]an
 	payload, _ := args["payload"].(map[string]any)
 	values, opened, err := (*p).Decrypt(ctx, DecryptRequest{Form: form, Payload: payload, Persona: b.persona, Admin: b.admin, At: b.at})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the refusal names the form and the persona
+		return nil, err
 	}
 	return map[string]any{keyValues: values, keyOpened: opened}, nil
 }
@@ -153,7 +153,7 @@ func names(v any) []string {
 func payloadOf(v starlark.Value) (map[string]any, error) {
 	switch p := v.(type) {
 	case *starlark.Dict:
-		return starlarkconv.Arguments(p) //nolint:wrapcheck // named by the caller
+		return starlarkconv.Arguments(p)
 	case starlark.String:
 		var out map[string]any
 		if err := json.Unmarshal([]byte(p), &out); err != nil {

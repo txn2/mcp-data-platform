@@ -97,7 +97,7 @@ func (l *Loader) Check(ctx context.Context, att notification.Attachment) error {
 		return err
 	}
 	if errors.Is(err, ErrUnavailable) {
-		return l.Scanner.AdmitUnread(ctx, filescan.Unreadable) //nolint:wrapcheck // the refusal is the answer
+		return l.Scanner.AdmitUnread(ctx, filescan.Unreadable)
 	}
 	return nil
 }

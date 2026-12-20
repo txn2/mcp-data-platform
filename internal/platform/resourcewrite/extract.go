@@ -179,7 +179,7 @@ func (e *Extractor) extractMembers(
 		next++
 		declared, body, err := contenttype.DetectStream(types[strings.ToLower(path.Ext(p.plan.filename))], r)
 		if err != nil {
-			return err //nolint:wrapcheck // the archive reader's own failure, which it reports itself
+			return err
 		}
 		landed, err := e.lander.landPlanned(ctx, p.plan, landInput{
 			dest: p.dest, content: body, contentType: declared, claims: claims,
@@ -247,7 +247,7 @@ func (e *Extractor) fetch(key string) unarchive.RangeFunc {
 	bucket := e.lander.w.deps.S3Bucket
 	return func(ctx context.Context, offset, length int64) ([]byte, error) {
 		body, _, err := e.ranges.GetObjectRange(ctx, bucket, key, offset, length)
-		return body, err //nolint:wrapcheck // the block reader names the offset it was reading
+		return body, err
 	}
 }
 

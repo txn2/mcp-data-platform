@@ -82,7 +82,7 @@ func (s *Service) checkEncryption(mode, secret string) error {
 	if !s.deps.NoEncryption || secret == "" || mode == whsource.AuthEd25519 {
 		return nil
 	}
-	return ErrCannotEncrypt //nolint:wrapcheck // ErrInvalid is what a surface renders
+	return ErrCannotEncrypt
 }
 
 // Service manages sources.
@@ -120,7 +120,7 @@ func (s *Service) List(ctx context.Context) ([]whsource.Source, error) {
 func (s *Service) Get(ctx context.Context, name string) (whsource.Source, whstore.Status, error) {
 	src, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return whsource.Source{}, whstore.Status{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, whstore.Status{}, err
 	}
 	st, err := s.deps.Windows.Status(ctx, name, s.deps.Now())
 	if err != nil {
@@ -135,7 +135,7 @@ func (s *Service) Marks(ctx context.Context, name string) ([]whimap.Mark, error)
 	if s.deps.Mailbox == nil {
 		return []whimap.Mark{}, nil
 	}
-	return s.deps.Mailbox.Marks(ctx, name) //nolint:wrapcheck // the store names itself
+	return s.deps.Mailbox.Marks(ctx, name)
 }
 
 // AttachmentRepair is what the one-time repair of an imap source's
@@ -144,7 +144,7 @@ func (s *Service) AttachmentRepair(ctx context.Context, name string) (*whimap.Re
 	if s.deps.Mailbox == nil {
 		return nil, nil //nolint:nilnil // no mailbox input, no repair
 	}
-	return s.deps.Mailbox.Repair(ctx, name) //nolint:wrapcheck // the store names itself
+	return s.deps.Mailbox.Repair(ctx, name)
 }
 
 // Listener reports how a postgres source's listener stands; another source
@@ -153,7 +153,7 @@ func (s *Service) Listener(ctx context.Context, name string) (whpgstate.State, e
 	if s.deps.Database == nil {
 		return whpgstate.State{}, nil
 	}
-	return s.deps.Database.Listener(ctx, name) //nolint:wrapcheck // the store names itself
+	return s.deps.Database.Listener(ctx, name)
 }
 
 // checkDatabase listens on a postgres source's channels and reads its outbox,
@@ -166,7 +166,7 @@ func (s *Service) checkDatabase(ctx context.Context, src whsource.Source) error 
 		return nil
 	}
 	if err := s.deps.Database.Check(ctx, src); err != nil {
-		return whsource.Refusal("the source's database could not be read (%s): %v", readWhat(src.Config.Postgres), err) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Refusal("the source's database could not be read (%s): %v", readWhat(src.Config.Postgres), err)
 	}
 	return nil
 }
@@ -180,7 +180,7 @@ func (s *Service) checkMailbox(ctx context.Context, src whsource.Source) error {
 		return nil
 	}
 	if err := s.deps.Mailbox.Check(ctx, src); err != nil {
-		return whsource.Refusal("%s", err.Error()) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Refusal("%s", err.Error())
 	}
 	return nil
 }
@@ -194,7 +194,7 @@ var ErrFormSource = whsource.Refusal("a form's source is made by the platform wh
 // A form's source is refused: CreateForm makes it.
 func (s *Service) Create(ctx context.Context, src whsource.Source) (whsource.Source, error) {
 	if src.WithDefaults().IsForm() {
-		return whsource.Source{}, ErrFormSource //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Source{}, ErrFormSource
 	}
 	return s.createSource(ctx, src)
 }
@@ -202,7 +202,7 @@ func (s *Service) Create(ctx context.Context, src whsource.Source) (whsource.Sou
 // CreateForm makes a form's source (#2178), as Create makes any other.
 func (s *Service) CreateForm(ctx context.Context, src whsource.Source) (whsource.Source, error) {
 	if !src.WithDefaults().IsForm() {
-		return whsource.Source{}, whsource.Refusal("CreateForm makes a form's source; this source's input is %s", src.WithDefaults().Config.Input) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Source{}, whsource.Refusal("CreateForm makes a form's source; this source's input is %s", src.WithDefaults().Config.Input)
 	}
 	return s.createSource(ctx, src)
 }
@@ -212,10 +212,10 @@ func (s *Service) CreateForm(ctx context.Context, src whsource.Source) (whsource
 func (s *Service) SetDecryptPersonas(ctx context.Context, name string, personas []string) (whsource.Source, error) {
 	cur, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, err
 	}
 	if !cur.IsForm() || cur.Config.Form == nil {
-		return whsource.Source{}, whsource.Refusal("source %s is not a form's", name) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Source{}, whsource.Refusal("source %s is not a form's", name)
 	}
 	if err := s.checkPersonas(personas); err != nil {
 		return whsource.Source{}, err
@@ -226,11 +226,11 @@ func (s *Service) SetDecryptPersonas(ctx context.Context, name string, personas 
 	next.Config.Form = &form
 	next = next.WithDefaults()
 	if err := whsource.Validate(next); err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Source{}, err
 	}
 	updatedAt, err := s.deps.Sources.Update(ctx, next)
 	if err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, err
 	}
 	next.UpdatedAt = updatedAt
 	s.deps.Changed()
@@ -241,7 +241,7 @@ func (s *Service) SetDecryptPersonas(ctx context.Context, name string, personas 
 func (s *Service) checkPersonas(personas []string) error {
 	for _, p := range personas {
 		if s.deps.PersonaExists != nil && !s.deps.PersonaExists(p) {
-			return whsource.Refusal("decrypt_personas names no persona: %s", p) //nolint:wrapcheck // ErrInvalid is what a surface renders
+			return whsource.Refusal("decrypt_personas names no persona: %s", p)
 		}
 	}
 	return nil
@@ -277,7 +277,7 @@ func (s *Service) createSource(ctx context.Context, src whsource.Source) (whsour
 // belongs to, a connection that cannot hold a table.
 func (s *Service) admit(ctx context.Context, src whsource.Source) (whtable.Target, error) {
 	if err := whsource.Validate(src); err != nil {
-		return whtable.Target{}, err //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whtable.Target{}, err
 	}
 	if _, err := s.deps.Sources.Get(ctx, src.Name); err == nil {
 		return whtable.Target{}, ErrExists
@@ -285,7 +285,7 @@ func (s *Service) admit(ctx context.Context, src whsource.Source) (whtable.Targe
 		return whtable.Target{}, fmt.Errorf("reading webhook source: %w", err)
 	}
 	if p := src.Config.Persona; p != "" && s.deps.PersonaExists != nil && !s.deps.PersonaExists(p) {
-		return whtable.Target{}, whsource.Refusal("config.persona names no persona: %s", p) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whtable.Target{}, whsource.Refusal("config.persona names no persona: %s", p)
 	}
 	if err := s.checkMailbox(ctx, src); err != nil {
 		return whtable.Target{}, err
@@ -295,7 +295,7 @@ func (s *Service) admit(ctx context.Context, src whsource.Source) (whtable.Targe
 	}
 	tg, err := s.deps.Tables.TargetFor(src.Connection)
 	if err != nil {
-		return whtable.Target{}, err //nolint:wrapcheck // the connection refusal is what a surface renders
+		return whtable.Target{}, err
 	}
 	holder, err := s.deps.Registrations.ByName(ctx, tg.Connection, tg.Catalog, tg.Schema, src.TableName())
 	if err != nil {
@@ -320,7 +320,7 @@ func (s *Service) build(ctx context.Context, tg whtable.Target, src whsource.Sou
 	}
 	if err := s.deps.Sources.Create(ctx, src); err != nil {
 		s.dropTables(ctx, tg, src)
-		return err //nolint:wrapcheck // ErrExists is what a surface renders
+		return err
 	}
 	if err := s.register(ctx, tg, src); err != nil {
 		s.dropTables(ctx, tg, src)
@@ -382,12 +382,12 @@ type Update struct {
 func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.Source, error) {
 	cur, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, err
 	}
 	if !cur.IsForm() && (u.Config.Input == whsource.InputForm || u.Config.Form != nil) {
 		// Silently keeping the input would answer a request to make a form's
 		// source as if it had been carried out (#2178).
-		return whsource.Source{}, whsource.Refusal("config.form is only for a form's source, which the platform makes when a form is bound; source %s's input is %s", //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Source{}, whsource.Refusal("config.form is only for a form's source, which the platform makes when a form is bound; source %s's input is %s",
 			name, cur.WithDefaults().Config.Input)
 	}
 	next := cur
@@ -412,7 +412,7 @@ func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.S
 	next.Config.Form = cur.Config.Form
 	next = next.WithDefaults()
 	if err := whsource.Validate(next); err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Source{}, err
 	}
 	if err := s.checkMailbox(ctx, next); err != nil {
 		return whsource.Source{}, err
@@ -422,7 +422,7 @@ func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.S
 	}
 	updatedAt, err := s.deps.Sources.Update(ctx, next)
 	if err != nil {
-		return whsource.Source{}, err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return whsource.Source{}, err
 	}
 	next.UpdatedAt = updatedAt
 	s.deps.Changed()
@@ -434,7 +434,7 @@ func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.S
 func (s *Service) Delete(ctx context.Context, name string) error {
 	src, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return err
 	}
 	if tg, err := s.deps.Tables.TargetFor(src.Connection); err == nil {
 		s.dropTables(ctx, tg, src)
@@ -457,7 +457,7 @@ func (s *Service) Delete(ctx context.Context, name string) error {
 		return fmt.Errorf("deleting the source's folders: %w", err)
 	}
 	if err := s.deps.Sources.Delete(ctx, name); err != nil {
-		return err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return err
 	}
 	s.deps.Changed()
 	return nil
@@ -526,12 +526,12 @@ func (s *Service) warn(msg, source string, err error) {
 func (s *Service) SyncPartitions(ctx context.Context, name string) error {
 	src, err := s.deps.Sources.Get(ctx, name)
 	if err != nil {
-		return err //nolint:wrapcheck // ErrNotFound is what a surface renders
+		return err
 	}
 	src = src.WithDefaults()
 	tg, err := s.deps.Tables.TargetFor(src.Connection)
 	if err != nil {
-		return err //nolint:wrapcheck // the connection refusal says what is wrong
+		return err
 	}
 	if err := s.deps.Tables.SyncRaw(ctx, tg, src); err != nil {
 		return fmt.Errorf("syncing the raw partitions of %s: %w", name, err)

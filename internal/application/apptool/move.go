@@ -29,7 +29,7 @@ func (t *Tool) move(ctx context.Context, req *mcp.CallToolRequest, actor applica
 		Prefix: appsvc.MoveKeyPrefix,
 		File: func(ctx context.Context, m persondecide.Move) (string, error) {
 			move, _ := m.(appsvc.Move)
-			return t.Service.RequestMove(ctx, actor, move, in.Reason) //nolint:wrapcheck // the caller's message
+			return t.Service.RequestMove(ctx, actor, move, in.Reason)
 		},
 		Message: message, PortalURL: t.PortalURL,
 		Result: func(v any) *mcp.CallToolResult {

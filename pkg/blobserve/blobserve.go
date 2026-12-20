@@ -276,7 +276,7 @@ func ServeRanged(w http.ResponseWriter, r *http.Request, opts Options, obj Objec
 	}
 	source := NewRangeSource(size, func(offset, length int64) ([]byte, error) {
 		body, _, err := reader.GetObjectRange(ctx, obj.Bucket, obj.Key, offset, length)
-		return body, err //nolint:wrapcheck // named by RangeSource.Read
+		return body, err
 	})
 	if probe == blockSize {
 		source.block, source.start = head, 0

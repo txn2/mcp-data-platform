@@ -280,7 +280,7 @@ func (s *scheduler) buildRun(ctx context.Context, sched *script.Schedule, fire t
 	}
 	v, params, err := schedulefire.Reader{Environments: s.cfg.environments, Saved: s.cfg.versions}.Resolve(ctx, sc, sched, fire)
 	if err != nil {
-		return run, sc, err //nolint:wrapcheck // the refusal is read by type, and its sentence recorded
+		return run, sc, err
 	}
 	run.VersionID, run.Version, run.Params = v.ID, v.Version, params
 	return run, sc, nil

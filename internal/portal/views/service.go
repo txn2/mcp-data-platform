@@ -19,10 +19,10 @@ type opener interface {
 func Open(ctx context.Context, s opener, r *portaldomain.Reach, id string, admin bool) (*View, error) {
 	v, err := s.Get(ctx, r, id)
 	if errors.Is(err, ErrNotFound) && admin {
-		return s.GetAny(ctx, id) //nolint:wrapcheck // the store's own errors
+		return s.GetAny(ctx, id)
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's own errors
+		return nil, err
 	}
 	if admin {
 		v.Permission = PermissionOwner

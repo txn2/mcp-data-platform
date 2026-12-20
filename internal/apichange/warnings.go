@@ -334,14 +334,14 @@ func (c *Callers) Log(ctx context.Context, event audit.Event) error {
 	err := c.inner.Log(ctx, event)
 	if !apiTools[event.ToolName] || !strings.HasPrefix(event.UserID, script.PrincipalPrefix) ||
 		event.Connection == "" || event.SessionID == "" || c.key == nil {
-		return err //nolint:wrapcheck // the audit store's error, unchanged
+		return err
 	}
 	method, _ := event.Parameters["method"].(string)
 	path, _ := event.Parameters["path"].(string)
 	opID, _ := event.Parameters["operation_id"].(string)
 	op := c.key(ctx, event.Connection, method, path, opID)
 	if op == "" || !c.w.due("caller\x00"+event.Connection+"\x00"+op+"\x00"+event.SessionID, callerEvery) {
-		return err //nolint:wrapcheck // the audit store's error, unchanged
+		return err
 	}
 	conn, session := event.Connection, event.SessionID
 	c.w.write(ctx, func(ctx context.Context) error {
@@ -350,16 +350,16 @@ func (c *Callers) Log(ctx context.Context, event audit.Event) error {
 		}
 		return nil
 	})
-	return err //nolint:wrapcheck // the audit store's error, unchanged
+	return err
 }
 
 // Query passes through to the audit store.
 func (c *Callers) Query(ctx context.Context, filter audit.QueryFilter) ([]audit.Event, error) {
-	return c.inner.Query(ctx, filter) //nolint:wrapcheck // a pass-through
+	return c.inner.Query(ctx, filter)
 }
 
 // Close passes through to the audit store.
-func (c *Callers) Close() error { return c.inner.Close() } //nolint:wrapcheck // a pass-through
+func (c *Callers) Close() error { return c.inner.Close() }
 
 // pruneSQL forgets run-recorded callers not seen in the retention window.
 const pruneSQL = `DELETE FROM api_operation_callers WHERE last_seen_at < NOW() - make_interval(days => $1)`
