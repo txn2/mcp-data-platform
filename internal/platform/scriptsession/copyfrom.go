@@ -28,8 +28,8 @@ const (
 	argGzip     = "gzip"
 )
 
-// ResourceStreams is what the platform installs for a copy_in to read a
-// managed resource's bytes with: the resource store the reference resolves
+// ResourceStreams is what the platform installs for a copy_in or a scan to
+// read a managed resource's bytes with: the resource store the reference resolves
 // in, and the ranged reader and bucket its object is read from.
 type ResourceStreams struct {
 	Store  ResourceLookup
@@ -54,6 +54,10 @@ func InstallResourceStreams(s ResourceStreams) {
 	}
 	installedStreams.Store(&s)
 }
+
+// InstalledStreams is what a managed resource is streamed with on this
+// deployment, nil for one that streams none.
+func InstalledStreams() *ResourceStreams { return installedStreams.Load() }
 
 // errNoStreams is the refusal of a copy_in from a resource on a deployment
 // that cannot read one by range.

@@ -4,7 +4,7 @@ import type { ProjectDependency, ProjectUses, ProjectView } from "@/api/portal/h
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { compareNames } from "@/lib/sortByName";
 import { kindLabel } from "@/pages/settings/connections/constants";
-import { inApp } from "./ItemSection";
+import { inApp } from "@/lib/inApp";
 import { KIND_LABEL } from "./projectFormat";
 import { SectionHeader, SortHead, type SortState } from "./SectionTable";
 

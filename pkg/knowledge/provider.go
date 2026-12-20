@@ -188,6 +188,12 @@ type Query struct {
 	Caller     Caller
 	Limit      int
 	Sources    []string
+	// Attributes narrows the search to the items whose attributes match
+	// (#3156); it stands alone or beside an intent.
+	Attributes AttributeFilter
+
+	// narrowed is what Attributes found, read once by the Router.
+	narrowed *narrowed
 }
 
 // Hit is one knowledge record matched by a provider. Score is the provider's
@@ -250,6 +256,9 @@ type Hit struct {
 	// PortalURL is where a person opens what the hit names on this
 	// deployment's portal (#3143), for a source that knows it.
 	PortalURL string `json:"portal_url,omitempty"`
+	// Matched is how an item matched by its attributes: each one's label and
+	// value, and the project it was found through (#3156).
+	Matched []string `json:"matched,omitempty"`
 }
 
 // HitTable is one registration over a file, projected for the caller who wants

@@ -137,6 +137,17 @@ describe("AddWebhook", () => {
   it("shows the server's refusal", () => {
     vi.mocked(useSaveHandler).mockReturnValue(mutation(save, 'only an administrator may run a script for source "shop"'));
     render(<AddWebhook scriptId="s1" sources={["shop"]} held={[]} onDone={vi.fn()} />);
-    expect(screen.getByText(/only an administrator may run a script/)).toBeInTheDocument();
+    expect(screen.getByText(/Only an administrator may run a script/)).toBeInTheDocument();
+  });
+
+  it("says the handler was not added and names the parameter an event gives no value (#3193)", () => {
+    vi.mocked(useSaveHandler).mockReturnValue(
+      mutation(save, "the script needs a value for `region`, and an event gives it none; give `region` a default in the script"),
+    );
+    render(<AddWebhook scriptId="s1" sources={["shop"]} held={[]} onDone={vi.fn()} />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("The handler was not added");
+    expect(alert).toHaveTextContent("The script needs a value for region, and an event gives it none; give region a default in the script.");
+    expect(screen.getAllByText("region")[0]).toHaveClass("font-mono");
   });
 });

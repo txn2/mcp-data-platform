@@ -25,15 +25,9 @@ import (
 // a request acts as: surfaces whose visibility rule is membership (managed
 // resources, prompt completion, discovery) scope on this set.
 func PersonasForRoles(pr *persona.Registry) middleware.PersonasForRoles {
-	return func(roles []string) []string {
-		// Every persona the roles grant, whatever personas.combine says, and
-		// the ones assigned in the platform (#2269, #2882).
-		var names []string
-		for _, per := range pr.HeldForRolesIf(roles, persona.CombineAll) {
-			names = append(names, per.Name)
-		}
-		return names
-	}
+	// Every persona the roles grant, whatever personas.combine says, and
+	// the ones assigned in the platform (#2269, #2882).
+	return pr.NamesForRoles
 }
 
 // Authority returns what a request presenting roles acts as: the persona the

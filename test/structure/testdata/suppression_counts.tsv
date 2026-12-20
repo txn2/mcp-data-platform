@@ -6,7 +6,7 @@ bodyclose	2
 containedctx	20
 dupl	2
 err113	1
-errcheck	205
+errcheck	201
 errchkjson	4
 errorlint	4
 forcetypeassert	2
@@ -17,7 +17,7 @@ gosec	37
 lll	2
 misspell	1
 mnd	8
-nilerr	45
+nilerr	44
 nilnil	158
 perfsprint	1
 revive	247
@@ -25,4 +25,4 @@ staticcheck	2
 tagliatelle	3
 unparam	4
 unused	5
-wrapcheck	324
+wrapcheck	320

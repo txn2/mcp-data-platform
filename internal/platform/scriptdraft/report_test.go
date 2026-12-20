@@ -30,8 +30,8 @@ func TestReport_WithoutAnEngineResult(t *testing.T) {
 	succeeded := Report(sc, &Outcome{RunID: "r2"})
 	assert.Equal(t, "succeeded", succeeded["status"])
 	assert.Contains(t, succeeded["message"], "Nothing was persisted")
-	assert.Equal(t, []scriptrun.WriteRecord{}, succeeded["writes"],
-		"an empty answer is an empty list, not null")
+	assert.Equal(t, []WriteCount{}, succeeded["writes"], "an empty answer is an empty list, not null")
+	assert.Equal(t, 0, succeeded["writes_total"])
 	assert.NotContains(t, succeeded, "saved", "a draft of a saved script says nothing about saving")
 
 	unsaved := Report(&script.Script{Name: "new"}, &Outcome{RunID: "r3"})

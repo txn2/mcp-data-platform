@@ -1,4 +1,5 @@
 import { rowDate } from "@/components/listView";
+import { AttributeCells, AttributeHeads, AttributeText, useWidthWith } from "@/components/attributes/ListedAttributes";
 import { ListedProjects } from "@/components/projects/RowProjects";
 import { FolderOpen } from "lucide-react";
 import type { ShareSummary } from "@/api/portal/types";
@@ -37,6 +38,7 @@ export function CollectionTable({
   const isMobile = useIsMobile();
   const me = useAuthStore((s) => s.user?.email ?? "");
   const dateKey = dateColumnFor(sort.key);
+  const width = useWidthWith(720);
   if (isMobile) {
     // A phone cannot hold the table's columns (#2723): each collection is a
     // row of its name and one line of who and when; tags are on its page.
@@ -53,6 +55,7 @@ export function CollectionTable({
               <span className="truncate text-xs text-muted-foreground">
                 {collectionMeta(item, me, dateKey, shareSummaries?.[item.collection.id])}
               </span>
+              <AttributeText id={item.collection.id} />
             </button>
           </li>
         ))}
@@ -61,7 +64,7 @@ export function CollectionTable({
   }
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <Table className="table-fixed">
+      <Table className="table-fixed" style={width}>
         <TableHeader>
           <TableRow className="bg-muted/50">
             <SortableHead
@@ -72,6 +75,7 @@ export function CollectionTable({
               onSort={onSort}
               className="w-[35%]"
             />
+            <AttributeHeads fixed />
             <TableHead className="w-[30%] text-muted-foreground">Tags</TableHead>
             <TableHead className="w-[8%] text-center text-muted-foreground">Shared</TableHead>
             <SortableHead
@@ -111,6 +115,7 @@ export function CollectionTable({
                     <FeedbackCountBadge count={threadCounts?.[coll.id]} />
                   </div>
                 </TableCell>
+                <AttributeCells id={coll.id} />
                 <TableCell className="max-w-0 whitespace-normal">
                   <div className="flex flex-wrap gap-1">
                     {tags.slice(0, 4).map((t) => (

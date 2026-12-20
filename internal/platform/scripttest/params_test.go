@@ -58,7 +58,7 @@ def test_binds():
     assert.eq(run.params["l"], [])
     assert.eq(run.params["i_d"], 100)
 `, everyParam())
-	assert.True(t, report.OK(), report.Tests[0].Failure)
+	assert.True(t, allPassed(report), report.Tests[0].Failure)
 }
 
 // What the test sets is checked and coerced as a run's value is, and what it
@@ -120,7 +120,7 @@ def test_publishes():
     main()
     assert.eq(testing.outputs().exports[0].body, "<h1>Week</h1>")
 `)
-		require.True(t, report.OK(), "%s: %s", name, report.Tests[0].Failure)
+		require.True(t, allPassed(report), "%s: %s", name, report.Tests[0].Failure)
 		notes := strings.Join(report.Tests[0].Notes, "\n")
 		if noted {
 			assert.Contains(t, notes, quote(name)+" was not checked", name)

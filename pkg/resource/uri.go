@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"fmt"
 	"strings"
 )
@@ -118,4 +119,59 @@ func ParseURI(scheme, uri string) (ParsedURI, error) {
 	default:
 		return ParsedURI{}, fmt.Errorf("unknown scope in URI: %s", scopeStr)
 	}
+}
+
+// addressFinder reads the resource at an address, the ones a file was moved
+// away from included. Store is one.
+type addressFinder interface {
+	GetByURI(ctx context.Context, uri string) (*Resource, error)
+}
+
+// finder reads one stored resource by its id and by its address. Store is one.
+type finder interface {
+	addressFinder
+	Get(ctx context.Context, id string) (*Resource, error)
+}
+
+// schemeSep separates an address's scheme from the rest of it; an id never
+// holds it.
+const schemeSep = "://"
+
+// Find is the resource a caller names by its id or its address, when they may
+// open it (CanAccessResource). It is the one lookup behind every surface that
+// takes either (#3191, #3196), so no two of them answer differently for one
+// file. scheme is the scheme the deployment files resources under.
+//
+// A file the caller may not open and one that does not exist are the same
+// ErrNoSuchResource in the same words. A store that could not answer is
+// another error, so "gone" and "the lookup failed" stay two answers.
+func (c Claims) Find(ctx context.Context, st finder, scheme, name string) (*Resource, error) {
+	if strings.Contains(name, schemeSep) {
+		return c.FindAt(ctx, st, scheme, name)
+	}
+	res, err := st.Get(ctx, name)
+	return c.openable(name, res, err)
+}
+
+// FindAt is Find for an address. An address is read as it is written, and then,
+// as ParseURI reads it, one under the default scheme is read under the
+// deployment's own.
+func (c Claims) FindAt(ctx context.Context, st addressFinder, scheme, uri string) (*Resource, error) {
+	res, err := st.GetByURI(ctx, uri)
+	rest, byDefault := strings.CutPrefix(uri, DefaultURIScheme+schemeSep)
+	if IsNotFound(err) && byDefault && scheme != "" && scheme != DefaultURIScheme {
+		res, err = st.GetByURI(ctx, scheme+schemeSep+rest)
+	}
+	return c.openable(uri, res, err)
+}
+
+// openable is what a lookup of name found, when the caller may open it.
+func (c Claims) openable(name string, res *Resource, err error) (*Resource, error) {
+	if err != nil && !IsNotFound(err) {
+		return nil, fmt.Errorf("could not read the managed resource: %w", err)
+	}
+	if err != nil || res == nil || !CanAccessResource(c, res) {
+		return nil, fmt.Errorf("there is no managed resource %q you can see: %w", name, ErrNoSuchResource)
+	}
+	return res, nil
 }

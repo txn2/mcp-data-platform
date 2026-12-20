@@ -1,3 +1,4 @@
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { INDEX_POLICY_LABELS } from "@/pages/resources/parts/IndexPolicyField";
 import { useState } from "react";
 import { AlertTriangle, Pencil, RefreshCw, Trash2, Webhook } from "lucide-react";
@@ -89,6 +90,7 @@ export function WebhookDetailPage({
       <SourceAlerts source={source} status={data.status} />
       <MailboxPassword source={source} onEdit={() => onNavigate(`/admin/webhooks/${encodeURIComponent(source.name)}/edit`)} />
       <SourceSections detail={data} />
+      <AttributesCard kind="webhook_source" id={source.name} onNavigate={onNavigate} />
     </div>
   );
 }

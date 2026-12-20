@@ -162,7 +162,16 @@ type Move struct {
 	Number      int
 	Expect      int
 	By          string
+	// Action is MovePromote or MoveRollback for a move between environments,
+	// what the application's history calls it (#3159).
+	Action string
 }
+
+// The moves of an environment to a release.
+const (
+	MovePromote  = "promote"
+	MoveRollback = "rollback"
+)
 
 // Variable is NAME=value in one environment, or the application-wide default
 // when Environment is empty (#2696). A value is plain text; a stored secret

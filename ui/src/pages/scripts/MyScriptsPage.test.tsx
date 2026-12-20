@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { renderWithQuery as render } from "@/test/applicationHarness";
 import { MyScriptsPage } from "./MyScriptsPage";
 
 // The page is two tabs over two listings (#1405). Each listing has its own

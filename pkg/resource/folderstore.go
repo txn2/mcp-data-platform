@@ -195,6 +195,9 @@ func (s *postgresStore) DeleteFolder(ctx context.Context, lib ScopeFilter, path 
 			return fmt.Errorf("deleting the folder's write grants: %w", err)
 		}
 	}
+	if err := carryFolder(ctx, tx, lib, path, sql.NullString{}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("committing folder delete: %w", err)
 	}
@@ -236,6 +239,10 @@ func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, m
 	if err := moveFolderGrants(ctx, tx, tree); err != nil {
 		return err
 	}
+	to := sql.NullString{String: tree.Library.FolderItemID(tree.To), Valid: true}
+	if err := carryFolder(ctx, tx, tree.Library, tree.From, to); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		if isUniqueViolation(err) {
 			return ErrURIConflict
@@ -243,6 +250,29 @@ func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, m
 		return fmt.Errorf("committing folder move: %w", err)
 	}
 	s.notifyMoved(ctx, moves)
+	return nil
+}
+
+// FolderItemID names one folder of the library as what is kept beside it does, its attributes
+// (#3157) and the projects it is linked to: "global/<path>", and
+// "<scope>/<scope id>/<path>" in every other library.
+func (s ScopeFilter) FolderItemID(path string) string {
+	if s.Scope == ScopeGlobal {
+		return string(s.Scope) + pathSeparator + path
+	}
+	return strings.Join([]string{string(s.Scope), s.ScopeID, path}, pathSeparator)
+}
+
+// carryFolderQuery is 000324's one statement of what follows a folder: $1 is
+// the folder's id, $2 its new one, NULL when it is deleted.
+const carryFolderQuery = `SELECT resource_folder_moved($1::text, $2::text)`
+
+// carryFolder moves the attributes and project links of a folder, and of every
+// folder beneath it, to the id it now has, or deletes the attributes with it.
+func carryFolder(ctx context.Context, tx *sql.Tx, lib ScopeFilter, path string, to sql.NullString) error {
+	if _, err := tx.ExecContext(ctx, carryFolderQuery, lib.FolderItemID(path), to); err != nil {
+		return fmt.Errorf("carrying the folder's attributes: %w", err)
+	}
 	return nil
 }
 

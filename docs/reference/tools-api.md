@@ -772,6 +772,9 @@ List, retrieve, update, delete, or share saved assets. All mutations enforce own
 | `name` | string | No | - | New name (for `update`) |
 | `description` | string | No | - | New description (for `update`) |
 | `tags` | array | No | - | New tags (for `update`) |
+| `attributes` | object or string of JSON | No | - | For update and update_collection, the [attribute](../server/attributes.md) values to set, by group and attribute: `{"deliverable": {"billing-code": "ACME-2041"}}`; `null` clears one. For list and list_collections, only the items whose attributes match, directly or through a project: `{"deliverable.billing-code": "ACME-2041"}` (#3157) |
+| `add_group`, `remove_group` | string | No | - | For update and update_collection: add an attribute group to the item, or take one off, by its key. A removed group keeps its values |
+| `clear_values` | boolean | No | `false` | With `remove_group`: delete the group's values too |
 | `content_type` | string | No | - | New content type (for `update`, only when replacing content) |
 | `sources` | array | No | session window | The calls behind a content edit (`update`, `patch`), as `call_id` values or `mcp:call:<id>` references. Recorded as a new capture alongside the ones earlier versions carry |
 | `query` | string | Conditional | - | Free-text relevance query (required for `search`) |
@@ -972,7 +975,7 @@ A `create` declares what the bytes are in `content_type`; a create that does not
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `action` | string | Yes | - | One of: `create`, `replace_content`, `get`, `list`, `delete` |
-| `reference` | string | Conditional | - | The resource to act on: `mcp:resource:<id>`, from a `search` hit, a `fetch` document, or a `create`. Required for `replace_content`; for `get` and `delete` it is the alternative to naming the address |
+| `reference` | string | Conditional | - | The resource to act on: `mcp:resource:<id>`, from a `search` hit, a `fetch` document, or a `create`, or the file's `mcp://` address. Required for `replace_content`; for `get` and `delete` it is the alternative to naming the address |
 | `if_exists` | string | No | `fail` | What a `create`, an `extract` or a PUT to an `upload_link` does when the address already holds a file: `fail` refuses it, `replace` records the next version of what is there. For `upload_link` it is chosen when the link is issued |
 | `force` | boolean | No | `false` | Delete a file even though something still points at it |
 | `limit` | integer | No | `100` | How many files one page of a `list` holds; 100 is also the largest page |
@@ -985,6 +988,9 @@ A `create` declares what the bytes are in `content_type`; a create that does not
 | `path` | string | Conditional | - | The folder path the file is filed under inside its library, for example `datasets` or `datasets/media-manager/shows`. Required for `create`, and for a `get` or `delete` that names the address; for `list` it is the folder the listing is rooted at, and everything beneath it is included. Slash-separated; each folder name is lowercase letters, digits and hyphens starting with a letter or digit, at most 31 characters; at most 8 folders deep and 200 characters overall |
 | `description` | string | Conditional | - | What the file is and what reads it (required for `create`) |
 | `tags` | string[] | No | `[]` | Tags for filtering in the library |
+| `attributes` | object or string of JSON | No | - | For update, the [attribute](../server/attributes.md) values to set on the file `reference` names, or on the folder at `path` with no `reference`, by group and attribute: `{"deliverable": {"billing-code": "ACME-2041"}}`; `null` clears one. For list, only the files whose attributes match, directly or through a project: `{"deliverable.billing-code": "ACME-2041"}` (#3157) |
+| `add_group`, `remove_group` | string | No | - | For update: add an attribute group to the item, or take one off, by its key. A removed group keeps its values |
+| `clear_values` | boolean | No | `false` | With `remove_group`: delete the group's values too |
 | `scope` | string | No | `user` | `user`, `persona`, or `global`. For `list`, omitting it means every library you can see rather than only your own |
 | `scope_id` | string | No | you | Persona name for `scope=persona`; must be empty for `scope=global` |
 | `change_summary` | string | No | `Content replaced via manage_resource` | Why the content changed, shown in the version history beside the revision |

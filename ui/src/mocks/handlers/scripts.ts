@@ -828,6 +828,7 @@ export const scriptHandlers = [
         metrics: { steps: 128, duration_ms: 210, queries: 1, exports: 0 },
         outputs: [],
         writes: [],
+        writes_total: 0,
         message:
           "The script raised this failure. If it reacted to something outside the script, dry-run it " +
           "again in a moment; if it fails the same way again, fix the script and dry-run it again.",
@@ -848,6 +849,7 @@ export const scriptHandlers = [
         metrics: { steps: 96, duration_ms: 140, queries: 1, exports: 0 },
         outputs: [],
         writes: [],
+        writes_total: 0,
         refused_write: {
           tool: "manage_resource",
           call: "manage_resource action=create",
@@ -867,11 +869,20 @@ export const scriptHandlers = [
         metrics: { steps: 1120, duration_ms: 1940, queries: 1, exports: 0 },
         outputs: [],
         writes: [
-          { tool: "manage_resource", call: "manage_resource action=create" },
+          {
+            tool: "manage_resource",
+            call: "manage_resource action=create",
+            count: 50,
+          },
+          {
+            tool: "manage_resource",
+            call: "manage_resource action=delete",
+            count: 2,
+          },
         ],
+        writes_total: 52,
         message:
-          "This dry run was allowed to write, and the 1 call listed under writes persisted for " +
-          "real. platform.export still reported the shape of each output rather than writing it.",
+          "This dry run was run with allow_writes. The 52 calls listed under writes persisted for real.",
       });
     }
     return HttpResponse.json({
@@ -889,6 +900,7 @@ export const scriptHandlers = [
         },
       ],
       writes: [],
+      writes_total: 0,
       ...(source.includes("platform.save_state")
         ? {
             state: { synced_through: "2026-08-17", rows: 1284 },

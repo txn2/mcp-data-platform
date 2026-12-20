@@ -13,7 +13,6 @@ package scriptscan
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -23,7 +22,6 @@ import (
 	"go.starlark.net/starlark"
 
 	"github.com/txn2/mcp-data-platform/internal/filescan"
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
 )
 
@@ -36,12 +34,12 @@ const (
 	keySignature = "signature"
 	keyMessage   = "message"
 	keyResource  = "resource"
-	keyContent   = "content"
 )
 
-// Scanner scans a file. *filescan.Scanner is one.
+// Scanner scans a file, in memory or in storage. *filescan.Scanner is one.
 type Scanner interface {
 	Scan(ctx context.Context, source string, data []byte) filescan.Result
+	ScanFile(ctx context.Context, source string, f filescan.File) filescan.Result
 }
 
 // Caller makes one call of the run's: to the platform in a run, to the
@@ -56,7 +54,7 @@ type Host struct {
 	Ctx context.Context //nolint:containedctx // the run's lifetime, which the member reads
 	// Testing is a test or a replay: the answer is Calls'.
 	Testing bool
-	// Calls answers a test's scan, and reads a resource as the run in a run.
+	// Calls answers a test's scan, and finds a resource as the run in a run.
 	Calls Caller
 	// Scanner scans a run's files; nil is a deployment with no scanner set.
 	Scanner Scanner
@@ -134,41 +132,21 @@ func (h Host) answer(resource string, data []byte) (map[string]any, error) {
 	return out, nil
 }
 
-// verdict reads the resource when one is named, as the run, and scans. A resource
-// that cannot be read is not clean: it is the verdict error.
+// verdict scans the bytes the script passed, or the resource it named. A
+// resource that cannot be read is not clean: it is the verdict error.
 func (h Host) verdict(resource string, data []byte) filescan.Result {
-	if resource != "" {
-		read, err := h.read(resource)
-		if err != nil {
-			return filescan.Result{Verdict: filescan.VerdictError, Message: err.Error()}
-		}
-		data = read
+	scanner := h.Scanner
+	if scanner == nil {
+		scanner = (*filescan.Scanner)(nil)
 	}
-	if h.Scanner == nil {
-		return (*filescan.Scanner)(nil).Scan(h.Ctx, filescan.SourceScript, data)
+	if resource == "" {
+		return scanner.Scan(h.Ctx, filescan.SourceScript, data)
 	}
-	return h.Scanner.Scan(h.Ctx, filescan.SourceScript, data)
-}
-
-// read is a managed resource's bytes, read the way platform.read_resource
-// reads them and kept out of the recording.
-func (h Host) read(resource string) ([]byte, error) {
-	if h.Calls == nil {
-		return nil, errors.New("resources cannot be read here")
-	}
-	out, err := h.Calls.CallTool(h.Ctx, scriptsession.ResourceRead, map[string]any{keyResource: resource})
+	file, err := h.open(resource)
 	if err != nil {
-		return nil, err
+		return filescan.Result{Verdict: filescan.VerdictError, Message: err.Error()}
 	}
-	encoded, ok := out[keyContent].(string)
-	if !ok {
-		return nil, errors.New("the resource's content could not be read")
-	}
-	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return nil, errors.New("the resource's content could not be read")
-	}
-	return data, nil
+	return scanner.ScanFile(h.Ctx, filescan.SourceScript, file)
 }
 
 // recorded is a scan's arguments as a recording keeps them and a test's

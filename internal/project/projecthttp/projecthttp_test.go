@@ -2,6 +2,7 @@ package projecthttp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,17 +12,28 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
 	"github.com/txn2/mcp-data-platform/internal/project"
 )
 
-// server mounts the routes for whoever the X-Who header names, and the admin
-// routes for an administrator.
+// byRole is the project rule attributes follow.
+type byRole struct{ svc *project.Service }
+
+func (r byRole) Levels(ctx context.Context, who attribute.Who, _ string, ids []string) (map[string]attribute.Level, error) {
+	return r.svc.AttributeLevels(ctx, project.Actor(who), ids)
+}
+
+func (r byRole) Every(ctx context.Context, _ string) ([]string, error) { return r.svc.EveryID(ctx) }
+
+// server mounts the routes for whoever the X-Who header names.
 func server(t *testing.T) *httptest.Server {
 	t.Helper()
 	repo := newMem()
 	svc := &project.Service{Repo: repo, Pages: &memPages{}, Items: memItems{open: map[string][]string{
 		"priya@example.com": {"site/acme-web"},
 	}}}
+	svc.Attributes, _ = attributetest.Service(t, byRole{svc})
 	api := &API{
 		Service: svc,
 		Actor: func(r *http.Request) (project.Actor, bool) {
@@ -29,11 +41,10 @@ func server(t *testing.T) *httptest.Server {
 			return project.Actor{Email: who, Admin: who == "admin@example.com"}, who != ""
 		},
 		External: func(_ *http.Request, email string) bool { return strings.HasSuffix(email, "@client.example") },
-		Author:   func(*http.Request) string { return "admin@example.com" },
 	}
 	mux := http.NewServeMux()
 	pass := func(h http.Handler) http.Handler { return h }
-	api.Register(mux, pass, pass)
+	api.Register(mux, pass)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -74,11 +85,9 @@ func TestRoutes(t *testing.T) {
 	code, _ := h.do("", http.MethodGet, base, nil)
 	assert.Equal(t, http.StatusUnauthorized, code)
 
-	code, f := h.do("", http.MethodPut, "/api/v1/admin/project-fields", project.Field{Label: "Cost center", Type: project.FieldText})
-	require.Equal(t, http.StatusOK, code)
-	fid, _ := f["id"].(string)
-
-	code, p := h.do(priya, http.MethodPost, base, CreateRequest{Name: "Acme website", Fields: map[string]string{fid: "CC-1"}})
+	code, p := h.do(priya, http.MethodPost, base, CreateRequest{
+		Name: "Acme website", AddGroup: "client-project", Attributes: json.RawMessage(`{"client-project": {"billing-code": "ACME-2041"}}`),
+	})
 	require.Equal(t, http.StatusCreated, code)
 	id, _ := p["id"].(string)
 	_, parent := h.do(priya, http.MethodPost, base, CreateRequest{Name: "Acme"})
@@ -93,7 +102,7 @@ func TestRoutes(t *testing.T) {
 		body         any
 		want         int
 	}{
-		{http.MethodPatch, base + "/" + id, PatchRequest{Description: &desc, Fields: map[string]string{fid: "CC-2"}}, http.StatusOK},
+		{http.MethodPatch, base + "/" + id, PatchRequest{Description: &desc}, http.StatusOK},
 		{http.MethodPut, base + "/" + id + "/members", MemberRequest{Email: "sam@example.com", Role: "viewer"}, http.StatusOK},
 		{http.MethodPut, base + "/" + id + "/members", MemberRequest{Email: "dana@client.example"}, http.StatusBadRequest},
 		{http.MethodPost, base + "/" + id + "/links", LinkRequest{Kind: "site", Item: "acme-web"}, http.StatusNoContent},
@@ -102,7 +111,7 @@ func TestRoutes(t *testing.T) {
 		{http.MethodGet, base + "?q=web", nil, http.StatusOK},
 		{http.MethodGet, base + "/" + id + "/items?kind=site", nil, http.StatusOK},
 		{http.MethodGet, base + "/" + id + "/knowledge", nil, http.StatusOK},
-		{http.MethodGet, "/api/v1/portal/project-fields", nil, http.StatusOK},
+		{http.MethodPost, base, CreateRequest{Name: "X", Attributes: json.RawMessage(`{"client-project": {"billing-code": "A"}}`)}, http.StatusBadRequest},
 		{http.MethodGet, "/api/v1/portal/item-projects?kind=site&item=acme-web", nil, http.StatusOK},
 		{http.MethodDelete, base + "/" + id + "/relations/" + pid, nil, http.StatusNoContent},
 		{http.MethodDelete, base + "/" + id + "/links?kind=site&item=acme-web", nil, http.StatusNoContent},
@@ -127,8 +136,6 @@ func TestRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, code, "a Viewer deletes nothing")
 
 	code, _ = h.do(priya, http.MethodDelete, base+"/"+id, nil)
-	assert.Equal(t, http.StatusNoContent, code)
-	code, _ = h.do("", http.MethodDelete, "/api/v1/admin/project-fields/"+fid, nil)
 	assert.Equal(t, http.StatusNoContent, code)
 }
 
@@ -156,7 +163,6 @@ func TestEveryRouteRefusesNobodyAndAMalformedBody(t *testing.T) {
 		{http.MethodGet, base + "/prj_x/knowledge", false},
 		{http.MethodPost, base + "/prj_x/knowledge", true},
 		{http.MethodGet, base + "/prj_x/knowledge/page_1", false},
-		{http.MethodGet, "/api/v1/portal/project-fields", false},
 		{http.MethodGet, "/api/v1/portal/item-projects?kind=asset&item=a1", false},
 		{http.MethodGet, "/api/v1/portal/project-counts?kind=asset", false},
 	}
@@ -178,12 +184,6 @@ func TestEveryRouteRefusesNobodyAndAMalformedBody(t *testing.T) {
 		_ = res.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode, "%s %s with a malformed body", rt.method, rt.path)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, srv.URL+"/api/v1/admin/project-fields", strings.NewReader("{not json"))
-	require.NoError(t, err)
-	res, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	_ = res.Body.Close()
-	assert.Equal(t, http.StatusBadRequest, res.StatusCode, "an administrator's malformed field is refused")
 }
 
 // TestSubProjectItemsAndConnections holds #2987 and #2988's routes: items
@@ -229,34 +229,4 @@ func TestSubProjectItemsAndConnections(t *testing.T) {
 	assert.Equal(t, []any{}, out["connections"])
 	code, _ = h.do("", http.MethodGet, "/api/v1/portal/project-connections", nil)
 	assert.Equal(t, http.StatusUnauthorized, code)
-}
-
-// TestFieldsCarryUsesForAdministrators (#3097): an administrator's field list
-// carries uses, the projects holding a value; anyone else's carries none.
-func TestFieldsCarryUsesForAdministrators(t *testing.T) {
-	h := harness{t: t, srv: server(t)}
-	code, f := h.do("", http.MethodPut, "/api/v1/admin/project-fields", project.Field{Label: "Region", Type: project.FieldText})
-	require.Equal(t, http.StatusOK, code)
-	fid, _ := f["id"].(string)
-	_, _ = h.do("", http.MethodPut, "/api/v1/admin/project-fields", project.Field{Label: "Launch date", Type: project.FieldDate})
-	for _, name := range []string{"Acme", "Globex"} {
-		code, _ = h.do("priya@example.com", http.MethodPost, base, CreateRequest{Name: name, Fields: map[string]string{fid: "East"}})
-		require.Equal(t, http.StatusCreated, code)
-	}
-	uses := func(who string) map[string]any {
-		code, out := h.do(who, http.MethodGet, "/api/v1/portal/project-fields", nil)
-		require.Equal(t, http.StatusOK, code)
-		got := map[string]any{}
-		fields, ok := out["fields"].([]any)
-		require.True(t, ok, "%v", out)
-		for _, raw := range fields {
-			field, _ := raw.(map[string]any)
-			label, ok := field["label"].(string)
-			require.True(t, ok, "%v", field)
-			got[label] = field["uses"]
-		}
-		return got
-	}
-	assert.Equal(t, map[string]any{"Region": float64(2), "Launch date": float64(0)}, uses("admin@example.com"))
-	assert.Equal(t, map[string]any{"Region": nil, "Launch date": nil}, uses("priya@example.com"), "no uses for anyone else")
 }

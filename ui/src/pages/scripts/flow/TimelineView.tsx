@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { scaleLinear } from "d3-scale";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import type { FlowNode, ScriptRunFlow } from "@/api/portal/hooks/scriptFlow";
 import { Button } from "@/components/ui/button";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { FAILED_COLOR, FlowLegend, RoleSwatches } from "./FlowCard";
 import { FONT_BODY, ROLE_COLOR, SELECT_COLOR, fitText, formatDuration, type Selection } from "./flowModel";
 import { buildTimeline, type TimelineBar } from "./timelineModel";
@@ -26,7 +27,7 @@ interface Props {
 export function TimelineView({ run, selection, fill, onSelect }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
-  const base = useWidth(hostRef);
+  const base = useElementWidth(hostRef);
   const timeline = useMemo(
     () => buildTimeline(run.timeline, run.graph.structure.functions, run.run_ms),
     [run.timeline, run.graph.structure.functions, run.run_ms],
@@ -87,21 +88,6 @@ export function TimelineView({ run, selection, fill, onSelect }: Props) {
       </div>
     </div>
   );
-}
-
-// useWidth is an element's width, followed as it resizes.
-function useWidth(ref: React.RefObject<HTMLDivElement | null>): number {
-  const [width, setWidth] = useState(900);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.clientWidth || 900);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 900));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return width;
 }
 
 function FlowLegendInline() {

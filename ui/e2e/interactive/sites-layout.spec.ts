@@ -29,8 +29,15 @@ async function sideScroll(page: Page): Promise<{ table: number; doc: number }> {
   });
 }
 
+/** Each row's height without its attributes, which take a line each where the table has no room for their columns (#3157). */
 async function rowHeights(page: Page): Promise<number[]> {
-  return page.locator('[data-testid^="site-row-"]').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+  return page.locator('[data-testid^="site-row-"]').evaluateAll((rows) =>
+    rows.map((r) => {
+      const line = r.querySelector<HTMLElement>('[data-testid="attribute-line"]');
+      const taken = line ? line.offsetHeight + parseFloat(getComputedStyle(line).marginTop) : 0;
+      return r.getBoundingClientRect().height - taken;
+    }),
+  );
 }
 
 /** Whether an element's text is cut: it holds more than it shows. */

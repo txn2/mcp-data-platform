@@ -2137,14 +2137,31 @@ definitions:
           the rendered result, which the platform's context budget bounds and
           which a cut body may make smaller than this (issues #1606, #1878).
         type: integer
+      body_bytes_at_least:
+        description: |-
+          AtLeast is true when reading stopped at the most one response is read,
+          so body_bytes is the least the body can hold.
+        type: boolean
       body_items:
         allOf:
         - $ref: '#/definitions/listcut.Count'
         description: |-
           BodyItems is set when a list body was cut to fit a model client's
           context budget (#1915): how many of the response's items are shown.
+      body_note:
+        description: Note says the body was left out and how to get it.
+        type: string
+      body_sha256:
+        description: |-
+          SHA256 is the digest of the whole body in hexadecimal, absent when the
+          body was not read to its end.
+        type: string
       body_truncated:
         type: boolean
+      content_type:
+        description: ContentType is the type the body was sent as.
+        example: image/png
+        type: string
       duration_ms:
         type: integer
       error:
@@ -5847,6 +5864,483 @@ definitions:
           type: string
         type: array
     type: object
+  attribute.Alike:
+    properties:
+      attribute:
+        example: Client contact
+        type: string
+      group:
+        example: Client project
+        type: string
+      option:
+        type: string
+      type:
+        example: person
+        type: string
+      uses:
+        type: integer
+    type: object
+  attribute.Attribute:
+    properties:
+      currency:
+        example: USD
+        type: string
+      group_id:
+        type: string
+      help:
+        type: string
+      id:
+        example: atr_billing_code
+        type: string
+      key:
+        description: Key names the attribute in its group and never changes.
+        example: billing-code
+        type: string
+      label:
+        example: Billing code
+        type: string
+      multiple:
+        description: Multiple lets an item hold several values, kept in the order
+          given.
+        type: boolean
+      options:
+        items:
+          $ref: '#/definitions/attribute.Option'
+        type: array
+      position:
+        type: integer
+      required:
+        description: Required flags an item that holds no value; it never refuses
+          a save.
+        type: boolean
+      retired:
+        type: boolean
+      show_in_lists:
+        type: boolean
+      type:
+        example: text
+        type: string
+      unit:
+        description: Unit is the word after a number, and Currency what an amount
+          starts in.
+        example: km
+        type: string
+      updated_at:
+        type: string
+      uses:
+        description: Uses is how many items hold a value, listed to administrators
+          only.
+        example: 14
+        type: integer
+      visibility:
+        example: readers
+        type: string
+    type: object
+  attribute.Card:
+    properties:
+      addable:
+        description: Addable is the groups the reader may add to the item.
+        items:
+          $ref: '#/definitions/attribute.GroupRef'
+        type: array
+      can_manage:
+        type: boolean
+      can_write:
+        description: |-
+          CanWrite is a reader who sets the values they read, CanManage one who
+          also adds and removes groups.
+        type: boolean
+      groups:
+        items:
+          $ref: '#/definitions/attribute.GroupView'
+        type: array
+    type: object
+  attribute.Choice:
+    properties:
+      key:
+        example: priority
+        type: string
+      label:
+        example: Priority
+        type: string
+    type: object
+  attribute.Group:
+    properties:
+      attributes:
+        items:
+          $ref: '#/definitions/attribute.Attribute'
+        type: array
+      description:
+        example: Work done for a client
+        type: string
+      id:
+        example: agr_client_project
+        type: string
+      key:
+        example: client-project
+        type: string
+      kinds:
+        description: Kinds are the kinds of item that can carry the group.
+        items:
+          type: string
+        type: array
+      label:
+        example: Client project
+        type: string
+      on_every_project:
+        description: |-
+          EveryProject makes the group appear on every project; otherwise it is
+          added to the items it fits.
+        type: boolean
+      position:
+        type: integer
+      updated_at:
+        type: string
+      uses:
+        additionalProperties:
+          type: integer
+        description: |-
+          Uses is how many items of each kind hold a value for one of the group's
+          attributes, listed to administrators only.
+        type: object
+      visibility:
+        description: |-
+          Visibility is who reads an attribute added to the group, unless the
+          attribute says otherwise.
+        example: readers
+        type: string
+    type: object
+  attribute.GroupRef:
+    properties:
+      description:
+        type: string
+      key:
+        example: equipment-review
+        type: string
+      label:
+        example: Equipment review
+        type: string
+    type: object
+  attribute.GroupView:
+    properties:
+      attributes:
+        items:
+          $ref: '#/definitions/attribute.View'
+        type: array
+      description:
+        type: string
+      held:
+        description: Held is how many values of the group the reader sees.
+        type: integer
+      key:
+        example: client-project
+        type: string
+      label:
+        example: Client project
+        type: string
+      on_every_project:
+        type: boolean
+    type: object
+  attribute.Option:
+    properties:
+      aliases:
+        description: Aliases are other spellings that mean the option.
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      key:
+        example: priority
+        type: string
+      label:
+        example: Priority
+        type: string
+      position:
+        type: integer
+      retired:
+        description: Retired leaves the option out of the pickers; an item holding
+          it keeps it.
+        type: boolean
+      uses:
+        description: Uses is how many items hold the option, listed to administrators
+          only.
+        example: 4
+        type: integer
+    type: object
+  attribute.ValueView:
+    properties:
+      by_id:
+        description: ByID says a portal address names the value by its id.
+        type: boolean
+      hidden:
+        description: |-
+          Hidden is a connection the reader does not see: it reads as set, without
+          its name.
+        type: boolean
+      id:
+        example: atv_91b2
+        type: string
+      label:
+        example: Mobile
+        type: string
+      retired:
+        description: Retired is an option that is no longer offered.
+        type: boolean
+      text:
+        example: ACME-2041
+        type: string
+      value:
+        example: ACME-2041
+        type: string
+    type: object
+  attribute.View:
+    properties:
+      currency:
+        type: string
+      help:
+        type: string
+      key:
+        example: billing-code
+        type: string
+      label:
+        example: Billing code
+        type: string
+      missing:
+        description: Missing is a required attribute that holds no value.
+        type: boolean
+      multiple:
+        type: boolean
+      options:
+        items:
+          $ref: '#/definitions/attribute.Choice'
+        type: array
+      required:
+        type: boolean
+      set_at:
+        type: string
+      set_by:
+        example: dana@example.com
+        type: string
+      show_in_lists:
+        type: boolean
+      type:
+        example: text
+        type: string
+      unit:
+        type: string
+      values:
+        items:
+          $ref: '#/definitions/attribute.ValueView'
+        type: array
+      visibility:
+        example: readers
+        type: string
+    type: object
+  attributehttp.AlikeAnswer:
+    properties:
+      detail:
+        type: string
+      names:
+        items:
+          $ref: '#/definitions/attribute.Alike'
+        type: array
+    type: object
+  attributehttp.AttributeInput:
+    properties:
+      currency:
+        example: USD
+        type: string
+      help:
+        type: string
+      label:
+        example: Billing code
+        type: string
+      multiple:
+        type: boolean
+      new:
+        description: New confirms a name that looks like one in use.
+        type: boolean
+      options:
+        description: |-
+          Options are a choice's, in order: one with a key is changed, one without
+          added, and one left out kept.
+        items:
+          $ref: '#/definitions/attributehttp.OptionInput'
+        type: array
+      required:
+        type: boolean
+      retired:
+        description: Retired leaves the attribute off items that hold no value for
+          it.
+        type: boolean
+      show_in_lists:
+        type: boolean
+      type:
+        example: text
+        type: string
+      unit:
+        example: km
+        type: string
+      visibility:
+        example: readers
+        type: string
+    type: object
+  attributehttp.GroupInput:
+    properties:
+      description:
+        example: Work done for a client
+        type: string
+      kinds:
+        description: Kinds are the kinds of item that can carry the group.
+        items:
+          type: string
+        type: array
+      label:
+        example: Client project
+        type: string
+      new:
+        description: New confirms a name that looks like one in use.
+        type: boolean
+      on_every_project:
+        type: boolean
+      visibility:
+        description: |-
+          Visibility is who reads an attribute added to the group, unless it says
+          otherwise: readers or managers.
+        example: readers
+        type: string
+    type: object
+  attributehttp.Groups:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/attribute.Group'
+        type: array
+    type: object
+  attributehttp.ItemChange:
+    properties:
+      add_group:
+        example: client-project
+        type: string
+      attributes:
+        description: |-
+          Attributes is the new values by group key and attribute key; null clears
+          one.
+        type: object
+      clear_values:
+        description: ClearValues also deletes the values held for the removed group.
+        type: boolean
+      remove_group:
+        type: string
+    type: object
+  attributehttp.ItemValues:
+    properties:
+      items:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/attribute.GroupView'
+          type: array
+        type: object
+    type: object
+  attributehttp.ItemsAsked:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
+      kind:
+        example: site
+        type: string
+    type: object
+  attributehttp.Looked:
+    properties:
+      attribute:
+        example: client-project.billing-code
+        type: string
+      label:
+        example: Billing code
+        type: string
+      text:
+        example: ACME-2041
+        type: string
+    type: object
+  attributehttp.Matches:
+    properties:
+      items:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/work.Reason'
+          type: array
+        type: object
+    type: object
+  attributehttp.MergeInput:
+    properties:
+      from:
+        example: prio
+        type: string
+      into:
+        example: priority
+        type: string
+    type: object
+  attributehttp.OptionInput:
+    properties:
+      aliases:
+        items:
+          type: string
+        type: array
+      key:
+        example: priority
+        type: string
+      label:
+        example: Priority
+        type: string
+      retired:
+        type: boolean
+    type: object
+  attributehttp.Order:
+    properties:
+      keys:
+        items:
+          type: string
+        type: array
+    type: object
+  attributehttp.ValueAsked:
+    properties:
+      attribute:
+        example: client-project.email
+        type: string
+      value:
+        example: dana@example.com
+        type: string
+    type: object
+  attributehttp.ValueNamed:
+    properties:
+      id:
+        example: atv_91b2
+        type: string
+    type: object
+  attributehttp.WorkAnswer:
+    properties:
+      filters:
+        description: |-
+          Filters is what was looked for, as a person reads it. One naming a value
+          by its id carries the text only when the caller sees an item holding it.
+        items:
+          $ref: '#/definitions/attributehttp.Looked'
+        type: array
+      items:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/work.Item'
+          type: array
+        type: object
+      kinds:
+        description: Kinds is the order the kinds are shown in.
+        items:
+          type: string
+        type: array
+    type: object
   audit.BreakdownEntry:
     properties:
       avg_duration_ms:
@@ -8503,12 +8997,16 @@ definitions:
         type: array
       writes:
         description: |-
-          Writes lists the persisting platform.call calls the run made, empty
-          unless it was run with allow_writes (#1664). Those calls landed, and this
-          is the only place the response says so.
+          Writes lists the persisting calls the run made, one entry for each
+          distinct call with how many times it was made, empty unless it was run
+          with allow_writes (#1664, #3198). Those calls landed, and this is the
+          only place the response says so. WritesTotal is how many there were.
         items:
-          $ref: '#/definitions/scriptrun.WriteRecord'
+          $ref: '#/definitions/scriptdraft.WriteCount'
         type: array
+      writes_total:
+        example: 52
+        type: integer
     type: object
   embedhosts.Request:
     properties:
@@ -13812,6 +14310,19 @@ definitions:
         items:
           type: string
         type: array
+      matched:
+        description: |-
+          Matched is how an item matched by its attributes, and PortalURL where
+          it opens.
+        example:
+        - Billing code ACME-2041
+        - ' through Acme website'
+        items:
+          type: string
+        type: array
+      portal_url:
+        example: /portal/sites/acme-web
+        type: string
       ref:
         type: string
       score:
@@ -16072,93 +16583,6 @@ definitions:
       uses_hidden:
         type: integer
     type: object
-  project.Field:
-    properties:
-      created_at:
-        type: string
-      help:
-        type: string
-      id:
-        example: fld_cost_center
-        type: string
-      label:
-        example: Cost center
-        type: string
-      options:
-        items:
-          type: string
-        type: array
-      position:
-        type: integer
-      required:
-        type: boolean
-      show_in_lists:
-        description: |-
-          ShowInLists makes the field a column of project lists: the
-          sub-projects table and the index (#2987).
-        type: boolean
-      type:
-        example: text
-        type: string
-      updated_at:
-        type: string
-      uses:
-        description: |-
-          Uses is how many projects hold a value for the field (#3097), listed to
-          administrators only and absent for anyone else. A save ignores it.
-        example: 12
-        type: integer
-      visibility:
-        example: leads
-        type: string
-    type: object
-  project.FieldValue:
-    properties:
-      created_at:
-        type: string
-      help:
-        type: string
-      hidden:
-        description: |-
-          Hidden is a connection field set to a connection the reader does not
-          see: it reads as set, without the name.
-        type: boolean
-      id:
-        example: fld_cost_center
-        type: string
-      label:
-        example: Cost center
-        type: string
-      options:
-        items:
-          type: string
-        type: array
-      position:
-        type: integer
-      required:
-        type: boolean
-      show_in_lists:
-        description: |-
-          ShowInLists makes the field a column of project lists: the
-          sub-projects table and the index (#2987).
-        type: boolean
-      type:
-        example: text
-        type: string
-      updated_at:
-        type: string
-      uses:
-        description: |-
-          Uses is how many projects hold a value for the field (#3097), listed to
-          administrators only and absent for anyone else. A save ignores it.
-        example: 12
-        type: integer
-      value:
-        type: string
-      visibility:
-        example: leads
-        type: string
-    type: object
   project.InheritedMember:
     properties:
       added_at:
@@ -16344,12 +16768,12 @@ definitions:
     type: object
   project.SubProject:
     properties:
+      attributes:
+        items:
+          $ref: '#/definitions/attribute.View'
+        type: array
       description:
         type: string
-      fields:
-        items:
-          $ref: '#/definitions/project.FieldValue'
-        type: array
       id:
         type: string
       item_count:
@@ -16371,6 +16795,13 @@ definitions:
     type: object
   project.Summary:
     properties:
+      attributes:
+        description: |-
+          Attributes is the values the project holds that the reader sees (#3156),
+          where the list was asked for them: an empty list for a project with none.
+        items:
+          $ref: '#/definitions/attribute.GroupView'
+        type: array
       brief_page_id:
         example: kp_51b2...
         type: string
@@ -16451,6 +16882,12 @@ definitions:
         items:
           $ref: '#/definitions/project.Crumb'
         type: array
+      attributes:
+        allOf:
+        - $ref: '#/definitions/attribute.Card'
+        description: |-
+          Attributes is the attribute groups the project carries, with the values
+          the reader may see (#3156).
       brief:
         $ref: '#/definitions/project.Page'
       brief_page_id:
@@ -16468,10 +16905,6 @@ definitions:
       description:
         example: Replace the public site and add booking.
         type: string
-      fields:
-        items:
-          $ref: '#/definitions/project.FieldValue'
-        type: array
       id:
         example: prj_7c1f...
         type: string
@@ -16552,25 +16985,22 @@ definitions:
     type: object
   projecthttp.CreateRequest:
     properties:
+      add_group:
+        example: client-project
+        type: string
+      attributes:
+        description: |-
+          Attributes is the values it starts with, by group key and attribute key,
+          and AddGroup a group to add to it.
+        type: object
       description:
         example: Replace the public site and add booking.
         type: string
-      fields:
-        additionalProperties:
-          type: string
-        type: object
       name:
         example: Acme website
         type: string
       parent:
         type: string
-    type: object
-  projecthttp.FieldList:
-    properties:
-      fields:
-        items:
-          $ref: '#/definitions/project.Field'
-        type: array
     type: object
   projecthttp.ItemList:
     properties:
@@ -16628,10 +17058,6 @@ definitions:
     properties:
       description:
         type: string
-      fields:
-        additionalProperties:
-          type: string
-        type: object
       name:
         type: string
       parent:
@@ -16667,6 +17093,123 @@ definitions:
       sources:
         items:
           $ref: '#/definitions/project.Item'
+        type: array
+    type: object
+  projectsecret.Reason:
+    properties:
+      application:
+        description: |-
+          Application, Variable and Environment are what names or stores it, and
+          Connection what sends it, each "" where the reason has none.
+        example: booking
+        type: string
+      connection:
+        example: warehouse
+        type: string
+      environment:
+        example: prod
+        type: string
+      project:
+        description: |-
+          Project and ProjectName are the sub-project the reason comes from, ""
+          for the project itself.
+        example: prj_7c1f
+        type: string
+      project_name:
+        example: Acme booking app
+        type: string
+      text:
+        example: Named by MAIL_TOKEN in booking/prod
+        type: string
+      variable:
+        example: MAIL_TOKEN
+        type: string
+      why:
+        enum:
+        - stored
+        - variable
+        - sign_in
+        - sent
+        - allowed
+        - linked
+        example: variable
+        type: string
+    type: object
+  projectsecret.Secret:
+    properties:
+      allow_connections:
+        description: |-
+          AllowConnections and AllowPersonas are where it may be sent and for
+          whom, no persona being any.
+        items:
+          type: string
+        type: array
+      allow_personas:
+        items:
+          type: string
+        type: array
+      application:
+        description: |-
+          Application is the application the secret belongs to, "" for one an
+          administrator stored.
+        example: booking
+        type: string
+      description:
+        example: Token for the mail service
+        type: string
+      kind:
+        enum:
+        - value
+        - totp
+        example: value
+        type: string
+      linked:
+        description: |-
+          Linked reports a secret linked to the project itself, which an
+          administrator can unlink.
+        type: boolean
+      name:
+        description: |-
+          Name is what a placeholder writes: a stored secret's name, or
+          app/<application>/<name> for an application's own.
+        example: acme-mail-token
+        type: string
+      not_stored:
+        description: NotStored marks, for an administrator, a name no stored secret
+          has.
+        type: boolean
+      path:
+        description: Path is the page the secret is managed on, for a reader who may
+          open it.
+        example: /portal/admin/secrets/acme-mail-token
+        type: string
+      people:
+        description: |-
+          People is how many people have stored their own value of an
+          application's per-person secret. Who they are stays on the application.
+        example: 2
+        type: integer
+      reasons:
+        items:
+          $ref: '#/definitions/projectsecret.Reason'
+        type: array
+      updated_at:
+        type: string
+      updated_by:
+        example: dana@example.com
+        type: string
+    type: object
+  projectsecret.View:
+    properties:
+      hidden:
+        description: Hidden is how many more relate to the project, counted and never
+          named.
+        example: 4
+        type: integer
+      named:
+        description: Named is the secrets whose names the reader may see.
+        items:
+          $ref: '#/definitions/projectsecret.Secret'
         type: array
     type: object
   prompt.Argument:
@@ -18846,6 +19389,36 @@ definitions:
         description: 'Subject is what differs: an output''s name, a column, a tool.'
         type: string
     type: object
+  scriptdraft.WriteCount:
+    properties:
+      call:
+        description: |-
+          Call names the call the write barrier decided on: the tool, and the
+          action or method that made it a write where the tool has one.
+        example: manage_resource action=create
+        type: string
+      count:
+        example: 50
+        type: integer
+      tool:
+        description: Tool is the tool the script called.
+        example: manage_resource
+        type: string
+    type: object
+  scriptevents.NotRun:
+    properties:
+      count:
+        example: 3
+        type: integer
+      event_id:
+        example: evt_7c1e90
+        type: string
+      reason:
+        example: the script is disabled
+        type: string
+      received_at:
+        type: string
+    type: object
   scriptflow.Edge:
     properties:
       change:
@@ -19216,6 +19789,12 @@ definitions:
         type: string
       enabled:
         type: boolean
+      events_not_run:
+        allOf:
+        - $ref: '#/definitions/scriptevents.NotRun'
+        description: |-
+          EventsNotRun is the events a webhook handler could not start a run for
+          since the last run it did start (#3193), nil for none.
       id:
         type: string
       kind:
@@ -20159,11 +20738,15 @@ definitions:
         type: string
       shared_code:
         description: |-
-          SharedCode is each function of the saved source a library or another
+          SharedCode is each function this edit adds that a library or another
           script already defines (#2273), never a refusal; empty when none.
+          SharedCodeCount is how many more the saved version already had (#3198).
         items:
           $ref: '#/definitions/scriptshare.Match'
         type: array
+      shared_code_count:
+        example: 3
+        type: integer
     type: object
   scripthttp.validateResponse:
     properties:
@@ -25669,6 +26252,201 @@ definitions:
         example: 200
         type: integer
     type: object
+  timeline.Choices:
+    properties:
+      actions:
+        items:
+          type: string
+        type: array
+      kinds:
+        items:
+          type: string
+        type: array
+      people:
+        items:
+          type: string
+        type: array
+    type: object
+  timeline.DayRuns:
+    properties:
+      failed:
+        type: integer
+      from:
+        type: string
+      runs:
+        type: integer
+      to:
+        type: string
+    type: object
+  timeline.Entry:
+    properties:
+      action:
+        description: Action is what happened; a run row's is "ran".
+        example: promoted
+        type: string
+      actor:
+        description: |-
+          Actor is the person the change was made by or for, and Agent whether a
+          tool call made it for them. Who is the two as a reader is shown them.
+        example: dana@example.com
+        type: string
+      agent:
+        type: boolean
+      at:
+        type: string
+      before_link:
+        description: BeforeLink marks work done before the item was linked to the
+          project.
+        type: boolean
+      id:
+        example: p1042
+        type: string
+      kind:
+        example: site
+        type: string
+      link:
+        example: release
+        type: string
+      name:
+        example: acme-preview
+        type: string
+      note:
+        description: Note is the note or change summary written with the change.
+        example: Booking form on the home page
+        type: string
+      path:
+        description: Path is where it happened in the portal, and Link what is there.
+        example: /portal/sites/acme-preview/releases/14
+        type: string
+      portal_url:
+        type: string
+      project:
+        description: Project is the project the entry is of.
+        example: prj_7c1f
+        type: string
+      project_name:
+        example: Acme website
+        type: string
+      runs:
+        allOf:
+        - $ref: '#/definitions/timeline.RunDay'
+        description: Runs is a run row's day.
+      summary:
+        description: |-
+          Summary is the entry in one line; Name is the part of it that is the
+          item's name.
+        example: acme-preview promoted to prod, release 14
+        type: string
+      who:
+        example: agent for dana@example.com
+        type: string
+    type: object
+  timeline.Lane:
+    properties:
+      kind:
+        example: site
+        type: string
+      marks:
+        items:
+          $ref: '#/definitions/timeline.Mark'
+        type: array
+    type: object
+  timeline.Mark:
+    properties:
+      count:
+        type: integer
+      from:
+        type: string
+      rolled_back:
+        description: RolledBack is how many of them are a rollback.
+        type: integer
+      to:
+        type: string
+    type: object
+  timeline.Marks:
+    properties:
+      created_at:
+        description: Created is when the project was made, and CreatedBy who made
+          it.
+        type: string
+      created_by:
+        type: string
+      days:
+        description: |-
+          Days is the automations' runs of each day, and Failures when the failed
+          ones started.
+        items:
+          $ref: '#/definitions/timeline.DayRuns'
+        type: array
+      failures:
+        items:
+          type: string
+        type: array
+      from:
+        type: string
+      lanes:
+        description: Lanes is the kinds with a change in the range, in drawing order.
+        items:
+          $ref: '#/definitions/timeline.Lane'
+        type: array
+      runs_kept_days:
+        type: integer
+      to:
+        type: string
+    type: object
+  timeline.Page:
+    properties:
+      entries:
+        items:
+          $ref: '#/definitions/timeline.Entry'
+        type: array
+      next_cursor:
+        type: string
+      runs_kept_days:
+        description: RunsKeptDays is how long a run is kept; older days have no runs
+          to show.
+        type: integer
+    type: object
+  timeline.Run:
+    properties:
+      at:
+        type: string
+      id:
+        type: string
+      path:
+        example: /portal/automations/scr_1/runs/run_1
+        type: string
+      status:
+        example: failed
+        type: string
+    type: object
+  timeline.RunDay:
+    properties:
+      automation:
+        type: string
+      day:
+        example: "2026-12-18"
+        type: string
+      failed:
+        type: integer
+      from:
+        type: string
+      runs:
+        type: integer
+      succeeded:
+        type: integer
+      to:
+        type: string
+    type: object
+  timeline.Runs:
+    properties:
+      runs:
+        items:
+          $ref: '#/definitions/timeline.Run'
+        type: array
+      total:
+        type: integer
+    type: object
   toolkit.ConnectionHealthWire:
     properties:
       last_error:
@@ -27596,6 +28374,55 @@ definitions:
       http_status:
         type: integer
       source:
+        type: string
+    type: object
+  work.Item:
+    properties:
+      facts:
+        additionalProperties: {}
+        type: object
+      id:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+      reasons:
+        items:
+          $ref: '#/definitions/work.Reason'
+        type: array
+      uses:
+        description: |-
+          Uses is what a linked automation, application or site uses that the
+          reader may open, and UsesHidden how many more it uses that they may
+          not (#2996).
+        items:
+          $ref: '#/definitions/project.ItemRef'
+        type: array
+      uses_hidden:
+        type: integer
+    type: object
+  work.Reason:
+    properties:
+      attribute:
+        example: client-project.billing-code
+        type: string
+      label:
+        example: Billing code
+        type: string
+      project:
+        description: |-
+          Project is the project the item is there through, "" when the item holds
+          the value itself.
+        example: prj_7c1f
+        type: string
+      project_name:
+        example: Acme website
+        type: string
+      text:
+        example: ACME-2041
         type: string
     type: object
 host: localhost:8080
@@ -29686,6 +30513,284 @@ paths:
       summary: Revert asset version
       tags:
       - Portal Assets
+  /admin/attribute-groups:
+    get:
+      description: Every attribute group with its attributes and options, retired
+        ones included, and how many items hold a value for each (#3156).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Groups'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List every attribute group
+      tags:
+      - Attributes
+    post:
+      consumes:
+      - application/json
+      description: Creates a group with no attributes (#3156). Its key is made from
+        its name and never changes. A name that looks like one in use is answered
+        409 with the names, and accepted with new set.
+      parameters:
+      - description: The group
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.GroupInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Group'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/attributehttp.AlikeAnswer'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create an attribute group
+      tags:
+      - Attributes
+  /admin/attribute-groups-order:
+    put:
+      consumes:
+      - application/json
+      description: Places the groups in the order of the keys given (#3156).
+      parameters:
+      - description: Every group's key, in order
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.Order'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Groups'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Order the attribute groups
+      tags:
+      - Attributes
+  /admin/attribute-groups/{group}:
+    put:
+      consumes:
+      - application/json
+      description: Changes a group's name, description, default visibility, the kinds
+        it applies to and whether every project carries it (#3156). A kind taken off
+        hides the group on its items and keeps their values.
+      parameters:
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      - description: The group
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.GroupInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Group'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change an attribute group
+      tags:
+      - Attributes
+  /admin/attribute-groups/{group}/attribute-order:
+    put:
+      consumes:
+      - application/json
+      description: Places a group's attributes in the order of the keys given (#3156).
+      parameters:
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      - description: Every attribute's key, in order
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.Order'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Groups'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Order a group's attributes
+      tags:
+      - Attributes
+  /admin/attribute-groups/{group}/attributes:
+    post:
+      consumes:
+      - application/json
+      description: 'Adds an attribute to a group (#3156): text, long_text, whole_number,
+        number, money, yes_no, date, choice, email, phone, link, person or connection.
+        Its key is made from its name and never changes. A name that looks like one
+        in use is answered 409 with the names, and accepted with new set.'
+      parameters:
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      - description: The attribute
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.AttributeInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Attribute'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/attributehttp.AlikeAnswer'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create an attribute
+      tags:
+      - Attributes
+  /admin/attribute-groups/{group}/attributes/{attribute}:
+    put:
+      consumes:
+      - application/json
+      description: 'Changes an attribute and its options (#3156). Its type stays while
+        an item holds a value. An attribute or option is retired, never deleted: what
+        holds it keeps it. An attribute made managers-only leaves the search index
+        at once.'
+      parameters:
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      - description: The attribute's key
+        in: path
+        name: attribute
+        required: true
+        type: string
+      - description: The attribute
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.AttributeInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Attribute'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/attributehttp.AlikeAnswer'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change an attribute
+      tags:
+      - Attributes
+  /admin/attribute-groups/{group}/attributes/{attribute}/merge:
+    post:
+      consumes:
+      - application/json
+      description: Moves every value of one option to another and keeps the first's
+        spellings as the other's aliases (#3156), so a later write of them means the
+        one that stayed.
+      parameters:
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      - description: The attribute's key
+        in: path
+        name: attribute
+        required: true
+        type: string
+      - description: The options
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.MergeInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Attribute'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Merge two options
+      tags:
+      - Attributes
   /admin/audit/events:
     get:
       description: 'Returns paginated audit events with optional filtering. total
@@ -35163,56 +36268,6 @@ paths:
       summary: Prompts to post platform feedback, and posts, per persona
       tags:
       - Platform feedback
-  /admin/project-fields:
-    put:
-      consumes:
-      - application/json
-      description: 'Adds a field every project carries, or changes one by id (#2892):
-        text, long_text, date, link, person, choice or connection; required; visible
-        to the team or to leads. A field with values keeps its type, and an option
-        a project uses stays.'
-      parameters:
-      - description: The field
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/project.Field'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/project.Field'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpjson.ProblemDetail'
-      security:
-      - ApiKeyAuth: []
-      - BearerAuth: []
-      summary: Add or change a project field
-      tags:
-      - Projects
-  /admin/project-fields/{id}:
-    delete:
-      description: Removes a field and every project's value for it (#2892).
-      parameters:
-      - description: Field id
-        in: path
-        name: id
-        required: true
-        type: string
-      responses:
-        "204":
-          description: No Content
-      security:
-      - ApiKeyAuth: []
-      - BearerAuth: []
-      summary: Delete a project field
-      tags:
-      - Projects
   /admin/prompt-collections:
     get:
       description: Returns every prompt collection with its member prompt count, ordered
@@ -44323,6 +45378,169 @@ paths:
       summary: Search assets
       tags:
       - Assets
+  /portal/attribute-groups:
+    get:
+      description: 'The attribute groups an item of a kind can carry, with their attributes
+        and options (#3156): what an attribute filter and Add attribute group offer.
+        A managers-only attribute is listed only to someone who manages an item carrying
+        its group. People of an external persona get none.'
+      parameters:
+      - description: Only the groups this kind carries
+        in: query
+        name: kind
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Groups'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List attribute groups
+      tags:
+      - Attributes
+  /portal/attribute-matches:
+    get:
+      description: The ids of the items of a kind that hold every value asked for
+        (#3156), themselves or through a project the caller can open, each with how
+        it matched. Each attr is <group>.<attribute>:<op>:<value>, with op is, contains,
+        before, after, between (from..to), set, not_set or id, which names a stored
+        value an address must not spell out. A managers-only attribute is refused
+        to anyone who manages no item carrying it, in the words an unknown one is.
+      parameters:
+      - description: The list's kind
+        in: query
+        name: kind
+        required: true
+        type: string
+      - collectionFormat: multi
+        description: The filters, all of which an item matches
+        in: query
+        items:
+          type: string
+        name: attr
+        required: true
+        type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Matches'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Filter a list by attributes
+      tags:
+      - Attributes
+  /portal/attribute-value-id:
+    post:
+      consumes:
+      - application/json
+      description: 'The id an address names a value by where it must not spell the
+        value out (#3156): an email address, a phone number, or any managers-only
+        value. The value is sent in the body. The id is empty when no item the caller
+        sees holds the value.'
+      parameters:
+      - description: The value
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.ValueAsked'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.ValueNamed'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Name a value by its id
+      tags:
+      - Attributes
+  /portal/attribute-values:
+    post:
+      consumes:
+      - application/json
+      description: 'For up to 500 items of one kind, the attribute values each holds
+        that the caller sees (#3156): a list''s attribute columns. An item the caller
+        cannot open is left out.'
+      parameters:
+      - description: The items
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.ItemsAsked'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.ItemValues'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read the attributes of listed items
+      tags:
+      - Attributes
+  /portal/attribute-work:
+    get:
+      description: 'Every item the caller can open that holds the values asked for
+        (#3156), grouped by kind: the items holding them themselves, the projects
+        holding them, and what is linked to those projects and, unless sub_projects
+        is false, to the projects below them. Each says the attribute that matched
+        and the project it is there through. Filters are written as on /portal/attribute-matches.'
+      parameters:
+      - collectionFormat: multi
+        description: The filters
+        in: query
+        items:
+          type: string
+        name: attr
+        required: true
+        type: array
+      - description: Include sub-projects (default true)
+        in: query
+        name: sub_projects
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.WorkAnswer'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: All work with a value
+      tags:
+      - Attributes
   /portal/calls:
     get:
       description: 'Returns the calling user''s own data-access calls, newest first:
@@ -46624,6 +47842,91 @@ paths:
       summary: List a tool-call handler's failures
       tags:
       - Scripts
+  /portal/item-attributes:
+    get:
+      description: 'The attribute groups an item carries, each with the values the
+        caller sees and who set them last (#3156, #3157), and, for someone who manages
+        the item, the groups that can be added. A managers-only attribute is left
+        out for anyone else. An item the caller cannot open is 404, as one that does
+        not exist.'
+      parameters:
+      - description: The item's kind
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: The item's id, as its project link names it
+        in: query
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Card'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read an item's attributes
+      tags:
+      - Attributes
+    patch:
+      consumes:
+      - application/json
+      description: 'Sets values, adds a group or removes one (#3156, #3157). Someone
+        who can change the item sets the attributes its readers see; managers-only
+        attributes and groups take someone who manages it. Each value is checked by
+        its attribute''s type, and one holding a credential is refused naming the
+        attribute. A removed group keeps its values unless clear_values is set.'
+      parameters:
+      - description: The item's kind
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: The item's id
+        in: query
+        name: id
+        required: true
+        type: string
+      - description: The change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/attributehttp.ItemChange'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attribute.Card'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change an item's attributes
+      tags:
+      - Attributes
   /portal/item-projects:
     get:
       description: 'The projects an item is linked to that the caller is on the team
@@ -46639,7 +47942,7 @@ paths:
         name: item
         type: string
       - description: 'Several items'' ids, comma-separated: answers each item''s projects
-          by id (#2990)'
+          by id (#2990); for kind secret, the projects whose work it relates to (#3158)'
         in: query
         name: items
         type: string
@@ -47987,7 +49290,9 @@ paths:
     get:
       description: 'For each active project the caller is on, how many items of the
         kind linked to it the caller can open, its sub-projects'' included unless
-        sub=0 (#2990): the counts the Project filter shows.'
+        sub=0 (#2990): the counts the Project filter shows. For kind secret, which
+        an administrator alone may ask for, how many secrets relate to the project''s
+        work (#3158).'
       parameters:
       - description: The kind counted
         in: query
@@ -48011,25 +49316,6 @@ paths:
       summary: Count each project's items of a kind
       tags:
       - Projects
-  /portal/project-fields:
-    get:
-      description: 'The fields an administrator defines for every project, in order
-        (#2892): the new-project form shows them. To an administrator each field also
-        carries `uses`, how many projects hold a value for it (#3097), read in one
-        grouped count; anyone else''s answer has no `uses`.'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/projecthttp.FieldList'
-      security:
-      - ApiKeyAuth: []
-      - BearerAuth: []
-      summary: List project fields
-      tags:
-      - Projects
   /portal/project-webhook-sources:
     get:
       description: Every webhook source, with its input and status, as the items Link
@@ -48050,9 +49336,10 @@ paths:
       - Projects
   /portal/projects:
     get:
-      description: The projects the caller is on the team of, directly or through
-        a parent project or a persona, each with the caller's role (#2892). Archived
-        projects are listed only with status=archived or status=any.
+      description: 'The projects the caller is on the team of, directly or through
+        a parent project or a persona, each with the caller''s role and the attribute
+        values it holds that the caller sees (#2892, #3156). Archived projects are
+        listed only with status=archived or status=any.'
       parameters:
       - description: Name or description holds this
         in: query
@@ -48084,8 +49371,8 @@ paths:
       - application/json
       description: Creates a project with the caller its first Lead and a brief knowledge
         page (#2892). Under a parent the caller is Member or Lead of; three levels
-        at most. Every required field is set; a value holding a credential is refused
-        naming the field.
+        at most. It carries every group marked on every project and starts with the
+        values in attributes; a value holding a credential is refused naming the attribute.
       parameters:
       - description: The project
         in: body
@@ -48112,9 +49399,9 @@ paths:
       - Projects
   /portal/projects/{id}:
     delete:
-      description: 'Deletes a project with no sub-projects (Lead): its team, field
-        values, links and relations, and its knowledge pages (#2892). The linked items
-        themselves are untouched.'
+      description: 'Deletes a project with no sub-projects (Lead): its team, attributes,
+        links and relations, and its knowledge pages (#2892). The linked items themselves
+        are untouched.'
       parameters:
       - description: Project id
         in: path
@@ -48144,12 +49431,12 @@ paths:
       - Projects
     get:
       description: 'A project as the caller sees it (#2892): the caller''s role, the
-        parent when they see it, the fields they may see (a leads-only field to leads;
-        a connection field to a connection they do not see reads as set, without its
-        name), the team and the members it inherits, sub-projects, related projects,
-        the brief, and the linked items they may open, by kind. What the project''s
-        work uses is read from GET /portal/projects/{id}/uses (#3000). A project the
-        caller is on no team of is 404.'
+        parent when they see it, the attribute groups it carries with the values they
+        may see (a managers-only attribute is left out for anyone but a Lead; a connection
+        they do not see reads as set, without its name), the team and the members
+        it inherits, sub-projects, related projects, the brief, and the linked items
+        they may open, by kind. What the project''s work uses is read from GET /portal/projects/{id}/uses
+        (#3000). A project the caller is on no team of is 404.'
       parameters:
       - description: Project id
         in: path
@@ -48176,10 +49463,9 @@ paths:
     patch:
       consumes:
       - application/json
-      description: The description and team-visible field values take Member; the
-        name, status (archive or reopen), parent and leads-only fields take Lead (#2892).
-        A move that would put a project under itself or past three levels is refused.
-        A field value "" clears it.
+      description: The description takes Member; the name, status (archive or reopen)
+        and parent take Lead (#2892). A move that would put a project under itself
+        or past three levels is refused. Attributes are set on PATCH /portal/item-attributes.
       parameters:
       - description: Project id
         in: path
@@ -48587,6 +49873,290 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Remove a relation
+      tags:
+      - Projects
+  /portal/projects/{id}/secrets:
+    get:
+      description: 'The secrets that relate to the project and why (#3158): the ones
+        a linked application stores, the ones its variables and its sign-in name,
+        the ones a connection the work uses sends or is allowed, and the ones an administrator
+        linked. An administrator sees every one by name; whoever may change a linked
+        application sees that application''s own by name; the rest, and for anyone
+        else all of them, are only counted, in hidden. No value is read or returned,
+        and a secret relating to a project grants nothing on it. A project the caller
+        is on no team of is 404.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Also what every sub-project's work relies on, each reason naming
+          the sub-project it comes from
+        in: query
+        name: include_sub_projects
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projectsecret.View'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: The stored secrets a project's work relies on
+      tags:
+      - Projects
+  /portal/projects/{id}/timeline:
+    get:
+      description: 'What happened in the project and when, newest first (#3159): its
+        own changes, and the releases, versions and runs of the linked work the caller
+        may open, each as far as that item''s own history shows it to them. An automation''s
+        runs are one entry for each day. Nothing the caller may not open is named,
+        counted or hinted at. An attribute''s entry names the attribute and never
+        a value.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The first day, or the time entries start at
+        in: query
+        name: from
+        type: string
+      - description: The last day, or the time entries are before
+        in: query
+        name: to
+        type: string
+      - collectionFormat: csv
+        description: Only these kinds
+        in: query
+        items:
+          enum:
+          - project
+          - site
+          - application
+          - automation
+          - asset
+          - knowledge_page
+          - resource
+          - prompt
+          type: string
+        name: kinds
+        type: array
+      - collectionFormat: csv
+        description: Only these actions, as GET .../timeline/filters lists them
+        in: query
+        items:
+          type: string
+        name: actions
+        type: array
+      - description: Only what this person, by email, or an agent for them did
+        in: query
+        name: actor
+        type: string
+      - description: Also every sub-project below, each entry labeled with its project
+        in: query
+        name: include_sub_projects
+        type: boolean
+      - description: How many entries, 50 when omitted and at most 200
+        in: query
+        name: limit
+        type: integer
+      - description: next_cursor of the page before
+        in: query
+        name: cursor
+        type: string
+      - description: The time zone days are cut in, by name; UTC when omitted
+        in: query
+        name: tz
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/timeline.Page'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: A project's history
+      tags:
+      - Projects
+  /portal/projects/{id}/timeline/filters:
+    get:
+      description: The kinds, the actions and the people of the entries the caller
+        sees, and no others (#3159).
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Also every sub-project below
+        in: query
+        name: include_sub_projects
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/timeline.Choices'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What a project's timeline can be narrowed by
+      tags:
+      - Projects
+  /portal/projects/{id}/timeline/marks:
+    get:
+      description: The changes of each kind in a range, counted where they stand together,
+        with each day's runs and when the failed ones started (#3159). Only what the
+        caller may open is counted. A range with no start begins at the first change
+        they see, and one with no end is up to now. At most 500 failed runs are marked,
+        the latest.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The first day, or the time the range starts at
+        in: query
+        name: from
+        type: string
+      - description: The last day, or the time the range ends before
+        in: query
+        name: to
+        type: string
+      - collectionFormat: csv
+        description: Only these kinds
+        in: query
+        items:
+          enum:
+          - project
+          - site
+          - application
+          - automation
+          - asset
+          - knowledge_page
+          - resource
+          - prompt
+          type: string
+        name: kinds
+        type: array
+      - collectionFormat: csv
+        description: Only these actions
+        in: query
+        items:
+          type: string
+        name: actions
+        type: array
+      - description: Only what this person, by email, or an agent for them did
+        in: query
+        name: actor
+        type: string
+      - description: Also every sub-project below
+        in: query
+        name: include_sub_projects
+        type: boolean
+      - description: The time zone days are cut in, by name; UTC when omitted
+        in: query
+        name: tz
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/timeline.Marks'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What a project's timeline draws
+      tags:
+      - Projects
+  /portal/projects/{id}/timeline/runs:
+    get:
+      description: 'The runs an automation''s entry stands for, newest first: when
+        each started, how it ended and where to open it (#3159). At most 500 are returned;
+        total is how many there are. An automation the caller may not open is answered
+        as missing.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The automation's id, as the entry names it
+        in: query
+        name: automation
+        required: true
+        type: string
+      - description: The first day, or the time the range starts at
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: The last day, or the time the range ends before
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Also the automations every sub-project below links
+        in: query
+        name: include_sub_projects
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/timeline.Runs'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: One linked automation's runs in a range
       tags:
       - Projects
   /portal/projects/{id}/uses:
@@ -51737,6 +53307,13 @@ paths:
         in: query
         name: sources
         type: string
+      - collectionFormat: multi
+        description: 'Attribute filters, every one of which must match: <group>.<attribute>:<is|contains|before|after|between|set|not_set|id>:<value>'
+        in: query
+        items:
+          type: string
+        name: attr
+        type: array
       - description: Display budget across all sources
         in: query
         name: limit
@@ -58185,6 +59762,8 @@ tags:
     description: "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."
   - name: "API Keys"
     description: "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."
+  - name: "Attributes"
+    description: "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."
   - name: "Audit"
     description: "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."
   - name: "Auth Keys"
@@ -58250,7 +59829,7 @@ tags:
   - name: "Access requests"
     description: "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."
   - name: "Projects"
-    description: "A team's place for a piece of work: its team and roles, the fields an administrator defines for every project, its brief and knowledge pages, its linked work by kind, related projects and sub-projects."
+    description: "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."
   - name: "Library"
     description: "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."
   - name: "Views"
@@ -58269,6 +59848,7 @@ x-tagGroups:
       - "API Keys"
       - "APIs"
       - "Assets"
+      - "Attributes"
       - "Collections"
       - "Data Catalog"
       - "Feedback"

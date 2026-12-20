@@ -2926,6 +2926,435 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/attribute-groups": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every attribute group with its attributes and options, retired ones included, and how many items hold a value for each (#3156).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "List every attribute group",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Groups"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a group with no attributes (#3156). Its key is made from its name and never changes. A name that looks like one in use is answered 409 with the names, and accepted with new set.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Create an attribute group",
+                "parameters": [
+                    {
+                        "description": "The group",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.GroupInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Group"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AlikeAnswer"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/attribute-groups-order": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Places the groups in the order of the keys given (#3156).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Order the attribute groups",
+                "parameters": [
+                    {
+                        "description": "Every group's key, in order",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Order"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Groups"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/attribute-groups/{group}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes a group's name, description, default visibility, the kinds it applies to and whether every project carries it (#3156). A kind taken off hides the group on its items and keeps their values.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Change an attribute group",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The group",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.GroupInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Group"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/attribute-groups/{group}/attribute-order": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Places a group's attributes in the order of the keys given (#3156).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Order a group's attributes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Every attribute's key, in order",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Order"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Groups"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/attribute-groups/{group}/attributes": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds an attribute to a group (#3156): text, long_text, whole_number, number, money, yes_no, date, choice, email, phone, link, person or connection. Its key is made from its name and never changes. A name that looks like one in use is answered 409 with the names, and accepted with new set.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Create an attribute",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The attribute",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AttributeInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Attribute"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AlikeAnswer"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/attribute-groups/{group}/attributes/{attribute}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes an attribute and its options (#3156). Its type stays while an item holds a value. An attribute or option is retired, never deleted: what holds it keeps it. An attribute made managers-only leaves the search index at once.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Change an attribute",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The attribute's key",
+                        "name": "attribute",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The attribute",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AttributeInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Attribute"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.AlikeAnswer"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/attribute-groups/{group}/attributes/{attribute}/merge": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves every value of one option to another and keeps the first's spellings as the other's aliases (#3156), so a later write of them means the one that stayed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Merge two options",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The attribute's key",
+                        "name": "attribute",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The options",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.MergeInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Attribute"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/audit/events": {
             "get": {
                 "security": [
@@ -11071,85 +11500,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
-                    }
-                }
-            }
-        },
-        "/admin/project-fields": {
-            "put": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Adds a field every project carries, or changes one by id (#2892): text, long_text, date, link, person, choice or connection; required; visible to the team or to leads. A field with values keeps its type, and an option a project uses stays.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Add or change a project field",
-                "parameters": [
-                    {
-                        "description": "The field",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/project.Field"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/project.Field"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpjson.ProblemDetail"
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/project-fields/{id}": {
-            "delete": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Removes a field and every project's value for it (#2892).",
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "Delete a project field",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Field id",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
                     }
                 }
             }
@@ -24605,6 +24955,245 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/attribute-groups": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The attribute groups an item of a kind can carry, with their attributes and options (#3156): what an attribute filter and Add attribute group offer. A managers-only attribute is listed only to someone who manages an item carrying its group. People of an external persona get none.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "List attribute groups",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the groups this kind carries",
+                        "name": "kind",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Groups"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/attribute-matches": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The ids of the items of a kind that hold every value asked for (#3156), themselves or through a project the caller can open, each with how it matched. Each attr is \u003cgroup\u003e.\u003cattribute\u003e:\u003cop\u003e:\u003cvalue\u003e, with op is, contains, before, after, between (from..to), set, not_set or id, which names a stored value an address must not spell out. A managers-only attribute is refused to anyone who manages no item carrying it, in the words an unknown one is.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Filter a list by attributes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The list's kind",
+                        "name": "kind",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "The filters, all of which an item matches",
+                        "name": "attr",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Matches"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/attribute-value-id": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The id an address names a value by where it must not spell the value out (#3156): an email address, a phone number, or any managers-only value. The value is sent in the body. The id is empty when no item the caller sees holds the value.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Name a value by its id",
+                "parameters": [
+                    {
+                        "description": "The value",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.ValueAsked"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.ValueNamed"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/attribute-values": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For up to 500 items of one kind, the attribute values each holds that the caller sees (#3156): a list's attribute columns. An item the caller cannot open is left out.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Read the attributes of listed items",
+                "parameters": [
+                    {
+                        "description": "The items",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.ItemsAsked"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.ItemValues"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/attribute-work": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every item the caller can open that holds the values asked for (#3156), grouped by kind: the items holding them themselves, the projects holding them, and what is linked to those projects and, unless sub_projects is false, to the projects below them. Each says the attribute that matched and the project it is there through. Filters are written as on /portal/attribute-matches.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "All work with a value",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "The filters",
+                        "name": "attr",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include sub-projects (default true)",
+                        "name": "sub_projects",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.WorkAnswer"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/calls": {
             "get": {
                 "security": [
@@ -28025,6 +28614,128 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/item-attributes": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The attribute groups an item carries, each with the values the caller sees and who set them last (#3156, #3157), and, for someone who manages the item, the groups that can be added. A managers-only attribute is left out for anyone else. An item the caller cannot open is 404, as one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Read an item's attributes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The item's kind",
+                        "name": "kind",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The item's id, as its project link names it",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Card"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets values, adds a group or removes one (#3156, #3157). Someone who can change the item sets the attributes its readers see; managers-only attributes and groups take someone who manages it. Each value is checked by its attribute's type, and one holding a credential is refused naming the attribute. A removed group keeps its values unless clear_values is set.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Change an item's attributes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The item's kind",
+                        "name": "kind",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The item's id",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "description": "The change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.ItemChange"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attribute.Card"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/item-projects": {
             "get": {
                 "security": [
@@ -28059,7 +28770,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Several items' ids, comma-separated: answers each item's projects by id (#2990)",
+                        "description": "Several items' ids, comma-separated: answers each item's projects by id (#2990); for kind secret, the projects whose work it relates to (#3158)",
                         "name": "items",
                         "in": "query"
                     }
@@ -30101,7 +30812,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For each active project the caller is on, how many items of the kind linked to it the caller can open, its sub-projects' included unless sub=0 (#2990): the counts the Project filter shows.",
+                "description": "For each active project the caller is on, how many items of the kind linked to it the caller can open, its sub-projects' included unless sub=0 (#2990): the counts the Project filter shows. For kind secret, which an administrator alone may ask for, how many secrets relate to the project's work (#3158).",
                 "produces": [
                     "application/json"
                 ],
@@ -30129,34 +30840,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/projecthttp.ProjectCounts"
-                        }
-                    }
-                }
-            }
-        },
-        "/portal/project-fields": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "The fields an administrator defines for every project, in order (#2892): the new-project form shows them. To an administrator each field also carries ` + "`" + `uses` + "`" + `, how many projects hold a value for it (#3097), read in one grouped count; anyone else's answer has no ` + "`" + `uses` + "`" + `.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Projects"
-                ],
-                "summary": "List project fields",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/projecthttp.FieldList"
                         }
                     }
                 }
@@ -30200,7 +30883,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The projects the caller is on the team of, directly or through a parent project or a persona, each with the caller's role (#2892). Archived projects are listed only with status=archived or status=any.",
+                "description": "The projects the caller is on the team of, directly or through a parent project or a persona, each with the caller's role and the attribute values it holds that the caller sees (#2892, #3156). Archived projects are listed only with status=archived or status=any.",
                 "produces": [
                     "application/json"
                 ],
@@ -30246,7 +30929,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a project with the caller its first Lead and a brief knowledge page (#2892). Under a parent the caller is Member or Lead of; three levels at most. Every required field is set; a value holding a credential is refused naming the field.",
+                "description": "Creates a project with the caller its first Lead and a brief knowledge page (#2892). Under a parent the caller is Member or Lead of; three levels at most. It carries every group marked on every project and starts with the values in attributes; a value holding a credential is refused naming the attribute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -30294,7 +30977,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A project as the caller sees it (#2892): the caller's role, the parent when they see it, the fields they may see (a leads-only field to leads; a connection field to a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.",
+                "description": "A project as the caller sees it (#2892): the caller's role, the parent when they see it, the attribute groups it carries with the values they may see (a managers-only attribute is left out for anyone but a Lead; a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -30335,7 +31018,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a project with no sub-projects (Lead): its team, field values, links and relations, and its knowledge pages (#2892). The linked items themselves are untouched.",
+                "description": "Deletes a project with no sub-projects (Lead): its team, attributes, links and relations, and its knowledge pages (#2892). The linked items themselves are untouched.",
                 "tags": [
                     "Projects"
                 ],
@@ -30382,7 +31065,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The description and team-visible field values take Member; the name, status (archive or reopen), parent and leads-only fields take Lead (#2892). A move that would put a project under itself or past three levels is refused. A field value \"\" clears it.",
+                "description": "The description takes Member; the name, status (archive or reopen) and parent take Lead (#2892). A move that would put a project under itself or past three levels is refused. Attributes are set on PATCH /portal/item-attributes.",
                 "consumes": [
                     "application/json"
                 ],
@@ -31008,6 +31691,410 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/secrets": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The secrets that relate to the project and why (#3158): the ones a linked application stores, the ones its variables and its sign-in name, the ones a connection the work uses sends or is allowed, and the ones an administrator linked. An administrator sees every one by name; whoever may change a linked application sees that application's own by name; the rest, and for anyone else all of them, are only counted, in hidden. No value is read or returned, and a secret relating to a project grants nothing on it. A project the caller is on no team of is 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "The stored secrets a project's work relies on",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also what every sub-project's work relies on, each reason naming the sub-project it comes from",
+                        "name": "include_sub_projects",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projectsecret.View"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/timeline": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What happened in the project and when, newest first (#3159): its own changes, and the releases, versions and runs of the linked work the caller may open, each as far as that item's own history shows it to them. An automation's runs are one entry for each day. Nothing the caller may not open is named, counted or hinted at. An attribute's entry names the attribute and never a value.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "A project's history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time entries start at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, or the time entries are before",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "project",
+                                "site",
+                                "application",
+                                "automation",
+                                "asset",
+                                "knowledge_page",
+                                "resource",
+                                "prompt"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only these kinds",
+                        "name": "kinds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only these actions, as GET .../timeline/filters lists them",
+                        "name": "actions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only what this person, by email, or an agent for them did",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also every sub-project below, each entry labeled with its project",
+                        "name": "include_sub_projects",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many entries, 50 when omitted and at most 200",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "next_cursor of the page before",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone days are cut in, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/timeline/filters": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The kinds, the actions and the people of the entries the caller sees, and no others (#3159).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "What a project's timeline can be narrowed by",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also every sub-project below",
+                        "name": "include_sub_projects",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Choices"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/timeline/marks": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The changes of each kind in a range, counted where they stand together, with each day's runs and when the failed ones started (#3159). Only what the caller may open is counted. A range with no start begins at the first change they see, and one with no end is up to now. At most 500 failed runs are marked, the latest.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "What a project's timeline draws",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time the range starts at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, or the time the range ends before",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "project",
+                                "site",
+                                "application",
+                                "automation",
+                                "asset",
+                                "knowledge_page",
+                                "resource",
+                                "prompt"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only these kinds",
+                        "name": "kinds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only these actions",
+                        "name": "actions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only what this person, by email, or an agent for them did",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also every sub-project below",
+                        "name": "include_sub_projects",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone days are cut in, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Marks"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/timeline/runs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The runs an automation's entry stands for, newest first: when each started, how it ended and where to open it (#3159). At most 500 are returned; total is how many there are. An automation the caller may not open is answered as missing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "One linked automation's runs in a range",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The automation's id, as the entry names it",
+                        "name": "automation",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time the range starts at",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, or the time the range ends before",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also the automations every sub-project below links",
+                        "name": "include_sub_projects",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Runs"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
                     }
                 }
             }
@@ -35566,6 +36653,16 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Narrow to specific sources (repeatable)",
                         "name": "sources",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Attribute filters, every one of which must match: \u003cgroup\u003e.\u003cattribute\u003e:\u003cis|contains|before|after|between|set|not_set|id\u003e:\u003cvalue\u003e",
+                        "name": "attr",
                         "in": "query"
                     },
                     {
@@ -47706,6 +48803,10 @@ const docTemplate = `{
                     "description": "BodyBytes is the size of the body as read from the upstream,\nbefore decoding. Reported on every response; zero when no body was\nreturned. It is not what the call cost a model's context: that is\nthe rendered result, which the platform's context budget bounds and\nwhich a cut body may make smaller than this (issues #1606, #1878).",
                     "type": "integer"
                 },
+                "body_bytes_at_least": {
+                    "description": "AtLeast is true when reading stopped at the most one response is read,\nso body_bytes is the least the body can hold.",
+                    "type": "boolean"
+                },
                 "body_items": {
                     "description": "BodyItems is set when a list body was cut to fit a model client's\ncontext budget (#1915): how many of the response's items are shown.",
                     "allOf": [
@@ -47714,8 +48815,21 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "body_note": {
+                    "description": "Note says the body was left out and how to get it.",
+                    "type": "string"
+                },
+                "body_sha256": {
+                    "description": "SHA256 is the digest of the whole body in hexadecimal, absent when the\nbody was not read to its end.",
+                    "type": "string"
+                },
                 "body_truncated": {
                     "type": "boolean"
+                },
+                "content_type": {
+                    "description": "ContentType is the type the body was sent as.",
+                    "type": "string",
+                    "example": "image/png"
                 },
                 "duration_ms": {
                     "type": "integer"
@@ -52510,6 +53624,655 @@ const docTemplate = `{
                 }
             }
         },
+        "attribute.Alike": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "type": "string",
+                    "example": "Client contact"
+                },
+                "group": {
+                    "type": "string",
+                    "example": "Client project"
+                },
+                "option": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "person"
+                },
+                "uses": {
+                    "type": "integer"
+                }
+            }
+        },
+        "attribute.Attribute": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "USD"
+                },
+                "group_id": {
+                    "type": "string"
+                },
+                "help": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "atr_billing_code"
+                },
+                "key": {
+                    "description": "Key names the attribute in its group and never changes.",
+                    "type": "string",
+                    "example": "billing-code"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Billing code"
+                },
+                "multiple": {
+                    "description": "Multiple lets an item hold several values, kept in the order given.",
+                    "type": "boolean"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Option"
+                    }
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "required": {
+                    "description": "Required flags an item that holds no value; it never refuses a save.",
+                    "type": "boolean"
+                },
+                "retired": {
+                    "type": "boolean"
+                },
+                "show_in_lists": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "text"
+                },
+                "unit": {
+                    "description": "Unit is the word after a number, and Currency what an amount starts in.",
+                    "type": "string",
+                    "example": "km"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "uses": {
+                    "description": "Uses is how many items hold a value, listed to administrators only.",
+                    "type": "integer",
+                    "example": 14
+                },
+                "visibility": {
+                    "type": "string",
+                    "example": "readers"
+                }
+            }
+        },
+        "attribute.Card": {
+            "type": "object",
+            "properties": {
+                "addable": {
+                    "description": "Addable is the groups the reader may add to the item.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupRef"
+                    }
+                },
+                "can_manage": {
+                    "type": "boolean"
+                },
+                "can_write": {
+                    "description": "CanWrite is a reader who sets the values they read, CanManage one who\nalso adds and removes groups.",
+                    "type": "boolean"
+                },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupView"
+                    }
+                }
+            }
+        },
+        "attribute.Choice": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "example": "priority"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Priority"
+                }
+            }
+        },
+        "attribute.Group": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Attribute"
+                    }
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Work done for a client"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "agr_client_project"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "client-project"
+                },
+                "kinds": {
+                    "description": "Kinds are the kinds of item that can carry the group.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Client project"
+                },
+                "on_every_project": {
+                    "description": "EveryProject makes the group appear on every project; otherwise it is\nadded to the items it fits.",
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "uses": {
+                    "description": "Uses is how many items of each kind hold a value for one of the group's\nattributes, listed to administrators only.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "visibility": {
+                    "description": "Visibility is who reads an attribute added to the group, unless the\nattribute says otherwise.",
+                    "type": "string",
+                    "example": "readers"
+                }
+            }
+        },
+        "attribute.GroupRef": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "equipment-review"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Equipment review"
+                }
+            }
+        },
+        "attribute.GroupView": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.View"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "held": {
+                    "description": "Held is how many values of the group the reader sees.",
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "client-project"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Client project"
+                },
+                "on_every_project": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "attribute.Option": {
+            "type": "object",
+            "properties": {
+                "aliases": {
+                    "description": "Aliases are other spellings that mean the option.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "priority"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Priority"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "retired": {
+                    "description": "Retired leaves the option out of the pickers; an item holding it keeps it.",
+                    "type": "boolean"
+                },
+                "uses": {
+                    "description": "Uses is how many items hold the option, listed to administrators only.",
+                    "type": "integer",
+                    "example": 4
+                }
+            }
+        },
+        "attribute.ValueView": {
+            "type": "object",
+            "properties": {
+                "by_id": {
+                    "description": "ByID says a portal address names the value by its id.",
+                    "type": "boolean"
+                },
+                "hidden": {
+                    "description": "Hidden is a connection the reader does not see: it reads as set, without\nits name.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "atv_91b2"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Mobile"
+                },
+                "retired": {
+                    "description": "Retired is an option that is no longer offered.",
+                    "type": "boolean"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "ACME-2041"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "ACME-2041"
+                }
+            }
+        },
+        "attribute.View": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string"
+                },
+                "help": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "billing-code"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Billing code"
+                },
+                "missing": {
+                    "description": "Missing is a required attribute that holds no value.",
+                    "type": "boolean"
+                },
+                "multiple": {
+                    "type": "boolean"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Choice"
+                    }
+                },
+                "required": {
+                    "type": "boolean"
+                },
+                "set_at": {
+                    "type": "string"
+                },
+                "set_by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "show_in_lists": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "text"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.ValueView"
+                    }
+                },
+                "visibility": {
+                    "type": "string",
+                    "example": "readers"
+                }
+            }
+        },
+        "attributehttp.AlikeAnswer": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string"
+                },
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Alike"
+                    }
+                }
+            }
+        },
+        "attributehttp.AttributeInput": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "USD"
+                },
+                "help": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Billing code"
+                },
+                "multiple": {
+                    "type": "boolean"
+                },
+                "new": {
+                    "description": "New confirms a name that looks like one in use.",
+                    "type": "boolean"
+                },
+                "options": {
+                    "description": "Options are a choice's, in order: one with a key is changed, one without\nadded, and one left out kept.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attributehttp.OptionInput"
+                    }
+                },
+                "required": {
+                    "type": "boolean"
+                },
+                "retired": {
+                    "description": "Retired leaves the attribute off items that hold no value for it.",
+                    "type": "boolean"
+                },
+                "show_in_lists": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "text"
+                },
+                "unit": {
+                    "type": "string",
+                    "example": "km"
+                },
+                "visibility": {
+                    "type": "string",
+                    "example": "readers"
+                }
+            }
+        },
+        "attributehttp.GroupInput": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "Work done for a client"
+                },
+                "kinds": {
+                    "description": "Kinds are the kinds of item that can carry the group.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Client project"
+                },
+                "new": {
+                    "description": "New confirms a name that looks like one in use.",
+                    "type": "boolean"
+                },
+                "on_every_project": {
+                    "type": "boolean"
+                },
+                "visibility": {
+                    "description": "Visibility is who reads an attribute added to the group, unless it says\notherwise: readers or managers.",
+                    "type": "string",
+                    "example": "readers"
+                }
+            }
+        },
+        "attributehttp.Groups": {
+            "type": "object",
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.Group"
+                    }
+                }
+            }
+        },
+        "attributehttp.ItemChange": {
+            "type": "object",
+            "properties": {
+                "add_group": {
+                    "type": "string",
+                    "example": "client-project"
+                },
+                "attributes": {
+                    "description": "Attributes is the new values by group key and attribute key; null clears\none.",
+                    "type": "object"
+                },
+                "clear_values": {
+                    "description": "ClearValues also deletes the values held for the removed group.",
+                    "type": "boolean"
+                },
+                "remove_group": {
+                    "type": "string"
+                }
+            }
+        },
+        "attributehttp.ItemValues": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/definitions/attribute.GroupView"
+                        }
+                    }
+                }
+            }
+        },
+        "attributehttp.ItemsAsked": {
+            "type": "object",
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "site"
+                }
+            }
+        },
+        "attributehttp.Looked": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "type": "string",
+                    "example": "client-project.billing-code"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Billing code"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "ACME-2041"
+                }
+            }
+        },
+        "attributehttp.Matches": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/definitions/work.Reason"
+                        }
+                    }
+                }
+            }
+        },
+        "attributehttp.MergeInput": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "example": "prio"
+                },
+                "into": {
+                    "type": "string",
+                    "example": "priority"
+                }
+            }
+        },
+        "attributehttp.OptionInput": {
+            "type": "object",
+            "properties": {
+                "aliases": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "key": {
+                    "type": "string",
+                    "example": "priority"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Priority"
+                },
+                "retired": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "attributehttp.Order": {
+            "type": "object",
+            "properties": {
+                "keys": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "attributehttp.ValueAsked": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "type": "string",
+                    "example": "client-project.email"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                }
+            }
+        },
+        "attributehttp.ValueNamed": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "atv_91b2"
+                }
+            }
+        },
+        "attributehttp.WorkAnswer": {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "description": "Filters is what was looked for, as a person reads it. One naming a value\nby its id carries the text only when the caller sees an item holding it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attributehttp.Looked"
+                    }
+                },
+                "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/definitions/work.Item"
+                        }
+                    }
+                },
+                "kinds": {
+                    "description": "Kinds is the order the kinds are shown in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "audit.BreakdownEntry": {
             "type": "object",
             "properties": {
@@ -55768,11 +57531,15 @@ const docTemplate = `{
                     }
                 },
                 "writes": {
-                    "description": "Writes lists the persisting platform.call calls the run made, empty\nunless it was run with allow_writes (#1664). Those calls landed, and this\nis the only place the response says so.",
+                    "description": "Writes lists the persisting calls the run made, one entry for each\ndistinct call with how many times it was made, empty unless it was run\nwith allow_writes (#1664, #3198). Those calls landed, and this is the\nonly place the response says so. WritesTotal is how many there were.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/scriptrun.WriteRecord"
+                        "$ref": "#/definitions/scriptdraft.WriteCount"
                     }
+                },
+                "writes_total": {
+                    "type": "integer",
+                    "example": 52
                 }
             }
         },
@@ -62741,6 +64508,21 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "matched": {
+                    "description": "Matched is how an item matched by its attributes, and PortalURL where\nit opens.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Billing code ACME-2041",
+                        " through Acme website"
+                    ]
+                },
+                "portal_url": {
+                    "type": "string",
+                    "example": "/portal/sites/acme-web"
+                },
                 "ref": {
                     "type": "string"
                 },
@@ -65489,115 +67271,6 @@ const docTemplate = `{
                 }
             }
         },
-        "project.Field": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "help": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string",
-                    "example": "fld_cost_center"
-                },
-                "label": {
-                    "type": "string",
-                    "example": "Cost center"
-                },
-                "options": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "position": {
-                    "type": "integer"
-                },
-                "required": {
-                    "type": "boolean"
-                },
-                "show_in_lists": {
-                    "description": "ShowInLists makes the field a column of project lists: the\nsub-projects table and the index (#2987).",
-                    "type": "boolean"
-                },
-                "type": {
-                    "type": "string",
-                    "example": "text"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "uses": {
-                    "description": "Uses is how many projects hold a value for the field (#3097), listed to\nadministrators only and absent for anyone else. A save ignores it.",
-                    "type": "integer",
-                    "example": 12
-                },
-                "visibility": {
-                    "type": "string",
-                    "example": "leads"
-                }
-            }
-        },
-        "project.FieldValue": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "help": {
-                    "type": "string"
-                },
-                "hidden": {
-                    "description": "Hidden is a connection field set to a connection the reader does not\nsee: it reads as set, without the name.",
-                    "type": "boolean"
-                },
-                "id": {
-                    "type": "string",
-                    "example": "fld_cost_center"
-                },
-                "label": {
-                    "type": "string",
-                    "example": "Cost center"
-                },
-                "options": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "position": {
-                    "type": "integer"
-                },
-                "required": {
-                    "type": "boolean"
-                },
-                "show_in_lists": {
-                    "description": "ShowInLists makes the field a column of project lists: the\nsub-projects table and the index (#2987).",
-                    "type": "boolean"
-                },
-                "type": {
-                    "type": "string",
-                    "example": "text"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "uses": {
-                    "description": "Uses is how many projects hold a value for the field (#3097), listed to\nadministrators only and absent for anyone else. A save ignores it.",
-                    "type": "integer",
-                    "example": 12
-                },
-                "value": {
-                    "type": "string"
-                },
-                "visibility": {
-                    "type": "string",
-                    "example": "leads"
-                }
-            }
-        },
         "project.InheritedMember": {
             "type": "object",
             "properties": {
@@ -65833,14 +67506,14 @@ const docTemplate = `{
         "project.SubProject": {
             "type": "object",
             "properties": {
-                "description": {
-                    "type": "string"
-                },
-                "fields": {
+                "attributes": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/project.FieldValue"
+                        "$ref": "#/definitions/attribute.View"
                     }
+                },
+                "description": {
+                    "type": "string"
                 },
                 "id": {
                     "type": "string"
@@ -65874,6 +67547,13 @@ const docTemplate = `{
         "project.Summary": {
             "type": "object",
             "properties": {
+                "attributes": {
+                    "description": "Attributes is the values the project holds that the reader sees (#3156),\nwhere the list was asked for them: an empty list for a project with none.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/attribute.GroupView"
+                    }
+                },
                 "brief_page_id": {
                     "type": "string",
                     "example": "kp_51b2..."
@@ -65976,6 +67656,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/project.Crumb"
                     }
                 },
+                "attributes": {
+                    "description": "Attributes is the attribute groups the project carries, with the values\nthe reader may see (#3156).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/attribute.Card"
+                        }
+                    ]
+                },
                 "brief": {
                     "$ref": "#/definitions/project.Page"
                 },
@@ -65999,12 +67687,6 @@ const docTemplate = `{
                 "description": {
                     "type": "string",
                     "example": "Replace the public site and add booking."
-                },
-                "fields": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/project.FieldValue"
-                    }
                 },
                 "id": {
                     "type": "string",
@@ -66103,15 +67785,17 @@ const docTemplate = `{
         "projecthttp.CreateRequest": {
             "type": "object",
             "properties": {
+                "add_group": {
+                    "type": "string",
+                    "example": "client-project"
+                },
+                "attributes": {
+                    "description": "Attributes is the values it starts with, by group key and attribute key,\nand AddGroup a group to add to it.",
+                    "type": "object"
+                },
                 "description": {
                     "type": "string",
                     "example": "Replace the public site and add booking."
-                },
-                "fields": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
                 },
                 "name": {
                     "type": "string",
@@ -66119,17 +67803,6 @@ const docTemplate = `{
                 },
                 "parent": {
                     "type": "string"
-                }
-            }
-        },
-        "projecthttp.FieldList": {
-            "type": "object",
-            "properties": {
-                "fields": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/project.Field"
-                    }
                 }
             }
         },
@@ -66217,12 +67890,6 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
-                "fields": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
                 "name": {
                     "type": "string"
                 },
@@ -66276,6 +67943,141 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/project.Item"
+                    }
+                }
+            }
+        },
+        "projectsecret.Reason": {
+            "type": "object",
+            "properties": {
+                "application": {
+                    "description": "Application, Variable and Environment are what names or stores it, and\nConnection what sends it, each \"\" where the reason has none.",
+                    "type": "string",
+                    "example": "booking"
+                },
+                "connection": {
+                    "type": "string",
+                    "example": "warehouse"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "project": {
+                    "description": "Project and ProjectName are the sub-project the reason comes from, \"\"\nfor the project itself.",
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Acme booking app"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "Named by MAIL_TOKEN in booking/prod"
+                },
+                "variable": {
+                    "type": "string",
+                    "example": "MAIL_TOKEN"
+                },
+                "why": {
+                    "type": "string",
+                    "enum": [
+                        "stored",
+                        "variable",
+                        "sign_in",
+                        "sent",
+                        "allowed",
+                        "linked"
+                    ],
+                    "example": "variable"
+                }
+            }
+        },
+        "projectsecret.Secret": {
+            "type": "object",
+            "properties": {
+                "allow_connections": {
+                    "description": "AllowConnections and AllowPersonas are where it may be sent and for\nwhom, no persona being any.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "allow_personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "application": {
+                    "description": "Application is the application the secret belongs to, \"\" for one an\nadministrator stored.",
+                    "type": "string",
+                    "example": "booking"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Token for the mail service"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "value",
+                        "totp"
+                    ],
+                    "example": "value"
+                },
+                "linked": {
+                    "description": "Linked reports a secret linked to the project itself, which an\nadministrator can unlink.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name is what a placeholder writes: a stored secret's name, or\napp/\u003capplication\u003e/\u003cname\u003e for an application's own.",
+                    "type": "string",
+                    "example": "acme-mail-token"
+                },
+                "not_stored": {
+                    "description": "NotStored marks, for an administrator, a name no stored secret has.",
+                    "type": "boolean"
+                },
+                "path": {
+                    "description": "Path is the page the secret is managed on, for a reader who may open it.",
+                    "type": "string",
+                    "example": "/portal/admin/secrets/acme-mail-token"
+                },
+                "people": {
+                    "description": "People is how many people have stored their own value of an\napplication's per-person secret. Who they are stays on the application.",
+                    "type": "integer",
+                    "example": 2
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projectsecret.Reason"
+                    }
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                }
+            }
+        },
+        "projectsecret.View": {
+            "type": "object",
+            "properties": {
+                "hidden": {
+                    "description": "Hidden is how many more relate to the project, counted and never named.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "named": {
+                    "description": "Named is the secrets whose names the reader may see.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projectsecret.Secret"
                     }
                 }
             }
@@ -68818,6 +70620,45 @@ const docTemplate = `{
                 }
             }
         },
+        "scriptdraft.WriteCount": {
+            "type": "object",
+            "properties": {
+                "call": {
+                    "description": "Call names the call the write barrier decided on: the tool, and the\naction or method that made it a write where the tool has one.",
+                    "type": "string",
+                    "example": "manage_resource action=create"
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "tool": {
+                    "description": "Tool is the tool the script called.",
+                    "type": "string",
+                    "example": "manage_resource"
+                }
+            }
+        },
+        "scriptevents.NotRun": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "event_id": {
+                    "type": "string",
+                    "example": "evt_7c1e90"
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "the script is disabled"
+                },
+                "received_at": {
+                    "type": "string"
+                }
+            }
+        },
         "scriptflow.Edge": {
             "type": "object",
             "properties": {
@@ -69282,6 +71123,14 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "events_not_run": {
+                    "description": "EventsNotRun is the events a webhook handler could not start a run for\nsince the last run it did start (#3193), nil for none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/scriptevents.NotRun"
+                        }
+                    ]
                 },
                 "id": {
                     "type": "string"
@@ -70334,11 +72183,15 @@ const docTemplate = `{
                     "example": "Saved, and this version is what runs now."
                 },
                 "shared_code": {
-                    "description": "SharedCode is each function of the saved source a library or another\nscript already defines (#2273), never a refusal; empty when none.",
+                    "description": "SharedCode is each function this edit adds that a library or another\nscript already defines (#2273), never a refusal; empty when none.\nSharedCodeCount is how many more the saved version already had (#3198).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/scriptshare.Match"
                     }
+                },
+                "shared_code_count": {
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -77070,6 +78923,278 @@ const docTemplate = `{
                 }
             }
         },
+        "timeline.Choices": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "timeline.DayRuns": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "runs": {
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "timeline.Entry": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "description": "Action is what happened; a run row's is \"ran\".",
+                    "type": "string",
+                    "example": "promoted"
+                },
+                "actor": {
+                    "description": "Actor is the person the change was made by or for, and Agent whether a\ntool call made it for them. Who is the two as a reader is shown them.",
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "agent": {
+                    "type": "boolean"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "before_link": {
+                    "description": "BeforeLink marks work done before the item was linked to the project.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "p1042"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "site"
+                },
+                "link": {
+                    "type": "string",
+                    "example": "release"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "acme-preview"
+                },
+                "note": {
+                    "description": "Note is the note or change summary written with the change.",
+                    "type": "string",
+                    "example": "Booking form on the home page"
+                },
+                "path": {
+                    "description": "Path is where it happened in the portal, and Link what is there.",
+                    "type": "string",
+                    "example": "/portal/sites/acme-preview/releases/14"
+                },
+                "portal_url": {
+                    "type": "string"
+                },
+                "project": {
+                    "description": "Project is the project the entry is of.",
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Acme website"
+                },
+                "runs": {
+                    "description": "Runs is a run row's day.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/timeline.RunDay"
+                        }
+                    ]
+                },
+                "summary": {
+                    "description": "Summary is the entry in one line; Name is the part of it that is the\nitem's name.",
+                    "type": "string",
+                    "example": "acme-preview promoted to prod, release 14"
+                },
+                "who": {
+                    "type": "string",
+                    "example": "agent for dana@example.com"
+                }
+            }
+        },
+        "timeline.Lane": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "example": "site"
+                },
+                "marks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.Mark"
+                    }
+                }
+            }
+        },
+        "timeline.Mark": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "rolled_back": {
+                    "description": "RolledBack is how many of them are a rollback.",
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "timeline.Marks": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "Created is when the project was made, and CreatedBy who made it.",
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "days": {
+                    "description": "Days is the automations' runs of each day, and Failures when the failed\nones started.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.DayRuns"
+                    }
+                },
+                "failures": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "lanes": {
+                    "description": "Lanes is the kinds with a change in the range, in drawing order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.Lane"
+                    }
+                },
+                "runs_kept_days": {
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "timeline.Page": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.Entry"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "runs_kept_days": {
+                    "description": "RunsKeptDays is how long a run is kept; older days have no runs to show.",
+                    "type": "integer"
+                }
+            }
+        },
+        "timeline.Run": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/portal/automations/scr_1/runs/run_1"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "failed"
+                }
+            }
+        },
+        "timeline.RunDay": {
+            "type": "object",
+            "properties": {
+                "automation": {
+                    "type": "string"
+                },
+                "day": {
+                    "type": "string",
+                    "example": "2026-12-18"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "runs": {
+                    "type": "integer"
+                },
+                "succeeded": {
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "timeline.Runs": {
+            "type": "object",
+            "properties": {
+                "runs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/timeline.Run"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "toolkit.ConnectionHealthWire": {
             "type": "object",
             "properties": {
@@ -79512,6 +81637,69 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "work.Item": {
+            "type": "object",
+            "properties": {
+                "facts": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/work.Reason"
+                    }
+                },
+                "uses": {
+                    "description": "Uses is what a linked automation, application or site uses that the\nreader may open, and UsesHidden how many more it uses that they may\nnot (#2996).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.ItemRef"
+                    }
+                },
+                "uses_hidden": {
+                    "type": "integer"
+                }
+            }
+        },
+        "work.Reason": {
+            "type": "object",
+            "properties": {
+                "attribute": {
+                    "type": "string",
+                    "example": "client-project.billing-code"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Billing code"
+                },
+                "project": {
+                    "description": "Project is the project the item is there through, \"\" when the item holds\nthe value itself.",
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Acme website"
+                },
+                "text": {
+                    "type": "string",
+                    "example": "ACME-2041"
+                }
+            }
         }
     },
     "securityDefinitions": {
@@ -79526,7 +81714,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, the fields an administrator defines for every project, its brief and knowledge pages, its linked work by kind, related projects and sub-projects."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

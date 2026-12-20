@@ -121,7 +121,7 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 	if err := existing.Validate(); err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
-	return h.persist(ctx, &before, existing, report)
+	return h.persist(ctx, &before, existing, report, nil)
 }
 
 // dryRunPatch answers a dry run of a patch that would leave after: the edits'

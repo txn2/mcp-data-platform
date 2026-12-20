@@ -1,11 +1,12 @@
 import { Loader2 } from "lucide-react";
 import { useFacets } from "@/api/resources/hooks";
 import type { Folder } from "@/api/resources/types";
+import { ListedAttributes } from "@/components/attributes/ListedAttributes";
 import { DownloadStatus } from "@/components/download/DownloadStatus";
 import { type Download, useDownload } from "@/components/download/useDownload";
 import { InfiniteFooter } from "@/components/InfiniteFooter";
 import { cn } from "@/lib/utils";
-import { displayPath } from "../scopes";
+import { displayPath, folderItemID } from "../scopes";
 import { downloadResource } from "./actions";
 import { EmptyFolder, SearchNote, SelectionBar, StatusLine } from "./Chrome";
 import { FmDialogs } from "./FmDialogs";
@@ -23,6 +24,7 @@ import { contextItems, projectItems, useFileManager, type FileManagerProps } fro
 type FM = ReturnType<typeof useFileManager>;
 
 const NO_FOLDERS: Folder[] = [];
+const STAY = () => undefined;
 
 /**
  * useDialogFolders is every folder of the library in view a dialog offers (a
@@ -36,6 +38,15 @@ function useDialogFolders(fm: FM): Folder[] {
   return fm.grantOnly ? all.filter((f) => fm.granted(fm.root, f.path)) : all;
 }
 
+/** listedItems is the files and folders in view, as the items their attributes are asked by. */
+function listedItems(fm: FM): { files: string[]; folders: string[] } {
+  if (fm.root.shared && !fm.data.flat) return { files: [], folders: [] };
+  return {
+    files: fm.data.entries.flatMap((e) => (e.kind === "file" ? [e.resource.id] : [])),
+    folders: fm.data.entries.flatMap((e) => (e.kind === "folder" ? [folderItemID(fm.root, e.path)] : [])),
+  };
+}
+
 /**
  * The Resources page as a file manager (#1872): a folder tree on the left, one
  * listing of the folder in view, a preview pane on the right, and the
@@ -47,11 +58,14 @@ export function FileManager(props: FileManagerProps) {
   const download = useDownload();
   const zip = useZipDownload(fm.root, fm.path, fm.picked, download, fm.show);
   const dialogFolders = useDialogFolders(fm);
+  const { files, folders } = listedItems(fm);
+  const onNavigate = props.onNavigate ?? STAY;
   return (
     <div
       data-testid="file-manager"
       className={cn(
-        "grid h-[calc(100dvh-11rem)] min-h-[520px] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-[10px] border bg-card text-sm",
+        props.filtersAbove ? "h-[calc(100dvh-13.75rem)]" : "h-[calc(100dvh-11rem)]",
+        "grid min-h-[520px] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-[10px] border bg-card text-sm",
         fm.confined
           ? "min-[761px]:grid-rows-[auto_minmax(0,1fr)_auto]"
           : "min-[761px]:grid-cols-[210px_minmax(0,1fr)] min-[761px]:grid-rows-[auto_minmax(0,1fr)_auto]",
@@ -69,15 +83,17 @@ export function FileManager(props: FileManagerProps) {
           people={fm.admin}
           externalFiles={fm.externalLevel !== "none"}
           projects={fm.projectRoots}
-          ownIDs={[fm.user?.user_id ?? "", fm.user?.email ?? ""].filter(Boolean)}
+          ownIDs={ownIDs(fm.user)}
           current={{ root: fm.root.key, path: fm.path, searching: fm.data.flat }}
           onOpen={(r, p) => fm.loc.go(r.key, p)}
           drop={{ accepts: (r, e) => fm.accepts(r, e), onDrop: fm.dropOn }}
         />
       </aside>
       )}
-      <Main fm={fm} zip={zip} />
-      <Pane fm={fm} download={download} zip={zip} />
+      <ListedAttributes kind="resource" ids={files} also={{ kind: "resource_folder", ids: folders }} onNavigate={onNavigate}>
+        <Main fm={fm} zip={zip} />
+      </ListedAttributes>
+      <Pane fm={fm} download={download} zip={zip} onNavigate={onNavigate} />
       <StatusLine
         folders={fm.data.entries.filter((e) => e.kind === "folder").length}
         files={fm.data.fileTotal}
@@ -106,6 +122,9 @@ export function FileManager(props: FileManagerProps) {
     </div>
   );
 }
+
+/** ownIDs is what the signed-in person's own library may be kept under. */
+const ownIDs = (user: FM["user"]) => [user?.user_id, user?.email].filter((id): id is string => !!id);
 
 /** gridColumns lays out the tree, the listing and the preview; a confined browser has no tree. */
 function gridColumns(confined: boolean, preview: boolean): string {
@@ -241,7 +260,7 @@ function Body({ fm, flat }: { fm: FM; flat: { query: string; within: boolean; ta
   );
 }
 
-function Pane({ fm, download, zip }: { fm: FM; download: Download; zip: ZipControls }) {
+function Pane({ fm, download, zip, onNavigate }: { fm: FM; download: Download; zip: ZipControls; onNavigate: (path: string) => void }) {
   const first = fm.picked[0];
   // The files shared with the caller open at their own page; there is no
   // folder to summarize beside them.
@@ -276,6 +295,7 @@ function Pane({ fm, download, zip }: { fm: FM; download: Download; zip: ZipContr
           onDelete: () => fm.act("delete"),
           onTagFilter: fm.loc.setTag,
           zip,
+          onNavigate,
         }}
       />
     </aside>

@@ -10,6 +10,8 @@ import type {
   WebhookStatusOverview,
   WebhookStatusRange,
 } from "@/api/admin/types";
+import { AttributeCells, AttributeHeads, ListedAttributes, useListedColumns } from "@/components/attributes/ListedAttributes";
+import { useProjectListing } from "@/components/projects/ProjectListing";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { relativeTime } from "@/components/provenance/parts";
@@ -131,6 +133,9 @@ export function WebhooksPage({ onNavigate }: { onNavigate: (path: string) => voi
   );
 }
 
+/** sourceNames is every source there is to show, from the health answer until the full one arrives. */
+const sourceNames = (data: WebhookStatusOverview | undefined, health: WebhookSourceHealth[] | undefined) => (data?.sources ?? health ?? []).map((s) => s.name);
+
 /** Overview is the page's sections once there are sources to show. */
 function Overview({
   data,
@@ -151,7 +156,7 @@ function Overview({
   const open = (name: string) => onNavigate(`/admin/webhooks/${encodeURIComponent(name)}`);
   const waiting = range === "custom" && !r.custom;
   return (
-    <>
+    <ListedAttributes kind="webhook_source" ids={sourceNames(data, health)} onNavigate={onNavigate}>
       <VolumeSection
         data={data}
         isLoading={isLoading}
@@ -175,7 +180,7 @@ function Overview({
         source={chosen}
         onOpen={open}
       />
-    </>
+    </ListedAttributes>
   );
 }
 
@@ -308,16 +313,22 @@ function SourcesSection({
 }) {
   const [filter, setFilter] = useSourceFilter();
   const all = sources ?? [];
-  const shown = filterSources(all, filter);
+  const projects = useProjectListing("webhook_source", all.map((s) => s.name));
+  const shown = filterSources(all, filter).filter((s) => projects.shows(s.name));
+  const clear = () => {
+    setFilter(NO_FILTER);
+    projects.setParam({ project: "", sub: true });
+    projects.setTerms([]);
+  };
   return (
     <div className="space-y-2">
-      <SourceFilters filter={filter} onChange={setFilter} all={all} shown={shown.length} isLoading={isLoading} />
+      <SourceFilters filter={filter} onChange={setFilter} all={all} shown={shown.length} isLoading={isLoading} projects={projects} />
       <SourcesTable
         sources={shown}
         isLoading={isLoading}
         onOpen={onOpen}
         noMatch={!isLoading && all.length > 0 && shown.length === 0}
-        onClear={() => setFilter(NO_FILTER)}
+        onClear={clear}
       />
     </div>
   );
@@ -336,12 +347,14 @@ function SourcesTable({
   noMatch: boolean;
   onClear: () => void;
 }) {
+  const span = 9 + useListedColumns().length;
   return (
     <div className="rounded-md border">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Source</TableHead>
+            <AttributeHeads className="text-foreground" />
             <TableHead>Health</TableHead>
             <TableHead>Last event</TableHead>
             <TableHead className="text-right">Last hour</TableHead>
@@ -355,13 +368,13 @@ function SourcesTable({
         <TableBody>
           {isLoading ? (
             <TableRow>
-              <TableCell colSpan={9} className="py-6 text-center text-sm text-muted-foreground">
+              <TableCell colSpan={span} className="py-6 text-center text-sm text-muted-foreground">
                 Loading...
               </TableCell>
             </TableRow>
           ) : noMatch ? (
             <TableRow>
-              <TableCell colSpan={9} className="py-6 text-center text-sm text-muted-foreground">
+              <TableCell colSpan={span} className="py-6 text-center text-sm text-muted-foreground">
                 No sources match.{" "}
                 <button type="button" className="text-primary hover:underline" onClick={onClear}>
                   Clear the search and filters
@@ -375,6 +388,7 @@ function SourcesTable({
                   <div className="font-medium">{s.name}</div>
                   <div className="font-mono text-xs text-muted-foreground">{s.table}</div>
                 </TableCell>
+                <AttributeCells id={s.name} />
                 <TableCell>
                   <Badge variant={HEALTH_VARIANTS[s.health]} title={HEALTH_HINTS[s.health]}>
                     {HEALTH_LABELS[s.health]}

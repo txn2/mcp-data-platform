@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -210,4 +211,74 @@ func TestHandlerSaysWhatItRuns(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, list, fieldCannotRun)
 	assert.NotContains(t, list, fieldRunsVersion)
+}
+
+// paramVersions is savedVersions whose versions declare params.
+type paramVersions struct {
+	params []script.Param
+	err    error
+}
+
+func (p paramVersions) GetVersion(_ context.Context, id string, v int) (*script.Version, error) {
+	return &script.Version{ScriptID: id, Version: v, Params: p.params}, p.err
+}
+
+// handler_set refuses a webhook handler no event could start a run for, with
+// the sentence the handler would show, and a handler that already exists keeps
+// its row and shows it (#3193).
+func TestWebhookHandler_RefusedWhenNoEventCouldStartARun(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld()
+	daily := w.add("s1", "daily", "jane@example.com", mainSource)
+	svc := w.service()
+	svc.Webhooks, svc.Saved = webhookEnvs{w.webhooks}, savedVersions{}
+	set := func(env string) (map[string]any, error) {
+		return svc.Set(ctx, SetRequest{Caller: admin, Script: daily, Kind: KindWebhook, EventSource: "shop", Environment: env})
+	}
+	needs := "the script needs a value for `region`, and an event gives it none; give `region` a default in the script"
+	region := paramVersions{params: []script.Param{{Name: "region", Type: script.ParamTypeString, Required: true}}}
+
+	svc.Saved = region
+	_, err := set("")
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.Equal(t, needs, err.Error())
+	assert.Empty(t, w.webhooks.byID)
+
+	daily.Enabled = false
+	_, err = set("")
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.Equal(t, "the script is disabled", err.Error())
+	daily.Enabled = true
+
+	svc.Saved = paramVersions{err: errDown}
+	_, err = set("")
+	require.True(t, Failed(err), "a version that could not be read is the store's failure")
+
+	svc.Saved = savedVersions{}
+	out, err := set("")
+	require.NoError(t, err)
+	id := idOf(t, out)
+	svc.Saved = region
+	kept := w.webhooks.byID[id]
+	kept.NotRun = &scriptevents.NotRun{Count: 3, EventID: "evt_7c1e90", ReceivedAt: fakeEpoch, Reason: needs}
+	w.webhooks.byID[id] = kept
+	_, err = set("")
+	require.ErrorIs(t, err, ErrInvalid)
+	got, err := svc.Get(ctx, id, admin)
+	require.NoError(t, err)
+	assert.Equal(t, needs, got[fieldCannotRun])
+	assert.Equal(t, kept.NotRun, got["events_not_run"])
+
+	// An environment with no release that holds the script is saved and said,
+	// whatever the script's newest version declares.
+	svc.Environments = releasedEnvs{}
+	out, err = svc.SetEnvironment(ctx, id, "prod", admin)
+	require.NoError(t, err)
+	assert.Contains(t, out[fieldCannotRun], "released versions only")
+	svc.Environments = releasedEnvs{version: 2}
+	_, err = svc.SetEnvironment(ctx, id, "prod", admin)
+	require.ErrorIs(t, err, ErrInvalid, "a move to an environment whose version needs a value is refused too")
+	svc.Environments = envs{err: errDown}
+	_, err = set("")
+	require.True(t, Failed(err))
 }

@@ -46,6 +46,10 @@ The prompt page renders the full version history with per-version approval prove
 
 Version history is visible to anyone who can view the prompt: your own prompts, and enabled Library prompts. Library readers see the served history: applied snapshots in full, and a pending draft as an author/date stub whose content stays private until an admin approves it; rejected and superseded drafts (never served) appear only to admins. A prompt shared with you person-to-person shows only its served content.
 
+## Attributes
+
+A prompt holds [attributes](../server/attributes.md), set in the **Attributes** card on its page or with `manage_prompt update` (#3157): by the owner on a personal prompt, and by administrators on any. They are no part of a version, so setting them starts no review.
+
 ## Run from chat
 
 The prompt page includes a copyable natural-language invocation ("Run the `<name>` prompt with ..."), built from the prompt's stable name and required arguments. Paste it into any connected chat client; the agent resolves the name against the prompt library with `manage_prompt use`.

@@ -171,7 +171,7 @@ func TestReleaseBranch(t *testing.T) {
 		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 		mock.ExpectQuery(q("FOR UPDATE OF e")).WillReturnRows(sqlmock.NewRows([]string{"n", "pruned"}).AddRow(6, false))
 		mock.ExpectExec(q("UPDATE site_environments")).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "dev", "branch", 6, 7, "a@b", "", "redesign release 4").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "dev", "branch", 6, 7, "a@b", "", "redesign release 4", false).WillReturnResult(sqlmock.NewResult(0, 1))
 	}
 	release := func() *site.Release {
 		r := newRelease()

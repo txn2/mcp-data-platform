@@ -687,7 +687,8 @@ It is deliberately not a platform run:
 
   A caller who needs the writes asks for them: `allow_writes` on the tool and on
   the portal's dry run lifts the barrier for one run, and the response then
-  lists every write it made under `writes`. It changes no authority — the run
+  lists what it wrote under `writes`, each distinct call once with how many
+  times it was made, and the total in `writes_total`. It changes no authority — the run
   was already the caller's own session, reaching what they reach — only whether
   a rehearsal is allowed to land.
 - It runs under the draft limits, which are tighter than a platform run's.
@@ -765,14 +766,21 @@ the store's layout and bypassed the library's scope.
 
 The read goes through the run's own MCP session as a `resources/read`
 (`internal/platform/scriptsession/resourceread.go`), so it is authenticated as
-the run, refused for a resource outside the run identity's scope (global, its
-personas, its own library) by the check every `resources/read` crosses, and
-recorded as a read of the resource. A reference is resolved to its address by
+the run, refused for a resource the run and its author may not open by the check
+every `resources/read` crosses, and recorded as a read of the resource. What the
+run may open is what `manage_resource get` answers it (#3191), which includes a
+file the run filed itself in a library its author may write to and does not
+belong to. Who started the run changes nothing. A reference is resolved to its address by
 `manage_resource get` under the same identity, so reading by reference needs
 `manage_resource` in the run's persona; an address does not. One read hands a
 script at most 8 MiB: the bytes cross the in-process session base64-encoded
 inside its 16 MiB frame. Like any host call, the read and its answer are kept
 in the run's recording (below), so a test replays the bytes the run read.
+
+`platform.scan(resource=ref)` finds the file by the same check, and then streams
+it from object storage to the scanner without the bytes entering the run
+(`internal/platform/scriptscan/stored.go`, #3197), so the 8 MiB of a read does
+not apply to it. Its recording holds the reference and the verdict.
 
 ### Recordings hold what upstreams answered
 

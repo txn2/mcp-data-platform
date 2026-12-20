@@ -205,3 +205,15 @@ func DisplayBytes(b []byte) []byte {
 // resources.managed.uri_scheme, or mcp. A body is read for this one and mcp://
 // both.
 func StoredResourceScheme() string { return current.Load().stored }
+
+// IsResourceAddress reports whether s is written as a managed resource's
+// address, in the canonical form the MCP boundary hands a tool: under the
+// scheme resource URIs are stored under, or mcp://. One that ends at a folder
+// names no file. Whether anything is at the rest is for the resource store to
+// say.
+func IsResourceAddress(s string) bool {
+	if strings.HasSuffix(s, "/") {
+		return false
+	}
+	return strings.HasPrefix(s, StoredResourceScheme()+"://") || strings.HasPrefix(s, URIPrefix)
+}

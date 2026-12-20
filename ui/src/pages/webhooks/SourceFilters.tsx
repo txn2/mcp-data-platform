@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { WebhookSourceStatus } from "@/api/admin/types";
+import { ListFilterChips, ListFilters, type ProjectListing } from "@/components/projects/ProjectListing";
 import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { NO_FILTER, isFiltered, kindOptions, readFilter, writeFilter, type SourceFilter } from "./sourceFilter";
@@ -20,15 +21,18 @@ export function useSourceFilter(): [SourceFilter, React.Dispatch<React.SetStateA
 }
 
 /** SourceFilters is the bar above the sources table: a search box that
- * narrows the rows as you type, the kind, and the sources that rejected a
- * request in the last day. */
+ * narrows the rows as you type, the kind, the sources that rejected a
+ * request in the last day, their project and their attributes. */
 export function SourceFilters({
   filter,
   onChange,
   all,
   shown,
   isLoading,
+  projects,
 }: {
+  /** The Project and Attributes filters (#3157). */
+  projects: ProjectListing;
   filter: SourceFilter;
   onChange: React.Dispatch<React.SetStateAction<SourceFilter>>;
   all: WebhookSourceStatus[];
@@ -63,11 +67,13 @@ export function SourceFilters({
           { value: "1", label: "Rejected a request in the last day" },
         ]}
       />
-      {isFiltered(filter) && !isLoading && (
+      <ListFilters kind="webhook_source" listing={projects} />
+      {(isFiltered(filter) || shown < all.length) && !isLoading && (
         <span className="text-xs text-muted-foreground">
           {shown} of {all.length} sources
         </span>
       )}
+      <ListFilterChips kind="webhook_source" listing={projects} nouns="webhook sources" />
     </div>
   );
 }

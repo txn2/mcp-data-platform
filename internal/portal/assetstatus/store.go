@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // The kinds of change the history records.
@@ -90,13 +91,13 @@ type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-const insertEventSQL = `INSERT INTO portal_asset_mark_events (asset_id, kind, from_value, to_value, note, actor)
-	VALUES ($1, $2, $3, $4, $5, $6)`
+const insertEventSQL = `INSERT INTO portal_asset_mark_events (asset_id, kind, from_value, to_value, note, actor, by_agent)
+	VALUES ($1, $2, $3, $4, $5, $6, $7)`
 
 // RecordEvent records one change to an asset's marks. The verification store
 // records through it, so the history is one table read one way.
 func RecordEvent(ctx context.Context, ex Execer, assetID string, e Event) error {
-	if _, err := ex.ExecContext(ctx, insertEventSQL, assetID, e.Kind, e.From, e.To, e.Note, e.Actor); err != nil {
+	if _, err := ex.ExecContext(ctx, insertEventSQL, assetID, e.Kind, e.From, e.To, e.Note, e.Actor, producedby.ByAgent(ctx)); err != nil {
 		return fmt.Errorf("recording %s change: %w", e.Kind, err)
 	}
 	return nil

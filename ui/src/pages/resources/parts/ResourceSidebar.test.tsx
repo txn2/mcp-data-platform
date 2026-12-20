@@ -10,6 +10,7 @@ vi.mock("@/components/thumbnail/ThumbnailPanel", () => ({ ThumbnailPanel: () => 
 vi.mock("@/components/projects/ItemProjectsLine", () => ({ ItemProjectsLine: () => null }));
 vi.mock("@/components/producers/ProducersPanel", () => ({ ProducersPanel: () => null }));
 vi.mock("@/components/references/UsedByAssets", () => ({ UsedByAssets: () => null }));
+vi.mock("@/components/attributes/AttributesCard", () => ({ AttributesCard: () => null }));
 vi.mock("./UsedByPrompts", () => ({ UsedByPrompts: () => null }));
 vi.mock("./UsagePanel", () => ({ UsagePanel: () => null }));
 vi.mock("./VersionsPanel", () => ({ VersionsPanel: () => null, HeadIncompleteNotice: () => null }));

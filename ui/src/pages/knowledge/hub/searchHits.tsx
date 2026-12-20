@@ -1,6 +1,8 @@
 import { ChevronRight } from "lucide-react";
 
+import type { AttributeKind } from "@/api/portal/hooks/attributes";
 import type { SearchHit } from "@/api/portal/types";
+import { KINDS } from "@/components/attributes/attributeFormat";
 import { UrnBadge, uniqueUrns } from "@/components/knowledge/UrnBadge";
 import { DrawerShell } from "@/components/patterns/DrawerShell";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +23,7 @@ const SOURCE_LABELS: Record<string, string> = {
   sessions: "Sessions",
   endpoints: "API endpoints",
   connections: "Connections",
+  attributes: "Attributes",
 };
 
 export function sourceLabel(source: string): string {
@@ -72,6 +75,36 @@ export function HitRow({ hit, onClick }: { hit: SearchHit; onClick: () => void }
       </div>
       <ChevronRight className="mt-0.5 shrink-0 text-muted-foreground" />
     </Button>
+  );
+}
+
+/** THROUGH splits what an item matched from the project it has the value through. */
+const THROUGH = ", through ";
+
+// AttributeHit is an item found by what it holds (#3156): its kind, its name,
+// which opens it, and the values that matched, on the item itself or through
+// its project.
+export function AttributeHit({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
+  const kind = KINDS[hit.dimension as AttributeKind];
+  return (
+    <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        {kind && <Badge variant="muted">{kind.one}</Badge>}
+        <button type="button" className="text-left font-medium text-primary hover:underline" onClick={onOpen}>
+          {hit.text}
+        </button>
+      </div>
+      {(hit.matched ?? []).map((m) => {
+        const at = m.lastIndexOf(THROUGH);
+        return (
+          <p key={m} className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-primary">{at < 0 ? m : m.slice(0, at)}</span>
+            {at >= 0 && <span className="text-muted-foreground">through {m.slice(at + THROUGH.length)}</span>}
+            {at < 0 && kind && hit.dimension !== "project" && <span className="text-muted-foreground">on the {kind.noun} itself</span>}
+          </p>
+        );
+      })}
+    </div>
   );
 }
 

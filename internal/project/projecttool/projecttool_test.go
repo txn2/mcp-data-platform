@@ -9,21 +9,34 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
 type actorKey struct{}
 
+// byRole is the project rule attributes follow.
+type byRole struct{ svc *project.Service }
+
+func (r byRole) Levels(ctx context.Context, who attribute.Who, _ string, ids []string) (map[string]attribute.Level, error) {
+	return r.svc.AttributeLevels(ctx, project.Actor(who), ids)
+}
+
+func (r byRole) Every(ctx context.Context, _ string) ([]string, error) { return r.svc.EveryID(ctx) }
+
 func withActor(ctx context.Context, a project.Actor) context.Context {
 	return context.WithValue(ctx, actorKey{}, a)
 }
 
-func newTool() (*Tool, *memRepo) {
+func newTool(t *testing.T) (*Tool, *memRepo) {
+	t.Helper()
 	repo := newMem()
 	svc := &project.Service{Repo: repo, Pages: &memPages{}, Items: memItems{open: map[string][]string{
 		"priya@example.com": {"site/acme-web"},
 	}}}
+	svc.Attributes, _ = attributetest.Service(t, byRole{svc})
 	return &Tool{
 		Service: svc,
 		Actor:   func(ctx context.Context) project.Actor { a, _ := ctx.Value(actorKey{}).(project.Actor); return a },
@@ -84,9 +97,9 @@ func strOf(v any) string {
 }
 
 // TestManageProject_ThroughTheClient drives every command through a real
-// MCP client: create, the team, fields, links, pages, relations and delete.
+// MCP client: create, the team, links, pages, relations and delete.
 func TestManageProject_ThroughTheClient(t *testing.T) {
-	tool, repo := newTool()
+	tool, repo := newTool(t)
 	priya := project.Actor{Email: "priya@example.com", Personas: []string{"strategist"}}
 	cs := client(t, tool, priya)
 
@@ -122,8 +135,8 @@ func TestManageProject_ThroughTheClient(t *testing.T) {
 	assert.Len(t, list["projects"], 1)
 	of, _, _ := call(t, cs, map[string]any{"command": "projects_of", "kind": "site", "item": "acme-web"})
 	assert.Len(t, of["projects"], 1)
-	fields, _, _ := call(t, cs, map[string]any{"command": "fields"})
-	assert.Empty(t, fields["fields"])
+	groups, _, _ := call(t, cs, map[string]any{"command": "attributes"})
+	assert.Len(t, groups["groups"], 2)
 
 	_, text, isErr = call(t, cs, map[string]any{"command": "unlink", "project": id, "kind": "site", "item": "acme-web"})
 	require.False(t, isErr, text)
@@ -138,7 +151,7 @@ func TestManageProject_ThroughTheClient(t *testing.T) {
 }
 
 func TestManageProject_Refusals(t *testing.T) {
-	tool, _ := newTool()
+	tool, _ := newTool(t)
 	ctx := withActor(context.Background(), project.Actor{Email: "priya@example.com"})
 	res, _, _ := tool.Handle(ctx, Input{Command: "frobnicate"})
 	assert.True(t, res.IsError)
@@ -174,4 +187,61 @@ func TestToolNameIsThePlatformsName(t *testing.T) {
 	if ToolName != persona.ToolManageProject {
 		t.Fatalf("ToolName = %q, persona.ToolManageProject = %q", ToolName, persona.ToolManageProject)
 	}
+}
+
+// TestManageProject_Attributes sets and reads a project's attributes in every
+// form the argument takes, and lists projects by them; a Member reads and
+// filters on no managers-only one, in no message either.
+func TestManageProject_Attributes(t *testing.T) {
+	tool, _ := newTool(t)
+	lead := client(t, tool, project.Actor{Email: "priya@example.com"})
+	member := client(t, tool, project.Actor{Email: "sam@example.com"})
+	created, text, isErr := call(t, lead, map[string]any{
+		"command": "create", "name": "Acme", "add_group": "client-project",
+		"attributes": map[string]any{"client-project": map[string]any{"billing-code": "ACME-2041", "rate": map[string]any{"amount": 185, "currency": "USD"}}},
+	})
+	require.False(t, isErr, text)
+	id := strOf(created["id"])
+	_, text, isErr = call(t, lead, map[string]any{"command": "set_member", "project": id, "email": "sam@example.com", "role": "member"})
+	require.False(t, isErr, text)
+
+	for what, attributes := range map[string]any{
+		"one value":           map[string]any{"client-project": map[string]any{"start": "2026-11-03"}},
+		"several":             map[string]any{"client-project": map[string]any{"email": []any{"a@example.com", "b@example.com"}}},
+		"a labeled entry":     map[string]any{"client-project": map[string]any{"phone-numbers": map[string]any{"value": "+12125550134", "label": "Mobile"}}},
+		"a string of JSON":    `{"client-project": {"service-level": "Prio"}}`,
+		"a number and a flag": map[string]any{"project-details": map[string]any{"seats": 12, "public": true}},
+	} {
+		_, text, isErr := call(t, member, map[string]any{"command": "update", "project": id, "attributes": attributes})
+		require.False(t, isErr, "%s: %s", what, text)
+	}
+	_, seen, _ := call(t, member, map[string]any{"command": "get", "project": id})
+	for _, want := range []string{"ACME-2041", "2026-11-03", "b@example.com", "Mobile", "Priority", "12 people"} {
+		assert.Contains(t, seen, want)
+	}
+	assert.NotContains(t, seen, "185")
+	assert.NotContains(t, seen, `"rate"`, "left out, not shown as empty")
+	_, seen, _ = call(t, lead, map[string]any{"command": "get", "project": id})
+	assert.Contains(t, seen, "185.00 USD")
+
+	for what, args := range map[string]map[string]any{
+		"list":              {"command": "list", "attributes": map[string]any{"client-project.rate": "185 USD"}},
+		"an unknown one":    {"command": "list", "attributes": map[string]any{"client-project.nothing": "185 USD"}},
+		"set":               {"command": "update", "project": id, "attributes": map[string]any{"client-project": map[string]any{"rate": "185 USD"}}},
+		"a group":           {"command": "update", "project": id, "remove_group": "client-project"},
+		"the named command": {"command": "fields"},
+	} {
+		_, text, isErr := call(t, member, args)
+		assert.True(t, isErr, what)
+		assert.NotContains(t, text, "185", what)
+	}
+	found, text, _ := call(t, member, map[string]any{"command": "list", "attributes": `{"client-project.billing-code": "acme-2041"}`})
+	require.Len(t, found["projects"], 1, text)
+	assert.Contains(t, text, "ACME-2041")
+	assert.NotContains(t, text, "185")
+	none, _, _ := call(t, member, map[string]any{"command": "list", "attributes": map[string]any{"client-project.billing-code": "ACME-2042"}})
+	assert.Empty(t, none["projects"])
+	groups, text, _ := call(t, member, map[string]any{"command": "attributes", "kind": "site"})
+	assert.Len(t, groups["groups"], 1)
+	assert.NotContains(t, text, `"rate"`)
 }

@@ -496,7 +496,8 @@ WHAT IS AVAILABLE
   platform.scan(content) / platform.scan(resource="mcp:resource:<id>")  Checks
       a file for malware: {"verdict": "clean", "infected" or "error",
       "signature": "", "message": ""}. With no file scanner set, or no answer
-      from it, the verdict is "error": take only "clean" as clean.
+      from it, the verdict is "error": take only "clean" as clean. A resource
+      may be past read_resource's 8 MiB, up to the scanner's own limit.
   print(...)  Goes to the run log (capped; anything larger is an export).
   run.run_id, run.fire_time, run.params["name"], run.state, run.event  The
       frozen run record. run.state is the script's state as it stood when the
@@ -903,7 +904,8 @@ TESTS, AND WHAT A SAVE RUNS
   msg="", fail the test at their line saying what they got; assert.fails(fn, *args) calls
   fn and returns the message it failed with, failing the test if it did not.
   Neither module exists in a run.
-  command=test reports each test's result, the failing assertion and its
+  command=test reports ok, whether a save would accept the tests, with
+  save_refusal when it would not, each test's result, the failing assertion and its
   line, and coverage: the statements the tests reached, and the lines of the
   ones they did not (the branches inside one expression are not counted). command=recording with run_id reads a recording; recordings are
   read by the script's owner and administrators, and swept with runs at

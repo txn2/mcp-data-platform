@@ -76,3 +76,24 @@ func TestWouldSave(t *testing.T) {
 	assert.NotContains(t, out, "tests")
 	assert.Contains(t, out["message"], "would go through")
 }
+
+// #3194: ok is whether the tests alone would let the source be saved, and
+// save_refusal the sentence a save refuses with.
+func TestTested(t *testing.T) {
+	report := &scripttest.Report{
+		Tests: []scripttest.Result{{Name: "test_main", Passed: true}}, Passed: 1,
+		Coverage: scripttest.Coverage{Statements: 2, Covered: 2, Percent: 100, MissedLines: []int{}}, Unread: []string{"platform.result"},
+	}
+	out := Tested(report)
+	assert.Equal(t, false, out["ok"])
+	assert.Equal(t, report.SaveRefusal(), out["save_refusal"])
+	assert.Contains(t, out["save_refusal"], "platform.result is never asserted on")
+	assert.Equal(t, 1, out["passed"])
+	assert.Equal(t, 0, out["failed"])
+	assert.InDelta(t, scripttest.MinCoverage, out["min_coverage_percent"], 0)
+
+	report.Unread = []string{}
+	out = Tested(report)
+	assert.Equal(t, true, out["ok"])
+	assert.NotContains(t, out, "save_refusal")
+}

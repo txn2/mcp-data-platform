@@ -34,6 +34,7 @@ const (
 	toolManageScript   = "manage_script"
 	toolManageApp      = "manage_application"
 	toolSaveAsset      = "save_asset"
+	toolManageProject  = "manage_project"
 )
 
 // Build returns the platform-owned "how to operate this platform" instruction
@@ -181,6 +182,7 @@ const (
 	PagePresentations         = "platform-presentations"
 	PageMaps                  = "platform-maps"
 	PageVisualLibraries       = "platform-visual-libraries"
+	PageProjects              = "platform-projects-and-attributes"
 	PageIndex                 = "platform-index"
 )
 
@@ -227,6 +229,10 @@ var baselinePages = []baselinePage{
 	{
 		toolSaveAsset, PageWhyAssetsLiveHere,
 		"why output is saved here",
+	},
+	{
+		toolManageProject, PageProjects,
+		"a project's brief and work; finding work by a billing code, client or date",
 	},
 	{
 		toolSaveAsset, PageFitAnyScreen,

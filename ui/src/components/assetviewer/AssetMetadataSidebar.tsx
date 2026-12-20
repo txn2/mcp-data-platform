@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import type { Asset, AssetVersion } from "@/api/portal/types";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ProvenancePanel } from "@/components/ProvenancePanel";
 import { CollapsibleMarkdown } from "@/components/renderers/CollapsibleMarkdown";
 import { TablesPanel } from "@/components/tables/TablesPanel";
@@ -73,6 +74,33 @@ interface AssetMetadataSidebarProps {
   assetApiBase?: string;
 }
 
+/** AssetFacts is what the file is: its description, type, size, dates and session. */
+function AssetFacts({ asset, detailRows, openSession }: Pick<AssetMetadataSidebarProps, "asset" | "detailRows"> & { openSession: ReturnType<typeof sessionOpener> }) {
+  return (
+    <>
+      {asset.description && (
+        <div className="text-sm text-muted-foreground">
+          <CollapsibleMarkdown content={asset.description} maxHeightPx={120} />
+        </div>
+      )}
+      <dl className="space-y-1.5 text-sm">
+        {detailRows?.map((row) => (
+          <DetailRow key={row.label} label={row.label}>
+            <span className="max-w-[160px] truncate text-xs">{row.value}</span>
+          </DetailRow>
+        ))}
+        <DetailRow label="Type">
+          <span className="font-mono text-xs">{asset.content_type}</span>
+        </DetailRow>
+        <DetailRow label="Size">{formatBytes(asset.size_bytes)}</DetailRow>
+        <DetailRow label="Created">{new Date(asset.created_at).toLocaleString()}</DetailRow>
+        <DetailRow label="Updated">{new Date(asset.updated_at).toLocaleString()}</DetailRow>
+        <SessionRow sessionId={asset.session_id} onOpen={openSession} />
+      </dl>
+    </>
+  );
+}
+
 /** Everything about an asset that is not its content, for the viewer sidebar. */
 export function AssetMetadataSidebar({
   asset,
@@ -137,26 +165,10 @@ export function AssetMetadataSidebar({
                 </Button>
               )}
             </div>
-            {asset.description && (
-              <div className="text-sm text-muted-foreground">
-                <CollapsibleMarkdown content={asset.description} maxHeightPx={120} />
-              </div>
-            )}
-            <dl className="space-y-1.5 text-sm">
-              {detailRows?.map((row) => (
-                <DetailRow key={row.label} label={row.label}>
-                  <span className="max-w-[160px] truncate text-xs">{row.value}</span>
-                </DetailRow>
-              ))}
-              <DetailRow label="Type">
-                <span className="font-mono text-xs">{asset.content_type}</span>
-              </DetailRow>
-              <DetailRow label="Size">{formatBytes(asset.size_bytes)}</DetailRow>
-              <DetailRow label="Created">{new Date(asset.created_at).toLocaleString()}</DetailRow>
-              <DetailRow label="Updated">{new Date(asset.updated_at).toLocaleString()}</DetailRow>
-              <SessionRow sessionId={asset.session_id} onOpen={openSession} />
-            </dl>
+            <AssetFacts asset={asset} detailRows={detailRows} openSession={openSession} />
           </div>
+
+          {onNavigate && <AttributesCard kind="asset" id={asset.id} onNavigate={onNavigate} narrow />}
 
           <PeopleSection assetId={asset.id} />
 

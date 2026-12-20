@@ -5,8 +5,8 @@
 // version does differently from the saved one (#1942).
 //
 // A script is saved only with at least one test, every test passing, at least
-// MinCoverage percent of its statements reached, and its tests reading every
-// output their executions produce (#1952). A script saved before these rules
+// scripttest.MinCoverage percent of its statements reached, and its tests
+// reading every output their executions produce (#1952). A script saved before these rules
 // keeps running as it is; its next version is held to all of them (#1965).
 //
 // A new version of a saved script replays the script's recent recorded runs
@@ -38,9 +38,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
-
-// MinCoverage is the share of its statements a script's tests must reach.
-const MinCoverage = 80.0
 
 // RecentRuns is how many of a script's latest recorded runs a save replays.
 const RecentRuns = 5
@@ -125,6 +122,9 @@ type Request struct {
 	// recorded runs with the same statements rewritten (#2709). The saved
 	// version replays the recordings as stored. Nil rewrites nothing.
 	RecordingText func(string) string
+	// AllShared lists every function the source shares, not only the ones
+	// this edit adds (#3198).
+	AllShared bool
 }
 
 // Result is what the gate made of a save.
@@ -152,9 +152,12 @@ type Result struct {
 	ChangeAgreedBy string `json:"-"`
 	// ResourcePins is the version of each file the source loads (#2113).
 	ResourcePins map[string]script.ResourcePin `json:"-"`
-	// SharedCode is each function of the saved source a library or another
+	// SharedCode is each function the save adds that a library or another
 	// script already defines (#2273), [] for none; reported, never refused.
+	// SharedKept counts the ones it leaves out, which the saved version
+	// already had (#3198).
 	SharedCode []scriptshare.Match `json:"shared_code"`
+	SharedKept int                 `json:"shared_code_count"`
 }
 
 // Apply sets the formatted source, the change the save carries and its test
@@ -229,7 +232,7 @@ func (g *Gate) Check(ctx context.Context, req Request) Result {
 	if s := strings.TrimSpace(req.ChangeSummary); s != "" && req.Agreed {
 		res.ChangeSummary, res.ChangeAgreedBy = s, req.Caller.Email
 	}
-	res.SharedCode = g.sharedCode(ctx, req, source)
+	res.SharedCode, res.SharedKept = g.sharedCode(ctx, req, source)
 	return res
 }
 
@@ -283,25 +286,7 @@ func (g *Gate) checkTests(ctx context.Context, req Request, source string, res *
 		return "the tests could not be run, so the source was not saved: " + err.Error()
 	}
 	res.Tests = report
-	switch {
-	case len(report.Tests) == 0:
-		return "the source has no tests, so it was not saved: a script is saved with at least one " +
-			"test_* function that replays a recorded run (testing.replay(\"<run id>\"), the id run_draft returns) " +
-			"and asserts on what main() produced"
-	case report.Failed > 0:
-		return "a test failed, so the source was not saved: " + failures(report)
-	case report.Coverage.Percent < MinCoverage:
-		return fmt.Sprintf("the tests reach %d of %d statements (%.0f%%), under the %.0f%% a script is saved with, so it was not saved; "+
-			"add tests that reach lines %s", report.Coverage.Covered, report.Coverage.Statements,
-			report.Coverage.Percent, MinCoverage, lines(report.Coverage.MissedLines))
-	// After coverage: an output behind a branch no test takes is the
-	// coverage rule's to report (#1952).
-	case len(report.Unread) > 0:
-		return "the tests leave what the script produced unread, so it was not saved: " + unread(report.Unread) +
-			". Assert on each: a row's column (out.exports[0].rows[0][\"region\"]) or the whole rows " +
-			"(assert.eq(out.exports[0].rows, [...])), out.state, out.notifies[i], out.result"
-	}
-	return ""
+	return report.SaveRefusal()
 }
 
 func (g *Gate) testRequest(req Request, source string) scripttest.Request {
@@ -533,37 +518,4 @@ func changeRefusal(diffs []scriptbehavior.Difference) string {
 	return "this version changes what the automation does, so it was not saved: " + strings.Join(parts, "; ") +
 		". Tell the person it runs for what will now be different, in plain words, and once they agree, " +
 		"save again with change_summary (what it will now do differently) and user_agreed=true."
-}
-
-// failures is every failed test, with its line.
-func failures(report *scripttest.Report) string {
-	var parts []string
-	for _, t := range report.Tests {
-		if t.Passed {
-			continue
-		}
-		where := ""
-		if t.Line > 0 {
-			where = fmt.Sprintf(" (line %d)", t.Line)
-		}
-		parts = append(parts, t.Name+where+": "+t.Failure)
-	}
-	return strings.Join(parts, " | ")
-}
-
-// unread is each output no test read, as a sentence.
-func unread(outputs []string) string {
-	parts := make([]string, 0, len(outputs))
-	for _, o := range outputs {
-		parts = append(parts, o+" is never asserted on")
-	}
-	return strings.Join(parts, "; ")
-}
-
-func lines(ls []int) string {
-	parts := make([]string, 0, len(ls))
-	for _, l := range ls {
-		parts = append(parts, fmt.Sprint(l))
-	}
-	return strings.Join(parts, ", ")
 }

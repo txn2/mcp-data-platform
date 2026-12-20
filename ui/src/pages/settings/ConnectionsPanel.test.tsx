@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { screen, cleanup, fireEvent, within } from "@testing-library/react";
 import type { EffectiveConnection } from "@/api/admin/types";
 
 // The panel's hooks are mocked so a list of connections can be put in front
@@ -21,6 +21,7 @@ vi.mock("./connections/ConnectionViewer", () => ({
 vi.mock("./connections/ConnectionEditor", () => ({ ConnectionEditor: () => <div /> }));
 
 import { useEffectiveConnections } from "@/api/admin/hooks";
+import { renderWithQuery } from "@/test/applicationHarness";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 
 const conn = (kind: string, name: string, description = ""): EffectiveConnection => ({
@@ -60,7 +61,7 @@ afterEach(() => {
 
 describe("ConnectionsPanel search and filter (#2350)", () => {
   it("narrows the list as text is typed and shows it all again when cleared", () => {
-    render(<ConnectionsPanel />);
+    renderWithQuery(<ConnectionsPanel onNavigate={vi.fn()} />);
     expect(rail()).toEqual(["acme-warehouse", "acme-crm", "billing", "acme-drop"]);
 
     const search = screen.getByRole("textbox", { name: "Search connections" });
@@ -79,7 +80,7 @@ describe("ConnectionsPanel search and filter (#2350)", () => {
 
   it("restores the search and kind from the address, combined", () => {
     window.history.replaceState(null, "", "/portal/admin/connections?q=acme&type=api");
-    render(<ConnectionsPanel />);
+    renderWithQuery(<ConnectionsPanel onNavigate={vi.fn()} />);
     expect(rail()).toEqual(["acme-crm"]);
     expect((screen.getByRole("textbox", { name: "Search connections" }) as HTMLInputElement).value).toBe("acme");
     expect(within(screen.getByRole("combobox", { name: "Filter by kind" })).getByText("API")).toBeTruthy();
@@ -90,7 +91,7 @@ describe("ConnectionsPanel search and filter (#2350)", () => {
   });
 
   it("marks an api connection with no catalog, and only that one (#2271)", () => {
-    render(<ConnectionsPanel />);
+    renderWithQuery(<ConnectionsPanel onNavigate={vi.fn()} />);
     const marks = screen.getAllByText("no catalog");
     expect(marks).toHaveLength(1);
     expect(marks[0]!.closest("button")?.textContent).toMatch(/^billing/);
@@ -98,7 +99,7 @@ describe("ConnectionsPanel search and filter (#2350)", () => {
 
   it("keeps the selected connection in the address beside the filter", () => {
     window.history.replaceState(null, "", "/portal/admin/connections?type=api");
-    render(<ConnectionsPanel />);
+    renderWithQuery(<ConnectionsPanel onNavigate={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /^billing/ }));
     const params = new URLSearchParams(window.location.search);
     expect(params.get("kind")).toBe("api");

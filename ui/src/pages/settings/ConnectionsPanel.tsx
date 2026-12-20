@@ -1,3 +1,5 @@
+import { AttributeText, ListedAttributes } from "@/components/attributes/ListedAttributes";
+import { ListFilterChips, ListFilters, useProjectListing, type ProjectListing } from "@/components/projects/ProjectListing";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   useEffectiveConnections,
@@ -43,7 +45,7 @@ import { byName, compareNames } from "@/lib/sortByName";
 // viewer or the create/edit form. The per-kind config forms, viewer, editor
 // lifecycle, and health badges live under ./connections/ (#766) so this file
 // stays focused on selection, URL sync, and routing between view/edit/create.
-export function ConnectionsPanel() {
+export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) => void }) {
   const { data: systemInfo } = useSystemInfo();
   const isReadOnly = systemInfo?.config_mode === "file";
   const { data: instances, isLoading, isFetching } = useEffectiveConnections();
@@ -77,7 +79,10 @@ export function ConnectionsPanel() {
   // The search and kind filter (#2350) start from the address, so a filtered
   // view can be linked and survives a reload.
   const [filter, setFilter] = useConnectionFilter();
-  const filtered = useMemo(() => filterConnections(connections, filter), [connections, filter]);
+  // The Project and Attributes filters (#3157) narrow the same rail.
+  const ids = useMemo(() => connections.map(connectionID), [connections]);
+  const projects = useProjectListing("connection", ids);
+  const filtered = filterConnections(connections, filter).filter((c) => projects.shows(connectionID(c)));
   const [mode, setMode] = useState<"view" | "edit" | "create">("view");
   const [dirty, setDirty] = useState(false);
   // A sidebar link, a tab close or a reload asks before an unsaved edit is
@@ -190,67 +195,56 @@ export function ConnectionsPanel() {
   }
 
   return (
-    <MasterDetail backLabel="All connections"
-      list={
-        <DetailList
-          header={
-            connections.length > 0 && (
-              <ConnectionFilterBar connections={connections} filter={filter} onChange={setFilter} />
-            )
-          }
-          footer={
-            !isReadOnly && (
-              <DetailListAddButton
-                active={mode === "create"}
-                label="Add Connection"
-                onClick={handleCreate}
-              />
-            )
-          }
-        >
-          {Object.entries(grouped)
-            .sort(([a], [b]) => compareNames(a, b))
-            .map(([kind, items]) => (
-              <div key={kind}>
-                <DetailListGroupLabel>{kindLabel(kind)}</DetailListGroupLabel>
-                {items.map((c) => {
-                  const key = `${c.kind}/${c.name}`;
-                  return (
-                    <ConnectionRow
-                      key={key}
-                      connection={c}
-                      health={oauthHealthByKey.get(key)}
-                      selected={selectedKey === key && mode !== "create"}
-                      onSelect={handleSelect}
-                    />
-                  );
-                })}
-              </div>
-            ))}
-          {connections.length === 0 && (
-            <DetailListEmpty>No connection instances configured</DetailListEmpty>
-          )}
-          {connections.length > 0 && filtered.length === 0 && (
-            <DetailListEmpty>No connections match</DetailListEmpty>
-          )}
-        </DetailList>
-      }
-    >
-      {mode === "create" ? (
-        <ConnectionEditor
-          connection={null}
-          onSave={(savedKind, savedName) => {
-            setSelectedKey(`${savedKind}/${savedName}`);
-            setMode("view");
-            setDirty(false);
-          }}
-          onCancel={handleCancel}
-          onDirtyChange={setDirty}
-        />
-      ) : selected ? (
-        mode === "edit" ? (
+    <ListedAttributes kind="connection" ids={ids} onNavigate={onNavigate}>
+      <MasterDetail backLabel="All connections"
+        list={
+          <DetailList
+            header={
+              connections.length > 0 && (
+                <ConnectionFilterBar connections={connections} filter={filter} onChange={setFilter} projects={projects} />
+              )
+            }
+            footer={
+              !isReadOnly && (
+                <DetailListAddButton
+                  active={mode === "create"}
+                  label="Add Connection"
+                  onClick={handleCreate}
+                />
+              )
+            }
+          >
+            {Object.entries(grouped)
+              .sort(([a], [b]) => compareNames(a, b))
+              .map(([kind, items]) => (
+                <div key={kind}>
+                  <DetailListGroupLabel>{kindLabel(kind)}</DetailListGroupLabel>
+                  {items.map((c) => {
+                    const key = `${c.kind}/${c.name}`;
+                    return (
+                      <ConnectionRow
+                        key={key}
+                        connection={c}
+                        health={oauthHealthByKey.get(key)}
+                        selected={selectedKey === key && mode !== "create"}
+                        onSelect={handleSelect}
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            {connections.length === 0 && (
+              <DetailListEmpty>No connection instances configured</DetailListEmpty>
+            )}
+            {connections.length > 0 && filtered.length === 0 && (
+              <DetailListEmpty>No connections match</DetailListEmpty>
+            )}
+          </DetailList>
+        }
+      >
+        {mode === "create" ? (
           <ConnectionEditor
-            connection={selected}
+            connection={null}
             onSave={(savedKind, savedName) => {
               setSelectedKey(`${savedKind}/${savedName}`);
               setMode("view");
@@ -259,29 +253,43 @@ export function ConnectionsPanel() {
             onCancel={handleCancel}
             onDirtyChange={setDirty}
           />
+        ) : selected ? (
+          mode === "edit" ? (
+            <ConnectionEditor
+              connection={selected}
+              onSave={(savedKind, savedName) => {
+                setSelectedKey(`${savedKind}/${savedName}`);
+                setMode("view");
+                setDirty(false);
+              }}
+              onCancel={handleCancel}
+              onDirtyChange={setDirty}
+            />
+          ) : (
+            <ConnectionViewer
+              connection={selected}
+              isReadOnly={isReadOnly}
+              onEdit={handleEdit}
+              onNavigate={onNavigate}
+              onDeleted={() => {
+                setSelectedKey(null);
+                setMode("view");
+              }}
+            />
+          )
+        ) : !selectedKey ? (
+          <div className="flex h-full items-center justify-center p-6">
+            <EmptyState icon={Cable} className="w-full max-w-sm">
+              Select a connection or add a new one
+            </EmptyState>
+          </div>
         ) : (
-          <ConnectionViewer
-            connection={selected}
-            isReadOnly={isReadOnly}
-            onEdit={handleEdit}
-            onDeleted={() => {
-              setSelectedKey(null);
-              setMode("view");
-            }}
-          />
-        )
-      ) : !selectedKey ? (
-        <div className="flex h-full items-center justify-center p-6">
-          <EmptyState icon={Cable} className="w-full max-w-sm">
-            Select a connection or add a new one
-          </EmptyState>
-        </div>
-      ) : (
-        <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-          Loading...
-        </div>
-      )}
-    </MasterDetail>
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            Loading...
+          </div>
+        )}
+      </MasterDetail>
+    </ListedAttributes>
   );
 }
 
@@ -290,7 +298,9 @@ function ConnectionFilterBar({
   connections,
   filter,
   onChange,
+  projects,
 }: {
+  projects: ProjectListing;
   connections: EffectiveConnection[];
   filter: ConnectionFilter;
   onChange: (update: (f: ConnectionFilter) => ConnectionFilter) => void;
@@ -314,9 +324,16 @@ function ConnectionFilterBar({
         options={kindOptions(connections, AVAILABLE_KINDS, filter.type)}
         className="w-full"
       />
+      <div className="flex flex-wrap gap-2">
+        <ListFilters kind="connection" listing={projects} />
+      </div>
+      <ListFilterChips kind="connection" listing={projects} nouns="connections" />
     </>
   );
 }
+
+/** connectionID names a connection as an item (project.ConnectionID). */
+const connectionID = (c: Pick<EffectiveConnection, "kind" | "name">) => `${c.kind}/${c.name}`;
 
 // ConnectionRow is one connection in the rail: its name, the health badges a
 // problem raises, its description and how many tools it registers.
@@ -343,6 +360,7 @@ function ConnectionRow({
       {c.tools && c.tools.length > 0 && (
         <span className="mt-0.5 block text-xs text-muted-foreground">{c.tools.length} tools</span>
       )}
+      <AttributeText id={connectionID(c)} className="mt-0.5" />
     </DetailListItem>
   );
 }

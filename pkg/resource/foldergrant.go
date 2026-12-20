@@ -42,10 +42,7 @@ func (c Claims) WithFolderGrants(ctx context.Context) Claims {
 	if src == nil {
 		return c
 	}
-	g := grantsource.Grantee{Subject: c.Sub, Email: c.Email, Personas: c.Personas}
-	if c.OnBehalfOf != "" {
-		g.Subject, g.Email = c.OnBehalfOfSub, c.OnBehalfOf
-	}
+	g := grantee(c)
 	var (
 		once    sync.Once
 		folders []string
@@ -69,6 +66,47 @@ func (c Claims) WithFolderGrants(ctx context.Context) Claims {
 			}
 		}
 		return false
+	}
+	return c
+}
+
+// grantee is the person a lookup of grants and shares is for: the caller, or
+// the person an unattended caller acts for, never its principal.
+func grantee(c Claims) grantsource.Grantee {
+	g := grantsource.Grantee{Subject: c.Sub, Email: c.Email, Personas: c.Personas, Roles: c.Roles}
+	if c.OnBehalfOf != "" {
+		g.Subject, g.Email = c.OnBehalfOfSub, c.OnBehalfOf
+	}
+	return g
+}
+
+// WithShares returns the claims with the files shared with the caller (#2258)
+// read from the installed source, once per file. It is how a tool call, which
+// has no request for the resources API to bind shares to, answers for a file
+// the caller names as that API does (#3191). A caller acting for a person (a
+// managed-script run) holds that person's shares. Claims that already carry a
+// lookup keep it.
+func (c Claims) WithShares(ctx context.Context) Claims {
+	src := grantsource.InstalledShares()
+	if src == nil || c.Shared != nil {
+		return c
+	}
+	var (
+		mu   sync.Mutex
+		seen = map[string]string{}
+		g    = grantee(c)
+	)
+	c.Shared = func(resourceID string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		perm, ok := seen[resourceID]
+		if !ok {
+			// Asked when the file is found, which in a background extract
+			// is after the call that named it has ended.
+			perm = src.SharePermission(context.WithoutCancel(ctx), resourceID, g)
+			seen[resourceID] = perm
+		}
+		return perm
 	}
 	return c
 }

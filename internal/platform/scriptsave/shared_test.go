@@ -39,17 +39,56 @@ func TestSharedCode(t *testing.T) {
 	ctx := context.Background()
 	other := scriptshare.Source{ID: "other", Name: "weekly", Code: helperSource}
 	g := &Gate{Shared: sharedSources{sources: []scriptshare.Source{other}}}
-	got := g.sharedCode(ctx, Request{Name: "daily"}, helperSource)
+	got, kept := g.sharedCode(ctx, Request{Name: "daily"}, helperSource)
 	require.Len(t, got, 1)
+	assert.Zero(t, kept)
 	assert.Equal(t, "window", got[0].Function)
 	assert.Equal(t, []string{"weekly"}, got[0].Scripts)
 
-	assert.Equal(t, []scriptshare.Match{}, g.sharedCode(ctx, Request{Existing: &script.Script{ID: "other"}}, helperSource),
-		"a script's own saved version is not another source")
 	failing := &Gate{Shared: sharedSources{err: errors.New("db down")}}
-	assert.Equal(t, []scriptshare.Match{}, failing.sharedCode(ctx, Request{}, helperSource))
-	assert.Equal(t, []scriptshare.Match{}, (&Gate{}).sharedCode(ctx, Request{}, helperSource))
+	for what, none := range map[string]struct {
+		gate *Gate
+		req  Request
+	}{
+		"a script's own saved version is not another source": {g, Request{Existing: &script.Script{ID: "other"}}},
+		"the other sources cannot be read":                   {failing, Request{}},
+		"a gate that compares nothing":                       {&Gate{}, Request{}},
+	} {
+		got, kept := none.gate.sharedCode(ctx, none.req, helperSource)
+		assert.Equal(t, []scriptshare.Match{}, got, what)
+		assert.Zero(t, kept, what)
+	}
 
 	refused := (&Gate{}).Check(ctx, Request{Name: "d", Source: "def broken(:\n"})
 	assert.Equal(t, []scriptshare.Match{}, refused.SharedCode, "a refused save reports [] , never null")
+}
+
+// #3198: an edit lists the shared functions it adds and counts the ones the
+// saved version already had; asked for all of them, it lists every one.
+func TestSharedCode_AnEditListsWhatItAdds(t *testing.T) {
+	ctx := context.Background()
+	const pages = `def pages(rows, size):
+    """Cuts rows into pages of size."""
+    out = []
+    for i in range(0, len(rows), size):
+        out.append(rows[i:i + size])
+    return out
+
+`
+	g := &Gate{Shared: sharedSources{sources: []scriptshare.Source{{ID: "other", Name: "weekly", Code: pages + helperSource}}}}
+	saved := &script.Script{ID: "mine", Source: helperSource}
+
+	got, kept := g.sharedCode(ctx, Request{Existing: saved}, helperSource+"\n")
+	assert.Equal(t, []scriptshare.Match{}, got)
+	assert.Equal(t, 1, kept)
+
+	got, kept = g.sharedCode(ctx, Request{Existing: saved, AllShared: true}, helperSource)
+	require.Len(t, got, 1)
+	assert.Equal(t, "window", got[0].Function)
+	assert.Zero(t, kept)
+
+	got, kept = g.sharedCode(ctx, Request{Existing: saved}, pages+helperSource)
+	require.Len(t, got, 1)
+	assert.Equal(t, "pages", got[0].Function)
+	assert.Equal(t, 1, kept)
 }

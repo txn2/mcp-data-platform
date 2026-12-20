@@ -86,11 +86,7 @@ type Service struct {
 // Names reports whether an asset_id argument names a managed resource.
 func Names(assetID string) bool {
 	ref := refscheme.Canon(strings.TrimSpace(assetID))
-	if strings.HasPrefix(ref, refscheme.Resource) {
-		return true
-	}
-	_, ok := resourcebatch.AddressOfURI(ref)
-	return ok
+	return strings.HasPrefix(ref, refscheme.Resource) || refscheme.IsResourceAddress(ref)
 }
 
 // Handle answers one content action on the file req.AssetID names.

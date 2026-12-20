@@ -161,7 +161,11 @@ that nothing starts the script but someone running it.
   first. See [Endpoints](../scripts/endpoints.md).
 - A **webhook** handler runs the script once for each event a webhook source stores, and
   says how its event runs stand: how many wait, and how many events were skipped in the
-  last seven days because as many runs as the deployment allows were already waiting. See
+  last seven days because as many runs as the deployment allows were already waiting. When
+  events arrived and started no run, its row carries a badge with how many, and opening it
+  says why and what to change: "the script needs a value for `region`, and an event gives it
+  none". The events themselves are still in the source, and the notice goes away with the
+  next event that starts a run. See
   [Running one for each event](../scripts/running.md#running-one-for-each-event-a-webhook-source-stores).
 
 ### A schedule
@@ -213,6 +217,8 @@ somebody reading the script in six months has instead of the code, and it is par
 search matches the script on. A description long enough to be a document in its own right
 is still saved, with a suggestion that the background might belong in a knowledge page you
 link to.
+
+An automation's [attributes](../server/attributes.md), such as a billing code, are in the **Attributes** card on its page, and everyone who can open it sees the ones marked for readers. Its owner and administrators set them there or with `manage_script update` (#3157). Setting them saves no new version of the script.
 
 ## The flow of the work
 

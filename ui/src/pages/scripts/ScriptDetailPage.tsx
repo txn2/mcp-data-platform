@@ -1,4 +1,5 @@
 import { BookOpen, FileCode2 } from "lucide-react";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { VendorLibraryNotices } from "./templates/VendorLibraryNotices";
 import { useScriptContract } from "@/api/portal/hooks/scripts";
@@ -162,6 +163,7 @@ function ScriptDetail({
       <SectionCard title="Details">
         <ScriptFacts scriptId={scriptId} contract={contract} owned={owned} />
       </SectionCard>
+      <AttributesCard kind="automation" id={scriptId} onNavigate={onNavigate} />
 
       {/* What each version does differently, as agreed with the person it
           runs for (#1943), read by owner and reader alike. */}

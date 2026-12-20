@@ -27,6 +27,12 @@ export const fileScannerHandlers = [
         { status: 400 },
       );
     }
+    if (body.max_bytes < 1 || body.max_bytes > 2 * 2 ** 30) {
+      return HttpResponse.json(
+        { detail: "invalid file scan settings: the largest file is from 1 to 2147483648 bytes" },
+        { status: 400 },
+      );
+    }
     settings = body;
     saved = { updated_by: "sarah.chen@example.com", updated_at: new Date().toISOString() };
     return HttpResponse.json(answer());

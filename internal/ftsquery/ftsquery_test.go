@@ -18,6 +18,13 @@ func TestForPicksTheRuleByRanking(t *testing.T) {
 	}
 }
 
+// Codes, names and addresses match as they are written.
+func TestAllWordsAsWrittenDoesNotStem(t *testing.T) {
+	if got, want := AllWordsAsWritten("$4"), "plainto_tsquery('simple', $4)"; got != want {
+		t.Fatalf("AllWordsAsWritten = %q, want %q", got, want)
+	}
+}
+
 // EachWord reads the words as data: a bound parameter whose lexemes are never
 // made a tsquery, and no more of them than asked for.
 func TestEachWordIsBoundedAndData(t *testing.T) {

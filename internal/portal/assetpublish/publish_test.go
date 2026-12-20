@@ -38,7 +38,7 @@ func TestPublish_AnOlderStoredVersionIsPublishedAndRecorded(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(versionStoredSQL)).WithArgs("a1", 3).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 	mock.ExpectExec(regexp.QuoteMeta(setPublishedSQL)).WithArgs("a1", 3).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec(insertEvent).WithArgs("a1", KindPublished, "", "3", "", "owner@example.com").
+	mock.ExpectExec(insertEvent).WithArgs("a1", KindPublished, "", "3", "", "owner@example.com", false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -52,7 +52,7 @@ func TestPublish_ZeroPublishesTheNewestWithoutAVersionLookup(t *testing.T) {
 	p, mock := newMock(t)
 	expectLock(mock, 3)
 	mock.ExpectExec(regexp.QuoteMeta(setPublishedSQL)).WithArgs("a1", 5).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec(insertEvent).WithArgs("a1", KindPublished, "3", "5", "", "ed@example.com").
+	mock.ExpectExec(insertEvent).WithArgs("a1", KindPublished, "3", "5", "", "ed@example.com", false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -144,7 +144,7 @@ func TestUnpublish(t *testing.T) {
 		p, mock := newMock(t)
 		expectLock(mock, 3)
 		mock.ExpectExec(regexp.QuoteMeta(clearPublishedSQL)).WithArgs("a1").WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(insertEvent).WithArgs("a1", KindPublished, "3", "", "", "owner@example.com").
+		mock.ExpectExec(insertEvent).WithArgs("a1", KindPublished, "3", "", "", "owner@example.com", false).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		had, err := p.Unpublish(context.Background(), "a1", "owner@example.com")

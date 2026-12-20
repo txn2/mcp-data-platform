@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 )
 
 // Crumb is one ancestor in a project's breadcrumb (#2987). One the reader
@@ -16,19 +18,19 @@ type Crumb struct {
 }
 
 // SubProject is a sub-project as a parent's Overview and manage_project get
-// list it (#2987): what it is, where it stands, its Leads, the fields marked
-// to show in project lists, and how much it holds that the reader can open.
+// list it (#2987): what it is, where it stands, its Leads, the attributes
+// marked to show in lists, and how much it holds that the reader can open.
 type SubProject struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	Status      string       `json:"status"`
-	Leads       []string     `json:"leads"`
-	Fields      []FieldValue `json:"fields"`
-	ItemCount   int          `json:"item_count"`
-	TeamSize    int          `json:"team_size"`
-	SubProjects int          `json:"sub_projects"`
-	UpdatedAt   time.Time    `json:"updated_at"`
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	Status      string           `json:"status"`
+	Leads       []string         `json:"leads"`
+	Attributes  []attribute.View `json:"attributes"`
+	ItemCount   int              `json:"item_count"`
+	TeamSize    int              `json:"team_size"`
+	SubProjects int              `json:"sub_projects"`
+	UpdatedAt   time.Time        `json:"updated_at"`
 }
 
 // ancestors is the breadcrumb from the root down to id's parent.
@@ -65,12 +67,17 @@ func (s *Service) subProjects(ctx context.Context, actor Actor, children []Proje
 	for _, p := range below {
 		count[p.ParentID]++
 	}
+	shown, err := s.shownInLists(ctx, actor, ids)
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range children {
 		sp, err := s.subProject(ctx, actor, p.ID)
 		if err != nil {
 			continue // one the reader cannot open is not shown or counted
 		}
 		sp.SubProjects = count[p.ID]
+		sp.Attributes = append(sp.Attributes, shown[p.ID]...)
 		out = append(out, *sp)
 	}
 	return out, nil
@@ -84,20 +91,11 @@ func (s *Service) subProject(ctx context.Context, actor Actor, id string) (*SubP
 	own := a.members[id]
 	sp := &SubProject{
 		ID: id, Name: a.project.Name, Description: a.project.Description, Status: a.project.Status,
-		Leads: []string{}, Fields: []FieldValue{}, TeamSize: len(own), UpdatedAt: a.project.UpdatedAt,
+		Leads: []string{}, Attributes: []attribute.View{}, TeamSize: len(own), UpdatedAt: a.project.UpdatedAt,
 	}
 	for _, m := range own {
 		if m.Role == RoleLead && m.Email != "" {
 			sp.Leads = append(sp.Leads, m.Email)
-		}
-	}
-	fields, err := s.fieldValues(ctx, actor, a)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range fields {
-		if f.ShowInLists {
-			sp.Fields = append(sp.Fields, f)
 		}
 	}
 	items, err := s.ItemsOf(ctx, actor, id, "", "")
@@ -122,22 +120,17 @@ type LinkedItem struct {
 // that the reader can open (#2987), each labeled with its project; an item
 // linked to several is listed once, under the nearest.
 func (s *Service) ItemsWithin(ctx context.Context, actor Actor, id, kind, search string) (map[string][]LinkedItem, error) {
-	if _, err := s.open(ctx, actor, id); err != nil {
+	if err := adminNamed(actor, kind); err != nil {
 		return nil, err
 	}
-	all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
+	order, err := s.Within(ctx, actor, id, true)
 	if err != nil {
 		return nil, err
 	}
-	order := descendants(id, all)
-	names := map[string]string{}
-	for _, p := range all {
-		names[p.ID] = p.Name
-	}
 	out := map[string][]LinkedItem{}
 	seen := map[string]bool{}
-	for _, pid := range order {
-		items, err := s.ItemsOf(ctx, actor, pid, kind, search)
+	for _, p := range order {
+		items, err := s.ItemsOf(ctx, actor, p.ID, kind, search)
 		if err != nil {
 			continue // a project the reader cannot open adds nothing
 		}
@@ -148,11 +141,99 @@ func (s *Service) ItemsWithin(ctx context.Context, actor Actor, id, kind, search
 					continue
 				}
 				seen[key] = true
-				out[k] = append(out[k], LinkedItem{Item: it, Project: pid, ProjectName: names[pid]})
+				out[k] = append(out[k], LinkedItem{Item: it, Project: p.ID, ProjectName: p.Name})
 			}
 		}
 	}
 	return out, nil
+}
+
+// Within is project id and, with sub, every project below it that the reader
+// opens, nearest first. A project the reader cannot open is ErrNotFound.
+func (s *Service) Within(ctx context.Context, actor Actor, id string, sub bool) ([]Ref, error) {
+	a, err := s.open(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if !sub {
+		return refsOf([]Project{*a.project}), nil
+	}
+	all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
+	if err != nil {
+		return nil, err
+	}
+	out := nearestFirst(id, all)
+	out[0] = refsOf([]Project{*a.project})[0]
+	return out, nil
+}
+
+// Reading is what a reader of one project may see around it: the project and,
+// where asked for, every project below it, which of them the reader manages,
+// and the name of every project the reader opens.
+type Reading struct {
+	Projects []Ref
+	Manages  map[string]bool
+	Opens    map[string]string
+	// Created is when the project asked about was made, by CreatedBy.
+	Created   time.Time
+	CreatedBy string
+}
+
+// Reading reads id for actor, ErrNotFound when they do not open it (#3159).
+func (s *Service) Reading(ctx context.Context, actor Actor, id string, sub bool) (*Reading, error) {
+	a, err := s.open(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
+	if err != nil {
+		return nil, err
+	}
+	out := &Reading{Projects: refsOf([]Project{*a.project}), Manages: map[string]bool{}, Opens: map[string]string{}, Created: a.project.CreatedAt, CreatedBy: a.project.CreatedBy}
+	if sub {
+		out.Projects = append(out.Projects, nearestFirst(id, all)[1:]...)
+	}
+	for _, p := range all {
+		out.Opens[p.ID] = p.Name
+		out.Manages[p.ID] = actor.Admin || p.Role == RoleLead
+	}
+	return out, nil
+}
+
+// Trees is each active project the reader is on, followed when sub by every
+// project below it, nearest first: what a count for each project adds up.
+func (s *Service) Trees(ctx context.Context, actor Actor, sub bool) ([][]Ref, error) {
+	all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
+	if err != nil {
+		return nil, err
+	}
+	out := [][]Ref{}
+	for _, p := range all {
+		if p.Status != StatusActive {
+			continue
+		}
+		tree := nearestFirst(p.ID, all)
+		if !sub {
+			tree = tree[:1]
+		}
+		out = append(out, tree)
+	}
+	return out, nil
+}
+
+// nearestFirst is id and every project below it among all, the nearest first, each
+// named.
+func nearestFirst(id string, all []Summary) []Ref {
+	byID := make(map[string]Project, len(all))
+	for _, p := range all {
+		byID[p.ID] = p.Project
+	}
+	order := descendants(id, all)
+	out := make([]Project, 0, len(order))
+	for _, pid := range order {
+		out = append(out, byID[pid])
+	}
+	return refsOf(out)
 }
 
 // descendants is id and every project below it among all, nearest first.
@@ -178,6 +259,9 @@ func (s *Service) LinkedIDs(ctx context.Context, actor Actor, id, kind string, s
 		return nil, refused("unknown project item kind " + kind)
 	}
 	if _, err := s.open(ctx, actor, id); err != nil {
+		return nil, err
+	}
+	if err := adminNamed(actor, kind); err != nil {
 		return nil, err
 	}
 	projects := []string{id}
@@ -210,6 +294,9 @@ func (s *Service) LinkedIDs(ctx context.Context, actor Actor, id, kind string, s
 func (s *Service) KindCounts(ctx context.Context, actor Actor, kind string, sub bool) (map[string]int, error) {
 	if !slices.Contains(Kinds, kind) {
 		return nil, refused("unknown project item kind " + kind)
+	}
+	if err := adminNamed(actor, kind); err != nil {
+		return nil, err
 	}
 	all, err := s.List(ctx, actor, ListFilter{Status: StatusActive})
 	if err != nil {

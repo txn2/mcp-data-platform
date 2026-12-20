@@ -23,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -54,6 +55,9 @@ type searchInput struct {
 	Status     string   `json:"status,omitempty"`
 	Sources    []string `json:"sources,omitempty"`
 	Limit      int      `json:"limit,omitempty"`
+	// Attributes narrows the search to items whose attributes match (#3156):
+	// an object, or a string of JSON holding one.
+	Attributes json.RawMessage `json:"attributes,omitempty"`
 	// Offset selects browse (enumeration) mode together with a single `sources`
 	// entry and no intent/entity_urns: it is the 0-based start of the page. It is
 	// ignored in search (relevance) mode.
@@ -124,7 +128,11 @@ var searchSchema = json.RawMessage(`{
     "sources": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Optional: narrow the search to specific sources (e.g. [\"catalog\"], [\"memory\",\"endpoints\"]). Omit to search every source you can access. This only narrows results; it never opts you into a source your access would otherwise exclude. Known sources: catalog, governance, knowledge_pages, memory, insights, feedback, assets, resources, prompts, scripts, calls, sessions, endpoints, connections, tools. An unrecognized name is reported back in unknown_sources rather than silently ignored. To BROWSE (enumerate) a source instead of searching it, pass exactly one source here with no intent and no entity_urns (browsable sources: knowledge_pages)."
+      "description": "Optional: narrow the search to specific sources (e.g. [\"catalog\"], [\"memory\",\"endpoints\"]). Omit to search every source you can access. This only narrows results; it never opts you into a source your access would otherwise exclude. Known sources: catalog, governance, knowledge_pages, memory, insights, feedback, assets, resources, prompts, scripts, calls, sessions, endpoints, connections, tools, attributes. An unrecognized name is reported back in unknown_sources rather than silently ignored. To BROWSE (enumerate) a source instead of searching it, pass exactly one source here with no intent and no entity_urns (browsable sources: knowledge_pages)."
+    },
+    "attributes": {
+      "type": ["object", "string"],
+      "description": "Optional: only the items whose attributes match, alone or beside an intent. {\"client-project.billing-code\": \"ACME-2041\"}, or a test: {\"op\": \"is|contains|before|after|between|set|not_set\", \"value\": ..., \"from\": ..., \"to\": ...}. Each result says which attribute matched and, for work found through a project, which project. manage_project command=attributes lists them."
     },
     "limit": {
       "type": "integer",
@@ -184,7 +192,7 @@ var fetchSchema = json.RawMessage(`{
     },
     "reference": {
       "type": "string",
-      "description": "A reference to read in full: an mcp:<type>:<key> string. fetch dereferences any well-formed reference of these forms: knowledge pages (mcp:knowledge_page:<id>, or the page's slug in place of the id), saved assets (mcp:asset:<id>), uploaded reference material (mcp:resource:<id>), prompts (mcp:prompt:<id>), managed scripts (mcp:script:<id>), recorded calls (mcp:call:<id>), your own sessions (mcp:session:<id>), connections (mcp:connection:(kind,name)), captured insights (mcp:insight:<id>), your personal memory (mcp:memory:<id>), and the catalog's datasets and columns (mcp:dataset:(kind,connection,path), mcp:column:(kind,connection,path,column)), schema documents (mcp:schema_document:(kind,connection,filename)), glossary terms and nodes, domains and data products (mcp:glossary_term:<id>, mcp:glossary_node:<id>, mcp:domain:<id>, mcp:data_product:<id>, each also by slug in place of the id) and tags (mcp:tag:<name>). A dataset comes back as its full catalog record: its columns and their curation, its curated queries and context documents, its lineage within three hops either way, the schema document it was read from, and whether and where it is queryable. A dataset reference whose path stops above a dataset (mcp:dataset:(trino,<connection>,<catalog>) or (...,<catalog>.<schema>)) lists what is under it, and a connection lists the top of its catalog, which is how a connection's catalog is browsed. A glossary node comes back with the terms and nodes under it, which is how the glossary is browsed; a glossary term, tag or domain with its definition and the datasets and columns that carry it. The usual source is a search result's \"reference\" field (pass it verbatim), but a reference you already hold from another tool works too (for example a lineage edge's source or target). A resource comes back with its contents: text inline, a PDF and an Office document (docx, xlsx, pptx, odt, ods, odp) as their readable text, an image as the picture itself. An archive (zip, tar, tar.gz) comes back as its record and its members: the first 200 names and sizes, and how many there are in all. Any other file, and an archive, comes back without its bytes: the note names manage_resource action=download_link, which gives a link to the file, action=extract, which writes an archive's files out as resources, and the file's URI. A resource above the inline size limit comes back as metadata plus its URI. A recorded call comes back as the statement or request that ran, what it was for, what came of it, and how many later sessions re-ran it; reading one is what makes your own re-run of it count as reuse. A session comes back as the work it was: what its calls were for, the assets and insights it produced as references you can follow, and its timeline in order, each cataloged call carrying its own mcp:call: reference and outcome. A managed script comes back as its contract — what it is, what parameters it takes, whether a run would be admitted, its schedule, and what its last successful run produced — not as its source code; finding one grants nothing, and running it is still run_script. Your memory is scoped to you; so are your insights until one is applied, at which point it is organization knowledge anyone can read. Returns the full content the search snippet was a preview of."
+      "description": "A reference to read in full: an mcp:<type>:<key> string, or a managed resource's mcp:// address. fetch dereferences any well-formed reference of these forms: knowledge pages (mcp:knowledge_page:<id>, or the page's slug in place of the id), saved assets (mcp:asset:<id>), uploaded reference material (mcp:resource:<id>, or the file's mcp:// address), prompts (mcp:prompt:<id>), managed scripts (mcp:script:<id>), recorded calls (mcp:call:<id>), your own sessions (mcp:session:<id>), connections (mcp:connection:(kind,name)), captured insights (mcp:insight:<id>), your personal memory (mcp:memory:<id>), and the catalog's datasets and columns (mcp:dataset:(kind,connection,path), mcp:column:(kind,connection,path,column)), schema documents (mcp:schema_document:(kind,connection,filename)), glossary terms and nodes, domains and data products (mcp:glossary_term:<id>, mcp:glossary_node:<id>, mcp:domain:<id>, mcp:data_product:<id>, each also by slug in place of the id) and tags (mcp:tag:<name>). A dataset comes back as its full catalog record: its columns and their curation, its curated queries and context documents, its lineage within three hops either way, the schema document it was read from, and whether and where it is queryable. A dataset reference whose path stops above a dataset (mcp:dataset:(trino,<connection>,<catalog>) or (...,<catalog>.<schema>)) lists what is under it, and a connection lists the top of its catalog, which is how a connection's catalog is browsed. A glossary node comes back with the terms and nodes under it, which is how the glossary is browsed; a glossary term, tag or domain with its definition and the datasets and columns that carry it. The usual source is a search result's \"reference\" field (pass it verbatim), but a reference you already hold from another tool works too (for example a lineage edge's source or target). A resource comes back with its contents: text inline, a PDF and an Office document (docx, xlsx, pptx, odt, ods, odp) as their readable text, an image as the picture itself. An archive (zip, tar, tar.gz) comes back as its record and its members: the first 200 names and sizes, and how many there are in all. Any other file, and an archive, comes back without its bytes: the note names manage_resource action=download_link, which gives a link to the file, action=extract, which writes an archive's files out as resources, and the file's URI. A resource above the inline size limit comes back as metadata plus its URI. A recorded call comes back as the statement or request that ran, what it was for, what came of it, and how many later sessions re-ran it; reading one is what makes your own re-run of it count as reuse. A session comes back as the work it was: what its calls were for, the assets and insights it produced as references you can follow, and its timeline in order, each cataloged call carrying its own mcp:call: reference and outcome. A managed script comes back as its contract — what it is, what parameters it takes, whether a run would be admitted, its schedule, and what its last successful run produced — not as its source code; finding one grants nothing, and running it is still run_script. Your memory is scoped to you; so are your insights until one is applied, at which point it is organization knowledge anyone can read. Returns the full content the search snippet was a preview of."
     }
   }
 }`)
@@ -345,7 +353,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"schema, a glossary node's terms, a glossary term's, tag's, or domain's definition plus the " +
 			"datasets that carry it, a connection's schema document, an asset's metadata, " +
 			"an uploaded resource's contents, a prompt, a connection descriptor, a captured insight, " +
-			"or one of your personal memory records). A reference is an mcp:<type>:<key> string. " +
+			"or one of your personal memory records). A reference is an mcp:<type>:<key> string, or a managed resource's mcp:// address. " +
 			"The usual source is a search result's \"reference\" field (pass it verbatim), but a well-formed " +
 			"reference you already hold from another tool works too (for example a lineage edge's source or " +
 			"target). A reference that is stale, unknown, or outside what " +
@@ -386,7 +394,11 @@ func (t *Toolkit) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, inpu
 	if c := strings.TrimSpace(input.Context); c != "" {
 		searchText = strings.TrimSpace(searchText + "\n" + c)
 	}
-	if searchText == "" && len(input.EntityURNs) == 0 {
+	attributes := knowledge.AttributeFilter{}
+	if !wirejson.Blank(input.Attributes) {
+		attributes.Filter = input.Attributes
+	}
+	if searchText == "" && len(input.EntityURNs) == 0 && attributes.Empty() {
 		// No relevance query: this is either a browse (enumerate one source) or a
 		// malformed call. handleBrowse decides and explains.
 		return t.handleBrowse(ctx, input)
@@ -403,8 +415,12 @@ func (t *Toolkit) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, inpu
 		Sources:    input.Sources,
 		Caller:     caller,
 		Limit:      input.Limit,
+		Attributes: attributes,
 	})
 	op.End(ctx, err)
+	if refused, ok := knowledge.AsRefused(err); ok {
+		return toolkit.ErrorResult(refused.Msg), nil, nil
+	}
 	if err != nil {
 		return toolkit.ErrorResult("search failed: " + err.Error()), nil, nil
 	}
@@ -488,6 +504,10 @@ func (t *Toolkit) handleFetch(ctx context.Context, _ *mcp.CallToolRequest, input
 		return toolkit.ErrorResult(fetchFailedMessage), nil, nil
 	}
 
+	if refscheme.IsResourceAddress(ref) {
+		// An address is one way to name a file; what cites it is its reference.
+		ref = doc.Reference
+	}
 	result, structured, err := structuredResult(fetchOutput{
 		Found:     true,
 		Reference: ref,

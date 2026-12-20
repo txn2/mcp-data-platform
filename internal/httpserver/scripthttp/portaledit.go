@@ -55,9 +55,11 @@ type sourceResponse struct {
 	Applied bool `json:"applied" example:"true"`
 	// Message states the outcome in the owner's terms.
 	Message string `json:"message" example:"Saved, and this version is what runs now."`
-	// SharedCode is each function of the saved source a library or another
+	// SharedCode is each function this edit adds that a library or another
 	// script already defines (#2273), never a refusal; empty when none.
-	SharedCode []scriptshare.Match `json:"shared_code"`
+	// SharedCodeCount is how many more the saved version already had (#3198).
+	SharedCode      []scriptshare.Match `json:"shared_code"`
+	SharedCodeCount int                 `json:"shared_code_count" example:"3"`
 }
 
 // portalSetSource saves a new version of a script's source.
@@ -119,7 +121,7 @@ func (h *Handler) portalSetSource(w http.ResponseWriter, r *http.Request, user *
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.landEdit(w, r, &before, &after, user, gated.SharedCode)
+	h.landEdit(w, r, &before, &after, user, &gated)
 }
 
 // gate is the save gate every source edit crosses, the lint and tests alone
@@ -178,7 +180,7 @@ func (h *Handler) landEdit(
 	r *http.Request,
 	before, after *script.Script,
 	user *PortalIdentity,
-	shared []scriptshare.Match,
+	gated *scriptsave.Result,
 ) {
 	if !h.applyEdit(w, r, before, after, user) {
 		return
@@ -189,13 +191,10 @@ func (h *Handler) landEdit(
 		Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: user.Roles,
 		Resources: draftResourceClaims(user),
 	})
-	if shared == nil {
-		shared = []scriptshare.Match{}
-	}
 	httpjson.WriteJSON(w, http.StatusOK, sourceResponse{
 		Applied:    true,
 		Message:    appenv.SavedMessage(r.Context(), h.deps.Environments, after),
-		SharedCode: shared,
+		SharedCode: gated.SharedCode, SharedCodeCount: gated.SharedKept,
 	})
 }
 

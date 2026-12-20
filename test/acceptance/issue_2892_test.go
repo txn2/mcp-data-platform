@@ -20,16 +20,16 @@ import (
 // is people and personas as Lead, Member or Viewer and covers sub-projects;
 // someone on no team is told the project does not exist; a linked item is
 // listed only to a reader who can open it; project knowledge pages and the
-// project Resources folder are read only by the team; a field value holding a
+// project Resources folder are read only by the team; an attribute value holding a
 // credential is refused and stored nowhere; a person of an external persona
 // is refused every project route. The portal's routes do what the tool does.
 //
 // Wire forms: manage_project takes command, project, name, description,
 // status, parent, email, persona, role, kind, item, other, label, query,
-// page, title and body as strings and fields as a JSON object of strings
-// (its schema admits only that form), sent as literal tools/call params.
-// POST /api/v1/portal/projects, PATCH /api/v1/portal/projects/{id} and PUT
-// /api/v1/admin/project-fields take JSON objects; POST /api/v1/resources takes
+// page, title and body as strings and attributes as a JSON object, sent as
+// literal tools/call params; its other forms are #3156's criteria.
+// POST /api/v1/portal/projects, PATCH /api/v1/portal/projects/{id} and POST
+// /api/v1/admin/attribute-groups take JSON objects; POST /api/v1/resources takes
 // multipart form fields scope, scope_id, path, display_name, description and a file part; GET
 // /api/v1/resources takes scope and scope_id in the query.
 
@@ -232,33 +232,28 @@ func TestIssue2892_TheProjectFolderIsTheTeams(t *testing.T) {
 	}
 }
 
-// TestIssue2892_AFieldRefusesACredentialAndStoresItNowhere: an administrator
-// defines a field; a project sets it; a value holding a private key is
-// refused naming the field, and the key is in no audit row of the call.
-func TestIssue2892_AFieldRefusesACredentialAndStoresItNowhere(t *testing.T) {
+// TestIssue2892_AnAttributeRefusesACredentialAndStoresItNowhere: an administrator
+// defines an attribute; a project sets it; a value holding a private key is
+// refused naming the attribute, and the key is in no audit row of the call.
+func TestIssue2892_AnAttributeRefusesACredentialAndStoresItNowhere(t *testing.T) {
 	admin := connectAs(t, keyAdmin2604)
 	owner := connectAs(t, keyOwner2892)
-	status, field := admin.rest(http.MethodPut, "/api/v1/admin/project-fields", jsonBody(t, map[string]any{"label": "Billing code " + unique1579(), "type": "text", "visibility": "team"}))
-	if status != http.StatusOK && status != http.StatusCreated {
-		t.Fatalf("defining a field: %d %v", status, field)
-	}
-	fid, _ := field["id"].(string)
-	t.Cleanup(func() { _, _ = admin.rest(http.MethodDelete, "/api/v1/admin/project-fields/"+fid, nil) })
+	group := defineGroup3156(t, admin, "Billing "+unique1579(), []string{"project"}, map[string]any{"label": "Billing code", "type": "text"})
 
 	id := project2892(t, owner, "Billing", "")
-	owner.call("manage_project", map[string]any{"command": "update", "project": id, "fields": map[string]any{fid: "NW-204"}})
+	owner.call("manage_project", map[string]any{"command": "update", "project": id, "add_group": group, "attributes": map[string]any{group: map[string]any{"billing-code": "NW-204"}}})
 	got := owner.call("manage_project", map[string]any{"command": "get", "project": id})
 	if !strings.Contains(text2892(got), "NW-204") {
-		t.Errorf("the field value was not kept: %v", got["fields"])
+		t.Errorf("the value was not kept: %v", got["attributes"])
 	}
 
-	text := refused2892(t, owner, map[string]any{"command": "update", "project": id, "fields": map[string]any{fid: credential2892}})
+	text := refused2892(t, owner, map[string]any{"command": "update", "project": id, "attributes": map[string]any{group: map[string]any{"billing-code": credential2892}}})
 	if !strings.Contains(text, "credential") {
 		t.Errorf("the refusal does not say why: %s", text)
 	}
 	got = owner.call("manage_project", map[string]any{"command": "get", "project": id})
 	if strings.Contains(text2892(got), "BEGIN PRIVATE KEY") {
-		t.Errorf("the refused value was stored: %v", got["fields"])
+		t.Errorf("the refused value was stored: %v", got["attributes"])
 	}
 	raw := text2892(refusedRows2892(t, admin, owner.sessionID))
 	for form, v := range map[string]string{

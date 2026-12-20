@@ -20,7 +20,7 @@ const VIEW: ProjectView = {
   created_at: "2026-12-01T00:00:00Z",
   updated_at: "2026-12-01T00:00:00Z",
   role: "member",
-  fields: [],
+  attributes: { groups: [], can_write: false, can_manage: false, addable: [] },
   team: { own: [], inherited: [] },
   children: [],
   related: [],

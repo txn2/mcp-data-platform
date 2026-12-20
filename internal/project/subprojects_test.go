@@ -2,25 +2,28 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 )
 
 // TestGet_SubProjectsAndAncestors holds #2987: a parent lists the
-// sub-projects the reader can open with their Leads, list fields and the items
-// they can open; the breadcrumb names each ancestor the reader can open; and
+// sub-projects the reader can open with their Leads, the attributes lists show and
+// the items they can open; the breadcrumb names each ancestor the reader can open; and
 // items within a project include every sub-project's, labeled.
 func TestGet_SubProjectsAndAncestors(t *testing.T) {
 	ctx := context.Background()
-	svc, repo, _ := fixture()
-	repo.fields = append(repo.fields,
-		Field{ID: "fld_client", Label: "Client", Type: FieldText, Visibility: VisibleTeam, ShowInLists: true},
-		Field{ID: "fld_note", Label: "Note", Type: FieldText, Visibility: VisibleTeam})
+	svc, _, _ := fixture()
+	withAttributes(t, svc)
 	acme, err := svc.Create(ctx, priya, CreateInput{Name: "Acme"})
 	require.NoError(t, err)
-	web, err := svc.Create(ctx, priya, CreateInput{Name: "Acme website", Parent: acme.ID, Values: map[string]string{"fld_client": "Acme Inc", "fld_note": "n"}})
+	web, err := svc.Create(ctx, priya, CreateInput{Name: "Acme website", Parent: acme.ID, Attributes: attribute.Edit{
+		AddGroup: "client-project", Attributes: json.RawMessage(`{"client-project": {"billing-code": "ACME-2041", "start": "2026-11-03"}}`),
+	}})
 	require.NoError(t, err)
 	booking, err := svc.Create(ctx, priya, CreateInput{Name: "Acme booking", Parent: acme.ID})
 	require.NoError(t, err)
@@ -42,8 +45,9 @@ func TestGet_SubProjectsAndAncestors(t *testing.T) {
 	assert.Equal(t, []string{"priya@example.com"}, w.Leads)
 	assert.Equal(t, 2, w.ItemCount, "the items the reader can open")
 	assert.Equal(t, 1, w.TeamSize)
-	require.Len(t, w.Fields, 1, "only fields marked to show in lists")
-	assert.Equal(t, "Acme Inc", w.Fields[0].Value)
+	require.Len(t, w.Attributes, 2, "only the attributes marked to show in lists")
+	assert.Equal(t, "ACME-2041", w.Attributes[0].Values[0].Text)
+	assert.Empty(t, byName["Acme booking"].Attributes, "a project without the group shows none of its columns")
 	assert.Equal(t, 1, byName["Acme booking"].SubProjects)
 	assert.Empty(t, v.Ancestors, "a top-level project has none")
 
@@ -145,4 +149,35 @@ func TestKindCounts(t *testing.T) {
 	_, err = svc.KindCounts(ctx, priya, "spreadsheet", true)
 	var r *RefusedError
 	require.ErrorAs(t, err, &r)
+}
+
+// TestReading holds what a timeline is read with (#3159): the project first,
+// its sub-projects where asked for, which the reader manages, and the names of
+// the projects they open and no others.
+func TestReading(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := fixture()
+	acme, err := svc.Create(ctx, priya, CreateInput{Name: "Acme"})
+	require.NoError(t, err)
+	web, err := svc.Create(ctx, priya, CreateInput{Name: "Acme website", Parent: acme.ID})
+	require.NoError(t, err)
+	_, err = svc.SetMember(ctx, priya, web.ID, MemberInput{Email: "sam@example.com", Role: RoleViewer}, nil)
+	require.NoError(t, err)
+
+	r, err := svc.Reading(ctx, priya, acme.ID, true)
+	require.NoError(t, err)
+	require.Len(t, r.Projects, 2)
+	assert.Equal(t, acme.ID, r.Projects[0].ID)
+	assert.Equal(t, map[string]bool{acme.ID: true, web.ID: true}, r.Manages)
+	assert.Equal(t, "priya@example.com", r.CreatedBy)
+	r, err = svc.Reading(ctx, sam, web.ID, false)
+	require.NoError(t, err)
+	assert.Len(t, r.Projects, 1)
+	assert.Equal(t, map[string]string{web.ID: "Acme website"}, r.Opens, "the parent is not named")
+	assert.False(t, r.Manages[web.ID])
+	r, err = svc.Reading(ctx, admin, acme.ID, false)
+	require.NoError(t, err)
+	assert.True(t, r.Manages[acme.ID])
+	_, err = svc.Reading(ctx, out, acme.ID, false)
+	require.ErrorIs(t, err, ErrNotFound)
 }

@@ -1,5 +1,6 @@
 import { BookOpen, FileCode2 } from "lucide-react";
 import type { PortalScriptRow } from "@/api/portal/hooks/scripts";
+import { AttributeText } from "@/components/attributes/ListedAttributes";
 import { ThumbCard } from "@/components/cards/ThumbCard";
 import { Badge } from "@/components/ui/badge";
 import { useResolvedDark } from "@/stores/theme";
@@ -75,6 +76,7 @@ function ScriptCard({
         <div>
           <LastRunCell row={row} />
         </div>
+        <AttributeText id={script.id} />
       </div>
     </ThumbCard>
   );

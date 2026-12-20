@@ -10,11 +10,35 @@ import { ErrorBanner, SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./s
 import { useSettingsDraft } from "./useSettingsDraft";
 
 const MIB = 1 << 20;
+const MAX_MIB = 2048;
+
+// sizeProblem is what is wrong with a largest file as typed, null for nothing.
+function sizeProblem(maxMiB: string): string | null {
+  const n = Number(maxMiB);
+  return maxMiB.trim() !== "" && n >= 1 && n <= MAX_MIB ? null : `Enter a size from 1 to ${MAX_MIB}.`;
+}
 
 interface Draft {
   address: string;
   timeout: string;
   maxMiB: string;
+}
+
+// useServerDraft is the settings as their boxes hold them. It is made from the
+// settings and not the status, so checking again keeps an edit in progress.
+function useServerDraft(data: FileScannerStatus | undefined): Draft | undefined {
+  const { address, timeout_seconds: timeout, max_bytes: maxBytes } = data ?? {};
+  return useMemo(
+    () => (address === undefined ? undefined : { address, timeout: String(timeout), maxMiB: String((maxBytes ?? 0) / MIB) }),
+    [address, timeout, maxBytes],
+  );
+}
+
+// editedSizeProblem is what is wrong with a size someone typed. One the
+// configuration file set is shown as it is, until it is edited.
+function editedSizeProblem(draft: Draft | null | undefined, server: Draft | undefined): string | null {
+  if (!draft || draft.maxMiB === server?.maxMiB) return null;
+  return sizeProblem(draft.maxMiB);
 }
 
 // FileScannerSettingsCard is where files are sent to be checked for viruses
@@ -23,18 +47,10 @@ interface Draft {
 export function FileScannerSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
   const { data, isLoading, isFetching, error, refetch } = useFileScannerSettings();
   const save = useSetFileScanner();
-  const { address, timeout_seconds: timeout, max_bytes: maxBytes } = data ?? {};
-  // Made from the settings and not the status, so checking again keeps an
-  // edit in progress.
-  const server = useMemo<Draft | undefined>(
-    () =>
-      address === undefined
-        ? undefined
-        : { address, timeout: String(timeout), maxMiB: String((maxBytes ?? 0) / MIB) },
-    [address, timeout, maxBytes],
-  );
+  const server = useServerDraft(data);
   const s = useSettingsDraft<Draft>(server);
   const { draft } = s;
+  const problem = editedSizeProblem(draft, server);
 
   const handleSave = useCallback(() => {
     if (!draft) return;
@@ -60,7 +76,13 @@ export function FileScannerSettingsCard({ isReadOnly }: { isReadOnly: boolean })
         <div className="flex items-center gap-3">
           <UpdatedByMeta updatedBy={data?.updated_by} updatedAt={data?.updated_at} />
           {!isReadOnly && (
-            <SaveButton dirty={s.dirty} saving={save.isPending} saveSuccess={s.saveSuccess} onSave={handleSave} />
+            <SaveButton
+              dirty={s.dirty}
+              saving={save.isPending}
+              saveSuccess={s.saveSuccess}
+              onSave={handleSave}
+              disabled={problem !== null}
+            />
           )}
         </div>
       }
@@ -93,7 +115,8 @@ export function FileScannerSettingsCard({ isReadOnly }: { isReadOnly: boolean })
                 type="number"
                 value={draft.maxMiB}
                 onChange={set("maxMiB")}
-                help="At most 100, and no more than clamd's StreamMaxLength."
+                error={problem}
+                help={problem ? undefined : `At most ${MAX_MIB}, and no more than clamd's StreamMaxLength.`}
               />
             </div>
           </fieldset>

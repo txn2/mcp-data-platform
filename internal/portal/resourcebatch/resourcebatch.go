@@ -7,7 +7,6 @@ package resourcebatch
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/assetbulk"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -74,17 +73,17 @@ type Skipped struct {
 	Reason    string `json:"reason"`
 }
 
-// Finder is how a file is found among those the caller can see: by id, and
-// at an address. Each answers nothing, or an error, for a file the caller
-// cannot see.
+// Finder is how a file is found among those the caller can see: by its id or
+// its address, and in a folder by filename. Each answers nothing, or an error,
+// for a file the caller cannot see.
 type Finder interface {
-	Get(ctx context.Context, id string, claims resource.Claims) (*resource.Resource, error)
+	Get(ctx context.Context, name string, claims resource.Claims) (*resource.Resource, error)
 	Locate(ctx context.Context, addr toolkit.ResourceAddress, claims resource.Claims) (*resource.Resource, string, error)
 }
 
 // Lookup is where a call's files are found: among those Finder lets the
-// caller see, a filename in Folder (the call's library and folder), and an
-// mcp:resource:<id> reference read by ParseRef as the tool reads it.
+// caller see, a filename in Folder (the call's library and folder), and a
+// reference or an address, read by ParseRef as the tool reads it.
 type Lookup struct {
 	Finder   Finder
 	Folder   toolkit.ResourceAddress
@@ -94,18 +93,11 @@ type Lookup struct {
 // Find is the file target names and the caller can see, or why there is
 // none. A file the caller cannot see reads as one that is not there.
 func (l Lookup) Find(ctx context.Context, claims resource.Claims, target Target) (res *resource.Resource, reason string) {
-	if target.Reference != "" && !strings.Contains(target.Reference, "://") {
-		return l.byID(ctx, claims, target.Reference)
+	if target.Reference != "" {
+		return l.byReference(ctx, claims, target.Reference)
 	}
 	address := l.Folder
 	address.Filename = target.Filename
-	if target.Reference != "" {
-		parsed, ok := AddressOfURI(target.Reference)
-		if !ok {
-			return nil, fmt.Sprintf("%q is neither an mcp:resource:<id> reference nor an mcp:// address this platform issues", target.Reference)
-		}
-		address = parsed
-	}
 	res, _, err := l.Finder.Locate(ctx, address, claims)
 	if err != nil || res == nil {
 		return nil, NotVisible
@@ -113,31 +105,17 @@ func (l Lookup) Find(ctx context.Context, claims resource.Claims, target Target)
 	return res, ""
 }
 
-// byID is the file an mcp:resource:<id> reference names and the caller can
-// see, or why there is none.
-func (l Lookup) byID(ctx context.Context, claims resource.Claims, reference string) (res *resource.Resource, reason string) {
-	id, err := l.ParseRef(reference)
+// byReference is the file an mcp:resource:<id> reference or an mcp:// address
+// names and the caller can see, or why there is none.
+func (l Lookup) byReference(ctx context.Context, claims resource.Claims, reference string) (res *resource.Resource, reason string) {
+	name, err := l.ParseRef(reference)
 	if err != nil {
 		return nil, err.Error()
 	}
-	if res, err := l.Finder.Get(ctx, id, claims); err == nil && res != nil {
+	if res, err := l.Finder.Get(ctx, name, claims); err == nil && res != nil {
 		return res, ""
 	}
 	return nil, NotVisible
-}
-
-// AddressOfURI is the address an mcp:// URI names: its library, folder and
-// filename.
-func AddressOfURI(uri string) (toolkit.ResourceAddress, bool) {
-	parsed, err := resource.ParseURI("", uri)
-	if err != nil {
-		return toolkit.ResourceAddress{}, false
-	}
-	folder, filename := "", parsed.Path
-	if i := strings.LastIndex(parsed.Path, sep); i >= 0 {
-		folder, filename = parsed.Path[:i], parsed.Path[i+1:]
-	}
-	return toolkit.ResourceAddress{Scope: string(parsed.Scope), ScopeID: parsed.ScopeID, Path: folder, Filename: filename}, filename != ""
 }
 
 // Done says what a copy or a move naming several files did: verb is

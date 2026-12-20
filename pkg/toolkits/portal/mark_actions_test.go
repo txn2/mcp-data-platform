@@ -374,7 +374,7 @@ func TestUpdateWithAStatusAlone(t *testing.T) {
 
 	isErr, text = manage(ctx, t, f.tk, manageAssetInput{Action: actionUpdate, AssetID: "a1"})
 	assert.True(t, isErr)
-	assert.Contains(t, text, "references, or status")
+	assert.Contains(t, text, "references, status, attributes")
 }
 
 func TestManageAssetSchemaOffersTheVerifyActions(t *testing.T) {

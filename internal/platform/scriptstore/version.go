@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/txn2/mcp-data-platform/internal/libraryuse"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/testreport"
 
 	"github.com/lib/pq"
@@ -102,7 +103,7 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 		                             category, source_code, params, tags, author,
 		                             author_roles, status, change_summary,
 		                             change_agreed_by, change_agreed_at, tests,
-		                             predates_statement_cap, author_subject)
+		                             predates_statement_cap, author_subject, by_agent)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text, $13::text,
 		        CASE WHEN $12::text = '' THEN NULL ELSE NOW() END,
 		        COALESCE($14::jsonb, (SELECT prior.tests FROM script_versions prior
@@ -111,11 +112,11 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 		                               ORDER BY prior.version DESC LIMIT 1)),
 		        COALESCE((SELECT prior.predates_statement_cap FROM script_versions prior
 		                   WHERE prior.script_id = $1 AND prior.source_code = $6
-		                   ORDER BY prior.version DESC LIMIT 1), FALSE), $15)`,
+		                   ORDER BY prior.version DESC LIMIT 1), FALSE), $15, $16)`,
 		ins.ScriptID, ins.Version, ins.Snapshot.DisplayName, ins.Snapshot.Description,
 		ins.Snapshot.Category, ins.Snapshot.Source, paramsJSON, pq.Array(tags),
 		ins.Author.Email, pq.Array(roles), ins.Status, ins.Snapshot.ChangeSummary, ins.Snapshot.ChangeAgreedBy,
-		testsJSON, ins.Author.Subject)
+		testsJSON, ins.Author.Subject, producedby.ByAgent(ctx))
 	if err != nil {
 		return fmt.Errorf("insert script version: %w", err)
 	}

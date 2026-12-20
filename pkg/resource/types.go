@@ -184,6 +184,9 @@ type Filter struct {
 	// sets it (ListScopes), and nothing else in the package reads Scopes when
 	// it is set.
 	AllScopes bool
+	// IDs narrows the listing to these resources; nil narrows nothing, and an
+	// empty set that is not nil lists nothing (#3157).
+	IDs []string
 }
 
 // Folder is one folder of a library and how much it holds.

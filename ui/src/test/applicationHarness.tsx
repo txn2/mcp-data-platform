@@ -43,5 +43,6 @@ export function signIn(email: string, isAdmin: boolean) {
 
 export function renderWithQuery(ui: ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  // As a wrapper, so a rerender keeps the client.
+  return render(ui, { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
 }

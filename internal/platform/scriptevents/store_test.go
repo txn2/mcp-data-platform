@@ -62,12 +62,17 @@ func TestEventBindings(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-// expectEnqueue expects the lock and the count of pending event runs.
-func expectEnqueue(mock sqlmock.Sqlmock, pending int) {
+// expectEnqueue expects the lock and the count of pending event runs, on a
+// handler that keeps no event it started no run for.
+func expectEnqueue(mock sqlmock.Sqlmock, pending int) { expectEnqueueAfter(mock, pending, false) }
+
+// expectEnqueueAfter is expectEnqueue on a handler that keeps such events
+// when notRun is set.
+func expectEnqueueAfter(mock sqlmock.Sqlmock, pending int, notRun bool) {
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(lockScriptSQL)).WithArgs("s1").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(regexp.QuoteMeta(pendingEventRunsSQL)).WithArgs("s1", "shop").
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(pending))
+		WillReturnRows(sqlmock.NewRows([]string{"count", "not_run"}).AddRow(pending, notRun))
 }
 
 // containsArg matches a string argument holding want.

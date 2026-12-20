@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // DefaultEnvironment is the one environment an application created with
@@ -142,7 +143,17 @@ func (s *Store) SetEnvironmentRelease(ctx context.Context, applicationID string,
 		if running != m.Expect {
 			return application.ErrStale
 		}
-		return runRelease(ctx, tx, applicationID, m)
+		if err := runRelease(ctx, tx, applicationID, m); err != nil {
+			return err
+		}
+		// The environment keeps only the release it runs; the move is the
+		// application's history (#3159).
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO application_moves (application_id, environment, action, from_release, to_release, actor, by_agent)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, applicationID, name, m.Action, m.Expect, m.Number, m.By, producedby.ByAgent(ctx)); err != nil {
+			return fmt.Errorf("record environment move: %w", err)
+		}
+		return nil
 	})
 }
 

@@ -9,6 +9,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -65,7 +67,7 @@ type resourceDeleteOutput struct {
 func (t *Toolkit) handleGetResource(
 	ctx context.Context, input manageResourceInput,
 ) (*mcp.CallToolResult, any, error) {
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	if ref := strings.TrimSpace(input.Reference); ref != "" {
 		id, err := parseResourceReference(ref)
 		if err != nil {
@@ -90,7 +92,7 @@ func (t *Toolkit) handleGetResource(
 			return toolkit.ErrorResult(err.Error()), nil, nil
 		}
 		return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
-			Found: true, URI: res.URI, Reference: ref, Resource: resourcebatch.RecordOf(res),
+			Found: true, URI: res.URI, Reference: refscheme.Resource + res.ID, Resource: openedRecord(ctx, res),
 			Message: "This is the file " + ref + " names. Its content is not here: read it with fetch.",
 		})
 	}
@@ -110,10 +112,17 @@ func (t *Toolkit) handleGetResource(
 		})
 	}
 	return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
-		Found: true, URI: res.URI, Resource: resourcebatch.RecordOf(res),
+		Found: true, URI: res.URI, Resource: openedRecord(ctx, res),
 		Message: "This is the file at that address. Its content is not here: read it with fetch, replace it " +
 			"with action=replace_content, and delete it with action=delete.",
 	})
+}
+
+// openedRecord is a file as get reports it, with its attributes (#3157).
+func openedRecord(ctx context.Context, res *resource.Resource) *resourcebatch.Record {
+	r := resourcebatch.RecordOf(res)
+	r.Attributes = linkfilter.HeldBy(ctx, linkfilter.KindResource, res.ID)
+	return r
 }
 
 // handleListResources answers what is filed under a folder.
@@ -124,10 +133,16 @@ func (t *Toolkit) handleListResources(
 	// is the one the page was actually taken from: a caller told it paged from
 	// -3 would ask for the next page from the wrong place.
 	offset := max(input.Offset, 0)
+	// nil narrows nothing (#3157).
+	ids, _, err := input.IDs(ctx, linkfilter.KindResource)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	claims := t.fileClaims(ctx)
 	found, total, err := t.resourceWriter.List(ctx, toolkit.ResourceQuery{
-		Scope: input.Scope, ScopeID: input.ScopeID, Path: input.Path,
+		Scope: input.Scope, ScopeID: input.ScopeID, Path: input.Path, IDs: ids,
 		Limit: input.Limit, Offset: offset,
-	}, refClaims(ctx))
+	}, claims)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
@@ -139,6 +154,9 @@ func (t *Toolkit) handleListResources(
 	out := resourcebatch.ListAnswer{
 		Path: input.Path, Resources: records, Total: total, Offset: offset,
 		Message: fmt.Sprintf("%d of %d files, newest first.", len(records), total),
+	}
+	if input.Scope != "" {
+		out.Attributes = resourcebatch.FolderAttributes(ctx, libraryOf(input, claims), input.Path)
 	}
 	if out.Path == "" {
 		out.Message += " The listing is rooted at the whole library; pass a path to narrow it to one folder."
@@ -165,7 +183,7 @@ func (t *Toolkit) handleDeleteResource(
 	if wantsBatchDelete(input) {
 		return t.handleBatchDeleteResources(ctx, input)
 	}
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	res, errResult := t.resolveResourceTarget(ctx, input, claims)
 	if errResult != nil {
 		return errResult, nil, nil

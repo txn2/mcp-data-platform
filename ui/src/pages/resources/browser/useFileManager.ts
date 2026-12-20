@@ -28,6 +28,7 @@ import { useToast, type MenuItem } from "./Overlays";
 import { useActions } from "./useActions";
 import { useFmSelection } from "./useFmSelection";
 import { useFolderData } from "./useFolderData";
+import { useUnlinked } from "./useUnlinked";
 import { useLocationState } from "./useLocationState";
 import { listingKey } from "./keyboard";
 
@@ -66,6 +67,10 @@ export interface FileManagerProps {
   basePath: string;
   location: string;
   onNavigate?: (path: string, opts?: { replace?: boolean }) => void;
+  /** Lists only the files and folders that are in no project (#3157). */
+  unlinkedOnly?: boolean;
+  /** The page has its filters in a row above, so the browser is that much shorter. */
+  filtersAbove?: boolean;
   /** The folder the browser opens on when the address names none (#2989). */
   defaultRoot?: string;
   /** Where a file opens, when not under basePath: a project's tab opens files on the Resources page. */
@@ -157,7 +162,8 @@ function useCore(props: FileManagerProps) {
   const known = useMemo(() => [...roots, ...projectRoots], [roots, projectRoots]);
   const loc = useLocationState({ basePath, location, onNavigate, defaultRoot, confined: props.confined }, known, emailOf, externalOf);
   const { root, path } = loc;
-  const data = useFolderData(root, path, { query: loc.query, within: loc.within, tag: loc.tag }, loc.sort);
+  const held = useFolderData(root, path, { query: loc.query, within: loc.within, tag: loc.tag }, loc.sort);
+  const data = useUnlinked(held, root, !!props.unlinkedOnly);
   // Where a hit is filed: a search spans every library, so a file's own
   // library, not the one in view (#2293).
   const rootOf = useCallback(

@@ -40,6 +40,15 @@ export function isCallHandlerKind(kind: string): kind is CallHandlerKind {
   return (CALL_HANDLER_KINDS as string[]).includes(kind);
 }
 
+/** EventsNotRun is the events a webhook handler started no run for since the last run it started (#3193). */
+export interface EventsNotRun {
+  count: number;
+  /** event_id and received_at are the last one's. */
+  event_id: string;
+  received_at: string;
+  reason: string;
+}
+
 /** HandlerDetail is one handler as its kind describes it. */
 export interface HandlerDetail extends Record<string, unknown> {
   handler: string;
@@ -49,6 +58,7 @@ export interface HandlerDetail extends Record<string, unknown> {
   /** name is the script's name. */
   name: string;
   enabled: boolean;
+  events_not_run?: EventsNotRun;
 }
 
 /** HandlerOffer is one kind as adding a handler offers it. */
@@ -84,6 +94,7 @@ export interface HandlerRow {
   enabled: boolean;
   created_by: string;
   created_at: string;
+  events_not_run?: EventsNotRun;
 }
 
 /** HandlerInput is a handler added or changed: its kind and settings. */

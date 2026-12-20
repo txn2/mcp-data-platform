@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
+	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -70,6 +71,22 @@ func Prospective(owner, name string, params []script.Param) (*script.Script, err
 	return sc, nil
 }
 
+// Tested is what a test answers: the tests' report, and whether the tests
+// alone would let the source be saved. save_refusal is the sentence a save
+// refuses with, and ok is false whenever there is one (#3194).
+func Tested(report *scripttest.Report) map[string]any {
+	refusal := report.SaveRefusal()
+	out := map[string]any{
+		"ok": refusal == "", "tests": report.Tests, "passed": report.Passed, "failed": report.Failed,
+		"coverage": report.Coverage, "min_coverage_percent": scripttest.MinCoverage, "unread": report.Unread,
+		"steps_by_function": report.StepsByFunction,
+	}
+	if refusal != "" {
+		out["save_refusal"] = refusal
+	}
+	return out
+}
+
 // WouldSave adds to a dry-run patch's report what a save of after would say:
 // ok, save_refusal when it would be refused, and what the gate found. check
 // runs the gate, and only on a source that is a valid record and parses.
@@ -85,7 +102,8 @@ func WouldSave(report map[string]any, after *script.Script, check func() scripts
 	} else {
 		gated := check()
 		refusal = gated.Refusal
-		report["findings"], report["shared_code"] = gated.Lint.Findings, gated.SharedCode
+		report["findings"] = gated.Lint.Findings
+		report["shared_code"], report["shared_code_count"] = gated.SharedCode, gated.SharedKept
 		report["differences"], report["replayed"] = gated.Differences, gated.Replayed
 		if gated.Tests != nil {
 			report["tests"] = gated.Tests

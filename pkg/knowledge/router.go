@@ -104,6 +104,8 @@ type Router struct {
 	// embedder when nil); a test supplies its own.
 	allowance func(context.Context) time.Duration
 	connScope ConnectionScope
+	// attributes answers a search's attribute filter; nil has none.
+	attributes AttributeFinder
 }
 
 // NewRouter builds a router over an embedder, an optional lineage expander, and
@@ -241,6 +243,7 @@ var knownSourceNames = map[string]bool{
 	SourceEndpoints:      true,
 	SourceConnections:    true,
 	SourceTools:          true,
+	SourceAttributes:     true,
 }
 
 // KnownSources returns the valid search-source names (the Source* provenance
@@ -330,6 +333,13 @@ func candidateDepth(displayBudget int) int {
 // down condition is not reported as an empty-but-successful result.
 func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 	q.Intent = strings.TrimSpace(q.Intent)
+	if !q.Attributes.Empty() {
+		found, err := r.narrow(ctx, q)
+		if err != nil {
+			return Result{}, err
+		}
+		q.narrowed = found
+	}
 	// The caller's limit is the display budget for the balanced set; each
 	// provider returns a deeper candidate list so the allocator can balance
 	// and so coverage counts mean something beyond what is shown. One past the
@@ -340,6 +350,11 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 	// produce. The extra candidate is trimmed in fanOut and never displayed.
 	displayBudget := clampLimit(q.Limit)
 	depth := candidateDepth(displayBudget)
+	if q.narrowed != nil {
+		// What the other sources rank is cut to the filter's items after, so
+		// each ranks as deep as it may.
+		depth = maxLimit
+	}
 	q.Limit = depth + 1
 
 	ranking := rankingEntity
@@ -411,7 +426,8 @@ func (r *Router) selectProviders(q Query) []Provider {
 	allowed := sourceSet(q.Sources)
 	selected := make([]Provider, 0, len(r.providers))
 	for _, p := range r.providers {
-		if allowed != nil && !allowed[p.Name()] {
+		filter := q.narrowed != nil && p.Name() == SourceAttributes
+		if (allowed != nil && !allowed[p.Name()] && !filter) || !q.narrowed.runs(p.Name(), q) {
 			continue
 		}
 		if p.Scope() == ScopePerUser && q.Caller.Anonymous() {
@@ -486,7 +502,7 @@ func (r *Router) fanOut(ctx context.Context, q Query, depth int) (out []sourceRe
 			var gate *connGate
 			pq.Caller, gate = r.scoped(q.Caller)
 			hits, err := p.Search(pctx, pq)
-			results[i] = providerResult{hits: hits, withheld: gate.withheld, err: err}
+			results[i] = providerResult{hits: q.narrowed.keep(p.Name(), hits), withheld: gate.withheld, err: err}
 		}(i, selected[i])
 	}
 	wg.Wait()

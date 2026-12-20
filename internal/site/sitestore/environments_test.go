@@ -22,7 +22,7 @@ func TestSetStatus(t *testing.T) {
 		mock.ExpectQuery(q("UPDATE site_environments")).
 			WithArgs("site_1", "prod", site.StatusOffline, "Back at 2pm", &back, "", false, "a@example.com").
 			WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(3))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.StatusOffline, 3, "a@example.com", "Back at 2pm").
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.StatusOffline, 3, "a@example.com", "Back at 2pm", false).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.SetStatus(ctx, "site_1", "prod", site.EnvironmentStatus{Status: site.StatusOffline, Message: "Back at 2pm", BackAt: &back}, "a@example.com"))
@@ -32,7 +32,7 @@ func TestSetStatus(t *testing.T) {
 		s, mock := newMock(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery(q("UPDATE site_environments")).WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(3))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.StatusRedirect, 3, "a", "https://x.example").
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.StatusRedirect, 3, "a", "https://x.example", false).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.SetStatus(ctx, "site_1", "prod", site.EnvironmentStatus{Status: site.StatusRedirect, RedirectTo: "https://x.example"}, "a"))
@@ -70,7 +70,7 @@ func TestRenameEnvironment(t *testing.T) {
 		mock.ExpectExec(q("UPDATE application_parts")).WithArgs("marketing/uat", "marketing/qa").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(q("UPDATE application_release_pins")).WithArgs("marketing/uat", "marketing/qa").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(q("UPDATE approval_requests SET target = $3")).WithArgs("site_1", "uat", "qa").WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "qa", 4, "a", "uat").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "qa", 4, "a", "uat", false).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.RenameEnvironment(ctx, "site_1", "uat", "qa", "a"))
 		require.NoError(t, mock.ExpectationsWereMet())

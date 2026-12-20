@@ -112,8 +112,7 @@ export function ScheduleTimelineTab({
           rows={drawn.flatMap((s) => s.rows)}
           facets={facets}
           onFacets={setFacets}
-          project={projects.param}
-          onProject={projects.setParam}
+          projects={projects}
         />
       )}
       <Legend timezone={data.timezone} rows={shown.flatMap((s) => s.rows)} />

@@ -432,7 +432,7 @@ var actionTools = map[string]actionRule{
 	// manage_project (#2892): every change to a project's record, team,
 	// links, relations and pages persists.
 	"manage_project": {arg: "command", reads: set(
-		"list", "get", "items", "knowledge", "read_page", "fields", "projects_of",
+		"list", "get", "items", "knowledge", "read_page", "attributes", "projects_of", "timeline",
 	), writes: set("create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page", "update_page")},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and

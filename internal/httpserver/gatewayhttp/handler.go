@@ -450,8 +450,10 @@ func decodeInvokeRequest(r *http.Request) (*invokeRequest, error) {
 	return &req, nil
 }
 
+// connectInternalSession is the enveloped route's session: a body that is not
+// text is refused on it, which this route answers with 415.
 func (h *handler) connectInternalSession(r *http.Request) (*mcp.ClientSession, func(), error) {
-	return h.connectSession(r, nil)
+	return h.connectSession(r, apigatewaykit.WithBinaryRefused)
 }
 
 // connectSession opens an in-memory MCP session against the platform's

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -29,6 +30,9 @@ func (s *Service) setWebhook(ctx context.Context, req SetRequest) (map[string]an
 	if err := s.checkEnvironment(ctx, sc, req.Environment); err != nil {
 		return nil, err
 	}
+	if err := s.checkEventRun(ctx, sc, webhookEnvironment(existing, req)); err != nil {
+		return nil, err
+	}
 	if existing != nil && req.Handler != "" && (req.Environment == "" || req.Environment == existing.Environment) {
 		return webhookOut(sc, *existing, fmt.Sprintf("Webhook handler %s already runs %s for source %s; nothing changed.",
 			existing.ID, sc.Name, existing.Source)), nil
@@ -49,6 +53,64 @@ func (s *Service) setWebhook(ctx context.Context, req SetRequest) (map[string]an
 	}
 	message = strings.TrimSpace(message + " " + s.environmentNote(ctx, sc, w.Environment))
 	return webhookOut(sc, w, message), nil
+}
+
+// webhookEnvironment is the environment the handler req sets runs in: the one
+// it names, else the one the handler already has.
+func webhookEnvironment(existing *scriptevents.Handler, req SetRequest) string {
+	if req.Environment == "" && existing != nil {
+		return existing.Environment
+	}
+	return req.Environment
+}
+
+// checkEventRun refuses a webhook handler no event could start a run for
+// (#3193), in the words the handler would keep after the first one: the
+// script may not run, or it has a parameter an event gives no value. An
+// environment with no release that holds the script refuses nothing, because
+// a release can reach it later; the handler says so until then.
+func (s *Service) checkEventRun(ctx context.Context, sc *script.Script, env string) error {
+	if err := script.RefuseRun(sc); err != nil {
+		return invalid(err)
+	}
+	if s.Saved == nil {
+		return nil
+	}
+	version, err := schedulefire.Version(ctx, s.Environments, sc, env)
+	if unreleased(err) {
+		return nil
+	}
+	if err == nil {
+		_, _, err = s.events().At(ctx, sc, version)
+	}
+	switch {
+	case err == nil:
+		return nil
+	case schedulefire.Refused(err) != nil:
+		return invalid(err)
+	}
+	return storeErr(err)
+}
+
+// unreleased reports whether an environment has no release that holds the
+// script, rather than one that could not be read.
+func unreleased(err error) bool { return schedulefire.Refused(err) != nil }
+
+// events resolves what an event run executes, as the enqueuer does.
+func (s *Service) events() scriptevents.Reader {
+	return scriptevents.Reader{Environments: s.Environments, Saved: s.Saved}
+}
+
+// withEvent adds to a webhook handler's fields what its next event does.
+func (s *Service) withEvent(ctx context.Context, out map[string]any, sc *script.Script, env string) map[string]any {
+	if s.Saved == nil {
+		return s.withRun(ctx, out, sc, env)
+	}
+	v, _, err := s.events().Resolve(ctx, sc, env)
+	if err != nil {
+		return withOutcome(ctx, out, 0, err)
+	}
+	return withOutcome(ctx, out, v.Version, nil)
 }
 
 // webhooksFor is the webhook handlers req's script holds, once the caller
@@ -96,11 +158,15 @@ func webhookOut(sc *script.Script, w scriptevents.Handler, message string) map[s
 // webhookFields is one webhook handler as the commands report it. It holds
 // the source's name only: a source's secrets are never read here.
 func webhookFields(sc *script.Script, w scriptevents.Handler) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		fieldHandler: w.ID, fieldKind: KindWebhook, fieldName: sc.Name, "event_source": w.Source,
 		fieldEnabled: w.Enabled, fieldCreatedBy: w.CreatedBy, "created_at": w.CreatedAt,
 		"updated_by": w.UpdatedBy, "updated_at": w.UpdatedAt, fieldEnvironment: w.Environment,
 	}
+	if w.NotRun != nil {
+		out["events_not_run"] = w.NotRun
+	}
+	return out
 }
 
 // webhookEnvironments sets the environment a webhook handler's runs execute

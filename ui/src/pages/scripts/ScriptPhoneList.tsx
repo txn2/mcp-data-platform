@@ -1,4 +1,5 @@
 import { BookOpen, ChevronRight } from "lucide-react";
+import { AttributeText } from "@/components/attributes/ListedAttributes";
 import { HandlerTypeBadges } from "./HandlerTypeBadge";
 import type { PortalScriptRow } from "@/api/portal/hooks/scripts";
 import { scheduleLine, scheduleState } from "./cadence";
@@ -60,6 +61,7 @@ function PhoneRow({ row, onOpen }: { row: PortalScriptRow; onOpen: () => void })
           <HandlerTypeBadges types={row.handler_types} className="shrink-0 flex-nowrap" />
           <span className="min-w-0 truncate text-xs text-muted-foreground">{whoAndHow(row)}</span>
         </span>
+        <AttributeText id={script.id} />
       </span>
       <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
     </button>

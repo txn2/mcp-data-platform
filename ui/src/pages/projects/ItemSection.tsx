@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ProjectItem, ProjectKind } from "@/api/portal/hooks/projects";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { inApp } from "@/lib/inApp";
 import { compareNames } from "@/lib/sortByName";
 import { SectionHeader, SortHead, type SortState } from "./SectionTable";
 import { KIND_LABEL, formatDate } from "./projectFormat";
@@ -47,6 +48,8 @@ export const COLUMNS: Record<ProjectKind, Column[]> = {
   ],
   dataset: [text("Connection", "connection"), text("Description", "description"), { label: "Owners", sort: (it) => owners(it), render: (it) => owners(it) || "—" }],
   prompt: [text("Owner", "owner")],
+  // A project's secrets have a section of their own (#3158).
+  secret: [],
 };
 
 /** The words a webhook source's input and health are shown in. */
@@ -67,12 +70,6 @@ function library(it: ProjectItem): string {
   if (scope === "persona") return `Persona ${fact(it, "scope_id")}`;
   if (scope === "project") return "A project's Resources";
   return fact(it, "scope_id") || scope;
-}
-
-/** inApp is an item's portal address as the shell navigates to it. */
-export function inApp(path: string | undefined): string {
-  if (!path) return "";
-  return path.startsWith("/portal/") ? path.slice("/portal".length) : path;
 }
 
 /** sortItems orders items by one column, then by name. */

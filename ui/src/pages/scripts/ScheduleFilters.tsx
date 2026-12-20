@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import type { ScheduleFireRow, ScheduleTimeline } from "@/api/portal/hooks/scheduleTimeline";
-import type { ProjectListing } from "@/components/projects/ProjectListing";
+import { ListFilterChips, ListFilters, type ProjectListing } from "@/components/projects/ProjectListing";
 import { FilterSelect } from "@/components/patterns/FilterSelect";
-import { ProjectFilter } from "@/components/projects/ProjectFilter";
 import type { ProjectParam } from "@/components/projects/projectParam";
 import { facetOptions } from "./facetOptions";
 
@@ -26,21 +25,19 @@ export function matchesFacets(row: ScheduleFireRow, f: ScheduleFacets): boolean 
 }
 
 // ScheduleFilterBar is the Automations list's author, category, tag and
-// Project filters over the schedules on this tab (#3000 adds Project). The options are read from every
-// row, not the filtered ones, so choosing one value never removes the others,
+// Project and Attributes filters over the schedules on this tab (#3000, #3157).
+// The options are read from every row, not the filtered ones, so choosing one value never removes the others,
 // and each script is counted once however many sections it appears in.
 export function ScheduleFilterBar({
   rows,
   facets,
   onFacets,
-  project,
-  onProject,
+  projects,
 }: {
   rows: ScheduleFireRow[];
   facets: ScheduleFacets;
   onFacets: (facets: ScheduleFacets) => void;
-  project?: ProjectParam;
-  onProject?: (project: ProjectParam) => void;
+  projects: ProjectListing;
 }) {
   const options = useMemo(() => {
     const scripts = [...new Map(rows.map((r) => [r.script_id, r])).values()];
@@ -71,7 +68,8 @@ export function ScheduleFilterBar({
         onChange={(tag) => set({ tag })}
         options={options.tag}
       />
-      {project && onProject && <ProjectFilter kind="automation" value={project} onChange={onProject} />}
+      <ListFilters kind="automation" listing={projects} />
+      <ListFilterChips kind="automation" listing={projects} nouns="schedules" />
     </div>
   );
 }

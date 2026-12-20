@@ -38,7 +38,7 @@ func (t *Toolkit) handleResourceTarget(ctx context.Context, input manageAssetInp
 		Lookup: resourcebatch.Lookup{Finder: t.resourceWriter, ParseRef: parseResourceReference},
 		Texts:  t.resourceTexts, Limit: limit, Options: t.patchOptions, Revise: t.reviseText,
 	}
-	return svc.Handle(ctx, refClaims(ctx), resourcetext.Request{
+	return svc.Handle(ctx, t.fileClaims(ctx), resourcetext.Request{
 		Action: input.Action, AssetID: input.AssetID, Edits: input.Edits, BaseVersion: input.BaseVersion,
 		DryRun: input.DryRun, Verbose: input.Verbose, ChangeSummary: patchChangeSummary(input.ChangeSummary, len(input.Edits)),
 		Find: input.Find, Pattern: input.Pattern, Section: input.Section, Selector: input.Selector, Occurrence: input.Occurrence,

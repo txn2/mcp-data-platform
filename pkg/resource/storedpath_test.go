@@ -20,6 +20,7 @@ func TestDeleteFolder_LongStoredName(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectExec("DELETE FROM resource_folders").WithArgs("global", long, long+"/%").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM portal_shares").WithArgs(long).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("SELECT resource_folder_moved").WithArgs("global/"+long, nil).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectCommit()
 	admin := &Claims{IsAdmin: true}
 	lib := ScopeFilter{Scope: ScopeGlobal}

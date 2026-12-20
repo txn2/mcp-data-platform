@@ -23,7 +23,9 @@ import { useStarredParam } from "./browse/starredParam";
 import { AssetBulk, rowSelection, type RowSelection } from "./browse/bulk/AssetBulk";
 import { useAssetSelection } from "./browse/bulk/selection";
 import { SaveAsView } from "@/pages/views/SaveAsView";
-import { ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { ListedAttributes } from "@/components/attributes/ListedAttributes";
+import { useProjectListing } from "@/components/projects/ProjectListing";
+import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import { RowProjectsContext } from "@/components/projects/RowProjects";
 
 interface Props {
@@ -89,8 +91,7 @@ export function MyAssetsPage({ onNavigate }: Props) {
         authorFacets={browse.authorFacets}
         status={status}
         onStatusChange={setStatus}
-        project={projects.param}
-        onProjectChange={projects.setParam}
+        projects={projects}
         verified={verified}
         onVerifiedChange={setVerified}
         starred={starred}
@@ -116,36 +117,41 @@ export function MyAssetsPage({ onNavigate }: Props) {
         query={browse.query}
       />
 
-      {projects.scoped && <ProjectScopedList kind="asset" param={projects.param} noun="assets" onNavigate={onNavigate} />}
-      <RowProjectsContext.Provider value={{ kind: "asset", tags: projects.tags, onNavigate }}>
-      {!projects.scoped && <Results
-        browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.asset.id)) }}
-        selection={rowSelection(selection, browse.displayItems)}
-        scope={scope}
-        starredEmpty={starredEmptyState(starred, [search, contentType, tag, owners.length, status, verified], clearFilters)}
-        viewMode={viewMode}
-        isDark={isDark}
-        sort={sort}
-        onSort={(key) => setSort((s) => toggleSort(s, key))}
-        onNavigate={onNavigate}
-        onPreview={(asset: Asset) =>
-          setPreviewing({
-            id: asset.id,
-            name: asset.name,
-            contentType: asset.content_type,
-            sizeBytes: asset.size_bytes,
-          })
-        }
-      />}
-      </RowProjectsContext.Provider>
+      {projects.scoped ? (
+        <ProjectScopedList kind="asset" listing={projects} noun="assets" onNavigate={onNavigate} />
+      ) : (
+        <ListedAttributes kind="asset" ids={browse.displayItems.map((i) => i.asset.id)} onNavigate={onNavigate}>
+          <RowProjectsContext.Provider value={{ kind: "asset", tags: projects.tags, onNavigate }}>
+            <Results
+              browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.asset.id)) }}
+              selection={rowSelection(selection, browse.displayItems)}
+              scope={scope}
+              starredEmpty={starredEmptyState(starred, [search, contentType, tag, owners.length, status, verified], clearFilters)}
+              viewMode={viewMode}
+              isDark={isDark}
+              sort={sort}
+              onSort={(key) => setSort((s) => toggleSort(s, key))}
+              onNavigate={onNavigate}
+              onPreview={(asset: Asset) =>
+                setPreviewing({
+                  id: asset.id,
+                  name: asset.name,
+                  contentType: asset.content_type,
+                  sizeBytes: asset.size_bytes,
+                })
+              }
+            />
+          </RowProjectsContext.Provider>
+        </ListedAttributes>
+      )}
 
-      <InfiniteFooter
-        hasMore={browse.canLoadMore}
-        isLoadingMore={browse.loadingMore}
-        onLoadMore={browse.loadMore}
-      />
-
-      <ResultCount browse={browse} scope={scope} />
+      {/* The filtered list is whole, and counts itself. */}
+      {!projects.scoped && (
+        <>
+          <InfiniteFooter hasMore={browse.canLoadMore} isLoadingMore={browse.loadingMore} onLoadMore={browse.loadMore} />
+          <ResultCount browse={browse} scope={scope} />
+        </>
+      )}
 
       {previewing && (
         <AssetPreviewModal

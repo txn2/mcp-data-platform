@@ -102,10 +102,11 @@ func TestTheServerLogKeepsNoPath(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	tk := buildExportTestToolkit(t, upstream.URL, nil)
 	in := InvokeInput{Connection: "crm", Method: "GET", Path: "/people/" + personal}
-	_, _, _ = tk.handleInvoke(context.Background(), &mcp.CallToolRequest{}, in)
+	rest := WithBinaryRefused(context.Background())
+	_, _, _ = tk.handleInvoke(rest, &mcp.CallToolRequest{}, in)
 	require.Contains(t, logged.String(), personal, "a connection that keeps its arguments logs the path")
 	logged.Reset()
-	_, _, _ = tk.handleInvoke(callargs.With(context.Background(), &callargs.Call{}), &mcp.CallToolRequest{}, in)
+	_, _, _ = tk.handleInvoke(callargs.With(rest, &callargs.Call{}), &mcp.CallToolRequest{}, in)
 	assert.NotContains(t, logged.String(), personal)
 	assert.True(t, strings.Contains(logged.String(), "[REDACTED]"), logged.String())
 }

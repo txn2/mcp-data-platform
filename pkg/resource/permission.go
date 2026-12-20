@@ -268,11 +268,13 @@ func CanModifyResource(c Claims, r *Resource) bool {
 // CanReadResource.
 //
 // "Names by id" covers a file named by its mcp:// URI as well, which is how an
-// asset reference declares one, and a file named by its mcp:resource: reference,
-// which is how knowledge fetch dereferences one (#1584). Each is a question
-// about what the caller may reach, asked about a file they stated; asking them
-// on the membership rule told one administrator, in one session, both that they
-// may read a file and that they may not.
+// asset reference declares one and how MCP resources/read asks for one (#3191),
+// and a file named by its mcp:resource: reference, which is how knowledge fetch
+// dereferences one (#1584). Each is a question about what the caller may reach,
+// asked about a file they stated; asking them on the membership rule told one
+// administrator, in one session, both that they may read a file and that they
+// may not. Find is that question with the lookup in front of it, and
+// WithShares is how a tool call's claims carry the shares it reads.
 //
 // The one narrow exception is an unattended caller acting for the person who
 // uploaded the file INTO THEIR OWN LIBRARY (uploadedBy). That is the same grant
@@ -311,7 +313,9 @@ func shared(c Claims, r *Resource) string {
 	return c.Shared(r.ID)
 }
 
-// CanReadResource checks whether the caller can read a specific resource.
+// CanReadResource checks whether a resource is in a library the caller belongs
+// to. It is the rule for handing out files nobody named -- resources/list, a
+// search, an attachment list. A file the caller names is CanAccessResource's.
 func CanReadResource(c Claims, r *Resource) bool {
 	for _, sf := range VisibleScopes(c) {
 		if sf.Scope == r.Scope {

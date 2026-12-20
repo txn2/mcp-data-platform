@@ -102,7 +102,7 @@ def test_kinds():
     assert.eq(testing.outputs().log, %q)
 `, recording, log)
 	out := admin.call("manage_script", map[string]any{"command": "test", "name": name, "source": source + test})
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("the test replay did not read the same structures: %v", out)
 	}
 }

@@ -17,8 +17,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -133,7 +135,15 @@ type items struct {
 		Get(ctx context.Context, id string) (*resource.Resource, error)
 	}
 	checker checker
-	apps    interface {
+	// siteRule says who manages a site; writesKnowledge and changesProject,
+	// who edits a knowledge page (#3157).
+	siteRule interface {
+		PermissionsOf(ctx context.Context, actor sitesvc.Actor, st *site.Site) (sitesvc.Permissions, error)
+		OpenableEnvironments(ctx context.Context, actor sitesvc.Actor, st *site.Site) ([]site.Environment, error)
+	}
+	writesKnowledge func(roles []string) bool
+	changesProject  func(ctx context.Context, actor project.Actor, projectID string) bool
+	apps            interface {
 		GetByName(ctx context.Context, name string) (*application.Application, error)
 	}
 	scripts interface {
@@ -164,6 +174,10 @@ type items struct {
 	catalog interface {
 		Current(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error)
 	}
+	// secrets reads a stored secret's description, never its value (#3158).
+	secrets interface {
+		Get(ctx context.Context, name string) (secretstore.Secret, error)
+	}
 	// batch reads a kind's links in one statement where its store can (#3000).
 	batch batchReads
 }
@@ -173,17 +187,23 @@ type checker interface {
 	CanViewAsset(ctx context.Context, assetID string, asset *portaldomain.Asset, user *access.User) bool
 	CanViewCollection(ctx context.Context, coll *portaldomain.Collection, user *access.User) bool
 	CanViewPrompt(ctx context.Context, user *access.User, pr *prompt.Prompt) bool
+	// EditsAsset and CanEditCollection are who changes one (#3157).
+	EditsAsset(ctx context.Context, asset *portaldomain.Asset, user *access.User) bool
+	// VersionReach is what a caller reads of an asset's versions (#3159).
+	VersionReach(ctx context.Context, asset *portaldomain.Asset, user *access.User) (newest int, history bool)
+	CanEditCollection(ctx context.Context, coll *portaldomain.Collection, user *access.User) bool
 }
 
 func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]string) bool) *items {
-	scripts := scriptstore.New(p.DB())
+	scripts, sites := scriptstore.New(p.DB()), sitestore.New(p.DB())
 	it := &items{
 		conns: conns,
 		checker: access.New(access.Config{
 			Assets: p.PortalAssetStore(), Collections: p.PortalCollectionStore(), Shares: p.PortalShareStore(),
 			Prompts: p.PromptStore(), AdminRule: isAdmin,
+			PortalPermissions: portalPermissions(p.PersonaRegistry()),
 		}),
-		apps: appstore.New(p.DB()), scripts: scripts, scriptList: scripts, sites: sitestore.New(p.DB()),
+		apps: appstore.New(p.DB()), scripts: scripts, scriptList: scripts, sites: sites, siteRule: &sitesvc.Service{Store: sites},
 		webhooks: whsource.NewStore(p.DB(), nil), handlers: scripthandler.View{DB: p.DB()},
 		catalog: catalogcopies.Over(p.DB(), p.ToolkitRegistry().All),
 	}
@@ -243,6 +263,8 @@ func (i *items) one(ctx context.Context, actor project.Actor, kind, id string) (
 		return i.webhookSource(ctx, actor, id)
 	case project.KindDataset:
 		return i.dataset(ctx, actor, id)
+	case project.KindSecret:
+		return i.secret(ctx, actor, id)
 	}
 	return project.Item{}, false
 }
@@ -308,6 +330,18 @@ func (i *items) prompt(ctx context.Context, actor project.Actor, name string) (p
 	}}, true
 }
 
+// siteByName reads a site once for a read that asks about it more than once,
+// nil when there is none.
+func (i *items) siteByName(ctx context.Context, name string) *site.Site {
+	return project.Remember(ctx, "site\x00"+name, func() *site.Site {
+		st, err := i.sites.GetByName(ctx, name)
+		if err != nil {
+			return nil
+		}
+		return st
+	})
+}
+
 // promptOf reads a linked prompt by its id, which tells two owners' personal
 // prompts of one name apart, and then as the name of a shared prompt, which
 // is how a link made before personal prompts could be linked names one.
@@ -371,8 +405,8 @@ func automationItem(s *script.Script) project.Item {
 // site: its owner, an administrator, and anyone an environment opens for —
 // one public environment, or a grant to their address or persona.
 func (i *items) site(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
-	st, err := i.sites.GetByName(ctx, name)
-	if err != nil || st == nil || !i.opensSite(ctx, actor, st) {
+	st := i.siteByName(ctx, name)
+	if st == nil || !i.opensSite(ctx, actor, st) {
 		return project.Item{}, false
 	}
 	return project.Item{Name: st.Name, Path: "/portal/sites/" + st.Name, Facts: map[string]any{
@@ -407,6 +441,22 @@ func (i *items) connection(ctx context.Context, actor project.Actor, id string) 
 		}
 	}
 	return project.Item{}, false
+}
+
+// secret is a secret an administrator stored, for an administrator alone
+// (#3158): the team of a project it is linked to is told only that there is
+// one more.
+func (i *items) secret(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
+	if i.secrets == nil || !actor.Admin {
+		return project.Item{}, false
+	}
+	s, err := i.secrets.Get(ctx, name)
+	if err != nil {
+		return project.Item{}, false
+	}
+	return project.Item{Name: s.Name, Path: "/portal/admin/secrets/" + urlSegment(s.Name), Facts: map[string]any{
+		"kind": s.Kind, factDescription: s.Description, "updated_by": s.UpdatedBy, factUpdatedAt: s.UpdatedAt,
+	}}, true
 }
 
 // connections is every connection the actor reaches, as linkable items.
@@ -454,12 +504,7 @@ func resourceItem(actor project.Actor, r *resource.Resource) (project.Item, bool
 // resourceFolder reads "<scope>/<scope id>/<path>" ("global/<path>" for
 // Global): a folder of a library the actor sees.
 func resourceFolder(actor project.Actor, id string) (project.Item, bool) {
-	scope, rest, _ := strings.Cut(id, "/")
-	lib := resource.ScopeFilter{Scope: resource.Scope(scope)}
-	path := rest
-	if lib.Scope != resource.ScopeGlobal {
-		lib.ScopeID, path, _ = strings.Cut(rest, "/")
-	}
+	lib, path := folderOf(id)
 	if resource.ValidateScope(lib.Scope, lib.ScopeID) != nil {
 		return project.Item{}, false
 	}
@@ -469,9 +514,20 @@ func resourceFolder(actor project.Actor, id string) (project.Item, bool) {
 	}
 	name := path
 	if name == "" {
-		name = scope + " " + lib.ScopeID
+		name = string(lib.Scope) + " " + lib.ScopeID
 	}
-	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{"scope": scope, "scope_id": lib.ScopeID, factPath: pathSep + path}}, true
+	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{"scope": string(lib.Scope), "scope_id": lib.ScopeID, factPath: pathSep + path}}, true
+}
+
+// folderOf is the library and the path a resource folder's id names.
+func folderOf(id string) (lib resource.ScopeFilter, path string) {
+	scope, rest, _ := strings.Cut(id, "/")
+	lib.Scope = resource.Scope(scope)
+	if lib.Scope == resource.ScopeGlobal {
+		return lib, rest
+	}
+	lib.ScopeID, path, _ = strings.Cut(rest, "/")
+	return lib, path
 }
 
 // libraryPath is where the Resources page opens a folder: the library's tab

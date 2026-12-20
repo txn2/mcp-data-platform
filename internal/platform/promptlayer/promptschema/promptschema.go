@@ -174,7 +174,7 @@ func ManagePrompt(commands []string) any {
 	}
 	addPatchProperties(schema)
 	if props, ok := schema["properties"].(map[string]any); ok {
-		maps.Copy(props, linkfilter.Properties("prompts (list)"))
+		maps.Copy(props, linkfilter.Properties("update", "prompts (list)"))
 	}
 	return schema
 }

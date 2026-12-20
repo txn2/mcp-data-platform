@@ -1,18 +1,38 @@
 import { useState } from "react";
-import { useCreateProject, useProjectFields, type ProjectSummary } from "@/api/portal/hooks/projects";
+import { useAttributeGroups, type AttributeChanges, type AttributeDefinition, type AttributeGroup } from "@/api/portal/hooks/attributes";
+import { useCreateProject, type ProjectSummary } from "@/api/portal/hooks/projects";
+import { AttributeEditor } from "@/components/attributes/AttributeEditor";
+import { ManagersLock } from "@/components/attributes/AttributeValues";
+import { sentEntries, type Draft, type EditableAttribute } from "@/components/attributes/attributeDraft";
+import { attributeRef } from "@/components/attributes/attributeFormat";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldInput } from "./FieldInput";
 import { errorText } from "./projectFormat";
 
 // NewProjectDialog starts a project (#2892): its name, what it is for, the
-// project it sits under (one the caller is Member or Lead of), and the fields
-// an administrator defined for every project. The caller becomes its Lead and
+// project it sits under (one the caller is Member or Lead of), and the
+// attributes every project carries (#3156). The caller becomes its Lead and
 // a brief page is made for it.
+
+/** offered is an attribute's options as a new project chooses from them: none that is retired. */
+const offered = (a: AttributeDefinition): EditableAttribute => ({ ...a, options: (a.options ?? []).filter((o) => !o.retired) });
+
+/** filledIn is what was typed, by group and attribute, nothing for a group left empty. */
+function filledIn(groups: AttributeGroup[], draft: Draft): AttributeChanges {
+  const out: AttributeChanges = {};
+  for (const g of groups) {
+    for (const a of g.attributes) {
+      const value = sentEntries(a, draft[attributeRef(g.key, a.key)] ?? []);
+      if (value !== null) (out[g.key] ??= {})[a.key] = value;
+    }
+  }
+  return out;
+}
+
 export function NewProjectDialog({
   projects,
   parent: fixedParent,
@@ -25,19 +45,18 @@ export function NewProjectDialog({
   onCreated: (id: string) => void;
 }) {
   const create = useCreateProject();
-  const fields = useProjectFields();
+  const groups = (useAttributeGroups("project").data ?? []).filter((g) => g.on_every_project && g.attributes.length > 0);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [parent, setParent] = useState(fixedParent ?? "");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Draft>({});
   const [failure, setFailure] = useState<string | null>(null);
   const parents = projects.filter((p) => p.role === "lead" || p.role === "member");
 
   const submit = () => {
     setFailure(null);
-    const set = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ""));
     create.mutate(
-      { name: name.trim(), description: description.trim(), parent: parent || undefined, fields: set },
+      { name: name.trim(), description: description.trim(), parent: parent || undefined, attributes: filledIn(groups, draft) },
       { onSuccess: (p) => onCreated(p.id), onError: (e) => setFailure(errorText(e, "The project could not be created")) },
     );
   };
@@ -71,15 +90,27 @@ export function NewProjectDialog({
               </select>
             </div>
           )}
-          {(fields.data?.fields ?? []).map((f) => (
-            <div key={f.id} className="space-y-1">
-              <Label htmlFor={`field-${f.id}`}>
-                {f.label}
-                {f.required && <span className="text-muted-foreground"> (required)</span>}
-              </Label>
-              <FieldInput field={f} value={values[f.id] ?? ""} onChange={(v) => setValues({ ...values, [f.id]: v })} />
-              {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
-            </div>
+          {groups.map((g) => (
+            <fieldset key={g.key} className="space-y-3 border-t pt-3">
+              <legend className="sr-only">{g.label}</legend>
+              <p aria-hidden className="text-sm font-semibold">
+                {g.label}
+              </p>
+              {g.attributes.map((a) => {
+                const ref = attributeRef(g.key, a.key);
+                return (
+                  <div key={ref} className="space-y-1">
+                    <div className="flex items-center">
+                      <Label htmlFor={`new-${ref}`}>{a.label}</Label>
+                      {a.required && <span className="ml-1 text-sm text-muted-foreground">(required)</span>}
+                      {a.visibility === "managers" && <ManagersLock />}
+                    </div>
+                    <AttributeEditor attribute={offered(a)} id={`new-${ref}`} entries={draft[ref] ?? []} onChange={(entries) => setDraft({ ...draft, [ref]: entries })} />
+                    {a.help && <p className="text-xs text-muted-foreground">{a.help}</p>}
+                  </div>
+                );
+              })}
+            </fieldset>
           ))}
           {failure && (
             <Alert variant="destructive">

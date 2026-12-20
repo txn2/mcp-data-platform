@@ -1,8 +1,11 @@
 package resourcebatch
 
 import (
+	"context"
+	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -32,6 +35,9 @@ type Record struct {
 	UploadedBy       string    `json:"uploaded_by,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// Attributes is the file's attribute groups as the caller sees them
+	// (#3157), on a get and not on a list.
+	Attributes any `json:"attributes,omitempty"`
 }
 
 // RecordOf renders a resource as get and list report it.
@@ -67,9 +73,10 @@ type GetAnswer struct {
 	// nothing, because a reference names a record rather than an address, so
 	// there is no address to report until a record answers.
 	URI string `json:"uri,omitempty"`
-	// Reference is the reference that was looked up, reported on the reference
-	// branch whether or not anything answers it, so an absent answer names what
-	// it looked for the way the address branch names the address (#1690).
+	// Reference is, on the reference branch, the reference of the file that
+	// answered, whichever form named it (#3196), or what was looked up when
+	// nothing did, so an absent answer names what it looked for the way the
+	// address branch names the address (#1690).
 	Reference string  `json:"reference,omitempty"`
 	Resource  *Record `json:"resource,omitempty"`
 	Message   string  `json:"message"`
@@ -80,7 +87,20 @@ type ListAnswer struct {
 	Path      string   `json:"path"`
 	Resources []Record `json:"resources"`
 	// Total is everything under the folder, of which Resources is one page.
-	Total   int    `json:"total"`
-	Offset  int    `json:"offset"`
-	Message string `json:"message"`
+	Total  int `json:"total"`
+	Offset int `json:"offset"`
+	// Attributes is the attribute groups of the folder at Path as the caller
+	// sees them (#3157), when the call names its library.
+	Attributes any    `json:"attributes,omitempty"`
+	Message    string `json:"message"`
+}
+
+// FolderAttributes is the attributes of the one folder a list or an update
+// names, nil when it names none: a path with no scope is in every library.
+func FolderAttributes(ctx context.Context, lib resource.ScopeFilter, path string) any {
+	path = strings.Trim(path, sep)
+	if lib.Scope == "" || path == "" {
+		return nil
+	}
+	return linkfilter.HeldBy(ctx, linkfilter.KindResourceFolder, lib.FolderItemID(path))
 }

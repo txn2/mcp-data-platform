@@ -591,17 +591,26 @@ func (im *importer) handlers(ctx context.Context, sc *script.Script, h Handlers)
 		}
 	}
 	for _, w := range h.Webhooks {
-		out, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
-			Caller: caller, Script: sc, Kind: scripthandler.KindWebhook, EventSource: im.mapped(w.Source),
-		})
-		if err != nil {
-			return fmt.Errorf("running script %s for webhook source %s: %w", sc.Name, w.Source, err)
-		}
-		if err := im.setEnabled(ctx, out, w.Enabled, caller); err != nil {
+		if err := im.webhook(ctx, sc, caller, w); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// webhook runs the script for one of the bundle's webhook sources. One no
+// event could start a run for is refused with handler_set's reason (#3193).
+func (im *importer) webhook(ctx context.Context, sc *script.Script, caller scripthandler.Caller, w Webhook) error {
+	out, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
+		Caller: caller, Script: sc, Kind: scripthandler.KindWebhook, EventSource: im.mapped(w.Source),
+	})
+	switch {
+	case err != nil && !scripthandler.Failed(err):
+		return refused("the webhook handler of script %s for source %s: %v", sc.Name, w.Source, err)
+	case err != nil:
+		return fmt.Errorf("running script %s for webhook source %s: %w", sc.Name, w.Source, err)
+	}
+	return im.setEnabled(ctx, out, w.Enabled, caller)
 }
 
 // setEnabled turns a handler on or off as the bundle holds it.

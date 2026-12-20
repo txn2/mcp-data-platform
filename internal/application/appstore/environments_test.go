@@ -29,8 +29,9 @@ func TestEnvironmentWrites(t *testing.T) {
 	mock.ExpectQuery("SELECT kind, part_id FROM application_parts").WillReturnRows(sqlmock.NewRows([]string{"kind", "part_id"}))
 	mock.ExpectExec("UPDATE scripts s SET released_version").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("UPDATE portal_assets a SET released_version").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("INSERT INTO application_moves").WithArgs("app_1", "prod", "promote", 1, 2, "admin", false).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
-	require.NoError(t, s.SetEnvironmentRelease(ctx, "app_1", application.Move{Environment: "prod", Number: 2, Expect: 1, By: "admin"}))
+	require.NoError(t, s.SetEnvironmentRelease(ctx, "app_1", application.Move{Environment: "prod", Number: 2, Expect: 1, By: "admin", Action: application.MovePromote}))
 
 	mock.ExpectBegin()
 	mock.ExpectExec("SELECT 1 FROM applications").WillReturnResult(sqlmock.NewResult(0, 1))

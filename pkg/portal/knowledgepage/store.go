@@ -12,6 +12,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 )
 
@@ -640,11 +641,11 @@ func (s *postgresStore) GetVersion(ctx context.Context, pageID string, version i
 // insertPageVersion snapshots one version row inside an open transaction.
 func insertPageVersion(ctx context.Context, tx *sql.Tx, v pageVersionRow) error {
 	const q = `INSERT INTO portal_knowledge_page_versions
-		(id, page_id, version, title, summary, body, tags, created_by, change_summary)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+		(id, page_id, version, title, summary, body, tags, created_by, change_summary, by_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
 	if _, err := tx.ExecContext(ctx, q,
 		NewVersionID(), v.pageID, v.version, v.content.title, v.content.summary,
-		v.content.body, v.content.tagsJSON, v.createdBy, v.changeSummary,
+		v.content.body, v.content.tagsJSON, v.createdBy, v.changeSummary, producedby.ByAgent(ctx),
 	); err != nil {
 		return fmt.Errorf("inserting knowledge page version: %w", err)
 	}

@@ -7,20 +7,21 @@ import { ProjectKnowledge } from "./ProjectKnowledge";
 import { ProjectOverview } from "./ProjectOverview";
 import { ProjectResources } from "./ProjectResources";
 import { ProjectTeam, who } from "./ProjectTeam";
+import { ProjectTimeline } from "./timeline/ProjectTimeline";
 import { ROLE_LABEL } from "./projectFormat";
 
-export type ProjectTab = "overview" | "knowledge" | "resources" | "team" | "details";
+export type ProjectTab = "overview" | "timeline" | "knowledge" | "resources" | "team" | "details";
 
 /** readProjectPath reads a project page address: its id, tab and open page. */
 export function readProjectPath(path: string): { id: string; tab: ProjectTab; page: string } {
   const [, , rawId = "", rawTab = "", rawPage = ""] = path.split("?")[0]!.split("/");
-  const tabs: ProjectTab[] = ["knowledge", "resources", "team", "details"];
+  const tabs: ProjectTab[] = ["timeline", "knowledge", "resources", "team", "details"];
   const tab = (tabs as string[]).includes(rawTab) ? (rawTab as ProjectTab) : "overview";
   return { id: decodeURIComponent(rawId), tab, page: tab === "knowledge" ? decodeURIComponent(rawPage) : "" };
 }
 
 // ProjectPage is one project (#2892): Overview (the brief and the linked
-// work), Knowledge (its pages), Resources (its folder), Team and Details.
+// work), Timeline (what happened and when, #3159), Knowledge (its pages), Resources (its folder), Team and Details.
 // The server answers 404 to anyone not on its team, so no other page tells
 // whether a project exists.
 export function ProjectPage({ path, location = path, onNavigate }: { path: string; location?: string; onNavigate: (path: string, opts?: { replace?: boolean }) => void }) {
@@ -41,6 +42,7 @@ export function ProjectPage({ path, location = path, onNavigate }: { path: strin
 
   const tabs: { key: ProjectTab; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
+    { key: "timeline", label: "Timeline" },
     { key: "knowledge", label: "Knowledge" },
     { key: "resources", label: "Resources" },
     { key: "team", label: "Team", count: view.team.own.length + view.team.inherited.length },
@@ -86,6 +88,8 @@ function TabPanel({
   onNavigate: (path: string, opts?: { replace?: boolean }) => void;
 }) {
   switch (tab) {
+    case "timeline":
+      return <ProjectTimeline view={view} location={location} onNavigate={onNavigate} />;
     case "knowledge":
       return <ProjectKnowledge view={view} page={page} location={location} editing={location.split("?")[0]!.endsWith("/edit")} onNavigate={onNavigate} />;
     case "resources":
@@ -93,7 +97,7 @@ function TabPanel({
     case "team":
       return <ProjectTeam view={view} />;
     case "details":
-      return <ProjectDetails key={view.updated_at} view={view} onNavigate={onNavigate} />;
+      return <ProjectDetails key={view.id} view={view} onNavigate={onNavigate} />;
     default:
       return <ProjectOverview view={view} location={location} onNavigate={onNavigate} />;
   }
@@ -103,6 +107,13 @@ function TabPanel({
 export function roleSentence(view: Pick<ProjectView, "role">): string {
   if (!view.role) return "Administrator";
   return view.role === "lead" ? "You are a Lead" : `You are a ${ROLE_LABEL[view.role]}`;
+}
+
+/** headerChoices is the options a project holds for the choices every project carries, beside its name. */
+export function headerChoices(view: Pick<ProjectView, "attributes">): { key: string; text: string }[] {
+  return view.attributes.groups
+    .filter((g) => g.on_every_project)
+    .flatMap((g) => g.attributes.filter((a) => a.type === "choice").flatMap((a) => a.values.map((v, i) => ({ key: `${g.key}.${a.key}.${i}`, text: v.text ?? "" }))));
 }
 
 function ProjectHeader({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
@@ -133,13 +144,11 @@ function ProjectHeader({ view, onNavigate }: { view: ProjectView; onNavigate: (p
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold">{view.name}</h1>
           <Badge variant={view.status === "archived" ? "secondary" : "default"}>{view.status === "archived" ? "Archived" : "Active"}</Badge>
-          {view.fields
-            .filter((f) => f.type === "choice" && f.value)
-            .map((f) => (
-              <Badge key={f.id} variant="outline">
-                {f.value}
-              </Badge>
-            ))}
+          {headerChoices(view).map((c) => (
+            <Badge key={c.key} variant="outline">
+              {c.text}
+            </Badge>
+          ))}
         </div>
         <span className="text-sm text-muted-foreground">
           {roleSentence(view)}

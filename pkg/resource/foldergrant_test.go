@@ -199,3 +199,44 @@ func TestMyGrantsRoute(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/resources/folder-grants/mine", nil))
 	assert.JSONEq(t, `{"folders":[]}`, rec.Body.String(), "[] never null")
 }
+
+// fakeShares answers the permission shared with an address, and counts the
+// reads.
+type fakeShares struct {
+	shared map[string]string
+	asked  []grantsource.Grantee
+}
+
+func (s *fakeShares) SharePermission(_ context.Context, id string, who grantsource.Grantee) string {
+	s.asked = append(s.asked, who)
+	return s.shared[id+" "+who.Email]
+}
+
+// A caller the share names opens the file, once looked up; a run holds its
+// author's shares and never asks as its own principal (#3191).
+func TestWithShares(t *testing.T) {
+	src := &fakeShares{shared: map[string]string{"r1 ann@example.com": "viewer"}}
+	grantsource.InstallShares(src)
+	t.Cleanup(func() { grantsource.InstallShares(nil) })
+	file := &Resource{ID: "r1", Scope: ScopeUser, ScopeID: "owner"}
+
+	ann := Claims{Sub: "ann", Email: "ann@example.com", Roles: []string{"staff"}}.WithShares(t.Context())
+	assert.True(t, CanAccessResource(ann, file))
+	assert.True(t, CanAccessResource(ann, file))
+	assert.False(t, CanModifyResource(ann, file), "a share writes nothing here")
+	assert.False(t, CanReadResource(ann, file), "and makes nobody a member of the library")
+	assert.Equal(t, []grantsource.Grantee{{Subject: "ann", Email: "ann@example.com", Roles: []string{"staff"}}}, src.asked)
+
+	bob := Claims{Sub: "bob", Email: "bob@example.com"}.WithShares(t.Context())
+	assert.False(t, CanAccessResource(bob, file))
+
+	src.asked = nil
+	run := Claims{Sub: "script:1"}.ActingFor("ann@example.com", "ann").WithShares(t.Context())
+	assert.True(t, CanAccessResource(run, file))
+	assert.Equal(t, "ann", src.asked[0].Subject)
+
+	bound := Claims{Shared: func(string) string { return "" }}.WithShares(t.Context())
+	assert.Empty(t, bound.Shared("r1"), "claims that carry a lookup keep it")
+	grantsource.InstallShares(nil)
+	assert.Nil(t, Claims{Sub: "ann"}.WithShares(t.Context()).Shared)
+}

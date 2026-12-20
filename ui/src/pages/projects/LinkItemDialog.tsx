@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { useLinkCandidates, type Candidate } from "@/api/portal/hooks/linkCandidates";
-import { useLinkItem, type ProjectKind, type ProjectView } from "@/api/portal/hooks/projects";
+import { useLinkItem, useProjectSecrets, type ProjectKind, type ProjectView } from "@/api/portal/hooks/projects";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,18 +23,20 @@ const CHIPS: { label: string; kind?: ProjectKind }[] = [
   { label: "Connections", kind: "connection" },
   { label: "Tables", kind: "dataset" },
   { label: "Webhook sources", kind: "webhook_source" },
+  { label: "Secrets", kind: "secret" },
 ];
 
-/** chipsFor is the chips a person is offered: only an administrator links a webhook source (#2996). */
+/** chipsFor is the chips a person is offered: only an administrator links a webhook source (#2996) or a secret (#3158). */
 export function chipsFor(admin: boolean): typeof CHIPS {
-  return admin ? CHIPS : CHIPS.filter((c) => c.kind !== "webhook_source");
+  return admin ? CHIPS : CHIPS.filter((c) => c.kind !== "webhook_source" && c.kind !== "secret");
 }
 
 const keyOf = (c: Pick<Candidate, "kind" | "id">) => `${c.kind}/${c.id}`;
 
-/** linkedKeys is every item already on the project, as kind/id. */
-function linkedKeys(view: Pick<ProjectView, "items">): Set<string> {
-  const out = new Set<string>();
+/** useLinkedKeys is every item already on the project, as kind/id, and for an administrator every secret already among its own. */
+function useLinkedKeys(view: Pick<ProjectView, "id" | "items" | "admin">): Set<string> {
+  const secrets = useProjectSecrets(view.id, false, !!view.admin).data?.named ?? [];
+  const out = new Set(secrets.map((s) => keyOf({ kind: "secret", id: s.name })));
   for (const [kind, items] of Object.entries(view.items)) for (const it of items ?? []) out.add(`${kind}/${it.id}`);
   return out;
 }
@@ -49,8 +51,8 @@ export function LinkItemDialog({ view, kind: initial, onClose }: { view: Pick<Pr
   const [kind, setKind] = useState<ProjectKind | undefined>(initial);
   const [chosen, setChosen] = useState<Map<string, Candidate>>(new Map());
   const [failure, setFailure] = useState<string | null>(null);
-  const { data: found = [], isFetching } = useLinkCandidates(q, kind);
-  const linked = linkedKeys(view);
+  const { data: found = [], isFetching } = useLinkCandidates(q, kind, !!view.admin);
+  const linked = useLinkedKeys(view);
 
   const toggle = (c: Candidate) =>
     setChosen((prev) => {

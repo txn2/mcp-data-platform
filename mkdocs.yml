@@ -154,6 +154,7 @@ nav:
       - Application Databases: server/appdb.md
       - Applications: server/applications.md
       - Projects: server/projects.md
+      - Attributes: server/attributes.md
       - Sites and Pages: server/sites.md
       - File Scanning: server/file-scanning.md
       - Operating Modes: server/operating-modes.md
@@ -209,6 +210,7 @@ nav:
       - Resources: portal/resources.md
       - Activity: portal/activity.md
       - APIs: portal/apis.md
+      - Attributes: portal/attributes.md
       - Automations: portal/scripts.md
       - Inbox: portal/feedback.md
       - Knowledge and Memory: portal/knowledge.md

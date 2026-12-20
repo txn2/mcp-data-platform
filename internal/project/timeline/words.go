@@ -1,0 +1,322 @@
+package timeline
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+)
+
+// What an entry links to, as the page says "Open <link>".
+const (
+	linkRelease = "release"
+	linkVersion = "version"
+	linkTeam    = "Team"
+	linkDetails = "Details"
+)
+
+// said is what an entry says: the line, the name in it, and where it happened.
+type said struct{ summary, name, path, link string }
+
+// entry is r as the reader is shown it.
+func (v *view) entry(r *row) Entry {
+	e := Entry{
+		ID: r.key, At: r.at, Kind: r.kind, Action: r.action, Actor: r.actor, Agent: r.agent, Who: who(r.actor, r.agent), Note: r.note,
+		Project: r.project, ProjectName: v.projects[r.project],
+	}
+	var s said
+	switch {
+	case r.kind == KindProject:
+		s, e.Note = v.ofProject(r), ""
+	case r.action == ActionRan:
+		s = v.ofRuns(r, &e)
+	default:
+		s = v.ofWork(r)
+	}
+	e.Summary, e.Name, e.Path, e.Link = s.summary, s.name, s.path, s.link
+	e.BeforeLink = v.before(r)
+	return e
+}
+
+// who is the person an entry names, "agent for" them when a tool call made the
+// change.
+func who(actor string, agent bool) string {
+	if agent && actor != "" {
+		return "agent for " + actor
+	}
+	return actor
+}
+
+// before reports whether r is work done before its item was linked.
+func (v *view) before(r *row) bool {
+	if r.kind == KindProject || r.action == ActionRan {
+		return false
+	}
+	it, ok := v.held[ref(r.kind, r.item)]
+	return ok && r.at.Before(it.linked)
+}
+
+const space = " "
+
+// about is a line that starts with the item's name.
+func about(name, rest string) said { return said{summary: name + rest, name: name} }
+
+// ending is a line that ends with a name, or with other words where the reader
+// is not told it.
+func ending(before, name, otherwise string) said {
+	if name == "" {
+		return said{summary: before + space + otherwise}
+	}
+	return said{summary: before + space + name, name: name}
+}
+
+// at is s with where it happened.
+func (s said) at(path, link string) said {
+	s.path, s.link = path, link
+	return s
+}
+
+func projectPath(id, tab string) string { return "/portal/projects/" + url.PathEscape(id) + tab }
+
+// roleWords is a role as a person is said to hold it.
+func roleWords(role string) string {
+	switch role {
+	case project.RoleLead:
+		return "Lead"
+	case project.RoleMember:
+		return "Member"
+	case project.RoleViewer:
+		return "Viewer"
+	}
+	return role
+}
+
+// ofProject is a change to the project itself.
+func (v *view) ofProject(r *row) said {
+	switch r.action {
+	case projectevent.MemberAdded, projectevent.RoleChanged, projectevent.MemberGone:
+		return teamChange(r).at(projectPath(r.project, "/team"), linkTeam)
+	case projectevent.Linked, projectevent.Unlinked:
+		return v.linkChange(r)
+	case projectevent.Moved, projectevent.Related, projectevent.Unrelated:
+		return v.besides(r)
+	}
+	return v.recordChange(r).at(projectPath(r.project, "/details"), linkDetails)
+}
+
+func teamChange(r *row) said {
+	name := r.item
+	if r.subject == projectevent.SubjectPersona {
+		name = "Everyone in " + r.item
+	}
+	switch r.action {
+	case projectevent.MemberAdded:
+		return about(name, " added as a "+roleWords(r.to))
+	case projectevent.RoleChanged:
+		return about(name, fmt.Sprintf(" changed from %s to %s", roleWords(r.from), roleWords(r.to)))
+	}
+	return about(name, " removed from the team")
+}
+
+// linkChange names the linked item to a reader who opens it, and its kind alone
+// to anyone else.
+func (v *view) linkChange(r *row) said {
+	it, opens := v.names[ref(r.subject, r.item)]
+	verb := "Linked"
+	if r.action == projectevent.Unlinked {
+		verb = "Unlinked"
+	}
+	s := ending(verb, it.Name, kindWords(r.subject))
+	if opens && it.Path != "" {
+		s = s.at(it.Path, strings.TrimPrefix(strings.TrimPrefix(kindWords(r.subject), "a "), "an "))
+	}
+	return s
+}
+
+// besides is a change that names another project, to a reader who opens it.
+func (v *view) besides(r *row) said {
+	name := v.Opens[r.item]
+	var s said
+	switch {
+	case r.action == projectevent.Related:
+		s = ending("Related to", name, "another project")
+	case r.action == projectevent.Unrelated:
+		s = ending("No longer related to", name, "another project")
+	case r.item == "":
+		return said{summary: "Moved to the top level"}
+	default:
+		s = ending("Moved under", name, "another project")
+	}
+	if name != "" {
+		s = s.at(projectPath(r.item, ""), "project")
+	}
+	return s
+}
+
+func (v *view) recordChange(r *row) said {
+	switch r.action {
+	case projectevent.Created:
+		return ending("Created", v.projects[r.project], "the project")
+	case projectevent.Renamed:
+		return ending("Renamed from "+r.from+" to", r.to, "")
+	case projectevent.Described:
+		return said{summary: "Changed the description"}
+	case projectevent.Archived:
+		return said{summary: "Archived the project"}
+	case projectevent.Reopened:
+		return said{summary: "Reopened the project"}
+	case projectevent.GroupAdded:
+		return ending("Added", r.note, "an attribute group")
+	case projectevent.GroupRemoved:
+		return ending("Removed", r.note, "an attribute group")
+	}
+	return ending("Changed", r.note, "an attribute")
+}
+
+// kindWords is one item of a kind, as a sentence names it.
+func kindWords(kind string) string {
+	switch kind {
+	case project.KindApplication, project.KindAutomation, project.KindAsset:
+		return "an " + kind
+	case project.KindDataset:
+		return "a table"
+	}
+	return "a " + kindNoun(kind)
+}
+
+// ofWork is a change to linked work. The item is one the reader opens: no other
+// was read.
+func (v *view) ofWork(r *row) said {
+	it := v.names[ref(r.kind, r.item)]
+	if r.subject == "own" {
+		it = project.Item{Name: r.from, Path: projectPath(r.project, "/knowledge/"+url.PathEscape(r.item))}
+	}
+	switch r.kind {
+	case project.KindSite:
+		if r.n == 0 {
+			return siteChange(it.Name, r).at(it.Path, project.KindSite)
+		}
+		return siteChange(it.Name, r).at(fmt.Sprintf("%s/releases/%d", it.Path, r.n), linkRelease)
+	case project.KindApplication:
+		return applicationChange(it.Name, r).at(it.Path, linkRelease)
+	}
+	s := versionChange(it.Name, r)
+	if r.n == 0 {
+		return s.at(it.Path, kindNoun(r.kind))
+	}
+	return s.at(it.Path, linkVersion)
+}
+
+func kindNoun(kind string) string { return strings.ReplaceAll(kind, "_", space) }
+
+// siteChange reads a deployment: its environment is r.to, and r.from the former
+// name, the address or the message it carries.
+func siteChange(name string, r *row) said {
+	env := space + r.to
+	release := fmt.Sprintf(", release %d", r.n)
+	switch r.subject {
+	case "publish":
+		return about(name, " published to"+env+release)
+	case "branch":
+		return about(name, " published to"+env+" from a branch"+release)
+	case "promote":
+		return about(name, " promoted to"+env+release)
+	case "rollback":
+		return about(name, fmt.Sprintf("%s rolled back from release %d to release %d", env, r.m, r.n))
+	case "application":
+		return about(name, env+" moved with its application"+release)
+	case "rename":
+		return about(name, " environment "+r.from+" renamed"+env)
+	case "redirect":
+		return about(name, env+" redirected to "+r.from)
+	case "offline":
+		return about(name, env+" taken offline")
+	case "online":
+		return about(name, env+" back online")
+	}
+	return about(name, env+" changed"+release)
+}
+
+func applicationChange(name string, r *row) said {
+	switch {
+	case r.action == ActionPromoted:
+		return about(name, fmt.Sprintf(" promoted to %s, release %d", r.to, r.n))
+	case r.action == ActionRolledBack && r.to != "":
+		return about(name, fmt.Sprintf(" %s rolled back from release %d to release %d", r.to, r.m, r.n))
+	case r.action == ActionRolledBack:
+		return about(name, fmt.Sprintf(" rolled back to release %d, release %d", r.m, r.n))
+	case r.action == ActionImported:
+		return about(name, fmt.Sprintf(" imported, release %d", r.n))
+	}
+	return about(name, fmt.Sprintf(" released, release %d", r.n))
+}
+
+// versionChange is a saved version, or a mark on an asset.
+func versionChange(name string, r *row) said {
+	switch r.action {
+	case ActionRestored:
+		return about(name, fmt.Sprintf(" restored from version %d, version %d", r.m, r.n))
+	case ActionApproved:
+		return about(name, fmt.Sprintf(" approved, version %d", r.n))
+	case ActionMarked:
+		if r.to == "" {
+			return about(name, " no longer marked "+r.from)
+		}
+		return about(name, " marked "+r.to)
+	case ActionVerified:
+		if r.to == "" {
+			return about(name, " no longer verified")
+		}
+		return about(name, " verified")
+	case ActionPublished:
+		return about(name, " published, version "+r.to)
+	case ActionUnpublished:
+		return about(name, " no longer publishes version "+r.from)
+	}
+	return about(name, fmt.Sprintf(" saved, version %d", r.n))
+}
+
+// ofRuns is one automation's runs of one day, named by what started them.
+func (v *view) ofRuns(r *row, e *Entry) said {
+	it := v.names[ref(r.kind, r.item)]
+	day := RunDay{Automation: r.item, Day: r.from, Runs: r.n, Failed: r.m, To: r.at.Add(time.Microsecond)}
+	day.From, _ = time.ParseInLocation(time.DateOnly, r.from, v.zone)
+	_, _ = fmt.Sscan(r.to, &day.Succeeded)
+	e.Runs, e.Who = &day, triggerWords(r.subject)
+	runs := fmt.Sprintf(": %d runs", day.Runs)
+	if day.Runs == 1 {
+		runs = ": 1 run"
+	}
+	switch {
+	case day.Failed > 0:
+		runs += fmt.Sprintf(", %d failed", day.Failed)
+	case day.Succeeded == day.Runs && day.Runs == 1:
+		runs += ", succeeded"
+	case day.Succeeded == day.Runs:
+		runs += ", all succeeded"
+	}
+	return about(it.Name, runs).at(it.Path, project.KindAutomation)
+}
+
+// triggerWords is what started a day's runs, and nobody's name.
+func triggerWords(kinds string) string {
+	words := []string{}
+	for k := range strings.SplitSeq(kinds, ",") {
+		switch k {
+		case "schedule":
+			words = append(words, "Schedule")
+		case "event":
+			words = append(words, "Event")
+		case "portal":
+			words = append(words, "Run in the portal")
+		case "tool":
+			words = append(words, "Run by an agent")
+		case "watch":
+			words = append(words, "Watch")
+		}
+	}
+	return strings.Join(words, ", ")
+}

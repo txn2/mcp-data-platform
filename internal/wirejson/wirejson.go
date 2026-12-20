@@ -17,12 +17,16 @@
 // test/structure holds every response to this encoder: a function that writes
 // an http.ResponseWriter, returns an MCP tool result, or builds its text block
 // may not call encoding/json's Marshal, MarshalIndent or NewEncoder.
+//
+// Blank reads the other direction: whether an argument sent as an object or as
+// a string of JSON names nothing.
 package wirejson
 
 import (
 	"bytes"
 	stdjson "encoding/json"
 	"io"
+	"strings"
 
 	jsonv2 "github.com/go-json-experiment/json"
 	jsonv1 "github.com/go-json-experiment/json/v1"
@@ -61,4 +65,28 @@ func Encode(w io.Writer, v any) error {
 	}
 	_, err = w.Write(append(b, '\n'))
 	return err //nolint:wrapcheck // the writer's own error
+}
+
+// Blank reports whether raw, an argument that takes an object or a string of
+// JSON holding one, names nothing: absent, null, an object with no keys, or a
+// string holding either or only spaces. Anything it cannot read is not blank,
+// so it is refused where it is read.
+func Blank(raw stdjson.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	var v any
+	if stdjson.Unmarshal(raw, &v) != nil {
+		return false
+	}
+	if text, ok := v.(string); ok {
+		if strings.TrimSpace(text) == "" {
+			return true
+		}
+		if stdjson.Unmarshal([]byte(text), &v) != nil {
+			return false
+		}
+	}
+	m, ok := v.(map[string]any)
+	return v == nil || (ok && len(m) == 0)
 }

@@ -30,7 +30,7 @@ The configuration file sets the same three until an administrator saves them:
 file_scan:
   address: "clamd:3310"   # host:port clamd listens on; empty scans nothing
   timeout: 15s            # one scan, connecting included; 1s to 60s
-  max_bytes: 26214400     # largest file sent to the scanner; at most 100 MiB
+  max_bytes: 26214400     # largest file sent to the scanner; at most 2 GiB (2147483648)
 ```
 
 The address is a host and a port. A script, a form and a message cannot name
@@ -49,7 +49,8 @@ Three limits in `clamd.conf` decide what it reads:
 - `StreamMaxLength` (100M by default, 25M in some packaged configurations) must be at least `max_bytes`. A file over
   it is answered with an error, which is never read as clean.
 - `MaxFileSize` and `MaxScanSize` are how much of a file is examined. `clamd`
-  answers that a file past them is clean unless `AlertExceedsMax yes` is set.
+  answers that a file past them is clean unless `AlertExceedsMax yes` is set, so
+  raise them with `max_bytes`, and set `AlertExceedsMax yes`.
 - `AlertEncrypted yes` reports an archive or document that is encrypted.
   Without it, `clamd` answers that one it cannot open is clean.
 
@@ -73,8 +74,8 @@ def handle(req):
 ```
 
 `platform.scan(content)` takes a file's bytes or text.
-`platform.scan(resource="mcp:resource:<id>")` takes a managed resource, read as
-the script's run reads it. Both return:
+`platform.scan(resource="mcp:resource:<id>")` takes a managed resource by its
+reference or its `mcp://` address, if the script's run may read it. Both return:
 
 ```python
 {"verdict": "infected", "signature": "Eicar-Test-Signature", "message": ""}
@@ -84,6 +85,28 @@ the script's run reads it. Both return:
 verdict is `error`. A scan never fails the script. Compare the verdict with
 `"clean"`, so that a scanner which is down refuses a file instead of letting it
 through.
+
+### Large files
+
+A stored file of any size up to the largest file set in **Admin > Settings >
+File scanner** can be scanned (#3197). It is streamed from object storage to the
+scanner, 4 MiB at a time, so it costs the script's run and the platform no
+memory for its size, and the 8 MiB a script can read of a file does not apply. One over
+the setting is not sent, and `message` names its size and the setting:
+
+```text
+cad-export.zip is 812 MiB and this deployment scans files up to 500 MiB (Admin, Settings, File scanner)
+```
+
+A stored file is `clean` only when every byte of it was sent and it is still the
+same file when the scanner answers. One that was replaced, moved or deleted
+during the scan is `error`, and so is one whose reading or sending stopped
+early. A resource the run may not read is `error` in the words of one that does
+not exist.
+
+A replica scans two stored files at a time and the rest wait, within the run's
+own time limit. The timeout is for one scan, the sending included, and starts when
+the file's turn does, so raise it with the largest file.
 
 In a script's test, `testing.answer("platform.scan", {}, {"verdict":
 "infected", "signature": "Bad.File"})` gives the answer, and no scanner is

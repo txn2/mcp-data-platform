@@ -7,102 +7,80 @@ import (
 	"testing"
 )
 
-// Acceptance for #3097: an administrator's list of project fields counts the
-// projects holding a value for each, so Settings shows it and the delete
-// confirmation says what deleting a field removes.
+// Acceptance for #3097, over the attributes that replaced project fields
+// (#3156): an administrator's list counts the items holding a value for each,
+// so Settings > Attributes shows how much each is used.
 //
-// Wire forms: PUT /api/v1/admin/project-fields takes a JSON object of label,
-// type and visibility strings; a project's value is set both by PATCH
-// /api/v1/portal/projects/{id} with fields as a JSON object of strings and by
-// manage_project with fields as a JSON object of strings (its schema admits
-// only that form), sent as literal tools/call params, and cleared by PATCH
-// with an empty string; GET /api/v1/portal/project-fields takes no parameters.
+// Wire forms: POST /api/v1/admin/attribute-groups and its attributes take JSON
+// objects; a project's value is set both by PATCH
+// /api/v1/portal/item-attributes with a JSON object and by manage_project with
+// attributes as a JSON object, sent as literal tools/call params, and cleared
+// by null and by an empty string; the lists take no parameters.
 
-// field3097 defines a text field and deletes it at the end.
-func field3097(t *testing.T, admin *client, label string) string {
+// uses3097 is each attribute's uses as the list at path carries it, for one
+// group: nil when it carries none.
+func uses3097(t *testing.T, c *client, path, group string) map[string]any {
 	t.Helper()
-	status, field := admin.rest(http.MethodPut, "/api/v1/admin/project-fields", jsonBody(t, map[string]any{
-		"label": label + " " + unique1579(), "type": "text", "visibility": "team",
-	}))
-	if status != http.StatusOK && status != http.StatusCreated {
-		t.Fatalf("defining %s: %d %v", label, status, field)
-	}
-	fid, _ := field["id"].(string)
-	t.Cleanup(func() { _, _ = admin.rest(http.MethodDelete, "/api/v1/admin/project-fields/"+fid, http.NoBody) })
-	return fid
-}
-
-// uses3097 is each field's uses as c's list carries it, by id: nil when the
-// list carries none for the field.
-func uses3097(t *testing.T, c *client) map[string]any {
-	t.Helper()
-	status, out := c.rest(http.MethodGet, "/api/v1/portal/project-fields", http.NoBody)
+	status, out := c.rest(http.MethodGet, path, http.NoBody)
 	if status != http.StatusOK {
-		t.Fatalf("listing project fields: %d %v", status, out)
+		t.Fatalf("listing attribute groups: %d %v", status, out)
 	}
-	list, _ := out["fields"].([]any)
+	list, _ := out["groups"].([]any)
 	got := map[string]any{}
 	for _, raw := range list {
-		f, _ := raw.(map[string]any)
-		id, _ := f["id"].(string)
-		got[id] = f["uses"]
+		g, _ := raw.(map[string]any)
+		if g["key"] != group {
+			continue
+		}
+		attributes, _ := g["attributes"].([]any)
+		for _, rawAttribute := range attributes {
+			a, _ := rawAttribute.(map[string]any)
+			got[asString(a["key"])] = a["uses"]
+		}
+	}
+	if len(got) == 0 {
+		t.Fatalf("%s does not list the group %s", path, group)
 	}
 	return got
 }
 
-// TestIssue3097_AnAdministratorSeesHowManyProjectsHoldAField covers the first,
-// third and fourth sentences: with a field set on 12 projects an
-// administrator's list says uses 12, a non-administrator's carries no uses,
-// and after one project clears its value the list says 11.
-func TestIssue3097_AnAdministratorSeesHowManyProjectsHoldAField(t *testing.T) {
+// TestIssue3097_AnAdministratorSeesHowManyProjectsHoldAnAttribute: with a
+// value on 12 projects an administrator's list says uses 12 and 0 for one no
+// project holds, a non-administrator's carries no uses, and after two projects
+// clear their value the list says 10.
+func TestIssue3097_AnAdministratorSeesHowManyProjectsHoldAnAttribute(t *testing.T) {
 	admin := connect(t)
-	region := field3097(t, admin, "Region")
-	var first string
-	for i := range 12 {
-		id := project2892(t, admin, "Region", "")
+	group := defineGroup3156(t, admin, "Region "+unique1579(), []string{"project"},
+		map[string]any{"label": "Region", "type": "text"}, map[string]any{"label": "Launch date", "type": "date"})
+	inPortal := func(project string, value any) {
+		t.Helper()
+		body := map[string]any{"attributes": map[string]any{group: map[string]any{"region": value}}}
+		if status, out := admin.rest(http.MethodPatch, "/api/v1/portal/item-attributes?kind=project&id="+project, jsonBody(t, body)); status != http.StatusOK {
+			t.Fatalf("setting Region on %s: %d %v", project, status, out)
+		}
+	}
+	projects := make([]string, 12)
+	for i := range projects {
+		projects[i] = project2892(t, admin, "Region", "")
+		admin.call("manage_project", map[string]any{"command": "update", "project": projects[i], "add_group": group})
 		if i%2 == 0 {
-			if status, out := admin.rest(http.MethodPatch, "/api/v1/portal/projects/"+id, jsonBody(t, map[string]any{"fields": map[string]any{region: "East"}})); status != http.StatusOK {
-				t.Fatalf("setting Region on %s: %d %v", id, status, out)
-			}
+			inPortal(projects[i], "East")
 		} else {
-			admin.call("manage_project", map[string]any{"command": "update", "project": id, "fields": map[string]any{region: "West"}})
-		}
-		if first == "" {
-			first = id
+			admin.call("manage_project", map[string]any{"command": "update", "project": projects[i], "attributes": map[string]any{group: map[string]any{"region": "West"}}})
 		}
 	}
-	if got := uses3097(t, admin)[region]; got != float64(12) {
-		t.Fatalf("an administrator's list says uses %v, want 12", got)
+	const catalog = "/api/v1/admin/attribute-groups"
+	if got := uses3097(t, admin, catalog, group); got["region"] != float64(12) || got["launch-date"] != float64(0) {
+		t.Fatalf("an administrator's list says %v, want 12 and 0", got)
 	}
-
-	analyst := connectAs(t, devAnalystKey)
-	for id, uses := range uses3097(t, analyst) {
+	for key, uses := range uses3097(t, connectAs(t, devAnalystKey), "/api/v1/portal/attribute-groups", group) {
 		if uses != nil {
-			t.Fatalf("a non-administrator's list carries uses %v for %s", uses, id)
+			t.Fatalf("a non-administrator's list carries uses %v for %s", uses, key)
 		}
 	}
-
-	if status, out := admin.rest(http.MethodPatch, "/api/v1/portal/projects/"+first, jsonBody(t, map[string]any{"fields": map[string]any{region: ""}})); status != http.StatusOK {
-		t.Fatalf("clearing Region on %s: %d %v", first, status, out)
-	}
-	if got := uses3097(t, admin)[region]; got != float64(11) {
-		t.Fatalf("after one project cleared its value the list says uses %v, want 11", got)
-	}
-}
-
-// TestIssue3097_AnUnusedFieldSaysZeroAndIsDeleted covers the second sentence:
-// a field no project holds says uses 0, and deleting it removes it.
-func TestIssue3097_AnUnusedFieldSaysZeroAndIsDeleted(t *testing.T) {
-	admin := connect(t)
-	launch := field3097(t, admin, "Launch date")
-	uses, listed := uses3097(t, admin)[launch]
-	if !listed || uses != float64(0) {
-		t.Fatalf("an unused field says uses %v (listed %v), want 0", uses, listed)
-	}
-	if status, out := admin.rest(http.MethodDelete, "/api/v1/admin/project-fields/"+launch, http.NoBody); status != http.StatusNoContent {
-		t.Fatalf("deleting the unused field: %d %v", status, out)
-	}
-	if _, still := uses3097(t, admin)[launch]; still {
-		t.Fatal("the deleted field is still listed")
+	inPortal(projects[0], nil)
+	inPortal(projects[2], "")
+	if got := uses3097(t, admin, catalog, group)["region"]; got != float64(10) {
+		t.Fatalf("after two projects cleared their value the list says uses %v, want 10", got)
 	}
 }

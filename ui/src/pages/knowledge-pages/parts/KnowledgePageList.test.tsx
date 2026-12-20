@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithQuery as render } from "@/test/applicationHarness";
 import { KnowledgePageList } from "./KnowledgePageList";
 
 // The list's data hooks are stubbed so the empty state renders without a live

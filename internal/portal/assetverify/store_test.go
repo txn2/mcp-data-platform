@@ -65,7 +65,7 @@ func TestVerifyUpsertsAndRecordsTheChange(t *testing.T) {
 		WithArgs("a1", "carol@example.com", 3, "ledger checked", &expires).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
-		WithArgs("a1", assetstatus.KindVerification, "", valueVerified, "ledger checked (expires 2026-12-31)", "carol@example.com").
+		WithArgs("a1", assetstatus.KindVerification, "", valueVerified, "ledger checked (expires 2026-12-31)", "carol@example.com", false).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 
@@ -81,7 +81,7 @@ func TestVerifyWithNoExpiryRecordsTheNoteAlone(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_verifications")).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
-		WithArgs("a1", assetstatus.KindVerification, "", valueVerified, "", "c@x").
+		WithArgs("a1", assetstatus.KindVerification, "", valueVerified, "", "c@x", false).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 	require.NoError(t, store.Verify(context.Background(), "a1", Verification{Actor: "c@x", Version: 1}))
@@ -130,7 +130,7 @@ func TestUnverifyRemovesAndRecords(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(deleteVerificationSQL)).WithArgs("a1").
 		WillReturnRows(sqlmock.NewRows([]string{"verified_by"}).AddRow("carol@example.com"))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
-		WithArgs("a1", assetstatus.KindVerification, valueVerified, "", "", "dan@example.com").
+		WithArgs("a1", assetstatus.KindVerification, valueVerified, "", "", "dan@example.com", false).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 	had, err := store.Unverify(context.Background(), "a1", "dan@example.com")

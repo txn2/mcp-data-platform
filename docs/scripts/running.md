@@ -1004,7 +1004,11 @@ script, and reports each test's result, the failing assertion and its line, and
 statement coverage: how many of the script's statements the tests reached and
 the lines of the ones they did not. Coverage counts statements; the branches
 inside one expression (`a if c else b`, `and`, `or`, a comprehension's `if`)
-are not measured. `command=recording` with `run_id` reads a recording.
+are not measured. `ok` says whether the tests would let the source be saved:
+it is false when one fails, when they reach too little of the script and when
+they leave an output unread, and `save_refusal` is then the sentence a save
+refuses with (#3194). `passed` and `failed` count the tests alone.
+`command=recording` with `run_id` reads a recording.
 
 A save runs the tests:
 
@@ -1119,6 +1123,11 @@ def main():
   grants nothing, and a library's name is unique across the platform, whoever
   owns it. A library and another person's script may share a name: a load
   resolves among libraries only.
+- **A save names what already exists elsewhere.** `shared_code` lists each
+  function the save adds that a library or another script already defines, with
+  the load line or the scripts, and refuses nothing (#2273). The ones the saved
+  version already had are counted in `shared_code_count`; a first save, and
+  `verbose: true`, list every one (#3198).
 - **A library is never run or scheduled.** `run_script`, `run_draft` and a
   schedule refuse it. It cannot be deleted while a script's current source
   loads it; the refusal names those scripts.
@@ -1285,7 +1294,10 @@ created cannot be rehearsed without the create, so both surfaces take
 `allow_writes`: `manage_script command=run_draft allow_writes=true`, and the
 editor's "Write for real" control beside the Dry run button. The run then
 writes as the caller — the authority it already had — and the response lists
-every call that persisted under `writes`. A POST that only searches does not
+what persisted under `writes`: one entry for each distinct tool and call, in
+the order first made, with `count`, and `writes_total` for all of them (#3198).
+A draft that files 50 resources and deletes 2 answers two entries and a total of
+52. A POST that only searches does not
 need it once an administrator marked that operation as only reading on its
 connection, and the refusal names the connection, method and path to mark
 ([API gateway](../server/api-gateway.md#operations-that-only-read)).
@@ -1644,8 +1656,8 @@ def main():
 ```
 
 `run.event` is `None` on every other run. A run binds each parameter's
-default, since an event passes none; a script with a required parameter and no
-default enqueues nothing, and the platform logs why.
+default, since an event passes none, so `handler_set` refuses a script with a
+required parameter and no default, naming it.
 
 Add one with `manage_script command=handler_set kind=webhook
 event_source=<source>`, or on the automation's page with **Add handler** >
@@ -1662,6 +1674,29 @@ retried delivery, or a second replica noticing the same event, makes no second
 run. A run that fails is recorded with its cause like any run, the owner is
 mailed as for a failed scheduled run, and the platform does not run it again on
 its own; the next event still runs.
+
+**An event that starts no run is said on the handler.** A handler that was good
+when it was set can stop being so: a later version adds a required parameter,
+its environment has no release that holds the script, the script is turned off.
+An event that arrives then is still stored in its source and starts no run, and
+the handler keeps why (#3193). `handler_get` and `handler_list` answer it as
+`events_not_run`, and the handler's row on the script's page shows it:
+
+```json
+"events_not_run": {
+  "count": 3,
+  "event_id": "0d9e4c1a7b52",
+  "received_at": "2026-12-19T16:20:00Z",
+  "reason": "the script needs a value for `region`, and an event gives it none; give `region` a default in the script"
+}
+```
+
+`count` is the events since the last run the handler started, and the other
+fields are the latest one's. It is one record on the handler's own row
+(`script_webhook_handlers`, migration 000326), so a flood of events adds no
+rows, and the next run the handler starts clears it. The reason is one of the
+platform's own sentences: it never repeats the event, a secret or a database
+error, which are in the server log. The sender's answer is the same either way.
 
 **A burst is bounded.** Each webhook handler holds at most
 `scripts.events.max_queued` pending event runs (default 100), counted for its

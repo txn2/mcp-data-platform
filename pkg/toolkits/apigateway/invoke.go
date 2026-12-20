@@ -162,6 +162,8 @@ type InvokeOutput struct {
 	// the rendered result, which the platform's context budget bounds and
 	// which a cut body may make smaller than this (issues #1606, #1878).
 	BodyBytes int64 `json:"body_bytes"`
+	// Binary describes a body that is not text, which is left out (#3195).
+	*apiresponse.Binary
 	// SelectedBytes is the size of what select left of the body, as compact
 	// JSON. Absent when select was not sent or not applied: an answer that is
 	// not a 2xx, and one the read cap cut, are returned as they are.
@@ -255,6 +257,9 @@ type invocation struct {
 	// carrying a prefix is how a feed stops without anyone noticing
 	// (#1878).
 	refuseOverCap bool
+	// refuseBinary makes a body that is not text an error rather than its
+	// description, for the REST route's callers (WithBinaryRefused).
+	refuseBinary bool
 	// selector is the call's select, compiled; nil when it sent none.
 	selector *bodyselect.Selector
 	// finder is the call's compiled find or pattern; nil when it sent neither.
@@ -299,6 +304,7 @@ func invoke(ctx context.Context, inv invocation, in InvokeInput) (InvokeOutput, 
 		req:           req,
 		maxBytes:      readLimit(inv.cfg.MaxResponseBytes),
 		refuseOverCap: inv.refuseOverCap,
+		refuseBinary:  inv.refuseBinary,
 		budget:        inv.budget,
 		connection:    inv.cfg.ConnectionName,
 		path:          in.Path,
@@ -322,6 +328,7 @@ func invoke(ctx context.Context, inv invocation, in InvokeInput) (InvokeOutput, 
 func callerLimits(ctx context.Context, inv *invocation) {
 	inv.contextBudget = int64(mcpcontext.ResultBudget(ctx))
 	inv.refuseOverCap = inv.contextBudget == 0
+	inv.refuseBinary, _ = ctx.Value(binaryRefusedKey{}).(bool)
 }
 
 // steerToExport finishes an output's steer to api_export. With no
@@ -333,13 +340,16 @@ func callerLimits(ctx context.Context, inv *invocation) {
 // the caller used (operation_id or method+path); the inline timeout is
 // dropped because api_export has its own.
 func steerToExport(out *InvokeOutput, in InvokeInput, hasExport bool) {
+	if out.Binary != nil {
+		out.Note = binaryNote(successful(out.Status), hasExport)
+	}
 	if !hasExport {
 		if out.BodyTruncated {
 			out.Hint = ""
 		}
 		return
 	}
-	if !out.BodyTruncated {
+	if !out.BodyTruncated && (out.Binary == nil || !successful(out.Status)) {
 		return
 	}
 	out.ExportArguments = exportArguments(in, out)
@@ -1019,6 +1029,7 @@ type execParams struct {
 	// refuseOverCap turns a body past maxBytes into a
 	// *responseTooLargeError instead of a cut body (see invocation).
 	refuseOverCap bool
+	refuseBinary  bool // see invocation
 	budget        *MemBudget
 	connection    string
 	path          string
@@ -1037,7 +1048,7 @@ type execParams struct {
 // The returned error is non-nil only for a pre-buffer refusal the caller
 // renders as a structured tool error: a *budgetError (in-flight memory
 // budget exhausted -> 429) or a *nonInlineableBodyError (binary response
-// body refused before buffering -> 415), and for a select the body does not
+// body refused before buffering -> 415, for the REST route alone), and for a select the body does not
 // take. Every other outcome (transport
 // failure, timeout, read error, upstream 4xx/5xx) is carried in the
 // InvokeOutput with a nil error, preserving the existing gateway
@@ -1059,26 +1070,14 @@ func executeRequest(p execParams) (InvokeOutput, error) {
 	}
 	defer resp.Body.Close() //nolint:errcheck // best-effort cleanup
 
-	// Refuse to inline a binary body BEFORE buffering it. api_invoke_endpoint
-	// returns the body through the MCP/JSON channel, where json.Marshal
-	// escapes every control / invalid-UTF-8 byte as \uXXXX; a high-entropy
-	// body (zip, image, octet-stream) inflates several-fold and is held in
-	// multiple copies, which can OOM the shared process. It is also useless
-	// to the model. Reject it with a structured error that steers the caller
-	// to api_export (which streams to a portal asset) instead of crashing or
-	// returning a truncated, escaped blob. A zero-length response is harmless
-	// regardless of type, so it is not refused (covers HEAD / 204 / empty).
+	// A binary body is never buffered: json.Marshal escapes every control and
+	// invalid-UTF-8 byte as \uXXXX, so a high-entropy body (zip, image)
+	// inflates several-fold and is held in multiple copies, which can OOM the
+	// shared process, and the text is useless to the model. A zero-length
+	// response is harmless whatever its type (204, an empty body).
 	respContentType := resp.Header.Get(headerContentType)
 	if resp.ContentLength != 0 && !isInlineableContentType(respContentType) {
-		slog.Warn("apigateway: refusing to inline non-text response body",
-			logKeyConnection, p.connection, keyPath, callargs.Path(p.req.Context(), p.path),
-			"content_type", respContentType, "content_length", resp.ContentLength)
-		return InvokeOutput{}, &nonInlineableBodyError{
-			connection:  p.connection,
-			path:        p.path,
-			contentType: respContentType,
-			size:        resp.ContentLength,
-		}
+		return p.binary(resp, start)
 	}
 
 	// Reserve the worst-case buffer against the shared budget BEFORE

@@ -38,6 +38,9 @@ import { connectionInstanceHandlers } from "./handlers/connections";
 import { appdbHandlers } from "./handlers/appdb";
 import { applicationHandlers } from "./handlers/applications";
 import { projectHandlers } from "./handlers/projects";
+import { projectSecretHandlers } from "./handlers/projectSecrets";
+import { projectTimelineHandlers } from "./handlers/projectTimeline";
+import { attributeHandlers, attributeHits, findWork } from "./handlers/attributes";
 import { applicationIdentityHandlers } from "./handlers/applicationIdentity";
 import { siteHandlers } from "./handlers/sites";
 import { approvalHandlers, mockApprovalRequests } from "./handlers/approvals";
@@ -5020,9 +5023,12 @@ export const handlers = [
     const url = new URL(request.url);
     const q = (url.searchParams.get("q") ?? "").trim();
     const sources = url.searchParams.getAll("sources");
-    if (!q && url.searchParams.getAll("entity_urns").length === 0) {
+    const attr = url.searchParams.getAll("attr");
+    const work = findWork(attr);
+    if (typeof work === "string") return HttpResponse.json({ detail: work }, { status: 400 });
+    if (!q && attr.length === 0 && url.searchParams.getAll("entity_urns").length === 0) {
       return HttpResponse.json(
-        { error: "q or entity_urns is required" },
+        { error: "q, attr or entity_urns is required" },
         { status: 400 },
       );
     }
@@ -5133,9 +5139,14 @@ export const handlers = [
         ],
       },
     ];
+    // With a filter, the other sources keep the items it found, and the
+    // attributes source lists all of them (#3156).
+    const held = attr.length ? [attributeHits(work)] : [];
+    const worded = q ? groups.map((g) => ({ ...g, hits: attr.length ? g.hits.filter((h) => [...work.values()].some((w) => w.id === h.ref)) : g.hits })).filter((g) => g.hits.length > 0) : [];
+    const answered = [...held, ...worded].filter((g) => g.hits.length > 0);
     const filtered = sources.length
-      ? groups.filter((g) => sources.includes(g.source))
-      : groups;
+      ? answered.filter((g) => sources.includes(g.source))
+      : answered;
     // The catalog group stands in for a source the search ranked as deep as its
     // budget went and no further: its matched is a floor, and the coverage line
     // renders it "25+" rather than "25" (#1585).
@@ -5162,7 +5173,10 @@ export const handlers = [
   ...appdbHandlers,
   ...applicationIdentityHandlers,
   ...applicationHandlers,
+  ...projectSecretHandlers,
+  ...projectTimelineHandlers,
   ...projectHandlers,
+  ...attributeHandlers,
   ...siteHandlers,
   ...approvalHandlers,
   ...scriptHandlers,

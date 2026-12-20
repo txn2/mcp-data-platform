@@ -298,18 +298,25 @@ function RefusedWrite({ result }: { result: ScriptDryRun }) {
 }
 
 // PersistedWrites is the account a dry run with the barrier lifted owes its
-// author: these calls landed, and nothing else on the page says so.
+// author: these calls landed, and nothing else on the page says so. Each kind
+// of call is listed once with how many times it was made (#3198).
 function PersistedWrites({ result }: { result: ScriptDryRun }) {
   if (result.writes.length === 0) return null;
   return (
     <div className="space-y-1 text-xs">
       <p className="text-muted-foreground">
-        Persisted for real ({result.writes.length}):
+        Persisted for real ({result.writes_total}):
       </p>
       <ul className="space-y-1">
-        {result.writes.map((w, i) => (
-          <li key={`${w.call}-${i}`} className="font-mono">
-            {w.call}
+        {result.writes.map((w) => (
+          <li key={`${w.tool} ${w.call}`}>
+            <span className="font-mono">{w.call}</span>
+            {w.count > 1 && (
+              <span className="text-muted-foreground">
+                {" "}
+                {w.count.toLocaleString()} times
+              </span>
+            )}
           </li>
         ))}
       </ul>

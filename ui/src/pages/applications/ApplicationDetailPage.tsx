@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useBackLabel, usePlaceName } from "@/lib/goBack";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Boxes } from "lucide-react";
 import { useApplication, type Application } from "@/api/portal/hooks/applications";
@@ -87,6 +88,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
       )}
       <ApplicationFacts application={a} migrations={data.migrations} />
       <ApplicationEnvironments detail={data} isAdmin={isAdmin} canEdit={canEdit} />
+      <AttributesCard kind="application" id={a.name} onNavigate={onNavigate} />
       <ApplicationVariables detail={data} canEdit={canEdit} />
       <ApplicationSecrets detail={data} canEdit={canEdit} />
       <ApplicationParts detail={data} canEdit={canEdit} isAdmin={isAdmin} onNavigate={onNavigate} />

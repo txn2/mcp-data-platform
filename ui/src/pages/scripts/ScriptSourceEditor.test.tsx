@@ -554,6 +554,7 @@ describe("ScriptSourceEditor: checking an edit", () => {
           },
         ],
         writes: [],
+        writes_total: 0,
         message: "Nothing was persisted.",
       }),
     );
@@ -580,6 +581,7 @@ describe("ScriptSourceEditor: checking an edit", () => {
         metrics: { steps: 12, duration_ms: 80, queries: 1, exports: 0 },
         outputs: [],
         writes: [],
+        writes_total: 0,
         message: "The script raised this failure.",
       }),
     );
@@ -847,8 +849,13 @@ describe("ScriptSourceEditor: writing for real", () => {
           },
         ],
         writes: [
-          { tool: "manage_table", call: "manage_table action=register" },
+          {
+            tool: "manage_table",
+            call: "manage_table action=register",
+            count: 1,
+          },
         ],
+        writes_total: 1,
         message: "This dry run was run with allow_writes.",
       }),
     );
@@ -888,6 +895,7 @@ describe("ScriptSourceEditor: writing for real", () => {
         metrics: { steps: 12, duration_ms: 30, queries: 0, exports: 0 },
         outputs: [],
         writes: [],
+        writes_total: 0,
         refused_write: {
           tool: "manage_resource",
           call: "manage_resource action=create",
@@ -903,7 +911,7 @@ describe("ScriptSourceEditor: writing for real", () => {
     expect(screen.getByText(/Tick "Write for real"/)).toBeInTheDocument();
   });
 
-  it("lists every call a run that was allowed to write persisted", () => {
+  it("lists each call a run that was allowed to write persisted, and how often", () => {
     renderEditor();
     fireEvent.click(screen.getByRole("button", { name: "Dry run" }));
 
@@ -915,14 +923,25 @@ describe("ScriptSourceEditor: writing for real", () => {
         metrics: { steps: 900, duration_ms: 1200, queries: 1, exports: 0 },
         outputs: [],
         writes: [
-          { tool: "manage_resource", call: "manage_resource action=create" },
-          { tool: "manage_table", call: "manage_table action=register" },
+          {
+            tool: "manage_resource",
+            call: "manage_resource action=create",
+            count: 50,
+          },
+          {
+            tool: "manage_table",
+            call: "manage_table action=register",
+            count: 1,
+          },
         ],
+        writes_total: 51,
         message: "This dry run was allowed to write.",
       }),
     );
 
-    expect(screen.getByText("Persisted for real (2):")).toBeInTheDocument();
+    expect(screen.getByText("Persisted for real (51):")).toBeInTheDocument();
+    expect(screen.getByText("50 times")).toBeInTheDocument();
+    expect(screen.queryByText("1 times")).not.toBeInTheDocument();
     expect(
       screen.getByText("manage_resource action=create"),
     ).toBeInTheDocument();

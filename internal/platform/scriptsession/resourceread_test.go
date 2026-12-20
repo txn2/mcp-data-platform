@@ -11,6 +11,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 )
 
 // readServer serves one managed resource at mcp://user/jane/pay.bin by
@@ -20,6 +22,9 @@ func readServer(t *testing.T, body []byte) *SessionCaller {
 	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
 	server.AddResource(&mcp.Resource{URI: "mcp://user/jane/pay.bin", Name: "pay.bin", MIMEType: "application/octet-stream"},
 		func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			if record, _ := req.Params.Meta[scriptcallsite.RecordKey].(bool); record {
+				return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, Meta: mcp.Meta{scriptcallsite.RecordIDKey: "r1"}}}}, nil
+			}
 			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "application/octet-stream", Blob: body}}}, nil
 		})
 	server.AddResource(&mcp.Resource{URI: "mcp://user/jane/note.txt", Name: "note.txt", MIMEType: "text/plain"},
@@ -73,8 +78,10 @@ func TestSessionCaller_RefusesAReadItCannotMake(t *testing.T) {
 		{"", "name the resource"},
 	}
 	for _, tt := range tests {
-		_, err := caller.CallTool(context.Background(), ResourceRead, map[string]any{"resource": tt.ref})
-		require.ErrorContains(t, err, tt.want, tt.ref)
+		for _, call := range []string{ResourceRead, ResourceRecord} {
+			_, err := caller.CallTool(context.Background(), call, map[string]any{"resource": tt.ref})
+			require.ErrorContains(t, err, tt.want, tt.ref)
+		}
 	}
 }
 
@@ -90,4 +97,17 @@ func TestSessionCaller_RefusesAReadPastTheCap(t *testing.T) {
 	far := readServer(t, make([]byte, 16<<20))
 	_, err = far.CallTool(context.Background(), ResourceRead, map[string]any{"resource": "mcp://user/jane/pay.bin"})
 	require.ErrorContains(t, err, "is larger than the 8388608 bytes one read hands a script", "past the transport's frame, it is told the cap")
+}
+
+// TestSessionCaller_FindsAResourcesRecord is how a scan finds the file it
+// streams (#3197): by its address or its reference, with none of its content.
+func TestSessionCaller_FindsAResourcesRecord(t *testing.T) {
+	caller := readServer(t, []byte("pay"))
+	for _, ref := range []string{"mcp://user/jane/pay.bin", "mcp:resource:r1"} {
+		out, err := caller.CallTool(context.Background(), ResourceRecord, map[string]any{"resource": ref})
+		require.NoError(t, err, ref)
+		assert.Equal(t, map[string]any{"uri": "mcp://user/jane/pay.bin", "resource_id": "r1"}, out, ref)
+	}
+	_, err := caller.CallTool(context.Background(), ResourceRecord, map[string]any{"resource": "mcp://user/jane/note.txt"})
+	require.ErrorContains(t, err, "no resource the run can read is at mcp://user/jane/note.txt", "an answer that names no file")
 }

@@ -39,5 +39,5 @@ func (h *Handle) rename(ctx context.Context, req *mcp.CallToolRequest, input man
 // changesRecord reports whether an update names a field besides the rename.
 func changesRecord(input manageScriptInput) bool {
 	text := input.Source + input.SourceRef + input.DisplayName + input.Description + input.Status
-	return text != "" || input.Params != nil || input.Tags != nil || input.Category != nil || input.Enabled != nil || input.Exclusive != nil
+	return text != "" || input.Params != nil || input.Tags != nil || input.Category != nil || input.Enabled != nil || input.Exclusive != nil || input.SetsAttributes()
 }

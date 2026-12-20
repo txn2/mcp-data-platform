@@ -97,7 +97,7 @@ func TestCreate_Success(t *testing.T) {
 		AddRow("uuid-123", 1, now, now))
 	mock.ExpectExec("INSERT INTO prompt_versions").WithArgs(
 		"uuid-123", 1, p.DisplayName, p.Description, p.Content, argsJSON,
-		pq.Array(p.Tags), p.OwnerEmail, prompt.VersionStatusApplied, "", nil,
+		pq.Array(p.Tags), p.OwnerEmail, prompt.VersionStatusApplied, "", nil, false,
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 

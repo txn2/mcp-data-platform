@@ -11,6 +11,14 @@ import (
 	"testing"
 )
 
+// testsPassed reports whether what manage_script test answered says there were
+// tests and every one passed. ok asks more of them: it is false for tests a
+// save would refuse, for what they reach or leave unread (#3194).
+func testsPassed(out map[string]any) bool {
+	passed, _ := out["passed"].(float64)
+	return passed > 0 && out["failed"] == float64(0)
+}
+
 // saveScript saves a script the way a script is saved since #1939: a draft of
 // its source records the host calls it makes and the answers they got, and the
 // script is created with a test that replays that recording and asserts on what

@@ -70,7 +70,7 @@ def test_not_muted():
 `+answer3077+`    main()
     assert.eq(len(testing.outputs().notifies), 1)
 `)
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("the muted and unmuted tests did not both pass: %v", out)
 	}
 }
@@ -101,7 +101,7 @@ def test_prod():
     main()
     assert.eq(testing.outputs().result, {"environment": "prod", "page_size": "9000", "greeting": "none", "only_prod": "not here"})
 `, recording)})
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("a test setting prod over a dev recording: %v", out)
 	}
 }
@@ -139,7 +139,7 @@ def test_b_reads_its_own():
     assert.eq(platform.env("MUTED", "unset"), "unset")
     assert.eq(platform.environment(), None)
 `)
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("a later test read what an earlier one set: %v", out)
 	}
 }

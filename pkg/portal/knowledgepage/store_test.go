@@ -59,7 +59,7 @@ func TestStore_Insert(t *testing.T) {
 		WithArgs("kp1", "fiscal", "Fiscal", "sum", "body", sqlmock.AnyArg(), "alice@example.com", "alice@example.com", "alice@example.com", "", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").
-		WithArgs(sqlmock.AnyArg(), "kp1", 1, "Fiscal", "sum", "body", sqlmock.AnyArg(), "alice@example.com", "Initial version").
+		WithArgs(sqlmock.AnyArg(), "kp1", 1, "Fiscal", "sum", "body", sqlmock.AnyArg(), "alice@example.com", "Initial version", false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 

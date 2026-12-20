@@ -61,7 +61,7 @@ func TestSetWritesTheStatusAndRecordsTheChange(t *testing.T) {
 		WithArgs("a1", "deprecated", "see Q4", "alice@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
-		WithArgs("a1", KindStatus, "draft", "deprecated", "see Q4", "alice@example.com").
+		WithArgs("a1", KindStatus, "draft", "deprecated", "see Q4", "alice@example.com", false).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 
@@ -76,7 +76,7 @@ func TestSetWithNoPriorStatusRecordsFromEmpty(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(lockStatusSQL)).WithArgs("a1").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_status")).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
-		WithArgs("a1", KindStatus, "", "draft", "", "alice@example.com").
+		WithArgs("a1", KindStatus, "", "draft", "", "alice@example.com", false).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 
@@ -146,7 +146,7 @@ func TestClearRemovesTheStatusAndRecordsIt(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(deleteStatusSQL)).WithArgs("a1").
 		WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("deprecated"))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
-		WithArgs("a1", KindStatus, "deprecated", "", "", "bob@example.com").
+		WithArgs("a1", KindStatus, "deprecated", "", "", "bob@example.com", false).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 

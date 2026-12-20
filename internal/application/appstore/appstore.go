@@ -18,6 +18,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 var _ application.Store = (*Store)(nil)
@@ -615,9 +616,9 @@ func insertRelease(ctx context.Context, tx *sql.Tx, applicationID string, rel *a
 		return fmt.Errorf("encode release changes: %w", err)
 	}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO application_releases (application_id, number, action, migration_version, restored, changes, note, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING created_at`,
-		applicationID, rel.Number, rel.Action, rel.MigrationVersion, rel.Restored, changes, rel.Note, rel.CreatedBy,
+		INSERT INTO application_releases (application_id, number, action, migration_version, restored, changes, note, created_by, by_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING created_at`,
+		applicationID, rel.Number, rel.Action, rel.MigrationVersion, rel.Restored, changes, rel.Note, rel.CreatedBy, producedby.ByAgent(ctx),
 	).Scan(&rel.CreatedAt)
 	if violated(err) == releaseKey {
 		return application.ErrStale

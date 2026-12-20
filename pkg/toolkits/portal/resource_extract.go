@@ -76,7 +76,7 @@ func (t *Toolkit) handleExtractResource(
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	x := extractanswer.Call{Archive: strings.TrimSpace(input.Reference), Folder: strings.TrimSpace(input.Path)}
 	return t.extractOrStart(ctx, input, x, func() (ArchiveMeasure, error) {
 		return t.resourceExtractor.MeasureArchive(ctx, req, claims)

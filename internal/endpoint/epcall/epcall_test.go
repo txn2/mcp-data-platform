@@ -2,7 +2,9 @@ package epcall
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -28,6 +30,8 @@ import (
 const echo = `def handle(req):
     if req["path"].endswith("/plain"):
         return {"status": 201, "body": "done", "headers": {"X-From": "handler"}}
+    if req["path"].endswith("/logo"):
+        return {"status": 200, "body": b"\x89PNG\xff", "headers": {"Content-Type": "image/png"}}
     return {"json": {
         "env": platform.environment(), "method": req["method"], "path": req["path"], "query": req["query"],
         "body": str(req["body"]), "parsed": req["json"], "headers": req["headers"], "cookies": req["cookies"],
@@ -298,6 +302,32 @@ func TestAnswer_TheOwnerOfTheApplication(t *testing.T) {
 	assert.Equal(t, "handler", headers["X-From"])
 }
 
+// TestAnswer_ABodyThatIsNotText is #3195: it is described, and its bytes come
+// back only to a call that asks for them.
+func TestAnswer_ABodyThatIsNotText(t *testing.T) {
+	const logo = "\x89PNG\xff"
+	w := newWorld()
+	out := w.answer(t, Request{Endpoint: "orders", Path: "logo", Person: as("analyst")})
+	sum := sha256.Sum256([]byte(logo))
+	assert.Equal(t, 200, out["status"])
+	assert.Equal(t, "image/png", out["content_type"])
+	assert.Equal(t, len(logo), out["body_bytes"])
+	assert.Equal(t, hex.EncodeToString(sum[:]), out["body_sha256"])
+	assert.Contains(t, out["body_note"], "binary_body=true")
+	assert.NotContains(t, out, "body_base64")
+	assert.NotContains(t, out, "body")
+
+	out = w.answer(t, Request{Endpoint: "orders", Path: "logo", Person: as("analyst"), BinaryBody: true})
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte(logo)), out["body_base64"])
+	assert.NotContains(t, out, "body_note")
+
+	// Text is answered the same with and without it.
+	text := w.answer(t, Request{Endpoint: "orders", Path: "plain", Person: as("analyst")})
+	asked := w.answer(t, Request{Endpoint: "orders", Path: "plain", Person: as("analyst"), BinaryBody: true})
+	assert.Equal(t, text, asked)
+	assert.Equal(t, "done", text["body"])
+}
+
 // TestBody is how an answer's body is handed back.
 func TestBody(t *testing.T) {
 	out := map[string]any{}
@@ -349,7 +379,7 @@ func TestDetached(t *testing.T) {
 // TestProperties_DescribeEveryFieldSent: a field handler_call reads and its
 // schema does not list is one no client can send.
 func TestProperties_DescribeEveryFieldSent(t *testing.T) {
-	raw, err := json.Marshal(Sent{Method: "POST", Query: map[string]any{"a": 1}, Body: "b"})
+	raw, err := json.Marshal(Sent{Method: "POST", Query: map[string]any{"a": 1}, Body: "b", BinaryBody: true})
 	require.NoError(t, err)
 	var sent map[string]any
 	require.NoError(t, json.Unmarshal(raw, &sent))

@@ -1,5 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { goBack, useBackLabel, usePlaceName } from "@/lib/goBack";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Globe } from "lucide-react";
 import { DEV_ENVIRONMENT, branchEnded, canChange, useSite, type Site } from "@/api/portal/hooks/sites";
@@ -144,6 +145,7 @@ function TabBody({ site, tab, onNavigate }: { site: Site; tab: SiteTab; onNaviga
     <div className="space-y-4">
       <BranchStepsCard site={site} />
       <Body site={site} onNavigate={onNavigate} />
+      <AttributesCard kind="site" id={site.name} onNavigate={onNavigate} />
     </div>
   );
 }

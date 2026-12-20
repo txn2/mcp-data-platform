@@ -76,6 +76,11 @@ TAG_DESCRIPTIONS = {
         "reaches the platform as the same identity their signed-in session does. A key "
         "value is readable once, at creation."
     ),
+    "Attributes": (
+        "The groups of attributes an administrator defines, the values projects, sites, "
+        "applications and other items hold, and finding work by a value. A value kept for "
+        "managers is absent for anyone who does not manage the item."
+    ),
     "Audit": (
         "Platform-wide audit log of every tool call. Paginated event queries with filtering, "
         "aggregate statistics, performance percentiles, enrichment metrics, and discovery "
@@ -237,9 +242,9 @@ TAG_DESCRIPTIONS = {
         "prompt they cannot open, the owner's answer, and how long a request waits."
     ),
     "Projects": (
-        "A team's place for a piece of work: its team and roles, the fields an administrator "
-        "defines for every project, its brief and knowledge pages, its linked work by kind, "
-        "related projects and sub-projects."
+        "A team's place for a piece of work: its team and roles, its brief and knowledge "
+        "pages, its linked work by kind, the secrets that work uses, its timeline, related "
+        "projects and sub-projects."
     ),
     "Library": (
         "A person's way back to their work: the assets and collections they opened and "
@@ -267,6 +272,7 @@ TAG_GROUPS = [
             "API Keys",
             "APIs",
             "Assets",
+            "Attributes",
             "Collections",
             "Data Catalog",
             "Feedback",

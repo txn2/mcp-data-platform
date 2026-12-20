@@ -680,6 +680,9 @@ resources:
       - path: "posters/**"
         mime: ["image/*"]
         index: metadata
+      # A ceiling, which holds whatever a writer or a copied file asks (#3192).
+      - path: "capped/**"
+        max: metadata
 
 memory:
   embedding:

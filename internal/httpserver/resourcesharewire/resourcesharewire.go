@@ -10,6 +10,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/grantsource"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/channelhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/foldergrantwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personashare"
@@ -78,7 +79,21 @@ func (s *Shares) Bind(base resource.ClaimsExtractor) resource.ClaimsExtractor {
 	}
 	s.deps.Claims = bound
 	s.svc = resourceshare.New(*s.deps)
+	// From here a tool call reads the same shares (#3191).
+	grantsource.InstallShares(&source{svc: s.svc, caller: s.caller})
 	return bound
+}
+
+// source is the shares a caller with no resources request holds: the same
+// lookup, for whom a tool call or a managed-script run speaks for.
+type source struct {
+	svc    *resourceshare.Service
+	caller func([]string) resourceshare.Caller
+}
+
+// SharePermission is grantsource.ShareSource.
+func (s *source) SharePermission(ctx context.Context, resourceID string, g grantsource.Grantee) string {
+	return s.svc.Lookup(ctx, &resource.Claims{Sub: g.Subject, Email: g.Email}, s.caller(g.Roles))(resourceID)
 }
 
 // Register mounts the share routes on mux, the channel route when the

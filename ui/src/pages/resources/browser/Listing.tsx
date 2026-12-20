@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { Folder } from "lucide-react";
+import { AttributeText, COLUMN_WIDTH, PlainValue, useListedColumns } from "@/components/attributes/ListedAttributes";
 import { TileImg } from "@/components/thumbnail/TileImg";
 import { contentTypeIcon } from "@/components/ContentTypeBadge";
 import type { ViewMode } from "@/components/listView";
 import { formatBytes } from "@/lib/format";
 import { resourceThumbnailSrc } from "@/lib/thumbnailSupport";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import { useResolvedDark } from "@/stores/theme";
 import type { Resource, ResourceSort } from "@/api/resources/types";
-import { displayPath, type ResourceRoot } from "../scopes";
+import { displayPath, folderItemID, type ResourceRoot } from "../scopes";
 import { neverRead } from "../parts/groups";
 import { ExtBadge } from "./ExtBadge";
 import { plural, shortDate, sortDirection, type Entry, type SORT_COLUMNS } from "./model";
@@ -78,8 +80,16 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
   const keys = entries.map((e) => e.key);
   const all = keys.length > 0 && keys.every((k) => selection.has(k));
   const drawn = useDrawn(entries, selection);
+  const attributes = useListedColumns();
+  const phone = useIsMobile();
   return (
-    <table role="grid" aria-label="Files" className="w-full table-fixed border-separate border-spacing-0 text-sm" data-testid="listing">
+    <table
+      role="grid"
+      aria-label="Files"
+      className="w-full table-fixed border-separate border-spacing-0 text-sm"
+      style={phone ? undefined : widthFor(attributes.length, flat, admin)}
+      data-testid="listing"
+    >
       <Columns flat={flat} admin={admin} />
       <thead>
         <tr>
@@ -92,6 +102,11 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
             />
           </th>
           <SortHeader column="name" label="Name" sort={sort} onSort={onSort} />
+          {attributes.map((c) => (
+            <th key={c.ref} className={cn(th, "hidden md:table-cell")}>
+              {c.label}
+            </th>
+          ))}
           {flat && <th className={th}>Location</th>}
           {!flat && <th className={cn(th, "hidden md:table-cell")}>Tags</th>}
           <SortHeader column="modified" label="Modified" sort={sort} onSort={onSort} className="hidden md:table-cell" />
@@ -117,12 +132,22 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
         ))}
         {drawn.more && (
           <tr ref={drawn.sentinel} aria-hidden data-testid="listing-more">
-            <td colSpan={8} className="h-px p-0" />
+            <td colSpan={8 + attributes.length} className="h-px p-0" />
           </tr>
         )}
       </tbody>
     </table>
   );
+}
+
+/** The least the Name column is drawn at beside attributes, with the checkbox's 34px. */
+const NAME_ROOM = 214;
+
+/** widthFor is the least width that leaves the Name column its room beside the attribute columns and the shares Columns gives the rest; past it the listing scrolls. */
+export function widthFor(attributes: number, flat: boolean, admin: boolean): { minWidth: number } | undefined {
+  if (attributes === 0) return undefined;
+  const shares = (flat ? 26 : 16) + 15 + 11 + (admin ? 12 : 0);
+  return { minWidth: Math.ceil(((NAME_ROOM + attributes * COLUMN_WIDTH) * 100) / (100 - shares)) };
 }
 
 /** The widths the table's columns take. */
@@ -131,6 +156,9 @@ function Columns({ flat, admin }: { flat: boolean; admin: boolean }) {
     <colgroup>
       <col className="w-[34px]" />
       <col />
+      {useListedColumns().map((c) => (
+        <col key={c.ref} className="hidden w-[130px] md:table-column" />
+      ))}
       {/* Shares, not pixels: fixed widths that outgrew a narrow listing left
           the Name column, the one auto column, at zero. */}
       {flat && <col className="w-[26%]" />}
@@ -169,6 +197,9 @@ function SortHeader({
     </th>
   );
 }
+
+/** itemOf is what an entry's attributes are kept under: a file by its id, a folder by its library and path. */
+const itemOf = (entry: Entry, root: ResourceRoot) => (entry.kind === "file" ? entry.resource.id : folderItemID(root, entry.path));
 
 const td = "h-[30px] overflow-hidden border-b border-border/55 px-2 text-ellipsis whitespace-nowrap";
 
@@ -252,7 +283,13 @@ function Row({
           <EntryIcon entry={entry} />
           {edit ? <NameField edit={edit} /> : <span className="truncate">{entry.name}</span>}
         </div>
+        <AttributeText id={itemOf(entry, root)} className="pb-1 md:hidden" />
       </td>
+      {useListedColumns().map((c) => (
+        <td key={c.ref} className={cn(td, "hidden md:table-cell")}>
+          <PlainValue id={itemOf(entry, root)} column={c} />
+        </td>
+      ))}
       {flat && <LocationCell entry={entry} root={root} onReveal={() => handlers.onReveal(entry)} />}
       {!flat && (
         <td className={cn(td, "hidden md:table-cell")}>
@@ -379,7 +416,7 @@ function NameField({ edit }: { edit: NameEdit }) {
 }
 
 function NewFolderRow({ edit, flat, admin }: { edit: NameEdit; flat: boolean; admin: boolean }) {
-  const span = 4 + (flat ? 1 : 0) + (admin ? 1 : 0);
+  const span = 4 + (flat ? 1 : 0) + (admin ? 1 : 0) + useListedColumns().length;
   return (
     <tr data-testid="row-new-folder">
       <td className={td} />
@@ -394,7 +431,7 @@ function NewFolderRow({ edit, flat, admin }: { edit: NameEdit; flat: boolean; ad
   );
 }
 
-function Tiles({ entries, selection, edit, handlers }: ListingProps) {
+function Tiles({ entries, root, selection, edit, handlers }: ListingProps) {
   const isDark = useResolvedDark();
   const drawn = useDrawn(entries, selection);
   return (
@@ -412,6 +449,7 @@ function Tiles({ entries, selection, edit, handlers }: ListingProps) {
         <Tile
           key={e.key}
           entry={e}
+          item={itemOf(e, root)}
           isDark={isDark}
           selected={selection.has(e.key)}
           focused={selection.focus === e.key}
@@ -440,6 +478,7 @@ function TileFrame({ selected, children }: { selected: boolean; children: ReactN
 
 function Tile({
   entry,
+  item,
   isDark,
   selected,
   focused,
@@ -448,6 +487,7 @@ function Tile({
   handlers,
 }: {
   entry: Entry;
+  item: string;
   isDark: boolean;
   selected: boolean;
   focused: boolean;
@@ -502,6 +542,7 @@ function Tile({
         </span>
       )}
       <span className="text-[11px] text-muted-foreground">{sizeOf(entry)}</span>
+      <AttributeText id={item} className="w-full text-center text-[11px]" />
     </div>
   );
 }

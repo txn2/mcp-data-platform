@@ -9,7 +9,9 @@ package epcall
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,6 +74,9 @@ type Sent struct {
 	Query  map[string]any `json:"query,omitempty"`
 	// Body is sent as it is when text, and as JSON otherwise.
 	Body any `json:"body,omitempty"`
+	// BinaryBody asks for a body that is not text as body_base64 rather than
+	// its description (#3195).
+	BinaryBody bool `json:"binary_body,omitempty"`
 }
 
 // Request is one call.
@@ -137,7 +142,11 @@ func (s *Service) Answer(ctx context.Context, req Request) (out map[string]any, 
 	if req.Environment != "" {
 		out["environment"] = req.Environment
 	}
-	body(out, rec.Body.Bytes())
+	if content := rec.Body.Bytes(); !req.BinaryBody && !utf8.Valid(content) {
+		describe(out, content, rec.Header().Get("Content-Type"))
+	} else {
+		body(out, content)
+	}
 	return out, ""
 }
 
@@ -307,6 +316,14 @@ func flat(h http.Header) map[string]string {
 	return out
 }
 
+// describe adds to out what a body that is not text is, without its bytes, in
+// the fields api_invoke_endpoint describes one with (#3195).
+func describe(out map[string]any, content []byte, contentType string) {
+	sum := sha256.Sum256(content)
+	out["content_type"], out["body_bytes"], out["body_sha256"] = contentType, len(content), hex.EncodeToString(sum[:])
+	out["body_note"] = fmt.Sprintf("The body is not text, so it was left out. Pass binary_body=true to get up to %d KiB of it as body_base64.", MaxAnswer>>10)
+}
+
 // body adds the answer's body to out: as text, or base64 for bytes that are
 // not text, up to MaxAnswer.
 func body(out map[string]any, content []byte) {
@@ -337,5 +354,7 @@ func Properties() map[string]any {
 			"boolean, or a list of them."},
 		"body": map[string]any{keyDescription: "For handler_call: the request body. An object or a list is sent as JSON; text is " +
 			"sent as it is, as application/json when it is JSON and text/plain otherwise."},
+		"binary_body": map[string]any{keyType: "boolean", keyDescription: "For handler_call: true returns an answer that is not text as " +
+			"body_base64. Without it such an answer is described: content_type, body_bytes, body_sha256."},
 	}
 }

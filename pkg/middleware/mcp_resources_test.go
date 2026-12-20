@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +54,7 @@ func (m *mockResourceStore) GetByURI(_ context.Context, uri string) (*resource.R
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf("not found")
+	return nil, fmt.Errorf("not found: %w", sql.ErrNoRows)
 }
 
 // --- mock S3 blob reader ---
@@ -78,7 +79,7 @@ func (m *mockBlobReader) GetObject(_ context.Context, _, key string) (body []byt
 	return data, "text/plain", nil
 }
 
-func TestExtractResourceURI(t *testing.T) {
+func TestReadParams(t *testing.T) {
 	// Build a mock request matching resources/read format.
 	reqData := map[string]any{
 		"params": map[string]any{
@@ -91,25 +92,25 @@ func TestExtractResourceURI(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 
-	uri, err := extractResourceURI(&req)
+	params, err := readParams(&req)
 	if err != nil {
-		t.Fatalf("extractResourceURI error: %v", err)
+		t.Fatalf("readParams error: %v", err)
 	}
-	if uri != "mcp://global/samples/test.csv" {
-		t.Errorf("got %q, want %q", uri, "mcp://global/samples/test.csv")
+	if params.URI != "mcp://global/samples/test.csv" {
+		t.Errorf("got %q, want %q", params.URI, "mcp://global/samples/test.csv")
 	}
 }
 
-func TestExtractResourceURI_NilRequest(t *testing.T) {
-	_, err := extractResourceURI(nil)
+func TestReadParams_NilRequest(t *testing.T) {
+	_, err := readParams(nil)
 	if err == nil {
 		t.Error("expected error for nil request")
 	}
 }
 
-func TestExtractResourceURI_WrongParamsType(t *testing.T) {
+func TestReadParams_WrongParamsType(t *testing.T) {
 	req := &mcp.ServerRequest[*mcp.ListResourcesParams]{Params: &mcp.ListResourcesParams{}}
-	_, err := extractResourceURI(req)
+	_, err := readParams(req)
 	if err == nil {
 		t.Error("expected error for wrong params type")
 	}
@@ -923,7 +924,7 @@ func TestMCPManagedResourceMiddleware_ListResultNotListType(t *testing.T) {
 	}
 }
 
-func TestExtractResourceURI_EmptyParams(t *testing.T) {
+func TestReadParams_EmptyParams(t *testing.T) {
 	// A request with no params/uri field should return empty string.
 	raw, _ := json.Marshal(map[string]any{"params": map[string]any{}})
 	var req mcp.ReadResourceRequest
@@ -931,12 +932,12 @@ func TestExtractResourceURI_EmptyParams(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 
-	uri, err := extractResourceURI(&req)
+	params, err := readParams(&req)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if uri != "" {
-		t.Errorf("expected empty URI, got %q", uri)
+	if params.URI != "" {
+		t.Errorf("expected empty URI, got %q", params.URI)
 	}
 }
 

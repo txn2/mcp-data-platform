@@ -131,8 +131,8 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 
 	insertQuery := `
 		INSERT INTO portal_asset_versions
-		(id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes, created_by, change_summary, metadata)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		(id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes, created_by, change_summary, metadata, by_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`
 	metadata, err := marshalMetadata(version.Metadata)
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 	_, err = tx.ExecContext(ctx, insertQuery,
 		version.ID, version.AssetID, nextVersion,
 		version.S3Key, version.S3Bucket, version.ContentType,
-		version.SizeBytes, version.CreatedBy, version.ChangeSummary, metadata,
+		version.SizeBytes, version.CreatedBy, version.ChangeSummary, metadata, producedby.ByAgent(ctx),
 	)
 	if err != nil {
 		return 0, pruneResult{}, fmt.Errorf("inserting version: %w", err)

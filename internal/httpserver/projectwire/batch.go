@@ -149,7 +149,7 @@ func (i *items) automationSet(ctx context.Context, ids []string, out map[string]
 
 // judge adds to out each of n items one may open, judging perItemReads at
 // once: an item's check reads its shares.
-func judge(out map[string]project.Item, n int, one func(n int) (string, project.Item, bool)) {
+func judge[T any](out map[string]T, n int, one func(n int) (string, T, bool)) {
 	var mu sync.Mutex
 	var g errgroup.Group
 	g.SetLimit(perItemReads)

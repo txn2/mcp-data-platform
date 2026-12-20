@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
@@ -56,8 +57,8 @@ func (s *Store) RenameEnvironment(ctx context.Context, siteID, from, to, actor s
 			   WHERE status = 'pending' AND target = $2
 			     AND (site_id = $1 OR site_release_id IN (SELECT id FROM site_releases WHERE site_id = $1))
 			     AND purpose IN ('site_promote', 'site_redirect', 'site_folder')`, []any{siteID, from, to}},
-			{`INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, detail)
-			  VALUES ($1, $2, 'rename', $3, $3, $4, $5)`, []any{siteID, to, release, actor, from}},
+			{`INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, detail, by_agent)
+			  VALUES ($1, $2, 'rename', $3, $3, $4, $5, $6)`, []any{siteID, to, release, actor, from, producedby.ByAgent(ctx)}},
 		} {
 			if _, err := tx.ExecContext(ctx, stmt.query, stmt.args...); err != nil {
 				return fmt.Errorf("rename environment: %w", err)

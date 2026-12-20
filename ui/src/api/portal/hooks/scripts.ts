@@ -445,7 +445,8 @@ export function useScriptContract(scriptID: string | null) {
 export interface ScriptSourceOutcome {
   applied: boolean;
   message: string;
-  shared_code?: SharedFunction[]; // each saved function that exists elsewhere (#2273)
+  shared_code?: SharedFunction[]; // each function the edit adds that exists elsewhere (#2273)
+  shared_code_count?: number; // how many more the saved version already shared (#3198)
 }
 
 // ScriptSourceSave is one save of a script's code. change_summary and user_agreed carry a

@@ -14,14 +14,15 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   GroupHeading,
   GroupToggle,
-  ProjectFilter,
-  ProjectScopedList,
+  ListFilters,
   groupByProject,
   useGroupByProject,
   useProjectListing,
   type ProjectListing,
 } from "@/components/projects/ProjectListing";
+import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import { RowProjects } from "@/components/projects/RowProjects";
+import { ListedAttributes } from "@/components/attributes/ListedAttributes";
 import { SiteTable } from "./SiteList";
 import { useTypedNameCheck } from "./siteNameCheck";
 import { bareAddress, errorText } from "./siteFormat";
@@ -96,7 +97,7 @@ export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }
               value={search.typed}
               onChange={(e) => search.setTyped(e.target.value)}
             />
-            <ProjectFilter kind="site" value={projects.param} onChange={projects.setParam} />
+            <ListFilters kind="site" listing={projects} />
             <GroupToggle on={grouped} onChange={setGrouped} />
             {newSite}
           </div>
@@ -164,7 +165,7 @@ function SitesBody({
       </Alert>
     );
   }
-  if (projects.scoped) return <ProjectScopedList kind="site" param={projects.param} noun="sites" onNavigate={onNavigate} />;
+  if (projects.scoped) return <ProjectScopedList kind="site" listing={projects} noun="sites" onNavigate={onNavigate} />;
   if (loading || !list) return <SitesLoading />;
   if (list.sites.length === 0 && query) {
     return (
@@ -186,23 +187,25 @@ function SitesBody({
     );
   }
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">A new site starts with dev, where changes are made, and prod, on its main address. Promote releases one step at a time when people should use them.</p>
-      {siteGroups(list, projects, grouped).map((g) => (
-        <div key={g.id} className="space-y-1">
-          {grouped && <GroupHeading group={g} onNavigate={onNavigate} />}
-          <SiteTable
-            list={{ ...list, sites: g.rows }}
-            onOpen={onOpen}
-            query={query}
-            extra={(s) => (
-              <RowProjects kind="site" id={s.name} name={s.name} refs={projects.tags[s.name]} onNavigate={onNavigate} inline offerAdd={grouped && g.id === ""} />
-            )}
-          />
-        </div>
-      ))}
-      <SitesPager total={list.total} shown={list.sites.length} offset={offset} query={query} onPage={onPage} />
-    </div>
+    <ListedAttributes kind="site" ids={siteNames(list)} onNavigate={onNavigate}>
+      <div className="space-y-3">
+        <p className="text-xs text-muted-foreground">A new site starts with dev, where changes are made, and prod, on its main address. Promote releases one step at a time when people should use them.</p>
+        {siteGroups(list, projects, grouped).map((g) => (
+          <div key={g.id} className="space-y-1">
+            {grouped && <GroupHeading group={g} onNavigate={onNavigate} />}
+            <SiteTable
+              list={{ ...list, sites: g.rows }}
+              onOpen={onOpen}
+              query={query}
+              extra={(s) => (
+                <RowProjects kind="site" id={s.name} name={s.name} refs={projects.tags[s.name]} onNavigate={onNavigate} inline offerAdd={grouped && g.id === ""} />
+              )}
+            />
+          </div>
+        ))}
+        <SitesPager total={list.total} shown={list.sites.length} offset={offset} query={query} onPage={onPage} />
+      </div>
+    </ListedAttributes>
   );
 }
 

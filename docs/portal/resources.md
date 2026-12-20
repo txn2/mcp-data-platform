@@ -94,7 +94,13 @@ and administrators.
 another folder or library (`path`, `scope`, `scope_id`, optionally `filename`),
 inside the platform, whatever its size (#2946). It needs read on the file and
 write on the target; the copy is a resource of its own that records what it was
-copied from, and `if_exists` decides about a file already there. `action=move` is
+copied from, and `if_exists` decides about a file already there. Without
+`index`, a copy is indexed as its source is (#3192): a file kept out of search
+stays out of it wherever it is copied, and one whose policy came from a folder
+rule takes the rule at the new folder when that rule allows less. `index` gives the
+copy another policy, the deployment's rules still cap both, and a copy onto a
+file already there with `if_exists: replace` keeps that file's own policy.
+`action=move` is
 the portal's move, keeping the file's id, history and references. Both are
 audited with the source and the target, and the answer says when the target
 folder is mounted on a site, where the file is then served.
@@ -223,6 +229,14 @@ Clicking a file selects it and shows it in the **preview pane**: its thumbnail, 
 ![A file in the preview pane](../images/screenshots/light/user-resources-preview-light.webp#only-light)![A file in the preview pane](../images/screenshots/dark/user-resources-preview-dark.webp#only-dark)
 
 
+### Filtering by project and by attributes
+
+**Project** and **Attributes** above the file manager list the files and folders linked to a project, holding an attribute value, or both, from every library you can open (#3157). **Project: In no project** keeps you in the folder and shows only what is in no project. See [Attributes](attributes.md#in-lists).
+
+### Attributes
+
+A file and a folder each hold [attributes](../server/attributes.md), such as a billing code, set by anyone who can change the file or write in the folder (#3157). An agent sets them with `manage_resource action=update`: on a file by its `reference`, on a folder by its `scope` and `path`. A folder's attributes are its own and not those of the files in it. Moving or renaming a folder keeps its attributes and those of the folders under it, and deleting it deletes them.
+
 ### Thumbnails
 
 A resource's tile is a **PNG the platform draws**, in the headless Chrome that runs beside it (see [Thumbnail renderer](../server/configuration.md#thumbnails)), and stores beside the resource's own object. The browser paints the file through the same renderers the viewer uses, so the tile is what the viewer shows. Nobody has to open the library for a file to get one: a new or replaced file is drawn within seconds. Portal assets are drawn the same way.
@@ -281,7 +295,7 @@ The Resources page provides:
 - **Status line**: the folders and files at this level, and the selection's count and size
 - **Top-level folder** on the Edit dialog: moves a resource to another top-level folder you may put it in ([Moving a resource to another library](#moving-a-resource-to-another-library))
 
-Administrators can open, edit, and delete any resource by id, including persona material they do not belong to — otherwise an admin could upload a persona resource and then be unable to manage or remove it. Listing follows the same rule: a library an administrator may write is a library they may list, and their unnarrowed listing spans every library in the deployment. Anything less made the material they had just uploaded unfindable. What `search` ranks stays membership-scoped whoever asks: an administrator's discovery is not widened to every persona's library, because a search hands a caller material they did not ask for by name. Dereferencing a file the caller did name is a different question, and `fetch` answers an `mcp:resource:` reference on the same rule the by-id routes use, so an administrator is not told a file does not exist while the same session can download and replace it. `resources/read` remains membership-scoped. Every other caller's listing is unchanged: their own library, the personas they belong to, and the global one.
+Administrators can open, edit, and delete any resource by id, including persona material they do not belong to — otherwise an admin could upload a persona resource and then be unable to manage or remove it. Listing follows the same rule: a library an administrator may write is a library they may list, and their unnarrowed listing spans every library in the deployment. Anything less made the material they had just uploaded unfindable. What `search` ranks stays membership-scoped whoever asks: an administrator's discovery is not widened to every persona's library, because a search hands a caller material they did not ask for by name. Dereferencing a file the caller did name is a different question, and `fetch` answers an `mcp:resource:` reference on the same rule the by-id routes use, so an administrator is not told a file does not exist while the same session can download and replace it. `resources/read` answers on that rule too (#3191): it reads an address for every caller `manage_resource get` and `fetch` answer, which is a member of the library, a person the file or its folder is shared with, and an administrator who may write there. An address the caller may not read gets the answer an address with nothing at it gets. `resources/list` still lists by membership, so a file a caller may open this way is not in their list for it. Every other caller's listing is unchanged: their own library, the personas they belong to, and the global one.
 
 Opening a resource shows which prompts attach it as reference material. Deleting a resource that prompts depend on does not break them: they keep serving and report the material as missing, and the prompt viewer flags the broken link so its author can repair it.
 

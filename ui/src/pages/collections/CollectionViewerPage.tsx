@@ -19,6 +19,7 @@ import { NoAccess } from "@/components/access/RequestAccessPanel";
 import { RecordOpen } from "@/components/library/RecordOpen";
 import { MarkReadAbout } from "@/components/feedback/MarkReadAbout";
 import { StarButton } from "@/components/library/StarButton";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 
 interface Props {
@@ -104,6 +105,7 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
       />
 
       <ItemProjectsLine kind="collection" id={coll.id} name={coll.name} onNavigate={onNavigate} />
+      <AttributesCard kind="collection" id={coll.id} onNavigate={onNavigate} />
 
       {coll.description && (
         <div className="prose prose-sm max-w-none dark:prose-invert">

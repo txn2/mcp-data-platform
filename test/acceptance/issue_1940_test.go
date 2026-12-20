@@ -9,8 +9,9 @@ import (
 )
 
 // #1940: statement coverage of a script by its tests, reported by
-// manage_script test and held to a minimum on save. Wire forms: source is a
-// JSON string, run_id a JSON string; neither admits another form.
+// manage_script test and held to a minimum on save.
+// Wire forms: source is a JSON string, run_id a JSON string; neither admits
+// another form.
 
 // branchy1940 queries two rows and exports them, and takes a branch only when
 // run.params["many"] is set. Lines 7-10 are the branch.
@@ -125,7 +126,7 @@ def test_count():
     assert.eq(testing.outputs().result, 1804999050000)
 `
 	out := c.call("manage_script", map[string]any{"command": "test", "name": "acceptance-1940-steps", "source": source})
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("a test under the cap uninstrumented must pass: %v", out)
 	}
 }

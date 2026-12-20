@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -302,6 +303,9 @@ func (t *Toolkit) refAuthor(ctx context.Context) assetrefs.Author {
 // principal owns no file and is in nobody's library. A script therefore
 // declares, creates and replaces exactly what its author could (#1487), the
 // Global folders a write grant gives its author included (#2684).
+//
+// It carries no share: an asset serves its references to everyone who may open
+// the asset, which a file shared with one person was not shared for.
 func refClaims(ctx context.Context) resource.Claims {
 	pc := middleware.GetPlatformContext(ctx)
 	if pc == nil {
@@ -309,4 +313,21 @@ func refClaims(ctx context.Context) resource.Claims {
 	}
 	return resource.BuildClaims(pc.UserID, pc.UserEmail, pc.PersonaName, pc.Roles, pc.IsAdmin).
 		ActingFor(pc.OnBehalfOfEmail, pc.OnBehalfOfSub).WithFolderGrants(ctx)
+}
+
+// fileClaims is refClaims for a call about the file itself: it adds every
+// persona library the caller's roles reach and what is shared with them, so
+// manage_resource, resources/read and fetch answer one caller alike for a file
+// they name (#3191). Neither lets anyone write what they could not.
+func (t *Toolkit) fileClaims(ctx context.Context) resource.Claims {
+	claims := refClaims(ctx)
+	if pc := middleware.GetPlatformContext(ctx); pc != nil && t.personasForRoles != nil {
+		// WritePersonas stays what the call's own persona writes.
+		for _, held := range t.personasForRoles(pc.Roles) {
+			if !slices.Contains(claims.Personas, held) {
+				claims.Personas = append(claims.Personas, held)
+			}
+		}
+	}
+	return claims.WithShares(ctx)
 }

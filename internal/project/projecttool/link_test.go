@@ -14,7 +14,7 @@ import (
 // resource folder's plain path with its scope, and unlink with items
 // removes them (#3002).
 func TestManageProject_LinkManyThroughTheClient(t *testing.T) {
-	tool, repo := newTool()
+	tool, repo := newTool(t)
 	tool.Service.Items = memItems{open: map[string][]string{
 		"priya@example.com": {"asset/a1", "asset/a2", "asset/a3", "resource_folder/global/reports/2026"},
 	}}

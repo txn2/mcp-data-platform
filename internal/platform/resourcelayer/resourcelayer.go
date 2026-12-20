@@ -355,9 +355,9 @@ const maxLoggedURI = 200
 
 // Register registers a managed resource with the given MCP server so it appears
 // in the SDK's native resource list and triggers notifications/resources/list_changed.
-// The SDK handler is a fallback only — the resources middleware normally
-// intercepts resources/read with auth and the S3 fetch before it runs. No-op on
-// a nil Handle, a nil server, or a nil resource.
+// The SDK handler is a fallback only — the resources middleware intercepts
+// resources/read with auth and the S3 fetch, and lets a read it does not serve
+// through to it. No-op on a nil Handle, a nil server, or a nil resource.
 func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
 	if h == nil || server == nil || res == nil {
 		slog.Debug("resourcelayer.Register: skipping",
@@ -383,19 +383,11 @@ func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
 		Description: res.Description,
 		MIMEType:    res.MIMEType,
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		// Fallback handler — the middleware normally intercepts resources/read
-		// before this runs. If we get here, the middleware fell through (auth
-		// failure or config issue). Return a placeholder instead of nil to
-		// avoid the SDK's "nil information" error.
-		slog.Warn("managed resource: SDK fallback handler called (middleware did not intercept)",
-			"uri", logsan.Excerpt(req.Params.URI, maxLoggedURI))
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{
-				URI:      req.Params.URI,
-				MIMEType: res.MIMEType,
-				Text:     "(resource content unavailable — authentication required)",
-			}},
-		}, nil
+		// The middleware serves every read it can decide. One that reaches
+		// here is of a file that is gone or that the caller may not open, and
+		// it is answered as an address with nothing at it is: that the file is
+		// registered is not the caller's to learn (#3191).
+		return nil, mcp.ResourceNotFoundError(req.Params.URI)
 	})
 }
 

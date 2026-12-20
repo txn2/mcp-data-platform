@@ -71,7 +71,7 @@ func TestRealDB_EnvironmentsHoldTheirOwnRelease(t *testing.T) {
 	require.ErrorIs(t, err, application.ErrStale)
 
 	// Promote release 1 to prod: prod now holds the script at version 1.
-	require.NoError(t, s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "prod", Number: 1, Expect: 0, By: owner}))
+	require.NoError(t, s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "prod", Number: 1, Expect: 0, By: owner, Action: application.MovePromote}))
 	require.ErrorIs(t, s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "prod", Number: 2, Expect: 0, By: owner}), application.ErrStale)
 	got, err = s.Get(ctx, app.ID)
 	require.NoError(t, err)

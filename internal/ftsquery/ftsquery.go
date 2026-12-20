@@ -23,6 +23,13 @@ func AllWords(param string) string {
 	return "plainto_tsquery('english', " + param + ")"
 }
 
+// AllWordsAsWritten is AllWords for values that are codes, names and addresses
+// rather than sentences: no word is stemmed or left out, so "ACME-2041" and
+// "The Post" match as they stand. It matches a to_tsvector('simple', ...).
+func AllWordsAsWritten(param string) string {
+	return "plainto_tsquery('simple', " + param + ")"
+}
+
 // AnyWord is the tsquery matching rows that hold at least one word of the text
 // bound at param. It is plainto_tsquery's query with every & made |: the same
 // lexemes, stemmed and stop words removed, by the same configuration. The

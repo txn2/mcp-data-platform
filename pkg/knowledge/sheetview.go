@@ -33,6 +33,10 @@ type RefusedError struct{ Msg string }
 
 func (e *RefusedError) Error() string { return e.Msg }
 
+// Refusal is the refusal in words for the person asking, as a caller that does
+// not import this package reads it.
+func (e *RefusedError) Refusal() string { return e.Msg }
+
 // AsRefused is err's refusal, false when it is not one.
 func AsRefused(err error) (*RefusedError, bool) {
 	var r *RefusedError

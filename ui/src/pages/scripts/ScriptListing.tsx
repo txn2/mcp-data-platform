@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useDebounced } from "@/lib/useDebounced";
 import { facetOptions } from "./facetOptions";
-import { GroupToggle, ProjectFilter, useGroupByProject, useProjectListing } from "@/components/projects/ProjectListing";
+import { GroupToggle, ListFilters, useGroupByProject, useProjectListing } from "@/components/projects/ProjectListing";
 import { ProjectedScripts } from "./ProjectedScripts";
 import { PhoneFilters } from "./PhoneFilters";
 import { LayoutGrid, List } from "lucide-react";
@@ -161,7 +161,7 @@ export function ScriptListing({ audience, basePath, onNavigate }: Props) {
         title={audience === "admin" ? "All automations" : "Automations"}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <ProjectFilter kind="automation" value={projects.param} onChange={projects.setParam} />
+            <ListFilters kind="automation" listing={projects} />
             <GroupToggle on={grouped} onChange={setGrouped} />
             <SegmentedControl label="Listing layout" value={view} onChange={chooseView} options={VIEW_OPTIONS} />
           </div>

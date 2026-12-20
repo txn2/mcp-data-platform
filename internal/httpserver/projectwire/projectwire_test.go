@@ -66,13 +66,17 @@ func TestRecorder(t *testing.T) {
 	rec := recorder(log)
 	rec(context.Background(), project.Actor{Email: "a@example.com", Agent: true}, "create", "prj_1", nil)
 	assert.Empty(t, log.events, "a tool call is audited by the tool-call middleware")
-	rec(context.Background(), project.Actor{Email: "a@example.com"}, "set_fields", "prj_1", map[string]any{"fields": []string{"fld_1"}})
+	rec(context.Background(), project.Actor{Email: "a@example.com"}, "set_member", "prj_1", map[string]any{"email": "b@example.com"})
 	require.Len(t, log.events, 1)
 	ev := log.events[0]
 	assert.Equal(t, "manage_project", ev.ToolName)
 	assert.Equal(t, "portal", ev.Source)
-	assert.Equal(t, "set_fields", ev.Parameters["action"])
-	assert.Equal(t, []string{"fld_1"}, ev.Parameters["fields"])
+	assert.Equal(t, "set_member", ev.Parameters["action"])
+	assert.Equal(t, "b@example.com", ev.Parameters["email"])
+	assert.Equal(t, "prj_1", ev.Parameters["project"])
+	recorderOf(log, attributesTool)(context.Background(), project.Actor{Email: "a@example.com"}, "set_attributes", map[string]any{"attributes": []string{"client-project.rate"}})
+	require.Len(t, log.events, 2)
+	assert.Equal(t, "attributes", log.events[1].ToolName)
 	recorder(nil)(context.Background(), project.Actor{}, "x", "y", nil)
 }
 

@@ -69,12 +69,12 @@ func SanitizeParameters(params map[string]any) map[string]any {
 	}
 	s := sanitizer{secretValue: callSetsSecret(params), platformFeedback: isPlatformReport(params)}
 	out, _ := s.value(params).(map[string]any)
-	return withoutEndpointRequest(withoutCopiedURLSecrets(out))
+	return withoutAttributeValues(withoutEndpointRequest(withoutCopiedURLSecrets(out)))
 }
 
 // endpointRequestKeys are what manage_script's handler_call sends an endpoint
 // (#3171).
-var endpointRequestKeys = []string{"path", "query", "body"}
+var endpointRequestKeys = []string{pathKey, "query", "body"}
 
 // withoutEndpointRequest keeps a tool call to an endpoint to what the
 // endpoint's own audit row keeps of any request: its name, environment and
@@ -291,7 +291,7 @@ func (s sanitizer) sensitive(key string) bool {
 // callSetsSecret reports whether the call names an admin route that takes a
 // stored secret's value, by its "path" or its "operation_id".
 func callSetsSecret(params map[string]any) bool {
-	for _, key := range []string{"path", "operation_id"} {
+	for _, key := range []string{pathKey, operationKey} {
 		route, _ := params[key].(string)
 		for _, p := range secretValuePaths {
 			if strings.Contains(route, p) {

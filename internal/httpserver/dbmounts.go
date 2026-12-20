@@ -248,9 +248,13 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	mux.Handle(assetrefs.PathPrefix, handler)
 	mountPromptVersionPortalAPI(mux, p, wrap, isAdmin)
 	mountScriptPortalAPI(mux, p, wrap, isAdmin)
-	applicationwire.Mount(mux, p, wrap, isAdmin, savegatewire.Gate(p))                                                              // applications (#2411, #2412)
-	webhooks.MountPortal(mux, p, wrap)                                                                                              // mailbox passwords (#3129)
-	projectwire.Mount(mux, p, projectwire.Deps{Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail}) // projects (#2892)
+	applicationwire.Mount(mux, p, wrap, isAdmin, savegatewire.Gate(p)) // applications (#2411, #2412)
+	webhooks.MountPortal(mux, p, wrap)                                 // mailbox passwords (#3129)
+	knowledge := deps.AccessChecker()
+	projectwire.Mount(mux, p, projectwire.Deps{ // projects (#2892)
+		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail,
+		WritesKnowledge: func(roles []string) bool { return knowledge.CanWriteKnowledge(&portal.User{Roles: roles}) },
+	})
 	// The operation browser a caller reads before composing a gateway call
 	// (#1478). Read-only: it names operations and invokes none.
 	apiwire.Mount(mux, wrap, apiwire.Deps{

@@ -1,5 +1,6 @@
 import { BookOpen, FileCode2 } from "lucide-react";
 import { PrincipalLabel } from "@/components/PrincipalLabel";
+import { AttributeCells, AttributeLine } from "@/components/attributes/ListedAttributes";
 import { OpenRowChevron } from "@/components/patterns/OpenRowChevron";
 import { Badge } from "@/components/ui/badge";
 import { HandlerTypeBadges } from "./HandlerTypeBadge";
@@ -27,6 +28,8 @@ import { LookedAtBadge } from "./ScriptRunLooked";
 export interface RowColumns {
   endpoint: boolean;
   updated: boolean;
+  /** A column for each attribute the list shows, else a line each under the name (#3157). */
+  attributes?: boolean;
 }
 
 const ALL_COLUMNS: RowColumns = { endpoint: true, updated: true };
@@ -53,7 +56,9 @@ export function ScriptRow({
       </TableCell>
       <TableCell className="min-w-0 py-2.5 pl-2">
         <NameCell row={row} chip={!columns.endpoint} />
+        {!columns.attributes && <AttributeLine id={script.id} />}
       </TableCell>
+      {columns.attributes && <AttributeCells id={script.id} className="py-2.5 text-xs" />}
       <TableCell className="py-2.5 text-xs">
         {script.owner_email ? (
           <PrincipalLabel userId={script.owner_email} email={script.owner_email} />

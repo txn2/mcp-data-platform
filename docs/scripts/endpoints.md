@@ -118,9 +118,11 @@ once: a recount after a fix, one answer to check.
  "method": "POST", "path": "/recount", "query": {"year": 2026}, "body": {"full": true}}
 ```
 
-The answer is the endpoint's `status`, `headers` and `body` (`body_base64` when
-it is not text; past 256 KiB it is cut, with `body_truncated` and
-`body_bytes`). It is not a draft: what the handler writes is kept.
+The answer is the endpoint's `status`, `headers` and `body` (past 256 KiB it is
+cut, with `body_truncated` and `body_bytes`). A body that is not text, such as an
+image, is described instead (#3195): `content_type`, `body_bytes`, `body_sha256`
+and a `body_note` saying it was left out. `binary_body: true` returns it as
+`body_base64`, up to the same 256 KiB. It is not a draft: what the handler writes is kept.
 
 | Field | Meaning |
 |---|---|
@@ -130,6 +132,7 @@ it is not text; past 256 KiB it is cut, with `body_truncated` and
 | `path` | What follows `/endpoints/<endpoint>` |
 | `query` | Parameter names to a text, number or boolean, or a list of them, sent as the parameter repeated; `req["query"]` holds the first |
 | `body` | An object or a list is sent as JSON. Text is sent as it is, as `application/json` when it is JSON and `text/plain` otherwise |
+| `binary_body` | `true` returns an answer that is not text as `body_base64` rather than its description |
 
 The request takes the path any request to the endpoint takes, and the endpoint
 answers what it answers you: a caller its `callers` does not name gets its 403,

@@ -813,7 +813,7 @@ def test_letters():
     assert.eq(testing.outputs().result, [200])
 `, recording)})
 	}
-	if out := test(1); out["ok"] != true {
+	if out := test(1); !testsPassed(out) {
 		t.Errorf("a letter with other words was not answered by its order: %v", out)
 	}
 	want := "api_invoke_endpoint on " + s.off + ": the recording has 1 call to this connection and the test made 2. " +

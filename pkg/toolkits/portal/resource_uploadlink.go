@@ -72,7 +72,7 @@ func (t *Toolkit) handleUploadLink(ctx context.Context, input manageResourceInpu
 	// A saved script's run may ask for one to hand an external service
 	// (#2844). Its recording keeps the link, and the recording is read by the
 	// script's owner and administrators, who can write the folder already.
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	in, refusal := uploadLinkRequest(input, claims)
 	if refusal != "" {
 		return toolkit.ErrorResult(refusal), nil, nil

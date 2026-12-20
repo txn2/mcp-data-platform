@@ -126,7 +126,9 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   // One application (#2411).
   /^\/applications\/[^/]+$/,
   // One project and its tabs; each folder of its Resources tab is its own address (#2996).
-  /^\/projects\/[^/]+(\/(team|details)|\/resources(\/[^/]+)*|\/knowledge(\/[^/]+(\/edit)?)?)?$/,
+  /^\/projects\/[^/]+(\/(team|details|timeline)|\/resources(\/[^/]+)*|\/knowledge(\/[^/]+(\/edit)?)?)?$/,
+  // All work with one value of an attribute (#3156): group, attribute, value.
+  /^\/attributes\/[^/]+\/[^/]+\/[^/]+$/,
   // One approval request (#2907): the page its email and the Inbox open.
   /^\/approvals\/[^/]+$/,
   // One run of one script (#1405): the address the cross-script Runs listing
@@ -187,6 +189,8 @@ const ALIASES: ReadonlyMap<string, string> = new Map([
   ["/knowledge-pages", "/knowledge#knowledge"],
   ["/my-knowledge", "/knowledge#insights"],
   ["/admin/knowledge", "/knowledge#insights"],
+  // Project fields became attribute groups (#3156).
+  ["/admin/settings/projects", "/admin/settings/attributes"],
 ]);
 
 // MOVED_PREFIXES are sections that moved to a new prefix with every path under

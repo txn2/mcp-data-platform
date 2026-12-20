@@ -10,8 +10,9 @@ import (
 
 // #1939: every draft run and run records its host calls; a script carries
 // test_* functions that replay a recording through testing.replay, and a save
-// runs them. Wire forms: run_id is a JSON string (manage_script recording),
-// source a JSON string; neither parameter admits another form.
+// runs them.
+// Wire forms: run_id is a JSON string (manage_script recording), source a
+// JSON string; neither parameter admits another form.
 
 // source1939 queries the dev Trino for two rows carrying marker and exports
 // them. The marker makes the query findable in Trino's own query history.
@@ -94,7 +95,7 @@ func TestIssue1939_ATestReplaysADraftAndTrinoReceivesNoQuery(t *testing.T) {
 	out := c.call("manage_script", map[string]any{
 		"command": "test", "name": name, "source": source + test1939(recording, assert1939),
 	})
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("the test did not pass: %v", out)
 	}
 	if after := trinoSaw1939(t, c, marker); after != before {

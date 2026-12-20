@@ -277,3 +277,13 @@ func TestOIDCRoleMapper_ResolveCombines(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "csr", p.Name, "an assigned persona wins over a mapped role")
 }
+
+// A caller belongs to every persona their roles grant, whatever the combine
+// setting makes a call run as.
+func TestNamesForRoles(t *testing.T) {
+	for _, mode := range []string{CombineAll, CombinePriority} {
+		r := combineRegistry(t, mode)
+		assert.ElementsMatch(t, []string{"sales", "csr"}, r.NamesForRoles([]string{"dp_csr", "dp_sales"}), mode)
+		assert.Equal(t, []string{}, r.NamesForRoles([]string{"nobody"}), "none is an empty list")
+	}
+}

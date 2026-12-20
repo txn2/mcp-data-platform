@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, Folder } from "lucide-react";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { TileImg } from "@/components/thumbnail/TileImg";
 import { DownloadControl } from "@/components/download/DownloadControl";
 import type { Download } from "@/components/download/useDownload";
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { useResolvedDark } from "@/stores/theme";
 import type { Resource } from "@/api/resources/types";
 import type { DownloadExpiry } from "@/api/resources/links";
-import { displayPath, type ResourceRoot } from "../scopes";
+import { displayPath, folderItemID, type ResourceRoot } from "../scopes";
 import { ExtBadge } from "./ExtBadge";
 import type { ZipControls } from "./useZipDownload";
 import { ZipCopyLinkMenu, ZipDownloadButton, ZipNotices } from "./ZipControls";
@@ -38,6 +39,8 @@ export interface PaneActions {
   onTagFilter: (tag: string) => void;
   /** Download and Copy link of several items as one zip (#3089). */
   zip?: ZipControls;
+  /** Opens another page of the portal. */
+  onNavigate: (path: string) => void;
 }
 
 /**
@@ -134,6 +137,7 @@ function OneFile({
       <div className="flex flex-col gap-3 px-3.5 pb-3.5">
         <h2 className="text-[14.5px] font-semibold break-words">{r.display_name}</h2>
         {r.description && <p className="text-muted-foreground">{markdownToPlainText(r.description)}</p>}
+        <AttributesCard kind="resource" id={r.id} onNavigate={actions.onNavigate} narrow />
         <div className="flex flex-wrap gap-1.5">
           <Button size="xs" onClick={() => actions.onOpen(entry)}>
             Open
@@ -207,6 +211,7 @@ function OneFolder({
           </Fact>
           <Fact label="Modified">{shortDate(entry.updatedAt) || "—"}</Fact>
         </Facts>
+        <AttributesCard kind="resource_folder" id={folderItemID(root, entry.path)} onNavigate={actions.onNavigate} narrow />
         {actions.zip && <ZipNotices zip={actions.zip} />}
         <div className="flex flex-wrap gap-1.5">
           <Button size="xs" onClick={() => actions.onOpen(entry)}>

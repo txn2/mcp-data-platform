@@ -1,3 +1,4 @@
+import { AttributeText } from "@/components/attributes/ListedAttributes";
 import { rowDate } from "@/components/listView";
 import { FolderOpen } from "lucide-react";
 import type { ShareSummary } from "@/api/portal/types";
@@ -157,6 +158,7 @@ function AssetCard({
           <SharePermissionBadge permission={share.permission} />
         </div>
       )}
+      <AttributeText id={asset.id} className="mb-2" />
       <div className="flex w-full items-center justify-between text-xs text-muted-foreground">
         <span>{formatBytes(asset.size_bytes)}</span>
         {/* The card's date carries no visible label, so the title says which

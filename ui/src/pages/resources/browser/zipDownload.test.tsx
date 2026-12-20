@@ -7,6 +7,7 @@ import type { ResourceRoot } from "../scopes";
 import type { Entry } from "./model";
 
 const saved = vi.hoisted(() => ({ blobs: [] as { name: string; size: number }[] }));
+vi.mock("@/components/attributes/AttributesCard", () => ({ AttributesCard: () => null }));
 vi.mock("@/lib/download", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/download")>()),
   saveBlob: (blob: Blob, name: string) => saved.blobs.push({ name, size: blob.size }),
@@ -296,6 +297,7 @@ const actions: PaneActions = {
   onTag: vi.fn(),
   onDelete: vi.fn(),
   onTagFilter: vi.fn(),
+  onNavigate: vi.fn(),
 };
 
 describe("the controls", () => {

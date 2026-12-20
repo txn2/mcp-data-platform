@@ -15,6 +15,9 @@
 // _meta under MetaKey, which the audit middleware records on the call's audit
 // row. And a failed run's backtrace names the site it failed at
 // (FromBacktrace).
+//
+// The package also holds the other _meta keys a run's session and the server
+// agree on: those of a read of a file's record.
 package scriptcallsite
 
 import (
@@ -28,6 +31,16 @@ import (
 
 // MetaKey is the _meta key a script's tool call carries its call site under.
 const MetaKey = "mcp-data-platform/call_site"
+
+// RecordKey is the _meta key by which a resources/read asks for the file's
+// record in place of its content (#3197): its current address, and its id under
+// RecordIDKey in the _meta of the one content, whose text is empty. It is
+// decided, refused and recorded as the read it is. A run sends it to find the
+// file it is about to stream.
+const (
+	RecordKey   = "mcp-data-platform/resource_record"
+	RecordIDKey = "mcp-data-platform/resource_id"
+)
 
 // Of is the call site of the call being made on thread: the positions of the
 // script's frames, outermost first, leaving out the builtin being called. A

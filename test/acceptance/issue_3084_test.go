@@ -5,14 +5,13 @@ package acceptance
 import (
 	"encoding/base64"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
 
 // Acceptance for #3084: text that names a stored secret with its placeholder
-// is not refused as if it held the secret. A project field, a platform
+// is not refused as if it held the secret. A project attribute, a platform
 // feedback post and an imported vendor page each holding
 // {{secret:weather-api}}, {{totp:console-login}} and the documentation's
 // {{secret:<name>}} are accepted through their real surfaces. The same text
@@ -22,10 +21,10 @@ import (
 // name get no exemption.
 //
 // Wire forms: manage_project takes command, project and name as strings and
-// fields as a JSON object of strings; manage_feedback takes action,
+// attributes as a JSON object; manage_feedback takes action,
 // trying_to, blocked_by, tool and suggestion as strings and calls as a list
-// of strings; PUT /api/v1/admin/project-fields takes a JSON object of label,
-// type and visibility strings; PUT /api/v1/admin/api-catalogs/{id}/knowledge
+// of strings; POST /api/v1/admin/attribute-groups and its
+// attributes take JSON objects; PUT /api/v1/admin/api-catalogs/{id}/knowledge
 // takes a JSON object with url a string, hold a boolean and
 // refresh_interval_seconds a number; the check route takes no body. Each
 // parameter is sent in its one form.
@@ -39,42 +38,36 @@ const beside3084 = "{{secret:weather-api}} and password: correct-horse-battery"
 // badName3084 is braces around text the secret grammar refuses.
 const badName3084 = "{{secret:CorrectHorseBattery}}"
 
-// field3084 defines a team-visible text project field and a project of the
-// owner's to set it on.
-func field3084(t *testing.T) (owner *client, project, fid, label string) {
+// notes3084 defines a group with a text attribute and a project of the owner's
+// holding the group.
+func notes3084(t *testing.T) (owner *client, project, group string) {
 	t.Helper()
-	admin := connectAs(t, keyAdmin2604)
+	group = defineGroup3156(t, connectAs(t, keyAdmin2604), "Integration "+unique1579(), []string{"project"}, map[string]any{"label": "Integration notes", "type": "text"})
 	owner = connectAs(t, keyOwner2892)
-	label = "Integration notes " + unique1579()
-	status, field := admin.rest(http.MethodPut, "/api/v1/admin/project-fields", jsonBody(t, map[string]any{
-		"label": label, "type": "text", "visibility": "team",
-	}))
-	if status != http.StatusOK {
-		t.Fatalf("defining a field: %d %v", status, field)
-	}
-	fid = asString(field["id"])
-	t.Cleanup(func() { _, _ = admin.rest(http.MethodDelete, "/api/v1/admin/project-fields/"+fid, nil) })
-	return owner, project2892(t, owner, "Weather feed", ""), fid, label
+	project = project2892(t, owner, "Weather feed", "")
+	owner.call("manage_project", map[string]any{"command": "update", "project": project, "add_group": group})
+	return owner, project, group
 }
 
-// setField3084 sets the field and returns whether it was refused, and the text.
-func setField3084(t *testing.T, owner *client, project, fid, value string) (bool, string) {
+// setNotes3084 sets the attribute and returns whether it was refused, and the
+// text.
+func setNotes3084(t *testing.T, owner *client, project, group, value string) (bool, string) {
 	t.Helper()
-	res, text, err := owner.callRaw("manage_project", map[string]any{"command": "update", "project": project, "fields": map[string]any{fid: value}})
+	res, text, err := owner.callRaw("manage_project", map[string]any{"command": "update", "project": project, "attributes": map[string]any{group: map[string]any{"integration-notes": value}}})
 	if err != nil {
 		t.Fatalf("manage_project update: %v", err)
 	}
 	return res.IsError, text
 }
 
-func TestIssue3084_AProjectFieldTakesPlaceholdersAndRefusesCredentials(t *testing.T) {
-	owner, project, fid, label := field3084(t)
-	if refused, text := setField3084(t, owner, project, fid, placeholders3084); refused {
-		t.Fatalf("a field holding only placeholders was refused: %s", text)
+func TestIssue3084_AProjectAttributeTakesPlaceholdersAndRefusesCredentials(t *testing.T) {
+	owner, project, group := notes3084(t)
+	if refused, text := setNotes3084(t, owner, project, group, placeholders3084); refused {
+		t.Fatalf("an attribute holding only placeholders was refused: %s", text)
 	}
 	got := owner.call("manage_project", map[string]any{"command": "get", "project": project})
-	if !strings.Contains(text2892(got["fields"]), "{{secret:weather-api}}") {
-		t.Errorf("the saved field does not hold the placeholder: %v", got["fields"])
+	if !strings.Contains(text2892(got["attributes"]), "{{secret:weather-api}}") {
+		t.Errorf("the saved attribute does not hold the placeholder: %v", got["attributes"])
 	}
 
 	admin := connectAs(t, keyAdmin2604)
@@ -85,8 +78,8 @@ func TestIssue3084_AProjectFieldTakesPlaceholdersAndRefusesCredentials(t *testin
 		"a stored value in base64":        "{{secret:" + base64.StdEncoding.EncodeToString([]byte(value)) + "}}",
 		"braces around a bad name":        badName3084,
 	} {
-		refused, out := setField3084(t, owner, project, fid, text)
-		if !refused || !strings.Contains(out, label) {
+		refused, out := setNotes3084(t, owner, project, group, text)
+		if !refused || !strings.Contains(out, "Integration notes") {
 			t.Errorf("%s: not refused naming the field: %s", name, out)
 		}
 		noCanary(t, name+": the refusal", []byte(out), map[string]string{"password": "correct-horse-battery", "stored value": value})

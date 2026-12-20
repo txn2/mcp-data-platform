@@ -35,7 +35,7 @@ func (s *Scanner) Admit(ctx context.Context, source string, data []byte) error {
 		slog.WarnContext(ctx, "file scan: a file was taken unscanned, because no file scanner is set", "source", source)
 		return nil
 	}
-	if res := scan(ctx, cfg, source, data); res.Verdict != VerdictClean {
+	if res := scan(ctx, cfg, source, held(data)); res.Verdict != VerdictClean {
 		return &RefusedError{Result: res}
 	}
 	return nil

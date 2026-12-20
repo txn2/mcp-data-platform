@@ -36,6 +36,11 @@ func (b *batchWriter) visible(id string) *resource.Resource {
 }
 
 func (b *batchWriter) Get(_ context.Context, id string, _ resource.Claims) (*resource.Resource, error) {
+	for fid, f := range b.files {
+		if f.URI == id {
+			id = fid
+		}
+	}
 	if f := b.visible(id); f != nil {
 		return f, nil
 	}
@@ -177,10 +182,10 @@ func TestBatchDeleteRefusesWhatItCannotDo(t *testing.T) {
 
 func TestBatchDeleteNamesAnEntryThatIsNoReference(t *testing.T) {
 	tk, _, _ := batchToolkit(t)
-	out := decodeBatch(t, callResource(t, tk, manageResourceInput{Action: resourceActionDelete, References: []string{"mcp:asset:a1", "mcp://nowhere"}}))
+	out := decodeBatch(t, callResource(t, tk, manageResourceInput{Action: resourceActionDelete, References: []string{"mcp:asset:a1", "mcp://user/user1/exports/"}}))
 	require.Len(t, out.Skipped, 2)
 	assert.Contains(t, out.Skipped[0].Reason, "managed resources only")
-	assert.Contains(t, out.Skipped[1].Reason, "is neither an mcp:resource:<id> reference nor an mcp:// address")
+	assert.Contains(t, out.Skipped[1].Reason, "is not a reference this platform issues, nor a file's mcp:// address")
 }
 
 // A delete that cannot establish what depends on a file skips that file and

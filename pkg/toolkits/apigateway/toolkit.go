@@ -557,7 +557,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"this one call and receive the merged array (api_export takes the same block and " +
 			"streams the walk into an asset). Pass `select`, a JMESPath expression, to get only the fields you need: it is applied " +
 			"to the parsed body before the budget and the cut, so a long list of large entries can fit whole. Pass `find` (text) or `pattern` (RE2) " +
-			"to search the response after select and get matches, each with its field's path and the text around it, instead of the body. Use list_connections to discover " +
+			"to search the response after select and get matches, each with its field's path and the text around it, instead of the body. A body that is not text is " +
+			"described, never returned: content_type, body_bytes, body_sha256 and a body_note on how to get it. Use list_connections to discover " +
 			"available kind=api connections. " + toolkit.CaptureRoute,
 		InputSchema: apischema.Invoke,
 		Annotations: toolkit.WriteAnnotations(true),
@@ -1204,14 +1205,6 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 
 	out, err := invoke(ctx, inv, in)
 	if err != nil {
-		// A binary body refused before buffering renders as a
-		// structured 415 with a steer to api_export; budget rejections
-		// render as a structured 429; argument validation failures
-		// render as a plain tool error.
-		var nb *nonInlineableBodyError
-		if errors.As(err, &nb) {
-			return nb.result(hasExport), nil, nil
-		}
 		return budgetOrErrorResult(err), nil, nil
 	}
 	// Report the path an operation_id resolved to. The caller supplied an

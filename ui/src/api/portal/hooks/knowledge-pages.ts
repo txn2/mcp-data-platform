@@ -64,22 +64,26 @@ export function useInfiniteKnowledgePages(params?: {
 // empty query falls back to the page's browse experience.
 export function useSearch(
   query: string,
-  params?: { entityUrns?: string[]; sources?: string[]; status?: string; limit?: number },
+  params?: { entityUrns?: string[]; sources?: string[]; status?: string; limit?: number; attributes?: string[] },
 ) {
   const q = query.trim();
   const sp = new URLSearchParams();
   if (q) sp.set("q", q);
   for (const urn of params?.entityUrns ?? []) sp.append("entity_urns", urn);
   for (const src of params?.sources ?? []) sp.append("sources", src);
+  for (const term of params?.attributes ?? []) sp.append("attr", term);
   if (params?.status) sp.set("status", params.status);
   if (params?.limit) sp.set("limit", String(params.limit));
 
   const hasEntityURNs = (params?.entityUrns?.length ?? 0) > 0;
+  const filtered = (params?.attributes?.length ?? 0) > 0;
   return useQuery({
     queryKey: ["unified-search", q, params],
     // Free-text searches wait for the minimum query length; an entity-URN lookup
-    // is exact, so it is exempt.
-    enabled: q.length >= MIN_SEARCH_LEN || hasEntityURNs,
+    // is exact, so it is exempt, and an attribute filter finds work with no
+    // words at all (#3156).
+    enabled: q.length >= MIN_SEARCH_LEN || hasEntityURNs || filtered,
+    retry: !filtered,
     queryFn: () => apiFetch<SearchResponse>(`/search?${sp.toString()}`),
   });
 }

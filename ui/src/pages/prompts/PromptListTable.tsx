@@ -1,5 +1,6 @@
 import { FolderOpen, Users } from "lucide-react";
 import type { Prompt, PromptCollection, PromptUsage } from "@/api/admin/types";
+import { AttributeCells, AttributeHeads, AttributeText, useWidthWith } from "@/components/attributes/ListedAttributes";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -50,6 +51,7 @@ export function PromptListTable({
   onOpen,
 }: Props) {
   const phone = useIsMobile();
+  const width = useWidthWith(720);
   const header = (label: string, key?: SortKey, extra?: string) =>
     sortable && key ? (
       <SortableHead
@@ -80,21 +82,15 @@ export function PromptListTable({
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
-      <Table className="table-fixed">
-        <colgroup>
-          <col className="w-[32%]" />
-          {showCollection && <col className="hidden md:table-column w-[140px]" />}
-          <col />
-          <col className="w-[70px]" />
-          <col className="w-[100px]" />
-        </colgroup>
+      <Table className="table-fixed" style={width}>
         <TableHeader>
           <TableRow className="bg-muted/50 hover:bg-muted/50">
-            {header("Name", "name")}
-            {showCollection && header("Collection", undefined, "hidden md:table-cell")}
+            {header("Name", "name", "w-[32%]")}
+            <AttributeHeads fixed className="px-4" />
+            {showCollection && header("Collection", undefined, "hidden w-[140px] md:table-cell")}
             {header("Description")}
-            {header("Runs", "runs", "text-right")}
-            {header("Last run", "lastRun")}
+            {header("Runs", "runs", "w-[70px] text-right")}
+            {header("Last run", "lastRun", "w-[100px]")}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -145,6 +141,7 @@ function PromptRow({
           </div>
         )}
       </TableCell>
+      <AttributeCells id={p.id} className="px-4 py-2 align-top" />
       {showCollection && (
         <TableCell className="hidden px-4 py-2 align-top md:table-cell">
           {collection ? (
@@ -274,6 +271,7 @@ function PromptCard({
             </span>
           )}
         </span>
+        <AttributeText id={p.id} />
       </button>
     </li>
   );

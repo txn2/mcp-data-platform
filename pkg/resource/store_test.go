@@ -160,6 +160,19 @@ func TestBuildScopeWhere_EveryLibraryIgnoresScopes(t *testing.T) {
 	}
 }
 
+// A set of ids narrows a listing beside every other filter, and an empty set
+// is a listing of nothing, not of everything.
+func TestBuildScopeWhere_IDs(t *testing.T) {
+	where, args := buildScopeWhere(Filter{AllScopes: true, Query: "logo", IDs: []string{"res_1"}})
+	if !strings.HasSuffix(where, " AND id = ANY($2)") || len(args) != 2 {
+		t.Errorf("where = %q args = %v, want the ids bound after the query", where, args)
+	}
+	where, args = buildScopeWhere(Filter{AllScopes: true, IDs: []string{}})
+	if !strings.HasSuffix(where, " AND id = ANY($1)") || len(args) != 1 {
+		t.Errorf("where = %q args = %v, want an empty set bound", where, args)
+	}
+}
+
 // The folder rollup and the tag rollup (#1555). Both are assembled from the
 // caller's scope filter, so neither exists as text in the source; a real
 // PostgreSQL parses and plans the rendering through SQLSamples.

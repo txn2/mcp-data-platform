@@ -1,0 +1,279 @@
+// Package attributetest keeps attributes in memory, for the tests of what
+// reads and writes them. attrstore's own tests hold PostgreSQL to the same
+// answers.
+package attributetest
+
+import (
+	"context"
+	"math/big"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+)
+
+// Memory is attribute.Repo in memory. Err, when set, is what every call
+// answers.
+type Memory struct {
+	Err    error
+	groups []attribute.Group
+	added  map[[2]string][]string
+	held   []attribute.Entry
+}
+
+// At is when every value is set.
+var At = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+
+// Groups is every group.
+func (m *Memory) Groups(context.Context) ([]attribute.Group, error) {
+	out := slices.Clone(m.groups)
+	for i := range out {
+		out[i].Attributes = slices.Clone(out[i].Attributes)
+		slices.SortStableFunc(out[i].Attributes, func(a, b attribute.Attribute) int { return a.Position - b.Position })
+		for j := range out[i].Attributes {
+			out[i].Attributes[j].Options = slices.Clone(out[i].Attributes[j].Options)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b attribute.Group) int { return a.Position - b.Position })
+	return out, m.Err
+}
+
+func (m *Memory) group(id string) *attribute.Group {
+	i := slices.IndexFunc(m.groups, func(g attribute.Group) bool { return g.ID == id })
+	return &m.groups[i]
+}
+
+func (m *Memory) attribute(id string) *attribute.Attribute {
+	for i := range m.groups {
+		for j := range m.groups[i].Attributes {
+			if m.groups[i].Attributes[j].ID == id {
+				return &m.groups[i].Attributes[j]
+			}
+		}
+	}
+	return &attribute.Attribute{}
+}
+
+// InsertGroup adds a group.
+func (m *Memory) InsertGroup(_ context.Context, g *attribute.Group, _ string) error {
+	if m.Err == nil {
+		m.groups = append(m.groups, *g)
+	}
+	return m.Err
+}
+
+// UpdateGroup changes a group.
+func (m *Memory) UpdateGroup(_ context.Context, g *attribute.Group) error {
+	if m.Err == nil {
+		*m.group(g.ID) = *g
+	}
+	return m.Err
+}
+
+// InsertAttribute adds an attribute.
+func (m *Memory) InsertAttribute(_ context.Context, a *attribute.Attribute, _ string) error {
+	if m.Err == nil {
+		g := m.group(a.GroupID)
+		g.Attributes = append(g.Attributes, *a)
+	}
+	return m.Err
+}
+
+// UpdateAttribute changes an attribute.
+func (m *Memory) UpdateAttribute(_ context.Context, a *attribute.Attribute) error {
+	if m.Err == nil {
+		*m.attribute(a.ID) = *a
+	}
+	return m.Err
+}
+
+// Merge moves an option's values to another.
+func (m *Memory) Merge(_ context.Context, attributeID, from string, into attribute.Option) error {
+	if m.Err != nil {
+		return m.Err
+	}
+	a := m.attribute(attributeID)
+	a.Options = slices.DeleteFunc(a.Options, func(o attribute.Option) bool { return o.ID == from })
+	for i := range a.Options {
+		if a.Options[i].ID == into.ID {
+			a.Options[i] = into
+		}
+	}
+	for i := range m.held {
+		if m.held[i].AttributeID == attributeID && m.held[i].Text == from {
+			m.held[i].Text = into.ID
+		}
+	}
+	return nil
+}
+
+// OrderGroups orders the groups.
+func (m *Memory) OrderGroups(_ context.Context, ids []string) error {
+	for i := range m.groups {
+		m.groups[i].Position = slices.Index(ids, m.groups[i].ID)
+	}
+	return m.Err
+}
+
+// OrderAttributes orders a group's attributes.
+func (m *Memory) OrderAttributes(_ context.Context, groupID string, ids []string) error {
+	for i := range m.group(groupID).Attributes {
+		a := &m.group(groupID).Attributes[i]
+		a.Position = slices.Index(ids, a.ID)
+	}
+	return m.Err
+}
+
+// Counts counts the items holding a value.
+func (m *Memory) Counts(context.Context) (attribute.Counts, error) {
+	out := attribute.Counts{Groups: map[string]map[string]int{}, Attributes: map[string]int{}, Options: map[string]int{}}
+	seen := map[string]bool{}
+	first := func(key string) int {
+		if seen[key] {
+			return 0
+		}
+		seen[key] = true
+		return 1
+	}
+	for _, e := range m.held {
+		g, item := m.attribute(e.AttributeID).GroupID, e.Kind+"/"+e.ItemID
+		if out.Groups[g] == nil {
+			out.Groups[g] = map[string]int{}
+		}
+		out.Groups[g][e.Kind] += first(g + item)
+		out.Attributes[e.AttributeID] += first(e.AttributeID + item)
+		out.Options[e.Text] += first(e.Text + item)
+	}
+	return out, m.Err
+}
+
+// Carried is the groups added to items.
+func (m *Memory) Carried(_ context.Context, kind string, ids []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, id := range ids {
+		if g := m.added[[2]string{kind, id}]; len(g) > 0 {
+			out[id] = slices.Clone(g)
+		}
+	}
+	return out, m.Err
+}
+
+// Carriers is the items a group was added to.
+func (m *Memory) Carriers(_ context.Context, groupID string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for item, groups := range m.added {
+		if slices.Contains(groups, groupID) {
+			out[item[0]] = append(out[item[0]], item[1])
+		}
+	}
+	for kind := range out {
+		slices.Sort(out[kind])
+	}
+	return out, m.Err
+}
+
+// Entries is what items hold.
+func (m *Memory) Entries(_ context.Context, kind string, ids []string) (map[string][]attribute.Entry, error) {
+	out := map[string][]attribute.Entry{}
+	for _, e := range m.held {
+		if e.Kind == kind && slices.Contains(ids, e.ItemID) {
+			out[e.ItemID] = append(out[e.ItemID], e)
+		}
+	}
+	return out, m.Err
+}
+
+// Entry is one value.
+func (m *Memory) Entry(_ context.Context, id string) (*attribute.Entry, error) {
+	if m.Err != nil {
+		return nil, m.Err
+	}
+	for _, e := range m.held {
+		if e.ID == id {
+			return &e, nil
+		}
+	}
+	return nil, attribute.ErrNotFound
+}
+
+// Holders is the values a test matches.
+func (m *Memory) Holders(_ context.Context, t attribute.Test) ([]attribute.Entry, error) {
+	out := []attribute.Entry{}
+	for _, e := range m.held {
+		if e.AttributeID == t.AttributeID && holds(t, e) {
+			out = append(out, e)
+		}
+	}
+	return out, m.Err
+}
+
+func holds(t attribute.Test, e attribute.Entry) bool {
+	switch {
+	case t.Equal != nil && !slices.Contains(t.Equal, e.Match(t.Type)):
+		return false
+	case !strings.Contains(strings.ToLower(e.Text), t.Contains):
+		return false
+	case t.Currency != "" && e.Currency != t.Currency:
+		return false
+	}
+	return within(t, e)
+}
+
+func within(t attribute.Test, e attribute.Entry) bool {
+	compare := func(bound string) int {
+		x, number := new(big.Rat).SetString(e.Number)
+		if !number {
+			return strings.Compare(e.Text, bound)
+		}
+		y, _ := new(big.Rat).SetString(bound)
+		return x.Cmp(y)
+	}
+	if t.From != "" && (compare(t.From) < 0 || (t.Open && compare(t.From) == 0)) {
+		return false
+	}
+	return t.To == "" || (compare(t.To) <= 0 && (!t.Open || compare(t.To) != 0))
+}
+
+// Found is the readers-level values a search names.
+func (m *Memory) Found(_ context.Context, words string, options []string, limit int) ([]attribute.Entry, error) {
+	said := " " + strings.ToLower(words) + " "
+	out := []attribute.Entry{}
+	for _, e := range m.held {
+		a := m.attribute(e.AttributeID)
+		named := e.Text != "" && strings.Contains(said, " "+strings.ToLower(e.Text)+" ")
+		if a.Visibility == attribute.Readers && (named || slices.Contains(options, e.Text)) && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return out, m.Err
+}
+
+// Write applies a change.
+func (m *Memory) Write(_ context.Context, w attribute.Change) error {
+	if m.Err != nil {
+		return m.Err
+	}
+	if m.added == nil {
+		m.added = map[[2]string][]string{}
+	}
+	item := [2]string{w.Kind, w.ItemID}
+	if w.AddGroup != "" {
+		m.added[item] = append(m.added[item], w.AddGroup)
+	}
+	m.added[item] = slices.DeleteFunc(m.added[item], func(g string) bool { return g == w.RemoveGroup })
+	of := func(e attribute.Entry) bool { return e.Kind == w.Kind && e.ItemID == w.ItemID }
+	if w.Clear {
+		m.held = slices.DeleteFunc(m.held, func(e attribute.Entry) bool {
+			return of(e) && m.attribute(e.AttributeID).GroupID == w.RemoveGroup
+		})
+	}
+	for id, entries := range w.Set {
+		m.held = slices.DeleteFunc(m.held, func(e attribute.Entry) bool { return of(e) && e.AttributeID == id })
+		for _, e := range entries {
+			e.ID, e.Kind, e.ItemID, e.AttributeID, e.SetBy, e.SetAt = attribute.NewValueID(), w.Kind, w.ItemID, id, w.By, At
+			m.held = append(m.held, e)
+		}
+	}
+	return nil
+}

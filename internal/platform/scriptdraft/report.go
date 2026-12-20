@@ -14,10 +14,11 @@ import (
 // reports its log and metrics: the log is the whole reason to have run it.
 func Report(sc *script.Script, outcome *Outcome) map[string]any {
 	result, runErr := outcome.Result, outcome.Err
+	writes, total := outcome.Writes()
 	out := map[string]any{
 		"name": sc.Name, "run_id": outcome.RunID, "draft": true,
 		"status": "succeeded", "queries": 0, "exports": []exportRow{},
-		"writes": []scriptrun.WriteRecord{},
+		"writes": writes, "writes_total": total,
 	}
 	if outcome.Environment != "" {
 		out["environment"] = outcome.Environment
@@ -87,16 +88,6 @@ func refusedWriteOf(result *scriptrun.Result) *scriptrun.WriteRecord {
 	return result.RefusedWrite
 }
 
-// orEmptyWrites normalizes a nil write slice so the response carries a list
-// rather than null: a reader checking what a draft persisted must be able to
-// read the empty answer as an empty list.
-func orEmptyWrites(writes []scriptrun.WriteRecord) []scriptrun.WriteRecord {
-	if writes == nil {
-		return []scriptrun.WriteRecord{}
-	}
-	return writes
-}
-
 // How much of its exports' bodies a draft's answer shows (#3169): the start of
 // each text output, and so much over all of them.
 const (
@@ -159,7 +150,6 @@ func resultFields(out map[string]any, result *scriptrun.Result) {
 		out["steps_by_function"] = result.StepsByFunction
 	}
 	out["exports"] = exportRows(result.Exports)
-	out["writes"] = orEmptyWrites(result.Writes)
 	// A draft reports what a platform run would hand back and its last
 	// progress report, the same fields get_run carries (#1845, #1847).
 	if result.Return != nil {

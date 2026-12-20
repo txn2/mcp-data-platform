@@ -42,8 +42,10 @@ func newLibraryWriter(n int) *libraryWriter {
 }
 
 func (w *libraryWriter) Get(_ context.Context, id string, _ resource.Claims) (*resource.Resource, error) {
-	if r := w.files[id]; r != nil && !w.hidden[id] {
-		return r, nil
+	for fid, r := range w.files {
+		if (fid == id || r.URI == id) && !w.hidden[fid] {
+			return r, nil
+		}
 	}
 	return nil, errors.New("not found")
 }

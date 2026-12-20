@@ -142,15 +142,27 @@ func (a *ClientAdapter) GetObject(ctx context.Context, bucket, key string) (body
 func (a *ClientAdapter) GetObjectRange(
 	ctx context.Context, bucket, key string, offset, length int64,
 ) (body []byte, size int64, err error) {
-	var obj *s3client.ObjectContent
+	obj, err := a.GetObjectPart(ctx, bucket, key, offset, length)
+	if err != nil {
+		return nil, 0, err
+	}
+	return obj.Body, obj.Size, nil
+}
+
+// GetObjectPart is GetObjectRange with the object's entity tag beside its whole
+// size, by which a reader of several parts tells that all of them are of one
+// object (#3197).
+func (a *ClientAdapter) GetObjectPart(
+	ctx context.Context, bucket, key string, offset, length int64,
+) (obj *s3client.ObjectContent, err error) {
 	_, err = objectobs.Do(ctx, a.purpose, objectobs.OpGetRange, bucket, func(ctx context.Context) (int64, error) {
 		obj, err = a.client.GetObjectRange(ctx, bucket, key, offset, length)
 		return 0, err
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("s3 get range: %w", err)
+		return nil, fmt.Errorf("s3 get range: %w", err)
 	}
-	return obj.Body, obj.Size, nil
+	return obj, nil
 }
 
 // maxDirectoryEntries caps a directory listing. A registration only needs to

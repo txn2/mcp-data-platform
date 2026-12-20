@@ -25,7 +25,7 @@ type finder struct {
 }
 
 func (f *finder) Get(_ context.Context, id string, _ resource.Claims) (*resource.Resource, error) {
-	if f.getErr != nil || f.res == nil || id != f.res.ID {
+	if f.getErr != nil || f.res == nil || (id != f.res.ID && id != f.res.URI) {
 		return nil, errors.New("not found")
 	}
 	return f.res, nil

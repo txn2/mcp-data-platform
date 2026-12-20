@@ -98,3 +98,29 @@ func TestRegisterKeepsParseableURI(t *testing.T) {
 		t.Fatalf("native list = %q, want both addresses", got)
 	}
 }
+
+// A read of a registered file that the middleware did not serve answers in
+// the words of an address with nothing at it: that the file is registered is
+// not told (#3191).
+func TestRegisteredReadSaysNoMoreThanAnAbsentOne(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
+	newTestHandle(&countingStore{}).Register(server, &resource.Resource{URI: "mcp://user/bob/x/a.csv", DisplayName: "A"})
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := server.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "v0"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	_, hidden := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "mcp://user/bob/x/a.csv"})
+	_, absent := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "mcp://user/bob/x/b.csv"})
+	if hidden == nil || absent == nil {
+		t.Fatalf("registered: %v, absent: %v, want both refused", hidden, absent)
+	}
+	if got := strings.ReplaceAll(hidden.Error(), "a.csv", "b.csv"); got != absent.Error() {
+		t.Errorf("registered file answers %q, absent one %q", hidden, absent)
+	}
+}

@@ -3,28 +3,36 @@ import { Lock } from "lucide-react";
 
 import { useSearch, MIN_SEARCH_LEN } from "@/api/portal/hooks";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
+import { AttributeChips, FilterRefused } from "@/components/attributes/AttributeChips";
+import { AttributeFilter } from "@/components/attributes/AttributeFilter";
+import { useAttributeParam } from "@/components/attributes/attributeTerms";
 import { FilterChip } from "@/components/FilterChip";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useDebounced } from "@/lib/useDebounced";
-import { HitDetailDrawer, HitRow, sourceLabel } from "./searchHits";
+import { AttributeHit, HitDetailDrawer, HitRow, sourceLabel } from "./searchHits";
 
 // UnifiedSearch fans one query across every source the caller can access and
 // renders the result grouped by source with a coverage summary, a source
-// filter, and a detail drawer per result.
+// filter, and a detail drawer per result. The Attributes filter (#3156) works
+// with words or alone, and stays in the page's address.
 export function UnifiedSearch({ onOpen }: { onOpen: (hit: SearchHit) => void }) {
   const [input, setInput] = useState("");
   const [selectedSource, setSelectedSource] = useState("");
   const [allSources, setAllSources] = useState<string[]>([]);
   const [selectedHit, setSelectedHit] = useState<SearchHit | null>(null);
   const query = useDebounced(input, 300);
+  const [terms, setTerms] = useAttributeParam();
   // Search activates only at the minimum query length, matching the hook gate,
   // so a single character neither queries the server nor flips the UI into a
-  // "no results" state.
-  const active = query.trim().length >= MIN_SEARCH_LEN;
-  const { data, isLoading, isError } = useSearch(query, {
+  // "no results" state. A filter needs no words.
+  const worded = query.trim().length >= MIN_SEARCH_LEN;
+  const active = worded || terms.length > 0;
+  const { data, isLoading, error } = useSearch(worded ? query : "", {
     sources: selectedSource ? [selectedSource] : undefined,
+    attributes: terms.length > 0 ? terms : undefined,
   });
+  const asked = `${query}\n${terms.join("\n")}`;
 
   // A new query starts unfiltered and rebuilds its own source facet, so chips
   // never leak from a previous, unrelated query. (data is undefined while the
@@ -33,7 +41,7 @@ export function UnifiedSearch({ onOpen }: { onOpen: (hit: SearchHit) => void }) 
   useEffect(() => {
     setSelectedSource("");
     setAllSources([]);
-  }, [query]);
+  }, [asked]);
 
   // Remember the full source set from this query's unfiltered results so the
   // filter chips do not collapse to just the selected source when a filter is
@@ -50,12 +58,17 @@ export function UnifiedSearch({ onOpen }: { onOpen: (hit: SearchHit) => void }) 
 
   return (
     <div className="space-y-4">
-      <SearchInput
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        placeholder="Search all knowledge: catalog, knowledge pages, memory, insights, assets, prompts..."
-        aria-label="Search all knowledge"
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput
+          className="min-w-[200px] flex-1"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Search all knowledge: catalog, knowledge pages, memory, insights, assets, prompts..."
+          aria-label="Search all knowledge"
+        />
+        <AttributeFilter terms={terms} onChange={setTerms} />
+      </div>
+      <AttributeChips terms={terms} onChange={setTerms} />
 
       {active && allSources.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -79,9 +92,11 @@ export function UnifiedSearch({ onOpen }: { onOpen: (hit: SearchHit) => void }) 
         <Results
           data={data}
           isLoading={isLoading}
-          isError={isError}
+          error={error}
           query={query.trim()}
+          filtered={terms.length > 0}
           onSelect={setSelectedHit}
+          onOpen={onOpen}
         />
       )}
 
@@ -104,28 +119,31 @@ export function UnifiedSearch({ onOpen }: { onOpen: (hit: SearchHit) => void }) 
 function Results({
   data,
   isLoading,
-  isError,
+  error,
   query,
+  filtered,
   onSelect,
+  onOpen,
 }: {
   data: SearchResponse | undefined;
   isLoading: boolean;
-  isError: boolean;
+  error: Error | null;
   query: string;
+  /** An attribute filter narrows the search. */
+  filtered: boolean;
   onSelect: (hit: SearchHit) => void;
+  onOpen: (hit: SearchHit) => void;
 }) {
   const coverageFor = (source: string) => data?.coverage.find((c) => c.source === source);
 
   return (
     <div className="space-y-4">
       {isLoading && <p className="text-sm text-muted-foreground">Searching...</p>}
-      {isError && (
-        <p className="text-sm text-muted-foreground">Search is unavailable right now.</p>
-      )}
+      <SearchFailure error={error} filtered={filtered} />
       {data?.withheld_notice && <WithheldBanner notice={data.withheld_notice} />}
       {data && data.count === 0 && !data.withheld_notice && (
         <p className="py-8 text-center text-sm text-muted-foreground">
-          Nothing matched &quot;{query}&quot;.
+          {filtered ? "Nothing you can open matches." : <>Nothing matched &quot;{query}&quot;.</>}
         </p>
       )}
       {data?.groups.map((group) => (
@@ -135,18 +153,24 @@ function Results({
             <GroupCoverage coverage={coverageFor(group.source)} />
           </div>
           <div className="space-y-2">
-            {group.hits.map((hit) => (
-              <HitRow
-                key={`${hit.source}:${hit.ref}`}
-                hit={hit}
-                onClick={() => onSelect(hit)}
-              />
-            ))}
+            {group.hits.map((hit) =>
+              hit.source === "attributes" ? (
+                <AttributeHit key={`${hit.dimension}:${hit.ref}`} hit={hit} onOpen={() => onOpen(hit)} />
+              ) : (
+                <HitRow key={`${hit.source}:${hit.ref}`} hit={hit} onClick={() => onSelect(hit)} />
+              ),
+            )}
           </div>
         </div>
       ))}
     </div>
   );
+}
+
+/** SearchFailure is why there is no answer: the filter the server refused, or that search is down. */
+function SearchFailure({ error, filtered }: { error: Error | null; filtered: boolean }) {
+  if (!error) return null;
+  return filtered ? <FilterRefused error={error} nouns="results" /> : <p className="text-sm text-muted-foreground">Search is unavailable right now.</p>;
 }
 
 // GroupCoverage says how much of a source's match set is on screen, and how much

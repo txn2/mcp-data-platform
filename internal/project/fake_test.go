@@ -2,7 +2,6 @@ package project
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -12,14 +11,12 @@ import (
 type memRepo struct {
 	projects  map[string]*Project
 	members   []Member
-	fields    []Field
-	values    map[string]map[string]string
 	links     []Link
 	relations []Relation
 }
 
 func newMem() *memRepo {
-	return &memRepo{projects: map[string]*Project{}, values: map[string]map[string]string{}}
+	return &memRepo{projects: map[string]*Project{}}
 }
 
 func (m *memRepo) Insert(_ context.Context, p *Project, first Member) error {
@@ -93,7 +90,7 @@ func (m *memRepo) sorted() []Project {
 
 func (m *memRepo) All(context.Context) ([]Project, error) { return m.sorted(), nil }
 
-func (m *memRepo) Update(_ context.Context, p *Project) error {
+func (m *memRepo) Update(_ context.Context, p *Project, _ string) error {
 	cp := *p
 	m.projects[p.ID] = &cp
 	return nil
@@ -113,7 +110,6 @@ func (m *memRepo) Delete(_ context.Context, id string) error {
 	delete(m.projects, id)
 	m.members = slices.DeleteFunc(m.members, func(x Member) bool { return x.ProjectID == id })
 	m.links = slices.DeleteFunc(m.links, func(x Link) bool { return x.ProjectID == id })
-	delete(m.values, id)
 	return nil
 }
 
@@ -160,75 +156,12 @@ func (m *memRepo) SetMember(_ context.Context, mb Member) (time.Time, error) {
 	return mb.AddedAt, nil
 }
 
-func (m *memRepo) RemoveMember(_ context.Context, projectID, email, persona string) (bool, error) {
+func (m *memRepo) RemoveMember(_ context.Context, projectID, email, persona, _ string) (bool, error) {
 	n := len(m.members)
 	m.members = slices.DeleteFunc(m.members, func(x Member) bool {
 		return x.ProjectID == projectID && strings.EqualFold(x.Email, email) && x.Persona == persona
 	})
 	return len(m.members) < n, nil
-}
-
-func (m *memRepo) Fields(context.Context) ([]Field, error) {
-	return append([]Field{}, m.fields...), nil
-}
-
-func (m *memRepo) SaveField(_ context.Context, f *Field, _ string) error {
-	for i, x := range m.fields {
-		if x.ID == f.ID {
-			m.fields[i] = *f
-			return nil
-		}
-	}
-	m.fields = append(m.fields, *f)
-	return nil
-}
-
-func (m *memRepo) DeleteField(_ context.Context, id string) error {
-	m.fields = slices.DeleteFunc(m.fields, func(f Field) bool { return f.ID == id })
-	for _, v := range m.values {
-		delete(v, id)
-	}
-	return nil
-}
-
-func (m *memRepo) FieldUses(_ context.Context, fieldID, value string) (int, error) {
-	n := 0
-	for _, v := range m.values {
-		if got, ok := v[fieldID]; ok && (value == "" || got == value) {
-			n++
-		}
-	}
-	return n, nil
-}
-
-func (m *memRepo) FieldUseCounts(context.Context) (map[string]int, error) {
-	out := map[string]int{}
-	for _, v := range m.values {
-		for id := range v {
-			out[id]++
-		}
-	}
-	return out, nil
-}
-
-func (m *memRepo) Values(_ context.Context, id string) (map[string]string, error) {
-	out := map[string]string{}
-	maps.Copy(out, m.values[id])
-	return out, nil
-}
-
-func (m *memRepo) SetValues(_ context.Context, id string, values map[string]string, _ string) error {
-	if m.values[id] == nil {
-		m.values[id] = map[string]string{}
-	}
-	for k, v := range values {
-		if v == "" {
-			delete(m.values[id], k)
-		} else {
-			m.values[id][k] = v
-		}
-	}
-	return nil
 }
 
 func (m *memRepo) Links(_ context.Context, ids []string) ([]Link, error) {
@@ -258,9 +191,9 @@ func (m *memRepo) AddLink(_ context.Context, l Link) error {
 	return nil
 }
 
-func (m *memRepo) RemoveLink(_ context.Context, id, kind, item string) (bool, error) {
+func (m *memRepo) RemoveLink(_ context.Context, l Link, _ string) (bool, error) {
 	n := len(m.links)
-	m.links = slices.DeleteFunc(m.links, func(x Link) bool { return x.ProjectID == id && x.Kind == kind && x.ItemID == item })
+	m.links = slices.DeleteFunc(m.links, func(x Link) bool { return x.ProjectID == l.ProjectID && x.Kind == l.Kind && x.ItemID == l.ItemID })
 	return len(m.links) < n, nil
 }
 
@@ -279,7 +212,7 @@ func (m *memRepo) Relate(_ context.Context, r Relation) error {
 	return nil
 }
 
-func (m *memRepo) Unrelate(_ context.Context, a, b string) error {
+func (m *memRepo) Unrelate(_ context.Context, a, b, _ string) error {
 	m.relations = slices.DeleteFunc(m.relations, func(r Relation) bool { return (r.A == a && r.B == b) || (r.A == b && r.B == a) })
 	return nil
 }

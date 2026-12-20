@@ -117,9 +117,6 @@ type Report struct {
 	StepsByFunction []scriptprofile.Function `json:"steps_by_function"`
 }
 
-// OK reports whether the source has tests and every one passed.
-func (r *Report) OK() bool { return len(r.Tests) > 0 && r.Failed == 0 }
-
 // Run runs every test in the request's source, in source order. The error is
 // the platform's or the source's (it does not parse, a test names its
 // recording wrongly); a failing test is a Result.

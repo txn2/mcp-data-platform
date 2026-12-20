@@ -36,7 +36,7 @@ func (t *Toolkit) handleCopyResource(ctx context.Context, input manageResourceIn
 	res, version, err := t.resourceWriter.Copy(ctx, id, toolkit.ResourceCopy{
 		ResourceAddress: addressOf(input), Replace: replaceIfExists(input.IfExists),
 		DisplayName: input.DisplayName, Description: input.Description, Tags: input.Tags, Index: input.Index,
-	}, refClaims(ctx))
+	}, t.fileClaims(ctx))
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
@@ -62,7 +62,7 @@ func batchOf(input manageResourceInput) resourcebatch.Request {
 // placeBatch copies or moves every file a call names into one folder, each
 // as its own call would (#3089).
 func (t *Toolkit) placeBatch(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	p := resourcebatch.Placer{Writer: t.resourceWriter, ParseRef: parseResourceReference, Tables: t.FollowResourceTables}
 	var (
 		out     resourcebatch.Placement
@@ -125,7 +125,7 @@ func (t *Toolkit) handleMoveResource(ctx context.Context, input manageResourceIn
 	case strings.TrimSpace(input.Path) == "" && strings.TrimSpace(input.Scope) == "":
 		return toolkit.ErrorResult("name where the file goes: a path, a scope (the library), or both"), nil, nil
 	}
-	res, err := t.resourceWriter.Move(ctx, id, addressOf(input), refClaims(ctx))
+	res, err := t.resourceWriter.Move(ctx, id, addressOf(input), t.fileClaims(ctx))
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}

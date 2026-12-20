@@ -6,74 +6,44 @@ import {
   useRelateProject,
   useUnrelateProject,
   useUpdateProject,
-  type ProjectFieldValue,
   type ProjectView,
 } from "@/api/portal/hooks/projects";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldInput } from "./FieldInput";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { errorText } from "./projectFormat";
 
 // ProjectDetails is what a project is and where it sits (#2892): its name,
-// what it is for, the fields an administrator defined, the project above it,
-// its sub-projects and related projects, and archive and delete. Members set
-// the description and team fields; the rest is a Lead's.
+// what it is for, its attributes (#3156), the project above it, its
+// sub-projects and related projects, and archive and delete. Members set the
+// description and the attributes they see; the rest is a Lead's.
 export function ProjectDetails({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
   const lead = atLeast(view, "lead");
   const member = atLeast(view, "member");
-  const update = useUpdateProject(view.id);
-  const [name, setName] = useState(view.name);
-  const [description, setDescription] = useState(view.description);
-  const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(view.fields.filter((f) => !f.hidden).map((f) => [f.id, f.value])));
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [creatingChild, setCreatingChild] = useState(false);
   const fail = (e: unknown) => setFailure(errorText(e, "The project could not be changed"));
-
-  const save = () => {
-    setFailure(null);
-    setSaved(false);
-    update.mutate(changes(view, lead, name, description, values), { onSuccess: () => setSaved(true), onError: fail });
-  };
   const open = (id?: string) => id && onNavigate(`/projects/${encodeURIComponent(id)}`);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section aria-labelledby="details-about" className="space-y-3 rounded-xl border bg-card p-5">
-        <h2 id="details-about" className="text-[15px] font-semibold">
-          About this project
-        </h2>
-        <div className="space-y-1">
-          <Label htmlFor="details-name">Name</Label>
-          <Input id="details-name" value={name} disabled={!lead} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="details-description">What it is for</Label>
-          <Textarea id="details-description" rows={3} value={description} disabled={!member} onChange={(e) => setDescription(e.target.value)} />
-        </div>
-        {view.fields.map((f) => (
-          <FieldRow key={f.id} field={f} editable={member} value={values[f.id] ?? ""} onChange={(v) => setValues({ ...values, [f.id]: v })} />
-        ))}
+      <div className="space-y-4">
+        {/* The boxes start again when the name or description changes, and only then: saving attributes leaves them as typed. */}
+        <About key={`${view.name}\n${view.description}`} view={view} saved={saved} onSaved={setSaved} />
+        <AttributesCard kind="project" id={view.id} onNavigate={onNavigate} />
+      </div>
+      <div className="space-y-4">
         {failure && (
           <Alert variant="destructive">
             <AlertDescription>{failure}</AlertDescription>
           </Alert>
         )}
-        {member && (
-          <div className="flex items-center gap-3">
-            <Button size="sm" onClick={save} disabled={update.isPending}>
-              Save
-            </Button>
-            {saved && <span className="text-sm text-muted-foreground">Saved</span>}
-          </div>
-        )}
-      </section>
-      <div className="space-y-4">
         <section aria-labelledby="details-place" className="space-y-2 rounded-xl border bg-card p-4">
           <h2 id="details-place" className="text-[15px] font-semibold">
             Part of
@@ -114,6 +84,51 @@ export function ProjectDetails({ view, onNavigate }: { view: ProjectView; onNavi
   );
 }
 
+/** About is a project's name and what it is for. */
+function About({ view, saved, onSaved }: { view: ProjectView; saved: boolean; onSaved: (saved: boolean) => void }) {
+  const lead = atLeast(view, "lead");
+  const member = atLeast(view, "member");
+  const update = useUpdateProject(view.id);
+  const [name, setName] = useState(view.name);
+  const [description, setDescription] = useState(view.description);
+  const save = () => {
+    onSaved(false);
+    // A saved name or description starts the boxes again, so the answer is kept by the page. A refusal shows below.
+    update.mutateAsync(changes(view, lead, name, description)).then(
+      () => onSaved(true),
+      () => undefined,
+    );
+  };
+  return (
+    <section aria-labelledby="details-about" className="space-y-3 rounded-xl border bg-card p-5">
+      <h2 id="details-about" className="text-[15px] font-semibold">
+        About this project
+      </h2>
+      <div className="space-y-1">
+        <Label htmlFor="details-name">Name</Label>
+        <Input id="details-name" value={name} disabled={!lead} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="details-description">What it is for</Label>
+        <Textarea id="details-description" rows={3} value={description} disabled={!member} onChange={(e) => setDescription(e.target.value)} />
+      </div>
+      {update.error && (
+        <Alert variant="destructive">
+          <AlertDescription>{errorText(update.error, "The project could not be changed")}</AlertDescription>
+        </Alert>
+      )}
+      {member && (
+        <div className="flex items-center gap-3">
+          <Button size="sm" onClick={save} disabled={update.isPending}>
+            Save
+          </Button>
+          {saved && <span className="text-sm text-muted-foreground">Saved</span>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ParentLink({ view, open }: { view: ProjectView; open: (id?: string) => void }) {
   if (!view.parent) return <p className="text-sm text-muted-foreground">No parent project</p>;
   if (!view.parent.id) return <p className="text-sm text-muted-foreground">A project you are not on</p>;
@@ -124,30 +139,11 @@ function ParentLink({ view, open }: { view: ProjectView; open: (id?: string) => 
   );
 }
 
-function FieldRow({ field: f, editable, value, onChange }: { field: ProjectFieldValue; editable: boolean; value: string; onChange: (v: string) => void }) {
-  let control;
-  if (f.hidden) control = <p className="text-sm text-muted-foreground">Set to a connection you cannot see</p>;
-  else if (editable) control = <FieldInput field={f} value={value} onChange={onChange} />;
-  else control = <p className="text-sm">{f.value || "—"}</p>;
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={`field-${f.id}`}>
-        {f.label}
-        {f.visibility === "leads" && <span className="text-muted-foreground"> (Leads only)</span>}
-      </Label>
-      {control}
-      {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
-    </div>
-  );
-}
-
 /** changes is the patch a Save sends: only what differs from the project. */
-export function changes(view: Pick<ProjectView, "name" | "description" | "fields">, lead: boolean, name: string, description: string, values: Record<string, string>) {
-  const fields = Object.fromEntries(Object.entries(values).filter(([id, v]) => v !== (view.fields.find((f) => f.id === id)?.value ?? "")));
+export function changes(view: Pick<ProjectView, "name" | "description">, lead: boolean, name: string, description: string) {
   return {
     ...(lead && name.trim() !== view.name ? { name: name.trim() } : {}),
     ...(description !== view.description ? { description } : {}),
-    ...(Object.keys(fields).length ? { fields } : {}),
   };
 }
 

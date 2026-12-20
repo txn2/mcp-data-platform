@@ -11,16 +11,16 @@ import (
 // Acceptance for #2987: a project with sub-projects opens on them.
 // manage_project get and the portal's project route report each sub-project
 // with its status, Leads, team size, the linked items the reader can open and
-// the fields an administrator shows in lists; Include sub-projects lists the
+// the attributes an administrator shows in lists; Include sub-projects lists the
 // descendants' work under the nearest project linking it, items the reader
 // cannot open left out; the ancestors name every project the reader can
 // open, and one they cannot is listed without its name.
 //
 // Wire forms: manage_project takes command, project, name, parent, email,
 // role, kind and item as strings, include_sub_projects as a JSON boolean and
-// fields as a JSON object of strings, one form each, sent as literal
-// tools/call params. PUT /api/v1/admin/project-fields takes a JSON object
-// with show_in_lists as a boolean; GET /api/v1/portal/projects/{id}/items
+// attributes as a JSON object, sent as literal tools/call params; its other
+// forms are #3156's criteria. POST /api/v1/admin/attribute-groups and its
+// attributes take JSON objects; GET /api/v1/portal/projects/{id}/items
 // takes include_sub_projects=true in the query.
 
 // sub2987 is the sub-project named id in a project view, nil for none.
@@ -38,18 +38,11 @@ func TestIssue2987_AParentReportsItsSubProjects(t *testing.T) {
 	admin := connectAs(t, keyAdmin2604)
 	owner := connectAs(t, keyOwner2892)
 	peer := connectAs(t, keyPeer2892)
-	status, field := admin.rest(http.MethodPut, "/api/v1/admin/project-fields", jsonBody(t, map[string]any{
-		"label": "Phase " + unique1579(), "type": "text", "visibility": "team", "show_in_lists": true,
-	}))
-	if status != http.StatusOK {
-		t.Fatalf("defining a field: %d %v", status, field)
-	}
-	fid := asString(field["id"])
-	t.Cleanup(func() { _, _ = admin.rest(http.MethodDelete, "/api/v1/admin/project-fields/"+fid, nil) })
+	group := defineGroup3156(t, admin, "Delivery "+unique1579(), []string{"project"}, map[string]any{"label": "Phase", "type": "text", "show_in_lists": true})
 
 	parent := project2892(t, owner, "Client", "")
 	child := project2892(t, owner, "Client website", parent)
-	owner.call("manage_project", map[string]any{"command": "update", "project": child, "fields": map[string]any{fid: "Build"}})
+	owner.call("manage_project", map[string]any{"command": "update", "project": child, "add_group": group, "attributes": map[string]any{group: map[string]any{"phase": "Build"}}})
 	private := saveAsset1787(t, owner, "text/markdown", "# Owner only "+unique1579())
 	owner.call("manage_project", map[string]any{"command": "link", "project": child, "kind": "asset", "item": private})
 	owner.call("manage_project", map[string]any{"command": "set_member", "project": parent, "email": emailPeer2892, "role": "member"})
@@ -61,8 +54,8 @@ func TestIssue2987_AParentReportsItsSubProjects(t *testing.T) {
 	if mine["status"] != "active" || mine["item_count"] != float64(1) || !strings.Contains(text2892(mine["leads"]), "asset.owner@example.com") {
 		t.Errorf("the sub-project's row: %v", mine)
 	}
-	if !strings.Contains(text2892(mine["fields"]), "Build") {
-		t.Errorf("a field shown in lists is not in the row: %v", mine["fields"])
+	if !strings.Contains(text2892(mine["attributes"]), "Build") {
+		t.Errorf("an attribute shown in lists is not in the row: %v", mine["attributes"])
 	}
 	// The peer cannot open the owner's asset, so it is not counted for them.
 	theirs := sub2987(peer.call("manage_project", map[string]any{"command": "get", "project": parent}), child)

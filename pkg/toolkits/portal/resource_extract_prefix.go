@@ -49,7 +49,7 @@ func (t *Toolkit) handleExtractPrefix(ctx context.Context, input manageResourceI
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	x := extractanswer.Call{Source: extractanswer.SourceOf(req.Source), Folder: strings.TrimSpace(input.Path)}
 	return t.extractOrStart(ctx, input, x, func() (ArchiveMeasure, error) {
 		return t.prefixExtractor.MeasurePrefix(ctx, req)

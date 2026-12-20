@@ -7,6 +7,7 @@
 // growing a branch per source.
 
 import type { SearchHit } from "@/api/portal/types";
+import { inApp } from "@/lib/inApp";
 import { catalogHref, entityHref } from "@/lib/entityRefs";
 import { myCallPath, mySessionPath } from "@/pages/activity/routes";
 import type { Tab } from "@/pages/knowledge/hubHash";
@@ -48,5 +49,7 @@ const DESTINATIONS: Record<string, (ref: string) => HitDestination> = {
 
 /** hitDestination returns where one search result opens. */
 export function hitDestination(hit: SearchHit): HitDestination {
+  // An item found by its attributes names its own page (#3156).
+  if (hit.portal_url) return { href: inApp(hit.portal_url) };
   return DESTINATIONS[hit.source]?.(hit.ref) ?? null;
 }

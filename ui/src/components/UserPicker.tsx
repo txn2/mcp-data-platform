@@ -10,6 +10,9 @@ interface Props {
   value: string;
   onChange: (email: string) => void;
   placeholder?: string;
+  /** Names the box, for a label beside it. */
+  id?: string;
+  invalid?: boolean;
 }
 
 function displayName(u: DirectoryUser): string {
@@ -31,7 +34,7 @@ function displayName(u: DirectoryUser): string {
  * on every keystroke leaves the angle brackets alone while they are still
  * being typed.
  */
-export function UserPicker({ value, onChange, placeholder }: Props) {
+export function UserPicker({ value, onChange, placeholder, id, invalid }: Props) {
   const [focused, setFocused] = useState(false);
   const [debounced, setDebounced] = useState(value);
   const [highlight, setHighlight] = useState(-1);
@@ -109,6 +112,8 @@ export function UserPicker({ value, onChange, placeholder }: Props) {
   return (
     <div ref={containerRef} className="relative flex-1">
       <Input
+        id={id}
+        aria-invalid={invalid}
         type="email"
         placeholder={placeholder ?? "Email address"}
         value={value}

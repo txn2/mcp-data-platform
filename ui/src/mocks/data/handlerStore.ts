@@ -1,6 +1,6 @@
 import type { ScriptSchedule } from "@/api/portal/hooks/scripts";
 import type { ScriptEndpoint } from "@/api/portal/hooks/scriptEndpoint";
-import type { HandlerDetail, HandlerRow, HandlerType } from "@/api/portal/hooks/scriptHandlers";
+import type { EventsNotRun, HandlerDetail, HandlerRow, HandlerType } from "@/api/portal/hooks/scriptHandlers";
 import type { CallHandlerDetail } from "@/api/portal/hooks/callHandlers";
 import { mockScripts, mockScriptSchedules } from "./scripts";
 
@@ -15,6 +15,7 @@ export interface MockWebhook {
   enabled: boolean;
   created_by: string;
   created_at: string;
+  events_not_run?: EventsNotRun;
 }
 
 const CREATED = "2026-10-16T15:20:00Z";
@@ -71,6 +72,12 @@ const webhooks: Record<string, MockWebhook[]> = {
       enabled: true,
       created_by: "sarah.chen@example.com",
       created_at: CREATED,
+      events_not_run: {
+        count: 3,
+        event_id: "evt_7c1e90",
+        received_at: "2026-12-19T14:14:00Z",
+        reason: "the script needs a value for `region`, and an event gives it none; give `region` a default in the script",
+      },
     },
   ],
 };
@@ -276,6 +283,7 @@ export const handlerStore = {
         enabled: d.enabled,
         created_by: String(d.created_by ?? sc.owner_email ?? ""),
         created_at: String(d.created_at ?? CREATED),
+        ...(d.events_not_run ? { events_not_run: d.events_not_run } : {}),
       })),
     );
   },
@@ -349,6 +357,7 @@ function webhookDetail(name: string, w: MockWebhook): HandlerDetail {
     enabled: w.enabled,
     created_by: w.created_by,
     created_at: w.created_at,
+    ...(w.events_not_run ? { events_not_run: w.events_not_run } : {}),
   };
 }
 

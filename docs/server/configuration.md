@@ -1976,7 +1976,7 @@ file_scan:
 |-------|------|---------|-------------|
 | `address` | string | empty | The `host:port` `clamd` listens on. Empty scans nothing: `platform.scan` answers `error`, and forms and messages take files unscanned. |
 | `timeout` | duration | `15s` | How long one scan may take, connecting included, from `1s` to `60s`. A file with no answer by then is not clean. |
-| `max_bytes` | int | `26214400` (25 MiB) | The largest file sent to the scanner, at most 100 MiB and no more than `clamd`'s `StreamMaxLength`. A larger file is not clean. |
+| `max_bytes` | int | `26214400` (25 MiB) | The largest file sent to the scanner, at most `2147483648` (2 GiB) and no more than `clamd`'s `StreamMaxLength`. A larger file is not clean. |
 
 A value outside these bounds stops the platform at start.
 

@@ -10,8 +10,7 @@ import { ASSET_SORT_OPTIONS, type AssetSortKey, type ListSort } from "@/componen
 import type { ViewMode } from "@/components/listView";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { CONTENT_TYPES, STATUS_OPTIONS, VIEW_OPTIONS } from "./assetFilterOptions";
-import { ProjectFilter } from "@/components/projects/ProjectFilter";
-import type { ProjectParam } from "@/components/projects/projectParam";
+import { ListFilters, type ProjectListing } from "@/components/projects/ProjectListing";
 import { PhoneAssetFilterBar } from "./PhoneAssetFilterBar";
 
 export interface AssetFilterBarProps {
@@ -30,9 +29,8 @@ export interface AssetFilterBarProps {
   /** The Status filter (#2502): a status, "none", or "" for any. */
   status?: AssetStatusFilter | "";
   onStatusChange?: (status: AssetStatusFilter | "") => void;
-  /** The Project filter (#2990), in the bar with the others (#3000). */
-  project?: ProjectParam;
-  onProjectChange?: (project: ProjectParam) => void;
+  /** The Project and Attributes filters (#2990, #3157), in the bar with the others (#3000). */
+  projects?: ProjectListing;
   /** Verified only (#2503). */
   verified?: boolean;
   onVerifiedChange?: (verified: boolean) => void;
@@ -70,8 +68,7 @@ function WideAssetFilterBar({
   authorFacets,
   status = "",
   onStatusChange,
-  project,
-  onProjectChange,
+  projects,
   verified = false,
   onVerifiedChange,
   starred = false,
@@ -116,7 +113,7 @@ function WideAssetFilterBar({
           className="w-[9.5rem]"
         />
       )}
-      {project && onProjectChange && <ProjectFilter kind="asset" value={project} onChange={onProjectChange} />}
+      {projects && <ListFilters kind="asset" listing={projects} />}
       {onVerifiedChange && (
         <label className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm" data-testid="verified-only">
           <input type="checkbox" checked={verified} onChange={(e) => onVerifiedChange(e.target.checked)} />

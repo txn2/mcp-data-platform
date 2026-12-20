@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/grantsource"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourceshare"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -66,6 +67,11 @@ func TestBindCarriesTheLookup(t *testing.T) {
 	assert.NotNil(t, s.deps.Claims)
 	mux := http.NewServeMux()
 	s.Register(mux, nil)
+
+	// A tool call reads the same shares, as whom it acts for (#3191).
+	t.Cleanup(func() { grantsource.InstallShares(nil) })
+	run := resource.Claims{Sub: "script:1"}.ActingFor("ann@example.com", "ann").WithShares(context.Background())
+	assert.Equal(t, "editor", run.Shared("r1"))
 
 	failing := s.Bind(func(*http.Request) (*resource.Claims, error) { return nil, errors.New("signed out") })
 	_, err = failing(req)

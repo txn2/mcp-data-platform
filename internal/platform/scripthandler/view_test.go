@@ -5,18 +5,24 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"regexp"
+	"slices"
 	"testing"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 )
 
-var viewCols = []string{"id", "kind", "type", "script_id", "name", "owner_email", "target", "enabled", "created_by", "created_at"}
+var viewCols = []string{
+	"id", "kind", "type", "script_id", "name", "owner_email", "target", "enabled", "created_by", "created_at",
+	"not_run_count", "not_run_event", "not_run_received_at", "not_run_reason",
+}
 
 func viewRow(id, kind, typ, target string) []driver.Value {
-	return []driver.Value{id, kind, typ, "s1", "daily", "jane@example.com", target, true, "jane@example.com", fakeEpoch}
+	return []driver.Value{id, kind, typ, "s1", "daily", "jane@example.com", target, true, "jane@example.com", fakeEpoch, 0, "", nil, ""}
 }
 
 func mockView(t *testing.T) (View, sqlmock.Sqlmock) {
@@ -95,6 +101,13 @@ func TestView_Get(t *testing.T) {
 	h, err := v.Get(context.Background(), "wh_1")
 	require.NoError(t, err)
 	assert.Equal(t, "shop", h.Target)
+	assert.Nil(t, h.EventsNotRun)
+
+	refused := slices.Concat(viewRow("wh_1", KindWebhook, KindWebhook, "shop")[:10], []driver.Value{3, "evt_1", fakeEpoch, "the script is disabled"})
+	mock.ExpectQuery(get).WithArgs("wh_1").WillReturnRows(sqlmock.NewRows(viewCols).AddRow(refused...))
+	h, err = v.Get(context.Background(), "wh_1")
+	require.NoError(t, err)
+	assert.Equal(t, &scriptevents.NotRun{Count: 3, EventID: "evt_1", ReceivedAt: fakeEpoch, Reason: "the script is disabled"}, h.EventsNotRun)
 
 	mock.ExpectQuery(get).WithArgs("nope").WillReturnError(sql.ErrNoRows)
 	_, err = v.Get(context.Background(), "nope")

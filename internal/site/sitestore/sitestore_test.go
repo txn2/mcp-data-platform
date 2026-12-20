@@ -505,7 +505,7 @@ func TestRecordRelease(t *testing.T) {
 		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 		mock.ExpectQuery(q("FOR UPDATE OF e")).WillReturnRows(sqlmock.NewRows([]string{"n", "pruned"}).AddRow(6, false))
 		mock.ExpectExec(q("UPDATE site_environments")).WithArgs("site_1", "default", 7, "a@b", "", "", []byte("[]")).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "default", "publish", 6, 7, "a@b", "", "").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "default", "publish", 6, 7, "a@b", "", "", false).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		r := newRelease()
 		r.Number = 0
@@ -663,7 +663,7 @@ func TestPoint(t *testing.T) {
 		s, mock := newMock(t)
 		current(mock, int64(1))
 		mock.ExpectExec(q("UPDATE site_environments SET release_number")).WithArgs("site_1", "prod", 2, "a@example.com", "", "", []byte("[]")).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.ActionPromote, 1, 2, "a@example.com", "", "").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.ActionPromote, 1, 2, "a@example.com", "", "", false).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.Point(ctx, p))
 	})

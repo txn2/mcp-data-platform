@@ -260,6 +260,7 @@ func NewFromStores(s Stores, embedder embedding.Provider, cfg Config) *Handle {
 		SharingAllowed:    cfg.Personas.SharingAllowed,
 		HistoryAllowed:    cfg.Personas.HistoryAllowed,
 		ExternalRoles:     cfg.Personas.IsExternalRoles,
+		PersonasForRoles:  cfg.Personas.NamesForRoles,
 		Background:        cfg.Background,
 	})
 	h.toolkit.SetContentRefs(h.declarer)

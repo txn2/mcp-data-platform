@@ -6,6 +6,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 
@@ -13,17 +15,18 @@ import (
 )
 
 // resourceUpdateEmpty is what an update naming nothing to change is told.
-const resourceUpdateEmpty = "update changes display_name, description, tags, index or content_type; pass at least one. " +
+const resourceUpdateEmpty = "update changes display_name, description, tags, index, content_type or attributes; pass at least one. " +
 	"Nothing was changed."
 
 // handleUpdateResource changes a file's display name, description, tags or
 // how search indexes it (#2111), leaving its content and its address alone.
-// Only the fields the call names change.
+// Only the fields the call names change. The attributes (#3157) are checked
+// before the rest is written and written after it.
 func (t *Toolkit) handleUpdateResource(
 	ctx context.Context, input manageResourceInput,
 ) (*mcp.CallToolResult, any, error) {
 	if strings.TrimSpace(input.Reference) == "" && strings.TrimSpace(input.Path) != "" {
-		return t.describeFolder(ctx, input)
+		return t.updateFolder(ctx, input)
 	}
 	id, err := parseResourceReference(input.Reference)
 	if err != nil {
@@ -33,14 +36,44 @@ func (t *Toolkit) handleUpdateResource(
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	u := updateOf(input)
+	if input.SetsAttributes() {
+		return t.updateWithAttributes(ctx, input, id, u)
+	}
 	if !u.Fields() {
 		return toolkit.ErrorResult(resourceUpdateEmpty), nil, nil
 	}
-	res, err := t.resourceWriter.Update(ctx, id, u, refClaims(ctx))
+	res, err := t.resourceWriter.Update(ctx, id, u, t.fileClaims(ctx))
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	return toolkit.JSONResultTyped(resourceReport(res, 0, updateMessage(res)))
+}
+
+// updateWithAttributes is an update setting a file's attributes, alone or
+// beside its other fields.
+func (t *Toolkit) updateWithAttributes(
+	ctx context.Context, input manageResourceInput, id string, u resource.Update,
+) (*mcp.CallToolResult, any, error) {
+	claims := t.fileClaims(ctx)
+	res, err := t.resourceWriter.Get(ctx, id, claims)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	write, err := input.PlanAttributes(ctx, linkfilter.KindResource, res.ID)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	if u.Fields() {
+		if res, err = t.resourceWriter.Update(ctx, res.ID, u, claims); err != nil {
+			return toolkit.ErrorResult(err.Error()), nil, nil
+		}
+	}
+	if err := write(ctx); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	out := resourceReport(res, 0, updateMessage(res))
+	out.Attributes = linkfilter.HeldBy(ctx, linkfilter.KindResource, res.ID)
+	return toolkit.JSONResultTyped(out)
 }
 
 // updateOf is the edit a call names: a field left empty is not changed.
@@ -80,31 +113,53 @@ func updateMessage(res *resource.Resource) string {
 	}
 }
 
-// folderDescribed is what describing a folder reports.
-type folderDescribed struct {
+// folderUpdated is what an update of a folder reports.
+type folderUpdated struct {
 	Scope       string `json:"scope"`
 	ScopeID     string `json:"scope_id,omitempty"`
 	Path        string `json:"path"`
-	Description string `json:"description"`
+	Description string `json:"description,omitempty"`
+	Attributes  any    `json:"attributes,omitempty"`
 	Message     string `json:"message"`
 }
 
-// describeFolder sets what a folder holds: an update naming a path and no
-// reference is about the folder, not a file in it.
-func (t *Toolkit) describeFolder(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
+// updateFolder sets what a folder holds and its attributes (#3157): an update
+// naming a path and no reference is about the folder, not a file in it.
+func (t *Toolkit) updateFolder(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
 	desc := strings.TrimSpace(input.Description)
-	if desc == "" {
-		return toolkit.ErrorResult("describing a folder takes its path and a description. Nothing was changed."), nil, nil
+	if desc == "" && !input.SetsAttributes() {
+		return toolkit.ErrorResult("updating a folder takes its path and a description or attributes. Nothing was changed."), nil, nil
 	}
-	addr := toolkit.ResourceAddress{Scope: input.Scope, ScopeID: input.ScopeID, Path: input.Path}
-	if err := t.resourceWriter.DescribeFolder(ctx, addr, desc, refClaims(ctx)); err != nil {
+	claims := t.fileClaims(ctx)
+	lib := libraryOf(input, claims)
+	write, err := input.PlanAttributes(ctx, linkfilter.KindResourceFolder, lib.FolderItemID(input.Path))
+	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	return toolkit.JSONResultTyped(folderDescribed{
-		Scope: libraryOrUser(input.Scope), ScopeID: input.ScopeID, Path: input.Path, Description: desc,
-		Message: "Described. When the folder holds files that are not in search one by one, " +
-			"search finds the folder by this description, its path, and what it holds.",
-	})
+	// With no description this only checks the folder is there and the
+	// caller's to change.
+	addr := toolkit.ResourceAddress{Scope: input.Scope, ScopeID: input.ScopeID, Path: input.Path}
+	if err := t.resourceWriter.DescribeFolder(ctx, addr, desc, claims); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	if err := write(ctx); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	out := folderUpdated{Scope: libraryOrUser(input.Scope), ScopeID: input.ScopeID, Path: input.Path, Description: desc, Message: "Updated the folder."}
+	if desc != "" {
+		out.Message = "Described. When the folder holds files that are not in search one by one, " +
+			"search finds the folder by this description, its path, and what it holds."
+	}
+	if input.SetsAttributes() {
+		out.Attributes = resourcebatch.FolderAttributes(ctx, lib, input.Path)
+	}
+	return toolkit.JSONResultTyped(out)
+}
+
+// libraryOf is the library a call names, the caller's own when it names none.
+func libraryOf(input manageResourceInput, claims resource.Claims) resource.ScopeFilter {
+	scope, scopeID := resolveResourceScope(input, claims)
+	return resource.ScopeFilter{Scope: scope, ScopeID: scopeID}
 }
 
 // libraryOrUser is the library an update names: the caller's own when it

@@ -11,6 +11,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -87,6 +89,9 @@ func (t *Toolkit) SetResourceWriter(w ResourceWriter) {
 // manageResourceInput defines the input for manage_resource.
 type manageResourceInput struct {
 	Action string `json:"action"`
+	// Filter narrows a list, and sets a file's or a folder's attributes on an
+	// update (#3157).
+	linkfilter.Filter
 	// Reference names the resource to replace, in the vocabulary every other
 	// tool uses: mcp:resource:<id>.
 	Reference string `json:"reference,omitempty"`
@@ -191,7 +196,9 @@ type resourceOutput struct {
 	// It reports what this write did, so it is named apart from the `tables` a
 	// fetched reference carries, which are the rows a caller queries (#1666).
 	TableChanges []string `json:"table_changes,omitempty"`
-	Message      string   `json:"message"`
+	// Attributes is what an update that set some left the file with (#3157).
+	Attributes any    `json:"attributes,omitempty"`
+	Message    string `json:"message"`
 }
 
 // handleManageResource dispatches a manage_resource call.
@@ -238,7 +245,7 @@ func (t *Toolkit) handleManageResource(
 func (t *Toolkit) handleCreateResource(
 	ctx context.Context, input manageResourceInput,
 ) (*mcp.CallToolResult, any, error) {
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	scope, scopeID := resolveResourceScope(input, claims)
 
 	filename, err := resource.SanitizeFilename(input.Filename)
@@ -307,7 +314,7 @@ func (t *Toolkit) handleReplaceResourceContent(
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	existing, err := t.resourceWriter.Get(ctx, id, refClaims(ctx))
+	existing, err := t.resourceWriter.Get(ctx, id, t.fileClaims(ctx))
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
@@ -336,7 +343,7 @@ func (t *Toolkit) replaceResourceContent(
 func (t *Toolkit) reviseResource(
 	ctx context.Context, input manageResourceInput, existing *resource.Resource,
 ) (resourceOutput, *mcp.CallToolResult) {
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	id := existing.ID
 
 	// Detection is given the stored filename, never one the caller offered: the
@@ -527,19 +534,22 @@ func normalizeTags(tags []string) []string {
 	return tags
 }
 
-// parseResourceReference resolves the mcp:resource: reference a replacement
-// names into the id it acts on. A well-formed reference to something else is
-// refused by name, because naming what was passed tells the caller what to pass
-// instead.
+// parseResourceReference reads what a call names a file by, into what the
+// writer finds it by: the id in its mcp:resource:<id> reference, or its
+// address (#3196). A well-formed reference to something else is refused by
+// name, because naming what was passed tells the caller what to pass instead.
 func parseResourceReference(reference string) (string, error) {
 	trimmed := strings.TrimSpace(reference)
 	if trimmed == "" {
 		return "", errors.New("reference is required: pass the mcp:resource:<id> reference " +
-			"a search hit or a create reported, verbatim")
+			"a search hit or a create reported, or the mcp:// address it reported as uri, verbatim")
+	}
+	if refscheme.IsResourceAddress(trimmed) {
+		return trimmed, nil
 	}
 	ref, err := knowledgepage.ParseEntityRef(trimmed)
 	if err != nil {
-		return "", fmt.Errorf("reference %q is not a reference this platform issues: %s", trimmed, err.Error())
+		return "", fmt.Errorf("reference %q is not a reference this platform issues, nor a file's mcp:// address: %s", trimmed, err.Error())
 	}
 	if ref.TargetType != knowledgepage.RefTargetResource {
 		return "", fmt.Errorf("reference %q names a target of type %q, not %q. This tool acts on managed "+
