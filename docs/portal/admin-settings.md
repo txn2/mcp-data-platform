@@ -43,6 +43,7 @@ address, so a link can open it directly:
 | Alerts | Run failures | `/portal/admin/settings/run-failures` |
 | Alerts | Storage | `/portal/admin/settings/storage` |
 | Alerts | Webhooks | `/portal/admin/settings/webhooks` |
+| Content | Attributes | `/portal/admin/settings/attributes` |
 | Content | Maps | `/portal/admin/settings/maps` |
 | Content | Sites | `/portal/admin/settings/sites` |
 | Content | Embed hosts | `/portal/admin/settings/embed-hosts` |
@@ -53,6 +54,9 @@ address, so a link can open it directly:
 | Deployment | Refused addresses | `/portal/admin/settings/refused-addresses` |
 | Access | Personas | `/portal/admin/settings/personas` |
 | Access | Access requests | `/portal/admin/settings/access-requests` |
+
+**Attributes** defines the groups of details that projects and other work
+carry; see [Attributes](attributes.md#defining-groups) (#3156, #3157).
 
 **Delivery history** is a link, not a section: it opens the Dashboard's
 [Delivery history](admin-dashboard.md#delivery-history).

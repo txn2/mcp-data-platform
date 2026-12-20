@@ -41,8 +41,12 @@ const eventBindingsSQL = `SELECT source, script_id FROM script_webhook_handlers 
 const lockScriptSQL = `SELECT id FROM scripts WHERE id = $1 FOR UPDATE`
 
 // pendingEventRunsSQL counts a webhook handler's event runs that wait for a
-// worker: the script's, for the one source (#2434).
-const pendingEventRunsSQL = `SELECT COUNT(*) FROM script_runs
+// worker: the script's, for the one source (#2434). It reads beside them
+// whether the handler keeps events it started no run for, so a delivery to a
+// handler that keeps none costs no statement more (#3193).
+const pendingEventRunsSQL = `SELECT COUNT(*),
+	       EXISTS (SELECT 1 FROM script_webhook_handlers h WHERE h.script_id = $1 AND h.source = $2 AND h.not_run_count > 0)
+	  FROM script_runs
 	 WHERE script_id = $1 AND trigger_kind = 'event' AND status = 'pending' AND event_source = $2`
 
 // insertEventRunSQL writes one event's run: pending, or, past the bound,
@@ -105,7 +109,8 @@ func (s *PostgresStore) EventBindings(ctx context.Context) (map[string][]string,
 // one transaction holding the script's row: each is pending while the
 // handler's pending event runs (the script's, for the source) are under
 // maxQueued, and recorded as skipped_backlog past it. An event that already
-// has a run makes none. A worker is woken when any run was made pending.
+// has a run makes none. A worker is woken when any run was made pending, and
+// the events the handler started no run for are forgotten (#3193).
 // Every run carries the same script, version and source; its Event and
 // EventID name the event.
 func (s *PostgresStore) EnqueueEvents(ctx context.Context, runs []*script.Run, maxQueued int) (EventEnqueue, error) {
@@ -118,13 +123,21 @@ func (s *PostgresStore) EnqueueEvents(ctx context.Context, runs []*script.Run, m
 		if _, err := tx.ExecContext(ctx, lockScriptSQL, scriptID); err != nil {
 			return fmt.Errorf("locking script %s: %w", scriptID, err)
 		}
-		var pending int
-		if err := tx.QueryRowContext(ctx, pendingEventRunsSQL, scriptID, source).Scan(&pending); err != nil {
+		var (
+			pending int
+			notRun  bool
+			err     error
+		)
+		if err = tx.QueryRowContext(ctx, pendingEventRunsSQL, scriptID, source).Scan(&pending, &notRun); err != nil {
 			return fmt.Errorf("counting the pending event runs of %s: %w", scriptID, err)
 		}
-		var err error
-		out, err = insertEventRuns(ctx, tx, runs, pending, maxQueued)
-		return err
+		if out, err = insertEventRuns(ctx, tx, runs, pending, maxQueued); err != nil || !notRun || out.Enqueued == 0 {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, clearNotRunSQL, scriptID, source); err != nil {
+			return fmt.Errorf("clearing the events %s started no run for: %w", scriptID, err)
+		}
+		return nil
 	})
 	if err != nil {
 		return EventEnqueue{}, err

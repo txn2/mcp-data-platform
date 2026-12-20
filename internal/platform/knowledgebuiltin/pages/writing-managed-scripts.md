@@ -45,8 +45,9 @@ flowchart LR
    `fetch_url` (`POST /util/fetch`), which reads a public URL and writes nothing.
 
    Send `allow_writes=true` when a later step needs what an earlier one
-   creates. The run then writes for real, as you, and lists every write it made
-   under `writes`. An export with `register=` asks first whether its connection
+   creates. The run then writes for real, as you, and lists what it wrote under
+   `writes`: each distinct call once, with its `count`, and how many there were
+   in `writes_total`. An export with `register=` asks first whether its connection
    can take the table, in a draft as in a run, and writes nothing when it
    cannot; the refusal names the connections that can.
 
@@ -98,7 +99,9 @@ script of your own cannot be named `lib:<catalog>/<name>`.
 
 A save that goes through answers `shared_code`: each function in the source
 that a library or another script already defines, with comments, layout and
-local names set aside. `[]` means none. For a library match it names the
+local names set aside. An edit lists only the ones it adds, with the number the
+saved version already had in `shared_code_count`; `verbose=true` lists them all.
+`[]` means none. For a library match it names the
 library, its version and the load line that replaces the copy. For a match in
 other scripts only, it names them: tell the person, and offer to move the
 function into a library, save the library first, and then pin the scripts to
@@ -279,7 +282,8 @@ takes them as text, such as `manage_resource`'s `content_base64`.
 A stored file's bytes come from `platform.read_resource(ref)`, named by its
 reference (`mcp:resource:<id>`) or its address (`mcp://...`): it answers with
 `bytes`, `sha256`, `content_type`, `size`, `filename` and `uri`, read as the run,
-so it reaches your library, the global one and your personas' and nothing else.
+so it reaches what `manage_resource get` finds for you, a file the run just
+created included, and nothing else. One read is at most 8 MiB.
 Never read the resource bucket with `s3_object`: every S3 tool refuses the
 platform's own buckets.
 
@@ -287,6 +291,9 @@ platform's own buckets.
 the deployment's virus scanner about a file and answers `{"verdict", "signature",
 "message"}`. The verdict is `clean`, `infected` or `error`, and `error` covers a
 scanner that is down or not set, so take a file only when the verdict is `clean`.
+A stored file may be larger than a read allows: it goes to the scanner without
+entering the run, up to the size an administrator set for the scanner, and
+`message` names that size when a file is over it. `ref` is a reference or an address.
 A form's file field scans with `"scan": True`, and a message's attachment with
 `"scan": true` on its object.
 
@@ -402,6 +409,11 @@ A script's handlers are what start it besides someone running it, and
   (`form-<endpoint>`); an administrator any source. Past
   `scripts.events.max_queued` waiting event runs of the handler an event is
   recorded as `skipped_backlog` and not run.
+  An event binds no parameter, so each one needs a default: `handler_set`
+  refuses a script with a required parameter and none. When a later change
+  leaves events unable to start a run, `handler_get` says so in
+  `events_not_run`: how many, the latest one's id and time, and the reason. The
+  events are still in the source, and the next run started clears it.
 
 An administrator can also bind a script to a connection so it runs for other
 people's calls on it (`connection`, `operations`, `conditions`, and who:
@@ -443,7 +455,9 @@ The built-in `policy-rate-limit` and `policy-business-hours` examples are worked
 policies.
 
 `handler_call` sends an endpoint one request as you (`endpoint`, `environment`,
-`method`, `path`, `query`, `body`) and returns its status, headers and body. Its
+`method`, `path`, `query`, `body`) and returns its status, headers and body. A
+body that is not text is described by its type, size and SHA-256;
+`binary_body=true` returns it as `body_base64`. Its
 writes are kept, and the endpoint checks you as it checks anyone: callers, rate
 limits and bot check. An endpoint whose `auth_mode` is `application` is refused,
 since its callers are the application's own users.

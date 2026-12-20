@@ -100,7 +100,7 @@ def test_reads():
     assert.eq(json.decode(out["params"]), json.decode(%q))
     assert.eq(json.decode(out["types"]), json.decode(%q))
 `, args.starlark, read, types))
-		if out["ok"] != true {
+		if !testsPassed(out) {
 			t.Errorf("%s: a test and a run read different parameters: %v", label, out)
 		}
 	}

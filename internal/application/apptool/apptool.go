@@ -221,7 +221,7 @@ func schema() map[string]any {
 	out := baseSchema()
 	props, _ := out["properties"].(map[string]any)
 	maps.Copy(props, identityProperties())
-	maps.Copy(props, linkfilter.Properties("applications (list)"))
+	maps.Copy(props, linkfilter.Properties("update", "applications (list)"))
 	return out
 }
 
@@ -333,7 +333,11 @@ func (t *Tool) handlers() map[string]handler {
 			})
 		},
 		CmdGet: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
-			return s.StatusOf(ctx, in.Application)
+			st, err := s.StatusOf(ctx, in.Application)
+			if err != nil {
+				return nil, err
+			}
+			return opened{Status: st, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindApplication, st.Application.Name)}, nil
 		},
 		CmdList: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
 			ids, narrows, err := in.IDs(ctx, linkfilter.KindApplication)
@@ -345,7 +349,11 @@ func (t *Tool) handlers() map[string]handler {
 			return listResult(apps, err)
 		},
 		CmdUpdate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return t.updateRecord(ctx, actor, in.Application, in)
+			a, err := t.updateRecord(ctx, actor, in.Application, in)
+			if err != nil || !in.SetsAttributes() {
+				return a, err
+			}
+			return updated{Application: a, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindApplication, a.Name)}, nil
 		},
 		CmdDelete: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
 			if err := s.Delete(ctx, actor, in.Application); err != nil {
@@ -397,6 +405,19 @@ func (t *Tool) run(ctx context.Context, actor application.Actor, in Input) (any,
 		return nil, &appsvc.RefusedError{Msg: fmt.Sprintf("unknown command %q", in.Command)}
 	}
 	return h(ctx, actor, in)
+}
+
+// opened is what get answers: where the application stands, and its
+// attributes as the caller sees them (#3157).
+type opened struct {
+	*appsvc.Status
+	Attributes linkfilter.Held `json:"attributes"`
+}
+
+// updated is an application an update set attributes on.
+type updated struct {
+	*application.Application
+	Attributes linkfilter.Held `json:"attributes"`
 }
 
 // listed is what list answers.

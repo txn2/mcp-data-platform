@@ -1,3 +1,4 @@
+import { AttributeText } from "@/components/attributes/ListedAttributes";
 import { Eye, MoreHorizontal } from "lucide-react";
 import type { Asset, ShareSummary } from "@/api/portal/types";
 import { ContentTypeBadge } from "@/components/ContentTypeBadge";
@@ -116,6 +117,7 @@ function AssetRow({
         <span className="truncate text-xs text-muted-foreground" data-testid="asset-row-meta">
           {meta}
         </span>
+        <AttributeText id={asset.id} />
       </button>
       <StarButton kind="asset" id={asset.id} variant="icon" starred={starred} className="size-11 shrink-0 border-0 bg-transparent shadow-none" />
       <DropdownMenu>

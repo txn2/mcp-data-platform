@@ -187,3 +187,14 @@ func TestMarshal_MatchesEncodingJSONOnItsLegacyRules(t *testing.T) {
 		assert.Equal(t, string(want), string(got), "%T", v)
 	}
 }
+
+// Blank: every form an argument that asks for nothing is sent in, and none that
+// asks for something or cannot be read.
+func TestBlank(t *testing.T) {
+	for _, raw := range []string{``, `null`, `{}`, `{ }`, `""`, `"  "`, `"{}"`, `"{ }"`, `"null"`} {
+		assert.True(t, Blank(json.RawMessage(raw)), raw)
+	}
+	for _, raw := range []string{`{"a": 1}`, `"{\"a\": 1}"`, `"not json"`, `{`, `[]`, `0`, `false`} {
+		assert.False(t, Blank(json.RawMessage(raw)), raw)
+	}
+}

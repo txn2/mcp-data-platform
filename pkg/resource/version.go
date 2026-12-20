@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // DefaultMaxVersions is the number of content revisions a resource keeps,
@@ -181,10 +183,10 @@ const lockResourceQuery = `SELECT id FROM resources WHERE id = $1 FOR UPDATE`
 const insertRevisionQuery = `
 	INSERT INTO resource_versions
 	(resource_id, version, mime_type, size_bytes, s3_key,
-	 uploader_sub, uploader_email, restored_from, change_summary, content_sha256, metadata, created_at)
+	 uploader_sub, uploader_email, restored_from, change_summary, content_sha256, metadata, by_agent, created_at)
 	SELECT $1,
 	       COALESCE((SELECT MAX(version) FROM resource_versions WHERE resource_id = $1), 0) + 1,
-	       $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, now()
+	       $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11, now()
 	RETURNING ` + versionColumns
 
 // updateHeadQuery points the resource at the revision's blob. Both search-index
@@ -231,7 +233,7 @@ func (s *postgresStore) AddRevision(ctx context.Context, rev Revision) (*Version
 
 	v, err := scanVersion(tx.QueryRowContext(ctx, insertRevisionQuery,
 		rev.ResourceID, rev.MIMEType, rev.SizeBytes, rev.S3Key,
-		rev.UploaderSub, rev.UploaderEmail, restoredFrom, rev.ChangeSummary, rev.ContentSHA256, metadata))
+		rev.UploaderSub, rev.UploaderEmail, restoredFrom, rev.ChangeSummary, rev.ContentSHA256, metadata, producedby.ByAgent(ctx)))
 	if err != nil {
 		return nil, fmt.Errorf("recording resource revision: %w", err)
 	}

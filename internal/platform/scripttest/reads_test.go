@@ -18,7 +18,7 @@ def test_weekly():
     assert.eq(len(out.exports[0].rows), 3)
     assert.eq(len(out.notifies), 1)
 `, rec)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Equal(t, []string{
 		`output "weekly" column "region"`, `output "weekly" column "n"`,
 		"the staged state", `notification "weekly" to ops`,
@@ -47,7 +47,7 @@ def test_weekly():
     assert.eq(out.notifies[0]["body"], "3")
     assert.eq(out.state, {"count": 3})
 `, rec)
-			require.True(t, report.OK(), report.Tests[0].Failure)
+			require.True(t, allPassed(report), report.Tests[0].Failure)
 			assert.Empty(t, report.Unread)
 		})
 	}
@@ -68,7 +68,7 @@ def test_weekly():
     assert.eq(out.calls[1].args["channel"], "ops")
     assert.eq(out.state, {"count": 3})
 `, rec)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Equal(t, []string{`output "weekly" column "region"`, `output "weekly" column "n"`}, report.Unread,
 		"reading the notify through calls reads the notification")
 }
@@ -90,7 +90,7 @@ def test_rows():
     assert.eq(out.notifies[0]["title"], "weekly")
     assert.eq(out.state["count"], 3)
 `, rec)
-	require.True(t, report.OK())
+	require.True(t, allPassed(report))
 	assert.Empty(t, report.Unread)
 }
 
@@ -122,7 +122,7 @@ def test_values():
     assert.eq(out.state, {"count": 3})
     assert.eq(out.notifies[0]["body"], "3")
 `, rec)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 }
 
 func TestAPublishAndAResultAreReadThroughTheirFields(t *testing.T) {
@@ -139,7 +139,7 @@ def test_reads():
     assert.eq(out.publishes[0].name, "dash")
     assert.eq(out.exports[0].format, "markdown")
 `)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Equal(t, []string{`output "empty"`, "platform.result", `published data "dash"`}, report.Unread)
 
 	report = runDeclared(t, `def main():
@@ -153,7 +153,7 @@ def test_reads():
     assert.eq(out.publishes[0].data, {"total": 3})
     assert.eq(out.result["total"], 3)
 `)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Empty(t, report.Unread)
 }
 
@@ -169,7 +169,7 @@ def test_pages():
     main()
     assert.eq(testing.outputs().notifies[0]["body"], "a")
 `)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Equal(t, []string{`notification "page" to ops (2)`}, report.Unread)
 }
 
@@ -182,7 +182,7 @@ def test_nothing():
     main()
     assert.eq(testing.outputs().exports, [])
 `)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Equal(t, []string{}, report.Unread)
 }
 
@@ -198,7 +198,7 @@ def test_page_fails():
     assert.contains(assert.fails(main), "no channel named ops")
     assert.eq(len(testing.outputs().notifies), 2)
 `)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	assert.Equal(t, []string{`notification "weekly" to ops`}, report.Unread,
 		"the publish is named by its asset; the notify that failed sent nothing")
 	assert.Contains(t, report.Tests[0].Notes, `the published name "weekly" was not checked: this test writes no output of that name, `+

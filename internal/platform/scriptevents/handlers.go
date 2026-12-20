@@ -27,6 +27,9 @@ type Handler struct {
 	UpdatedBy   string    `json:"updated_by"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// NotRun is the events it could not start a run for since the last run
+	// it did start, nil for none (#3193).
+	NotRun *NotRun `json:"events_not_run,omitempty"`
 }
 
 // HandlerFilter selects webhook handlers. A nil ScriptIDs matches every
@@ -36,11 +39,23 @@ type HandlerFilter struct {
 	Source    string
 }
 
-const handlerColumns = `id, script_id, source, enabled, created_by, updated_by, created_at, updated_at, environment`
+const handlerColumns = `id, script_id, source, enabled, created_by, updated_by, created_at, updated_at, environment,
+	not_run_count, not_run_event, not_run_received_at, not_run_reason`
 
-func scanHandler(row interface{ Scan(...any) error }) (Handler, error) {
-	var h Handler
-	err := row.Scan(&h.ID, &h.ScriptID, &h.Source, &h.Enabled, &h.CreatedBy, &h.UpdatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Environment)
+func scanHandler(row interface{ Scan(...any) error }, extra ...any) (Handler, error) {
+	var (
+		h  Handler
+		n  NotRun
+		at sql.NullTime
+	)
+	err := row.Scan(append([]any{
+		&h.ID, &h.ScriptID, &h.Source, &h.Enabled, &h.CreatedBy, &h.UpdatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Environment,
+		&n.Count, &n.EventID, &at, &n.Reason,
+	}, extra...)...)
+	if n.Count > 0 {
+		n.ReceivedAt = at.Time
+		h.NotRun = &n
+	}
 	return h, err
 }
 
@@ -53,7 +68,7 @@ func (s *PostgresStore) AddHandler(ctx context.Context, scriptID, source, actor 
 		ON CONFLICT (script_id, source) DO UPDATE
 		   SET enabled = TRUE, updated_by = EXCLUDED.updated_by, updated_at = NOW()
 		RETURNING `+handlerColumns+`, (xmax = 0)`, scriptID, source, actor)
-	err = row.Scan(&h.ID, &h.ScriptID, &h.Source, &h.Enabled, &h.CreatedBy, &h.UpdatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Environment, &created)
+	h, err = scanHandler(row, &created)
 	if err != nil {
 		return Handler{}, false, fmt.Errorf("binding script %s to webhook source %s: %w", scriptID, source, err)
 	}

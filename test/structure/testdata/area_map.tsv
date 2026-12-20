@@ -20,6 +20,7 @@ internal/platform/resourcetemplates	resources
 internal/platform/resourceupload	resources
 internal/platform/resourcewrite	resources
 pkg/resource	resources
+internal/attribute/...	projects
 internal/project/...	projects
 internal/notification/...	notifications
 pkg/notification/...	notifications

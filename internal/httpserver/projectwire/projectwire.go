@@ -18,16 +18,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/attributewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projectsecretwire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projecthttp"
+	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -49,7 +55,12 @@ type Deps struct {
 	AdminWrap func(http.Handler) http.Handler
 	IsAdmin   func([]string) bool
 	Author    func(*http.Request) string
+	// WritesKnowledge reports whether someone with these roles edits
+	// knowledge pages.
+	WritesKnowledge func(roles []string) bool
 }
+
+const hoursPerDay = 24
 
 // Mount assembles projects and mounts them: a deployment with no database
 // has none.
@@ -62,11 +73,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	lister := connreach.New(connreach.Deps{Toolkits: p.ToolkitRegistry(), Personas: reg, Stored: platform.StoredConnections(p)})
 	linkable := newItems(p, lister, isAdmin)
 	svc := &project.Service{
-		Repo:    project.NewStore(p.DB()),
-		Secrets: secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)},
-		ConnectionVisible: func(ctx context.Context, a project.Actor, name string) bool {
-			return slices.ContainsFunc(linkable.reach(ctx, a), func(c connreach.Connection) bool { return c.Name == name })
-		},
+		Repo:   projectstore.New(p.DB()),
 		Record: recorder(p.Audit().Logger()),
 		Persona: func(name string) (bool, bool) {
 			def, ok := reg.Get(name)
@@ -80,6 +87,11 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		svc.Pages = pageStore{store: pages}
 	}
 	svc.Items = linkable
+	linkable.writesKnowledge = d.WritesKnowledge
+	linkable.changesProject = func(ctx context.Context, a project.Actor, id string) bool {
+		levels, err := svc.AttributeLevels(ctx, a, []string{id})
+		return err == nil && levels[id] >= attribute.Write
+	}
 	svc.Uses = &uses{
 		handlers: linkable.handlers, scripts: linkable.scripts, apps: linkable.apps, lineage: lineageReads{db: p.DB()},
 		// Every connection of the deployment: which one a use names is a
@@ -95,6 +107,8 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 			return ""
 		},
 	}
+	finder, secrets := projectsecretwire.New(p, svc)
+	linkable.secrets = secrets
 	reach := newReach(svc)
 	// A change to a project or its team drops every replica's held reach:
 	// this one's at once, the others' when the notification reaches them (and
@@ -120,27 +134,52 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	knowledgepage.SetProjectScope(pageScope(reg, isAdmin, reach))
 	resource.InstallProjectFolderRule(folderRule(reg, reach))
 	linkfilter.Install(listFilter(svc, reg, isAdmin))
+	history := &timeline.Service{Projects: svc, Histories: linkable, DB: p.DB(), RunsKeptDays: int(p.Config().Scripts.RunRetention().Hours() / hoursPerDay)}
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
 	(&projecttool.Tool{
 		Service:    svc,
+		Secrets:    finder,
+		Timeline:   history,
 		Actor:      func(ctx context.Context) project.Actor { a, _ := actorOf(ctx, reg, isAdmin); return a },
 		External:   external,
 		PortalBase: p.Config().Portal.PublicBaseURL,
 	}).Register(p.MCPServer())
 	api := &projecthttp.API{
-		Service: svc,
-		Actor:   func(r *http.Request) (project.Actor, bool) { return actorOf(r.Context(), reg, isAdmin) },
+		Service:  svc,
+		Secrets:  finder,
+		Timeline: history,
+		Actor:    func(r *http.Request) (project.Actor, bool) { return actorOf(r.Context(), reg, isAdmin) },
 		External: func(r *http.Request, email string) bool {
 			return external(r.Context(), email)
 		},
-		Author:      author,
 		Connections: func(r *http.Request, a project.Actor) []project.Item { return linkable.connections(r.Context(), a) },
 		WebhookSources: func(r *http.Request, a project.Actor) []project.Item {
 			return linkable.webhookSources(r.Context(), a)
 		},
 	}
-	api.Register(mux, wrap, adminWrap)
+	api.Register(mux, wrap)
+	attributewire.Mount(mux, svc, attributesOf(p, svc, linkable), attributewire.Routes{
+		Wrap: wrap, AdminWrap: adminWrap, Author: author,
+		Search: p.KnowledgeRouter(), PortalBase: strings.TrimRight(p.Config().Portal.PublicBaseURL, "/"),
+		Actor: func(ctx context.Context) (project.Actor, bool) { return actorOf(ctx, reg, isAdmin) },
+	})
 	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")
+}
+
+// attributesOf is what the attributes of p's items are assembled from: each
+// kind's own rule, a project's being its team's.
+func attributesOf(p *platform.Platform, svc *project.Service, linkable *items) attributewire.Deps {
+	rules := linkable.rules()
+	rules[attribute.KindProject] = svc.AttributeLevels
+	audited := recorderOf(p.Audit().Logger(), attributesTool)
+	return attributewire.Deps{
+		DB: p.DB(), Secrets: secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)}, Record: audited,
+		Person: people.NewStore(p.DB()).Exists,
+		Rules:  attributewire.Rules{ByKind: rules, Projects: svc.EveryID},
+		ConnectionVisible: func(ctx context.Context, a project.Actor, name string) bool {
+			return slices.ContainsFunc(linkable.reach(ctx, a), func(c connreach.Connection) bool { return c.Name == name })
+		},
+	}
 }
 
 // pageScope is the project pages a caller reads: the one project the service
@@ -230,22 +269,37 @@ func externalPersonas(reg *persona.Registry, names []string) bool {
 }
 
 // recorder writes a portal change to the audit log; a manage_project call is
-// audited by the tool-call middleware already. The detail names fields,
-// members and items, never a field's value.
+// audited by the tool-call middleware already. The detail names members and
+// items.
 func recorder(log middleware.AuditLogger) project.Recorder {
+	record := recorderOf(log, projecttool.ToolName)
 	return func(ctx context.Context, actor project.Actor, action, projectID string, detail map[string]any) {
+		params := map[string]any{"project": projectID}
+		maps.Copy(params, detail)
+		record(ctx, actor, action, params)
+	}
+}
+
+// attributesTool is what a change to an item's attributes made in the portal
+// is audited as.
+const attributesTool = "attributes"
+
+// recorderOf writes a portal change to the audit log as a call of tool; a
+// tool's own call is audited by the tool-call middleware.
+func recorderOf(log middleware.AuditLogger, tool string) func(ctx context.Context, actor project.Actor, action string, detail map[string]any) {
+	return func(ctx context.Context, actor project.Actor, action string, detail map[string]any) {
 		if log == nil || actor.Agent {
 			return
 		}
-		params := map[string]any{"action": action, "project": projectID}
+		params := map[string]any{"action": action}
 		maps.Copy(params, detail)
 		ev := middleware.AuditEvent{
-			ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: projecttool.ToolName, ToolkitKind: "portal",
+			ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: tool, ToolkitKind: "portal",
 			Source: "portal", Transport: "http", Authorized: true, Success: true,
 			UserID: actor.Email, UserEmail: actor.Email, Parameters: params,
 		}
 		if err := log.Log(ctx, ev); err != nil {
-			slog.WarnContext(ctx, "project change audit failed", "action", action, "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+			slog.WarnContext(ctx, "portal change audit failed", "tool", tool, "action", action, "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
 		}
 	}
 }

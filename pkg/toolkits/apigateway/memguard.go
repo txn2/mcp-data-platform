@@ -1,13 +1,20 @@
 package apigateway
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
+	"net/http"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/apiresponse"
+	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/membudget"
+	"github.com/txn2/mcp-data-platform/internal/upstreamretry"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -47,14 +54,11 @@ const (
 	// budget. The request is refused before the buffer is allocated.
 	ErrCodeBudgetExhausted = "gateway_memory_budget_exhausted"
 
-	// ErrCodeBodyNotInlineable is returned by api_invoke_endpoint when
-	// the upstream response is a binary / non-text body that cannot be
-	// returned inline through the MCP/JSON channel without risking an
-	// OOM (JSON-escape amplification) and that is useless to the model
-	// anyway. The body is refused before it is buffered; the caller is
-	// steered to api_export, which streams it to a portal asset. The
-	// REST shim maps it to 415 (permanent, non-retryable): retrying the
-	// same inline call cannot succeed, a different tool is required.
+	// ErrCodeBodyNotInlineable is what the REST invoke route's caller is
+	// answered when the upstream response is a binary / non-text body
+	// (WithBinaryRefused), before the body is read. The REST shim maps it to
+	// 415 (permanent, non-retryable). Every other caller gets the body's
+	// description instead (#3195).
 	ErrCodeBodyNotInlineable = "upstream_body_not_inlineable"
 )
 
@@ -136,12 +140,18 @@ func (e *responseTooLargeError) result() *mcp.CallToolResult {
 	return structuredErrorResult(ErrCodeBodyTooLarge, fields)
 }
 
-// nonInlineableBodyError is the typed error api_invoke_endpoint returns
-// when the upstream Content-Type is a binary / non-text type the tool
-// refuses to buffer and inline. size is the upstream's declared
-// Content-Length, or -1 when the upstream did not declare one. It
-// implements error so it can flow through the buffered tool's plain
-// error return alongside *budgetError.
+// binaryRefusedKey marks a context whose caller is refused a binary body.
+type binaryRefusedKey struct{}
+
+// WithBinaryRefused makes api_invoke_endpoint refuse a body that is not text
+// (ErrCodeBodyNotInlineable) on this context rather than describe it. The REST
+// invoke route sets it: its callers depend on the 415.
+func WithBinaryRefused(ctx context.Context) context.Context {
+	return context.WithValue(ctx, binaryRefusedKey{}, true)
+}
+
+// nonInlineableBodyError is the refusal of a binary body. size is the
+// upstream's declared Content-Length, or -1 when it declared none.
 type nonInlineableBodyError struct {
 	connection  string
 	path        string
@@ -150,31 +160,63 @@ type nonInlineableBodyError struct {
 }
 
 func (e *nonInlineableBodyError) Error() string {
-	return fmt.Sprintf("%s: response Content-Type %q cannot be returned inline by api_invoke_endpoint; use api_export to stream it to an asset",
-		ErrCodeBodyNotInlineable, e.contentType)
+	return fmt.Sprintf("%s: response Content-Type %q cannot be returned inline", ErrCodeBodyNotInlineable, e.contentType)
 }
 
-// result renders the rejection as a structured tool error whose "error"
-// field is ErrCodeBodyNotInlineable (so the REST shim maps it to 415).
-// hasExport tailors the hint: when api_export is registered on this
-// deployment it is the recommended path; otherwise the model is told the
-// body simply cannot be retrieved inline (the streaming raw route is
-// REST-only and not reachable as an MCP tool).
-func (e *nonInlineableBodyError) result(hasExport bool) *mcp.CallToolResult {
+// result renders the refusal as a structured tool error whose "error" field
+// is ErrCodeBodyNotInlineable, which the REST shim maps to 415.
+func (e *nonInlineableBodyError) result() *mcp.CallToolResult {
 	fields := map[string]any{
 		"connection":   e.connection,
 		"path":         e.path,
 		"content_type": e.contentType,
+		fieldHint:      "This is a binary/non-text response that cannot be returned inline. Retrieve it through the gateway's raw passthrough route, /invoke-raw.",
 	}
 	if e.size >= 0 {
 		fields["size_bytes"] = e.size
 	}
-	if hasExport {
-		fields[fieldHint] = "This is a binary/non-text response that api_invoke_endpoint cannot return inline. Use api_export with the same connection, method, and path to stream it into a portal asset (no model-context cost), then read or presign the asset."
-	} else {
-		fields[fieldHint] = "This is a binary/non-text response that api_invoke_endpoint cannot return inline. Retrieve it through the gateway's raw passthrough REST route instead of an inline tool call."
-	}
 	return structuredErrorResult(ErrCodeBodyNotInlineable, fields)
+}
+
+// binary is the answer to a call whose body is not text: the status and
+// headers a text answer carries, and the body's size and digest, counted as
+// it is read and never held (#3195). The connection's read cap bounds the
+// count. The REST route is refused before the body is read.
+func (p execParams) binary(resp *http.Response, start time.Time) (InvokeOutput, error) {
+	contentType := resp.Header.Get(headerContentType)
+	if p.refuseBinary {
+		slog.Warn("apigateway: refusing to inline non-text response body",
+			logKeyConnection, p.connection, keyPath, callargs.Path(p.req.Context(), p.path),
+			"content_type", contentType, "content_length", resp.ContentLength)
+		return InvokeOutput{}, &nonInlineableBodyError{connection: p.connection, path: p.path, contentType: contentType, size: resp.ContentLength}
+	}
+	most := readLimit(p.maxBytes)
+	size, sum, err := apiresponse.Count(resp.Body, most)
+	out := InvokeOutput{
+		Status: resp.StatusCode, Headers: selectResponseHeaders(resp.Header), DurationMs: time.Since(start).Milliseconds(),
+	}
+	if err != nil {
+		out.Error = err.Error()
+		return out, nil
+	}
+	out.BodyBytes, out.Pagination = size, detectPagination(resp.Header, nil)
+	out.Advice = upstreamretry.Advise(p.req.Method, resp.StatusCode, resp.Header, time.Now())
+	if size > 0 { // a HEAD names a type and sends no body
+		out.Binary = &apiresponse.Binary{ContentType: contentType, SHA256: sum, AtLeast: sum == ""}
+	}
+	return out, nil
+}
+
+// binaryNote says a body was left out, and how a body worth having is got.
+func binaryNote(worth, hasExport bool) string {
+	switch {
+	case !worth:
+		return "The body is not text, so it was left out."
+	case hasExport:
+		return "The body is not text, so it was left out. api_export with export_arguments plus a name files it as an asset."
+	default:
+		return "The body is not text, so it was left out. The gateway's REST route /invoke-raw streams it."
+	}
 }
 
 // structuredErrorResult builds an IsError CallToolResult whose JSON
@@ -253,9 +295,10 @@ func (refusal) ErrorCategory() string { return errCategoryToolError }
 // ErrorCode is the refusal's stable code.
 func (r refusal) ErrorCode() string { return r.code }
 
-// budgetOrErrorResult renders a run error from a buffered tool as either
-// the structured budget-exhaustion result (mapped to 429 by the REST
-// shim) or a plain error result. Shared by handleInvoke and handleExport
+// budgetOrErrorResult renders a run error from a buffered tool as either a
+// structured refusal (budget exhaustion, which the REST shim maps to 429, a
+// response past the read cap to 413, a binary body to 415) or a plain error
+// result. Shared by handleInvoke and handleExport
 // so the two call sites classify a *budgetError identically.
 func budgetOrErrorResult(err error) *mcp.CallToolResult {
 	var be *budgetError
@@ -265,6 +308,9 @@ func budgetOrErrorResult(err error) *mcp.CallToolResult {
 	var tl *responseTooLargeError
 	if errors.As(err, &tl) {
 		return tl.result()
+	}
+	if nb, ok := errors.AsType[*nonInlineableBodyError](err); ok {
+		return nb.result()
 	}
 	res := toolkit.ErrorResult(err.Error())
 	var te *transportError

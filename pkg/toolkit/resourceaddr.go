@@ -34,7 +34,8 @@ type ResourceCopy struct {
 	DisplayName string
 	Description string
 	Tags        []string
-	// Index is how search indexes the copy; empty leaves it to the rules.
+	// Index is how search indexes the copy; empty keeps the source's policy,
+	// or, recorded onto a file already there, that file's.
 	Index string
 }
 
@@ -51,6 +52,9 @@ type ResourceQuery struct {
 	// answer holds what is beneath it at every depth, which is what makes a
 	// folder count mean anything. Empty is the whole library.
 	Path string
+	// IDs narrows the listing to these resources; nil narrows nothing, and an
+	// empty set that is not nil lists nothing.
+	IDs []string
 	// Limit and Offset page the answer. A non-positive limit takes the
 	// implementation's default.
 	Limit  int

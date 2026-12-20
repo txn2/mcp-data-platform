@@ -94,7 +94,7 @@ func (h *Handle) saveRequest(ctx context.Context, existing *script.Script, name,
 	return scriptsave.Request{
 		Existing: existing, Name: name, Source: source, Params: declaredParams(existing, input),
 		Caller:        h.saveCaller(ctx),
-		ChangeSummary: input.ChangeSummary, Agreed: input.UserAgreed,
+		ChangeSummary: input.ChangeSummary, Agreed: input.UserAgreed, AllShared: input.Verbose,
 	}
 }
 
@@ -160,6 +160,10 @@ func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mc
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	attributes, err := input.PlanAttributes(ctx, linkfilter.KindAutomation, existing.ID)
+	if err != nil {
+		return errorResult(err.Error()), nil, nil
+	}
 	if input.Source == "" && (input.UserAgreed || input.ChangeSummary != "") {
 		p, errResult := h.resume(ctx, existing, &input)
 		if errResult != nil {
@@ -174,12 +178,11 @@ func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mc
 	if errResult != nil {
 		return errResult, nil, nil
 	}
-	var extra map[string]any
+	extra := map[string]any{}
 	if gated != nil {
-		extra = map[string]any{}
 		addGateNotes(extra, input.Source, *gated)
 	}
-	return h.persist(ctx, &before, existing, extra)
+	return h.persist(ctx, &before, existing, extra, attributes)
 }
 
 // applyUpdates mutates the script in place from the sent fields, then validates
@@ -269,8 +272,9 @@ func (h *Handle) applyStatus(ctx context.Context, sc *script.Script, input manag
 }
 
 // persist lands an edit through script.ApplyEdit and reports the outcome. extra
-// carries command-specific fields (a patch report) into the response.
-func (h *Handle) persist(ctx context.Context, before, after *script.Script, extra map[string]any) (*mcp.CallToolResult, any, error) {
+// carries command-specific fields (a patch report) into the response, and
+// attributes, when given, writes the attributes checked before the edit.
+func (h *Handle) persist(ctx context.Context, before, after *script.Script, extra map[string]any, attributes func(context.Context) error) (*mcp.CallToolResult, any, error) {
 	err := script.ApplyEdit(ctx, h.store, script.Edit{
 		Before: before, After: after, Author: callerAuthor(ctx),
 	})
@@ -283,6 +287,12 @@ func (h *Handle) persist(ctx context.Context, before, after *script.Script, extr
 	}
 	out := map[string]any{fieldName: after.Name, fieldVersion: after.Version}
 	maps.Copy(out, extra)
+	if attributes != nil {
+		if err := attributes(ctx); err != nil {
+			return errorResult(err.Error()), nil, nil
+		}
+		out["attributes"] = linkfilter.HeldBy(ctx, linkfilter.KindAutomation, after.ID)
+	}
 	out[fieldStatus] = "updated"
 	if h.partFindings != nil && after.Source != before.Source {
 		if found := h.partFindings(ctx, after.ID, before.Version); len(found) > 0 {
@@ -366,6 +376,7 @@ func (h *Handle) handleGet(ctx context.Context, input manageScriptInput) (*mcp.C
 		}
 	}
 	fields := scriptFields(sc)
+	fields["attributes"] = linkfilter.HeldBy(ctx, linkfilter.KindAutomation, sc.ID)
 	if p := h.change(ctx, sc); p != nil {
 		fields["pending_change"] = map[string]any{"base_version": p.BaseVersion, fieldSource: p.Source, "updated_at": p.UpdatedAt}
 	}
@@ -578,7 +589,7 @@ func addTestNotes(out map[string]any, res scriptsave.Result) {
 // the stored source is the formatted one.
 func addGateNotes(out map[string]any, sent string, gated scriptsave.Result) {
 	res := gated.Lint
-	out["shared_code"] = gated.SharedCode // #2273: [] when no function is shared
+	out["shared_code"], out["shared_code_count"] = gated.SharedCode, gated.SharedKept // #2273, #3198
 	if len(res.Warnings) > 0 {
 		// Saved, with what the lint warns about: a warning never refuses a save.
 		out["warnings"] = res.Warnings

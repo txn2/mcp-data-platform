@@ -1,12 +1,13 @@
 import type { PortalScriptRow } from "@/api/portal/hooks/scripts";
 import type { ListSort, ScriptSortKey } from "@/components/listSort";
+import { AttributeHeads, useListedColumns } from "@/components/attributes/ListedAttributes";
 import { OpenRowHead } from "@/components/patterns/OpenRowChevron";
 import { SortableHead } from "@/components/patterns/SortableHead";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ScriptPhoneList } from "./ScriptPhoneList";
 import { ScriptRow } from "./ScriptRow";
-import { useListingLayout, type ListingLayout } from "./useListingLayout";
+import { LAYOUT_WIDTHS, useListingLayout, type ListingLayout } from "./useListingLayout";
 
 // COLUMN_WIDTHS are the fixed columns' widths per table layout (#2601); the
 // Automation column takes what is left. table-layout: fixed is what holds them:
@@ -18,6 +19,9 @@ const COLUMN_WIDTHS: Record<Exclude<ListingLayout, "list">, { author: string; sc
   medium: { author: "w-[170px]", schedule: "w-[210px]", lastRun: "w-[116px]" },
   narrow: { author: "w-[150px]", schedule: "w-[190px]", lastRun: "w-[108px]" },
 };
+
+/** The width each attribute column takes from the Automation column. */
+const ATTRIBUTE_WIDTH = 130;
 
 /**
  * ScriptTable is the listing as a table, at the layout its width fits: every
@@ -37,7 +41,8 @@ export function ScriptTable({
   onSort: (key: ScriptSortKey) => void;
   onNavigate: (path: string) => void;
 }) {
-  const { ref, layout } = useListingLayout();
+  const { ref, layout, fits } = useListingLayout();
+  const listed = useListedColumns().length;
   if (layout === "list") {
     return (
       <div ref={ref}>
@@ -46,7 +51,12 @@ export function ScriptTable({
     );
   }
   const widths = COLUMN_WIDTHS[layout];
-  const columns = { endpoint: layout === "wide", updated: layout !== "narrow" };
+  const columns = {
+    endpoint: layout === "wide",
+    updated: layout !== "narrow",
+    // Attribute columns where there is room for them, else a line each under the name (#3157).
+    attributes: layout === "wide" && fits(LAYOUT_WIDTHS.wide + listed * ATTRIBUTE_WIDTH),
+  };
   return (
     <div ref={ref} data-testid="script-table" data-layout={layout}>
       <TooltipProvider delayDuration={200}>
@@ -66,6 +76,7 @@ export function ScriptTable({
                 onSort={onSort}
                 className="pl-2"
               />
+              {columns.attributes && <AttributeHeads fixed className="text-foreground" />}
               <SortableHead
                 label="Author"
                 sortKey="owner_email"

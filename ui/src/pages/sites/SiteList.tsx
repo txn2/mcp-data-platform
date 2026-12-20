@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronRight, ExternalLink, Globe, Lock } from "lucide-react";
 import { answersAnyone, statusOf, type Site, type SiteEnvironment, type SiteList as SiteListing } from "@/api/portal/hooks/sites";
 import { OpenRowChevron, OpenRowHead } from "@/components/patterns/OpenRowChevron";
+import { AttributeCells, AttributeHeads, AttributeLine, useListedColumns } from "@/components/attributes/ListedAttributes";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { openRowProps } from "@/lib/openRow";
@@ -31,6 +32,9 @@ import { listTileEnvironment, SiteTile } from "./SiteTile";
 /** The least width each table layout of the Sites list fits in. */
 export const SITE_LAYOUT_WIDTHS: LayoutWidths = { wide: 1000, medium: 680, narrow: 480 };
 
+/** What each attribute column needs beyond the widest layout: its own width, and what the columns sized by a share of the table take of it. */
+const ATTRIBUTE_ROOM = 310;
+
 const COLUMN_WIDTHS: Record<Exclude<ListingLayout, "list">, { tile: string; owner: string; address: string; envs: string; traffic: string }> = {
   wide: { tile: "w-[88px]", owner: "w-[13%]", address: "w-[21%]", envs: "w-[24%]", traffic: "w-[128px]" },
   medium: { tile: "w-[88px]", owner: "w-[64px]", address: "w-[22%]", envs: "w-[28%]", traffic: "w-[128px]" },
@@ -43,7 +47,8 @@ const COLUMN_WIDTHS: Record<Exclude<ListingLayout, "list">, { tile: string; owne
 const BADGES: Record<Exclude<ListingLayout, "list">, number> = { wide: 4, medium: 4, narrow: 2 };
 
 export function SiteTable({ list, onOpen, query = "", extra }: { list: SiteListing; onOpen: (site: string) => void; query?: string; extra?: (s: Site) => ReactNode }) {
-  const { ref, layout } = useListingLayout(SITE_LAYOUT_WIDTHS);
+  const { ref, layout, fits } = useListingLayout(SITE_LAYOUT_WIDTHS);
+  const attributes = useListedColumns().length;
   if (layout === "list") {
     return (
       <div ref={ref}>
@@ -54,6 +59,8 @@ export function SiteTable({ list, onOpen, query = "", extra }: { list: SiteListi
   const widths = COLUMN_WIDTHS[layout];
   const owner = layout !== "narrow";
   const traffic = layout !== "narrow";
+  // Attribute columns where there is room for them, else a line each under the name (#3157).
+  const wider = layout === "wide" && fits(SITE_LAYOUT_WIDTHS.wide + attributes * ATTRIBUTE_ROOM);
   return (
     <div ref={ref} data-testid="site-table" data-layout={layout}>
       <Table className="table-fixed">
@@ -63,6 +70,7 @@ export function SiteTable({ list, onOpen, query = "", extra }: { list: SiteListi
               <span className="sr-only">Preview</span>
             </TableHead>
             <TableHead>Name</TableHead>
+            {wider && <AttributeHeads fixed />}
             {owner && <TableHead className={cn(widths.owner, "whitespace-nowrap")}>Owner</TableHead>}
             <TableHead className={cn(widths.address, "whitespace-nowrap")}>Production address</TableHead>
             {traffic && <TableHead className={cn(widths.traffic, "whitespace-nowrap")}>Requests (24h)</TableHead>}
@@ -78,7 +86,9 @@ export function SiteTable({ list, onOpen, query = "", extra }: { list: SiteListi
               </TableCell>
               <TableCell className="py-2.5">
                 <NameLines site={s} extra={extra?.(s)} />
+                {!wider && <AttributeLine id={s.name} />}
               </TableCell>
+              {wider && <AttributeCells id={s.name} />}
               {owner && (
                 <TableCell>
                   <Owner email={s.owner_email} withAddress={layout === "wide"} />
@@ -123,6 +133,7 @@ function SitePhoneList({ sites, onOpen, query, extra }: { sites: Site[]; onOpen:
                 <MainAddress site={s} serves={false} query={query} />
                 <EnvironmentBadges site={s} />
                 {extra?.(s)}
+                <AttributeLine id={s.name} />
               </span>
             </div>
           </li>

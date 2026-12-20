@@ -27,18 +27,18 @@ export function withProjectParam(search: string, p: ProjectParam): string {
   return s ? `?${s}` : "";
 }
 
-/** useProjectParam is the filter in the address and a setter that rewrites the address in place. */
-export function useProjectParam(): [ProjectParam, (p: ProjectParam) => void] {
+/** useProjectParam is the filter in the address, a setter that rewrites the address in place, and a reader for a page that stays mounted while the portal moves to another address. */
+export function useProjectParam(): [ProjectParam, (p: ProjectParam) => void, () => void] {
   const [value, setValue] = useState<ProjectParam>(() => readProjectParam(typeof window === "undefined" ? "" : window.location.search));
+  const reread = useCallback(() => setValue(readProjectParam(window.location.search)), []);
   useEffect(() => {
-    const onPop = () => setValue(readProjectParam(window.location.search));
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
+    window.addEventListener("popstate", reread);
+    return () => window.removeEventListener("popstate", reread);
+  }, [reread]);
   const set = useCallback((p: ProjectParam) => {
     const url = window.location.pathname + withProjectParam(window.location.search, p) + window.location.hash;
     window.history.replaceState(window.history.state, "", url);
     setValue(p);
   }, []);
-  return [value, set];
+  return [value, set, reread];
 }

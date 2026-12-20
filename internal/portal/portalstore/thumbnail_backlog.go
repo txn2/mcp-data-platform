@@ -16,7 +16,7 @@ import (
 
 // buildThumbnailBacklog renders the count of assets owed a tile.
 func buildThumbnailBacklog(renderer int) (stmt string, args []any, err error) {
-	owed, args, err := sq.And{sq.Expr(dueAny), assetOwed(renderer)}.ToSql()
+	owed, args, err := sq.And{sq.Expr(dueAny), dueAssetType(), assetOwed(renderer)}.ToSql()
 	if err != nil {
 		return "", nil, fmt.Errorf("building the thumbnail backlog: %w", err)
 	}

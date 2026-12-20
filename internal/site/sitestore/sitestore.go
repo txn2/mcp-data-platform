@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 )
@@ -743,8 +744,8 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 		return fmt.Errorf("move environment: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, decided_by, detail)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, p.SiteID, p.Environment, p.Action, p.After, p.To, p.Actor, p.DecidedBy, p.Detail); err != nil {
+		INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, decided_by, detail, by_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, p.SiteID, p.Environment, p.Action, p.After, p.To, p.Actor, p.DecidedBy, p.Detail, producedby.ByAgent(ctx)); err != nil {
 		return fmt.Errorf("record deployment: %w", err)
 	}
 	return nil
@@ -774,8 +775,8 @@ func (s *Store) SetStatus(ctx context.Context, siteID, env string, st site.Envir
 			detail = st.RedirectTo
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, detail)
-			VALUES ($1, $2, $3, $4, $4, $5, $6)`, siteID, env, st.Status, release, actor, detail); err != nil {
+			INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, detail, by_agent)
+			VALUES ($1, $2, $3, $4, $4, $5, $6, $7)`, siteID, env, st.Status, release, actor, detail, producedby.ByAgent(ctx)); err != nil {
 			return fmt.Errorf("record status change: %w", err)
 		}
 		return nil

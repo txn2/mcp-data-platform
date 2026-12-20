@@ -20,6 +20,8 @@ flowchart LR
   B --> N["an application,<br/>public or signed in,<br/>and its environments"]
   B --> S["bringing a site in<br/>from its source"]
   M & N & S --> K["pages and sites,<br/>the reference"]
+  J["a project and its<br/>attributes"] --> C
+  J --> B
 ```
 
 {{PAGE_INDEX}}

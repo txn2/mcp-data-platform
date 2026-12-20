@@ -205,7 +205,7 @@ func TestIssue1953_ABranchNeedingSavedStateIsReachedAndCounted(t *testing.T) {
 	both := source + fmt.Sprintf(firstRun1953, recording) + fmt.Sprintf(laterRun1953, recording)
 	tested := c.call("manage_script", map[string]any{"command": "test", "name": name, "source": both})
 	coverage, _ := tested["coverage"].(map[string]any)
-	if tested["ok"] != true || coverage["percent"] != float64(100) {
+	if !testsPassed(tested) || coverage["percent"] != float64(100) {
 		t.Fatalf("the declared answers must reach the branch and the coverage count it: %v", tested)
 	}
 	saved := c.call("manage_script", map[string]any{"command": "create", "name": name, "source": both})

@@ -2,9 +2,8 @@ package project
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -142,84 +141,6 @@ func TestProjects_LastLeadAndExternal(t *testing.T) {
 	require.NoError(t, err)
 	_, err = svc.SetMember(ctx, priya, p.ID, MemberInput{Email: "priya@example.com", Role: RoleMember}, nil)
 	require.NoError(t, err, "with another named Lead, the role changes")
-}
-
-// TestProjects_Fields: required, leads-only and connection fields, and a
-// credential refused naming the field in any encoding.
-func TestProjects_Fields(t *testing.T) {
-	ctx := context.Background()
-	svc, _, rec := fixture()
-	_, err := svc.SaveField(ctx, priya, Field{Label: "Cost center", Type: FieldText})
-	require.ErrorIs(t, err, ErrNotAllowed)
-	cost, err := svc.SaveField(ctx, admin, Field{Label: "Cost center", Type: FieldText, Required: true, Visibility: VisibleLeads})
-	require.NoError(t, err)
-	sponsor, _ := svc.SaveField(ctx, admin, Field{Label: "Sponsor", Type: FieldPerson})
-	analytics, _ := svc.SaveField(ctx, admin, Field{Label: "Analytics", Type: FieldConnection})
-	stage, _ := svc.SaveField(ctx, admin, Field{Label: "Stage", Type: FieldChoice, Options: []string{"Discovery", "Build"}})
-
-	_, err = svc.Create(ctx, priya, CreateInput{Name: "P"})
-	assert.ErrorContains(t, err, "Cost center is required")
-	p, err := svc.Create(ctx, priya, CreateInput{Name: "P", Values: map[string]string{
-		cost.ID: "CC-4410", sponsor.ID: "dana@example.com", analytics.ID: "ga-acme", stage.ID: "Build",
-	}})
-	require.NoError(t, err)
-	_, err = svc.SetMember(ctx, priya, p.ID, MemberInput{Email: "sam@example.com", Role: RoleMember}, nil)
-	require.NoError(t, err)
-	svc.ConnectionVisible = func(_ context.Context, a Actor, _ string) bool { return a.Email == "priya@example.com" }
-
-	v, err := svc.Get(ctx, sam, p.ID)
-	require.NoError(t, err)
-	labels := map[string]FieldValue{}
-	for _, f := range v.Fields {
-		labels[f.Label] = f
-	}
-	assert.NotContains(t, labels, "Cost center", "a Member does not see a leads-only field")
-	assert.Equal(t, "dana@example.com", labels["Sponsor"].Value)
-	assert.True(t, labels["Analytics"].Hidden, "set, without a name the Member cannot see")
-	assert.Empty(t, labels["Analytics"].Value)
-	_, err = svc.Update(ctx, sam, p.ID, Patch{Values: map[string]string{cost.ID: "CC-1"}})
-	require.ErrorIs(t, err, ErrNotAllowed)
-
-	v, err = svc.Get(ctx, priya, p.ID)
-	require.NoError(t, err)
-	assert.Len(t, v.Fields, 4)
-
-	secret := "sk_live_" + "51HxQabcdefghijklmnop"
-	for _, form := range []string{secret, "password=" + base64.StdEncoding.EncodeToString([]byte(secret)), "api_key: " + hex.EncodeToString([]byte(secret))} {
-		_, err = svc.Update(ctx, priya, p.ID, Patch{Values: map[string]string{sponsor.ID: "x@example.com", stage.ID: "Build", analytics.ID: form}})
-		require.Error(t, err, form)
-		assert.Contains(t, err.Error(), "Analytics holds")
-		assert.NotContains(t, err.Error(), secret)
-	}
-	for _, r := range *rec {
-		assert.NotContains(t, r.detail, "value", "an audit row names fields, never values")
-	}
-
-	_, err = svc.Update(ctx, priya, p.ID, Patch{Values: map[string]string{stage.ID: "Launch"}})
-	assert.ErrorContains(t, err, "Stage is one of")
-	_, err = svc.SaveField(ctx, admin, Field{ID: stage.ID, Label: "Stage", Type: FieldChoice, Options: []string{"Discovery"}})
-	assert.ErrorContains(t, err, `1 projects use "Build"`)
-	_, err = svc.SaveField(ctx, admin, Field{ID: sponsor.ID, Label: "Sponsor", Type: FieldText})
-	assert.ErrorContains(t, err, "its type stays person")
-	require.NoError(t, svc.DeleteField(ctx, admin, stage.ID))
-}
-
-func TestCheckValue(t *testing.T) {
-	cases := []struct {
-		f  Field
-		v  string
-		ok bool
-	}{
-		{Field{Type: FieldDate, Label: "Start"}, "2026-12-09", true},
-		{Field{Type: FieldDate, Label: "Start"}, "12/09/2026", false},
-		{Field{Type: FieldLink, Label: "Brief"}, "https://example.com/x", true},
-		{Field{Type: FieldLink, Label: "Brief"}, "javascript:alert(1)", false},
-		{Field{Type: FieldPerson, Label: "Sponsor"}, "not an address", false},
-		{Field{Type: FieldLongText, Label: "Notes"}, "fine", true},
-	}
-	for _, c := range cases {
-		assert.Equal(t, c.ok, checkValue(c.f, c.v) == nil, c.v)
-	}
 }
 
 // TestProjects_LinksOpenNothing: a linked item is listed only to a reader
@@ -494,56 +415,99 @@ func TestHiddenLinks(t *testing.T) {
 	assert.Equal(t, map[string]int{}, hiddenLinks(nil, nil))
 }
 
-// TestProjects_FieldUses (#3097): an administrator's field list carries how
-// many projects hold a value for each field, 0 for one none holds, one fewer
-// after a project clears its value; nobody else's list carries it, and a
-// save ignores a count it is sent.
-func TestProjects_FieldUses(t *testing.T) {
+// TestSecretsAreAnAdministratorsToName (#3158): anyone but an administrator
+// is refused a secret everywhere an item is named, in one sentence that is the
+// same whether or not the secret is there, and the project says nothing of a
+// linked one.
+func TestSecretsAreAnAdministratorsToName(t *testing.T) {
 	ctx := context.Background()
-	svc, repo, _ := fixture()
-	region, err := svc.SaveField(ctx, admin, Field{Label: "Region", Type: FieldChoice, Options: []string{"East", "West"}})
+	svc, repo, rec := fixture()
+	p, err := svc.Create(ctx, priya, CreateInput{Name: "Acme"})
 	require.NoError(t, err)
-	sent := 99
-	launch, err := svc.SaveField(ctx, admin, Field{Label: "Launch date", Type: FieldDate, Uses: &sent})
-	require.NoError(t, err)
-	assert.Nil(t, launch.Uses, "a save ignores the count it is sent")
-	var first string
-	for i := range 12 {
-		p, err := svc.Create(ctx, priya, CreateInput{Name: "P" + string(rune('a'+i)), Values: map[string]string{region.ID: "East"}})
-		require.NoError(t, err)
-		first = p.ID
-	}
+	require.NoError(t, svc.Link(ctx, admin, p.ID, KindSecret, "registrar-login"))
+	require.NoError(t, svc.Link(ctx, priya, p.ID, KindSite, "acme-web"))
 
-	uses := func(a Actor) map[string]*int {
-		list, err := svc.FieldsFor(ctx, a)
-		require.NoError(t, err)
-		out := map[string]*int{}
-		for _, f := range list {
-			out[f.Label] = f.Uses
+	said := map[string]bool{}
+	for _, name := range []string{"registrar-login", "no-such-secret"} {
+		for what, ask := range map[string]func() error{
+			"link":          func() error { return svc.Link(ctx, priya, p.ID, KindSecret, name) },
+			"unlink":        func() error { return svc.Unlink(ctx, priya, p.ID, KindSecret, name) },
+			"projects of":   func() error { _, err := svc.ProjectsOf(ctx, priya, KindSecret, name); return err },
+			"items' own":    func() error { _, err := svc.ItemsProjects(ctx, priya, KindSecret, []string{name}); return err },
+			"items":         func() error { _, err := svc.ItemsOf(ctx, priya, p.ID, KindSecret, name); return err },
+			"items within":  func() error { _, err := svc.ItemsWithin(ctx, priya, p.ID, KindSecret, name); return err },
+			"linked ids":    func() error { _, err := svc.LinkedIDs(ctx, priya, p.ID, KindSecret, true); return err },
+			"kind's counts": func() error { _, err := svc.KindCounts(ctx, priya, KindSecret, true); return err },
+		} {
+			err := ask()
+			require.ErrorIs(t, err, ErrNotAllowed, what)
+			said[err.Error()] = true
 		}
-		return out
+		out, err := svc.LinkMany(ctx, priya, p.ID, []LinkItem{{Kind: KindSecret, Item: name}}, false)
+		require.NoError(t, err)
+		require.Len(t, out.Skipped, 1)
+		said[out.Skipped[0].Reason] = true
 	}
-	got := uses(admin)
-	require.NotNil(t, got["Region"])
-	assert.Equal(t, 12, *got["Region"])
-	require.NotNil(t, got["Launch date"])
-	assert.Zero(t, *got["Launch date"], "a field no project uses is 0, not absent")
-	for label, n := range uses(priya) {
-		assert.Nil(t, n, "%s: a non-administrator's list carries no count", label)
-	}
+	assert.Len(t, said, 1, "one refusal, whatever is asked: %v", said)
+	assert.Len(t, repo.links, 2, "nothing was linked or unlinked")
 
-	_, err = svc.Update(ctx, priya, first, Patch{Values: map[string]string{region.ID: ""}})
+	for _, who := range []Actor{priya, admin} {
+		v, err := svc.Get(ctx, who, p.ID)
+		require.NoError(t, err)
+		assert.NotContains(t, v.Items, KindSecret)
+		assert.NotContains(t, v.ItemsHidden, KindSecret)
+	}
+	items, err := svc.ItemsOf(ctx, priya, p.ID, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, 11, *uses(admin)["Region"], "a cleared value is one fewer")
+	assert.NotContains(t, items, KindSecret)
 
-	svc.Repo = countsFail{repo}
-	_, err = svc.FieldsFor(ctx, admin)
-	assert.Error(t, err)
+	items, err = svc.ItemsOf(ctx, admin, p.ID, KindSecret, "")
+	require.NoError(t, err)
+	assert.Len(t, items[KindSecret], 1)
+	in, err := svc.ProjectsOf(ctx, admin, KindSecret, "registrar-login")
+	require.NoError(t, err)
+	assert.Len(t, in, 1)
+	require.NoError(t, svc.Unlink(ctx, admin, p.ID, KindSecret, "registrar-login"))
+	last := (*rec)[len(*rec)-1]
+	assert.Equal(t, recorded{"unlink", p.ID, map[string]any{"kind": KindSecret, "item": "registrar-login"}}, last)
 }
 
-// countsFail is a store whose field counts cannot be read.
-type countsFail struct{ *memRepo }
+// TestWithinAndTrees: a project with the ones below it, nearest first, and
+// each active project with its own.
+func TestWithinAndTrees(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := fixture()
+	ids := make([]string, 0, 3)
+	parent := ""
+	for _, name := range []string{"A", "B", "C"} {
+		p, err := svc.Create(ctx, priya, CreateInput{Name: name, Parent: parent})
+		require.NoError(t, err)
+		ids, parent = append(ids, p.ID), p.ID
+	}
+	names := func(refs []Ref) string {
+		out := make([]string, 0, len(refs))
+		for _, r := range refs {
+			out = append(out, r.Name)
+		}
+		return strings.Join(out, "")
+	}
+	got, err := svc.Within(ctx, priya, ids[0], true)
+	require.NoError(t, err)
+	assert.Equal(t, "ABC", names(got))
+	got, err = svc.Within(ctx, priya, ids[0], false)
+	require.NoError(t, err)
+	assert.Equal(t, "A", names(got))
+	_, err = svc.Within(ctx, victor, ids[0], true)
+	require.ErrorIs(t, err, ErrNotFound)
 
-func (countsFail) FieldUseCounts(context.Context) (map[string]int, error) {
-	return nil, errors.New("db down")
+	archived := StatusArchived
+	_, err = svc.Update(ctx, priya, ids[2], Patch{Status: &archived})
+	require.NoError(t, err)
+	trees, err := svc.Trees(ctx, priya, true)
+	require.NoError(t, err)
+	require.Len(t, trees, 2, "an archived project has no count of its own")
+	assert.Equal(t, "ABC", names(trees[0]))
+	trees, err = svc.Trees(ctx, priya, false)
+	require.NoError(t, err)
+	assert.Equal(t, "A", names(trees[0]))
 }

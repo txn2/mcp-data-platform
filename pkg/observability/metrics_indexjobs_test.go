@@ -3,7 +3,10 @@ package observability
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -160,5 +163,52 @@ func TestIndexJobSeries_StartAtZero(t *testing.T) {
 	m.IndexJobFinished(ctx, "tools", "manual_retry", "succeeded", time.Second)
 	if body := scrapeMetrics(t, m.Handler()); !strings.Contains(body, `indexjob_jobs_total{kind="tools",outcome="succeeded",trigger="manual_retry"} 1`) {
 		t.Error("the first job did not count from zero")
+	}
+}
+
+// TestIndexJobSeries_DurationsStartEmpty: a completed pass's duration is
+// scraped as an empty histogram for every kind before its first pass, so a rate
+// over it sees that pass, and from then on once, with the pass in it. Scrapes
+// beside the recording never hold one series twice, which fails a scrape.
+func TestIndexJobSeries_DurationsStartEmpty(t *testing.T) {
+	m := newEnabledMetrics(t)
+	ctx := context.Background()
+	m.IndexJobSeries(ctx, []string{"tools", "calls"}, []string{"write"}, []string{"succeeded", "failed"})
+
+	count := func(kind string) string {
+		return `indexjob_duration_seconds_count{kind="` + kind + `",outcome="succeeded"} `
+	}
+	body := scrapeMetrics(t, m.Handler())
+	for _, want := range []string{
+		count("tools") + "0", count("calls") + "0",
+		`indexjob_duration_seconds_bucket{kind="tools",outcome="succeeded",le="3600"} 0`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("scrape missing %q", want)
+		}
+	}
+	var done sync.WaitGroup
+	for range 4 {
+		done.Go(func() {
+			for range 50 {
+				rec := httptest.NewRecorder()
+				m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/metrics", http.NoBody))
+				if rec.Code != http.StatusOK {
+					t.Errorf("a scrape beside the first pass answered %d: %s", rec.Code, rec.Body)
+					return
+				}
+			}
+		})
+	}
+	m.IndexJobFinished(ctx, "tools", "write", "succeeded", time.Second)
+	m.IndexJobFinished(ctx, "calls", "write", "failed", time.Second)
+	done.Wait()
+
+	body = scrapeMetrics(t, m.Handler())
+	if !strings.Contains(body, count("tools")+"1") || strings.Contains(body, count("tools")+"0") {
+		t.Error("the first pass should be the kind's one series")
+	}
+	if !strings.Contains(body, count("calls")+"0") {
+		t.Error("a pass that failed should leave the kind's completed passes at zero")
 	}
 }

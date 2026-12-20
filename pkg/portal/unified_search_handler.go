@@ -2,8 +2,11 @@ package portal
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/httpjson"
 )
 
 // SearchRouter is the unified knowledge-search federation behind the portal's
@@ -28,6 +31,9 @@ type SearchQuery struct {
 	Sources    []string
 	Caller     SearchCaller
 	Limit      int
+	// Attributes is the attribute filters an address carries (#3156):
+	// client-project.billing-code:is:ACME-2041.
+	Attributes []string
 }
 
 // SearchCaller is the resolved requester identity per-user providers scope on.
@@ -66,6 +72,10 @@ type SearchHit struct {
 	Status     string   `json:"status,omitempty"`
 	EntityURNs []string `json:"entity_urns,omitempty"`
 	Dimension  string   `json:"dimension,omitempty"`
+	// Matched is how an item matched by its attributes, and PortalURL where
+	// it opens.
+	Matched   []string `json:"matched,omitempty" example:"Billing code ACME-2041, through Acme website"`
+	PortalURL string   `json:"portal_url,omitempty" example:"/portal/sites/acme-web"`
 }
 
 // SearchCoverage reports, per source, how many records matched versus how many
@@ -120,6 +130,7 @@ type searchResponse struct {
 // @Param        entity_urns  query  string  false  "Entity-keyed lookup (repeatable)"
 // @Param        status       query  string  false  "Insight review status filter"
 // @Param        sources      query  string  false  "Narrow to specific sources (repeatable)"
+// @Param        attr         query  []string  false  "Attribute filters, every one of which must match: <group>.<attribute>:<is|contains|before|after|between|set|not_set|id>:<value>"  collectionFormat(multi)
 // @Param        limit        query  int     false  "Display budget across all sources"
 // @Success      200  {object}  searchResponse
 // @Failure      400  {object}  problemDetail
@@ -136,9 +147,10 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	intent := strings.TrimSpace(r.URL.Query().Get(paramQuery))
-	entityURNs := queryValues(r, "entity_urns")
-	if intent == "" && len(entityURNs) == 0 {
-		writeError(w, http.StatusBadRequest, "query parameter 'q' or 'entity_urns' is required")
+	entityURNs := httpjson.Values(r, "entity_urns")
+	attributes := r.URL.Query()["attr"]
+	if intent == "" && len(entityURNs) == 0 && len(attributes) == 0 {
+		writeError(w, http.StatusBadRequest, "query parameter 'q', 'entity_urns' or 'attr' is required")
 		return
 	}
 
@@ -146,10 +158,16 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		Intent:     intent,
 		EntityURNs: entityURNs,
 		Status:     strings.TrimSpace(r.URL.Query().Get("status")),
-		Sources:    queryValues(r, "sources"),
+		Sources:    httpjson.Values(r, "sources"),
 		Caller:     h.callerFor(user),
 		Limit:      intParam(r, paramLimit, 0),
+		Attributes: attributes,
 	})
+	var refused interface{ Refusal() string }
+	if errors.As(err, &refused) {
+		writeError(w, http.StatusBadRequest, refused.Refusal())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "search failed")
 		return
@@ -194,47 +212,4 @@ func (h *Handler) callerFor(user *User) SearchCaller {
 // apply_knowledge capability.
 func (h *Handler) userHasApplyKnowledge(user *User) bool {
 	return h.access.HasApplyKnowledge(user)
-}
-
-// queryValues returns the trimmed, non-empty values for a query parameter,
-// accepting both repeated keys (?sources=a&sources=b) and comma-separated lists
-// (?sources=a,b). It returns nil when none are present so the router treats the
-// federation as unrestricted.
-func queryValues(r *http.Request, key string) []string {
-	raw := r.URL.Query()[key]
-	if len(raw) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(raw))
-	for _, v := range raw {
-		for _, part := range splitOutsideParens(v) {
-			if p := strings.TrimSpace(part); p != "" {
-				out = append(out, p)
-			}
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// splitOutsideParens splits a comma-separated list at the commas outside
-// parentheses, so a catalog reference whose tuple holds commas
-// (mcp:dataset:(trino,warehouse,a.b.c)) stays one value.
-func splitOutsideParens(v string) []string {
-	var out []string
-	depth, start := 0, 0
-	for i, r := range v {
-		switch {
-		case r == '(':
-			depth++
-		case r == ')' && depth > 0:
-			depth--
-		case r == ',' && depth == 0:
-			out = append(out, v[start:i])
-			start = i + 1
-		}
-	}
-	return append(out, v[start:])
 }

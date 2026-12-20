@@ -52,7 +52,7 @@ webhook handler and dropped the column, and added the read-only view
 |---|---|
 | `handler_set` | Adds a handler of `kind` with that kind's settings, or changes the one `handler` names |
 | `handler_list` | One script's handlers (`name`), each described as `handler_get` describes it; with no `name`, the handlers of the caller's scripts (every script's for an administrator); `kind` narrows to one kind |
-| `handler_get` | One handler, by its id (`handler`) |
+| `handler_get` | One handler, by its id (`handler`). A webhook handler whose latest events started no run says so in `events_not_run` ([An event that starts no run](running.md#running-one-for-each-event-a-webhook-source-stores)) |
 | `handler_enable`, `handler_disable` | Turns one handler on or off, by its id; a disabled endpoint answers 404 and a disabled schedule or webhook handler starts nothing |
 | `handler_delete` | Removes one handler, by its id |
 | `form_preview` | Opens a preview of the script's form ([Publishing a form](endpoints.md#publishing-a-form)) |
@@ -82,7 +82,9 @@ does with no `handler` depends on the kind:
   already runs for keeps its handler and turns it on. With `handler`, nothing
   changes: a handler's source does not change, and saving a handler that is
   off leaves it off (`handler_enable` turns it on). To move a script to another
-  source, add a handler for the new source and delete the old one.
+  source, add a handler for the new source and delete the old one. A script
+  that needs a value an event does not give, a required parameter with no
+  default, is refused, naming the parameter (#3193).
 
 `handler_list` with `kind=endpoint` includes forms. Its rows without `name`
 carry each handler's `id`, `kind`, `type`, `script_id`, `script_name`,

@@ -6,6 +6,7 @@ import { AssetTable } from "./AssetTable";
 import { AssetFilterBar } from "./AssetFilterBar";
 import { CollectionTable } from "@/pages/collections/browse/CollectionTable";
 import { SectionIntro } from "@/components/patterns/SectionIntro";
+import type { ProjectListing } from "@/components/projects/ProjectListing";
 import { renderWithQuery } from "@/test/applicationHarness";
 
 // #2723: below 768px the lists are rows a person can read, the filters fold
@@ -36,6 +37,21 @@ function asset(id: string, extra: Partial<Asset> = {}): Asset {
     ...extra,
   } as unknown as Asset;
 }
+
+const listing: ProjectListing = {
+  param: { project: "", sub: true },
+  setParam: vi.fn(),
+  reread: vi.fn(),
+  terms: [],
+  setTerms: vi.fn(),
+  matches: {},
+  refused: null,
+  tags: {},
+  scoped: false,
+  keep: () => true,
+  shows: () => true,
+  name: "this project",
+};
 
 describe("Assets on a phone (#2723)", () => {
   it("is rows with the name, type, status and one line of who, when and size; no table and no tags", () => {
@@ -137,8 +153,7 @@ describe("Assets on a phone (#2723)", () => {
         owners={[]}
         onOwnersChange={vi.fn()}
         authorFacets={[]}
-        project={{ project: "", sub: true }}
-        onProjectChange={vi.fn()}
+        projects={listing}
         sort={DEFAULT_ASSET_SORT}
         onSortChange={vi.fn()}
         sortDisabled={false}

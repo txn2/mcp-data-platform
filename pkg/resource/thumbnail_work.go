@@ -63,6 +63,7 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (query st
 			SELECT id FROM resources
 			WHERE thumbnail_due_at <= now()
 			  AND (thumbnail_claimed_until IS NULL OR thumbnail_claimed_until < now())
+			  AND ` + dueTypeWhere("$2") + `
 			  AND ` + thumbnailOwedWhere(owedParams{capturable: "$2", large: "$3", renderer: "$4", themeable: "$5", shadows: "$7"}) + `
 			ORDER BY thumbnail_due_at DESC
 			LIMIT $6
@@ -123,6 +124,13 @@ type owedParams struct {
 	capturable, large, renderer, themeable, shadows string
 }
 
+// dueTypeWhere keeps the due files of a type some family draws, before the owed
+// rule asks the rest. It is not part of that rule, whose text a sweep is
+// recorded under: it changes how fast the rule is answered and not its answer.
+func dueTypeWhere(capturable string) string {
+	return thumbtypes.DueTypeExpr("resources", "mime_type", capturable)
+}
+
 // thumbnailOwedWhere is when a resource is owed a tile, whoever holds it: the
 // claim's predicate, without the lease.
 func thumbnailOwedWhere(p owedParams) string {
@@ -155,6 +163,7 @@ func buildThumbnailBacklog(renderer int) (query string, args []any) {
 		COUNT(*) FILTER (WHERE thumbnail_claimed_until >= now())
 		FROM resources
 		WHERE thumbnail_due_at IS NOT NULL
+		  AND ` + dueTypeWhere("$1") + `
 		  AND ` + thumbnailOwedWhere(owedParams{capturable: "$1", large: "$2", renderer: "$3", themeable: "$4", shadows: "$5"})
 	return query, owedArgs(renderer)
 }

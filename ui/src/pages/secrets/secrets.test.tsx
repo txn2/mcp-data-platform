@@ -5,8 +5,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
+import { getResponse } from "msw";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockSecrets } from "@/mocks/data/secrets";
+import { projectHandlers } from "@/mocks/handlers/projects";
+import { projectSecretHandlers } from "@/mocks/handlers/projectSecrets";
 
 const h = vi.hoisted(() => ({
   list: { data: undefined as unknown, isLoading: false, isError: false },
@@ -69,10 +74,22 @@ import { AdminSecretRoutes } from "./AdminSecretRoutes";
 const nav = vi.fn();
 const back = vi.fn();
 const at = (route: string) =>
-  render(<AdminSecretRoutes route={route} onNavigate={nav} onBack={back} />);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AdminSecretRoutes route={route} onNavigate={nav} onBack={back} />
+    </QueryClientProvider>,
+  );
 
 beforeEach(() => {
   cleanup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, window.location.origin);
+      const res = await getResponse([...projectSecretHandlers, ...projectHandlers], new Request(url, init));
+      return res ?? new Response(JSON.stringify({ detail: "no handler" }), { status: 404 });
+    }),
+  );
   h.list = { data: { secrets: mockSecrets }, isLoading: false, isError: false };
   h.one = { data: mockSecrets[0], isLoading: false, error: null };
   h.put.mockReset();
@@ -326,5 +343,66 @@ describe("Secret editor", () => {
   it("renders nothing for a path outside the section", () => {
     const { container } = at("/admin/secrets/a/b");
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("the Project filter on Secrets (#3158)", () => {
+  const go = (search: string) => {
+    window.history.replaceState(null, "", `/portal/admin/secrets${search}`);
+    at("/admin/secrets");
+  };
+  const cells = () =>
+    within(screen.getByRole("table"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => within(r).getAllByRole("cell").slice(0, 2).map((c) => c.textContent).join(" | "));
+
+  it("lists a project's secrets with why, an application's own marked with its application", async () => {
+    go("?project=prj_web");
+    expect(await screen.findByRole("columnheader", { name: "Why it is in this project" })).toBeInTheDocument();
+    expect(cells()).toEqual([
+      expect.stringMatching(/^billing_api_key.*\| Named by BILLING_KEY in booking\/prod$/),
+      "payments-keyApplication booking | Stored by application booking2 people have stored their own",
+      expect.stringMatching(/^portal_mfa.*\| Linked by an administrator$/),
+      expect.stringMatching(/^portal_password.*\| Client secret of the sign-in for booking\/prod$/),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "payments-key" }));
+    expect(nav).toHaveBeenCalledWith("/applications/booking");
+    fireEvent.change(screen.getByLabelText("Search secrets"), { target: { value: "client" } });
+    expect(cells()).toHaveLength(1);
+    expect(window.location.search).toBe("?project=prj_web&q=client");
+  });
+
+  it("chooses a project from the filter, says how many each has, and keeps it in the address", async () => {
+    go("");
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Project: Any" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("option", { name: /Northwind website ?4/ }));
+    // The menu stays open over the page, which is hidden from it until then.
+    expect(await screen.findByRole("button", { name: "Project: Northwind website", hidden: true })).toBeInTheDocument();
+    expect(window.location.search).toBe("?project=prj_web");
+  });
+
+  it("says when no secret belongs to the project's work", async () => {
+    go("?project=prj_report");
+    expect(await screen.findByText("No secret belongs to Quarterly reporting's work.")).toBeInTheDocument();
+  });
+
+  it("lists the secrets in no project", async () => {
+    go("?project=none");
+    h.list = { data: { secrets: [...mockSecrets, { ...mockSecrets[0]!, name: "unused" }] }, isLoading: false, isError: false };
+    cleanup();
+    at("/admin/secrets");
+    await waitFor(() => expect(cells()).toEqual([expect.stringMatching(/^unused/)]));
+  });
+
+  it.each([
+    ["linked by an administrator", "portal_mfa"],
+    ["whose work uses it", "billing_api_key"],
+  ])("names a secret's projects on its own page, one %s", async (_why, name) => {
+    h.one = { data: mockSecrets.find((s) => s.name === name), isLoading: false, error: null };
+    at(`/admin/secrets/${name}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Northwind website" }));
+    expect(nav).toHaveBeenCalledWith("/projects/prj_web");
+    expect(screen.getByRole("button", { name: "Add to project" })).toBeInTheDocument();
   });
 });

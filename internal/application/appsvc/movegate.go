@@ -17,8 +17,8 @@ import (
 // which a person decides (#2968).
 const (
 	MoveRelease  = "release"
-	MovePromote  = "promote"
-	MoveRollback = "rollback"
+	MovePromote  = application.MovePromote
+	MoveRollback = application.MoveRollback
 )
 
 // MoveKeyPrefix is what every application move's key starts with.

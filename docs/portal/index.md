@@ -39,6 +39,7 @@ follows in alphabetical order.
 | [Resources](resources.md) | Libraries, folders, uploads, revisions, and registering a CSV as a table |
 | [Activity](activity.md) | Your sessions, the calls they made, and what each one was for |
 | [APIs](apis.md) | The operations a caller may invoke, and the gateway call each one produces |
+| [Attributes](attributes.md) | Billing codes, contacts and other details on projects and other work: filling them in, filtering lists by them, and all work with one value |
 | [Automations](scripts.md) | Work that runs on a schedule or on request, built as scripts: a script's schedule, source, versions, runs, and state |
 | [Inbox](feedback.md) | Everything addressed to you: what is waiting on you, the feedback you take part in, and every notification, emailed or not |
 | [Knowledge and Memory](knowledge.md) | Promoted pages, the catalog, the graph, insights, and captured memory |

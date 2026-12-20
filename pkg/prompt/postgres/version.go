@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
 
@@ -72,11 +73,11 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO prompt_versions (prompt_id, version, display_name, description,
 		                             content, arguments, tags, author, status,
-		                             approved_by, approved_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		                             approved_by, approved_at, by_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		ins.PromptID, ins.Version, ins.Snapshot.DisplayName, ins.Snapshot.Description,
 		ins.Snapshot.Content, argsJSON, pq.Array(tags), ins.Author, ins.Status,
-		ins.ApprovedBy, ins.ApprovedAt,
+		ins.ApprovedBy, ins.ApprovedAt, producedby.ByAgent(ctx),
 	)
 	if err != nil {
 		return fmt.Errorf("insert prompt version: %w", err)

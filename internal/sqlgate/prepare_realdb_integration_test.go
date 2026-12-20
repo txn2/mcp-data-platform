@@ -30,6 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
@@ -44,6 +45,7 @@ import (
 	portalstore "github.com/txn2/mcp-data-platform/internal/portal/portalstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
+	"github.com/txn2/mcp-data-platform/internal/project/timeline"
 	"github.com/txn2/mcp-data-platform/internal/sqlgate"
 	"github.com/txn2/mcp-data-platform/internal/sqlrank"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
@@ -138,6 +140,8 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/approval":             {approval.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun":     {callrun.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity":    {capacity.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":  {attrstore.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/project/timeline":     {timeline.SQLSamples, 7},
 }
 
 func TestStoreStatementsPrepare_RealDB(t *testing.T) {

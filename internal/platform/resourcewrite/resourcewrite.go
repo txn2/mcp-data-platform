@@ -193,7 +193,7 @@ func (w *Writer) Update(
 	if err := resource.UpdateFields(ctx, w.deps, &claims, res, u); err != nil {
 		return nil, fmt.Errorf("could not update the managed resource: %w", err)
 	}
-	updated, err := w.deps.Store.Get(ctx, id)
+	updated, err := w.deps.Store.Get(ctx, res.ID)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the updated resource: %w", err)
 	}
@@ -203,13 +203,18 @@ func (w *Writer) Update(
 
 // DescribeFolder sets what a folder holds, which its one search entry is
 // matched on when its files are not indexed themselves (#2111), under the
-// authority to add files to the library.
+// authority to add files to the library. With an empty description it only
+// answers whether the folder is there for the caller to change.
 func (w *Writer) DescribeFolder(ctx context.Context, addr toolkit.ResourceAddress, description string, claims resource.Claims) error {
 	scope, scopeID := resource.ResolveScopeFor(resource.Scope(strings.TrimSpace(addr.Scope)),
 		strings.TrimSpace(addr.ScopeID), claims)
-	err := resource.DescribeFolder(ctx, w.deps, &claims, resource.NewFolder{
-		Library: resource.ScopeFilter{Scope: scope, ScopeID: scopeID}, Path: addr.Path,
-	}, description)
+	f := resource.NewFolder{Library: resource.ScopeFilter{Scope: scope, ScopeID: scopeID}, Path: addr.Path}
+	var err error
+	if description == "" {
+		err = w.changeableFolder(ctx, f, claims)
+	} else {
+		err = resource.DescribeFolder(ctx, w.deps, &claims, f, description)
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -222,6 +227,28 @@ func (w *Writer) DescribeFolder(ctx context.Context, addr toolkit.ResourceAddres
 	}
 }
 
+// changeableFolder refuses a folder the caller may not write into, and one the
+// library does not hold, as describing it would.
+func (w *Writer) changeableFolder(ctx context.Context, f resource.NewFolder, claims resource.Claims) error {
+	if w.deps.Folders == nil {
+		return resource.ErrFoldersUnsupported
+	}
+	if err := resource.ValidateScope(f.Library.Scope, f.Library.ScopeID); err != nil {
+		return err
+	}
+	if err := resource.ValidatePath(f.Path); err != nil {
+		return err
+	}
+	if !claims.CanWriteFolder(f.Library.Scope, f.Library.ScopeID, f.Path) {
+		return resource.ErrMoveForbidden
+	}
+	held, err := w.deps.Folders.FolderExists(ctx, f.Library, f.Path)
+	if err == nil && !held {
+		return resource.ErrFolderEmpty
+	}
+	return err
+}
+
 // Get reads a resource the caller may see, so a surface can settle what a
 // replacement is about to change before it changes it -- the stored filename a
 // replacement must keep, and whether the file is there at all, before a payload
@@ -230,20 +257,13 @@ func (w *Writer) DescribeFolder(ctx context.Context, addr toolkit.ResourceAddres
 // A resource the caller cannot see reads as absent: those two are deliberately
 // one answer, because a caller who should not learn the resource exists must not
 // be able to tell them apart. A read that FAILED is a third answer and stays
-// one, for the reason given at the check below.
-func (w *Writer) Get(ctx context.Context, id string, claims resource.Claims) (*resource.Resource, error) {
-	res, err := w.deps.Store.Get(ctx, id)
-	if err != nil && !resource.IsNotFound(err) {
-		// A store that could not answer is not a store that answered "no". A
-		// scheduled run told its file is gone would stop refreshing it and say
-		// so in the run log; told the lookup failed, it retries on its next
-		// fire. Only the absent-or-forbidden pair is deliberately one answer.
-		return nil, fmt.Errorf("could not read the managed resource: %w", err)
-	}
-	if res == nil || !resource.CanAccessResource(claims, res) {
-		return nil, fmt.Errorf("there is no managed resource %q you can see: %w", id, ErrNoSuchResource)
-	}
-	return res, nil
+// one: a scheduled run told its file is gone would stop refreshing it and say
+// so in the run log; told the lookup failed, it retries on its next fire.
+//
+// name is the resource's id, or its address (#3196). Every method of the
+// writer that takes one takes either, and acts on the file it finds.
+func (w *Writer) Get(ctx context.Context, name string, claims resource.Claims) (*resource.Resource, error) {
+	return claims.Find(ctx, w.deps.Store, w.deps.URIScheme, name)
 }
 
 func (w *Writer) notify(res *resource.Resource) {

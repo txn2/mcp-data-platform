@@ -11,7 +11,10 @@ describe("isKnownRoute", () => {
     expect(isKnownRoute("/admin/calls/call-1")).toBe(true);
     expect(isKnownRoute("/collections/c-1/assets/a-1")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/edit")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/timeline")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/history")).toBe(false);
+    expect(isKnownRoute("/attributes/client-project/billing-code/ACME-2041")).toBe(true);
+    expect(isKnownRoute("/attributes/client-project")).toBe(false);
     // Each folder of a project's Resources tab is its own address (#2996).
     expect(isKnownRoute("/projects/prj_1/resources/designs/logos")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/resources/")).toBe(false);

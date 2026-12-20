@@ -55,38 +55,34 @@ const (
 	KindWebhookSource = "webhook_source"
 	// KindDataset is a catalog table, by its mcp:dataset: reference (#2996).
 	KindDataset = "dataset"
+	// KindSecret is a stored secret an administrator linked ahead of the work
+	// that will use it (#3158). Its name is shown to administrators alone, so
+	// nobody else links, unlinks, lists or looks one up.
+	KindSecret = "secret"
 )
 
 // Kinds is every kind a project links, in the order the Overview shows them.
 var Kinds = []string{
 	KindSite, KindApplication, KindAutomation, KindAsset, KindCollection, KindResource, KindResourceFolder,
-	KindKnowledgePage, KindPrompt, KindConnection, KindWebhookSource, KindDataset,
+	KindKnowledgePage, KindPrompt, KindConnection, KindWebhookSource, KindDataset, KindSecret,
 }
 
 // adminLinked reports whether only an administrator links an item of kind
 // k: linking a webhook source shows its name and health to the project's
-// team, which is a disclosure an administrator chooses.
-func adminLinked(k string) bool { return k == KindWebhookSource }
+// team, which is a disclosure an administrator chooses, and a secret's name
+// is an administrator's to know.
+func adminLinked(k string) bool { return k == KindWebhookSource || k == KindSecret }
 
-// The types a field has.
-const (
-	FieldText       = "text"
-	FieldLongText   = "long_text"
-	FieldDate       = "date"
-	FieldLink       = "link"
-	FieldPerson     = "person"
-	FieldChoice     = "choice"
-	FieldConnection = "connection"
-)
-
-// FieldTypes is every type a field has.
-var FieldTypes = []string{FieldText, FieldLongText, FieldDate, FieldLink, FieldPerson, FieldChoice, FieldConnection}
-
-// The visibilities a field has: the whole team, or leads and administrators.
-const (
-	VisibleTeam  = "team"
-	VisibleLeads = "leads"
-)
+// adminNamed refuses a request naming a secret from anyone but an
+// administrator (#3158): before anything is looked up, and in words that name
+// nothing, so the refusal reads the same whether or not the secret exists or
+// is linked.
+func adminNamed(actor Actor, kind string) error {
+	if kind == KindSecret && !actor.Admin {
+		return notAllowed("only an administrator links, unlinks or looks up a secret")
+	}
+	return nil
+}
 
 // Errors read by identity.
 var (
@@ -155,26 +151,6 @@ type Member struct {
 	// have (#2988), which grants nothing: one stored before team writes were
 	// checked, or a persona since removed.
 	UnknownPersona bool `json:"unknown_persona,omitempty"`
-}
-
-// Field is a field definition.
-type Field struct {
-	ID         string   `json:"id" example:"fld_cost_center"`
-	Label      string   `json:"label" example:"Cost center"`
-	Type       string   `json:"type" example:"text"`
-	Required   bool     `json:"required"`
-	Visibility string   `json:"visibility" example:"leads"`
-	Help       string   `json:"help,omitempty"`
-	Options    []string `json:"options"`
-	Position   int      `json:"position"`
-	// ShowInLists makes the field a column of project lists: the
-	// sub-projects table and the index (#2987).
-	ShowInLists bool      `json:"show_in_lists"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	// Uses is how many projects hold a value for the field (#3097), listed to
-	// administrators only and absent for anyone else. A save ignores it.
-	Uses *int `json:"uses,omitempty" example:"12"`
 }
 
 // Link is an item linked to a project.

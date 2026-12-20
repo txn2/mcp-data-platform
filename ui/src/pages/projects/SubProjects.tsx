@@ -1,62 +1,65 @@
 import { useMemo, useState } from "react";
 import { atLeast, useProjects, useProjectWork, type ProjectView, type ProjectWorkItem, type SubProject } from "@/api/portal/hooks/projects";
+import { ListedAttributes, ListedValue, useListedColumns, useListedValues, valueOf } from "@/components/attributes/ListedAttributes";
+import { compareValues, sortable } from "@/components/attributes/attributeFormat";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { compareNames } from "@/lib/sortByName";
-import { inApp, matchesItem } from "./ItemSection";
+import { inApp } from "@/lib/inApp";
+import { matchesItem } from "./ItemSection";
 import { SortHead, type SortState } from "./SectionTable";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KIND_LABEL, formatDate } from "./projectFormat";
 
 interface Col {
   label: string;
-  sort: (p: SubProject) => string | number;
+  /** Puts two rows in this column's order, null for a column with no order. */
+  compare: ((a: SubProject, b: SubProject, asc: boolean) => number) | null;
   render: (p: SubProject) => React.ReactNode;
 }
 
-/** listFields is the fields marked to show in project lists, in the order the first sub-project carries them. */
-function listFields(subs: SubProject[]): { id: string; label: string }[] {
-  const seen = new Map<string, string>();
-  for (const s of subs) for (const f of s.fields) if (!seen.has(f.id)) seen.set(f.id, f.label);
-  return [...seen].map(([id, label]) => ({ id, label }));
-}
+const byText = (of: (p: SubProject) => string): Col["compare"] => (a, b, asc) => (asc ? 1 : -1) * compareNames(of(a), of(b));
+const byNumber = (of: (p: SubProject) => number): Col["compare"] => (a, b, asc) => (asc ? 1 : -1) * (of(a) - of(b));
 
 // SubProjectsTable is a parent project's sub-projects at the top of its
-// Overview (#2987): status, Leads, the fields an administrator marks to show
-// in project lists, what each holds and when it last changed, sortable. A
+// Overview (#2987): status, Leads, the attributes shown in lists (#3156),
+// what each holds and when it last changed, sortable. A
 // sub-project the reader cannot open is not listed or counted by the server.
-export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
-  const subs = view.sub_projects ?? [];
+export function SubProjectsTable(props: { view: ProjectView; onNavigate: (path: string) => void }) {
+  const subs = props.view.sub_projects ?? [];
+  if (subs.length === 0) return <NoSubProjects {...props} />;
+  return (
+    <ListedAttributes kind="project" ids={subs.map((s) => s.id)} onNavigate={props.onNavigate}>
+      <SubProjectRows {...props} subs={subs} />
+    </ListedAttributes>
+  );
+}
+
+function SubProjectRows({ view, subs, onNavigate }: { view: ProjectView; subs: SubProject[]; onNavigate: (path: string) => void }) {
   const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [sort, setSort] = useState<SortState>({ col: -1, asc: true });
   const projects = useProjects("active").data?.projects ?? [];
-  const fields = listFields(subs);
+  const listed = useListedColumns();
+  const values = useListedValues();
   const archivedCount = subs.filter((s) => s.status === "archived").length;
   const columns: Col[] = [
-    { label: "Status", sort: (p) => p.status, render: (p) => <Badge variant={p.status === "archived" ? "secondary" : "default"}>{p.status === "archived" ? "Archived" : "Active"}</Badge> },
-    { label: "Lead", sort: (p) => p.leads.join(", "), render: (p) => p.leads.join(", ") || "—" },
-    ...fields.map((f) => ({
-      label: f.label,
-      sort: (p: SubProject) => p.fields.find((x) => x.id === f.id)?.value ?? "",
-      render: (p: SubProject) => p.fields.find((x) => x.id === f.id)?.value || "—",
-    })),
-    { label: "Items", sort: (p) => p.item_count, render: (p) => p.item_count },
-    { label: "People", sort: (p) => p.team_size, render: (p) => p.team_size },
-    { label: "Last change", sort: (p) => p.updated_at, render: (p) => formatDate(p.updated_at) },
+    { label: "Status", compare: byText((p) => p.status), render: (p) => <Badge variant={p.status === "archived" ? "secondary" : "default"}>{p.status === "archived" ? "Archived" : "Active"}</Badge> },
+    { label: "Lead", compare: byText((p) => p.leads.join(", ")), render: (p) => p.leads.join(", ") || "—" },
+    ...listed.map(
+      (c): Col => ({
+        label: c.label,
+        compare: sortable(c) ? (a, b, asc) => compareValues(valueOf(values[a.id], c.ref), valueOf(values[b.id], c.ref), asc) : null,
+        render: (p) => <ListedValue id={p.id} column={c} />,
+      }),
+    ),
+    { label: "Items", compare: byNumber((p) => p.item_count), render: (p) => p.item_count },
+    { label: "People", compare: byNumber((p) => p.team_size), render: (p) => p.team_size },
+    { label: "Last change", compare: byText((p) => p.updated_at), render: (p) => formatDate(p.updated_at) },
   ];
-  const by = sort.col < 0 ? (p: SubProject) => p.name : columns[sort.col]!.sort;
-  const dir = sort.asc ? 1 : -1;
-  const rows = subs
-    .filter((s) => archived || s.status !== "archived")
-    .sort((a, b) => {
-      const x = by(a);
-      const y = by(b);
-      const c = typeof x === "number" && typeof y === "number" ? x - y : compareNames(String(x), String(y));
-      return dir * (c || compareNames(a.name, b.name));
-    });
-  if (subs.length === 0) return <NoSubProjects view={view} onNavigate={onNavigate} />;
+  const compare = (sort.col < 0 ? null : columns[sort.col]?.compare) ?? byText((p) => p.name)!;
+  const rows = subs.filter((s) => archived || s.status !== "archived").sort((a, b) => compare(a, b, sort.asc) || compareNames(a.name, b.name));
   return (
     <section aria-labelledby="sub-projects" className="overflow-hidden rounded-xl border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
@@ -79,9 +82,7 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
         <TableHeader>
           <TableRow>
             <SortHead label="Name" col={-1} sort={sort} onSort={setSort} />
-            {columns.map((c, i) => (
-              <SortHead key={c.label} label={c.label} col={i} sort={sort} onSort={setSort} />
-            ))}
+            {columns.map((c, i) => (c.compare ? <SortHead key={`${i}:${c.label}`} label={c.label} col={i} sort={sort} onSort={setSort} /> : <TableHead key={`${i}:${c.label}`}>{c.label}</TableHead>))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -93,8 +94,8 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
                 </button>
                 {p.description && <div className="line-clamp-1 text-xs text-muted-foreground">{p.description}</div>}
               </TableCell>
-              {columns.map((c) => (
-                <TableCell key={c.label}>{c.render(p)}</TableCell>
+              {columns.map((c, i) => (
+                <TableCell key={`${i}:${c.label}`}>{c.render(p)}</TableCell>
               ))}
             </TableRow>
           ))}

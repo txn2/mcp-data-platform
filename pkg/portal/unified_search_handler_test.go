@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -163,36 +163,6 @@ func TestUserHasToolAccess(t *testing.T) {
 	}
 }
 
-func TestQueryValues(t *testing.T) {
-	tests := []struct {
-		name string
-		url  string
-		key  string
-		want []string
-	}{
-		{"absent", "/x", "sources", nil},
-		{"single", "/x?sources=catalog", "sources", []string{"catalog"}},
-		{"comma-separated", "/x?sources=catalog,memory", "sources", []string{"catalog", "memory"}},
-		{"repeated", "/x?sources=catalog&sources=memory", "sources", []string{"catalog", "memory"}},
-		{"blanks dropped", "/x?sources=,%20,catalog", "sources", []string{"catalog"}},
-		{"all blank collapses to nil", "/x?sources=,%20,", "sources", nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := httptest.NewRequestWithContext(context.Background(), "GET", tt.url, http.NoBody)
-			got := queryValues(r, tt.key)
-			if len(got) != len(tt.want) {
-				t.Fatalf("queryValues = %v, want %v", got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Errorf("queryValues[%d] = %q, want %q", i, got[i], tt.want[i])
-				}
-			}
-		})
-	}
-}
-
 // TestKnowledgePage_CreateByCapabilityNotRole proves the REST write gate grants
 // on the apply_knowledge capability, not solely on admin role: a non-admin
 // persona that is granted apply_knowledge may write, while a non-admin persona
@@ -272,5 +242,31 @@ func TestSearch_CarriesWithheldCountsAndNotice(t *testing.T) {
 	rec = doKP(h, "GET", "/api/v1/portal/search?q=orders", "")
 	if body := rec.Body.String(); strings.Contains(body, "withheld") {
 		t.Errorf("nothing withheld should emit no withheld fields, got %s", body)
+	}
+}
+
+// refusedSearchError is a search refused for what it asked.
+type refusedSearchError struct{}
+
+func (refusedSearchError) Error() string   { return "wrapped detail" }
+func (refusedSearchError) Refusal() string { return "there is no attribute client-project.no-such" }
+
+// TestSearch_ByAttributes: an attribute filter is enough to search by, every
+// one is handed on as the address has it, and a refused one is a 400 in the
+// words of the refusal.
+func TestSearch_ByAttributes(t *testing.T) {
+	router := &fakeSearchRouter{}
+	h := newSearchHandler(router, kpViewer, nil)
+	const at = "/api/v1/portal/search?attr=client-project.billing-code:is:A,B&attr=client-project.start:after:2026-01-01"
+	if rec := doKP(h, "GET", at, ""); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	if want := []string{"client-project.billing-code:is:A,B", "client-project.start:after:2026-01-01"}; !slices.Equal(router.got.Attributes, want) {
+		t.Errorf("attributes = %v, want %v", router.got.Attributes, want)
+	}
+	router.err = fmt.Errorf("searching: %w", refusedSearchError{})
+	rec := doKP(h, "GET", at, "")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "there is no attribute") || strings.Contains(rec.Body.String(), "wrapped detail") {
+		t.Errorf("a refused filter answered %d %s", rec.Code, rec.Body.String())
 	}
 }

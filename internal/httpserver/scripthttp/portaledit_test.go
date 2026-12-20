@@ -125,7 +125,8 @@ func TestPortalSetSource_AnswersTheFunctionsALibraryAlreadyHolds(t *testing.T) {
 		"def main():\n    \"\"\"Exports the daily rows.\"\"\"\n" +
 		"    res = platform.query(connection = \"warehouse\", sql = \"SELECT 2\")\n" +
 		"    platform.export(name = \"daily\", rows = keep(res[\"rows\"]))\n" + dailyTest
-	deps := editDeps(newEditStore(), carol)
+	store = newEditStore()
+	deps := editDeps(store, carol)
 	deps.Gate = &scriptsave.Gate{Shared: sharedLibrary{}}
 	rec = servePortalRequest(t, deps, http.MethodPut, sourcePath, `{"source":`+strconv.Quote(source)+`}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -134,6 +135,20 @@ func TestPortalSetSource_AnswersTheFunctionsALibraryAlreadyHolds(t *testing.T) {
 	require.Len(t, body.SharedCode, 1, rec.Body.String())
 	assert.Equal(t, "keep", body.SharedCode[0].Function)
 	assert.Equal(t, `load("lib:regions@2", "with_region")`, body.SharedCode[0].Load)
+	assert.Zero(t, body.SharedCodeCount)
+
+	for i := range store.scripts {
+		if store.scripts[i].ID == store.updated.ID {
+			store.scripts[i].Source = store.updated.Source
+		}
+	}
+	// The next save of it adds no shared function, so it lists none and counts
+	// the one the saved version had (#3198).
+	rec = servePortalRequest(t, deps, http.MethodPut, sourcePath,
+		`{"source":`+strconv.Quote(strings.Replace(source, "Exports the daily rows.", "Exports each day's rows.", 1))+`}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"shared_code":[]`)
+	assert.Contains(t, rec.Body.String(), `"shared_code_count":1`)
 }
 
 // TestPortalSetSource_RecordsTheAuthorAndTheirRoles pins the authority ceiling:

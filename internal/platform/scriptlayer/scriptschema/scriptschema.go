@@ -135,7 +135,7 @@ func Manage(commands []string) any {
 				"landing. Set it when the next step of the pipeline reads what the last one created: " +
 				"the run then writes for real, platform.export included, so an export to resources " +
 				"hands back the reference to register and a register= argument makes the table, and " +
-				"the response lists every call under writes and every written output under exports " +
+				"the response lists each distinct call under writes with its count and every written output under exports " +
 				"with preview false. platform.save_state still reports the state rather than saving " +
 				"it. A draft of a script that is not saved yet cannot write to the portal destination, " +
 				"which is the saved script's own asset; it can write to resources and to a bucket.",
@@ -208,7 +208,7 @@ func Manage(commands []string) any {
 	maps.Copy(props, handlercmd.Properties())
 	maps.Copy(props, scriptrename.Properties())
 	maps.Copy(props, runlooked.Properties())
-	maps.Copy(props, linkfilter.Properties("automations (list)"))
+	maps.Copy(props, linkfilter.Properties("update", "automations (list)"))
 	props["timeout_seconds"] = map[string]any{keyType: "integer", keyDescription: "For run_draft: how long the draft may run. " +
 		"Up to 60 for anyone, and for an administrator up to the deployment's draft_max_seconds, which help reports; asking for more runs at that limit " +
 		"and timeout_note says so. An administrator's draft asking for more than 60 runs in the background, even when its limit was lowered: run_draft " +

@@ -1,7 +1,14 @@
 package resource
 
 import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBuildURI(t *testing.T) {
@@ -80,5 +87,65 @@ func TestParseURI(t *testing.T) {
 		} else if err == nil {
 			t.Errorf("ParseURI(%q, %q) expected error", tt.scheme, tt.uri)
 		}
+	}
+}
+
+// rows is a store of files by id, whose addresses are their URIs.
+type rows struct {
+	files []Resource
+	err   error
+}
+
+func (r rows) find(match func(Resource) bool) (*Resource, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	for i := range r.files {
+		if match(r.files[i]) {
+			return &r.files[i], nil
+		}
+	}
+	return nil, fmt.Errorf("scanning resource: %w", sql.ErrNoRows)
+}
+
+func (r rows) Get(_ context.Context, id string) (*Resource, error) {
+	return r.find(func(f Resource) bool { return f.ID == id })
+}
+
+func (r rows) GetByURI(_ context.Context, uri string) (*Resource, error) {
+	return r.find(func(f Resource) bool { return f.URI == uri })
+}
+
+// An id and an address find the same file, in the stored scheme and in the
+// default one; a file the caller may not open reads in exactly the words of
+// one that is not there (#3191, #3196).
+func TestFind(t *testing.T) {
+	st := rows{files: []Resource{
+		{ID: "a", Scope: ScopeUser, ScopeID: "ann", URI: "acme://user/ann/x/a.csv"},
+		{ID: "b", Scope: ScopeUser, ScopeID: "bob", URI: "acme://user/bob/x/b.csv"},
+	}}
+	ann := Claims{Sub: "ann"}
+	for _, name := range []string{"a", "acme://user/ann/x/a.csv", "mcp://user/ann/x/a.csv"} {
+		got, err := ann.Find(t.Context(), st, "acme", name)
+		require.NoError(t, err, name)
+		assert.Equal(t, "a", got.ID, name)
+	}
+	for _, pair := range [][2]string{{"b", "nope"}, {"acme://user/bob/x/b.csv", "acme://user/bob/x/nope.csv"}, {"mcp://user/bob/x/b.csv", "mcp://user/bob/x/nope.csv"}} {
+		_, hidden := ann.Find(t.Context(), st, "acme", pair[0])
+		_, absent := ann.Find(t.Context(), st, "acme", pair[1])
+		require.ErrorIs(t, hidden, ErrNoSuchResource)
+		require.ErrorIs(t, absent, ErrNoSuchResource)
+		words := `there is no managed resource %q you can see: ` + ErrNoSuchResource.Error()
+		assert.Equal(t, fmt.Sprintf(words, pair[0]), hidden.Error())
+		assert.Equal(t, fmt.Sprintf(words, pair[1]), absent.Error())
+	}
+	_, err := ann.Find(t.Context(), st, "mcp", "mcp://user/ann/x/a.csv")
+	require.ErrorIs(t, err, ErrNoSuchResource, "a deployment on the default scheme has one form")
+
+	down := errors.New("connection refused")
+	for _, name := range []string{"a", "mcp://user/ann/x/a.csv"} {
+		_, err = ann.Find(t.Context(), rows{err: down}, "acme", name)
+		require.ErrorIs(t, err, down)
+		assert.NotErrorIs(t, err, ErrNoSuchResource, "a lookup that failed is not a file that is gone")
 	}
 }

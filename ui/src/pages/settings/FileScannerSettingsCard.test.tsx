@@ -80,6 +80,30 @@ describe("FileScannerSettingsCard", () => {
     expect(mutate.mock.calls[0]![0]).toEqual({ address: "scanner.internal:3310", timeout_seconds: 20, max_bytes: 10 << 20 });
   });
 
+  it("takes a largest file up to 2048 MiB and refuses one past it under the field", () => {
+    render(<FileScannerSettingsCard isReadOnly={false} />);
+    const size = screen.getByLabelText("Largest file (MiB)");
+    expect(screen.getByText("At most 2048, and no more than clamd's StreamMaxLength.")).toBeInTheDocument();
+    for (const bad of ["4096", "0", ""]) {
+      fireEvent.change(size, { target: { value: bad } });
+      expect(screen.getByText("Enter a size from 1 to 2048.")).toBeInTheDocument();
+      expect(size).toHaveAttribute("aria-invalid", "true");
+      expect(screen.queryByText(/no more than clamd's StreamMaxLength/)).toBeNull();
+      expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
+    }
+    fireEvent.change(size, { target: { value: "2048" } });
+    expect(screen.queryByText("Enter a size from 1 to 2048.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(mutate.mock.calls[0]![0]).toEqual({ address: "clamd:3310", timeout_seconds: 15, max_bytes: 2 * 2 ** 30 });
+  });
+
+  it("shows a size under 1 MiB the configuration file set without calling it wrong", () => {
+    show({ ...answering, max_bytes: 512 * 1024 });
+    render(<FileScannerSettingsCard isReadOnly={false} />);
+    expect(screen.getByLabelText("Largest file (MiB)")).toHaveValue(0.5);
+    expect(screen.queryByText("Enter a size from 1 to 2048.")).toBeNull();
+  });
+
   it("is read-only for a read-only administrator", () => {
     render(<FileScannerSettingsCard isReadOnly />);
     expect(screen.getByLabelText("Address")).toBeDisabled();

@@ -137,6 +137,8 @@ func TestIntegration_ADraftWithAllowWritesLandsAndReportsEveryWrite(t *testing.T
 	assert.Equal(t, "manage_resource action=create", first["call"])
 	second, _ := writes[1].(map[string]any)
 	assert.Equal(t, "manage_table action=register", second["call"])
+	assert.InDelta(t, 1, second["count"], 0)
+	assert.InDelta(t, 2, ran["writes_total"], 0)
 
 	message, _ := ran["message"].(string)
 	assert.Contains(t, message, "allow_writes")

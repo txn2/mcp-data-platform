@@ -6,14 +6,15 @@ import { SectionCard } from "@/components/patterns/SectionCard";
 import {
   GroupHeading,
   GroupToggle,
-  ProjectFilter,
-  ProjectScopedList,
+  ListFilters,
   groupByProject,
   useGroupByProject,
   useProjectListing,
   type ProjectListing,
 } from "@/components/projects/ProjectListing";
+import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import { RowProjects } from "@/components/projects/RowProjects";
+import { AttributeCells, AttributeHeads, AttributeLine, ListedAttributes } from "@/components/attributes/ListedAttributes";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -128,22 +129,24 @@ export function ApplicationsPage({ onNavigate }: Props) {
     <div className="space-y-4">
       <SectionCard title="Applications" action={actions}>
         {projects.scoped ? (
-          <ProjectScopedList kind="application" param={projects.param} noun="applications" onNavigate={onNavigate} />
+          <ProjectScopedList kind="application" listing={projects} noun="applications" onNavigate={onNavigate} />
         ) : error || isLoading ? (
           <NotListed error={error} />
         ) : (
-          <Listed
-            all={all}
-            attention={attention}
-            show={show}
-            onAll={() => narrow("all")}
-            query={query.trim()}
-            onOpen={open}
-            onClear={() => search("")}
-            projects={projects}
-            grouped={grouped}
-            onNavigate={onNavigate}
-          />
+          <ListedAttributes kind="application" ids={all.map((a) => a.name)} onNavigate={onNavigate}>
+            <Listed
+              all={all}
+              attention={attention}
+              show={show}
+              onAll={() => narrow("all")}
+              query={query.trim()}
+              onOpen={open}
+              onClear={() => search("")}
+              projects={projects}
+              grouped={grouped}
+              onNavigate={onNavigate}
+            />
+          </ListedAttributes>
         )}
       </SectionCard>
       {creating && (
@@ -207,7 +210,7 @@ function ApplicationsActions(p: {
           ]}
         />
       )}
-      <ProjectFilter kind="application" value={p.projects.param} onChange={p.projects.setParam} />
+      <ListFilters kind="application" listing={p.projects} />
       <GroupToggle on={p.grouped} onChange={p.onGrouped} />
       {p.admin && (
         <Button size="sm" variant="outline" onClick={p.onImport}>
@@ -363,6 +366,7 @@ function ApplicationRows({
             </span>
           </button>
           <div className="px-3 pb-2">
+            <AttributeLine id={a.name} className="mb-1.5" />
             <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} offerAdd={offerAdd} />
           </div>
         </li>
@@ -390,6 +394,7 @@ function ApplicationTable({
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
+          <AttributeHeads className="text-foreground" />
           <TableHead>Status</TableHead>
           <TableHead>Owner</TableHead>
           <TableHead>Release</TableHead>
@@ -411,6 +416,7 @@ function ApplicationTable({
               )}
               <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} offerAdd={offerAdd} />
             </TableCell>
+            <AttributeCells id={a.name} />
             <TableCell className="whitespace-normal">
               <ApplicationStatus application={a} />
             </TableCell>

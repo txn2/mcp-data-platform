@@ -28,5 +28,7 @@ export const projectRoutes: ScreenshotRoute[] = [
   { slug: "project-resources", path: "/portal/projects/prj_web/resources", category: "user" },
   { slug: "project-team", path: "/portal/projects/prj_web/team", category: "user" },
   { slug: "project-details", path: "/portal/projects/prj_web/details", category: "user" },
-  { slug: "admin-settings-projects", path: "/portal/admin/settings/projects", category: "admin" },
+  { slug: "projects-filtered", path: "/portal/projects?attr=client-project.service-level:is:standard%7Cretainer", category: "user" },
+  { slug: "attribute-work", path: "/portal/attributes/client-project/billing-code/ACME-2041", category: "user" },
+  { slug: "admin-settings-attributes", path: "/portal/admin/settings/attributes", category: "admin" },
 ];

@@ -56,7 +56,7 @@ func tested3115(t *testing.T, c *client, name, source string) (bool, string) {
 	out := c.call("manage_script", map[string]any{"command": "test", "name": name, "source": source})
 	first := firstTest1939(t, out)
 	failure, _ := first["failure"].(string)
-	return out["ok"] == true && first["passed"] == true, failure
+	return testsPassed(out) && first["passed"] == true, failure
 }
 
 func TestIssue3115_ASampleUsedUnchangedPassesTheContract(t *testing.T) {

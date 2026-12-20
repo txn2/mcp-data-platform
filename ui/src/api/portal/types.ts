@@ -1,3 +1,4 @@
+import type { AttributeHit } from "./hooks/attributes";
 import type { AssetPublication, AssetStatus, AssetVerification } from "./marks";
 
 export type {
@@ -555,9 +556,8 @@ export interface KnowledgePageDuplicateResponse {
 
 // --- Unified knowledge search (GET /api/v1/portal/search, #661) ---
 
-// SearchHit is one navigational pointer returned by the unified search. The
-// shape mirrors the MCP search tool's hit so the portal and agent surfaces agree.
-export interface SearchHit {
+// SearchHit is one navigational pointer, shaped as the MCP search tool's hit so the portal and agent surfaces agree.
+export interface SearchHit extends AttributeHit {
   text: string;
   source: string;
   ref: string;

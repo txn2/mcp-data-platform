@@ -408,7 +408,7 @@ func TestIssue3032_TheSettingsShowTheScannerAndWhetherItAnswers(t *testing.T) {
 		"a URL":            {"address": "http://clamd:3310"},
 		"a path":           {"address": "/run/clamd.sock"},
 		"a long timeout":   {"address": "clamd:3310", "timeout_seconds": 61},
-		"a large file":     {"address": "clamd:3310", "max_bytes": 101 << 20},
+		"a large file":     {"address": "clamd:3310", "max_bytes": 2<<30 + 1},
 		"a string timeout": {"address": "clamd:3310", "timeout_seconds": "15"},
 		"a number address": {"address": 3310},
 	} {

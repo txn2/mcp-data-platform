@@ -89,6 +89,7 @@ const (
 	slugPublicApps    = "platform-public-applications"
 	slugAppEnvs       = "platform-application-environments"
 	slugAppSecrets    = "platform-application-secrets"
+	slugProjects      = "platform-projects-and-attributes"
 	// The PostgreSQL design pages (#2448).
 	slugPGWrites    = "platform-postgres-write-patterns"
 	slugPGIntegrity = "platform-postgres-integrity"
@@ -263,11 +264,18 @@ var pageMetas = []pageMeta{
 		related: []string{slugOutputs, slugAssetRefs, slugWriting},
 	},
 	{
+		file:    "projects-and-attributes.md",
+		slug:    slugProjects,
+		summary: "Working inside a project and recording facts about work: starting from the brief, linking what you make, the attribute groups an administrator defines, writing each type of value, adding and removing a group, and finding every project and item with one billing code, client or date.",
+		tags:    []string{"projects", "attributes", "search"},
+		related: []string{slugWhyAssets, slugProvenance, slugApps, slugSites},
+	},
+	{
 		file:    "why-assets-live-in-the-platform.md",
 		slug:    slugWhyAssets,
 		summary: "Why output is saved to the platform with save_asset even when the agent's own client offers an artifact, canvas or similar feature: one library across agent vendors, shareable under the organization's rules, versioned, refreshable from its sources, with provenance, and what to do when making, changing and handing over a document.",
 		tags:    []string{"assets", "authoring", "sharing"},
-		related: []string{slugFitScreen, slugAssetRefs, slugDashboards, slugProvenance},
+		related: []string{slugFitScreen, slugAssetRefs, slugDashboards, slugProvenance, slugProjects},
 	},
 	{
 		file:    "documents-that-fit-any-screen.md",

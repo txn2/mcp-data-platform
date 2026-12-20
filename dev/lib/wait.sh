@@ -17,6 +17,11 @@ DEV_WAIT_TIMEOUT="${DEV_WAIT_TIMEOUT:-240}"
 # bounded SECONDS COMMAND... runs a command and stops it after SECONDS, so a
 # probe against a paused container (which accepts the connection and never
 # answers) cannot hold a wait past its bound. macOS has no timeout(1).
+#
+# The timer is ended with KILL. A subshell holds its parent's traps until bash
+# resets them, so a TERM sent as soon as it started, which is when a probe that
+# is refused at once returns, ran start.sh's cleanup in the timer: every
+# container was stopped and the wait never returned (#3190).
 bounded() {
   local secs="$1" pid killer rc
   shift
@@ -26,7 +31,7 @@ bounded() {
   killer=$!
   rc=0
   wait "$pid" || rc=$?
-  kill "$killer" 2> /dev/null || true
+  kill -KILL "$killer" 2> /dev/null || true
   wait "$killer" 2> /dev/null || true
   return "$rc"
 }

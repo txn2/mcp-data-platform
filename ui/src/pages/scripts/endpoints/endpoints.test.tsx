@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { renderWithQuery as render } from "@/test/applicationHarness";
 import { mockAdminEndpoints, mockEndpointDetail } from "@/mocks/data/endpoints";
 
 // The admin Endpoints page (#2208): every binding with its automation and

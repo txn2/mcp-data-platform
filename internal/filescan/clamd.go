@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"time"
 )
@@ -40,12 +41,12 @@ var (
 	errAnswer    = errors.New("the scanner did not answer with a verdict")
 )
 
-// instream sends data to the clamd at addr and returns the signature it
+// instream sends f to the clamd at addr and returns the signature it
 // matched, empty for a clean file. Every other end is an error: a connection
 // that closes early, an answer that is not exactly a verdict, and a verdict on
 // a file that was not sent whole.
-func instream(ctx context.Context, addr string, data []byte) (string, error) {
-	answer, err := exchange(ctx, addr, func(conn net.Conn) error { return sendStream(conn, data) })
+func instream(ctx context.Context, addr string, f File) (string, error) {
+	answer, err := exchange(ctx, addr, func(conn net.Conn) error { return sendStream(ctx, conn, f) })
 	if strings.Contains(answer, answerLimit) {
 		// clamd answers and closes as soon as the limit is passed, so the
 		// rest of the file usually fails to send as well.
@@ -114,18 +115,26 @@ func exchange(ctx context.Context, addr string, send func(net.Conn) error) (stri
 	return answer, nil
 }
 
-// sendStream writes data as an INSTREAM body: chunks that each carry their
-// length, ended by one of length zero.
-func sendStream(conn net.Conn, data []byte) error {
+// sendStream writes f as an INSTREAM body: chunks that each carry their
+// length, ended by one of length zero. That end is sent only after every byte
+// of the file, so a file that could not be read whole gets no verdict; the
+// connection is closed on it, since a clamd still waiting for the rest has
+// nothing to say.
+func sendStream(ctx context.Context, conn net.Conn, f File) error {
 	if _, err := io.WriteString(conn, cmdInstream); err != nil {
 		return err //nolint:wrapcheck // exchange names the step
 	}
-	for len(data) > 0 {
-		n := min(len(data), chunkBytes)
-		if err := sendChunk(conn, data[:n]); err != nil {
+	for offset := int64(0); offset < f.Size; offset += partBytes {
+		part, err := f.part(ctx, offset)
+		if err != nil {
+			_ = conn.Close()
 			return err
 		}
-		data = data[n:]
+		for chunk := range slices.Chunk(part, chunkBytes) {
+			if err := sendChunk(conn, chunk); err != nil {
+				return err
+			}
+		}
 	}
 	return sendChunk(conn, nil)
 }

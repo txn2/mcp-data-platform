@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   atLeast,
+  useProjectSecrets,
   useProjectUses,
   useUnlinkItem,
   type ProjectItem,
@@ -22,6 +23,7 @@ import { SubProjectsTable, WorkWithin } from "./SubProjects";
 import { SECTIONS, formatDate, listOf } from "./projectFormat";
 import { useInPlace, type InPlace } from "./inPlace";
 import { OpenedInPlace, PageText } from "./OpenedInPlace";
+import { ProjectSecrets, SECRETS_TITLE, matchingSecrets } from "./ProjectSecrets";
 import { UsedByWork, USES_TITLE, matchingUses } from "./UsedByWork";
 import { useBriefShrunk, useCollapsedSections } from "./overviewPrefs";
 import { KIND_ICON } from "./sectionIcons";
@@ -30,8 +32,8 @@ type Nav = (path: string) => void;
 
 // ProjectOverview is a project's front page (#2892, #2996): the brief (or
 // "No brief yet" when it is unwritten), then one section per kind of linked
-// work, what the work uses and the project does not link, and last its
-// sub-projects. A search above them narrows every section at once; a section with
+// work, what the work uses and the project does not link, the stored secrets
+// it uses (#3158), and last its sub-projects. A search above them narrows every section at once; a section with
 // nothing in it is not shown. Include sub-projects lists every sub-project's
 // work in one table labelled by project. A link in the brief to a knowledge
 // page, an asset or a resource opens it in the brief's place (#3000).
@@ -110,7 +112,7 @@ export function ProjectOverview({
   );
 }
 
-/** Work is the project's own linked work and what it uses, or with Include sub-projects every sub-project's work. */
+/** Work is the project's own linked work and what it uses, or with Include sub-projects every sub-project's work; then the secrets of whichever is shown. */
 function Work({
   view,
   query,
@@ -127,16 +129,35 @@ function Work({
   onLink: (k: ProjectKind) => void;
 }) {
   const uses = useProjectUses(view.id);
+  const related = useProjectSecrets(view.id, within).data;
   const [collapsed, toggle] = useCollapsedSections(view.id);
+  const secrets = (
+    <ProjectSecrets
+      view={view}
+      secrets={related}
+      query={query}
+      collapsed={collapsed.has(SECRETS_TITLE)}
+      onToggle={() => toggle(SECRETS_TITLE)}
+      onNavigate={onNavigate}
+      onLink={() => onLink("secret")}
+    />
+  );
   if (within)
-    return <WorkWithin view={view} query={query} onNavigate={onNavigate} />;
+    return (
+      <>
+        <WorkWithin view={view} query={query} onNavigate={onNavigate} />
+        {secrets}
+      </>
+    );
+  const foundSecret = matchingSecrets(related, query).length > 0;
   return (
     <>
       <OwnWork
         view={view}
         query={query}
         member={member}
-        usesMatch={matchingUses(uses.data, query).length > 0}
+        usesMatch={foundSecret || matchingUses(uses.data, query).length > 0}
+        secretLinked={!!related?.named.some((s) => s.linked)}
         collapsed={collapsed}
         onToggle={toggle}
         onNavigate={onNavigate}
@@ -151,6 +172,7 @@ function Work({
         onToggle={() => toggle(USES_TITLE)}
         onNavigate={onNavigate}
       />
+      {secrets}
     </>
   );
 }
@@ -305,8 +327,9 @@ function Brief({
   );
 }
 
-/** NothingLinked is what stands for the sections of a project that links nothing. */
-function NothingLinked({ member }: { member: boolean }) {
+/** NothingLinked is what stands for the sections of a project that links nothing; a linked secret has its own section. */
+function NothingLinked({ member, secretLinked }: { member: boolean; secretLinked: boolean }) {
+  if (secretLinked) return null;
   return (
     <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
       Nothing is linked yet.{" "}
@@ -323,6 +346,7 @@ function OwnWork({
   query,
   member,
   usesMatch,
+  secretLinked,
   collapsed,
   onToggle,
   onNavigate,
@@ -331,8 +355,10 @@ function OwnWork({
   view: ProjectView;
   query: string;
   member: boolean;
-  /** Something the work uses matches the search, so the search found something. */
+  /** Something the work uses, or a secret, matches the search, so the search found something. */
   usesMatch: boolean;
+  /** An administrator linked a secret, so something is linked. */
+  secretLinked: boolean;
   collapsed: Set<string>;
   onToggle: (section: string) => void;
   onNavigate: Nav;
@@ -362,7 +388,7 @@ function OwnWork({
     (n, s) => n + s.kinds.reduce((m, k) => m + (view.items[k]?.length ?? 0), 0),
     0,
   );
-  if (total === 0) return <NothingLinked member={member} />;
+  if (total === 0) return <NothingLinked member={member} secretLinked={secretLinked} />;
   if (sections.length === 0 && !usesMatch)
     return (
       <p className="text-sm text-muted-foreground">

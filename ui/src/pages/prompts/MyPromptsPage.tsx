@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { ListedAttributes } from "@/components/attributes/ListedAttributes";
+import { ListFilters, useProjectListing } from "@/components/projects/ProjectListing";
+import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import {
   useMyPrompts,
   useSearchMyPrompts,
@@ -29,6 +31,20 @@ import { compareNames, sortNames } from "@/lib/sortByName";
 
 interface Props {
   onNavigate: (path: string) => void;
+}
+
+/** tagsOf is every tag the rows carry, by name. */
+const tagsOf = (rows: Row[]) => sortNames(new Set(rows.flatMap((r) => r.prompt.tags ?? [])));
+
+/** ownersOf is everyone who owns a row, by address. */
+const ownersOf = (rows: Row[]) => sortNames(new Set(rows.flatMap((r) => r.prompt.owner_email || [])));
+
+/** emptyText is what a list with no rows says, and what to do about it. */
+function emptyText(query: string, filtered: boolean, mine: boolean): { message: string; hint?: string } {
+  if (query) return { message: `No prompts match "${query}"` };
+  if (filtered) return { message: "No prompts match the current filters" };
+  if (mine) return { message: "You don't own any prompts yet", hint: "Create a prompt, or open the Library tab for your team's approved prompts." };
+  return { message: "The library is empty", hint: "Approved team prompts appear here once promoted." };
 }
 
 export function MyPromptsPage({ onNavigate }: Props) {
@@ -80,16 +96,8 @@ export function MyPromptsPage({ onNavigate }: Props) {
   const isMineTab = tab === "mine";
 
   // Facet vocabularies come from the active bucket's rows.
-  const tagOptions = useMemo(() => {
-    const tags = new Set<string>();
-    for (const r of rows) for (const t of r.prompt.tags ?? []) tags.add(t);
-    return sortNames(tags);
-  }, [rows]);
-  const ownerOptions = useMemo(() => {
-    const owners = new Set<string>();
-    for (const r of rows) if (r.prompt.owner_email) owners.add(r.prompt.owner_email);
-    return sortNames(owners);
-  }, [rows]);
+  const tagOptions = useMemo(() => tagsOf(rows), [rows]);
+  const ownerOptions = useMemo(() => ownersOf(rows), [rows]);
 
   // handleSort toggles direction on the active column, or activates a new
   // column at its default direction (usage sorts default descending, most
@@ -185,19 +193,7 @@ export function MyPromptsPage({ onNavigate }: Props) {
     onOpen: openPrompt,
   };
 
-  const emptyMessage = searching
-    ? `No prompts match "${debouncedSearch.trim()}"`
-    : filtersOn
-      ? "No prompts match the current filters"
-      : isMineTab
-        ? "You don't own any prompts yet"
-        : "The library is empty";
-
-  const emptyHint = searching || filtersOn
-    ? undefined
-    : isMineTab
-      ? "Create a prompt, or open the Library tab for your team's approved prompts."
-      : "Approved team prompts appear here once promoted.";
+  const empty = emptyText(searching ? debouncedSearch.trim() : "", filtersOn, isMineTab);
 
   return (
     <div className="space-y-4">
@@ -238,22 +234,24 @@ export function MyPromptsPage({ onNavigate }: Props) {
         </p>
       )}
 
-      <div className="flex justify-end empty:hidden">
-        <ProjectFilter kind="prompt" value={projects.param} onChange={projects.setParam} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <ListFilters kind="prompt" listing={projects} />
       </div>
 
       {projects.scoped ? (
-        <ProjectScopedList kind="prompt" param={projects.param} noun="prompts" onNavigate={onNavigate} />
+        <ProjectScopedList kind="prompt" listing={projects} noun="prompts" onNavigate={onNavigate} />
       ) : (
-      <PromptResults
-        loading={listLoading}
-        searching={searching}
-        rows={searchRows}
-        groups={grouped}
-        emptyMessage={emptyMessage}
-        emptyHint={emptyHint}
-        tableProps={tableProps}
-      />
+        <ListedAttributes kind="prompt" ids={(searching ? searchRows : grouped.flatMap((g) => g.rows)).map((r) => r.prompt.id)} onNavigate={onNavigate}>
+          <PromptResults
+            loading={listLoading}
+            searching={searching}
+            rows={searchRows}
+            groups={grouped}
+            emptyMessage={empty.message}
+            emptyHint={empty.hint}
+            tableProps={tableProps}
+          />
+        </ListedAttributes>
       )}
 
       {managingCollections && (

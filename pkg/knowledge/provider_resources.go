@@ -2,12 +2,14 @@ package knowledge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/docread"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/internal/xlsxread"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -20,12 +22,13 @@ const SourceResources = "resources"
 
 // ResourceSearcher is what the resources provider needs from the managed
 // resource store: relevance search over the caller's visible resources (the text
-// path) and a by-id read (fetch). The concrete postgres resource store satisfies
+// path) and a read by id or address (fetch). The concrete postgres resource store satisfies
 // it; declared here so the provider depends on the capability and the platform
 // asserts one authority for "a searchable, fetchable resource store".
 type ResourceSearcher interface {
-	Search(ctx context.Context, q resource.SearchQuery) ([]resource.ScoredResource, error)
 	Get(ctx context.Context, id string) (*resource.Resource, error)
+	GetByURI(ctx context.Context, uri string) (*resource.Resource, error)
+	Search(ctx context.Context, q resource.SearchQuery) ([]resource.ScoredResource, error)
 }
 
 // ResourceContentReader fetches a resource's bytes from blob storage so fetch
@@ -146,7 +149,8 @@ func (p *ResourcesProvider) Search(ctx context.Context, q Query) ([]Hit, error) 
 	return hits, nil
 }
 
-// Fetch dereferences an mcp:resource:<id> reference to the resource's full
+// Fetch dereferences an mcp:resource:<id> reference, or the resource's mcp://
+// address (#3196), to the resource's full
 // metadata plus its content, in whichever form the file admits
 // (internal/docread): text for a textual file, a PDF and a zip-container
 // document; the picture itself for an image; and the bytes as they are for a
@@ -167,41 +171,38 @@ func (p *ResourcesProvider) Search(ctx context.Context, q Query) ([]Hit, error) 
 // object, which is all of them — size_bytes is written from the uploaded bytes
 // and content is immutable.
 //
-// It owns only the resource reference form; any other reference is declined
+// It owns only those two forms; any other reference is declined
 // (owned=false). A resource the caller cannot reach and one that never existed
 // are both a clean ErrNotFound, so fetch reveals neither the content nor the
 // existence of material the caller has no way to.
 //
-// The rule is resource.CanAccessResource, which is what the resources REST
-// routes resolve a file named by id through and what an asset reference is
-// declared under (#1584). Search is narrower on purpose and stays that way: it
+// The lookup is resource.Claims.Find with the files shared with the caller, the one
+// manage_resource and resources/read ask (#3191), whose rule is
+// resource.CanAccessResource: what the resources REST routes resolve a file
+// named by id through and what an asset reference is declared under (#1584). Search is narrower on purpose and stays that way: it
 // runs over resource.VisibleScopes, which is library membership, because a
 // listing hands the caller material they did not name. Fetch is the opposite
 // act -- the caller states the reference -- and answering it on the listing
 // rule told a platform administrator that a file whose bytes the same session
 // could GET and replace did not exist.
 func (p *ResourcesProvider) Fetch(ctx context.Context, ref string, caller Caller) (*Document, bool, error) {
-	parsed, err := knowledgepage.ParseEntityRef(ref)
-	if err != nil || parsed.TargetType != knowledgepage.RefTargetResource {
-		// Not a resource reference: decline so the Router tries the next provider.
-		return nil, false, nil //nolint:nilerr // a non-resource reference is a decline, not a failure
+	name, ok := resourceName(ref)
+	if !ok {
+		// Not a resource: decline so the Router tries the next provider.
+		return nil, false, nil
 	}
 
-	res, err := p.searcher.Get(ctx, parsed.ResourceID)
-	if err != nil {
-		// The store reports a missing row as a wrapped sql.ErrNoRows; a stale or
-		// deleted citation must be a clean not-found, not a hard failure.
-		if resource.IsNotFound(err) {
-			return nil, true, ErrNotFound
-		}
-		return nil, true, fmt.Errorf("getting resource %s: %w", parsed.ResourceID, err)
-	}
-	if res == nil || !resource.CanAccessResource(ResourceClaimsOf(caller), res) {
+	res, err := ResourceClaimsOf(caller).WithShares(ctx).Find(ctx, p.searcher, refscheme.StoredResourceScheme(), name)
+	if errors.Is(err, resource.ErrNoSuchResource) {
+		// A stale or deleted citation is a clean not-found, not a hard failure.
 		return nil, true, ErrNotFound
+	}
+	if err != nil {
+		return nil, true, fmt.Errorf("getting resource %s: %w", name, err)
 	}
 
 	doc := &Document{
-		Reference: ref,
+		Reference: knowledgepage.ResourceRef(res.ID),
 		Source:    SourceResources,
 		Title:     res.DisplayName,
 		Content:   res,
@@ -214,6 +215,19 @@ func (p *ResourcesProvider) Fetch(ctx context.Context, ref string, caller Caller
 	}
 	p.recordRead(ctx, res, caller)
 	return doc, true, nil
+}
+
+// resourceName is the id or the address ref names a resource by; ok is false
+// for a reference to anything else.
+func resourceName(ref string) (name string, ok bool) {
+	if refscheme.IsResourceAddress(ref) {
+		return ref, true
+	}
+	parsed, err := knowledgepage.ParseEntityRef(ref)
+	if err != nil || parsed.TargetType != knowledgepage.RefTargetResource {
+		return "", false
+	}
+	return parsed.ResourceID, true
 }
 
 // recordRead reports a dereferenced resource to the bound recorder. It fires

@@ -16,7 +16,7 @@ import { ResourcesSettingsCard } from "./ResourcesSettingsCard";
 import { StorageSettingsCard } from "./StorageSettingsCard";
 import { WebhookAlertCard } from "./WebhookAlertCard";
 import { IntegrationsCard } from "./IntegrationsCard";
-import { ProjectFieldsCard } from "./ProjectFieldsCard";
+import { AttributesSettingsCard } from "./attributes/AttributesSettingsCard";
 import { ReferencesCard } from "./ReferencesCard";
 import { RefusedAddressesCard } from "./RefusedAddressesCard";
 import { PersonasSettingsCard } from "./PersonasSettingsCard";
@@ -61,7 +61,7 @@ export const OTHER_SECTION_CARDS: Record<Exclude<SettingsSectionId, "email">, (i
   sites: () => <SitesSettingsCard />,
   "embed-hosts": (ro) => <EmbedHostsSettingsCard isReadOnly={ro} />,
   resources: (ro) => <ResourcesSettingsCard isReadOnly={ro} />,
-  projects: (ro) => <ProjectFieldsCard isReadOnly={ro} />,
+  attributes: (ro) => <AttributesSettingsCard isReadOnly={ro} />,
   "bot-checks": (ro) => <BotChecksSettingsCard isReadOnly={ro} />,
   "access-requests": (ro) => <AccessRequestsSettingsCard isReadOnly={ro} />,
   integrations: (ro) => <IntegrationsCard isReadOnly={ro} />,

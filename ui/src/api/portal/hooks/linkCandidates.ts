@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import { apiFetch as adminFetch } from "@/api/admin/client";
+import type { SecretList } from "@/api/admin/types";
 import { resourceFetch } from "@/api/resources/client";
 import type { ResourceListResponse } from "@/api/resources/types";
 import type { Asset, Collection, KnowledgePage, PaginatedResponse } from "../types";
@@ -83,6 +85,13 @@ export const FINDERS: Partial<Record<ProjectKind, Finder>> = {
       .slice(0, LIMIT)
       .map((s) => ({ kind: "webhook_source", id: s.id, name: s.name, detail: join("Webhook source", String(s.facts.input ?? "")) }));
   },
+  secret: async (q) => {
+    const r = await adminFetch<SecretList>("/secrets");
+    return r.secrets
+      .filter((s) => has(q, s.name, s.description))
+      .slice(0, LIMIT)
+      .map((s) => ({ kind: "secret", id: s.name, name: s.name, detail: s.description || "Secret" }));
+  },
   connection: async (q) => {
     const r = await apiFetch<{ connections: ProjectItem[] }>("/project-connections");
     return r.connections
@@ -92,19 +101,27 @@ export const FINDERS: Partial<Record<ProjectKind, Finder>> = {
   },
 };
 
-/** findCandidates is every kind's matches, a kind that fails to answer adding none. */
-export async function findCandidates(q: string, kind?: ProjectKind): Promise<Candidate[]> {
-  const kinds = kind ? [kind] : (Object.keys(FINDERS) as ProjectKind[]);
+/** findCandidates is every kind's matches, a kind that fails to answer adding none. Only an administrator's search asks for secrets (#3158). */
+export async function findCandidates(q: string, kind?: ProjectKind, admin = false): Promise<Candidate[]> {
+  const kinds = kind ? [kind] : (Object.keys(FINDERS) as ProjectKind[]).filter((k) => admin || k !== "secret");
   const answers = await Promise.allSettled(kinds.map((k) => FINDERS[k]!(q)));
   return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
 }
 
 /** useLinkCandidates searches for q once it is typed. */
-export function useLinkCandidates(q: string, kind?: ProjectKind) {
+export function useLinkCandidates(q: string, kind?: ProjectKind, admin = false) {
   const text = q.trim();
   return useQuery({
-    queryKey: ["projects", "candidates", text, kind ?? "all"],
-    queryFn: () => findCandidates(text, kind),
+    queryKey: ["projects", "candidates", text, kind ?? "all", admin],
+    queryFn: () => findCandidates(text, kind, admin),
     enabled: text.length > 0,
+  });
+}
+
+/** useProjectConnections is the names of the connections the person sees, for a connection attribute (#3156). */
+export function useProjectConnections() {
+  return useQuery({
+    queryKey: ["projects", "connections"],
+    queryFn: () => apiFetch<{ connections: ProjectItem[] }>("/project-connections").then((r) => [...new Set(r.connections.map((c) => c.name))]),
   });
 }

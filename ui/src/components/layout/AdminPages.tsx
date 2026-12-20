@@ -221,7 +221,7 @@ const EXACT_PAGES: ReadonlyMap<string, (p: PageContext) => ReactNode> = new Map(
         <CatalogPage key={p.currentPath} initialTab={p.initialTab} />
       ),
     ],
-    ["/admin/connections", () => <ConnectionsPanel />],
+    ["/admin/connections", (p: PageContext) => <ConnectionsPanel onNavigate={p.navigate} />],
     ["/admin/personas", () => <PersonasPanel />],
     [
       "/admin/prompts",

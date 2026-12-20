@@ -67,7 +67,7 @@ func TestUpdateWithVersion_SnapshotChangedInsertsAppliedVersion(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"next"}).AddRow(2))
 	mock.ExpectExec("INSERT INTO prompt_versions").WithArgs(
 		p.ID, 2, p.DisplayName, p.Description, p.Content, argsJSON,
-		pq.Array(p.Tags), "editor@example.com", prompt.VersionStatusApplied, "", nil,
+		pq.Array(p.Tags), "editor@example.com", prompt.VersionStatusApplied, "", nil, false,
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
@@ -171,7 +171,7 @@ func TestCreateDraftVersion_Success(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"next"}).AddRow(4))
 	mock.ExpectExec("INSERT INTO prompt_versions").WithArgs(
 		"uuid-123", 4, proposed.DisplayName, proposed.Description, proposed.Content,
-		argsJSON, pq.Array(proposed.Tags), "author@example.com", prompt.VersionStatusDraft, "", nil,
+		argsJSON, pq.Array(proposed.Tags), "author@example.com", prompt.VersionStatusDraft, "", nil, false,
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 

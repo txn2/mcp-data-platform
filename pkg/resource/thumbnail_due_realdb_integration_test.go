@@ -260,3 +260,60 @@ func explain(t *testing.T, db *sql.DB, stmt string, args []any) (string, time.Du
 	require.NoError(t, rows.Err())
 	return strings.Join(lines, "\n"), elapsed
 }
+
+// TestResourceThumbnailWork_RealDB_ATypeNothingDrawsIsTestedOnce: thousands of
+// due files of a type no family draws, as an import leaves them, cost the claim
+// and the count one test of that type and not one each, and both answer as they
+// do with the owed rule alone.
+func TestResourceThumbnailWork_RealDB_ATypeNothingDrawsIsTestedOnce(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO resources (id, scope, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email)
+		SELECT 'once_' || g, 'global', 'once', 'f' || g, 'f' || g, '',
+		       CASE WHEN g <= 2 THEN 'text/html' WHEN g = 3 THEN 'TEXT/CSV; charset=utf-8' ELSE 'application/octet-stream' END,
+		       1000, 'resources/once/' || g, 'mcp://global/once/f' || g, 'u', 'u@example.com'
+		  FROM generate_series(1, 30000) g`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `VACUUM ANALYZE resources`)
+	require.NoError(t, err)
+
+	claim, claimArgs := buildThumbnailClaim(thumbnailTestRenderer, time.Minute, 10)
+	backlog, backlogArgs := buildThumbnailBacklog(thumbnailTestRenderer)
+	for name, stmt := range map[string]struct {
+		q, param string
+		args     []any
+		rows     int
+	}{"claim": {claim, "$2", claimArgs, 3}, "backlog": {backlog, "$1", backlogArgs, 1}} {
+		each := strings.Replace(stmt.q, "AND "+dueTypeWhere(stmt.param), "", 1)
+		require.NotEqual(t, stmt.q, each, name)
+		// Each runs in a transaction that is rolled back, so the second reads
+		// the rows the first did.
+		measure := func(q string) (time.Duration, int) {
+			tx, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback() }()
+			start := time.Now()
+			rows, err := tx.QueryContext(ctx, q, stmt.args...)
+			require.NoError(t, err)
+			n := 0
+			for rows.Next() {
+				n++
+			}
+			require.NoError(t, rows.Err())
+			return time.Since(start), n
+		}
+		once, got := measure(stmt.q)
+		perRow, want := measure(each)
+		t.Logf("%s: %s with each type tested once, %s with every row", name, once, perRow)
+		assert.Equal(t, stmt.rows, got, name)
+		assert.Equal(t, want, got, "%s answers as the owed rule does alone", name)
+		assert.Less(t, 3*once, perRow, name)
+	}
+	pending, waiting, err := NewPostgresStore(db).(interface {
+		ThumbnailBacklog(context.Context, int) (int64, int64, error)
+	}).ThumbnailBacklog(ctx, thumbnailTestRenderer)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), pending)
+	assert.Zero(t, waiting)
+}

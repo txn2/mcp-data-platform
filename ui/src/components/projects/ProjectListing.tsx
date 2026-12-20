@@ -1,133 +1,104 @@
-import { useState } from "react";
-import { useItemsProjects, useProjectKindItems, useProjects, type ProjectKind, type ProjectRef } from "@/api/portal/hooks/projects";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCallback, useState } from "react";
+import { useAttributeMatches, type AttributeKind, type AttributeReason } from "@/api/portal/hooks/attributes";
+import { useItemsProjects, useProjectKindItems, useProjects, type ProjectRef } from "@/api/portal/hooks/projects";
+import { AttributeChips, FilterRefused } from "@/components/attributes/AttributeChips";
+import { AttributeFilter } from "@/components/attributes/AttributeFilter";
+import { useAttributeParam } from "@/components/attributes/attributeTerms";
 import { compareNames } from "@/lib/sortByName";
 import { ProjectFilter } from "./ProjectFilter";
 import { useProjectParam, type ProjectParam } from "./projectParam";
 
-/** inApp is a portal address as the shell navigates to it. */
-function inApp(path: string | undefined): string {
-  if (!path) return "";
-  return path.startsWith("/portal/") ? path.slice("/portal".length) : path;
-}
+/** The kinds whose lists are filtered by project: every kind that holds attributes, but projects themselves. */
+export type ListedKind = Exclude<AttributeKind, "project">;
 
 export interface ProjectListing {
   param: ProjectParam;
   setParam: (p: ProjectParam) => void;
+  /** The attribute filters, as the address carries them (#3157). */
+  terms: string[];
+  setTerms: (terms: string[]) => void;
+  /** Reads both filters from the address again, for a page that stays mounted while the portal moves. */
+  reread: () => void;
+  /** Why each item matches the attribute filters, by id. */
+  matches: Record<string, AttributeReason[]>;
+  /** The server refused a filter. */
+  refused: Error | null;
   /** Each listed item's projects, by id. */
   tags: Record<string, ProjectRef[]>;
-  /** A project is chosen: the page shows ProjectScopedList in place of its own list. */
+  /** A project or an attribute filter is chosen: the page shows ProjectScopedList in place of its own list. */
   scoped: boolean;
   /** keep reports whether a row stays listed under In no project. */
   keep: (id: string) => boolean;
   /**
-   * shows reports whether a row stays listed under the filter chosen: linked
-   * to the project (or a sub-projects unless left out), in no project, or any
-   * row when none is chosen (#3000). For a list that narrows its own rows
-   * rather than showing ProjectScopedList in their place.
+   * shows reports whether a row stays listed under the filters chosen: linked
+   * to the project (or a sub-projects unless left out), in no project, and
+   * matching every attribute filter (#3000, #3157). For a list that narrows
+   * its own rows rather than showing ProjectScopedList in their place.
    */
   shows: (id: string) => boolean;
   /** The chosen project's name, "this project" until it is known. */
   name: string;
 }
 
-// useProjectListing is what a list page needs for projects (#2990): the
-// filter in the address, the tags of the rows it lists, and whether a row is
-// in no project.
-export function useProjectListing(kind: ProjectKind, ids: string[]): ProjectListing {
-  const [param, setParam] = useProjectParam();
-  const tags = useItemsProjects(kind, ids).data ?? {};
+// useProjectListing is what a list page needs for projects (#2990) and for
+// attributes (#3157): both filters in the address, the tags of the rows it
+// lists, and whether a row matches.
+export function useProjectListing(kind: ListedKind, ids: string[]): ProjectListing {
+  const [param, setParam, rereadParam] = useProjectParam();
+  const [terms, setTerms, rereadTerms] = useAttributeParam();
+  const reread = useCallback(() => {
+    rereadParam();
+    rereadTerms();
+  }, [rereadParam, rereadTerms]);
+  const { data: matches = NO_MATCHES, error: refused } = useAttributeMatches(kind, terms);
+  const { data: tags = NO_TAGS } = useItemsProjects(kind, ids);
   const none = param.project === "none";
-  const scoped = !!param.project && !none;
-  const linked = useProjectKindItems(scoped ? param.project : "", kind, param.sub).data;
-  const inProject = new Set((linked ?? []).map((it) => it.id));
-  const name = useProjects("active").data?.projects?.find((p) => p.id === param.project)?.name ?? "this project";
-  const keep = (id: string) => !none || (tags[id] !== undefined && tags[id]!.length === 0);
+  const inOne = !!param.project && !none;
+  const linked = useProjectKindItems(inOne ? param.project : "", kind, param.sub).data;
+  const inProject = new Set(linked?.map((it) => it.id));
+  const name = useProjectName(param.project);
+  const keep = (id: string) => !none || tags[id]?.length === 0;
   return {
     param,
     setParam,
+    terms,
+    setTerms,
+    reread,
+    matches,
+    refused,
     tags,
-    scoped,
+    scoped: inOne || terms.length > 0,
     keep,
-    shows: (id) => (scoped ? inProject.has(id) : keep(id)),
+    shows: (id) => (inOne ? inProject.has(id) : keep(id)) && (terms.length === 0 || matches[id] !== undefined),
     name,
   };
 }
 
-export { ProjectFilter };
+const NO_MATCHES: Record<string, AttributeReason[]> = {};
+const NO_TAGS: Record<string, ProjectRef[]> = {};
 
-// ProjectScopedList is a list page filtered to a project (#2990): the items of
-// the page's kind linked to the project, and to its sub-projects unless left
-// out, that the reader can open, each with the project it is in. A line names
-// the project and links back to it.
-export function ProjectScopedList({
-  kind,
-  param,
-  noun,
-  onNavigate,
-  own,
-}: {
-  kind: ProjectKind;
-  param: ProjectParam;
-  noun: string;
-  onNavigate: (path: string) => void;
-  /** What the project holds of its own of this kind, listed first: its pages, its Resources folder. */
-  own?: React.ReactNode;
-}) {
-  const { data = [], isLoading } = useProjectKindItems(param.project, kind, param.sub);
-  const name = useProjects("active").data?.projects?.find((p) => p.id === param.project)?.name ?? "this project";
-  const rows = [...data].sort((a, b) => compareNames(a.name, b.name));
+/** useProjectName is a project's name, "this project" until it is known. */
+function useProjectName(id: string): string {
+  return useProjects("active").data?.projects?.find((p) => p.id === id)?.name ?? "this project";
+}
+
+/** ListFilters is the Project and Attributes filters every kind's list carries. */
+export function ListFilters({ kind, listing }: { kind: ListedKind; listing: Pick<ProjectListing, "param" | "setParam" | "terms" | "setTerms"> }) {
   return (
-    <div className="space-y-2">
-      {own}
-      <p className="text-sm text-muted-foreground">
-        {rows.length} {noun} linked to{" "}
-        <button type="button" className="text-primary hover:underline" onClick={() => onNavigate(`/projects/${encodeURIComponent(param.project)}`)}>
-          {name}
-        </button>
-        {param.sub ? " and its sub-projects" : ""}.
-      </p>
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Project</TableHead>
-              <TableHead>Owner</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((it) => (
-              <TableRow key={it.id}>
-                <TableCell className="whitespace-normal">
-                  {it.path ? (
-                    <button type="button" className="font-medium hover:underline" onClick={() => onNavigate(inApp(it.path))}>
-                      {it.name}
-                    </button>
-                  ) : (
-                    <span className="font-medium">{it.name}</span>
-                  )}
-                  {typeof it.facts.description === "string" && it.facts.description && <div className="line-clamp-1 text-xs text-muted-foreground">{it.facts.description}</div>}
-                </TableCell>
-                <TableCell>
-                  <button type="button" className="hover:underline" onClick={() => onNavigate(`/projects/${encodeURIComponent(it.project)}`)}>
-                    {it.project_name}
-                  </button>
-                </TableCell>
-                <TableCell>{String(it.facts.owner ?? "") || "—"}</TableCell>
-              </TableRow>
-            ))}
-            {!isLoading && rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={3} className="py-6 text-center text-sm text-muted-foreground">
-                  No {noun} you can open are in {name}.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+    <>
+      <ProjectFilter kind={kind} value={listing.param} onChange={listing.setParam} />
+      <AttributeFilter kind={kind} terms={listing.terms} onChange={listing.setTerms} />
+    </>
+  );
+}
+
+/** ListFilterChips is a list's attribute filters, and what the server says of one it refused. */
+export function ListFilterChips({ kind, listing, nouns }: { kind: ListedKind; listing: ProjectListing; nouns: string }) {
+  return (
+    <>
+      <AttributeChips kind={kind} terms={listing.terms} matches={listing.matches} onChange={listing.setTerms} />
+      {listing.refused && <FilterRefused error={listing.refused} nouns={nouns} />}
+    </>
   );
 }
 

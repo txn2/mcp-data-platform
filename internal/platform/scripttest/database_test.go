@@ -150,7 +150,7 @@ func TestTestingDatabase_DidNotRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, report.Tests[0].NotRun)
 	assert.False(t, report.Tests[0].Passed)
-	assert.False(t, report.OK())
+	assert.False(t, allPassed(report))
 }
 
 func TestTestingDatabase_NamesTheSchemasItIsBuiltFrom(t *testing.T) {

@@ -58,7 +58,7 @@ func (t *Toolkit) handleBatchDeleteResources(ctx context.Context, input manageRe
 	if refusal != "" {
 		return toolkit.ErrorResult(refusal), nil, nil
 	}
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	out := resourceBatchDeleteOutput{Action: resourceActionDelete, Requested: len(targets), Applied: []resourceDeleted{}, Skipped: []resourceSkipped{}}
 	forced := 0
 	for _, target := range targets {

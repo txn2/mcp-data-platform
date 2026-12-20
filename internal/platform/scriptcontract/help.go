@@ -47,7 +47,8 @@ const LookedAt = "A failed run can be marked as looked at: mark_looked_at with i
 
 // EndpointCall is the help command's account of handler_call (#3171).
 const EndpointCall = "handler_call sends one request to an endpoint as you (endpoint, environment, method, path, query, body) " +
-	"and returns its status, headers and body. It is not a draft: what the handler writes is kept. The endpoint checks " +
+	"and returns its status, headers and body, or the type, size and SHA-256 of one that is not text (binary_body=true " +
+	"returns it as body_base64). It is not a draft: what the handler writes is kept. The endpoint checks " +
 	"you as it checks anyone: callers, rate limits, bot check. An endpoint of an application runs for the application's " +
 	"owner and administrators, in the environment named, and one with auth_mode application is refused, since its " +
 	"callers are the application's own users."

@@ -26,6 +26,7 @@ function renderViewer(conn: EffectiveConnection) {
         isReadOnly={false}
         onEdit={vi.fn()}
         onDeleted={vi.fn()}
+        onNavigate={vi.fn()}
       />
     </QueryClientProvider>,
   );
@@ -177,6 +178,7 @@ describe("ConnectionViewer for an api connection with no catalog", () => {
           isReadOnly={false}
           onEdit={onEdit}
           onDeleted={vi.fn()}
+          onNavigate={vi.fn()}
         />
       </QueryClientProvider>,
     );

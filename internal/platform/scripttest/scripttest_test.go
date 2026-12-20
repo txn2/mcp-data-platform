@@ -105,7 +105,7 @@ def test_weekly():
 `, rec)
 	require.Len(t, report.Tests, 1)
 	assert.True(t, report.Tests[0].Passed, report.Tests[0].Failure)
-	assert.True(t, report.OK())
+	assert.True(t, allPassed(report))
 	assert.Equal(t, before, up.calls, "a test never reaches the upstream")
 }
 
@@ -121,7 +121,7 @@ def test_weekly():
 	assert.False(t, got.Passed)
 	assert.Equal(t, "rows exported: assert.eq: got 3, want 4", got.Failure)
 	assert.Equal(t, 13, got.Line)
-	assert.False(t, report.OK())
+	assert.False(t, allPassed(report))
 }
 
 func TestACallTheRecordingLacksFailsNamingTheQuery(t *testing.T) {
@@ -147,7 +147,7 @@ def test_weekly():
     main()
     assert.eq(testing.outputs().exports[0].row_count, 3)
 `, rec)
-	require.True(t, report.OK(), report.Tests[0].Failure)
+	require.True(t, allPassed(report), report.Tests[0].Failure)
 	// def main, rows =, if, fail, export, notify, save_state: the fail on
 	// line 5 never ran.
 	assert.Equal(t, 7, report.Coverage.Statements)
@@ -254,7 +254,7 @@ func TestAMissingRecordingFailsTheTest(t *testing.T) {
 		return nil, errors.New("no such recording")
 	}})
 	require.NoError(t, err)
-	assert.False(t, report.OK())
+	assert.False(t, allPassed(report))
 	assert.Contains(t, report.Tests[0].Failure, "reading recording gone")
 }
 
@@ -288,7 +288,7 @@ def test_weekly():
     testing.replay("run_1")
     main()
 `, rec)
-	assert.False(t, report.OK())
+	assert.False(t, allPassed(report))
 	assert.Contains(t, report.Tests[0].Failure, "test_weekly made no assertion")
 }
 
@@ -302,7 +302,7 @@ def test_weekly():
     main()
     assert.eq(len(testing.outputs().exports), 1)
 `, rec)
-	assert.False(t, blind.OK())
+	assert.False(t, allPassed(blind))
 	assert.Contains(t, blind.Tests[0].Failure, "still passes when the query results it replays or declares change")
 
 	// Reading the rows is enough: dropping one changes the count, and
@@ -314,7 +314,7 @@ def test_weekly():
     rows = testing.outputs().exports[0].rows
     assert.eq([r["region"] for r in rows], ["east", "west", "north"])
 `, rec)
-	assert.True(t, reads.OK(), reads.Tests[0].Failure)
+	assert.True(t, allPassed(reads), reads.Tests[0].Failure)
 }
 
 // Replay reports what a source produced from a recording, and names a call
@@ -358,7 +358,7 @@ def test_main():
     assert.contains(out.log, "hello")
     assert.eq(out.calls, [])
 `, &scriptrec.Recording{})
-	assert.True(t, report.OK(), report.Tests[0].Failure)
+	assert.True(t, allPassed(report), report.Tests[0].Failure)
 }
 
 // Each assertion fails at its line in its own words, and a malformed one is
@@ -460,7 +460,7 @@ def test_main():
     assert.eq(len(out.exports), 1)
     assert.eq([r["page"] for r in out.exports[0].rows], [0, 1])
 `, &scriptrec.Recording{})
-	assert.True(t, report.OK(), report.Tests[0].Failure)
+	assert.True(t, allPassed(report), report.Tests[0].Failure)
 }
 
 // A run that made nothing of its rows leaves an assertion nothing to read

@@ -1,4 +1,5 @@
 import { rowDate } from "@/components/listView";
+import { AttributeCells, AttributeHeads, useWidthWith } from "@/components/attributes/ListedAttributes";
 import { ListedProjects } from "@/components/projects/RowProjects";
 import { Eye, FolderOpen } from "lucide-react";
 import type { Asset, ShareSummary } from "@/api/portal/types";
@@ -50,6 +51,7 @@ export function AssetTable({
 }) {
   const isMobile = useIsMobile();
   const dateKey = dateColumnFor(sort.key);
+  const width = useWidthWith(1000);
   const someSelected = !!selection && items.some(({ asset }) => selection.has(asset.id));
   if (isMobile) {
     // A phone cannot hold the table's columns; each asset is a row (#2723).
@@ -66,7 +68,7 @@ export function AssetTable({
   }
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <Table className="table-fixed">
+      <Table className="table-fixed" style={width}>
         <TableHeader>
           <TableRow className="bg-muted/50">
             {selection && (
@@ -90,6 +92,7 @@ export function AssetTable({
               onSort={onSort}
               className="w-[24%]"
             />
+            <AttributeHeads fixed />
             <TableHead className="w-[10%] text-muted-foreground">Type</TableHead>
             <TableHead className="w-[10%] text-muted-foreground">Status</TableHead>
             <TableHead className="w-[15%] text-muted-foreground">Tags</TableHead>
@@ -126,6 +129,7 @@ export function AssetTable({
                 <StarButton kind="asset" id={asset.id} variant="icon" starred={starred} className="size-8 border-0 bg-transparent shadow-none" />
               </TableCell>
               <NameCell asset={asset} share={share} threadCount={threadCounts?.[asset.id]} />
+              <AttributeCells id={asset.id} />
               <TableCell>
                 <ContentTypeBadge contentType={asset.content_type} />
               </TableCell>

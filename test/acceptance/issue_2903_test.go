@@ -336,7 +336,7 @@ def test_reply_to():
     assert.eq(testing.outputs().notifies[0]["reply_to"], "dana.reyes@example.org")
 `, recording)
 	out := c.call("manage_script", map[string]any{"command": "test", "name": name, "source": source + test})
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Errorf("the script's test did not pass: %v", out)
 	}
 }

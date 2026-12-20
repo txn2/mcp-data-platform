@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -65,6 +64,9 @@ func parseRef(ref string) (string, error) {
 	if id, ok := strings.CutPrefix(ref, "mcp:resource:"); ok {
 		return id, nil
 	}
+	if strings.HasPrefix(ref, "mcp://") {
+		return ref, nil
+	}
 	return "", errors.New("acts on managed resources only")
 }
 
@@ -72,7 +74,7 @@ func parseRef(ref string) (string, error) {
 // same words as one that is not there.
 func TestFindNeverRevealsAFileTheCallerCannotSee(t *testing.T) {
 	r1 := &resource.Resource{ID: "r1"}
-	f := &finder{seen: map[string]*resource.Resource{"r1": r1, "a.csv": r1}}
+	f := &finder{seen: map[string]*resource.Resource{"r1": r1, "a.csv": r1, "mcp://user/u1/a.csv": r1}}
 	lookup := Lookup{Finder: f, Folder: toolkit.ResourceAddress{Scope: "user", Path: "exports"}, ParseRef: parseRef}
 	ctx := context.Background()
 
@@ -82,6 +84,9 @@ func TestFindNeverRevealsAFileTheCallerCannotSee(t *testing.T) {
 	got, _ = lookup.Find(ctx, resource.Claims{}, Target{Filename: "a.csv"})
 	assert.Equal(t, r1, got)
 	assert.Equal(t, toolkit.ResourceAddress{Scope: "user", Path: "exports", Filename: "a.csv"}, f.asked)
+
+	got, _ = lookup.Find(ctx, resource.Claims{}, Target{Reference: "mcp://user/u1/a.csv"})
+	assert.Equal(t, r1, got, "an address finds the file its reference does")
 
 	for _, target := range []Target{{Reference: "mcp:resource:hidden"}, {Filename: "hidden.csv"}, {Reference: "mcp://user/u2/x/hidden.csv"}} {
 		_, reason = lookup.Find(ctx, resource.Claims{}, target)
@@ -93,19 +98,6 @@ func TestFindNeverRevealsAFileTheCallerCannotSee(t *testing.T) {
 
 	_, reason = lookup.Find(ctx, resource.Claims{}, Target{Reference: "mcp:asset:a1"})
 	assert.Contains(t, reason, "managed resources only")
-	_, reason = lookup.Find(ctx, resource.Claims{}, Target{Reference: "mcp://user/u1/"})
-	assert.Contains(t, reason, "is neither an mcp:resource:<id> reference nor an mcp:// address")
-}
-
-func TestAddressOfURI(t *testing.T) {
-	got, ok := AddressOfURI("mcp://persona/analyst/reports/q3/summary.csv")
-	require.True(t, ok)
-	assert.Equal(t, toolkit.ResourceAddress{Scope: "persona", ScopeID: "analyst", Path: "reports/q3", Filename: "summary.csv"}, got)
-	got, ok = AddressOfURI("mcp://global/top.csv")
-	require.True(t, ok)
-	assert.Equal(t, toolkit.ResourceAddress{Scope: "global", Filename: "top.csv"}, got)
-	_, ok = AddressOfURI("not a uri")
-	assert.False(t, ok)
 }
 
 func TestTargetsForAnotherAction(t *testing.T) {

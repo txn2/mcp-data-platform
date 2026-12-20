@@ -112,3 +112,84 @@ func TestStoredFolders_RealDB_TheGlobalLibraryHoldsEachPathOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, rows, "brand once, brand/logos once")
 }
+
+// TestFolderAttributes_RealDB is #3157 against a real PostgreSQL: the
+// attributes and project links of a folder follow a move with those of every
+// folder beneath it, the folder already there keeping its own, and the
+// attributes go with a delete. Another folder's, and another library's, stay.
+func TestFolderAttributes_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	fs := NewPostgresStore(db).(FolderStore)
+	run := func(q string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, q, args...)
+		require.NoError(t, err)
+	}
+	run(`INSERT INTO attribute_groups (id, key, label, kinds) VALUES ('agr_f', 'client', 'Client', '{resource_folder}')`)
+	for _, a := range []string{"code", "contact"} {
+		run(`INSERT INTO attributes (id, group_id, key, label, type) VALUES ($1, 'agr_f', $1, $1, 'text')`, a)
+	}
+	run(`INSERT INTO projects (id, name, created_by) VALUES ('prj_f', 'Acme website', 'a@example.com')`)
+	put := func(item, attribute, value string, position int) {
+		t.Helper()
+		run(`INSERT INTO item_attribute_groups (item_kind, item_id, group_id) VALUES ('resource_folder', $1, 'agr_f') ON CONFLICT DO NOTHING`, item)
+		run(`INSERT INTO item_attribute_values (id, item_kind, item_id, attribute_id, position, text_value)
+			VALUES (gen_random_uuid()::text, 'resource_folder', $1, $2, $4, $3)`, item, attribute, value, position)
+		run(`INSERT INTO project_links (project_id, kind, item_id, linked_by) VALUES ('prj_f', 'resource_folder', $1, 'a@example.com') ON CONFLICT DO NOTHING`, item)
+	}
+	held := func(q string) []string {
+		t.Helper()
+		var out []string
+		rows, err := db.QueryContext(ctx, q)
+		require.NoError(t, err)
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var v string
+			require.NoError(t, rows.Scan(&v))
+			out = append(out, v)
+		}
+		require.NoError(t, rows.Err())
+		return out
+	}
+	const (
+		values = `SELECT item_id || ' ' || attribute_id || '=' || text_value FROM item_attribute_values ORDER BY item_id, attribute_id, position`
+		groups = `SELECT item_id FROM item_attribute_groups ORDER BY item_id`
+		links  = `SELECT item_id FROM project_links ORDER BY item_id`
+	)
+
+	lib := ScopeFilter{Scope: ScopeUser, ScopeID: "sub-f"}
+	for _, p := range []string{"a/b/b", "a/bc"} {
+		require.NoError(t, fs.CreateFolder(ctx, lib, p, "owner@example.com"))
+	}
+	put("user/sub-f/a", "code", "A", 0)
+	put("user/sub-f/a/b", "code", "B", 0)
+	put("user/sub-f/a/b", "contact", "one", 0)
+	put("user/sub-f/a/b", "contact", "two", 1)
+	put("user/sub-f/a/b/b", "code", "BB", 0)
+	put("user/sub-f/a/bc", "code", "BC", 0)
+	put("user/other/a/b", "code", "OTHER", 0)
+
+	// Up its own tree: a/b/b takes the id a/b still has.
+	require.NoError(t, fs.MoveFolderTree(ctx, FolderRename{Library: lib, From: "a/b", To: "a"}, nil))
+	assert.Equal(t, []string{
+		"user/other/a/b code=OTHER",
+		"user/sub-f/a code=A", "user/sub-f/a contact=one", "user/sub-f/a contact=two",
+		"user/sub-f/a/b code=BB", "user/sub-f/a/bc code=BC",
+	}, held(values))
+	ids := []string{"user/other/a/b", "user/sub-f/a", "user/sub-f/a/b", "user/sub-f/a/bc"}
+	assert.Equal(t, ids, held(groups))
+	assert.Equal(t, ids, held(links))
+
+	require.NoError(t, fs.DeleteFolder(ctx, lib, "a/b"))
+	assert.NotContains(t, held(values), "user/sub-f/a/b code=BB")
+	assert.Equal(t, []string{"user/other/a/b", "user/sub-f/a", "user/sub-f/a/bc"}, held(groups))
+	require.NoError(t, fs.DeleteFolder(ctx, lib, "a"))
+	assert.Equal(t, []string{"user/other/a/b code=OTHER"}, held(values))
+
+	global := ScopeFilter{Scope: ScopeGlobal}
+	require.NoError(t, fs.CreateFolder(ctx, global, "brand", "admin@example.com"))
+	put("global/brand", "code", "G", 0)
+	require.NoError(t, fs.MoveFolderTree(ctx, FolderRename{Library: global, From: "brand", To: "brands/acme"}, nil))
+	assert.Contains(t, held(values), "global/brands/acme code=G")
+}

@@ -321,9 +321,14 @@ func (h *Handle) handlePromptUpdate(ctx context.Context, input managePromptInput
 		}
 	}
 
+	attributes, err := input.PlanAttributes(ctx, linkfilter.KindPrompt, existing.ID)
+	if err != nil {
+		return promptErrorResult(err.Error()), nil, nil
+	}
+
 	return h.persistPromptEdit(ctx, promptEdit{
 		before: &before, after: existing, oldScope: oldScope, email: email,
-		collectionID: input.CollectionID,
+		collectionID: input.CollectionID, attributes: attributes,
 	})
 }
 
@@ -368,7 +373,9 @@ func (h *Handle) assignPromptCollection(ctx context.Context, promptID, collectio
 // pre-edit state, the fully mutated copy, the scope the prompt held before, the
 // acting author, and any extra response fields the caller wants merged into the
 // result (a patch's per-edit report and diff). A non-nil collectionID is a
-// placement change ("" = clear) applied after the edit lands.
+// placement change ("" = clear) applied after the edit lands, and attributes
+// writes the attributes checked before it (#3157), which wait for no review
+// either.
 type promptEdit struct {
 	before       *prompt.Prompt
 	after        *prompt.Prompt
@@ -376,6 +383,7 @@ type promptEdit struct {
 	email        string
 	extra        map[string]any
 	collectionID *string
+	attributes   func(ctx context.Context) error
 }
 
 // persistPromptEdit lands an edit through prompt.ApplyEdit and renders the
@@ -403,6 +411,12 @@ func (h *Handle) persistPromptEdit(ctx context.Context, e promptEdit) (*mcp.Call
 		if errMsg := h.assignPromptCollection(ctx, existing.ID, *e.collectionID); errMsg != "" {
 			return promptErrorResult(errMsg), nil, nil
 		}
+	}
+	if e.attributes != nil {
+		if err := e.attributes(ctx); err != nil {
+			return promptErrorResult(err.Error()), nil, nil
+		}
+		extra = map[string]any{"attributes": linkfilter.HeldBy(ctx, linkfilter.KindPrompt, existing.ID)}
 	}
 	if !outcome.Applied {
 		return promptJSONResult(withExtra(map[string]any{
@@ -817,7 +831,10 @@ func (h *Handle) handlePromptGet(ctx context.Context, input managePromptInput) (
 	}
 
 	h.applyUsage(ctx, pr)
-	return promptJSONResult(pr)
+	return promptJSONResult(struct {
+		*prompt.Prompt
+		Attributes linkfilter.Held `json:"attributes"`
+	}{pr, linkfilter.HeldBy(ctx, linkfilter.KindPrompt, pr.ID)})
 }
 
 // ambiguousPersonalPromptError reports that more than one owner has a personal

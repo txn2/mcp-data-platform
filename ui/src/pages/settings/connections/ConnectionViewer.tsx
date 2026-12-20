@@ -1,3 +1,4 @@
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { useState } from "react";
 import { Trash2, Database, EyeOff } from "lucide-react";
 import { useDeleteConnectionInstance } from "@/api/admin/hooks";
@@ -92,11 +93,13 @@ export function ConnectionViewer({
   isReadOnly,
   onEdit,
   onDeleted,
+  onNavigate,
 }: {
   connection: EffectiveConnection;
   isReadOnly: boolean;
   onEdit: () => void;
   onDeleted: () => void;
+  onNavigate: (path: string) => void;
 }) {
   const deleteMutation = useDeleteConnectionInstance();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -304,6 +307,8 @@ export function ConnectionViewer({
           />
         </SectionCard>
       )}
+
+      <AttributesCard kind="connection" id={`${connection.kind}/${connection.name}`} onNavigate={onNavigate} />
 
       <ConfirmDialog
         open={confirmDelete}

@@ -10,7 +10,7 @@ import (
 
 // itemForms is the form each kind's item takes (#3002).
 const itemForms = "automation: the script's id, its name or its mcp:script:<id> reference; site, application, connection, " +
-	"webhook_source: the name; asset, collection, resource, prompt, knowledge_page: the id; resource_folder: the folder with its " +
+	"webhook_source, secret: the name; asset, collection, resource, prompt, knowledge_page: the id; resource_folder: the folder with its " +
 	"library first (global/<path>, persona/<name>/<path>, user/<id>/<path>), or the plain path with scope and scope_id; dataset: " +
 	"the catalog table's mcp:dataset:(kind,connection,path) reference."
 

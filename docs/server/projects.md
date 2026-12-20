@@ -6,7 +6,7 @@ Projects need a database and nothing else. No configuration turns them on.
 
 ## The record
 
-A project has a name, a description, a status (`active` or `archived`), and optionally a parent. Its fields are the ones an administrator defines for the deployment. When a project is created, the person who creates it becomes its first Lead, and a **Brief** knowledge page is made with three headings (Goal, Where we are, Decisions).
+A project has a name, a description, a status (`active` or `archived`), and optionally a parent. It also holds the [attributes](attributes.md) an administrator defined for the deployment. When a project is created, the person who creates it becomes its first Lead, and a **Brief** knowledge page is made with three headings (Goal, Where we are, Decisions).
 
 Projects can sit inside other projects, at most three levels deep. A move that would put a project inside itself is refused. A project that still has sub-projects cannot be deleted. Projects can also be marked as related to each other, with an optional note on how they relate.
 
@@ -16,8 +16,8 @@ A team is made of people (by email) and personas. Each one has a role:
 
 | Role | Can |
 |------|-----|
-| Lead | Everything a Member can, plus rename, archive, delete or move the project, change the team, relate projects, and set fields only Leads may see |
-| Member | Change the description and team fields, link and unlink work, add knowledge pages, and add to the project's Resources |
+| Lead | Everything a Member can, plus rename, archive, delete or move the project, change the team, relate projects, add and remove attribute groups, and set managers-only attributes |
+| Member | Change the description and the attributes every reader sees, link and unlink work, add knowledge pages, and add to the project's Resources |
 | Viewer | Read the project, its pages, its Resources, and the linked work they can open |
 
 The team of a project also covers its sub-projects. For each person, the role comes from the nearest project that names them, so a sub-project can give someone a narrower role than its parent does. A project always keeps at least one Lead the platform can name. Administrators can do everything on every project.
@@ -42,6 +42,7 @@ Linking does not copy anything and does not grant access. A Member can link an i
 - Resource folders: the library's visibility.
 - Webhook sources (kind `webhook_source`, by name): only an administrator links one (#2996). Once linked, the project's team sees the source's summary (its name, input, whether it is on, the requests it accepted in the last 24 hours, when it last wrote events, and how many compaction windows are failing) and nothing it authenticates with: the summary is read without the source's auth column, so no secret is selected, decrypted or returned. Anyone else, linked or not, sees nothing of a source. `GET /api/v1/portal/project-webhook-sources` lists the sources an administrator can link, and answers an empty list to anyone else.
 - Catalog tables (kind `dataset`, by `mcp:dataset:` reference): the catalog's own read rule, the reader's persona reaching the table's connection.
+- Secrets (kind `secret`, by the name a placeholder writes, see [Secrets](#secrets)): only an administrator links, unlinks or lists one (#3158). Anyone else is refused in the same words whether or not a secret of that name is stored, and is told of a linked one only as part of the count.
 
 In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. No identifier is typed or shown.
 
@@ -67,15 +68,42 @@ A project's work uses things the project may not link: the webhook source an aut
 
 The project read answers in one pass per kind (#3000): each kind's links are read at once, assets, collections, Resources files and automations each in one statement, and every kind at the same time; the reader's connections are listed once per read however many connections it looks up; and the sub-projects and related projects are read from the project's own children and relations. A linked asset or collection that has been deleted is counted as one the reader cannot open, as the portal reads it as gone.
 
+### Secrets
+
+The Overview's **Secrets** section shows the stored secrets the project's work uses, each with why it is there (#3158). Nothing is recorded for this: it is worked out from the links and settings as they stand when it is read.
+
+| Why | Reads as |
+|-----|----------|
+| A linked application stores it for itself | Stored by application booking |
+| A linked application's variable names it | Named by MAIL_TOKEN in booking/prod |
+| It is the client secret of a linked application's sign-in | Client secret of the sign-in for booking/prod |
+| The configuration of a connection the project links, or its work uses, names it | Sent by connection warehouse |
+| It is allowed on such a connection, and the configuration does not name it | Allowed on connection warehouse |
+| An administrator linked it to the project | Linked by an administrator |
+
+What a reader is told depends on who they are:
+
+- An administrator sees every secret by name, with its kind, its reasons, who changed it and when. **See in Secrets** opens **Admin > Secrets** filtered to the project, and **Link** adds a secret no work uses. Only a linked secret can be removed; the others go when the work stops using them.
+- The owner of a linked application, and anyone else who may change it, sees that application's own secrets by name, as its Secrets card lists them, and the rest as a count: **4 more this project's work uses**.
+- Everyone else on the team sees the count alone: **5 secrets this project's work uses**.
+
+An application secret that each person stores their own value of is one row, with how many people have stored theirs. Who they are stays on the application's own Secrets card. **Include sub-projects** adds the sub-projects' secrets, each reason saying the sub-project it comes through. A project whose work uses no secret has no section.
+
+No value is read to answer this, so none can be returned. Being related to a project grants nothing: a secret is still sent only where its own allowed connections and personas let it be, and opens only for an administrator, or on the application it belongs to.
+
+**Admin > Secrets** has the **Project** filter, kept in the address (`?project=<id>`). Filtered to a project it lists that project's secrets with the reason beside each, an application's own marked with its application. **In no project** lists the stored secrets no active project's work uses. A secret's own page lists the projects it is linked to, with **Add to project**.
+
+`manage_project get` returns the section as `secrets`: `named`, the secrets the caller may see by name with their `reasons`, and `hidden`, how many more there are. `GET /api/v1/portal/projects/{id}/secrets` answers the same.
+
 ### Sub-projects
 
-A parent project's Overview opens with a table of its sub-projects (#2987): name, status, Leads, team size, the number of linked items the reader can open, each sub-project's own sub-projects, and the fields an administrator marked **Show in lists**. A Member or Lead adds a sub-project from it. The page's breadcrumb walks every ancestor; an ancestor the reader is not on reads as a project they are not on, without its name.
+A parent project's Overview opens with a table of its sub-projects (#2987): name, status, Leads, team size, the number of linked items the reader can open, each sub-project's own sub-projects, and the attributes an administrator marked **Show in lists**. A Member or Lead adds a sub-project from it. The page's breadcrumb walks every ancestor; an ancestor the reader is not on reads as a project they are not on, without its name.
 
 **Include sub-projects** on the Overview lists the work linked to the project and to every sub-project in one table, each item under the nearest project that links it. `manage_project command=items include_sub_projects=true` and `GET .../items?include_sub_projects=true` answer the same list.
 
 ### Every list, by project
 
-Every list in the portal (Assets, Collections, Sites, Applications, Automations, Knowledge, Prompts) can be filtered to a project, its sub-projects included unless switched off, or to the items in no project, and the address carries the filter (`?project=<id>`, `&sub=0`, `?project=none`) (#2990). Each row names the projects it is in, and Applications, Sites and Automations can be grouped by project. Each item's own page lists its projects and offers **Add to project**, which also takes it out of one; the Assets bulk bar and the asset viewer's **Add to…** menu do the same. Each section of a project's Overview links to its list filtered to the project. The Project filter shows, beside each project, how many of the page's items the person can open in it, its sub-projects' included unless switched off (`GET /api/v1/portal/project-counts?kind=`).
+Every list in the portal (Assets, Collections, Sites, Applications, Automations, Knowledge, Prompts, Resources, and the administrator's Connections and Webhooks) can be filtered to a project, its sub-projects included unless switched off, or to the items in no project, and the address carries the filter (`?project=<id>`, `&sub=0`, `?project=none`) (#2990). Each row names the projects it is in, and Applications, Sites and Automations can be grouped by project. Each item's own page lists its projects and offers **Add to project**, which also takes it out of one; the Assets bulk bar and the asset viewer's **Add to…** menu do the same. Each section of a project's Overview links to its list filtered to the project. The Project filter shows, beside each project, how many of the page's items the person can open in it, its sub-projects' included unless switched off (`GET /api/v1/portal/project-counts?kind=`).
 
 An agent filters the same lists with `project` (a project id) and `include_sub_projects` (a boolean, default false) on `manage_asset` (list, list_collections), `manage_script list`, `manage_application list`, `manage_site list` and `manage_prompt list`. The list keeps its own read rule, so only items the caller can open are listed, and a project the caller is not on the team of is refused as `manage_project get` refuses it. A project's own Resources folder is `manage_resource list scope=project scope_id=<id>`, and its pages are `manage_project command=knowledge`.
 
@@ -109,20 +137,57 @@ The site must be linked to the project first, and the person granting must be ab
 
 The portal routes are `GET /api/v1/portal/sites/{site}/team-grants` (the grants and the projects the site is linked to that the caller could grant), `PUT .../team-grants/{project}` with `{level, environments}`, and `DELETE .../team-grants/{project}`.
 
-## Fields
+## Timeline
 
-An administrator defines the fields every project carries in **Admin > Settings > Projects** (`PUT` and `DELETE /api/v1/admin/project-fields`). Nothing is built in: a client, a billing code, a phase or a due date are all fields an administrator adds.
+The **Timeline** tab shows what happened in a project and when (#3159): changes to the project itself, and the releases, versions and runs of the work linked to it. It has two views, and the page's address keeps the view, the range and the filters, so a reload or a shared link shows the same thing.
 
-- **Types:** text, paragraph, choice, date (`YYYY-MM-DD`), person (an email), link (http or https) and connection.
-- **Visibility:** `team` or `leads`. Only Leads see and set a Leads-only field.
-- **Required:** a required field must be set when a project is created.
-- **Show in lists:** the field is a column of a parent's sub-projects table.
+**Timeline** draws one row for each kind of work that has changed. A dot is one change and a numbered circle is several; selecting either lists them beside the chart, each with who did it, when, the note written with it and a link to where it happened. A diamond is a rollback. The Automations row also has a bar for each day's runs and a red cross at each failed run. Dashed lines mark the day the project was created and today. Drag to move and scroll or pinch to zoom, or use **Week**, **Month**, **Quarter**, **All** and the zoom buttons. With the keyboard, the arrow keys move between marks, Enter opens one, and + and − zoom.
 
-The fields table in **Admin > Settings > Projects** shows, for each field, how many projects hold a value for it (**Projects**, #3097). Deleting a field always asks first and says what it removes: "12 projects have a value for Region. Deleting it removes those values." or "No project has a value for Launch date." An administrator's `GET /api/v1/portal/project-fields` carries the count as `uses` on each field, read with one grouped count for the whole list; anyone else's answer has no `uses`. A project that clears its value is no longer counted.
+**Log** lists the same entries newest first, under the day each happened. An automation's runs are one row a day, which opens to the runs themselves. **Copy as Markdown** copies the entries the filters leave, the latest 2,000 at most.
 
-Once a field has values, its type cannot change, and a choice field keeps every option that some project uses. A connection field that names a connection the reader cannot see shows as set, without the name.
+Both can be narrowed by kind, person and range, the Log also by action, and both can include the sub-projects, whose entries carry their project's name.
 
-A field value that holds a credential is refused, naming the field: a PEM key, a token, a password assignment, or one of the deployment's own stored secret values written as is or base64-, hex-, URL- or JSON-encoded. The value is never stored, logged or audited.
+| Shown | Where it comes from |
+|-------|---------------------|
+| Created, renamed, described, archived, moved, related; team changes; work linked and unlinked; attribute groups added and removed, attributes changed | The project's own history, written with the change itself |
+| Site and application releases published, promoted, rolled back, approved and imported | The site's and application's release history |
+| Versions of automations, assets, knowledge pages, resources and prompts | Each item's version history |
+| Runs, by automation and day | The automation's runs |
+
+An action an agent took names the person it acted for: **agent for dana@example.com**.
+
+How far back it goes:
+
+- A project's own changes are recorded from the upgrade to this version. Before that only its creation shows, taken from the project itself. The project's history is kept for as long as the project is, and does not expire with the audit log.
+- Linked work shows all the history it has, including from before it was linked, which the Log labels **Before it joined the project**.
+- Runs go back as far as runs are kept (`scripts.run_retention_days`, 365 days by default), which the page says.
+
+### Who sees what
+
+Each entry is checked when it is read, with the same rule that decides whether the reader can open the item.
+
+- Work the reader cannot open adds nothing: no entry, no number in a circle, no run bar, and no choice in a filter.
+- Unlinking an item, or deleting it, takes its own entries away. The project keeps **Unlinked acme-preview**, with the name only for a reader who can still open the item; anyone else reads **Unlinked a site**. A linked secret's name shows only to an administrator.
+- A site's or application's environments show to the readers who can open them, as on its own page. An item's earlier versions show to those who can open its version history.
+- A change to a managers-only attribute shows to Leads and administrators. An attribute entry names the attribute and never its value.
+- A run row counts runs and says whether they failed. It never holds a run's input, parameters or output.
+
+An agent reads the same entries with `manage_project command=timeline`:
+
+```json
+{"command": "timeline", "project": "prj_7c1f", "from": "2026-12-01",
+ "kinds": ["site", "application"], "limit": 50}
+```
+
+The answer holds `entries`, newest first, and `next_cursor` while there are more. Pass it back as `cursor` with the same arguments. Entries made while reading do not shift the pages. `runs_kept_days` says how long runs are kept.
+
+## Attributes
+
+A project holds attribute groups an administrator defined, such as Client project with its billing code, contact and rate (#3156). A group marked On every project is on all of them. A Lead adds the others to the projects they fit, on the Details tab or with `manage_project command=update add_group=<group>`, and removes them again. Members set the values every reader sees. Managers-only values are set by Leads and administrators, and only they see them.
+
+The Projects list and a parent's sub-project table show the attributes marked Show in lists as columns, and filter and sort on them. Selecting a value lists all work with it: every project that holds it and everything linked to those projects.
+
+[Attributes](attributes.md) covers the types, who sees what, filters, search and the routes.
 
 ## The tool
 
@@ -130,19 +195,20 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 
 | Command | Does |
 |---------|------|
-| `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any` for both; `update` takes only `active` or `archived`, #3144) |
-| `get` | One project with its role, fields, team, sub-projects, related projects, brief, linked work and `uses` |
-| `create` | `name`, `description`, `parent`, `fields` |
-| `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `fields` |
+| `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any` for both; `update` takes only `active` or `archived`, #3144), narrowed by `attributes` such as `{"client-project.billing-code": "ACME-2041"}` |
+| `get` | One project with its role, attributes, team, sub-projects, related projects, brief, linked work, `uses` and `secrets` (`named`, the stored secrets the caller may see by name with why each is there, and `hidden`, how many more) |
+| `create` | `name`, `description`, `parent`, `attributes` |
+| `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `attributes`, `add_group`, `remove_group` with `clear_values` |
 | `delete` | Deletes a project with no sub-projects |
 | `set_member`, `remove_member` | `email` or `persona`, with `role` |
 | `items` | Linked work, narrowed by `kind` and `query`; `include_sub_projects` adds the sub-projects' work, each item under the nearest project linking it |
-| `link`, `unlink` | `kind` and `item`, or `items`, a list of `{kind, item}` (at most 200) applied in one call that answers `applied` and `skipped`, each skipped item with its reason (#3002); kinds include `webhook_source` (administrators only) and `dataset`. An automation may be named by its id, its `mcp:script:` reference or its exact name (a name two owners share is refused naming them); a resource folder by `<scope>/<scope id>/<path>`, or by its plain path with `scope` and `scope_id` |
+| `link`, `unlink` | `kind` and `item`, or `items`, a list of `{kind, item}` (at most 200) applied in one call that answers `applied` and `skipped`, each skipped item with its reason (#3002); kinds include `webhook_source` and `secret` (administrators only) and `dataset`. An automation may be named by its id, its `mcp:script:` reference or its exact name (a name two owners share is refused naming them); a resource folder by `<scope>/<scope id>/<path>`, or by its plain path with `scope` and `scope_id` |
 | `relate`, `unrelate` | `other`, with an optional `label` |
 | `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`). For `add_page`, `page` is the page to place the new one under, which has to be one of the project's own (#3048) |
 | `update_page` | Writes the next version of one of the project's pages, the brief when `page` is omitted (#3128): the whole `body`, or `edits` anchored in the current text in the grammar `manage_asset` `patch` takes (every edit resolves or nothing is written), with an optional `base_version` from `read_page` that refuses a page saved since. Whoever may add a page may edit one (Members and Leads); the answer is the page with its new version, and the portal's Knowledge tab shows the version and who wrote it |
-| `fields` | The fields an administrator defined |
+| `attributes` | The attribute groups an administrator defined, with their attributes and options |
 | `projects_of` | The projects that link one `kind` and `item` |
+| `timeline` | What happened in the project, newest first, a page at a time: `from` and `to` (days in UTC, or times), `kinds` and `actions` (a list, or the list as a string of JSON), `actor` (a person's email, which also finds what an agent did for them), `include_sub_projects`, `limit` (50, at most 200) and `cursor` (#3159) |
 
 ## Portal routes
 
@@ -153,18 +219,22 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `PUT`, `DELETE /api/v1/portal/projects/{id}/members` | Add or change a team member, or remove one |
 | `GET /api/v1/portal/projects/{id}/items` | Linked work; `include_sub_projects=true` adds the sub-projects' work |
 | `GET /api/v1/portal/projects/{id}/uses` | What the project's work uses that it does not link, read apart from the project (#3000) |
+| `GET /api/v1/portal/projects/{id}/secrets` | The stored secrets the project's work uses, `named` and `hidden`, with no value; `include_sub_projects=true` adds the sub-projects' (#3158) |
+| `GET /api/v1/portal/projects/{id}/timeline` | A page of the project's timeline (#3159): `from`, `to`, `kinds` and `actions` (separated by commas), `actor`, `include_sub_projects`, `limit`, `cursor`, and `tz`, the time zone days are cut in |
+| `GET /api/v1/portal/projects/{id}/timeline/marks` | What the Timeline view draws of a range: how many changes of each kind stand where, each day's runs, and when runs failed |
+| `GET /api/v1/portal/projects/{id}/timeline/runs` | One automation's runs between `from` and `to` (`automation`), at most 500 |
+| `GET /api/v1/portal/projects/{id}/timeline/filters` | The kinds, actions and people of the entries the caller sees |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages. A `POST` with `parent_page_id` places the page under another of the project's own; any other id is refused (#3048) |
 | `PUT /api/v1/portal/projects/{id}/page-arrangement` | A Lead's order of the linked pages and the one pinned to the top, `{order, pinned}`; an empty `order` lists them A–Z, and the pinned page is one linked to the project (#3145). The project answers them as `page_order` and `pinned_page` |
-| `GET /api/v1/portal/project-fields` | The defined fields; to an administrator each with `uses`, the projects holding a value |
-| `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
-| `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990) |
+| `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows. With `kind=secret`, answered to administrators only, `items` gives the projects whose work uses each secret and `item` the ones it is linked to (#3158) |
+| `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990). `kind=secret`, answered to administrators only, counts the secrets each project's work uses (#3158) |
 | `GET /api/v1/portal/project-connections` | The connections the reader can link, by name |
 | `GET /api/v1/portal/project-webhook-sources` | The webhook sources an administrator can link, with input and status; an empty list for anyone else (#2996) |
 
-Every change made in the portal writes an audit row with tool name `manage_project` and source `portal`. The row records the action and the project, never field values. Calls an agent makes are audited like any other tool call.
+Every change made in the portal writes an audit row with tool name `manage_project` and source `portal`. The row records the action and the project, never an attribute's value. Calls an agent makes are audited like any other tool call.
 
 ## Tables
 
-Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987). Migration 000303 admits the `webhook_source` and `dataset` link kinds (#2996). Migration 000304 creates `site_project_grants`, a site's grant to a project's team, removed with the site or the project (#2910).
+Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987). Migration 000303 admits the `webhook_source` and `dataset` link kinds (#2996). Migration 000304 creates `site_project_grants`, a site's grant to a project's team, removed with the site or the project (#2910). Migration 000323 moves `project_fields` and `project_field_values` into `attribute_groups`, `attributes`, `attribute_options`, `item_attribute_groups` and `item_attribute_values` (#3156). Migration 000327 admits the `secret` link kind (#3158). Migration 000325 creates `project_events`, a project's own history, and `application_moves`, an application's releases to each environment, and marks the versions and releases an agent made (#3159).

@@ -47,6 +47,7 @@ export function listOf(kind: ProjectKind, project: string): { label: string; pat
     collection: { label: "Collections", path: `/collections${q}` },
     knowledge_page: { label: "Knowledge", path: `/knowledge/pages${q}` },
     prompt: { label: "Prompts", path: `/prompts${q}` },
+    secret: { label: "Secrets", path: `/admin/secrets${q}` },
     resource: { label: "Resources", path: `/resources/lib/${encodeURIComponent(`project:${project}`)}` },
   };
   return lists[kind];
@@ -65,4 +66,5 @@ export const KIND_LABEL: Record<ProjectKind, string> = {
   connection: "Connection",
   webhook_source: "Webhook source",
   dataset: "Table",
+  secret: "Secret",
 };

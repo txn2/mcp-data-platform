@@ -943,6 +943,8 @@ needs no CDN: strong ETags and `304`, `immutable` on fingerprinted names on a
 domain, range requests, redirects and a custom 404. A CDN can be put in front
 later with no change.
 
+A site holds [attributes](attributes.md), such as a billing code, set in the **Attributes** card on its page and through `manage_site update` (#3157). The Sites list and `manage_site list` filter on them. A reader of the site sees the attributes marked for readers, its managers see all of them, and a visitor to its public pages sees none.
+
 ### Changing a site in place
 
 An agent changes a site with the tools it already has. `manage_asset`'s content

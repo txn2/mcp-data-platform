@@ -51,7 +51,7 @@ const (
 	MinTimeout            = time.Second
 	MaxTimeout            = 60 * time.Second
 	DefaultMaxBytes int64 = 25 << 20
-	MaxMaxBytes     int64 = 100 << 20
+	MaxMaxBytes     int64 = 2 << 30
 	maxAddress            = 255
 	maxPort               = 65535
 )
@@ -154,6 +154,8 @@ const (
 	msgAnswer      = "the file scanner did not answer with a verdict"
 	msgTooLarge    = "the file is larger than the file scanner takes"
 	msgUnreadable  = "the file could not be read"
+	msgChanged     = "the file changed while it was being scanned"
+	msgBusy        = "the file scanner had other files to scan first, and time ran out"
 )
 
 // store reads and writes the saved settings.
@@ -168,12 +170,14 @@ type store interface {
 type Scanner struct {
 	store  store
 	config Config
+	// stored holds the scans of stored files under way, at most its capacity.
+	stored chan struct{}
 }
 
 // New returns the scanner of a deployment: cfg until settings are saved in
 // db. A nil db saves none.
 func New(db *sql.DB, cfg Config) *Scanner {
-	s := &Scanner{config: cfg.withDefaults()}
+	s := &Scanner{config: cfg.withDefaults(), stored: make(chan struct{}, maxStoredScans)}
 	if db != nil {
 		s.store = settingsjson.New[Settings](db, SettingsSection)
 	}
@@ -208,7 +212,7 @@ func (s *Scanner) Scan(ctx context.Context, source string, data []byte) Result {
 	if cfg.Address == "" {
 		return Result{Verdict: VerdictError, Message: msgNotSet}
 	}
-	return scan(ctx, cfg, source, data)
+	return scan(ctx, cfg, source, held(data))
 }
 
 func (*Scanner) settingsFailed(ctx context.Context, err error) Result {
@@ -216,35 +220,39 @@ func (*Scanner) settingsFailed(ctx context.Context, err error) Result {
 	return Result{Verdict: VerdictError, Message: msgSettings}
 }
 
-// scan runs one scan within cfg's limits and records how it ended.
-func scan(ctx context.Context, cfg Config, source string, data []byte) Result {
+// scan runs one scan within cfg's limits and records how it ended. The log
+// names the reason and never the file.
+func scan(ctx context.Context, cfg Config, source string, f File) Result {
 	ctx, op := opsobs.Start(ctx, opsobs.OpFileScan)
-	res, err := ask(ctx, cfg, data)
+	res, err := ask(ctx, cfg, f)
 	op.End(ctx, err)
 	opsobs.Metrics().RecordFileScan(ctx, source, res.Verdict)
 	switch res.Verdict {
 	case VerdictInfected:
-		slog.WarnContext(ctx, "file scan: an infected file was found", "source", source, "signature", res.Signature, "bytes", len(data)) // #nosec G706 -- cleanSignature bounds the name to ClamAV's characters
+		slog.WarnContext(ctx, "file scan: an infected file was found", "source", source, "signature", res.Signature, "bytes", f.Size) // #nosec G706 -- cleanSignature bounds the name to ClamAV's characters
 	case VerdictError:
 		slog.WarnContext(ctx, "file scan: a file could not be scanned", "source", source, "reason", res.Message,
-			"bytes", len(data), "error", logsan.SanitizeForLog(err.Error()))
+			"bytes", f.Size, "error", logsan.SanitizeForLog(err.Error()))
 	}
 	return res
 }
 
-// ask is the verdict on data and the failure behind a verdict of error.
-func ask(ctx context.Context, cfg Config, data []byte) (Result, error) {
-	if int64(len(data)) > cfg.MaxBytes {
+// ask is the verdict on f and the failure behind a verdict of error.
+func ask(ctx context.Context, cfg Config, f File) (Result, error) {
+	if f.Size > cfg.MaxBytes {
 		return Result{Verdict: VerdictError, Message: msgTooLarge, TooLarge: true}, fmt.Errorf("over max_bytes, %d", cfg.MaxBytes)
 	}
 	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
-	signature, err := instream(ctx, cfg.Address, data)
+	signature, err := instream(ctx, cfg.Address, f)
 	switch {
 	case err != nil:
 		return failed(ctx, err), err
 	case signature != "":
 		return Result{Verdict: VerdictInfected, Signature: signature}, nil
+	}
+	if err := f.unchanged(ctx); err != nil {
+		return failed(ctx, err), err
 	}
 	return Result{Verdict: VerdictClean}, nil
 }
@@ -255,8 +263,12 @@ func failed(ctx context.Context, err error) Result {
 	switch {
 	case errors.Is(err, errOverLimit):
 		res.Message, res.TooLarge = msgTooLarge, true
+	case errors.Is(err, ErrChanged):
+		res.Message = msgChanged
 	case ctx.Err() != nil:
 		res.Message = msgTimeout
+	case errors.Is(err, errRead):
+		res.Message = msgUnreadable
 	case errors.Is(err, errAnswer):
 		res.Message = msgAnswer
 	}

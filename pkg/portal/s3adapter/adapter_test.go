@@ -99,7 +99,7 @@ func (f *fakeS3API) GetObjectRange(_ context.Context, _, _ string, offset, lengt
 		return nil, f.getErr
 	}
 	end := min(offset+length, int64(len(f.getBody)))
-	return &s3client.ObjectContent{Body: f.getBody[offset:end], Size: int64(len(f.getBody))}, nil
+	return &s3client.ObjectContent{Body: f.getBody[offset:end], Size: int64(len(f.getBody)), ETag: `"e1"`}, nil
 }
 
 //nolint:revive // argument-limit: the signature mirrors the mcp-s3 client's
@@ -323,6 +323,10 @@ func TestGetObjectRange(t *testing.T) {
 	}
 	if string(body) != "6789" || size != 10 {
 		t.Errorf("got %q of %d; want \"6789\" of 10", body, size)
+	}
+	part, err := a.GetObjectPart(context.Background(), "b", "k", 0, 4)
+	if err != nil || string(part.Body) != "0123" || part.Size != 10 || part.ETag != `"e1"` {
+		t.Errorf("GetObjectPart = %+v, %v", part, err)
 	}
 	fake.getErr = errors.New("boom")
 	if _, _, err := a.GetObjectRange(context.Background(), "b", "k", 0, 1); err == nil {

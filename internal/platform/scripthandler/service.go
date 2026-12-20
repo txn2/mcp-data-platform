@@ -126,8 +126,9 @@ type Service struct {
 	// Environments checks the application environment a schedule or
 	// webhook handler names (#2696); nil refuses naming one.
 	Environments appenv.Resolver
-	// Saved reads the version a schedule's fire runs, whose parameters its
-	// arguments must fit; nil leaves the arguments unchecked.
+	// Saved reads the version a schedule's fire or a webhook's event runs,
+	// whose parameters the schedule's arguments must fit and an event gives
+	// no value; nil leaves them unchecked.
 	Saved schedulefire.Versions
 }
 
@@ -489,7 +490,7 @@ func (s *Service) describe(ctx context.Context, h Handler, sc *script.Script) (m
 	if err != nil {
 		return nil, storeOr(err)
 	}
-	return s.withRun(ctx, webhookFields(sc, w), sc, w.Environment), nil
+	return s.withEvent(ctx, webhookFields(sc, w), sc, w.Environment), nil
 }
 
 // storeOr is err as a caller reads it: a missing handler, a refusal and an
@@ -618,6 +619,9 @@ func (s *Service) SetEnvironment(ctx context.Context, id, env string, c Caller) 
 			return nil, err
 		}
 	case KindWebhook:
+		if err := s.checkEventRun(ctx, sc, env); err != nil {
+			return nil, err
+		}
 		w := scriptevents.Handler{ID: h.ID}
 		if err := s.setWebhookEnvironment(ctx, &w, SetRequest{Caller: c, Environment: env}); err != nil {
 			return nil, err

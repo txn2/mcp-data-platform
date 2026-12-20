@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -65,6 +66,16 @@ func (s *scopedResourceStore) Get(_ context.Context, id string) (*resource.Resou
 		}
 	}
 	return nil, fmt.Errorf("scanning resource: %w", sql.ErrNoRows)
+}
+
+// GetByURI is Get by the address a resource is filed at.
+func (s *scopedResourceStore) GetByURI(ctx context.Context, uri string) (*resource.Resource, error) {
+	for i := range s.resources {
+		if s.resources[i].URI == uri {
+			return s.Get(ctx, s.resources[i].ID)
+		}
+	}
+	return s.Get(ctx, "")
 }
 
 // remove deletes a resource from the corpus, modeling the row DELETE that also
@@ -609,5 +620,28 @@ func TestResources_AdministratorFetchesNamedMaterialButSearchesTheirOwn(t *testi
 	}
 	if hasRef(adminOut, "mcp:resource:res_alice") {
 		t.Errorf("an administrator's search returned another person's library: %+v", hitsOf(adminOut))
+	}
+}
+
+// AC (#3196): a file's address fetches what its reference does, and the answer
+// names the reference; one the caller cannot open answers as one with nothing
+// at it.
+func TestResources_FetchByAddress(t *testing.T) {
+	tk := assembledToolkit()
+	var uri string
+	for _, r := range seedResourceStore().resources {
+		if r.ID == "res_alice" {
+			uri = r.URI
+		}
+	}
+	got := callFetch(ctxFor(userAID, userAEmail), t, tk, uri)
+	want := callFetch(ctxFor(userAID, userAEmail), t, tk, "mcp:resource:res_alice")
+	if !got.Found || got.Reference != "mcp:resource:res_alice" || !reflect.DeepEqual(got, want) {
+		t.Errorf("by address %+v, by reference %+v", got, want)
+	}
+	hidden := callFetch(ctxFor(userBID, userBEmail), t, tk, uri)
+	absent := callFetch(ctxFor(userBID, userBEmail), t, tk, uri+"x")
+	if hidden.Found || hidden.Message != absent.Message || hidden.Reference != uri {
+		t.Errorf("hidden %+v, absent %+v", hidden, absent)
 	}
 }

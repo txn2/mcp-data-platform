@@ -850,7 +850,9 @@ during a backlog those are all pending.
   worker owned the lease by the time the result was written), or
   `store_error` (that write failed). `indexjob_duration_seconds` observes the
   same span, claim to settling write, on buckets that run to an hour, since a
-  large API spec on a CPU-only embedder takes minutes.
+  large API spec on a CPU-only embedder takes minutes. On `/metrics` each
+  kind's `succeeded` series starts empty too, so the first pass a replica
+  completes is in the latency figures.
 - `indexjob_running` is the jobs executing on each replica; sum it.
 - `indexjob_enqueued_total` counts every enqueue by `trigger` (`write`,
   `reconciler`, `manual_retry`) and `result`: `created`, or `folded` into a

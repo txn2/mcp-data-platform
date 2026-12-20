@@ -36,6 +36,8 @@ holds shown with its name and not offered, or a new name is entered, which the
 first release creates. The choices are read from
 `GET /api/v1/portal/application-databases`.
 
+An application also holds [attributes](attributes.md), set in the **Attributes** card on its page and with `manage_application update` (#3157). `manage_application get` returns them, `list` filters on them, and they stay with the application when it is renamed. They are no part of a release or an export.
+
 ### The schema is a part
 
 A schema exists only inside an application (#2539). It is added at any time with `add_part` (`kind: "schema"`, `part_id: "<connection>/<schema>"`, or the schema alone when the caller reaches one application database connection), from the portal's **Add parts** dialog, or by naming `connection` and `schema` at create, which adds it the same way. An application that grew on scratch tables or files takes its schema on this way without being deleted and created again. No application command creates or changes a connection: an administrator configures it. A connection the caller does not reach is refused naming the ones they do; a second schema, or a schema another application holds, is refused naming the holder.

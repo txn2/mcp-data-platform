@@ -30,6 +30,7 @@ func (a Adapter) Search(ctx context.Context, q portal.SearchQuery) (portal.Searc
 		Sources:    q.Sources,
 		Caller:     knowledge.Caller{UserID: q.Caller.UserID, Email: q.Caller.Email, Persona: q.Caller.Persona},
 		Limit:      q.Limit,
+		Attributes: knowledge.AttributeFilter{Address: q.Attributes},
 	})
 	if err != nil {
 		return portal.SearchResult{}, fmt.Errorf("knowledge search: %w", err)
@@ -46,6 +47,8 @@ func (a Adapter) Search(ctx context.Context, q portal.SearchQuery) (portal.Searc
 				Status:     hit.Status,
 				EntityURNs: hit.EntityURNs,
 				Dimension:  hit.Dimension,
+				Matched:    hit.Matched,
+				PortalURL:  hit.PortalURL,
 			})
 		}
 		out.Groups = append(out.Groups, portal.SearchGroup{Source: g.Source, Hits: hits})

@@ -25,20 +25,6 @@ test.describe("Add forms open in view (#3110)", () => {
     await opensInView(page, page.getByTestId("channel-new"), page.getByTestId("channel-editor").getByLabel(/^Name/));
   });
 
-  test("Settings › Projects: Add field", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/admin/settings/projects");
-    const add = page.getByRole("button", { name: "Add field", exact: true });
-    await expect(add).toBeVisible();
-    await add.click();
-    const label = page.getByLabel("Label", { exact: true });
-    await expect(label).toBeFocused();
-    await expect(label).toBeInViewport();
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    // The button is hidden while the form is open and rendered again on Cancel.
-    await expect(page.getByRole("button", { name: "Add field", exact: true })).toBeFocused();
-  });
-
   test("API catalogs: New catalog and Add spec", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/admin/api-catalogs");

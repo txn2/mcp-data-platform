@@ -8,15 +8,18 @@ import { visibleFacetTags } from "../tagFacet";
 import { PageResults, TagFacet } from "./listSections";
 import { useKnowledgePageBrowse } from "./useKnowledgePageBrowse";
 import { ViewToggle } from "./ViewToggle";
-import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { ListedAttributes } from "@/components/attributes/ListedAttributes";
+import { ListFilters, useProjectListing, type ProjectListing } from "@/components/projects/ProjectListing";
+import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import { useProjectKnowledge } from "@/api/portal/hooks/projects";
-import type { ProjectParam } from "@/components/projects/projectParam";
+
+const STAY = () => undefined;
 
 export function KnowledgePageList({
   canEdit,
   onOpen,
   onCreate,
-  onNavigate,
+  onNavigate = STAY,
 }: {
   canEdit: boolean;
   onOpen: (id: string) => void;
@@ -34,7 +37,7 @@ export function KnowledgePageList({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CorpusCount total={browse.total} tag={searching ? "" : tag} />
         <div className="flex flex-wrap items-center gap-2">
-          <ProjectFilter kind="knowledge_page" value={projects.param} onChange={projects.setParam} />
+          <ListFilters kind="knowledge_page" listing={projects} />
           <ViewToggle value={browse.view} onChange={browse.setView} />
           {canEdit && (
             <>
@@ -81,19 +84,21 @@ export function KnowledgePageList({
       )}
 
       {projects.scoped ? (
-        <KnowledgeInProject param={projects.param} onNavigate={onNavigate} />
+        <KnowledgeInProject listing={projects} onNavigate={onNavigate} />
       ) : cards ? (
-        <PageResults
-          isError={browse.isError}
-          loading={browse.loading}
-          pages={browse.pages}
-          searching={searching}
-          tag={tag}
-          canEdit={canEdit}
-          threadCounts={browse.threadCounts}
-          onOpen={onOpen}
-          onCreate={onCreate}
-        />
+        <ListedAttributes kind="knowledge_page" ids={browse.pages.map((p) => p.id)} onNavigate={onNavigate}>
+          <PageResults
+            isError={browse.isError}
+            loading={browse.loading}
+            pages={browse.pages}
+            searching={searching}
+            tag={tag}
+            canEdit={canEdit}
+            threadCounts={browse.threadCounts}
+            onOpen={onOpen}
+            onCreate={onCreate}
+          />
+        </ListedAttributes>
       ) : (
         <KnowledgeGraphView
           tag={tag}
@@ -103,19 +108,20 @@ export function KnowledgePageList({
         />
       )}
 
-      {/* Browse paginates; search returns a ranked top-K with no further pages.
-          Rendered outside the list conditional so it also offers "Load more"
-          when a client-side tag filter empties the loaded set but more pages
-          remain (InfiniteFooter renders nothing once every page is loaded). */}
-      {cards && !searching && (
-        <InfiniteFooter
-          hasMore={browse.paging.hasMore}
-          isLoadingMore={browse.paging.isLoadingMore}
-          onLoadMore={browse.paging.loadMore}
-        />
-      )}
+      <MorePages browse={browse} />
     </div>
   );
+}
+
+/**
+ * MorePages offers the rest of a browse; search returns a ranked top-K with no
+ * further pages. It stands outside the list so it also offers "Load more" when
+ * a client-side tag filter empties the loaded set but more pages remain
+ * (InfiniteFooter renders nothing once every page is loaded).
+ */
+function MorePages({ browse }: { browse: ReturnType<typeof useKnowledgePageBrowse> }) {
+  if (!browse.cards || browse.searching) return null;
+  return <InfiniteFooter hasMore={browse.paging.hasMore} isLoadingMore={browse.paging.isLoadingMore} onLoadMore={browse.paging.loadMore} />;
 }
 
 /** CorpusCount states how much of the knowledgebase this listing covers. */
@@ -153,10 +159,10 @@ function CorpusCount({ total, tag }: { total: number; tag: string }) {
   );
 }
 
-/** KnowledgeInProject is Knowledge filtered to a project: its own pages, then the pages linked to it. */
-function KnowledgeInProject({ param, onNavigate = () => undefined }: { param: ProjectParam; onNavigate?: (path: string) => void }) {
+/** KnowledgeInProject is Knowledge filtered to a project, its own pages and then the pages linked to it, or by attributes. */
+function KnowledgeInProject({ listing, onNavigate }: { listing: ProjectListing; onNavigate: (path: string) => void }) {
   return (
-    <ProjectScopedList kind="knowledge_page" param={param} noun="pages" onNavigate={onNavigate} own={<ProjectPagesList project={param.project} onNavigate={onNavigate} />} />
+    <ProjectScopedList kind="knowledge_page" listing={listing} noun="pages" onNavigate={onNavigate} own={<ProjectPagesList project={listing.param.project} onNavigate={onNavigate} />} />
   );
 }
 

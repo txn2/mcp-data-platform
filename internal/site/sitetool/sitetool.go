@@ -515,7 +515,7 @@ func schema() map[string]any {
 	if props, ok := out[keyProps].(map[string]any); ok {
 		captureSchema(props)
 		exportSchema(props)
-		maps.Copy(props, linkfilter.Properties("sites (list)"))
+		maps.Copy(props, linkfilter.Properties("update", "sites (list)"))
 		// grant and revoke read project as a project's team (#2910).
 		if p, ok := props["project"].(map[string]any); ok {
 			if desc, ok := p[keyDesc].(string); ok {
@@ -658,31 +658,7 @@ func (t *Tool) handlers() map[string]handler {
 		CmdList: func(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
 			return listSites(ctx, s, in)
 		},
-		CmdUpdate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
-			u := sitesvc.UpdateRequest{}
-			if in.MainEnvironment != nil && in.Description == "" && in.OwnerEmail == "" && in.Media == nil {
-				return s.SetMainEnvironment(ctx, a, in.Site, *in.MainEnvironment)
-			}
-			if in.MainEnvironment != nil {
-				if _, err := s.SetMainEnvironment(ctx, a, in.Site, *in.MainEnvironment); err != nil {
-					return nil, err
-				}
-			}
-			if in.Description != "" {
-				u.Description = &in.Description
-			}
-			if in.OwnerEmail != "" {
-				u.Owner = &in.OwnerEmail
-			}
-			if in.Media != nil {
-				mounts := make([]site.Mount, 0, len(in.Media))
-				for _, m := range in.Media {
-					mounts = append(mounts, m.Mount())
-				}
-				u.Media = &mounts
-			}
-			return t.ops().Update(ctx, a, in.Site, u)
-		},
+		CmdUpdate: t.update,
 		CmdDelete: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			return map[string]any{"deleted": in.Site}, s.Delete(ctx, a, in.Site)
 		},
@@ -738,6 +714,58 @@ func (t *Tool) handlers() map[string]handler {
 			return map[string]any{keyRemoved: in.Environment, keySite: st}, nil
 		},
 	}
+}
+
+// update changes a site and its attributes (#3157), which are checked before
+// anything is changed. A call naming only one changes only that.
+func (t *Tool) update(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	if !in.SetsAttributes() {
+		return t.updateRecord(ctx, a, in)
+	}
+	st, err := t.Service.Find(ctx, in.Site)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.Service.MayEdit(ctx, a, st); err != nil {
+		return nil, err
+	}
+	write, err := in.PlanAttributes(ctx, linkfilter.KindSite, st.Name)
+	if err != nil {
+		return nil, err
+	}
+	if st, err = t.updateRecord(ctx, a, in); err != nil {
+		return nil, err
+	}
+	if err := write(ctx); err != nil {
+		return nil, err
+	}
+	return updated{Site: st, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindSite, st.Name)}, nil
+}
+
+// updated is a site an update set attributes on, as the caller now sees them.
+type updated struct {
+	*site.Site
+	Attributes linkfilter.Held `json:"attributes"`
+}
+
+// updateRecord is update without the attributes: the main address, then the
+// rest.
+func (t *Tool) updateRecord(ctx context.Context, a sitesvc.Actor, in Input) (*site.Site, error) {
+	if in.MainEnvironment != nil {
+		st, err := t.Service.SetMainEnvironment(ctx, a, in.Site, *in.MainEnvironment)
+		if err != nil || in.Description == "" && in.OwnerEmail == "" && in.Media == nil {
+			return st, err
+		}
+	}
+	u := sitesvc.UpdateRequest{Description: optional(in.Description), Owner: optional(in.OwnerEmail)}
+	if in.Media != nil {
+		mounts := make([]site.Mount, 0, len(in.Media))
+		for _, m := range in.Media {
+			mounts = append(mounts, m.Mount())
+		}
+		u.Media = &mounts
+	}
+	return t.ops().Update(ctx, a, in.Site, u)
 }
 
 // setEnvironment creates or changes an environment and, with main true, gives
@@ -849,7 +877,10 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 	}
 	at := t.Service.Addressing()
 	routed, pagesRouting := t.Routing.Site(ctx, actor.Admin, st, domains)
-	out := map[string]any{keySite: st, "domains": routed, "addresses": at.Addresses(st, domains), "pages_addresses": at.PagesAddresses(st)}
+	out := map[string]any{
+		keySite: st, "domains": routed, "addresses": at.Addresses(st, domains), "pages_addresses": at.PagesAddresses(st),
+		"attributes": linkfilter.HeldBy(ctx, linkfilter.KindSite, st.Name),
+	}
 	if pagesRouting != nil {
 		// The Site routing script's status for each pages address (#2659).
 		out["pages_routing"] = pagesRouting

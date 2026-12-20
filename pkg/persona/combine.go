@@ -369,6 +369,18 @@ func (r *Registry) HeldForRolesIf(roles []string, mode string) []*Persona {
 	return slices.Clone(r.heldLocked(roles, mode))
 }
 
+// NamesForRoles returns the name of every persona roles grant, whatever
+// personas.combine says: the memberships a persona's library is read by
+// (#2882), which every surface that answers for one asks here (#3191).
+func (r *Registry) NamesForRoles(roles []string) []string {
+	held := r.HeldForRolesIf(roles, CombineAll)
+	names := make([]string, 0, len(held))
+	for _, p := range held {
+		names = append(names, p.Name)
+	}
+	return names
+}
+
 func (r *Registry) resetCombinedLocked() {
 	r.cacheMu.Lock()
 	r.combined = nil

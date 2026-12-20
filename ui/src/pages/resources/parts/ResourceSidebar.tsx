@@ -7,6 +7,7 @@ import { ThumbnailPanel } from "@/components/thumbnail/ThumbnailPanel";
 import { formatBytes } from "@/lib/format";
 import { resourceSubject } from "@/lib/thumbnailSubject";
 import type { Resource } from "@/api/resources/types";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { UsagePanel } from "./UsagePanel";
 import { INDEX_POLICY_LABELS } from "./IndexPolicyField";
@@ -16,6 +17,16 @@ import { UsedByPrompts } from "./UsedByPrompts";
 import { TypeField } from "./TypeField";
 import { savedName } from "../shared";
 import { HeadIncompleteNotice, VersionsPanel } from "./VersionsPanel";
+
+/** SearchRow is what search reads of a file, and who decided it. */
+function SearchRow({ resource: r }: { resource: Resource }) {
+  if (!r.index_policy) return null;
+  return (
+    <DetailRow label="Search">
+      <span title={r.index_policy_explicit ? "Chosen for this file" : "Set by this deployment's rules"}>{INDEX_POLICY_LABELS[r.index_policy]}</span>
+    </DetailRow>
+  );
+}
 
 /** Everything about a managed resource that is not its content, for the
  * viewer sidebar: what it is, what reads it, what it has been, and what it is
@@ -60,13 +71,7 @@ export function ResourceSidebar({
             <TypeField resource={r} canModify={canModify} />
           </DetailRow>
           <DetailRow label="Size">{formatBytes(r.size_bytes)}</DetailRow>
-          {r.index_policy && (
-            <DetailRow label="Search">
-              <span title={r.index_policy_explicit ? "Chosen for this file" : "Set by this deployment's rules"}>
-                {INDEX_POLICY_LABELS[r.index_policy]}
-              </span>
-            </DetailRow>
-          )}
+          <SearchRow resource={r} />
           <DetailRow label="Uploader">
             <span className="block max-w-[160px] truncate text-xs">
               {r.uploader_email || r.uploader_sub}
@@ -76,6 +81,8 @@ export function ResourceSidebar({
           <DetailRow label="Updated">{new Date(r.updated_at).toLocaleString()}</DetailRow>
         </dl>
       </div>
+
+      {onNavigate && <AttributesCard kind="resource" id={r.id} onNavigate={onNavigate} narrow />}
 
       {/* The projects this file is in, each a link, and Add to project:
           linked where it lives, never copied (#2989). */}

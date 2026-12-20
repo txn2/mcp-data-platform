@@ -53,6 +53,10 @@ type NewResource struct {
 	// Index is how the writer asks search to index the file: "full",
 	// "metadata" or "none" (#2111). Empty leaves it to the operator's rules.
 	Index string
+	// IndexByRule records Index as a policy the operator's rules gave rather
+	// than one a writer chose, so a reclassification may change it: what a
+	// copy of a file says when its source's policy came from a rule (#3192).
+	IndexByRule bool
 	// Origin is the surface the write came through, for the operator's rules.
 	// A write under a script's or the webhook principal is theirs whatever
 	// this says; empty is an upload.
@@ -129,7 +133,7 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 		MIMEType: in.MIMEType, SizeBytes: stored.size,
 		S3Key: s3Key, URI: uri, Tags: in.Tags,
 		UploaderSub: claims.Sub, UploaderEmail: PersonAddress(*claims),
-		IndexPolicy: string(decision.Policy), IndexPolicyExplicit: decision.Explicit,
+		IndexPolicy: string(decision.Policy), IndexPolicyExplicit: decision.Explicit && !in.IndexByRule,
 	}
 
 	if err := deps.Store.Insert(ctx, res); err != nil {

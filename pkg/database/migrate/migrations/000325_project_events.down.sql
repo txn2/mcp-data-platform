@@ -1,0 +1,14 @@
+ALTER TABLE prompt_versions DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE resource_versions DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE portal_knowledge_page_versions DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE portal_asset_mark_events DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE portal_asset_versions DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE script_versions DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE application_releases DROP COLUMN IF EXISTS by_agent;
+ALTER TABLE site_deployments DROP COLUMN IF EXISTS by_agent;
+DROP TABLE IF EXISTS application_moves;
+DROP TRIGGER IF EXISTS trg_applications_project_events ON applications;
+DROP FUNCTION IF EXISTS project_events_follow_application();
+DROP TRIGGER IF EXISTS trg_project_links_events ON project_links;
+DROP FUNCTION IF EXISTS project_events_follow_link();
+DROP TABLE IF EXISTS project_events;

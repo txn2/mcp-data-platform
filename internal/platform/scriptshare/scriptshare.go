@@ -76,10 +76,44 @@ type Match struct {
 // order code defines them. A source that does not parse shares nothing.
 func Find(code, self string, library bool, others []Source) []Match {
 	mine := functions(code)
-	out := []Match{}
 	if len(mine) == 0 {
-		return out
+		return []Match{}
 	}
+	return matches(mine, indexed(self, others), library)
+}
+
+// Added is what Find makes of code, split by what the saved version already
+// had (#3198): the matches a save of code over saved adds, and how many of
+// them saved had as they are.
+func Added(code, saved, self string, library bool, others []Source) (added []Match, kept int) {
+	added = []Match{}
+	mine := functions(code)
+	if len(mine) == 0 {
+		return added, 0
+	}
+	index := indexed(self, others)
+	had := map[string]bool{}
+	for _, m := range matches(functions(saved), index, library) {
+		had[m.key()] = true
+	}
+	for _, m := range matches(mine, index, library) {
+		if had[m.key()] {
+			kept++
+			continue
+		}
+		added = append(added, m)
+	}
+	return added, kept
+}
+
+// key is what makes two matches the same entry: the function and where else
+// it is defined.
+func (m Match) key() string {
+	return fmt.Sprintf("%q %q %q %q", m.Function, m.Library, m.LibraryFunction, m.Scripts)
+}
+
+// indexed is every function the sources besides self define, by its print.
+func indexed(self string, others []Source) map[string][]found {
 	index := map[string][]found{}
 	for _, o := range others {
 		if o.ID == self {
@@ -89,6 +123,12 @@ func Find(code, self string, library bool, others []Source) []Match {
 			index[fn.print] = append(index[fn.print], found{source: o, name: fn.name})
 		}
 	}
+	return index
+}
+
+// matches is each of mine that index also holds, in their order.
+func matches(mine []function, index map[string][]found, library bool) []Match {
+	out := []Match{}
 	for _, fn := range mine {
 		if m, ok := match(fn, index[fn.print], library); ok {
 			out = append(out, m)

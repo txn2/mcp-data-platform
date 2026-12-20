@@ -3,6 +3,7 @@ package scriptevents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +23,20 @@ type fakeStore struct {
 	enqueued [][]*script.Run
 	max      int
 	reads    atomic.Int32
+	// notRun is what was recorded, by script; "" is every script's.
+	notRun    map[string][]NotRun
+	recordErr error
+}
+
+func (f *fakeStore) RecordNotRun(ctx context.Context, _, scriptID string, n NotRun) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("record: %w", err)
+	}
+	if f.notRun == nil {
+		f.notRun = map[string][]NotRun{}
+	}
+	f.notRun[scriptID] = append(f.notRun[scriptID], n)
+	return f.recordErr
 }
 
 func (f *fakeStore) EventBindings(context.Context) (map[string][]string, error) {

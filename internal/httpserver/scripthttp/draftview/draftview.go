@@ -124,10 +124,12 @@ type Response struct {
 	// StateDiscarded is the save_state of a draft that failed, which a
 	// platform run would discard (#2002); absent otherwise.
 	StateDiscarded map[string]any `json:"state_discarded,omitempty"`
-	// Writes lists the persisting platform.call calls the run made, empty
-	// unless it was run with allow_writes (#1664). Those calls landed, and this
-	// is the only place the response says so.
-	Writes []scriptrun.WriteRecord `json:"writes"`
+	// Writes lists the persisting calls the run made, one entry for each
+	// distinct call with how many times it was made, empty unless it was run
+	// with allow_writes (#1664, #3198). Those calls landed, and this is the
+	// only place the response says so. WritesTotal is how many there were.
+	Writes      []scriptdraft.WriteCount `json:"writes"`
+	WritesTotal int                      `json:"writes_total" example:"52"`
 	// RefusedWrite is the call the write barrier stopped, absent when it
 	// stopped none. At most one: the refusal ends the run.
 	RefusedWrite *scriptrun.WriteRecord `json:"refused_write,omitempty"`
@@ -150,11 +152,11 @@ func Of(outcome *scriptdraft.Outcome) Response {
 	out := Response{
 		RunID: outcome.RunID, Status: script.RunStatusSucceeded, Environment: outcome.Environment,
 		Outputs: Outputs(outcome),
-		Writes:  []scriptrun.WriteRecord{},
 		Message: outcome.Persisted("dry run"),
 
 		StepsByFunction: []scriptprofile.Function{},
 	}
+	out.Writes, out.WritesTotal = outcome.Writes()
 	if outcome.Recorded {
 		out.Recording = outcome.RunID
 	}
@@ -166,9 +168,6 @@ func Of(outcome *scriptdraft.Outcome) Response {
 			out.StepsByFunction = outcome.Result.StepsByFunction
 		}
 		out.RefusedWrite = outcome.Result.RefusedWrite
-		if len(outcome.Result.Writes) > 0 {
-			out.Writes = outcome.Result.Writes
-		}
 	}
 	if st := outcome.State(); st.Committed != nil || st.Discarded != nil {
 		if st.Committed != nil {

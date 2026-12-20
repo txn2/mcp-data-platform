@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +62,15 @@ func (f *fakeResourceStore) Get(_ context.Context, id string) (*resource.Resourc
 		}
 	}
 	return nil, fmt.Errorf("scanning resource: %w", sql.ErrNoRows)
+}
+
+func (f *fakeResourceStore) GetByURI(ctx context.Context, uri string) (*resource.Resource, error) {
+	for i := range f.resources {
+		if f.resources[i].URI == uri {
+			return f.Get(ctx, f.resources[i].ID)
+		}
+	}
+	return f.Get(ctx, "")
 }
 
 func visibleIn(scopes []resource.ScopeFilter, r resource.Resource) bool {
@@ -871,4 +881,33 @@ func TestResourcesProvider_AFolderOutranksFilesItBeats(t *testing.T) {
 	assert.Equal(t, "global::pipelines/audience", hits[0].Ref, "the folder outscores every file")
 	kept, _ := trimToDepth(hits, 3)
 	assert.Equal(t, "global::pipelines/audience", kept[0].Ref, "the router's cut keeps it")
+}
+
+// An address fetches the document its reference does, and the document names
+// the reference; an address the caller may not open answers as one with
+// nothing at it (#3196).
+func TestResourcesProvider_FetchByAddress(t *testing.T) {
+	p := resourcesProvider()
+	caller := Caller{UserID: "sub-a", Personas: []string{"analyst"}}
+	for ref, uri := range map[string]string{
+		"mcp:resource:res_g": "mcp://global/references/dict.csv", "mcp:resource:res_bin": "mcp://global/references/logo.png",
+	} {
+		byRef, refOwned, refErr := p.Fetch(t.Context(), ref, caller)
+		byURI, uriOwned, uriErr := p.Fetch(t.Context(), uri, caller)
+		if refErr != nil || uriErr != nil || !refOwned || !uriOwned {
+			t.Fatalf("%s: owned %v %v, errors %v %v", uri, refOwned, uriOwned, refErr, uriErr)
+		}
+		if !reflect.DeepEqual(byRef, byURI) {
+			t.Errorf("%s answers %+v, its reference %+v", uri, byURI, byRef)
+		}
+		if byURI.Reference != ref {
+			t.Errorf("%s names %q, want %q", uri, byURI.Reference, ref)
+		}
+	}
+	for _, uri := range []string{"mcp://user/sub-a/notes/notes.md", "mcp://user/sub-a/notes/nothing.md"} {
+		_, owned, err := p.Fetch(t.Context(), uri, Caller{UserID: "stranger"})
+		if !owned || !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: owned %v, %v; want the resource provider's not found", uri, owned, err)
+		}
+	}
 }

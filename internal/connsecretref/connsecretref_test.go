@@ -195,3 +195,15 @@ func TestBuiltKeysAreTheOnesTheToolkitsFill(t *testing.T) {
 		}
 	}
 }
+
+// TestNames (#3158) lists the secrets a configuration names and nothing else
+// it holds: a credential typed into a field is never answered.
+func TestNames(t *testing.T) {
+	got := Names(map[string]any{
+		"credential": "{{secret:vendor-token}}", "password": "typed-credential",
+		"static_headers": map[string]any{"X-A": "Key {{secret:header-key}}", "X-B": "{{secret:vendor-token}}"},
+		"scopes":         []any{"{{totp:vendor-code}}"},
+	})
+	assert.ElementsMatch(t, []string{"vendor-token", "header-key", "totp:vendor-code"}, got)
+	assert.Equal(t, []string{}, Names(nil))
+}

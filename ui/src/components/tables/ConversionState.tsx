@@ -1,6 +1,7 @@
 import { AlertTriangle, Files, Loader2, RotateCcw } from "lucide-react";
 import { useRegisterTable } from "@/api/tables/hooks";
 import type { TableRegistration, TableSourceKind } from "@/api/tables/types";
+import { CodeText } from "@/components/patterns/CodeText";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,15 +67,7 @@ export function ConvertedNote({ reg, file }: { reg: TableRegistration; file: str
       </AlertTitle>
       <AlertDescription>
         <p>
-          {reg.converted_because.split("`").map((part, i) =>
-            i % 2 === 1 ? (
-              <span key={i} className="font-mono break-all">
-                {part}
-              </span>
-            ) : (
-              part
-            ),
-          )}
+          <CodeText text={reg.converted_because} />
         </p>
       </AlertDescription>
     </Alert>

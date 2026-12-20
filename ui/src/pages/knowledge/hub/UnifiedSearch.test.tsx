@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
+import { renderWithQuery as render } from "@/test/applicationHarness";
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
 
 // The search hook is mocked per-test so the component renders one fixed server
@@ -8,7 +9,7 @@ const state: { data: SearchResponse | undefined } = { data: undefined };
 
 vi.mock("@/api/portal/hooks", () => ({
   MIN_SEARCH_LEN: 2,
-  useSearch: () => ({ data: state.data, isLoading: false, isError: false }),
+  useSearch: () => ({ data: state.data, isLoading: false, error: null }),
 }));
 
 vi.mock("@/lib/useDebounced", () => ({

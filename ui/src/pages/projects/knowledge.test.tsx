@@ -37,7 +37,7 @@ const view = (role: ProjectRole): ProjectView => ({
   created_at: at,
   updated_at: at,
   role,
-  fields: [],
+  attributes: { groups: [], can_write: false, can_manage: false, addable: [] },
   team: { own: [], inherited: [] },
   children: [],
   related: [],

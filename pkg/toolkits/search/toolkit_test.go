@@ -99,3 +99,40 @@ func TestScriptProducerID(t *testing.T) {
 	assert.Empty(t, scriptProducerID(session))
 	assert.Empty(t, scriptProducerID(context.Background()))
 }
+
+// foundWork finds one item by any filter and keeps the filters it was asked.
+type foundWork struct{ asked []string }
+
+func (*foundWork) ByWords(context.Context, string, int) ([]knowledge.AttributeItem, error) {
+	return []knowledge.AttributeItem{}, nil
+}
+
+func (f *foundWork) ByFilter(_ context.Context, a knowledge.AttributeFilter) ([]knowledge.AttributeItem, error) {
+	f.asked = append(f.asked, string(a.Filter))
+	return []knowledge.AttributeItem{{Kind: "site", ID: "acme", Name: "acme", Matched: []string{"Billing code ACME-2041"}}}, nil
+}
+
+// Every form of an attribute filter that names nothing is as if it were not
+// sent: the call says what a search needs, and none of them is every item.
+func TestHandleSearch_AttributeFilterForms(t *testing.T) {
+	call := func(args string) (*mcp.CallToolResult, *foundWork) {
+		t.Helper()
+		work, router := &foundWork{}, knowledge.NewRouter(nil, nil)
+		router.SetAttributes(work)
+		var in searchInput
+		assert.NoError(t, json.Unmarshal([]byte(args), &in))
+		res, _, err := New("inst", router).handleSearch(t.Context(), &mcp.CallToolRequest{}, in)
+		assert.NoError(t, err)
+		return res, work
+	}
+	for _, blank := range []string{`{}`, `{"attributes": null}`, `{"attributes": {}}`, `{"attributes": "{}"}`, `{"attributes": ""}`} {
+		res, work := call(blank)
+		assert.True(t, res.IsError, blank)
+		assert.Empty(t, work.asked, blank)
+	}
+	for _, filter := range []string{`{"client.code": "ACME-2041"}`, `"{\"client.code\": \"ACME-2041\"}"`} {
+		res, work := call(`{"attributes": ` + filter + `}`)
+		assert.False(t, res.IsError, filter)
+		assert.Equal(t, []string{filter}, work.asked)
+	}
+}

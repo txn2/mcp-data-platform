@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/refscheme"
-
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
+	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 )
 
 // ResourceRead is platform.read_resource as the session answers it (#2616): a
@@ -19,6 +20,12 @@ import (
 // a recording keeps it like any other, so a test replays the bytes the run
 // read.
 const ResourceRead = "resource.read"
+
+// ResourceRecord answers which stored file a name is, as the run may read it,
+// with none of its content (#3197): its address and id. It is asked by
+// the platform's own members, under the rule, the refusals and the audit of a
+// read, and no script and no recording names it.
+const ResourceRecord = "resource.record"
 
 // MaxResourceReadBytes is the most one read hands a script: its bytes cross
 // the session base64-encoded, a third larger, inside the transport's 16 MiB
@@ -40,23 +47,10 @@ const referencePrefix = refscheme.Resource
 // and recorded as a read of the resource. A reference is resolved to the
 // resource's address by manage_resource get, under the same identity.
 func (c *SessionCaller) readResource(ctx context.Context, args map[string]any) (map[string]any, error) {
-	ref, _ := args["resource"].(string)
-	ref = strings.TrimSpace(ref)
-	uri, err := c.resourceURI(ctx, ref)
+	uri, content, err := c.askResource(ctx, args, nil)
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.session.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
-	if err != nil && strings.Contains(err.Error(), frameTooLarge) {
-		return nil, fmt.Errorf("resource %s is larger than the %d bytes one read hands a script", uri, c.readLimit())
-	}
-	if err != nil {
-		return nil, fmt.Errorf("no resource the run can read is at %s: %w", uri, err)
-	}
-	if res == nil || len(res.Contents) == 0 {
-		return nil, fmt.Errorf("no resource the run can read is at %s", uri)
-	}
-	content := res.Contents[0]
 	body := content.Blob
 	if body == nil {
 		body = []byte(content.Text)
@@ -70,6 +64,50 @@ func (c *SessionCaller) readResource(ctx context.Context, args map[string]any) (
 		"sha256": hex.EncodeToString(sum[:]), "content": base64.StdEncoding.EncodeToString(body),
 	}, nil
 }
+
+// askResource makes the resources/read a call naming a resource is answered
+// from: the address read, and the one content it came back with.
+func (c *SessionCaller) askResource(ctx context.Context, args map[string]any, meta mcp.Meta) (string, *mcp.ResourceContents, error) {
+	ref, _ := args[argResource].(string)
+	uri, err := c.resourceURI(ctx, strings.TrimSpace(ref))
+	if err != nil {
+		return "", nil, err
+	}
+	res, err := c.session.ReadResource(ctx, &mcp.ReadResourceParams{Meta: meta, URI: uri})
+	if err != nil && strings.Contains(err.Error(), frameTooLarge) {
+		return "", nil, fmt.Errorf("resource %s is larger than the %d bytes one read hands a script", uri, c.readLimit())
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("no resource the run can read is at %s: %w", uri, err)
+	}
+	if res == nil || len(res.Contents) == 0 {
+		return "", nil, NoResourceAt(uri)
+	}
+	return uri, res.Contents[0], nil
+}
+
+// NoResourceAt is the answer for an address with no file the run may read at
+// it, whether or not one is there.
+func NoResourceAt(uri string) error { return fmt.Errorf("no resource the run can read is at %s", uri) }
+
+// recordResource is ResourceRecord.
+func (c *SessionCaller) recordResource(ctx context.Context, args map[string]any) (map[string]any, error) {
+	uri, content, err := c.askResource(ctx, args, mcp.Meta{scriptcallsite.RecordKey: true})
+	if err != nil {
+		return nil, err
+	}
+	id, _ := content.Meta[scriptcallsite.RecordIDKey].(string)
+	if id == "" {
+		return nil, NoResourceAt(uri)
+	}
+	return map[string]any{KeyURI: content.URI, KeyResourceID: id}, nil
+}
+
+// The keys of a ResourceRecord answer.
+const (
+	KeyURI        = "uri"
+	KeyResourceID = "resource_id"
+)
 
 // readLimit is the most one read hands a script: MaxResourceReadBytes unless
 // the caller was given another.

@@ -55,6 +55,7 @@ test.describe("Portal script libraries", () => {
     // Owner section and the delete stay.
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([
       "Details",
+      "Attributes",
       "About",
       "Used by",
       "Owner",

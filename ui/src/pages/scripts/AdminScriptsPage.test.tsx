@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { renderWithQuery as render } from "@/test/applicationHarness";
 import { AdminScriptsPage } from "./AdminScriptsPage";
 
 // The administrator's section is the owners' two listings, told who is reading

@@ -3,7 +3,8 @@ import { EnvironmentField } from "./HandlerEnvironment";
 import { useScriptEventSummary } from "@/api/portal/hooks/scripts";
 import type { ScriptEventSummary } from "@/api/portal/hooks/scripts";
 import { useSaveHandler, useSetHandlerEnabled, type HandlerDetail } from "@/api/portal/hooks/scriptHandlers";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { CodeText, asSentence } from "@/components/patterns/CodeText";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { formatWhen } from "./runFormat";
@@ -23,6 +24,7 @@ export function WebhookHandler({ scriptId, handler }: { scriptId: string; handle
         Each event <span className="font-mono">{source}</span> stores runs this script once, with the event as
         run.event.
       </p>
+      {summary.data && <EventSummaryFacts summary={summary.data} />}
       <Button
         size="sm"
         variant="outline"
@@ -36,7 +38,6 @@ export function WebhookHandler({ scriptId, handler }: { scriptId: string; handle
           <AlertDescription>{setEnabled.error.message}</AlertDescription>
         </Alert>
       )}
-      {summary.data && <EventSummaryFacts summary={summary.data} />}
     </div>
   );
 }
@@ -93,7 +94,12 @@ export function AddWebhook({
       )}
       {save.error && (
         <Alert variant="destructive">
-          <AlertDescription>{save.error.message}</AlertDescription>
+          <AlertTitle>The handler was not added</AlertTitle>
+          <AlertDescription>
+            <p>
+              <CodeText text={asSentence(save.error.message)} />
+            </p>
+          </AlertDescription>
         </Alert>
       )}
       <div className="flex gap-2">

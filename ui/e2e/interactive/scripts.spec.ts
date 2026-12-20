@@ -82,6 +82,8 @@ test.describe("Portal script pages", () => {
     // Owner is last, and is the administrator's — the mock caller is one.
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([
       "Details",
+      // The attribute group the mock's script holds (#3157).
+      "Review",
       // What each version does differently, as agreed with the person it
       // runs for (#1943): the mock's v2 carries a summary.
       "What changed",
@@ -226,10 +228,7 @@ test.describe("Portal script pages", () => {
     page,
   }) => {
     await gotoScripts(page);
-    await page
-      .getByRole("row")
-      .filter({ hasText: "Daily Sales Report" })
-      .click();
+    await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
     await openSource(page);
 
     // Run sits beside Dry run, over the one parameter form they both bind.
@@ -267,10 +266,7 @@ test.describe("Portal script pages", () => {
     page,
   }) => {
     await gotoScripts(page);
-    await page
-      .getByRole("row")
-      .filter({ hasText: "Daily Sales Report" })
-      .click();
+    await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
     await openSource(page);
 
     const reveal = page.getByRole("button", { name: /Version history/ });
@@ -291,10 +287,7 @@ test.describe("Portal script pages", () => {
     page,
   }) => {
     await gotoScripts(page);
-    await page
-      .getByRole("row")
-      .filter({ hasText: "Daily Sales Report" })
-      .click();
+    await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
     await openSource(page);
 
     await page.getByRole("button", { name: "Validate" }).click();
@@ -502,10 +495,7 @@ test.describe("Portal script pages", () => {
     page,
   }) => {
     await gotoScripts(page);
-    await page
-      .getByRole("row")
-      .filter({ hasText: "Daily Sales Report" })
-      .click();
+    await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
     await openSource(page);
 
     await expect(
@@ -514,7 +504,8 @@ test.describe("Portal script pages", () => {
     const editor = page.locator(".cm-content").first();
     await editor.click();
     await page.keyboard.type("\n# checked by the owner\n");
-    await page.getByRole("button", { name: "Save" }).click();
+    // The Attributes card has a Save of its own, off until a value is changed.
+    await page.getByRole("button", { name: "Save", disabled: false }).click();
 
     await expect(page.getByText(/this version is what runs now/)).toBeVisible();
   });
@@ -524,10 +515,7 @@ test.describe("Portal script pages", () => {
   // author lifts it for one run and is told what that run wrote.
   test("an owner is stopped at a write, then asks for it", async ({ page }) => {
     await gotoScripts(page);
-    await page
-      .getByRole("row")
-      .filter({ hasText: "Daily Sales Report" })
-      .click();
+    await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
     await openSource(page);
 
     const editor = page.locator(".cm-content").first();
@@ -548,7 +536,9 @@ test.describe("Portal script pages", () => {
 
     await page.getByLabel(/Write for real/).check();
     await page.getByRole("button", { name: "Dry run" }).click();
-    await expect(page.getByText("Persisted for real (1):")).toBeVisible();
+    // Each call once, with how many times it was made (#3198).
+    await expect(page.getByText("Persisted for real (52):")).toBeVisible();
+    await expect(page.getByText("50 times")).toBeVisible();
 
     // And the control clears itself, so the next dry run is a rehearsal again.
     await expect(page.getByLabel(/Write for real/)).not.toBeChecked();

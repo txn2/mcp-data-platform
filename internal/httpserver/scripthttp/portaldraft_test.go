@@ -506,7 +506,7 @@ func TestPortalDryRunSource_DoesNotAskForWritesByDefault(t *testing.T) {
 	var body draftview.Response
 	decodeInto(t, rec, &body)
 	assert.Contains(t, body.Message, "write-class platform.call would have been refused")
-	assert.Equal(t, []scriptrun.WriteRecord{}, body.Writes, "an empty answer is an empty list, not null")
+	assert.Equal(t, []scriptdraft.WriteCount{}, body.Writes, "an empty answer is an empty list, not null")
 	assert.Nil(t, body.RefusedWrite)
 }
 
@@ -517,6 +517,7 @@ func TestPortalDryRunSource_CarriesTheAuthorsAllowWrites(t *testing.T) {
 		Result: &scriptrun.Result{
 			Log: "done",
 			Writes: []scriptrun.WriteRecord{
+				{Tool: "manage_resource", Call: "manage_resource action=create"},
 				{Tool: "manage_resource", Call: "manage_resource action=create"},
 			},
 		},
@@ -530,10 +531,10 @@ func TestPortalDryRunSource_CarriesTheAuthorsAllowWrites(t *testing.T) {
 
 	var body draftview.Response
 	decodeInto(t, rec, &body)
-	require.Len(t, body.Writes, 1)
-	assert.Equal(t, "manage_resource action=create", body.Writes[0].Call)
+	assert.Equal(t, []scriptdraft.WriteCount{{Tool: "manage_resource", Call: "manage_resource action=create", Count: 2}}, body.Writes)
+	assert.Equal(t, 2, body.WritesTotal)
 	assert.Contains(t, body.Message, "This dry run was run with allow_writes")
-	assert.Contains(t, body.Message, "The 1 call listed under writes persisted for real")
+	assert.Contains(t, body.Message, "The 2 calls listed under writes persisted for real")
 	assert.NotContains(t, body.Message, "Nothing was persisted")
 }
 

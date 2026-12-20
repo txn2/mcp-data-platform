@@ -15,7 +15,7 @@ const portalBase = "https://portal.example.com"
 // TestPortalURLs is #3143 through the tool: every command that answers a
 // project or a page answers where a person opens it.
 func TestPortalURLs(t *testing.T) {
-	tool, _ := newTool()
+	tool, _ := newTool(t)
 	tool.PortalBase = portalBase
 	lead := project.Actor{Email: "priya@example.com"}
 	cs := client(t, tool, lead)
@@ -53,7 +53,7 @@ func TestPortalURLs(t *testing.T) {
 // TestPortalURLsAbsentWithNoPortal: a deployment with no public portal
 // address answers no portal_url rather than a relative one.
 func TestPortalURLsAbsentWithNoPortal(t *testing.T) {
-	tool, _ := newTool()
+	tool, _ := newTool(t)
 	cs := client(t, tool, project.Actor{Email: "priya@example.com"})
 	created, text, isErr := call(t, cs, map[string]any{"command": "create", "name": "Payments"})
 	require.False(t, isErr, text)
@@ -66,7 +66,7 @@ func TestPortalURLsAbsentWithNoPortal(t *testing.T) {
 // TestStatusAny is #3144: list takes "any" and answers active and archived
 // projects; update refuses it, naming the two statuses it takes.
 func TestStatusAny(t *testing.T) {
-	tool, _ := newTool()
+	tool, _ := newTool(t)
 	cs := client(t, tool, project.Actor{Email: "priya@example.com"})
 	a, _, _ := call(t, cs, map[string]any{"command": "create", "name": "Open one"})
 	b, _, _ := call(t, cs, map[string]any{"command": "create", "name": "Closed one"})

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/grantsource"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -413,6 +414,32 @@ func TestRefClaimsFromAnUnauthenticatedCall(t *testing.T) {
 	withCtx := refClaims(refCtx("finance"))
 	assert.Equal(t, "user1", withCtx.Sub)
 	assert.Equal(t, []string{"finance"}, withCtx.Personas)
+}
+
+// A call about a file reads every persona library the caller's roles reach and
+// what is shared with them, and writes no more than before; a declaration
+// carries no share, since the asset would pass the file on (#3191).
+func TestFileClaims(t *testing.T) {
+	grantsource.InstallShares(everyShare{})
+	t.Cleanup(func() { grantsource.InstallShares(nil) })
+	tk := &Toolkit{personasForRoles: func([]string) []string { return []string{"finance", "ops"} }}
+	ctx := refCtx("finance")
+	claims := tk.fileClaims(ctx)
+	assert.Equal(t, []string{"finance", "ops"}, claims.Personas)
+	assert.Equal(t, refClaims(ctx).WritePersonas, claims.WritePersonas)
+	assert.False(t, resource.CanWriteScope(claims, resource.ScopePersona, "ops"))
+	private := &resource.Resource{ID: "r1", Scope: resource.ScopeUser, ScopeID: "someone"}
+	assert.True(t, resource.CanAccessResource(claims, private))
+	assert.False(t, resource.CanModifyResource(claims, private))
+	assert.False(t, resource.CanAccessResource(refClaims(ctx), private))
+	assert.Empty(t, (&Toolkit{}).fileClaims(context.Background()).Personas)
+}
+
+// everyShare shares every file with everybody.
+type everyShare struct{}
+
+func (everyShare) SharePermission(context.Context, string, grantsource.Grantee) string {
+	return "editor"
 }
 
 // TestPatchDeclaresTheReferenceItWrites is why the patch action takes the

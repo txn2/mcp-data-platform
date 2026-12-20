@@ -1,5 +1,6 @@
 import { MessageSquare } from "lucide-react";
 import type { KnowledgePage } from "@/api/portal/types";
+import { AttributeText } from "@/components/attributes/ListedAttributes";
 import { Badge } from "@/components/ui/badge";
 import { BuiltinBadge } from "@/components/knowledge/BuiltinBadge";
 import { markdownToPlainText } from "@/lib/markdownText";
@@ -51,6 +52,7 @@ export function PageCard({
           ))}
         </span>
       )}
+      <AttributeText id={page.id} className="mt-2" />
       <span className="mt-auto pt-3 text-[11px] text-muted-foreground">
         Updated {new Date(page.updated_at).toLocaleDateString()}
         {page.updated_by ? ` by ${page.updated_by}` : ""}

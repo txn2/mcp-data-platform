@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { sortNames } from "@/lib/sortByName";
 import { useDebounced } from "@/lib/useDebounced";
 import { describeCron } from "./cadence";
+import { EventsNotRunBadge } from "./EventsNotRun";
 import { HandlerTypeBadge } from "./HandlerTypeBadge";
 import { agoText } from "./listingFormat";
 import { formatWhen } from "./runFormat";
@@ -221,7 +222,10 @@ function HandlerTable({ rows, onOpen }: { rows: HandlerRow[]; onOpen: (r: Handle
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">{r.owner_email || "nobody"}</TableCell>
               <TableCell>
-                <Badge variant={r.enabled ? "success" : "muted"}>{r.enabled ? "On" : "Off"}</Badge>
+                <span className="flex flex-wrap items-center gap-1">
+                  <Badge variant={r.enabled ? "success" : "muted"}>{r.enabled ? "On" : "Off"}</Badge>
+                  <EventsNotRunBadge notRun={r.events_not_run} />
+                </span>
               </TableCell>
               <TableCell
                 className="text-xs whitespace-nowrap text-muted-foreground"

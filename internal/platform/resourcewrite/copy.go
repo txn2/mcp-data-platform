@@ -25,6 +25,11 @@ const copyChunk = 8 << 20
 // Copy files a copy of a stored file at another address (#2946): the caller
 // reads the source and may write the target, which is what a download and an
 // upload need. It returns the version the copy is.
+//
+// With no index named, a new copy takes its source's policy, and whether a
+// writer chose it, capped by the rules at the new address (#3192). One
+// recorded onto a file already there leaves that file's policy as it is, as a
+// replacement does.
 func (w *Writer) Copy(
 	ctx context.Context, sourceID string, to toolkit.ResourceCopy, claims resource.Claims,
 ) (*resource.Resource, int, error) {
@@ -56,7 +61,8 @@ func (w *Writer) Copy(
 		OriginalFilename: copiedName(to.Filename, src),
 		DisplayName:      orElse(to.DisplayName, src.DisplayName), Description: orElse(to.Description, src.Description),
 		Tags: copyTags(to.Tags, src.Tags), Content: content, MIMEType: src.MIMEType, DeclaredMIMEType: src.MIMEType,
-		Metadata: metadata, Index: to.Index, Origin: indexpolicy.OriginAgent,
+		Metadata: metadata, Index: orElse(to.Index, src.IndexPolicy), IndexByRule: to.Index == "" && !src.IndexPolicyExplicit,
+		Origin: indexpolicy.OriginAgent,
 	}, claims)
 	return res, 1, err
 }
@@ -121,7 +127,7 @@ func (w *Writer) Move(
 	case uri == "":
 		return res, nil
 	}
-	moved, err := w.deps.Store.Get(ctx, id)
+	moved, err := w.deps.Store.Get(ctx, res.ID)
 	if err != nil {
 		return nil, fmt.Errorf("the file moved to %s, and reading it there failed: %w", uri, err)
 	}

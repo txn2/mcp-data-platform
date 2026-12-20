@@ -32,6 +32,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -175,6 +176,17 @@ func From(ctx context.Context) (Producer, bool) {
 func Has(ctx context.Context) bool {
 	_, ok := From(ctx)
 	return ok
+}
+
+// ByAgent reports whether ctx is a tool call's, an agent's or a managed
+// script's, rather than a person working in the portal or calling the API
+// themselves. Every store that keeps a history records it beside the person the
+// call was made for, so a project's timeline says "agent for" them (#3159). A
+// request a tool call makes to the platform's own API carries the call's
+// context, so it counts as the tool call it is.
+func ByAgent(ctx context.Context) bool {
+	source := mcpcontext.GetSource(ctx)
+	return source == mcpcontext.SourceMCP || source == mcpcontext.SourceScript
 }
 
 // RunOutputKey returns, for a call a managed-script run made, the function

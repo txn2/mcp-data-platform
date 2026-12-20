@@ -160,3 +160,28 @@ esac
 		}
 	}
 }
+
+// TestDevWaitTimerRunsNoTrap: the timer beside a probe ends without running a
+// trap it holds. A timer ended in its first moments still holds the caller's,
+// and dev/start.sh's stops every container of the stack (#3190). The stand-in
+// sleep sets the trap itself, so the moment does not have to be hit.
+func TestDevWaitTimerRunsNoTrap(t *testing.T) {
+	dir := t.TempDir()
+	lib, err := filepath.Abs("../../dev/lib/wait.sh")
+	require(t, err)
+	started, cleaned := filepath.Join(dir, "started"), filepath.Join(dir, "cleaned")
+	script := `. "` + lib + `"
+sleep() { trap 'echo stopped > "` + cleaned + `"' TERM; : > "` + started + `"; command sleep 1; }
+probe() { until [ -f "` + started + `" ]; do :; done; return 3; }
+bounded 1 probe
+echo "rc=$?"
+`
+	out, err := exec.CommandContext(t.Context(), "bash", "-c", script).CombinedOutput() // #nosec G204 -- this repository's dev/lib/wait.sh under a fixture the test writes
+	require(t, err)
+	if !strings.Contains(string(out), "rc=3") {
+		t.Errorf("bounded should return the probe's own status; output:\n%s", out)
+	}
+	if _, err := os.Stat(cleaned); err == nil {
+		t.Error("the timer ran the trap it held, which in dev/start.sh stops the stack")
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -192,4 +193,73 @@ func TestMove(t *testing.T) {
 	assert.Equal(t, "mcp://global/archive/weather.csv", got.URI)
 	_, err = f.writer.Move(ctx, src.ID, toolkit.ResourceAddress{Path: "x"}, resource.Claims{Sub: "user-3"})
 	require.ErrorIs(t, err, resourcewrite.ErrRefused, "reading it is not moving it")
+}
+
+// A copy keeps its source's index policy and whether a writer chose it, under
+// the rules at the new address; a named index wins, and a copy onto a file
+// leaves that file's policy (#3192).
+func TestCopyKeepsTheIndexPolicy(t *testing.T) {
+	ctx := context.Background()
+	rules, err := indexpolicy.NewResolver(indexpolicy.Config{Rules: []indexpolicy.Rule{
+		{Path: "byrule/**", Index: "none"}, {Path: "capped/**", Max: "metadata"},
+	}})
+	require.NoError(t, err)
+	f := newFixtureWith(t, rules)
+	file := func(path, name, index string) *resource.Resource {
+		in := newResource()
+		in.Path, in.Filename, in.MIMEType, in.Index = path, name, "text/plain", index
+		res, err := f.writer.Create(ctx, in, analyst())
+		require.NoError(t, err)
+		return res
+	}
+	none, metadata, full := file("in", "none.txt", "none"), file("in", "meta.txt", "metadata"), file("in", "full.txt", "full")
+	ruled := file("byrule/daily", "ruled.txt", "")
+	require.Equal(t, "none", ruled.IndexPolicy)
+	for name, c := range map[string]struct {
+		src          *resource.Resource
+		path, asked  string
+		want         string
+		wantExplicit bool
+	}{
+		"none":            {none, "a", "", "none", true},
+		"metadata":        {metadata, "a", "", "metadata", true},
+		"named":           {none, "b", "full", "full", true},
+		"capped":          {full, "capped/x", "", "metadata", true},
+		"a rule's choice": {ruled, "a", "", "none", false},
+		"a rule's, named": {ruled, "b", "full", "full", true},
+	} {
+		where := to("", c.path, "")
+		where.Index = c.asked
+		got, _, err := f.writer.Copy(ctx, c.src.ID, where, analyst())
+		require.NoError(t, err, name)
+		assert.Equal(t, c.want, got.IndexPolicy, name)
+		assert.Equal(t, c.wantExplicit, got.IndexPolicyExplicit, name)
+	}
+	onto := to("", "in", "meta.txt")
+	onto.Replace = true
+	got, version, err := f.writer.Copy(ctx, none.ID, onto, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, 2, version)
+	assert.Equal(t, "metadata", got.IndexPolicy, "a replaced file keeps its own")
+}
+
+// Every method that takes an id takes the file's address, and acts on the
+// file it finds (#3196).
+func TestTheWriterTakesAnAddress(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	src, err := f.writer.Create(ctx, newResource(), analyst())
+	require.NoError(t, err)
+	got, err := f.writer.Get(ctx, src.URI, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, src.ID, got.ID)
+	name := "Renamed"
+	updated, err := f.writer.Update(ctx, src.URI, resource.Update{DisplayName: &name}, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, src.ID, updated.ID)
+	moved, err := f.writer.Move(ctx, src.URI, to("", "elsewhere", "").ResourceAddress, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, src.ID, moved.ID)
+	_, _, err = f.writer.Copy(ctx, moved.URI, to("", "photos", ""), analyst())
+	require.NoError(t, err)
 }

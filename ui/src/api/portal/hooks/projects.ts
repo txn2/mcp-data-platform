@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
-import { apiFetch as adminFetch, apiFetchRaw as adminFetchRaw } from "@/api/admin/client";
 import { compareOrdinal } from "@/lib/sortByName";
+import type { AttributeCard, AttributeChanges, AttributeGroupView, AttributeView } from "./attributes";
 
 // Projects (#2892): a team's place for a piece of work and everything made
 // for it. The server decides every rule: who sees a project (its team, the
@@ -23,9 +23,8 @@ export type ProjectKind =
   | "prompt"
   | "connection"
   | "webhook_source"
-  | "dataset";
-export type ProjectFieldType =
-  "text" | "long_text" | "date" | "link" | "person" | "choice" | "connection";
+  | "dataset"
+  | "secret";
 
 export interface Project {
   id: string;
@@ -44,6 +43,8 @@ export interface Project {
 export interface ProjectSummary extends Project {
   role: ProjectRole | "";
   parent?: string;
+  /** What the project holds, as the reader sees it (#3156); absent on a deployment with no attributes. */
+  attributes?: AttributeGroupView[];
 }
 
 export interface ProjectMember {
@@ -61,26 +62,6 @@ export interface InheritedMember extends ProjectMember {
   from: string;
   /** The project's name, absent when the reader cannot open it. */
   from_name?: string;
-}
-
-export interface ProjectField {
-  id: string;
-  label: string;
-  type: ProjectFieldType;
-  required: boolean;
-  visibility: "team" | "leads";
-  help?: string;
-  options: string[];
-  position: number;
-  /** A column of project lists: the sub-projects table and the index (#2987). */
-  show_in_lists?: boolean;
-  /** How many projects hold a value for the field (#3097); sent to administrators only. */
-  uses?: number;
-}
-
-export interface ProjectFieldValue extends ProjectField {
-  value: string;
-  hidden?: boolean;
 }
 
 export interface ProjectRef {
@@ -120,6 +101,45 @@ export interface ProjectUses {
   hidden: number;
 }
 
+/** Why a stored secret relates to a project (#3158). */
+export interface ProjectSecretReason {
+  why: "stored" | "variable" | "sign_in" | "sent" | "allowed" | "linked";
+  text: string;
+  application?: string;
+  variable?: string;
+  environment?: string;
+  connection?: string;
+  /** The sub-project the reason comes from, absent for the project itself. */
+  project?: string;
+  project_name?: string;
+}
+
+/** A stored secret the project's work uses, named to a reader who may see its name; it never carries a value. */
+export interface ProjectSecret {
+  name: string;
+  kind: "value" | "totp";
+  /** The application the secret belongs to. */
+  application?: string;
+  /** How many people have stored their own value. */
+  people?: number;
+  not_stored?: boolean;
+  /** Linked to the project itself by an administrator. */
+  linked?: boolean;
+  description?: string;
+  allow_connections: string[];
+  allow_personas: string[];
+  updated_by?: string;
+  updated_at?: string;
+  path?: string;
+  reasons: ProjectSecretReason[];
+}
+
+/** A project's secrets: the ones the reader may see by name, and how many more there are. */
+export interface ProjectSecrets {
+  named: ProjectSecret[];
+  hidden: number;
+}
+
 /** One ancestor in the breadcrumb; one the reader cannot open has no name (#2987). */
 export interface ProjectCrumb {
   id?: string;
@@ -134,7 +154,8 @@ export interface SubProject {
   description: string;
   status: ProjectStatus;
   leads: string[];
-  fields: ProjectFieldValue[];
+  /** What it holds for the attributes shown in lists (#3156). */
+  attributes: AttributeView[];
   item_count: number;
   team_size: number;
   sub_projects: number;
@@ -151,7 +172,7 @@ export interface ProjectView extends Project {
   role: ProjectRole | "";
   admin?: boolean;
   parent?: ProjectRef;
-  fields: ProjectFieldValue[];
+  attributes: AttributeCard;
   team: { own: ProjectMember[]; inherited: InheritedMember[] };
   children: ProjectRef[];
   related: ProjectRef[];
@@ -228,10 +249,12 @@ export function useProjectUses(id: string) {
   });
 }
 
-export function useProjectFields() {
+/** useProjectSecrets is the stored secrets the project's work uses, its sub-projects' too when sub is on (#3158). */
+export function useProjectSecrets(id: string, sub: boolean, enabled = true) {
   return useQuery({
-    queryKey: [...key, "fields"],
-    queryFn: () => apiFetch<{ fields: ProjectField[] }>("/project-fields"),
+    queryKey: [...key, id, "secrets", sub],
+    queryFn: () => apiFetch<ProjectSecrets>(`/projects/${encodeURIComponent(id)}/secrets${sub ? "?include_sub_projects=true" : ""}`),
+    enabled: enabled && !!id,
   });
 }
 
@@ -338,7 +361,7 @@ export interface NewProject {
   name: string;
   description: string;
   parent?: string;
-  fields?: Record<string, string>;
+  attributes?: AttributeChanges;
 }
 
 export function useCreateProject() {
@@ -352,7 +375,6 @@ export interface ProjectPatch {
   description?: string;
   status?: ProjectStatus;
   parent?: string;
-  fields?: Record<string, string>;
 }
 
 export function useUpdateProject(id: string) {
@@ -574,27 +596,4 @@ export function useAddProjectPage(id: string) {
         { method: "POST", ...json(p) },
       ),
   );
-}
-
-// The field definitions every project carries are an administrator's
-// (Admin > Settings > Projects), saved through the admin API.
-
-export function useSaveProjectField() {
-  return useProjectMutation(
-    (f: Partial<ProjectField> & Pick<ProjectField, "label" | "type">) =>
-      adminFetch<ProjectField>("/project-fields", {
-        method: "PUT",
-        body: JSON.stringify(f),
-      }),
-  );
-}
-
-export function useDeleteProjectField() {
-  return useProjectMutation(async (id: string) => {
-    const res = await adminFetchRaw(
-      `/project-fields/${encodeURIComponent(id)}`,
-      { method: "DELETE" },
-    );
-    if (!res.ok) throw new ApiError(res.status, res.statusText, {});
-  });
 }

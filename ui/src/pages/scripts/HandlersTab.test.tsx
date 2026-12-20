@@ -45,6 +45,7 @@ const rows: HandlerRow[] = [
     enabled: true,
     created_by: "sarah.chen@example.com",
     created_at: "2026-10-17T09:00:00Z",
+    events_not_run: { count: 3, event_id: "evt_1", received_at: "2026-12-19T14:14:00Z", reason: "the script is disabled" },
   },
 ];
 

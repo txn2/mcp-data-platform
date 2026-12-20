@@ -8,9 +8,10 @@
 // Nothing runs inline: the sender was answered when the event was stored, and
 // enqueuing is one transaction per script that names the source. Which
 // scripts name a source is read from memory (Bindings), so a source none
-// names costs a delivery no query (#2480). A failure to
-// enqueue is logged, and never fails the delivery, which stored the event
-// whatever happens to its runs.
+// names costs a delivery no query (#2480). An event that starts no run never
+// fails the delivery, which stored it whatever happens to its runs: the
+// handler keeps the reason and how many events it has happened to since the
+// last run it started (#3193), and the server log the failure itself.
 package scriptevents
 
 import (
@@ -49,6 +50,9 @@ const (
 // Store enqueues the runs of a source's events (PostgresStore).
 type Store interface {
 	EnqueueEvents(ctx context.Context, runs []*script.Run, maxQueued int) (EventEnqueue, error)
+	// RecordNotRun keeps events that started no run on the script's handler
+	// for source, or on every handler for it when scriptID is empty.
+	RecordNotRun(ctx context.Context, source, scriptID string, n NotRun) error
 }
 
 // Scripts reads a script and the version a run of it executes
@@ -93,7 +97,8 @@ func (e *Enqueuer) environmentOf(ctx context.Context, scriptID, source string) (
 
 // Stored enqueues one run of each script that names source for each of
 // events, which the source has made durable. It does not return an error:
-// the events are stored, and what failed is logged.
+// the events are stored, and why one started no run is kept on the handler
+// (#3193).
 func (e *Enqueuer) Stored(ctx context.Context, source string, events []whevent.Event) {
 	if e == nil || len(events) == 0 {
 		return
@@ -102,12 +107,12 @@ func (e *Enqueuer) Stored(ctx context.Context, source string, events []whevent.E
 	defer cancel()
 	ids, err := e.Bindings.For(ctx, source)
 	if err != nil {
-		e.fail(ctx, source, "", err)
+		e.notRun(ctx, source, "", events, err)
 		return
 	}
 	for _, id := range ids {
 		if err := e.enqueue(ctx, source, id, events); err != nil {
-			e.fail(ctx, source, id, err)
+			e.notRun(ctx, source, id, events, err)
 		}
 	}
 }
@@ -118,32 +123,19 @@ func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events 
 	if err != nil {
 		return fmt.Errorf("reading the script: %w", err)
 	}
-	if refusal := script.RefuseRun(sc); refusal != nil {
-		slog.InfoContext(ctx, "scripts: an event's run was not enqueued: the script is not executable",
-			"source", logsan.SanitizeForLog(source), "script_id", scriptID, "reason", logsan.SanitizeForLog(refusal.Error()))
-		return nil
-	}
-	env, err := e.environmentOf(ctx, sc.ID, source)
+	env, err := e.environmentOf(ctx, scriptID, source)
 	if err != nil {
 		return err
 	}
-	version, err := appenv.RunVersionIn(ctx, e.Environments, sc, env)
+	v, params, err := Reader{Environments: e.Environments, Saved: e.Scripts}.Resolve(ctx, sc, env)
 	if err != nil {
 		return err
-	}
-	v, err := e.Scripts.GetVersion(ctx, sc.ID, version)
-	if err != nil || v == nil {
-		return fmt.Errorf("reading the script's current version: %w", err)
-	}
-	params, err := script.BindParams(v.Params, nil)
-	if err != nil {
-		return fmt.Errorf("the script's parameters have no value for an event run, which passes none: %w", err)
 	}
 	runs := make([]*script.Run, 0, len(events))
 	for _, ev := range events {
 		id, err := pkgsession.GenerateScriptSessionID()
 		if err != nil {
-			return fmt.Errorf("minting a run id: %w", err)
+			return fmt.Errorf("minting a run id: %w: %w", errNotQueued, err)
 		}
 		runs = append(runs, &script.Run{
 			ID: id, ScriptID: sc.ID, VersionID: v.ID, Version: v.Version,
@@ -157,7 +149,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events 
 	}
 	got, err := e.Store.EnqueueEvents(ctx, runs, e.maxQueued())
 	if err != nil {
-		return err
+		return fmt.Errorf("the events are stored: %w: %w", errNotQueued, err)
 	}
 	slog.InfoContext(ctx, "scripts: event runs enqueued", "source", logsan.SanitizeForLog(source), "script_id", sc.ID,
 		"enqueued", got.Enqueued, "skipped", got.Skipped, "already", got.Already)
@@ -176,11 +168,6 @@ func Value(source string, ev whevent.Event) map[string]any {
 		KeyID: ev.EventID, KeyType: ev.EventType, KeyKey: ev.Key,
 		KeyReceivedAt: ev.ReceivedAt.UTC().Format(time.RFC3339Nano), KeySource: source, KeyPayload: payload,
 	}
-}
-
-func (*Enqueuer) fail(ctx context.Context, source, scriptID string, err error) {
-	slog.WarnContext(ctx, "scripts: enqueuing an event's runs failed; the event is stored",
-		"source", logsan.SanitizeForLog(source), "script_id", scriptID, "error", logsan.SanitizeForLog(err.Error()))
 }
 
 func (e *Enqueuer) maxQueued() int {

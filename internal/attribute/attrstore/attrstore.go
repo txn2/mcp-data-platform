@@ -1,0 +1,289 @@
+// Package attrstore keeps attribute groups, their attributes and the values
+// items hold in PostgreSQL (#3156).
+package attrstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+)
+
+// Store is the PostgreSQL store.
+type Store struct{ db *sql.DB }
+
+// New is the store over db.
+func New(db *sql.DB) *Store { return &Store{db: db} }
+
+// scanner reads the current row into dest.
+type scanner func(dest ...any) error
+
+// each runs read on every row of a query.
+func (s *Store) each(ctx context.Context, what, q string, read func(scanner) error, args ...any) error {
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", what, err)
+	}
+	defer func() { _ = rows.Close() }()
+	return everyRow(rows, what, read)
+}
+
+func everyRow(rows *sql.Rows, what string, read func(scanner) error) error {
+	for rows.Next() {
+		if err := read(rows.Scan); err != nil {
+			return fmt.Errorf("read %s: %w", what, err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read %s: %w", what, err)
+	}
+	return nil
+}
+
+// within runs fn in one transaction.
+func (s *Store) within(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // committed below
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+func exec(ctx context.Context, tx *sql.Tx, what, q string, args ...any) error {
+	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+		return fmt.Errorf("could not %s: %w", what, err)
+	}
+	return nil
+}
+
+// Groups is every group with its attributes and their options, in order.
+func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
+	options := map[string][]attribute.Option{}
+	if err := s.each(ctx, "attribute options", `
+		SELECT attribute_id, id, key, label, aliases, position, retired FROM attribute_options ORDER BY attribute_id, position, key`,
+		func(scan scanner) error {
+			var of string
+			var o attribute.Option
+			if err := scan(&of, &o.ID, &o.Key, &o.Label, pq.Array(&o.Aliases), &o.Position, &o.Retired); err != nil {
+				return err
+			}
+			options[of] = append(options[of], o)
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	attributes := map[string][]attribute.Attribute{}
+	if err := s.each(ctx, "attributes", `
+		SELECT id, group_id, key, label, help, type, visibility, multiple, required, unit, currency, show_in_lists, position, retired, updated_at
+		  FROM attributes ORDER BY group_id, position, key`,
+		func(scan scanner) error {
+			a := attribute.Attribute{Options: []attribute.Option{}}
+			if err := scan(&a.ID, &a.GroupID, &a.Key, &a.Label, &a.Help, &a.Type, &a.Visibility, &a.Multiple, &a.Required, &a.Unit,
+				&a.Currency, &a.ShowInLists, &a.Position, &a.Retired, &a.UpdatedAt); err != nil {
+				return err
+			}
+			if o := options[a.ID]; o != nil {
+				a.Options = o
+			}
+			attributes[a.GroupID] = append(attributes[a.GroupID], a)
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	out := []attribute.Group{}
+	err := s.each(ctx, "attribute groups", `
+		SELECT id, key, label, description, visibility, kinds, every_project, position, updated_at FROM attribute_groups ORDER BY position, key`,
+		func(scan scanner) error {
+			g := attribute.Group{Attributes: []attribute.Attribute{}}
+			if err := scan(&g.ID, &g.Key, &g.Label, &g.Description, &g.Visibility, pq.Array(&g.Kinds), &g.EveryProject, &g.Position, &g.UpdatedAt); err != nil {
+				return err
+			}
+			if a := attributes[g.ID]; a != nil {
+				g.Attributes = a
+			}
+			out = append(out, g)
+			return nil
+		})
+	return out, err
+}
+
+// InsertGroup adds a group.
+func (s *Store) InsertGroup(ctx context.Context, g *attribute.Group, by string) error {
+	if err := s.db.QueryRowContext(ctx, `
+		INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING updated_at`,
+		g.ID, g.Key, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by).Scan(&g.UpdatedAt); err != nil {
+		return fmt.Errorf("record attribute group: %w", err)
+	}
+	return nil
+}
+
+// UpdateGroup writes a group's own fields.
+func (s *Store) UpdateGroup(ctx context.Context, g *attribute.Group) error {
+	if err := s.db.QueryRowContext(ctx, `
+		UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, updated_at = NOW()
+		 WHERE id = $1 RETURNING updated_at`,
+		g.ID, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject).Scan(&g.UpdatedAt); err != nil {
+		return fmt.Errorf("change attribute group: %w", err)
+	}
+	return nil
+}
+
+// InsertAttribute adds an attribute with its options.
+func (s *Store) InsertAttribute(ctx context.Context, a *attribute.Attribute, by string) error {
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
+			INSERT INTO attributes (id, group_id, key, label, help, type, visibility, multiple, required, unit, currency, show_in_lists, position, retired, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING updated_at`,
+			a.ID, a.GroupID, a.Key, a.Label, a.Help, a.Type, a.Visibility, a.Multiple, a.Required, a.Unit, a.Currency, a.ShowInLists,
+			a.Position, a.Retired, by).Scan(&a.UpdatedAt); err != nil {
+			return fmt.Errorf("record attribute: %w", err)
+		}
+		return saveOptions(ctx, tx, a)
+	})
+}
+
+// UpdateAttribute writes an attribute and its options. A change of who reads
+// it moves its values into or out of what a text search reads.
+func (s *Store) UpdateAttribute(ctx context.Context, a *attribute.Attribute) error {
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
+			UPDATE attributes SET label = $2, help = $3, type = $4, visibility = $5, multiple = $6, required = $7, unit = $8, currency = $9,
+			       show_in_lists = $10, retired = $11, updated_at = NOW()
+			 WHERE id = $1 RETURNING updated_at`,
+			a.ID, a.Label, a.Help, a.Type, a.Visibility, a.Multiple, a.Required, a.Unit, a.Currency, a.ShowInLists, a.Retired).Scan(&a.UpdatedAt); err != nil {
+			return fmt.Errorf("change attribute: %w", err)
+		}
+		if err := saveOptions(ctx, tx, a); err != nil {
+			return err
+		}
+		return exec(ctx, tx, "change what search reads", searchText+` AND v.attribute_id = $1`, a.ID)
+	})
+}
+
+func saveOptions(ctx context.Context, tx *sql.Tx, a *attribute.Attribute) error {
+	for _, o := range a.Options {
+		if err := exec(ctx, tx, "record attribute option", `
+			INSERT INTO attribute_options (id, attribute_id, key, label, aliases, position, retired) VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, aliases = EXCLUDED.aliases, position = EXCLUDED.position, retired = EXCLUDED.retired`,
+			o.ID, a.ID, o.Key, o.Label, pq.Array(o.Aliases), o.Position, o.Retired); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// searchText sets what a text search reads of a value: its text, and a phone
+// number as it was typed, for an attribute every reader sees; nothing for a
+// managers-only one, or for a type a search has no words of. It is the one
+// place a value reaches a text index.
+const searchText = `
+	UPDATE item_attribute_values v
+	   SET search_text = CASE WHEN a.visibility = 'readers' AND a.type IN ('text', 'long_text', 'email', 'phone', 'link', 'person', 'connection')
+	                          THEN trim(v.text_value || ' ' || v.display) ELSE '' END
+	  FROM attributes a
+	 WHERE a.id = v.attribute_id`
+
+// Merge moves every value of option from to into, and removes from. An item
+// that held both holds into once.
+func (s *Store) Merge(ctx context.Context, attributeID, from string, into attribute.Option) error {
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := exec(ctx, tx, "drop values held twice", `
+			DELETE FROM item_attribute_values v WHERE v.attribute_id = $1 AND v.text_value = $2
+			   AND EXISTS (SELECT 1 FROM item_attribute_values w WHERE w.attribute_id = $1 AND w.text_value = $3
+			                  AND w.item_kind = v.item_kind AND w.item_id = v.item_id)`, attributeID, from, into.ID); err != nil {
+			return err
+		}
+		if err := exec(ctx, tx, "move values to the option", `
+			UPDATE item_attribute_values SET text_value = $3, match_text = $3 WHERE attribute_id = $1 AND text_value = $2`,
+			attributeID, from, into.ID); err != nil {
+			return err
+		}
+		if err := exec(ctx, tx, "record the option's spellings", `
+			UPDATE attribute_options SET aliases = $2 WHERE id = $1`, into.ID, pq.Array(into.Aliases)); err != nil {
+			return err
+		}
+		return exec(ctx, tx, "remove the merged option", `DELETE FROM attribute_options WHERE id = $1 AND attribute_id = $2`, from, attributeID)
+	})
+}
+
+// OrderGroups places the named groups first, in this order.
+func (s *Store) OrderGroups(ctx context.Context, ids []string) error {
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE attribute_groups g SET position = COALESCE(array_position($1::text[], g.id), $2 + g.position)`, pq.Array(ids), len(ids)+1); err != nil {
+		return fmt.Errorf("order attribute groups: %w", err)
+	}
+	return nil
+}
+
+// OrderAttributes places a group's named attributes first, in this order.
+func (s *Store) OrderAttributes(ctx context.Context, groupID string, ids []string) error {
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE attributes a SET position = COALESCE(array_position($2::text[], a.id), $3 + a.position) WHERE a.group_id = $1`,
+		groupID, pq.Array(ids), len(ids)+1); err != nil {
+		return fmt.Errorf("order attributes: %w", err)
+	}
+	return nil
+}
+
+// Counts is how many items hold a value.
+func (s *Store) Counts(ctx context.Context) (attribute.Counts, error) {
+	out := attribute.Counts{Groups: map[string]map[string]int{}, Attributes: map[string]int{}, Options: map[string]int{}}
+	err := s.each(ctx, "attribute group counts", `
+		SELECT a.group_id, v.item_kind, COUNT(DISTINCT v.item_id)
+		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id GROUP BY a.group_id, v.item_kind`,
+		func(scan scanner) error {
+			var id, kind string
+			var n int
+			err := scan(&id, &kind, &n)
+			if out.Groups[id] == nil {
+				out.Groups[id] = map[string]int{}
+			}
+			out.Groups[id][kind] = n
+			return err
+		})
+	if err != nil {
+		return out, err
+	}
+	err = s.each(ctx, "attribute counts", `
+		SELECT attribute_id, COUNT(DISTINCT (item_kind, item_id)) FROM item_attribute_values GROUP BY attribute_id`, counted(out.Attributes))
+	if err != nil {
+		return out, err
+	}
+	return out, s.each(ctx, "attribute option counts", `
+		SELECT o.id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM attribute_options o
+		  JOIN item_attribute_values v ON v.attribute_id = o.attribute_id AND v.text_value = o.id GROUP BY o.id`, counted(out.Options))
+}
+
+func counted(into map[string]int) func(scanner) error {
+	return func(scan scanner) error {
+		var id string
+		var n int
+		err := scan(&id, &n)
+		into[id] = n
+		return err
+	}
+}
+
+// Entry is one stored value, ErrNotFound when none has the id.
+func (s *Store) Entry(ctx context.Context, id string) (*attribute.Entry, error) {
+	e, err := scanEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM item_attribute_values v WHERE v.id = $1`, id).Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, attribute.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read attribute value: %w", err)
+	}
+	return &e, nil
+}

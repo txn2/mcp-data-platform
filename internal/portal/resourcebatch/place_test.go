@@ -75,7 +75,7 @@ func (l *library) Copy(_ context.Context, id string, to toolkit.ResourceCopy, _ 
 	if id == "r2" {
 		version = 2
 	}
-	return &resource.Resource{ID: "copy-" + id, Filename: src.Filename, URI: "mcp://user/u1/" + to.Path + "/" + src.Filename}, version, nil
+	return &resource.Resource{ID: "copy-" + id, Filename: src.Filename, URI: "mcp://user/u1/" + to.Path + "/" + src.Filename, IndexPolicy: "none"}, version, nil
 }
 
 func (l *library) Move(_ context.Context, id string, to toolkit.ResourceAddress, _ resource.Claims) (*resource.Resource, error) {
@@ -105,7 +105,7 @@ func TestCopyPlacesEachFileOnItsOwn(t *testing.T) {
 	assert.Equal(t, "copy", out.Action)
 	assert.Equal(t, 4, out.Requested)
 	require.Len(t, out.Applied, 2)
-	assert.Equal(t, Placed{From: "mcp:resource:r1", ResourceID: "copy-r1", Reference: "mcp:resource:copy-r1", URI: "mcp://user/u1/shared/orders-01.csv", Filename: "orders-01.csv"}, out.Applied[0])
+	assert.Equal(t, Placed{From: "mcp:resource:r1", ResourceID: "copy-r1", Reference: "mcp:resource:copy-r1", URI: "mcp://user/u1/shared/orders-01.csv", Filename: "orders-01.csv", IndexPolicy: "none"}, out.Applied[0])
 	assert.Equal(t, 2, out.Applied[1].Version)
 	assert.Equal(t, []string{"copy-r2 reads version 2."}, out.Applied[1].TableChanges)
 	assert.Equal(t, []Skipped{

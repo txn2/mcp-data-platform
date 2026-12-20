@@ -8,9 +8,11 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
+	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 )
 
 // buildThumbnailClaim renders the statement that leases up to limit due assets
@@ -34,6 +36,7 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (stmt str
 	owed, owedArgs, err := sq.And{
 		sq.Expr("thumbnail_due_at <= now()"),
 		sq.Expr("(thumbnail_claimed_until IS NULL OR thumbnail_claimed_until < now())"),
+		dueAssetType(),
 		assetOwed(renderer),
 	}.ToSql()
 	if err != nil {
@@ -56,6 +59,14 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (stmt str
 		return "", nil, fmt.Errorf("numbering the thumbnail claim: %w", err)
 	}
 	return stmt, args, nil
+}
+
+// dueAssetType keeps the due assets of a type some family draws, before
+// assetOwed asks the rest. It is not part of assetOwed, whose text a sweep is
+// recorded under: it changes how fast the rule is answered and not its answer.
+func dueAssetType() sq.Sqlizer {
+	return sq.Expr(thumbtypes.DueTypeExpr("portal_assets", "content_type", "?"),
+		pq.Array(thumbtypes.Patterns(thumbtypes.Capturable)))
 }
 
 // assetOwed is when an asset is owed a tile, whoever holds it.

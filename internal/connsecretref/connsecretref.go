@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 
@@ -296,6 +297,21 @@ func references(cfg map[string]any) []reference {
 	})
 	sort.Slice(refs, func(i, j int) bool { return refs[i].path < refs[j].path })
 	return refs
+}
+
+// Names is the stored secrets a connection's configuration names, each once,
+// and nothing else of the configuration: what a page listing a connection's
+// secrets reads (#3158).
+func Names(cfg map[string]any) []string {
+	out := []string{}
+	for _, ref := range references(cfg) {
+		for _, name := range secretref.Names(ref.value) {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 // walk visits every string in a configuration value at its dotted path; a

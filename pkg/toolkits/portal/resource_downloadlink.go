@@ -70,7 +70,7 @@ func (t *Toolkit) handleDownloadLink(ctx context.Context, input manageResourceIn
 // readableResource is the file input names by reference or by address, as
 // the caller may read it, or the refusal.
 func (t *Toolkit) readableResource(ctx context.Context, input manageResourceInput) (res *resource.Resource, refusal string) {
-	claims := refClaims(ctx)
+	claims := t.fileClaims(ctx)
 	if ref := strings.TrimSpace(input.Reference); ref != "" {
 		id, err := parseResourceReference(ref)
 		if err != nil {
@@ -113,7 +113,7 @@ func downloadMessage(expires string) string {
 // names (#3089).
 func (t *Toolkit) handleZipLink(ctx context.Context, batch resourcebatch.Request, expires string) (*mcp.CallToolResult, any, error) {
 	lookup := resourcebatch.Lookup{Finder: t.resourceWriter, ParseRef: parseResourceReference}
-	sel, refusal := resourcebatch.SelectZip(ctx, refClaims(ctx), lookup, t.resourceWriter, batch)
+	sel, refusal := resourcebatch.SelectZip(ctx, t.fileClaims(ctx), lookup, t.resourceWriter, batch)
 	if refusal != "" {
 		return toolkit.ErrorResult(refusal), nil, nil
 	}

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { BuiltinBadge } from "@/components/knowledge/BuiltinBadge";
 import { PageHeader } from "@/components/patterns/PageHeader";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +82,12 @@ export function KnowledgePageDetail({
       />
 
       <PageIntro page={page} />
-      {onNavigate && <ItemProjectsLine kind="knowledge_page" id={id} name={page.title} onNavigate={onNavigate} />}
+      {onNavigate && (
+        <>
+          <ItemProjectsLine kind="knowledge_page" id={id} name={page.title} onNavigate={onNavigate} />
+          <AttributesCard kind="knowledge_page" id={id} onNavigate={onNavigate} />
+        </>
+      )}
 
       {showHistory && <KnowledgePageHistory id={id} onClose={() => setShowHistory(false)} />}
 

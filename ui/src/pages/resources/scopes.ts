@@ -73,6 +73,11 @@ export interface ResourceRoot {
   project?: boolean;
 }
 
+/** folderItemID names a folder as an item (resource.ScopeFilter.FolderItemID): its library, then its path. */
+export function folderItemID({ target }: Pick<ResourceRoot, "target">, path: string): string {
+  return [target.scope, ...(target.scope === "global" ? [] : [target.scope_id]), path].join("/");
+}
+
 /** The key of the files shared with the caller. */
 export const SHARED_ROOT_KEY = "shared-with-me";
 

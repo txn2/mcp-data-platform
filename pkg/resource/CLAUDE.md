@@ -4,6 +4,8 @@ Moved here verbatim from the root CLAUDE.md (#2957); it loads when a file in thi
 
 **`pkg/resource/`**: Managed resources: human-uploaded reference files
 
+**Naming one file (#3191, #3196)**: `Claims.Find` is the one lookup of a file a caller names by id or address, on `CanAccessResource` with their folder grants and shares (`WithFolderGrants`, `WithShares`). `resources/read`, `fetch` and `manage_resource` all ask it, and a script's `platform.read_resource` and `platform.scan` read through them, so no surface serves a file another refuses. `CanReadResource` (library membership) is for listings and search, which hand out files nobody named.
+
 ## Configuration: Managed Resources
 ```yaml
 resources:

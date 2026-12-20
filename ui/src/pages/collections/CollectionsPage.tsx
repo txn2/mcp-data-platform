@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { ListedAttributes } from "@/components/attributes/ListedAttributes";
+import { ListFilters, useProjectListing } from "@/components/projects/ProjectListing";
+import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import { RowProjectsContext } from "@/components/projects/RowProjects";
 import { useCreateCollection } from "@/api/portal/hooks";
 import { AssetsTabs } from "@/components/AssetsTabs";
@@ -75,29 +77,34 @@ export function CollectionsPage({ onNavigate }: Props) {
         creating={createMutation.isPending}
       />
 
-      <div className="flex justify-end empty:hidden">
-        <ProjectFilter kind="collection" value={projects.param} onChange={projects.setParam} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <ListFilters kind="collection" listing={projects} />
       </div>
 
-      {projects.scoped && <ProjectScopedList kind="collection" param={projects.param} noun="collections" onNavigate={onNavigate} />}
-      <RowProjectsContext.Provider value={{ kind: "collection", tags: projects.tags, onNavigate }}>
-      {!projects.scoped && <Results
-        browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.collection.id)) }}
-        scope={scope}
-        viewMode={viewMode}
-        sort={sort}
-        onSort={(key) => setSort((s) => toggleSort(s, key))}
-        onNavigate={onNavigate}
-      />}
-      </RowProjectsContext.Provider>
+      {projects.scoped ? (
+        <ProjectScopedList kind="collection" listing={projects} noun="collections" onNavigate={onNavigate} />
+      ) : (
+        <ListedAttributes kind="collection" ids={browse.displayItems.map((i) => i.collection.id)} onNavigate={onNavigate}>
+          <RowProjectsContext.Provider value={{ kind: "collection", tags: projects.tags, onNavigate }}>
+            <Results
+              browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.collection.id)) }}
+              scope={scope}
+              viewMode={viewMode}
+              sort={sort}
+              onSort={(key) => setSort((s) => toggleSort(s, key))}
+              onNavigate={onNavigate}
+            />
+          </RowProjectsContext.Provider>
+        </ListedAttributes>
+      )}
 
-      <InfiniteFooter
-        hasMore={browse.canLoadMore}
-        isLoadingMore={browse.loadingMore}
-        onLoadMore={browse.loadMore}
-      />
-
-      <ResultCount browse={browse} scope={scope} />
+      {/* The filtered list is whole, and counts itself. */}
+      {!projects.scoped && (
+        <>
+          <InfiniteFooter hasMore={browse.canLoadMore} isLoadingMore={browse.loadingMore} onLoadMore={browse.loadMore} />
+          <ResultCount browse={browse} scope={scope} />
+        </>
+      )}
 
     </div>
   );

@@ -40,7 +40,7 @@ func (r Request) folder() (toolkit.ResourceAddress, error) {
 	if !strings.HasSuffix(folder, sep) {
 		folder += sep
 	}
-	parsed, err := resource.ParseURI("", folder)
+	parsed, err := resource.ParseURI(refscheme.StoredResourceScheme(), folder)
 	if err != nil {
 		return toolkit.ResourceAddress{}, fmt.Errorf("folder %q is neither a path nor an mcp:// folder address: %s", r.Folder, err.Error())
 	}
@@ -69,6 +69,8 @@ type Placed struct {
 	Reference  string `json:"reference"`
 	URI        string `json:"uri"`
 	Filename   string `json:"filename"`
+	// IndexPolicy is how search indexes the file where it is now (#3192).
+	IndexPolicy string `json:"index_policy,omitempty"`
 	// Version is the version a copy onto a file already there was recorded
 	// as (if_exists=replace); absent for a new file and a move.
 	Version      int      `json:"version,omitempty"`
@@ -161,7 +163,7 @@ func (p Placer) run(ctx context.Context, claims resource.Claims, req Request, ho
 func (p Placer) report(ctx context.Context, from, placed *resource.Resource, version int) Placed {
 	out := Placed{
 		From: refscheme.Resource + from.ID, ResourceID: placed.ID, Reference: refscheme.Resource + placed.ID,
-		URI: placed.URI, Filename: placed.Filename,
+		URI: placed.URI, Filename: placed.Filename, IndexPolicy: placed.IndexPolicy,
 	}
 	if version > 1 {
 		out.Version = version

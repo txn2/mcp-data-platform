@@ -8,13 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/mail"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
 const (
@@ -43,7 +42,8 @@ type Repo interface {
 	Height(ctx context.Context, id string) (int, error)
 	Visible(ctx context.Context, email string, personas []string) ([]Project, error)
 	All(ctx context.Context) ([]Project, error)
-	Update(ctx context.Context, p *Project) error
+	// Update writes p for by.
+	Update(ctx context.Context, p *Project, by string) error
 	SetBrief(ctx context.Context, id, pageID string) error
 	// SetPageArrangement records the order of the project's linked pages and
 	// the one pinned to the top (#3145).
@@ -56,24 +56,15 @@ type Repo interface {
 	// SetMember stores m and answers the row's added_at: the time it was
 	// first added, kept when only the role changes (#2973).
 	SetMember(ctx context.Context, m Member) (time.Time, error)
-	RemoveMember(ctx context.Context, projectID, email, persona string) (bool, error)
-	Fields(ctx context.Context) ([]Field, error)
-	SaveField(ctx context.Context, f *Field, by string) error
-	DeleteField(ctx context.Context, id string) error
-	FieldUses(ctx context.Context, fieldID, value string) (int, error)
-	// FieldUseCounts is how many projects hold a value for each field, by
-	// field id, in one grouped count; a field no project uses is absent.
-	FieldUseCounts(ctx context.Context) (map[string]int, error)
-	Values(ctx context.Context, projectID string) (map[string]string, error)
-	SetValues(ctx context.Context, projectID string, values map[string]string, by string) error
+	RemoveMember(ctx context.Context, projectID, email, persona, by string) (bool, error)
 	Links(ctx context.Context, projectIDs []string) ([]Link, error)
 	ProjectsOf(ctx context.Context, kind, itemID string) ([]string, error)
 	ProjectsOfItems(ctx context.Context, kind string, itemIDs []string) (map[string][]string, error)
 	AddLink(ctx context.Context, l Link) error
-	RemoveLink(ctx context.Context, projectID, kind, itemID string) (bool, error)
+	RemoveLink(ctx context.Context, l Link, by string) (bool, error)
 	Relations(ctx context.Context, id string) ([]Relation, error)
 	Relate(ctx context.Context, r Relation) error
-	Unrelate(ctx context.Context, a, b string) error
+	Unrelate(ctx context.Context, a, b, by string) error
 }
 
 // Page is one of a project's knowledge pages, as the project reads it.
@@ -150,13 +141,11 @@ type Service struct {
 	// of a project being deleted, before it goes. A site grant to the
 	// project's team lasts as long as the link (#2910). nil is told nothing.
 	Unlinked func(ctx context.Context, actor Actor, projectID string, links []Link)
-	// Secrets refuses a field value holding a credential.
-	Secrets secretscan.Detector
-	// ConnectionVisible reports whether actor sees a connection by name;
-	// nil sees none, so a connection field shows as set without its name.
-	ConnectionVisible func(ctx context.Context, actor Actor, name string) bool
-	Record            Recorder
-	Now               func() time.Time
+	// Attributes is the attribute groups projects carry (#3156); nil on a
+	// deployment with none.
+	Attributes *attribute.Service
+	Record     Recorder
+	Now        func() time.Time
 	// Persona reports whether a persona is named so and whether it is
 	// external (#2988, #2986); nil checks nothing.
 	Persona func(name string) (exists, external bool)
@@ -302,6 +291,9 @@ type Summary struct {
 	// Parent is the parent's name, "" when it has none or the reader does
 	// not see it.
 	Parent string `json:"parent,omitempty"`
+	// Attributes is the values the project holds that the reader sees (#3156),
+	// where the list was asked for them: an empty list for a project with none.
+	Attributes []attribute.GroupView `json:"attributes,omitzero"`
 }
 
 // ListFilter narrows a list.
@@ -309,9 +301,40 @@ type ListFilter struct {
 	Query  string
 	Status string
 	Parent string
+	// Attributes keeps the projects holding every value it names (#3156).
+	Attributes []attribute.Term
 }
 
-// List is the projects actor sees, filtered.
+// ListWithAttributes is List with each project's attribute values.
+func (s *Service) ListWithAttributes(ctx context.Context, actor Actor, f ListFilter) ([]Summary, error) {
+	list, err := s.List(ctx, actor, f)
+	if err != nil || s.Attributes == nil {
+		return list, err
+	}
+	ids := make([]string, 0, len(list))
+	for _, p := range list {
+		ids = append(ids, p.ID)
+	}
+	views, err := s.Attributes.Views(ctx, who(actor), attribute.KindProject, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range f.Attributes {
+		held, err := s.Attributes.Holding(ctx, who(actor), t, attribute.KindProject)
+		if err != nil {
+			return nil, err
+		}
+		list = slices.DeleteFunc(list, func(p Summary) bool {
+			return !slices.ContainsFunc(held, func(m attribute.Match) bool { return m.ItemID == p.ID })
+		})
+	}
+	for i := range list {
+		list[i].Attributes = attribute.Held(views[list[i].ID])
+	}
+	return list, nil
+}
+
+// List is the projects actor sees, filtered by everything but attributes.
 func (s *Service) List(ctx context.Context, actor Actor, f ListFilter) ([]Summary, error) {
 	if actor.External && !actor.Admin {
 		return []Summary{}, nil
@@ -362,11 +385,12 @@ type CreateInput struct {
 	Name        string
 	Description string
 	Parent      string
-	Values      map[string]string
+	// Attributes is the attribute values it starts with and the group added.
+	Attributes attribute.Edit
 }
 
 // Create makes a project with the actor its first Lead, its brief page and
-// its field values.
+// its attributes.
 func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Project, error) {
 	if err := named(actor); err != nil {
 		return nil, err
@@ -380,19 +404,19 @@ func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Pro
 			return nil, err
 		}
 	}
-	values, err := s.checkValues(ctx, nil, in.Values, true, true)
+	p := &Project{ID: NewID("prj_"), Name: name, Description: strings.TrimSpace(in.Description), Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email, PageOrder: []string{}}
+	attributes, err := s.planNew(ctx, actor, p.ID, in.Attributes)
 	if err != nil {
 		return nil, err
 	}
-	p := &Project{ID: NewID("prj_"), Name: name, Description: strings.TrimSpace(in.Description), Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email, PageOrder: []string{}}
 	if err := s.Repo.Insert(ctx, p, Member{ProjectID: p.ID, Email: strings.ToLower(actor.Email), Role: RoleLead, AddedBy: actor.Email}); err != nil {
 		return nil, err
 	}
-	if err := s.setValues(ctx, p.ID, values, actor.Email); err != nil {
+	if err := attributes.Write(ctx); err != nil {
 		return nil, err
 	}
 	s.addBrief(ctx, actor, p)
-	s.record(ctx, actor, "create", p.ID, map[string]any{keyName: p.Name, "parent": p.ParentID, "fields": fieldIDs(values)})
+	s.record(ctx, actor, "create", p.ID, map[string]any{keyName: p.Name, "parent": p.ParentID})
 	return p, nil
 }
 
@@ -403,14 +427,6 @@ func projectName(raw string) (string, error) {
 		return "", refused(fmt.Sprintf("a project's name is 1 to %d characters", maxNameChars))
 	}
 	return name, nil
-}
-
-// setValues stores values, none when there are none.
-func (s *Service) setValues(ctx context.Context, id string, values map[string]string, by string) error {
-	if len(values) == 0 {
-		return nil
-	}
-	return s.Repo.SetValues(ctx, id, values, by)
 }
 
 // addBrief gives a new project its brief page. A project is made without
@@ -431,15 +447,6 @@ func (s *Service) addBrief(ctx context.Context, actor Actor, p *Project) {
 
 // briefTemplate is a new project's brief.
 const briefTemplate = "**Goal.** What this project is for, and by when.\n\n**Who it is for.**\n\n**Where we are.**\n\n**Decisions.**\n"
-
-func fieldIDs(values map[string]string) []string {
-	out := make([]string, 0, len(values))
-	for k := range values {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
 
 // named refuses an actor who is not a named, internal person.
 func named(actor Actor) error {
@@ -471,14 +478,19 @@ type Patch struct {
 	Description *string
 	Status      *string
 	Parent      *string
-	Values      map[string]string
+	// Attributes changes the project's attributes and the groups it carries.
+	Attributes attribute.Edit
 }
+
+// record reports whether the patch changes the project itself, not only its
+// attributes.
+func (in Patch) record() bool { return in.leadOnly() || in.Description != nil }
 
 // leadOnly reports whether the patch changes what only a Lead changes.
 func (in Patch) leadOnly() bool { return in.Name != nil || in.Status != nil || in.Parent != nil }
 
-// Update applies a patch: the description and team-visible values need
-// Member, the rest Lead.
+// Update applies a patch: the description and the attributes a reader sees need
+// Member, the rest Lead. Everything is checked before anything is written.
 func (s *Service) Update(ctx context.Context, actor Actor, id string, in Patch) (*Project, error) {
 	need := RoleMember
 	if in.leadOnly() {
@@ -488,55 +500,31 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Patch) 
 	if err != nil {
 		return nil, err
 	}
-	p := a.project
-	if err := s.applyRecord(ctx, actor, a, in); err != nil {
+	p := *a.project
+	if err := s.applyRecord(ctx, actor, &p, in); err != nil {
 		return nil, err
 	}
-	if in.leadOnly() || in.Description != nil {
-		if err := s.Repo.Update(ctx, p); err != nil {
+	attributes, err := s.plan(ctx, actor, id, in.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	if in.record() {
+		if err := s.Repo.Update(ctx, &p, actor.Email); err != nil {
 			return nil, err
 		}
+		s.record(ctx, actor, "update", p.ID, map[string]any{keyName: p.Name, "status": p.Status, "parent": p.ParentID})
 	}
-	if err := s.updateValues(ctx, actor, a, in.Values); err != nil {
-		return nil, err
-	}
-	return p, nil
+	return &p, attributes.Write(ctx)
 }
 
-// updateValues checks and stores a patch's field values.
-func (s *Service) updateValues(ctx context.Context, actor Actor, a *access, patch map[string]string) error {
-	if len(patch) == 0 {
-		return nil
-	}
-	id := a.project.ID
-	current, err := s.Repo.Values(ctx, id)
-	if err != nil {
-		return err
-	}
-	values, err := s.checkValues(ctx, current, patch, a.atLeast(RoleLead), false)
-	if err != nil {
-		return err
-	}
-	if err := s.Repo.SetValues(ctx, id, values, actor.Email); err != nil {
-		return err
-	}
-	s.record(ctx, actor, "set_fields", id, map[string]any{"fields": fieldIDs(values)})
-	return nil
-}
-
-// applyRecord writes the patch's record fields onto a.project after checking
-// them.
-func (s *Service) applyRecord(ctx context.Context, actor Actor, a *access, in Patch) error {
-	p := a.project
+// applyRecord writes the patch's record fields onto p after checking them.
+func (s *Service) applyRecord(ctx context.Context, actor Actor, p *Project, in Patch) error {
 	if err := setRecordFields(p, in); err != nil {
 		return err
 	}
 	if in.Parent != nil && *in.Parent != p.ParentID {
-		if err := s.move(ctx, actor, p, *in.Parent); err != nil {
-			return err
-		}
+		return s.move(ctx, actor, p, *in.Parent)
 	}
-	s.record(ctx, actor, "update", p.ID, map[string]any{keyName: p.Name, "status": p.Status, "parent": p.ParentID})
 	return nil
 }
 
@@ -584,7 +572,7 @@ func (s *Service) move(ctx context.Context, actor Actor, p *Project, parent stri
 	return nil
 }
 
-// Delete removes a leaf project with its team, values, links and pages.
+// Delete removes a leaf project with its team, attributes, links and pages.
 func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 	a, err := s.need(ctx, actor, id, RoleLead, "deleting a project")
 	if err != nil {
@@ -713,7 +701,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, id, email, pers
 			return err
 		}
 	}
-	ok, err := s.Repo.RemoveMember(ctx, id, email, persona)
+	ok, err := s.Repo.RemoveMember(ctx, id, email, persona, actor.Email)
 	if err != nil {
 		return err
 	}
@@ -737,6 +725,9 @@ func (s *Service) linkOne(ctx context.Context, actor Actor, id, kind, item strin
 		return "", refused("kind is one of " + strings.Join(Kinds, ", "))
 	}
 	if _, err := s.need(ctx, actor, id, RoleMember, "linking an item"); err != nil {
+		return "", err
+	}
+	if err := adminNamed(actor, kind); err != nil {
 		return "", err
 	}
 	if adminLinked(kind) && !actor.Admin {
@@ -781,12 +772,15 @@ func (s *Service) unlinkOne(ctx context.Context, actor Actor, id, kind, item str
 	if _, err := s.need(ctx, actor, id, RoleMember, "unlinking an item"); err != nil {
 		return "", err
 	}
+	if err := adminNamed(actor, kind); err != nil {
+		return "", err
+	}
 	itemID := strings.TrimSpace(item)
-	ok, err := s.Repo.RemoveLink(ctx, id, kind, itemID)
+	ok, err := s.Repo.RemoveLink(ctx, Link{ProjectID: id, Kind: kind, ItemID: itemID}, actor.Email)
 	if err == nil && !ok {
 		if other, lerr := s.itemID(ctx, actor, kind, item); lerr == nil && other != itemID {
 			itemID = other
-			ok, err = s.Repo.RemoveLink(ctx, id, kind, itemID)
+			ok, err = s.Repo.RemoveLink(ctx, Link{ProjectID: id, Kind: kind, ItemID: itemID}, actor.Email)
 		}
 	}
 	if err != nil {
@@ -825,7 +819,7 @@ func (s *Service) Unrelate(ctx context.Context, actor Actor, id, other string) e
 	if _, err := s.need(ctx, actor, id, RoleMember, "relating projects"); err != nil {
 		return err
 	}
-	if err := s.Repo.Unrelate(ctx, id, other); err != nil {
+	if err := s.Repo.Unrelate(ctx, id, other, actor.Email); err != nil {
 		return err
 	}
 	s.record(ctx, actor, "unrelate", id, map[string]any{"related": other})
@@ -834,6 +828,9 @@ func (s *Service) Unrelate(ctx context.Context, actor Actor, id, other string) e
 
 // ProjectsOf is the projects an item is linked to that actor sees.
 func (s *Service) ProjectsOf(ctx context.Context, actor Actor, kind, itemID string) ([]Summary, error) {
+	if err := adminNamed(actor, kind); err != nil {
+		return nil, err
+	}
 	ids, err := s.Repo.ProjectsOf(ctx, kind, itemID)
 	if err != nil {
 		return nil, err
@@ -861,6 +858,9 @@ const maxItemsAsked = 500
 func (s *Service) ItemsProjects(ctx context.Context, actor Actor, kind string, itemIDs []string) (map[string][]Ref, error) {
 	if !ValidKind(kind) {
 		return nil, refused("kind is one of " + strings.Join(Kinds, ", "))
+	}
+	if err := adminNamed(actor, kind); err != nil {
+		return nil, err
 	}
 	if len(itemIDs) > maxItemsAsked {
 		return nil, refused(fmt.Sprintf("at most %d items at once", maxItemsAsked))
@@ -891,129 +891,4 @@ func (s *Service) ItemsProjects(ctx context.Context, actor Actor, kind string, i
 		out[item] = refs
 	}
 	return out, nil
-}
-
-// checkValue checks one value against its field.
-func checkValue(f Field, v string) error {
-	if limit, ok := maxValueChars[f.Type]; ok {
-		if len(v) > limit {
-			return refused(fmt.Sprintf("%s is at most %d characters", f.Label, limit))
-		}
-		return nil
-	}
-	return checkShape(f, v)
-}
-
-// maxValueChars is the longest value each free-text field type holds.
-var maxValueChars = map[string]int{FieldText: 500, FieldConnection: 500, FieldLongText: 10000} //nolint:gochecknoglobals // a fixed table
-
-// checkShape checks a value whose field type gives it a form.
-func checkShape(f Field, v string) error {
-	if f.Type == FieldChoice {
-		if !slices.Contains(f.Options, v) {
-			return refused(fmt.Sprintf("%s is one of: %s", f.Label, strings.Join(f.Options, ", ")))
-		}
-		return nil
-	}
-	shape, ok := shapes[f.Type]
-	if !ok || shape.ok(v) {
-		return nil
-	}
-	return refused(f.Label + shape.says)
-}
-
-// shape is a field type's form: whether a value has it, and what a refusal
-// says the form is.
-type shape struct {
-	ok   func(string) bool
-	says string
-}
-
-// shapes are the field types whose value has a form.
-var shapes = map[string]shape{ //nolint:gochecknoglobals // a fixed table
-	FieldDate: {says: " is a date written YYYY-MM-DD", ok: func(v string) bool {
-		_, err := time.Parse(time.DateOnly, v)
-		return err == nil
-	}},
-	FieldLink: {says: " is an http or https address", ok: func(v string) bool {
-		u, err := url.Parse(v)
-		return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
-	}},
-	FieldPerson: {says: " is a person's email address", ok: func(v string) bool {
-		_, err := mail.ParseAddress(v)
-		return err == nil
-	}},
-}
-
-// checkValues checks values against the field definitions: each names a
-// field, a leads-only field needs leads, each value fits its type and holds
-// no credential, and on create every required field is set.
-func (s *Service) checkValues(ctx context.Context, current, values map[string]string, lead, creating bool) (map[string]string, error) {
-	fields, err := s.Repo.Fields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	byID := map[string]Field{}
-	for _, f := range fields {
-		byID[f.ID] = f
-	}
-	out := map[string]string{}
-	scan := []secretscan.Field{}
-	for id, raw := range values {
-		f, ok := byID[id]
-		if !ok {
-			return nil, refused(fmt.Sprintf("no project field %q", id))
-		}
-		v, err := fieldValue(f, raw, lead || creating)
-		if err != nil {
-			return nil, err
-		}
-		out[id] = v
-		scan = append(scan, secretscan.Field{Name: f.Label, Value: v})
-	}
-	if err := s.noSecrets(ctx, scan); err != nil {
-		return nil, err
-	}
-	return out, required(fields, current, out)
-}
-
-// fieldValue is raw trimmed and checked against f; a Leads-only field needs
-// lead.
-func fieldValue(f Field, raw string, lead bool) (string, error) {
-	if f.Visibility == VisibleLeads && !lead {
-		return "", notAllowed(f.Label + " is set by Leads")
-	}
-	v := strings.TrimSpace(raw)
-	if v == "" {
-		return v, nil
-	}
-	return v, checkValue(f, v)
-}
-
-func (s *Service) noSecrets(ctx context.Context, fields []secretscan.Field) error {
-	found, err := s.Secrets.Scan(ctx, fields)
-	if err != nil {
-		return fmt.Errorf("checking the field values for credentials: %w", err)
-	}
-	if len(found) > 0 {
-		return refused(fmt.Sprintf("%s holds %s; a project field is not a place for a credential", found[0].Field, found[0].Kind))
-	}
-	return nil
-}
-
-// required refuses leaving a required field empty.
-func required(fields []Field, current, next map[string]string) error {
-	for _, f := range fields {
-		if !f.Required {
-			continue
-		}
-		v, set := next[f.ID]
-		if !set {
-			v = current[f.ID]
-		}
-		if v == "" {
-			return refused(f.Label + " is required")
-		}
-	}
-	return nil
 }

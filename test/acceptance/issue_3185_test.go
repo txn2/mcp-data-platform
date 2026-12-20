@@ -222,7 +222,7 @@ def test_removes():
 `, full),
 	} {
 		out := a.admin.call("manage_script", map[string]any{"command": "test", "name": "acc-3185-" + unique1579(), "source": test})
-		if out["ok"] != true {
+		if !testsPassed(out) {
 			t.Errorf("%s: %v", how, out)
 		}
 		if after := secrets(); after != before {
@@ -249,7 +249,7 @@ func TestIssue3185_ThePagesExamplePasses(t *testing.T) {
 		t.Fatalf("the page shows no tested script: %s", page)
 	}
 	out := c.call("manage_script", map[string]any{"command": "test", "name": "acc-3185-" + unique1579(), "source": source})
-	if out["ok"] != true || len(listOf(out, "tests")) != 2 {
+	if !testsPassed(out) || len(listOf(out, "tests")) != 2 {
 		t.Errorf("the page's example as a test: %v", out)
 	}
 	help := asString(c.call("manage_script", map[string]any{"command": "help"})["dialect"])

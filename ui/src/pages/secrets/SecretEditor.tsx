@@ -11,6 +11,7 @@ import {
 import type { Secret, SecretKind } from "@/api/admin/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -44,11 +45,13 @@ export function SecretEditor({
   name,
   onBack,
   onSaved,
+  onNavigate,
 }: {
   /** name is the secret being edited, or undefined to create one. */
   name?: string;
   onBack: () => void;
   onSaved: (name: string) => void;
+  onNavigate: (path: string) => void;
 }) {
   const existing = useSecret(name ?? "");
   if (name && existing.isLoading) {
@@ -73,6 +76,7 @@ export function SecretEditor({
       secret={name ? existing.data : undefined}
       onBack={onBack}
       onSaved={onSaved}
+      onNavigate={onNavigate}
     />
   );
 }
@@ -81,10 +85,12 @@ function EditorForm({
   secret,
   onBack,
   onSaved,
+  onNavigate,
 }: {
   secret?: Secret;
   onBack: () => void;
   onSaved: (name: string) => void;
+  onNavigate: (path: string) => void;
 }) {
   const creating = secret === undefined;
   const [form, setForm] = useState<SecretForm>(
@@ -122,6 +128,8 @@ function EditorForm({
           ) : undefined
         }
       />
+
+      <SecretProjects secret={secret} onNavigate={onNavigate} />
 
       <ConfigGroup title="Secret">
         {creating && (
@@ -175,6 +183,25 @@ function EditorForm({
         onSave={save}
       />
     </div>
+  );
+}
+
+/** SecretProjects is the projects a stored secret is linked to, and Add to project (#3158). */
+function SecretProjects({
+  secret,
+  onNavigate,
+}: {
+  secret?: Secret;
+  onNavigate: (path: string) => void;
+}) {
+  if (!secret) return null;
+  return (
+    <ItemProjectsLine
+      kind="secret"
+      id={secret.name}
+      name={secret.name}
+      onNavigate={onNavigate}
+    />
   );
 }
 

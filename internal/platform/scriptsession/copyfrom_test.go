@@ -141,6 +141,7 @@ func TestCopyInFromAResourceRefusals(t *testing.T) {
 		return err
 	}
 	require.ErrorContains(t, call(map[string]any{"resource": "mcp:resource:r1"}), errNoStreams)
+	assert.Nil(t, InstalledStreams())
 
 	installStreams(t, ResourceStreams{
 		Store:  lookup{"mcp://user/jane/items.csv": {ID: "r1", URI: "mcp://user/jane/items.csv", S3Key: "gone"}},
@@ -158,6 +159,7 @@ func TestCopyInFromAResourceRefusals(t *testing.T) {
 		require.ErrorContains(t, call(extra), want)
 	}
 	assert.Empty(t, db.copied, "nothing was copied")
+	assert.NotNil(t, InstalledStreams().Store, "what a scan streams with too")
 
 	install(t, nil, nil)
 	installStreams(t, ResourceStreams{

@@ -123,10 +123,12 @@ export interface ScriptDryRun {
   // state_discarded is the save_state of a draft that failed, which a platform
   // run discards (#2002).
   state_discarded?: Record<string, unknown>;
-  // writes are the platform.call calls that persisted for real, empty unless
-  // the run was asked to write. Those calls landed, and this is the only place
-  // the response says so.
-  writes: ScriptDryRunWrite[];
+  // writes are the calls that persisted for real, each once with how many
+  // times it was made (#3198), empty unless the run was asked to write. Those
+  // calls landed, and this is the only place the response says so.
+  // writes_total is how many there were.
+  writes: ScriptDryRunWriteCount[];
+  writes_total: number;
   // refused_write is the call the write barrier stopped, absent when it stopped
   // none. At most one: the refusal ends the run.
   refused_write?: ScriptDryRunWrite;
@@ -155,6 +157,11 @@ export interface ScriptStepsByFunction {
 export interface ScriptDryRunWrite {
   tool: string;
   call: string;
+}
+
+// ScriptDryRunWriteCount is one persisting call and how many times it was made.
+export interface ScriptDryRunWriteCount extends ScriptDryRunWrite {
+  count: number;
 }
 
 // useDryRunScript executes an edit as the caller. It introduces no authority:

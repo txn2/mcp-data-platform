@@ -1941,7 +1941,7 @@ PUT /api/v1/admin/settings/file-scan
 The body is `address`, `timeout_seconds` and `max_bytes`. An empty `address`
 turns scanning off, and a `0` for either number is its default. Returns `400`
 for an address that is not a host and a port, a timeout outside 1 to 60 seconds
-or a size over 100 MiB, and the same answer as the GET otherwise.
+or a size over 2 GiB, and the same answer as the GET otherwise.
 
 ## Resource Settings Endpoints
 

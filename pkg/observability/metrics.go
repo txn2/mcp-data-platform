@@ -478,7 +478,8 @@ func (m *Metrics) readers(cfg Config) ([]sdkmetric.Reader, error) {
 			return nil, fmt.Errorf("observability: prometheus exporter: %w", err)
 		}
 		m.registry = reg
-		m.handler = promhttp.HandlerFor(reg, promhttp.HandlerOpts{
+		// The instruments first: untimed must be read after them (untimedKinds).
+		m.handler = promhttp.HandlerFor(prometheus.Gatherers{reg, m.index.untimedKinds()}, promhttp.HandlerOpts{
 			ErrorHandling: promhttp.HTTPErrorOnError,
 			// EnableOpenMetrics off — the counter "_total"
 			// suffix flag above and most Grafana queries

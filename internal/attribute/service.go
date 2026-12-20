@@ -1,0 +1,216 @@
+package attribute
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+
+	"github.com/txn2/mcp-data-platform/internal/secretscan"
+)
+
+// Who is who is asking.
+type Who struct {
+	Email    string
+	Personas []string
+	Admin    bool
+	// External is a person of an external persona, who reads no attributes.
+	External bool
+	// Agent is a call an agent made.
+	Agent bool
+	// Subject and Roles are the caller's identity as authenticated.
+	Subject string
+	Roles   []string
+}
+
+// Level is what someone may do with an item's attributes.
+type Level int
+
+// The levels, weakest first. Write sets the values its holder reads; Manage
+// also reads and sets the managers-only ones, and adds and removes groups.
+const (
+	None Level = iota
+	Read
+	Write
+	Manage
+)
+
+// Access answers each kind's own rule.
+type Access interface {
+	// Levels is what who may do with each of the named items of kind. An item
+	// it leaves out is one they do not read.
+	Levels(ctx context.Context, who Who, kind string, ids []string) (map[string]Level, error)
+	// Every is every item of kind, for the groups that appear on all of them.
+	Every(ctx context.Context, kind string) ([]string, error)
+}
+
+// Repo is what the service keeps attributes in.
+type Repo interface {
+	// Groups is every group with its attributes and their options, in order,
+	// retired ones included.
+	Groups(ctx context.Context) ([]Group, error)
+	InsertGroup(ctx context.Context, g *Group, by string) error
+	UpdateGroup(ctx context.Context, g *Group) error
+	InsertAttribute(ctx context.Context, a *Attribute, by string) error
+	// UpdateAttribute writes a and its options: one with an id is changed, one
+	// without is added, and none is removed.
+	UpdateAttribute(ctx context.Context, a *Attribute) error
+	// Merge moves every value of option from to into, whose new aliases are
+	// given, and removes from.
+	Merge(ctx context.Context, attributeID, from string, into Option) error
+	// Order places the named groups, or a group's attributes, in this order.
+	OrderGroups(ctx context.Context, ids []string) error
+	OrderAttributes(ctx context.Context, groupID string, ids []string) error
+	// Counts is how many items hold a value.
+	Counts(ctx context.Context) (Counts, error)
+	// Carried is the ids of the groups added to each item.
+	Carried(ctx context.Context, kind string, ids []string) (map[string][]string, error)
+	// Carriers is the items a group was added to, by kind.
+	Carriers(ctx context.Context, groupID string) (map[string][]string, error)
+	// Entries is what each item holds, whether or not it carries the group.
+	Entries(ctx context.Context, kind string, ids []string) (map[string][]Entry, error)
+	// Entry is one stored value, ErrNotFound when none has the id.
+	Entry(ctx context.Context, id string) (*Entry, error)
+	// Holders is the entries a test matches.
+	Holders(ctx context.Context, t Test) ([]Entry, error)
+	// Found is the readers-level entries the words of a search match.
+	Found(ctx context.Context, words string, options []string, limit int) ([]Entry, error)
+	Write(ctx context.Context, w Change) error
+}
+
+// Service applies the rules.
+type Service struct {
+	Repo   Repo
+	Access Access
+	// Secrets refuses a value holding a credential.
+	Secrets secretscan.Detector
+	// Person reports whether an address is someone in the people directory;
+	// nil checks the address's form alone.
+	Person func(ctx context.Context, email string) (bool, error)
+	// ConnectionVisible reports whether who sees a connection by name; nil
+	// shows none, so a connection reads as set without its name.
+	ConnectionVisible func(ctx context.Context, who Who, name string) bool
+	// Record keeps a change in the audit log; nil keeps none.
+	Record func(ctx context.Context, who Who, action string, detail map[string]any)
+	// History answers what a change to an item writes to the item's own
+	// history, inside the change's transaction; nil, or nil from it, writes
+	// nothing.
+	History func(who Who, c Changed) func(ctx context.Context, tx *sql.Tx) error
+}
+
+// level is what who may do with one item, ErrNotFound when they do not read it.
+func (s *Service) level(ctx context.Context, who Who, kind, id string) (Level, error) {
+	levels, err := s.levels(ctx, who, kind, []string{id})
+	if err != nil {
+		return None, err
+	}
+	if levels[id] == None {
+		return None, ErrNotFound
+	}
+	return levels[id], nil
+}
+
+// levels is what who may do with each item. A person of an external persona
+// reads no attributes on anything.
+func (s *Service) levels(ctx context.Context, who Who, kind string, ids []string) (map[string]Level, error) {
+	if who.External && !who.Admin {
+		return map[string]Level{}, nil
+	}
+	if len(ids) == 0 {
+		return map[string]Level{}, nil
+	}
+	out, err := s.Access.Levels(ctx, who, kind, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading who may open the %s items: %w", kind, err)
+	}
+	return out, nil
+}
+
+// carries reports whether an item that had the groups in added carries g.
+func carries(g *Group, kind string, added []string) bool {
+	return g.appliesTo(kind) && (g.everywhere(kind) || slices.Contains(added, g.ID))
+}
+
+// managesOne reports whether who manages an item that carries g: the people
+// told the group has managers-only attributes and offered a filter on them. It
+// reads who they are and never what any item holds.
+func (s *Service) managesOne(ctx context.Context, who Who, g *Group) (bool, error) {
+	if who.Admin {
+		return true, nil
+	}
+	if who.External {
+		return false, nil
+	}
+	carriers, err := s.Repo.Carriers(ctx, g.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, kind := range g.Kinds {
+		ids := carriers[kind]
+		if g.everywhere(kind) {
+			if ids, err = s.Access.Every(ctx, kind); err != nil {
+				return false, fmt.Errorf("reading every %s: %w", kind, err)
+			}
+		}
+		if ok, err := s.managesAny(ctx, who, kind, ids); err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+// batch is how many items are judged at once while looking for one.
+const batch = 200
+
+func (s *Service) managesAny(ctx context.Context, who Who, kind string, ids []string) (bool, error) {
+	for chunk := range slices.Chunk(ids, batch) {
+		levels, err := s.levels(ctx, who, kind, chunk)
+		if err != nil {
+			return false, err
+		}
+		for _, l := range levels {
+			if l >= Manage {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// group is the group with a key or an id among groups.
+func group(groups []Group, named string) *Group {
+	for i := range groups {
+		if groups[i].Key == named || groups[i].ID == named {
+			return &groups[i]
+		}
+	}
+	return nil
+}
+
+// attribute is the group's attribute with a key or an id.
+func (g *Group) attribute(named string) *Attribute {
+	for i := range g.Attributes {
+		if g.Attributes[i].Key == named || g.Attributes[i].ID == named {
+			return &g.Attributes[i]
+		}
+	}
+	return nil
+}
+
+// byAttribute finds an attribute and its group by the attribute's id.
+func byAttribute(groups []Group, id string) (*Group, *Attribute) {
+	for i := range groups {
+		for j := range groups[i].Attributes {
+			if groups[i].Attributes[j].ID == id {
+				return &groups[i], &groups[i].Attributes[j]
+			}
+		}
+	}
+	return nil, nil
+}
+
+func (s *Service) record(ctx context.Context, who Who, action string, detail map[string]any) {
+	if s.Record != nil {
+		s.Record(ctx, who, action, detail)
+	}
+}

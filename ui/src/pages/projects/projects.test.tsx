@@ -1,20 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { getResponse } from "msw";
+import { attributeHandlers } from "@/mocks/handlers/attributes";
+import { peopleHandlers } from "@/mocks/handlers/people";
 import { projectHandlers } from "@/mocks/handlers/projects";
+import { projectSecretHandlers } from "@/mocks/handlers/projectSecrets";
+import { userHandlers } from "@/mocks/handlers/users";
 import {
   renderWithQuery,
   signIn,
   type SentRequest,
 } from "@/test/applicationHarness";
-import { ProjectFieldsCard, usesText } from "@/pages/settings/ProjectFieldsCard";
 import type { ProjectItem, ProjectSummary } from "@/api/portal/hooks/projects";
 import { ProjectsPage, matches, ordered } from "./ProjectsPage";
 import { ProjectPage, readProjectPath } from "./ProjectPage";
 import { sourceFiles } from "./ProjectResources";
 import { chipsFor } from "./LinkItemDialog";
 import { unwritten } from "./ProjectOverview";
-import { inApp, matchesItem, sortItems } from "./ItemSection";
+import { inApp } from "@/lib/inApp";
+import { matchesItem, sortItems } from "./ItemSection";
 
 // The Projects pages (#2892) against the same MSW handlers the dev mock
 // server and the screenshots use.
@@ -73,7 +77,7 @@ function serve(
         return new Response(JSON.stringify({ personas: SHARE_PERSONAS }), {
           status: 200,
         });
-      const res = await getResponse(projectHandlers, new Request(url, init));
+      const res = await getResponse([...projectSecretHandlers, ...projectHandlers, ...attributeHandlers, ...peopleHandlers, ...userHandlers], new Request(url, init));
       return (
         res ??
         new Response(JSON.stringify({ resources: [], total: 0 }), {
@@ -107,6 +111,7 @@ const summary = (
   created_at: "",
   updated_at: "",
   role: "lead",
+  attributes: [],
 });
 
 describe("project helpers", () => {
@@ -199,7 +204,7 @@ describe("ProjectsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("starts a project with its fields and opens it", async () => {
+  it("starts a project with its attributes and opens it", async () => {
     const sent = serve();
     signIn("admin@example.com", false);
     const onNavigate = vi.fn();
@@ -226,7 +231,7 @@ describe("ProjectsPage", () => {
     );
     expect(post?.body).toMatchObject({
       name: "Launch",
-      fields: { fld_billing: "NW-1" },
+      attributes: { "client-project": { "billing-code": "NW-1" } },
     });
   });
 });
@@ -553,12 +558,13 @@ describe("ProjectPage", () => {
     renderWithQuery(
       <ProjectPage path="/projects/prj_report/details" onNavigate={vi.fn()} />,
     );
-    const due = await screen.findByLabelText("Due");
-    fireEvent.change(due, { target: { value: "2027-01-15" } });
+    fireEvent.change(await screen.findByLabelText("What it is for"), {
+      target: { value: "The board pack." },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({
-        fields: { fld_due: "2027-01-15" },
+        description: "The board pack.",
       }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
@@ -689,93 +695,5 @@ describe("ProjectPage", () => {
         /no project "prj_missing" that you are on the team of/,
       ),
     ).toBeInTheDocument();
-  });
-});
-
-describe("ProjectFieldsCard", () => {
-  it("adds a choice field through the admin API", async () => {
-    const sent = serve();
-    signIn("admin@example.com", true);
-    renderWithQuery(<ProjectFieldsCard isReadOnly={false} />);
-    await screen.findByText("Billing code");
-    fireEvent.click(screen.getByRole("button", { name: "Add field" }));
-    fireEvent.change(screen.getByLabelText("Label"), {
-      target: { value: "Client" },
-    });
-    fireEvent.change(screen.getByLabelText("Type"), {
-      target: { value: "choice" },
-    });
-    fireEvent.change(screen.getByLabelText(/Choices/), {
-      target: { value: "One, Two" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save field" }));
-    await waitFor(() =>
-      expect(sent.find((r) => r.method === "PUT")).toMatchObject({
-        path: "/api/v1/admin/project-fields",
-        body: { label: "Client", type: "choice", options: ["One", "Two"] },
-      }),
-    );
-    expect(await screen.findByText("One, Two")).toBeInTheDocument();
-  });
-
-  it("marks a field to show in lists of sub-projects", async () => {
-    const sent = serve();
-    signIn("admin@example.com", true);
-    renderWithQuery(<ProjectFieldsCard isReadOnly={false} />);
-    await screen.findByText("Billing code");
-    fireEvent.click(screen.getByRole("button", { name: "Add field" }));
-    fireEvent.change(screen.getByLabelText("Label"), {
-      target: { value: "Phase" },
-    });
-    fireEvent.click(screen.getByLabelText("Show in lists of sub-projects"));
-    fireEvent.click(screen.getByRole("button", { name: "Save field" }));
-    await waitFor(() =>
-      expect(sent.find((r) => r.method === "PUT")).toMatchObject({
-        body: { label: "Phase", show_in_lists: true },
-      }),
-    );
-  });
-
-  it("counts the projects holding each field and always asks before a delete (#3097)", async () => {
-    const sent = serve();
-    signIn("admin@example.com", true);
-    renderWithQuery(<ProjectFieldsCard isReadOnly={false} />);
-    await screen.findByText("Billing code");
-    expect(screen.getByRole("columnheader", { name: "Projects" })).toBeInTheDocument();
-    const row = screen.getByText("Due").closest("tr") as HTMLElement;
-    const uses = Number(within(row).getAllByRole("cell")[4]!.textContent);
-    expect(uses).toBeGreaterThanOrEqual(0);
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete Due" }));
-    expect(await screen.findByText("Delete Due?")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        uses === 0
-          ? "No project has a value for Due."
-          : new RegExp(`^${uses} projects? ha(s|ve) a value for Due\\. Deleting it removes th`),
-      ),
-    ).toBeInTheDocument();
-    expect(sent.some((r) => r.method === "DELETE")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Delete field" }));
-    await waitFor(() =>
-      expect(sent.find((r) => r.method === "DELETE")).toMatchObject({
-        path: "/api/v1/admin/project-fields/fld_due",
-      }),
-    );
-  });
-
-  it("says how many projects lose a value, in the singular and plural", () => {
-    const f = { id: "f", label: "Region", type: "text" as const, required: false, visibility: "team" as const, options: [], position: 1 };
-    expect(usesText({ ...f, uses: 12 })).toBe("12 projects have a value for Region. Deleting it removes those values.");
-    expect(usesText({ ...f, uses: 1 })).toBe("1 project has a value for Region. Deleting it removes that value.");
-    expect(usesText({ ...f, uses: 0 })).toBe("No project has a value for Region.");
-  });
-
-  it("shows no controls read-only", async () => {
-    serve();
-    signIn("admin@example.com", true);
-    renderWithQuery(<ProjectFieldsCard isReadOnly />);
-    await screen.findByText("Billing code");
-    expect(screen.queryByRole("button", { name: "Add field" })).toBeNull();
   });
 });

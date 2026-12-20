@@ -441,6 +441,12 @@ type Config struct {
 	// #2975). Nil treats no one as external.
 	ExternalRoles func(roles []string) bool
 
+	// PersonasForRoles is every persona a caller's roles grant, the
+	// memberships manage_resource reads a persona's library by, as
+	// resources/list and fetch do (#3191). Nil reads by the persona the call
+	// was authorized under alone.
+	PersonasForRoles func(roles []string) []string
+
 	// Background is the runner a long extract runs on (#3141), read when a
 	// call needs it. Nil, or one answering nil, runs every extract in its call.
 	Background func() exportasync.Runner
@@ -499,6 +505,7 @@ type Toolkit struct {
 	directory         DirectoryReader
 	sharingAllowed    func(persona string) bool
 	historyAllowed    func(persona string) bool
+	personasForRoles  func(roles []string) []string
 	externalRoles     func(roles []string) bool
 	siteContent       SiteContent
 	contentFiles      ContentFiles
@@ -576,6 +583,7 @@ func New(cfg Config) *Toolkit {
 		directory:         cfg.Directory,
 		sharingAllowed:    cfg.SharingAllowed,
 		historyAllowed:    cfg.HistoryAllowed,
+		personasForRoles:  cfg.PersonasForRoles,
 		externalRoles:     cfg.ExternalRoles,
 		background:        cfg.Background,
 	}
@@ -1278,14 +1286,17 @@ func (t *Toolkit) handleGet(ctx context.Context, input manageAssetInput) (*mcp.C
 	if refs == nil {
 		refs = []string{}
 	}
-	return toolkit.JSONResultTyped(assetView{Asset: asset, References: refs})
+	return toolkit.JSONResultTyped(assetView{
+		Asset: asset, References: refs, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindAsset, asset.ID),
+	})
 }
 
-// assetView is an asset as manage_asset get answers it: the record and its
-// declared references.
+// assetView is an asset as manage_asset get answers it: the record, its
+// declared references, and its attributes as the caller sees them (#3157).
 type assetView struct {
 	*portal.Asset
-	References []string `json:"references"`
+	References []string        `json:"references"`
+	Attributes linkfilter.Held `json:"attributes"`
 }
 
 // handleProvenance returns one page of an asset's provenance captures, newest
@@ -1351,27 +1362,16 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageAssetInput) (*mc
 	updates, hasMetadata := metadataUpdate(input)
 	hasContent := input.Content != ""
 
-	if !hasContent && !hasMetadata && !hasRefs && input.Status == "" {
+	if !hasMetadata && !hasRefs && namesNoChange(input) {
 		return toolkit.ErrorResult(
-			"no fields to update: provide content or content_ref, name, description, tags, max_versions, references, or status"), nil, nil
+			"no fields to update: provide content or content_ref, name, description, tags, max_versions, references, status, attributes, add_group or remove_group"), nil, nil
 	}
-	if refusal := checkStatus(input.Status, true); refusal != "" {
-		return toolkit.ErrorResult(refusal), nil, nil
+	if refused := updateRefusal(asset, input, updates); refused != nil {
+		return refused, nil, nil
 	}
-
-	if updates.MaxVersions != nil {
-		if err := portal.ValidateMaxVersions(*updates.MaxVersions); err != nil {
-			return toolkit.ErrorResult(err.Error()), nil, nil
-		}
-	}
-	if hasContent {
-		ct := updatedContentType(asset, input)
-		if refusal := structuredContentRefusal(input.contentStructured, ct); refusal != "" {
-			return toolkit.ErrorResult(refusal), nil, nil
-		}
-		if refused := contentRefusal(input.Content, ct); refused != nil {
-			return refused, nil, nil
-		}
+	writeAttributes, err := input.PlanAttributes(ctx, linkfilter.KindAsset, asset.ID)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	// Metadata first, content second, because one metadata field changes what
@@ -1417,6 +1417,10 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageAssetInput) (*mc
 		fieldAssetID: input.AssetID,
 		fieldMessage: "Asset updated successfully.",
 	}
+	if err := writeAttributes(ctx); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	result["attributes"] = linkfilter.HeldBy(ctx, linkfilter.KindAsset, asset.ID)
 	addRefFields(result, refCount)
 	addTableFields(result, followed)
 	if hasContent {
@@ -1424,6 +1428,33 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageAssetInput) (*mc
 		addUnnamedFields(result, unnamedRefs(input.Content, updatedContentType(asset, input), t.declaredOf(ctx, asset.ID, input.References)))
 	}
 	return toolkit.JSONResultTyped(result)
+}
+
+// namesNoChange reports whether an update changes none of the content, the
+// status and the attributes.
+func namesNoChange(input manageAssetInput) bool {
+	return input.Content == "" && input.Status == "" && !input.SetsAttributes()
+}
+
+// updateRefusal checks the status, the retention and the content an update
+// names, before any of it is written; nil when it may go on.
+func updateRefusal(asset *portal.Asset, input manageAssetInput, updates portal.AssetUpdate) *mcp.CallToolResult {
+	if refusal := checkStatus(input.Status, true); refusal != "" {
+		return toolkit.ErrorResult(refusal)
+	}
+	if updates.MaxVersions != nil {
+		if err := portal.ValidateMaxVersions(*updates.MaxVersions); err != nil {
+			return toolkit.ErrorResult(err.Error())
+		}
+	}
+	if input.Content == "" {
+		return nil
+	}
+	ct := updatedContentType(asset, input)
+	if refusal := structuredContentRefusal(input.contentStructured, ct); refusal != "" {
+		return toolkit.ErrorResult(refusal)
+	}
+	return contentRefusal(input.Content, ct)
 }
 
 // updatedContentType is the type an update's content is stored under, resolved

@@ -97,7 +97,7 @@ func TestScan_Errors(t *testing.T) {
 		block := make(chan struct{})
 		t.Cleanup(func() { close(block) })
 		addr := filescantest.Start(t, func([]byte) string { <-block; return "" })
-		res, err := ask(t.Context(), Config{Address: addr, Timeout: 20 * time.Millisecond, MaxBytes: 10}, []byte("x"))
+		res, err := ask(t.Context(), Config{Address: addr, Timeout: 20 * time.Millisecond, MaxBytes: 10}, held([]byte("x")))
 		if res.Verdict != VerdictError || res.Message != msgTimeout || err == nil {
 			t.Errorf("ask = %+v, %v", res, err)
 		}
@@ -121,7 +121,7 @@ func TestScan_Errors(t *testing.T) {
 func TestExchange_AFailedSendIsAnError(t *testing.T) {
 	addr := filescantest.Start(t, filescantest.Says("stream: OK\x00"))
 	answer, err := exchange(t.Context(), addr, func(c net.Conn) error {
-		if err := sendStream(c, []byte("x")); err != nil {
+		if err := sendStream(t.Context(), c, held([]byte("x"))); err != nil {
 			return err
 		}
 		return errors.New("broken pipe")
@@ -334,11 +334,11 @@ func (w *failAfter) Write(p []byte) (int, error) {
 func TestSendStream_ABrokenConnectionIsAnError(t *testing.T) {
 	const writes = 4
 	for n := range writes {
-		if err := sendStream(&failAfter{n: n}, []byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+		if err := sendStream(t.Context(), &failAfter{n: n}, held([]byte("x"))); !errors.Is(err, io.ErrClosedPipe) {
 			t.Errorf("broken after %d writes: %v", n, err)
 		}
 	}
-	if err := sendStream(&failAfter{n: writes + 1}, []byte("x")); err != nil {
+	if err := sendStream(t.Context(), &failAfter{n: writes + 1}, held([]byte("x"))); err != nil {
 		t.Errorf("an unbroken stream: %v", err)
 	}
 }

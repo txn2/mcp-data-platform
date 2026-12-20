@@ -10,6 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -42,7 +44,8 @@ const (
 	userIDAnonymous = "anonymous"
 )
 
-// ResourceListProvider loads managed resources for a given set of scope filters.
+// ResourceListProvider loads managed resources for a given set of scope
+// filters, and the one at an address.
 type ResourceListProvider interface {
 	List(ctx context.Context, filter resource.Filter) ([]resource.Resource, int, error)
 	GetByURI(ctx context.Context, uri string) (*resource.Resource, error)
@@ -217,47 +220,50 @@ func filterResources(resources []*mcp.Resource, prefix string, visibleURIs map[s
 	return filtered
 }
 
-// handleManagedRead tries the managed resource store first, then falls through
-// to the SDK's handler for static/template resources.
+// handleManagedRead answers a read of a managed resource's address, and falls
+// through to the SDK's handler for anything else: a static or template
+// resource, and an address with nothing at it the caller may open.
+//
+// The rule is the one every surface that takes a file by name asks
+// (Claims.FindAt), with the caller's shares and folder grants (#3191), not the
+// membership rule resources/list filters by. Both answers the SDK then gives,
+// to an address with no file and to one the caller may not open, are its own
+// not-found, so neither says which it was.
 func handleManagedRead(ctx context.Context, next mcp.MethodHandler, method string, req mcp.Request, cfg ManagedResourceConfig) (mcp.Result, error) {
-	uri, err := extractResourceURI(req)
-	if err != nil || uri == "" {
-		slog.DebugContext(ctx, "managed resources read: URI extraction failed, falling through", logKeyError, err, logKeyURI, uri)
+	params, err := readParams(req)
+	if err != nil || !isManagedURI(params.URI, cfg) {
+		slog.DebugContext(ctx, "managed resources read: not a managed address, falling through", logKeyError, err)
 		return next(ctx, method, req)
 	}
-
-	scheme := cfg.URIScheme
-	if scheme == "" {
-		scheme = resource.DefaultURIScheme
-	}
-	prefix := scheme + "://"
-
-	if !strings.HasPrefix(uri, prefix) {
-		slog.DebugContext(ctx, "managed resources read: URI doesn't match scheme, falling through", logKeyURI, uri, "prefix", prefix)
-		return next(ctx, method, req)
-	}
-
-	res, getErr := cfg.Store.GetByURI(ctx, uri)
-	if getErr != nil {
-		slog.DebugContext(ctx, "managed resources read: not in store, falling through to SDK", logKeyURI, uri, logKeyError, getErr)
-		return next(ctx, method, req)
-	}
-	slog.DebugContext(ctx, "managed resources read: found in store", logKeyURI, uri, "scope", res.Scope, "id", res.ID)
+	uri := params.URI
 
 	pc := getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
 	if pc == nil {
-		slog.WarnContext(ctx, "managed resources read: auth failed, falling through to SDK", logKeyURI, uri)
+		slog.WarnContext(ctx, "managed resources read: auth failed, falling through to SDK", logKeyURI, logsan.SanitizeForLog(uri))
 		return next(ctx, method, req)
 	}
-	slog.DebugContext(ctx, "managed resources read: authenticated", logKeyURI, uri, logKeyUserID, pc.UserID, "persona", pc.PersonaName)
-
-	claims := claimsFromPC(pc, cfg)
-	if !resource.CanReadResource(claims, res) {
-		slog.WarnContext(ctx, "managed resources read: permission denied", logKeyURI, uri, logKeyUserID, pc.UserID, "scope", res.Scope)
-		return nil, fmt.Errorf("resource not found: %s", uri)
+	claims := claimsFromPC(pc, cfg).WithFolderGrants(ctx).WithShares(ctx)
+	res, err := claims.FindAt(ctx, cfg.Store, cfg.URIScheme, uri)
+	switch {
+	case errors.Is(err, resource.ErrNoSuchResource):
+		slog.DebugContext(ctx, "managed resources read: nothing there the caller may open",
+			logKeyURI, logsan.SanitizeForLog(uri), logKeyUserID, pc.UserID, "persona", pc.PersonaName)
+		return next(ctx, method, req)
+	case err != nil:
+		slog.ErrorContext(ctx, "managed resources read: reading the record failed",
+			logKeyURI, logsan.SanitizeForLog(uri), logKeyError, logsan.SanitizeForLog(err.Error()))
+		return nil, errors.New("the resource could not be read; try again")
 	}
+	if asked, _ := params.Meta[scriptcallsite.RecordKey].(bool); asked {
+		recordManagedRead(ctx, cfg, res, pc)
+		return resourceRecord(res), nil
+	}
+	return serveManagedRead(ctx, cfg, res, pc)
+}
 
-	slog.DebugContext(ctx, "managed resources read: serving content", logKeyURI, uri, "mime_type", res.MIMEType, "s3_key", res.S3Key)
+// serveManagedRead is the content of a resource the caller may open.
+func serveManagedRead(ctx context.Context, cfg ManagedResourceConfig, res *resource.Resource, pc *PlatformContext) (mcp.Result, error) {
+	slog.DebugContext(ctx, "managed resources read: serving content", logKeyURI, res.URI, "mime_type", res.MIMEType, "s3_key", res.S3Key)
 	result, err := fetchResourceContent(ctx, cfg, res)
 	// Recorded only when content was actually served. A deployment with no blob
 	// storage gets a placeholder body from the fetch above, and counting that as
@@ -273,6 +279,20 @@ func handleManagedRead(ctx context.Context, next mcp.MethodHandler, method strin
 		pruneOrphanedResource(ctx, cfg, res)
 	}
 	return result, err
+}
+
+// resourceRecord answers a read that asked for the record (scriptcallsite.RecordKey).
+func resourceRecord(res *resource.Resource) *mcp.ReadResourceResult {
+	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{
+		URI: res.URI, MIMEType: res.MIMEType,
+		Meta: mcp.Meta{scriptcallsite.RecordIDKey: res.ID},
+	}}}
+}
+
+// isManagedURI reports whether uri is an address the deployment files
+// resources under, or the default form of one.
+func isManagedURI(uri string, cfg ManagedResourceConfig) bool {
+	return strings.HasPrefix(uri, managedURIPrefix(cfg)) || strings.HasPrefix(uri, resource.DefaultURIScheme+"://")
 }
 
 // recordManagedRead reports a served resources/read to the bound recorder.
@@ -464,14 +484,14 @@ func directUser(ctx context.Context, req mcp.Request, auth Authenticator) *UserI
 	return userInfo
 }
 
-// extractResourceURI extracts the URI from a resources/read request.
-func extractResourceURI(req mcp.Request) (string, error) {
+// readParams is what a resources/read request asks for.
+func readParams(req mcp.Request) (*mcp.ReadResourceParams, error) {
 	if req == nil {
-		return "", errors.New("nil request")
+		return nil, errors.New("nil request")
 	}
 	params, ok := req.GetParams().(*mcp.ReadResourceParams)
 	if !ok || params == nil {
-		return "", fmt.Errorf("unexpected params type: %T", req.GetParams())
+		return nil, fmt.Errorf("unexpected params type: %T", req.GetParams())
 	}
-	return params.URI, nil
+	return params, nil
 }

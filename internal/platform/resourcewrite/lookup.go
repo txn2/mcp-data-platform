@@ -76,7 +76,7 @@ func (w *Writer) List(
 	}
 	offset := max(q.Offset, 0)
 	found, total, err = w.deps.Store.List(ctx, resource.Filter{
-		Scopes: scopes, AllScopes: all, Path: path, Limit: limit, Offset: offset,
+		Scopes: scopes, AllScopes: all, Path: path, IDs: q.IDs, Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("could not list the managed resources: %w", err)

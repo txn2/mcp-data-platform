@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -106,6 +107,24 @@ func (v viewers) CanViewCollection(_ context.Context, c *portaldomain.Collection
 
 func (v viewers) CanViewPrompt(_ context.Context, u *access.User, p *prompt.Prompt) bool {
 	return v[u.Email+"/"+p.Name]
+}
+
+// EditsAsset and CanEditCollection read "<email>/edit/<id>".
+func (v viewers) EditsAsset(_ context.Context, a *portaldomain.Asset, u *access.User) bool {
+	return v[u.Email+"/edit/"+a.ID]
+}
+
+// VersionReach is every version for an editor, and for a reader up to version 2
+// where "<email>/history/<id>" lets them read history.
+func (v viewers) VersionReach(ctx context.Context, a *portaldomain.Asset, u *access.User) (newest int, history bool) {
+	if v.EditsAsset(ctx, a, u) {
+		return a.CurrentVersion, true
+	}
+	return 2, v[u.Email+"/history/"+a.ID]
+}
+
+func (v viewers) CanEditCollection(_ context.Context, c *portaldomain.Collection, u *access.User) bool {
+	return v[u.Email+"/edit/"+c.ID]
 }
 
 const (
@@ -287,4 +306,36 @@ func TestConnectionsListsWhatThePersonaReaches(t *testing.T) {
 	}, got[0])
 	empty := (&items{conns: connLister{}}).connections(context.Background(), project.Actor{})
 	assert.Equal(t, []project.Item{}, empty)
+}
+
+// secretGetter answers the secrets administrators stored.
+type secretGetter map[string]secretstore.Secret
+
+func (g secretGetter) Get(_ context.Context, name string) (secretstore.Secret, error) {
+	if s, ok := g[name]; ok {
+		return s, nil
+	}
+	return secretstore.Secret{}, secretstore.ErrNotFound
+}
+
+// TestSecretItem (#3158): a stored secret is an item for an administrator
+// alone; the team of a project it is linked to gets nothing, which a linked
+// webhook source gives them.
+func TestSecretItem(t *testing.T) {
+	ctx := context.Background()
+	i := resolver()
+	i.secrets = secretGetter{"registrar-login": {Name: "registrar-login", Kind: "totp", Description: "Login for the registrar"}}
+	admin := project.Actor{Email: "admin@example.com", Admin: true}
+	got, err := i.Resolve(ctx, admin, project.KindSecret, []string{"registrar-login", "none"})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	it := got["registrar-login"]
+	assert.Equal(t, "/portal/admin/secrets/registrar-login", it.Path)
+	assert.Equal(t, "Login for the registrar", it.Facts["description"])
+	for _, c := range []context.Context{ctx, project.WithLinked(ctx)} {
+		got, err = i.Resolve(c, project.Actor{Email: priya}, project.KindSecret, []string{"registrar-login"})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	}
+	assert.NotContains(t, i.rules(), project.KindSecret, "nobody holds an attribute on a secret")
 }

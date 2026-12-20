@@ -22,6 +22,7 @@ import { CallHandlerPanel } from "./callhandlers/CallHandlerPanel";
 import { operationsText } from "./callhandlers/format";
 import type { ScriptEndpoint } from "@/api/portal/hooks/scriptEndpoint";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { CodeText, asSentence } from "@/components/patterns/CodeText";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -34,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { EventsNotRunAlert } from "./EventsNotRun";
 import { EndpointEditor, EndpointHandler, SaveWarning } from "./EndpointHandler";
 import { FormPublish } from "./endpoints/FormPublish";
 import { formatWhen } from "./runFormat";
@@ -273,6 +275,11 @@ function HandlerItem({
         <HandlerState handler={handler} />
       </button>
       <CannotRun handler={handler} />
+      {handler.events_not_run && (
+        <div className="px-3 pb-3">
+          <EventsNotRunAlert notRun={handler.events_not_run} />
+        </div>
+      )}
       {open && (
         <div className="space-y-4 border-t px-3 py-3">
           {handler.enabled && handler.runs_version !== undefined && (
@@ -299,9 +306,12 @@ function HandlerEnvironmentTag({ handler }: { handler: HandlerDetail }) {
   );
 }
 
-/** cannotRun is why a handler that is on starts nothing (#2936), "" when it runs. */
+/**
+ * cannotRun is why a handler that is on starts nothing (#2936), "" when it
+ * runs, and "" for a webhook handler whose events already say so (#3193).
+ */
 function cannotRun(h: HandlerDetail): string {
-  return h.enabled ? String(h.cannot_run ?? "") : "";
+  return h.enabled && !h.events_not_run ? String(h.cannot_run ?? "") : "";
 }
 
 function HandlerState({ handler }: { handler: HandlerDetail }) {
@@ -320,8 +330,10 @@ function CannotRun({ handler }: { handler: HandlerDetail }) {
       <Alert variant="destructive" data-testid="handler-cannot-run">
         <AlertTitle>The {HANDLER_TYPE_LABELS[handler.type].toLowerCase()} cannot run.</AlertTitle>
         <AlertDescription>
-          {why.charAt(0).toUpperCase()}
-          {why.slice(1)}.{last && ` It has not run since ${formatWhen(last)}.`}
+          <p>
+            <CodeText text={asSentence(why)} />
+            {last && ` It has not run since ${formatWhen(last)}.`}
+          </p>
         </AlertDescription>
       </Alert>
     </div>

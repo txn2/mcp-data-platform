@@ -68,7 +68,7 @@ func TestIssue2407_ADuplicateEmailTestPassesAgainstTheCloneAndFailsWithoutTheCon
 	source := usersScript2407(conn2404, schema)
 
 	out := scriptTest2407(t, admin, name, source)
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("the test did not pass against a database built from the migrations: %v", out)
 	}
 
@@ -89,7 +89,7 @@ func TestIssue2407_ATestsWritesAreAbsentFromTheConnectionsDatabase(t *testing.T)
 	admin := connect(t)
 	schema := users2407(t, admin)
 	out := scriptTest2407(t, admin, "acceptance-2407-writes-"+unique1579(), usersScript2407(conn2404, schema))
-	if out["ok"] != true {
+	if !testsPassed(out) {
 		t.Fatalf("the test did not pass: %v", out)
 	}
 	if n := sqlCount(t, admin, "SELECT count(*) AS n FROM "+schema+".users"); n != "0" {

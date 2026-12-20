@@ -532,3 +532,43 @@ func withAction(action string, args map[string]any) map[string]any {
 	maps.Copy(out, args)
 	return out
 }
+
+// TestResourceActionsTakeAnAddress runs each action that names a stored file
+// with its address in place of its reference, over the real writer and a real
+// session: each acts on that file and reports its reference, and an address
+// the caller cannot read answers as one with nothing at it (#3196).
+func TestResourceActionsTakeAnAddress(t *testing.T) {
+	sys := newWriteSystem(t)
+	created := sys.mustCall(t, ManageResourceToolName, map[string]any{
+		"action": "create", "filename": "a.csv", "display_name": "A", "path": "in",
+		"description": "d", "content": "x\n1\n", "content_type": "text/csv",
+	})
+	uri, reference := created["uri"], created["reference"]
+	by := func(action string, more map[string]any) map[string]any {
+		args := map[string]any{"action": action, "reference": uri}
+		maps.Copy(args, more)
+		return args
+	}
+	got := sys.mustCall(t, ManageResourceToolName, by("get", nil))
+	assert.Equal(t, true, got["found"])
+	assert.Equal(t, reference, got["reference"])
+	replaced := sys.mustCall(t, ManageResourceToolName, by("replace_content", map[string]any{"content": "x\n2\n"}))
+	assert.Equal(t, reference, replaced["reference"])
+	copied := sys.mustCall(t, ManageResourceToolName, by("copy", map[string]any{"path": "out"}))
+	assert.Equal(t, "mcp://user/user1/out/a.csv", copied["uri"])
+
+	require.NoError(t, sys.rows.Insert(t.Context(), resource.Resource{
+		ID: "hidden", Scope: resource.ScopeUser, ScopeID: "user2", URI: "mcp://user/user2/in/a.csv",
+	}))
+	for _, action := range []string{"get", "replace_content", "copy", "delete"} {
+		hidden, _ := sys.call(t, ManageResourceToolName, map[string]any{
+			"action": action, "reference": "mcp://user/user2/in/a.csv", "path": "out", "content": "x",
+		})
+		absent, _ := sys.call(t, ManageResourceToolName, map[string]any{
+			"action": action, "reference": "mcp://user/user2/in/b.csv", "path": "out", "content": "x",
+		})
+		assert.Equal(t, fmt.Sprint(absent), strings.ReplaceAll(fmt.Sprint(hidden), "in/a.csv", "in/b.csv"), action)
+	}
+	deleted := sys.mustCall(t, ManageResourceToolName, by("delete", nil))
+	assert.Equal(t, created["resource_id"], deleted["resource_id"])
+}

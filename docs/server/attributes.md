@@ -1,0 +1,127 @@
+# Attributes
+
+Attributes are the facts a deployment records about its work: a billing code, a client contact, a rate, a launch date. An administrator defines them in groups, and an item holds the groups that fit it (#3156, #3157). Work is then found by what it holds: one billing code lists every project with it and everything linked to those projects.
+
+Attributes need a database and nothing else. No configuration turns them on, and nothing is built in.
+
+## Groups and attributes
+
+An administrator defines groups in **Admin > Settings > Attributes**, or with the routes below.
+
+A **group** is a named, ordered set of attributes, such as Client project. It has a description, the kinds of item that can carry it, and a default visibility. A group marked **On every project** shows on every project. Any other group is added to the items it fits.
+
+An **attribute** belongs to one group. It has a key made from its name when it is created, which never changes; renaming changes only the label. It is addressed as `<group>.<attribute>`, for example `client-project.billing-code`.
+
+| Setting | Means |
+|---------|-------|
+| Type | What its values are, below. It cannot change once an item holds a value |
+| Several | Holds a list of entries. Text, choice, email, phone, link and person attributes can |
+| Required | Flagged on an item that has none. Saving is never refused for it, so a group can be added before its values are known |
+| Visibility | `readers` or `managers`, below |
+| Show in lists | A column of the item lists and of a parent project's sub-project table |
+| Retired | Offered nowhere new. Items that hold a value keep it. Attributes and options are retired, never deleted |
+
+Before an attribute, a group or an option is created, names that look like one in use are answered with a 409 that lists them. Sending the request again with `new` set creates it.
+
+### Types
+
+| Type | Accepts |
+|------|---------|
+| `text` | One line, up to 500 characters |
+| `long_text` | Markdown, up to 10,000 characters |
+| `whole_number`, `number` | A number, with an optional unit word shown after it |
+| `money` | `{"amount": "185.00", "currency": "USD"}` or `"185.00 USD"` |
+| `yes_no` | `true` or `false` |
+| `date` | `YYYY-MM-DD` |
+| `choice` | An option's name, key or one of its aliases |
+| `email` | An address |
+| `phone` | A number in international form, `+1 415 555 0134`. It is shown as it was typed and matched by its digits |
+| `link` | An `https` address |
+| `person` | The email address of someone the platform knows |
+| `connection` | A connection's name |
+
+Options have **aliases**, other spellings that mean the same one. Merging option A into option B moves every value to B and keeps A's spellings as aliases of B.
+
+A value that holds a credential is refused, naming the attribute: a PEM key, a token, a password assignment, or one of the deployment's stored secret values written as it is or base64-, hex-, URL- or JSON-encoded. Text that names a secret by its placeholder, `{{secret:weather-api}}`, is accepted. A refused value is stored nowhere.
+
+## Who sees and sets values
+
+A `readers` attribute is shown to everyone who can open the item. A `managers` attribute is shown only to the people who manage it. For anyone else it is absent: from the item, from lists and their columns, from the filter menu and from search. A filter on it is refused in the words used for an attribute that does not exist.
+
+| Item | Readers | Set values | Managers |
+|------|---------|------------|----------|
+| Project | Its team | Members and Leads; managers-only values and the groups themselves, Leads | Leads and administrators |
+| Site | The people, personas and project teams it is shared with | Its managers | Its owner, its managers and administrators |
+| Application | Everyone signed in | Its owner and administrators | Its owner and administrators |
+| Automation | Everyone signed in | Its owner and administrators | Its owner and administrators |
+| Asset, collection | Everyone it is shared with | Its owner, its editors and administrators | Its owner, its editors and administrators |
+| Resource, resource folder | Everyone who can open it | Everyone who can change it | Everyone who can change it |
+| Prompt | Everyone who can open it | The owner of a personal prompt, and administrators | The owner of a personal prompt, and administrators |
+| Knowledge page | Everyone who can open it | Everyone who can edit it | Everyone who can edit it |
+| Connection, webhook source | Administrators | Administrators | Administrators |
+
+A site's public environment shows its visitors no attributes. Neither does a public link to an asset, and a person of an external persona sees none anywhere. Adding a group or a value opens the item to nobody.
+
+Removing a group from an item keeps its values, and adding the group again shows them. Clearing the values while removing it deletes them.
+
+## Finding work by a value
+
+Every attribute can be filtered on, except the body of a long text, which is matched by its words. Filters combine: an item matches when it matches all of them, at most 10.
+
+| Test | For |
+|------|-----|
+| `is` | Every type but long text. Case is ignored, an alias means its option, and a phone number matches however it was typed |
+| `contains` | Text, long text, email and link |
+| `before`, `after`, `between` | Numbers, money and dates |
+| `set`, `not_set` | Every type |
+
+An item matches by the values it holds and by those of a project it is linked to, and a project's values reach its sub-projects' work. A match through a project needs both rules: the reader has to be able to open the item and the project. Each result says which attribute matched and, when it came through a project, which one.
+
+- **All work with a value.** Selecting a value in the portal opens `/attributes/<group>/<attribute>/<value>`: every project and item that holds it and everything linked to those projects, by kind.
+- **Lists.** The list of every kind takes attribute filters. They are kept in the address.
+- **Search.** The portal's search and the `search` tool take the same filters, alone or beside words. Words find attribute values too: searching for `ACME-2041` finds the project with that billing code and its work. Values are matched by words and exact text in the database and are not embedded. Managers-only values are found by a filter and never by words.
+
+An address, a log line and an audit row never spell out an email address, a phone number or a managers-only value. An address names one of those by the id of the stored value.
+
+## For agents
+
+`manage_project command=attributes` lists the groups, their attributes and options. The update command of `manage_project`, `manage_site`, `manage_application`, `manage_script`, `manage_asset`, `manage_resource` and `manage_prompt` takes:
+
+| Parameter | Form |
+|-----------|------|
+| `attributes` | `{"<group>": {"<attribute>": <value>}}`, as an object or a string of JSON. A value is one entry or an array of them; an entry is the value itself or `{"value": "+1 415 555 0134", "label": "Mobile"}`. `null`, an empty string or an empty array clears it |
+| `add_group`, `remove_group` | A group's key |
+| `clear_values` | With `remove_group`, deletes the values too |
+
+A change with one bad value changes nothing, whatever else the update carries, and the message names the attribute. Reading an item returns its `attributes`: each group in order with the values the caller can see.
+
+`manage_asset` sets them on an asset (`update`), on up to 500 at once (`asset_ids`) and on a collection (`update_collection`). `manage_resource action=update` sets them on the file `reference` names, or with no `reference` on the folder at `scope` and `path`, and `action=list` of that folder returns them. A folder keeps its attributes when it is moved or renamed, as an application does when it is renamed. Deleting an item deletes its values.
+
+Knowledge pages, connections and webhook sources have no tool that sets attributes: they are set in the portal and through the routes below. Reading a connection's or a webhook source's attributes reads nothing of its configuration.
+
+List commands and `search` take `attributes` as a filter: `{"client-project.billing-code": "ACME-2041"}`, or a test such as `{"client-project.initial-engagement-date": {"op": "after", "value": "2026-01-01"}}` and `{"op": "between", "from": "2026-01-01", "to": "2026-03-31"}`.
+
+## Routes
+
+| Route | Does |
+|-------|------|
+| `GET /api/v1/portal/attribute-groups?kind=` | The groups the caller can fill in or filter by |
+| `GET`, `PATCH /api/v1/portal/item-attributes?kind=&id=` | One item's attributes; `PATCH` takes `attributes`, `add_group`, `remove_group` and `clear_values` |
+| `POST /api/v1/portal/attribute-values` | The values of up to 500 items of one kind, for list columns |
+| `GET /api/v1/portal/attribute-matches?kind=&attr=` | The items of a kind that match, each with how |
+| `GET /api/v1/portal/attribute-work?attr=` | All work with a value; `sub_projects=false` leaves sub-projects out |
+| `POST /api/v1/portal/attribute-value-id` | The id that names an email address, a phone number or a managers-only value in an address |
+| `GET`, `POST /api/v1/admin/attribute-groups`, `PUT .../{group}` | List, create and change groups |
+| `PUT /api/v1/admin/attribute-groups-order`, `PUT .../{group}/attribute-order` | Set the order of groups, or of a group's attributes |
+| `POST .../{group}/attributes`, `PUT .../{group}/attributes/{attribute}` | Create and change an attribute and its options |
+| `POST .../{group}/attributes/{attribute}/merge` | Merge one option into another |
+
+`attr` is repeated, one for each filter, as `<group>.<attribute>:<test>:<value>`: `client-project.billing-code:is:ACME-2041`, `client-project.start:between:2026-01-01..2026-03-31`. `GET /api/v1/portal/search` takes it too.
+
+An email address, a phone number or a managers-only value is named by its id, `client-project.email:id:atv_91b2`, or tested only for being `set` or `not_set`. Any other test of one is refused, a range included: its ends would say the value.
+
+Every change is audited with the names of the groups and attributes and never a value.
+
+## Upgrading from project fields
+
+Migration 000323 turns the project fields of an earlier release into one group, Project details, marked On every project. Each field keeps its name, type, help, options, order, visibility and place in lists, and every project keeps its values. `manage_project` no longer has the `fields` command or argument, and `/api/v1/admin/project-fields` and `/api/v1/portal/project-fields` are gone.

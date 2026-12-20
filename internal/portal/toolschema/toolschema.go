@@ -25,21 +25,26 @@ import (
 // build-time authoring errors: the schemas are package-level constants, so a
 // failure here means the binary would advertise a broken or divergent tool.
 func withPatchProperties(base json.RawMessage, more ...func(props map[string]any)) json.RawMessage {
+	return withProperties(base, append([]func(map[string]any){textpatch.AddProperties}, more...)...)
+}
+
+// withProperties is base with the properties each of more adds. It panics on
+// a base that is no schema with properties, a build-time authoring error.
+func withProperties(base json.RawMessage, more ...func(props map[string]any)) json.RawMessage {
 	var schema map[string]any
 	if err := json.Unmarshal(base, &schema); err != nil {
-		panic(fmt.Sprintf("portal: manage_asset schema is not valid JSON: %v", err))
+		panic(fmt.Sprintf("portal: a tool schema is not valid JSON: %v", err))
 	}
 	props, ok := schema["properties"].(map[string]any)
 	if !ok {
-		panic("portal: manage_asset schema has no properties object")
+		panic("portal: a tool schema has no properties object")
 	}
-	textpatch.AddProperties(props)
 	for _, add := range more {
 		add(props)
 	}
 	merged, err := json.Marshal(schema)
 	if err != nil {
-		panic(fmt.Sprintf("portal: manage_asset schema does not re-marshal: %v", err))
+		panic(fmt.Sprintf("portal: a tool schema does not re-marshal: %v", err))
 	}
 	return merged
 }
@@ -166,9 +171,15 @@ func withCapture(props map[string]any) {
 	props["resource"] = resource
 }
 
-// withProjectFilter adds list's and list_collections' project filter (#2990).
+// withProjectFilter adds list's and list_collections' project filter (#2990)
+// and the attributes of an update (#3157).
 func withProjectFilter(props map[string]any) {
-	maps.Copy(props, linkfilter.Properties("assets or collections (list, list_collections)"))
+	maps.Copy(props, linkfilter.Properties("update, update_collection", "assets or collections (list, list_collections)"))
+}
+
+// withFileFilter is withProjectFilter for manage_resource.
+func withFileFilter(props map[string]any) {
+	maps.Copy(props, linkfilter.Properties("update (a file by reference, or a folder by path with no reference)", "files (list)"))
 }
 
 // withFileEdits adds the files argument, whose edits are the patch grammar's.
@@ -609,7 +620,7 @@ var ManageTable = json.RawMessage(`{
 // ManageResource is the JSON Schema for the manage_resource tool input
 // (#1487). Content arrives in one of two fields rather than one field with an
 // encoding flag, so a caller cannot declare an encoding the bytes are not in.
-var ManageResource = json.RawMessage(`{
+var ManageResource = withProperties(json.RawMessage(`{
   "type": "object",
   "required": ["action"],
   "additionalProperties": false,
@@ -617,11 +628,11 @@ var ManageResource = json.RawMessage(`{
     "action": {
       "type": "string",
       "enum": ["create", "replace_content", "update", "copy", "move", "get", "list", "delete", "extract", "upload_link", "download_link"],
-      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address, or several with references or filenames, up to 1,000, or a folder at any count, for one link to a zip of them, up to the zip size in Admin > Settings > Resources; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content; to change part of a text file, manage_asset patch edits it in place by its reference), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references; both take several files with references, or filenames in folder, up to 500), change an existing one's display_name, description, tags or index without touching its content (update; given a path and a description and no reference, update describes the folder instead, which is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history, or several named by references or filenames in one call (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
+      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address, or several with references or filenames, up to 1,000, or a folder at any count, for one link to a zip of them, up to the zip size in Admin > Settings > Resources; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content; to change part of a text file, manage_asset patch edits it in place by its reference), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references; both take several files with references, or filenames in folder, up to 500), change an existing one's display_name, description, tags, index or attributes without touching its content (update; given a path and no reference, update sets the folder's description and attributes instead; the description is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history, or several named by references or filenames in one call (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
     },
     "reference": {
       "type": "string",
-      "description": "The managed resource to act on, named by the mcp:resource:<id> reference a search hit, a fetch document, or a create reported. Required for replace_content, update, copy and move, and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to naming the address (scope + path + filename); pass one or the other, and pass it verbatim."
+      "description": "The managed resource to act on, named by its mcp:resource:<id> reference or its mcp:// address, either as a search hit, a fetch document or a create reported it; an address the file was moved away from still finds it. Required for replace_content, update, copy and move, and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to scope + path + filename; pass one or the other, and pass it verbatim."
     },
     "size_bytes": {
       "type": "integer",
@@ -746,7 +757,7 @@ var ManageResource = json.RawMessage(`{
     "index": {
       "type": "string",
       "enum": ["full", "metadata", "none"],
-      "description": "How search indexes the file (create, replace_content, update, extract). full: its name, description, folder, filename, tags and a prefix of its contents. metadata: the name, description, folder, filename and tags, no contents read. none: not in search one by one; the file is still listed, fetched, versioned and referenced like any other, and the folder it is in is found by search as one entry. Pass none when writing many files of data nobody searches by value, such as a backfill of daily exports, and metadata for many files people search by name, such as poster art. Omit it and the deployment's rules decide; a rule can also cap what you ask for, and the result reports the policy the file got. replace_content and update keep the file's policy unless you pass one."
+      "description": "How search indexes the file (create, replace_content, update, copy, extract). full: its name, description, folder, filename, tags and a prefix of its contents. metadata: the name, description, folder, filename and tags, no contents read. none: not in search one by one; the file is still listed, fetched, versioned and referenced like any other, and the folder it is in is found by search as one entry. Pass none when writing many files of data nobody searches by value, such as a backfill of daily exports, and metadata for many files people search by name, such as poster art. Omit it and the deployment's rules decide; a rule can also cap what you ask for, and the result reports the policy the file got. replace_content and update keep the file's policy unless you pass one; a copy keeps its source's, or with if_exists=replace that of the file it replaces."
     },
     "scope": {
       "type": "string",
@@ -762,4 +773,4 @@ var ManageResource = json.RawMessage(`{
       "description": "Why the content changed (replace_content, and an extract that records a member as the next version of a file). It is what the file's version history shows beside this revision, so a person reading the history sees the reason without having to find the run that made it."
     }
   }
-}`)
+}`), withFileFilter)

@@ -216,7 +216,7 @@ func TestIssue3065_ATestOfAMisspelledNameSaysSo(t *testing.T) {
 			"command": "test", "name": "acc-3065-test-" + unique1579(),
 			"source": exporting3065("stock-page", to, publish) + publish3065(publish, "stock-page"),
 		})
-		if out["ok"] != true {
+		if !testsPassed(out) {
 			t.Fatalf("publishing %q: the test did not pass: %v", publish, out)
 		}
 		said := strings.Contains(asJSON(firstTest1939(t, out)["notes"]), "was not checked: this test writes no output of that name")

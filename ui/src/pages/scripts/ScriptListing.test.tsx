@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import { screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import { renderWithQuery as render } from "@/test/applicationHarness";
 import type { PortalScriptRow } from "@/api/portal/hooks/scripts";
 import { ScriptListing } from "./ScriptListing";
 

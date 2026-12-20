@@ -709,6 +709,20 @@ func TestDescribeFolder(t *testing.T) {
 	require.NoError(t, w.DescribeFolder(t.Context(), toolkit.ResourceAddress{Path: "datasets"}, "Daily weather files", analyst()))
 	assert.Equal(t, "Daily weather files", store.folders["datasets"])
 
+	// No description only answers whether the folder is the caller's to change.
+	require.NoError(t, w.DescribeFolder(t.Context(), toolkit.ResourceAddress{Path: "datasets"}, "", analyst()))
+	assert.Equal(t, "Daily weather files", store.folders["datasets"])
+	for _, refused := range []struct {
+		addr toolkit.ResourceAddress
+		want error
+	}{
+		{toolkit.ResourceAddress{Path: "nowhere"}, resourcewrite.ErrNoSuchResource},
+		{toolkit.ResourceAddress{Scope: "global", Path: "datasets"}, resourcewrite.ErrRefused},
+	} {
+		require.ErrorIs(t, w.DescribeFolder(t.Context(), refused.addr, "", analyst()), refused.want)
+	}
+	require.Error(t, w.DescribeFolder(t.Context(), toolkit.ResourceAddress{Path: "Bad Path!"}, "", analyst()))
+
 	err := w.DescribeFolder(t.Context(), toolkit.ResourceAddress{Path: "nowhere"}, "x", analyst())
 	require.ErrorIs(t, err, resourcewrite.ErrNoSuchResource)
 

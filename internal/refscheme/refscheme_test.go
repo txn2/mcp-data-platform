@@ -352,3 +352,13 @@ func TestVerbatimRewriteKeepsLargeNumbers(t *testing.T) {
 	assert.JSONEq(t, `{"n":9007199254740993,"ref":"mcp:asset:a","source":"acme:asset:a"}`, string(out))
 	assert.Contains(t, string(out), "9007199254740993")
 }
+
+func TestIsResourceAddress(t *testing.T) {
+	useScheme(t, "", "corp")
+	for _, ok := range []string{"corp://global/x.png", "mcp://user/u1/a/b.csv"} {
+		assert.True(t, IsResourceAddress(ok), ok)
+	}
+	for _, not := range []string{"", "mcp:resource:r1", "corp://global/reports/", "https://example.com/a", "a.csv"} {
+		assert.False(t, IsResourceAddress(not), not)
+	}
+}

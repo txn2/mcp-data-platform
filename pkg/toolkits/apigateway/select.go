@@ -90,7 +90,7 @@ func (p execParams) applySelect(out *InvokeOutput, dec decoded, raw []byte) erro
 // applyFind puts the matches of the call's find or pattern in place of the
 // body (#3118), before the answer is fitted, so the cut cannot lose one.
 func applyFind(out *InvokeOutput, finder *bodyfind.Finder) {
-	if finder == nil {
+	if finder == nil || out.Binary != nil { // a body left out was not searched
 		return
 	}
 	found := finder.Search(out.Body)

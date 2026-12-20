@@ -1,7 +1,9 @@
 package portal
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -147,7 +149,18 @@ func (t *Toolkit) handleGetCollection(ctx context.Context, input manageAssetInpu
 	if coll.DeletedAt != nil {
 		return toolkit.ErrorResult(collectionDeletedMsg), nil, nil
 	}
-	return toolkit.JSONResultTyped(coll)
+	return toolkit.JSONResultTyped(collectionWithAttributes(ctx, coll))
+}
+
+// collectionView is a collection with its attributes as the caller sees them
+// (#3157).
+type collectionView struct {
+	*portal.Collection
+	Attributes linkfilter.Held `json:"attributes"`
+}
+
+func collectionWithAttributes(ctx context.Context, coll *portal.Collection) collectionView {
+	return collectionView{Collection: coll, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindCollection, coll.ID)}
 }
 
 func (t *Toolkit) handleUpdateCollection(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
@@ -164,24 +177,20 @@ func (t *Toolkit) handleUpdateCollection(ctx context.Context, input manageAssetI
 		return toolkit.ErrorResult("you can only update your own collections"), nil, nil
 	}
 
-	name := coll.Name
-	if input.Name != "" {
-		name = input.Name
-	}
-	desc := coll.Description
-	if input.Description != "" {
-		desc = input.Description
-	}
-
-	if err := portal.ValidateCollectionName(name); err != nil {
+	name, desc := cmp.Or(input.Name, coll.Name), cmp.Or(input.Description, coll.Description)
+	if err := errors.Join(portal.ValidateCollectionName(name), portal.ValidateCollectionDescription(desc)); err != nil {
 		return toolkit.ErrorResult(fmt.Sprintf(validationMsgFmt, err)), nil, nil
 	}
-	if err := portal.ValidateCollectionDescription(desc); err != nil {
-		return toolkit.ErrorResult(fmt.Sprintf(validationMsgFmt, err)), nil, nil
+	writeAttributes, err := input.PlanAttributes(ctx, linkfilter.KindCollection, coll.ID)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	if err := t.collectionStore.Update(ctx, input.CollectionID, name, desc); err != nil {
 		return toolkit.ErrorResult("failed to update collection: " + err.Error()), nil, nil
+	}
+	if err := writeAttributes(ctx); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	updated, err := t.collectionStore.Get(ctx, input.CollectionID)
@@ -189,7 +198,7 @@ func (t *Toolkit) handleUpdateCollection(ctx context.Context, input manageAssetI
 		return toolkit.ErrorResult("updated but failed to retrieve collection: " + err.Error()), nil, nil
 	}
 
-	return toolkit.JSONResultTyped(updated)
+	return toolkit.JSONResultTyped(collectionWithAttributes(ctx, updated))
 }
 
 func (t *Toolkit) handleDeleteCollection(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {

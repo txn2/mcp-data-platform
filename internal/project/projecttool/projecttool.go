@@ -1,10 +1,11 @@
 // Package projecttool is the manage_project MCP tool (#2892): a project's
-// record, team, field values, linked work, related projects and knowledge
+// record, team, attributes, linked work, related projects and knowledge
 // pages, over the one service the portal routes use.
 package projecttool
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,7 +13,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrtool"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -39,36 +43,40 @@ const (
 	CmdReadPage     = "read_page"
 	CmdAddPage      = "add_page"
 	CmdUpdatePage   = "update_page"
-	CmdFields       = "fields"
+	CmdAttributes   = "attributes"
 	CmdProjectsOf   = "projects_of"
 )
 
 // Commands is every command, in the order the schema lists them.
 var Commands = []string{
 	CmdList, CmdGet, CmdCreate, CmdUpdate, CmdDelete, CmdSetMember, CmdRemoveMember,
-	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdFields, CmdProjectsOf,
+	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdAttributes, CmdProjectsOf,
+	CmdTimeline,
 }
 
 // Input is the tool's arguments.
 type Input struct {
-	Command     string            `json:"command"`
-	Project     string            `json:"project,omitempty"`
-	Name        *string           `json:"name,omitempty"`
-	Description *string           `json:"description,omitempty"`
-	Status      *string           `json:"status,omitempty"`
-	Parent      *string           `json:"parent,omitempty"`
-	Fields      map[string]string `json:"fields,omitempty"`
-	Email       string            `json:"email,omitempty"`
-	Persona     string            `json:"persona,omitempty"`
-	Role        string            `json:"role,omitempty"`
-	Kind        string            `json:"kind,omitempty"`
-	Item        string            `json:"item,omitempty"`
-	Other       string            `json:"other,omitempty"`
-	Label       string            `json:"label,omitempty"`
-	Query       string            `json:"query,omitempty"`
-	Page        string            `json:"page,omitempty"`
-	Title       string            `json:"title,omitempty"`
-	Body        string            `json:"body,omitempty"`
+	Command     string  `json:"command"`
+	Project     string  `json:"project,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Status      *string `json:"status,omitempty"`
+	Parent      *string `json:"parent,omitempty"`
+	// Attributes is create and update's values by group and attribute, and
+	// list's filter; an object or a string of JSON.
+	Attributes json.RawMessage `json:"attributes,omitempty"`
+	attrtool.Groups
+	Email   string `json:"email,omitempty"`
+	Persona string `json:"persona,omitempty"`
+	Role    string `json:"role,omitempty"`
+	Kind    string `json:"kind,omitempty"`
+	Item    string `json:"item,omitempty"`
+	Other   string `json:"other,omitempty"`
+	Label   string `json:"label,omitempty"`
+	Query   string `json:"query,omitempty"`
+	Page    string `json:"page,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Body    string `json:"body,omitempty"`
 	// Edits and BaseVersion are update_page's anchored changes and the
 	// version they were made against (#3128).
 	Edits       []textpatch.Edit `json:"edits,omitempty"`
@@ -80,6 +88,7 @@ type Input struct {
 	Items   []ItemInput `json:"items,omitempty"`
 	Scope   string      `json:"scope,omitempty"`
 	ScopeID string      `json:"scope_id,omitempty"`
+	History
 }
 
 // ItemInput is one item of a bulk link or unlink.
@@ -98,6 +107,13 @@ type Tool struct {
 	// External reports whether an address belongs to a person of an external
 	// persona, refused on a team; nil refuses none.
 	External func(ctx context.Context, email string) bool
+	// Secrets works out a project's related secrets, which get answers
+	// (#3158); nil answers none.
+	Secrets interface {
+		Of(ctx context.Context, actor project.Actor, id string, sub bool) (*projectsecret.View, error)
+	}
+	// Timeline reads a project's history (#3159).
+	Timeline Timeline
 	// PortalBase is the deployment's public portal address; "" answers no
 	// portal_url (#3143).
 	PortalBase string
@@ -120,29 +136,36 @@ func (t *Tool) Register(server *mcp.Server) {
 }
 
 const description = "Projects: a team's place for a piece of work and everything made for it. A project has a team " +
-	"(people by email and personas, each a lead, member or viewer), the fields an administrator defines for every project " +
-	"(a client, a cost center: set with fields={\"<field id>\": \"value\"}, listed by command=fields), a brief and other " +
+	"(people by email and personas, each a lead, member or viewer), attribute groups an administrator defines (Client project: a " +
+	"billing code, a contact; listed by command=attributes, set with attributes={\"client-project\": {\"billing-code\": \"ACME-2041\"}}, " +
+	"added to a project with add_group; a list filtered with attributes={\"client-project.billing-code\": \"ACME-2041\"}), a brief and other " +
 	"knowledge pages, a Resources folder (manage_resource scope=project scope_id=<project id>), linked work (sites, " +
 	"applications, automations, assets, collections, resource folders, knowledge pages, prompts, connections, webhook " +
 	"sources, catalog tables), related " +
 	"projects, and sub-projects up to three levels deep. A team on a project is a team on every sub-project below it; a " +
 	"sub-project's own entry for someone wins. Linking an item opens it to nobody: each reader sees only the linked items " +
-	"its own rules let them open. Viewers read; members link, write pages and the Resources folder and set team-visible " +
-	"fields; leads change the team, name, status, parent and leads-only fields, and delete a project with no sub-projects. " +
-	"A project you are on no team of is answered as missing. Never put a credential in a field: it is refused. " +
+	"its own rules let them open. Viewers read; members link, write pages and the Resources folder and set the " +
+	"attributes every reader sees; leads change the team, name, status, parent, attribute groups and managers-only attributes, and delete a project with no sub-projects. " +
+	"A project you are on no team of is answered as missing. Never put a credential in an attribute: it is refused. " +
 	"get also returns uses: what the linked automations and applications use (webhook sources their handlers name, " +
 	"connections their sources call, tables their runs read) that the project does not link, each named only when you " +
-	"may open it and counted otherwise. Only an administrator links a webhook source. " +
+	"may open it and counted otherwise, and secrets: the stored secrets the work relies on and why, named to an administrator and " +
+	"to an application's owner for what it stores and names, counted otherwise, never a value. Only an administrator links a webhook source or a secret. " +
 	"Pages: knowledge lists them, read_page reads one (the brief when no page is named), add_page adds one, update_page " +
 	"changes one (body, or edits anchored in the current text as manage_asset patch takes them, with base_version). " +
+	"timeline is what happened and when, newest first: the project's own changes and the releases, versions and runs of the " +
+	"linked work you may open, with next_cursor for the page after. " +
 	"Answers carry portal_url, the address a person opens the project or page at. " +
-	"Start with list, then get for the brief and the linked work by kind."
+	"Start with list, then get for the brief and the linked work by kind. " +
+	"The knowledge page mcp:knowledge_page:platform-projects-and-attributes shows how to write and find values."
 
 // The JSON Schema words the input schema is written in.
 const (
 	kType        = "type"
 	kDescription = "description"
 	kEnum        = "enum"
+	kItems       = CmdItems
+	kKind        = "kind"
 	tString      = "string"
 )
 
@@ -159,55 +182,55 @@ func editsSchema() map[string]any {
 
 func schema() map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{kType: tString, kDescription: desc} }
+	props := attrtool.Properties("create, update", "projects (list)")
+	maps.Copy(props, properties(str))
+	maps.Copy(props, timelineProperties(str))
+	return map[string]any{kType: "object", "required": []string{"command"}, "properties": props}
+}
+
+// properties are the tool's own arguments.
+func properties(str func(string) map[string]any) map[string]any {
 	return map[string]any{
-		kType:      "object",
-		"required": []string{"command"},
-		"properties": map[string]any{
-			"command":    map[string]any{kType: tString, kEnum: Commands, kDescription: "The operation."},
-			"project":    str("The project's id (every command but list, create, fields and projects_of)."),
-			"name":       str("create, update: the project's name."),
-			kDescription: str("create, update: what the project is for."),
-			"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
-			"parent":     str("create, update: the parent project's id; update with \"\" makes it top level. list: only the parent's sub-projects."),
-			"fields": map[string]any{
-				kType: "object", "additionalProperties": map[string]any{kType: tString},
-				kDescription: "create, update: field values by field id (command=fields lists them); \"\" clears one.",
-			},
-			"email":   str("set_member, remove_member: the person, by email (or persona)."),
-			"persona": str("set_member, remove_member: the persona (or email)."),
-			"role":    map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
-			"kind":    map[string]any{kType: tString, kEnum: project.Kinds, kDescription: "link, unlink, projects_of: the item's kind. items: only this kind."},
-			kItem:     str("link, unlink, projects_of: the item. " + itemForms),
-			"items": map[string]any{
-				kType: "array", "maxItems": project.MaxBulkItems,
-				kDescription: "link, unlink: many items in one call, in place of kind and item; each is checked and applied as its own call " +
-					"would be, and the answer lists applied and skipped, each skipped item with its reason.",
-				"items": map[string]any{
-					kType: "object", "required": []string{"kind", kItem},
-					"properties": map[string]any{
-						"kind":     map[string]any{kType: tString, kEnum: project.Kinds},
-						kItem:      str("The item, in the form its kind takes (see item)."),
-						"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "resource_folder: the library of a plain path."},
-						"scope_id": str("resource_folder: the persona's name or user's id of that library."),
-					},
+		"command":    map[string]any{kType: tString, kEnum: Commands, kDescription: "The operation."},
+		"project":    str("The project's id (every command but list, create, attributes and projects_of)."),
+		"name":       str("create, update: the project's name."),
+		kDescription: str("create, update: what the project is for."),
+		"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
+		"parent":     str("create, update: the parent project's id; update with \"\" makes it top level. list: only the parent's sub-projects."),
+		"email":      str("set_member, remove_member: the person, by email (or persona)."),
+		"persona":    str("set_member, remove_member: the persona (or email)."),
+		"role":       map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
+		kKind:        map[string]any{kType: tString, kEnum: append([]string{attribute.KindProject}, project.Kinds...), kDescription: "link, unlink, projects_of: the item's kind. items: only this kind. attributes: only the groups this kind carries."},
+		kItem:        str("link, unlink, projects_of: the item. " + itemForms),
+		kItems: map[string]any{
+			kType: "array", "maxItems": project.MaxBulkItems,
+			kDescription: "link, unlink: many items in one call, in place of kind and item; each is checked and applied as its own call " +
+				"would be, and the answer lists applied and skipped, each skipped item with its reason.",
+			kItems: map[string]any{
+				kType: "object", "required": []string{kKind, kItem},
+				"properties": map[string]any{
+					kKind:      map[string]any{kType: tString, kEnum: project.Kinds},
+					kItem:      str("The item, in the form its kind takes (see item)."),
+					"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "resource_folder: the library of a plain path."},
+					"scope_id": str("resource_folder: the persona's name or user's id of that library."),
 				},
 			},
-			"scope":              map[string]any{kType: tString, kEnum: folderScopes, kDescription: "link, unlink with kind=resource_folder: the library item's plain path is in, as manage_resource takes it."},
-			"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
-			"other":              str("relate, unrelate: the other project's id."),
-			"label":              str("relate: how the projects are related, e.g. \"same client\"."),
-			"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
-			"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
-			"title":              str("add_page: the page's title."),
-			"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
-			textpatch.FieldEdits: editsSchema(),
-			"base_version": map[string]any{
-				kType: "integer", "minimum": 1,
-				kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written.",
-			},
-			"include_sub_projects": map[string]any{
-				kType: "boolean", kDescription: "items: also the items linked to every sub-project below, each labeled with its project.",
-			},
+		},
+		"scope":              map[string]any{kType: tString, kEnum: folderScopes, kDescription: "link, unlink with kind=resource_folder: the library item's plain path is in, as manage_resource takes it."},
+		"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
+		"other":              str("relate, unrelate: the other project's id."),
+		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
+		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
+		"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
+		"title":              str("add_page: the page's title."),
+		"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
+		textpatch.FieldEdits: editsSchema(),
+		"base_version": map[string]any{
+			kType: "integer", "minimum": 1,
+			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written.",
+		},
+		"include_sub_projects": map[string]any{
+			kType: "boolean", kDescription: "items, timeline: also those of every sub-project below, each labeled with its project.",
 		},
 	}
 }
@@ -250,17 +273,16 @@ func (t *Tool) handlers() map[string]handler {
 	}
 	return map[string]handler{
 		CmdList: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			list, err := s.List(ctx, a, project.ListFilter{Query: in.Query, Status: deref(in.Status), Parent: deref(in.Parent)})
-			return keyed("projects", list, err)
+			return listCommand(ctx, s, a, in)
 		},
 		CmdGet: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			return s.GetWithUses(ctx, a, in.Project)
+			return t.get(ctx, a, in.Project)
 		},
 		CmdCreate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			return s.Create(ctx, a, project.CreateInput{Name: deref(in.Name), Description: deref(in.Description), Parent: deref(in.Parent), Values: in.Fields})
+			return s.Create(ctx, a, project.CreateInput{Name: deref(in.Name), Description: deref(in.Description), Parent: deref(in.Parent), Attributes: in.Edit(in.Attributes)})
 		},
 		CmdUpdate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			return s.Update(ctx, a, in.Project, project.Patch{Name: in.Name, Description: in.Description, Status: in.Status, Parent: in.Parent, Values: in.Fields})
+			return s.Update(ctx, a, in.Project, project.Patch{Name: in.Name, Description: in.Description, Status: in.Status, Parent: in.Parent, Attributes: in.Edit(in.Attributes)})
 		},
 		CmdDelete: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return done(s.Delete(ctx, a, in.Project))
@@ -274,10 +296,10 @@ func (t *Tool) handlers() map[string]handler {
 		CmdItems: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			if in.IncludeSubProjects {
 				items, err := s.ItemsWithin(ctx, a, in.Project, in.Kind, in.Query)
-				return keyed("items", items, err)
+				return keyed(kItems, items, err)
 			}
 			items, err := s.ItemsOf(ctx, a, in.Project, in.Kind, in.Query)
-			return keyed("items", items, err)
+			return keyed(kItems, items, err)
 		},
 		CmdLink: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return linkCommand(ctx, s, a, in, false)
@@ -305,15 +327,51 @@ func (t *Tool) handlers() map[string]handler {
 		CmdUpdatePage: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return s.UpdatePage(ctx, a, in.Project, in.Page, project.PageEdit{Body: in.Body, Edits: in.Edits, BaseVersion: in.BaseVersion})
 		},
-		CmdFields: func(ctx context.Context, _ project.Actor, _ Input) (any, error) {
-			f, err := s.Fields(ctx)
-			return keyed("fields", f, err)
+		CmdAttributes: func(ctx context.Context, a project.Actor, in Input) (any, error) {
+			groups, err := s.AttributeGroups(ctx, a, in.Kind)
+			return keyed("groups", groups, err)
 		},
+		CmdTimeline: t.timelineCommand,
 		CmdProjectsOf: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			list, err := s.ProjectsOf(ctx, a, in.Kind, in.Item)
 			return keyed("projects", list, err)
 		},
 	}
+}
+
+// projectView is get's answer: the project and the secrets that relate to it.
+type projectView struct {
+	*project.View
+	Secrets *projectsecret.View `json:"secrets,omitempty"`
+}
+
+// get is a project with what its work uses and the secrets that relate to it,
+// each named only to a caller who may see its name (#3158).
+func (t *Tool) get(ctx context.Context, a project.Actor, id string) (any, error) {
+	v, err := t.Service.GetWithUses(ctx, a, id)
+	if err != nil {
+		return nil, err
+	}
+	t.withPortalURLs(id, v)
+	out := projectView{View: v}
+	if t.Secrets == nil {
+		return out, nil
+	}
+	if out.Secrets, err = t.Secrets.Of(ctx, a, id, false); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// listCommand lists the projects a caller sees with the values they hold.
+func listCommand(ctx context.Context, s *project.Service, a project.Actor, in Input) (any, error) {
+	f := project.ListFilter{Query: in.Query, Status: deref(in.Status), Parent: deref(in.Parent)}
+	var err error
+	if f.Attributes, err = s.AttributeFilter(ctx, a, in.Attributes); err != nil {
+		return nil, err
+	}
+	list, err := s.ListWithAttributes(ctx, a, f)
+	return keyed("projects", list, err)
 }
 
 func (t *Tool) external(ctx context.Context) func(string) bool {
@@ -326,12 +384,15 @@ func (t *Tool) external(ctx context.Context) func(string) bool {
 // Message is the sentence a caller is shown for a service error.
 func Message(err error, id string) string {
 	var r *project.RefusedError
+	var of *attribute.RefusedError
 	switch {
 	case errors.As(err, &r):
 		return r.Msg
-	case errors.Is(err, project.ErrNotFound):
+	case errors.As(err, &of):
+		return of.Msg
+	case errors.Is(err, project.ErrNotFound), errors.Is(err, attribute.ErrNotFound):
 		return fmt.Sprintf("no project %q that you are on the team of", id)
-	case errors.Is(err, project.ErrNotAllowed):
+	case errors.Is(err, project.ErrNotAllowed), errors.Is(err, attribute.ErrNotAllowed):
 		return err.Error()
 	}
 	return "the project could not be read or changed: " + err.Error()

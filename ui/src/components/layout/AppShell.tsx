@@ -43,6 +43,7 @@ const PromptViewerPage = lazy(() =>
 );
 const PortalScriptRoutes = lazy(() => import("@/pages/scripts/ScriptRoutes").then((m) => ({ default: m.PortalScriptRoutes })));
 const ProjectRoutes = lazy(() => import("@/pages/projects/ProjectRoutes").then((m) => ({ default: m.ProjectRoutes })));
+const AllWorkPage = lazy(() => import("@/pages/attributes/AllWorkPage").then((m) => ({ default: m.AllWorkPage })));
 const ApplicationRoutes = lazy(() => import("@/pages/applications/ApplicationRoutes").then((m) => ({ default: m.ApplicationRoutes })));
 const AssetViewerPage = lazy(() =>
   import("@/pages/viewer/AssetViewerPage").then((m) => ({ default: m.AssetViewerPage })),
@@ -117,6 +118,8 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   { prefix: "/applications/", title: "Application" },
   // One project (#2892).
   { prefix: "/projects/", title: "Project" },
+  // All work with one value of an attribute (#3156), which the title leaves out.
+  { prefix: "/attributes/", title: "All work" },
   // One approval request, from the Inbox or its email (#2907).
   { prefix: "/approvals/", title: "Approval request" },
   { prefix: "/sites/", title: "Site" },
@@ -546,6 +549,7 @@ export function AppShell() {
             <ApplicationRoutes route={route} onNavigate={navigate} />
           )}
           {!adminRoute && isInSection(route, "/projects") && <ProjectRoutes route={route} location={currentPath} onNavigate={navigate} />}
+          {!adminRoute && isInSection(route, "/attributes") && <AllWorkPage key={route} route={route} onNavigate={navigate} />}
           {!adminRoute && isInSection(route, "/automations") && (
             <PortalScriptRoutes route={route} onNavigate={navigate} />
           )}

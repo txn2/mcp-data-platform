@@ -72,7 +72,7 @@ def test_replays():
     main()
     assert.eq(testing.outputs().result, {"environment": "dev", "page_size": "50", "greeting": "hello", "only_prod": "not here"})
 `, recording)
-	if out := a.admin.call("manage_script", map[string]any{"command": "test", "name": name, "source": withTest}); out["ok"] != true {
+	if out := a.admin.call("manage_script", map[string]any{"command": "test", "name": name, "source": withTest}); !testsPassed(out) {
 		t.Fatalf("a test replaying the draft read other values: %v", out)
 	}
 

@@ -1,5 +1,6 @@
 import type { WebhookSourceHealth } from "@/api/admin/types";
 import { relativeTime } from "@/components/provenance/parts";
+import { AttributeCells, AttributeHeads } from "@/components/attributes/ListedAttributes";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { HEALTH_HINTS, HEALTH_LABELS, HEALTH_VARIANTS } from "./webhookOverview";
@@ -13,6 +14,7 @@ export function HealthTable({ sources, onOpen }: { sources: WebhookSourceHealth[
         <TableHeader>
           <TableRow>
             <TableHead>Source</TableHead>
+            <AttributeHeads className="text-foreground" />
             <TableHead>Health</TableHead>
             <TableHead>Last event</TableHead>
             <TableHead>Failing</TableHead>
@@ -22,6 +24,7 @@ export function HealthTable({ sources, onOpen }: { sources: WebhookSourceHealth[
           {sources.map((s) => (
             <TableRow key={s.name} className="cursor-pointer" onClick={() => onOpen(s.name)}>
               <TableCell className="font-medium">{s.name}</TableCell>
+              <AttributeCells id={s.name} />
               <TableCell>
                 <Badge variant={HEALTH_VARIANTS[s.health]} title={HEALTH_HINTS[s.health]}>
                   {HEALTH_LABELS[s.health]}

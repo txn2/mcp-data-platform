@@ -22,7 +22,9 @@ export function AdminSecretRoutes({
   if (route === "/admin/secrets")
     return <SecretsPage onNavigate={onNavigate} />;
   if (route === NEW_ROUTE)
-    return <SecretEditor onBack={toList} onSaved={saved} />;
+    return (
+      <SecretEditor onBack={toList} onSaved={saved} onNavigate={onNavigate} />
+    );
   const edit = route.match(EDIT_ROUTE);
   if (!edit) return null;
   return (
@@ -30,6 +32,7 @@ export function AdminSecretRoutes({
       name={decodeURIComponent(edit[1]!)}
       onBack={toList}
       onSaved={saved}
+      onNavigate={onNavigate}
     />
   );
 }

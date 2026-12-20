@@ -1,4 +1,4 @@
-import { BookOpen, Boxes, Cable, FileCode2, FileUp, Globe, LayoutGrid, Library, MessageSquare, Webhook, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Cable, FileCode2, FileUp, Globe, KeySquare, LayoutGrid, Library, MessageSquare, Webhook, type LucideIcon } from "lucide-react";
 import type { ProjectKind } from "@/api/portal/hooks/projects";
 
 /**
@@ -19,4 +19,5 @@ export const KIND_ICON: Record<ProjectKind, LucideIcon> = {
   dataset: Library,
   connection: Cable,
   prompt: MessageSquare,
+  secret: KeySquare,
 };

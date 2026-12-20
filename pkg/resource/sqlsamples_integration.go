@@ -95,6 +95,9 @@ func SQLSamples() map[string]string {
 	foldersUnder, _ := buildFolderRowsUnder("resource_folders", global, "data")
 	deleteFolders, _ := buildDeleteFolders(persona, "data/weekly")
 	selectFolders, _ := buildSelectFolders(global, "data")
+	narrowed := filter
+	narrowed.IDs = []string{"r-1"}
+	_, narrowedPage, _ := buildList(narrowed)
 	byName := filter
 	byName.Sort = SortName
 	_, byNamePage, _ := buildList(byName)
@@ -134,11 +137,13 @@ func SQLSamples() map[string]string {
 		"buildDeleteFolders":      deleteFolders,
 		"buildSelectFolders":      selectFolders,
 		"buildList/page.name":     byNamePage,
+		"buildList/page.ids":      narrowedPage,
 		"buildList/page.sizeDesc": bySizePage,
 		"insertFolder":            insertFolder,
 		"selectPeople":            selectPeople,
 		"moveGrantsQuery":         moveGrantsQuery(),
 		"deleteGrantsQuery":       deleteGrantsQuery(),
+		"carryFolderQuery":        carryFolderQuery,
 		"countMountingQuery":      countMountingQuery(),
 	}
 }

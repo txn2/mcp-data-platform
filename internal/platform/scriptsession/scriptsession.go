@@ -94,8 +94,11 @@ func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[stri
 	if IsAppDBCall(name) {
 		return c.appdb.call(ctx, name, args)
 	}
-	if name == ResourceRead {
+	switch name {
+	case ResourceRead:
 		return c.readResource(ctx, args)
+	case ResourceRecord:
+		return c.recordResource(ctx, args)
 	}
 	params := &mcp.CallToolParams{Name: name, Arguments: args}
 	// Where in the script the call was made (#1907), for the audit row.

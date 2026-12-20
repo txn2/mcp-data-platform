@@ -125,7 +125,7 @@ func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, fro
 		}
 		out.Applied = applied.Versions
 	}
-	move := application.Move{Environment: dst.Name, Number: src.Release, Expect: dst.Release, By: actor.Email}
+	move := application.Move{Environment: dst.Name, Number: src.Release, Expect: dst.Release, By: actor.Email, Action: application.MovePromote}
 	if err := store.SetEnvironmentRelease(ctx, a.ID, move); err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 	if _, _, err := s.revertEnvironment(ctx, actor, a, i, target.MigrationVersion); err != nil {
 		return nil, fmt.Errorf("nothing was rolled back: %w", err)
 	}
-	if err := store.SetEnvironmentRelease(ctx, a.ID, application.Move{Environment: e.Name, Number: to, Expect: e.Release, By: actor.Email}); err != nil {
+	if err := store.SetEnvironmentRelease(ctx, a.ID, application.Move{Environment: e.Name, Number: to, Expect: e.Release, By: actor.Email, Action: application.MoveRollback}); err != nil {
 		return nil, err
 	}
 	// Only the site parts calling this environment return with it (#2709).

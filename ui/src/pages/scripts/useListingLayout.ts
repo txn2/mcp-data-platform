@@ -36,8 +36,9 @@ export function layoutFor(width: number | undefined, phone: boolean, widths: Lay
  * useListingLayout measures the element its ref is set on and says which
  * layout fits it, following the width as the window or the sidebar changes.
  * Where nothing can be measured (no ResizeObserver) it is the widest table.
+ * fits says whether the widest table has room for more columns (#3157).
  */
-export function useListingLayout(widths: LayoutWidths = LAYOUT_WIDTHS): { ref: (el: HTMLElement | null) => void; layout: ListingLayout } {
+export function useListingLayout(widths: LayoutWidths = LAYOUT_WIDTHS): { ref: (el: HTMLElement | null) => void; layout: ListingLayout; fits: (least: number) => boolean } {
   const phone = useIsMobile();
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState<number | undefined>(undefined);
@@ -52,5 +53,5 @@ export function useListingLayout(widths: LayoutWidths = LAYOUT_WIDTHS): { ref: (
     observer.observe(el);
     return () => observer.disconnect();
   }, [el]);
-  return { ref, layout: layoutFor(width, phone, widths) };
+  return { ref, layout: layoutFor(width, phone, widths), fits: (least) => !width || width >= least };
 }

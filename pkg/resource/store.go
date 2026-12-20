@@ -953,6 +953,11 @@ func buildScopeWhere(filter Filter) (where string, args []any) {
 		where += fmt.Sprintf(" AND (display_name ILIKE $%[1]d OR description ILIKE $%[1]d OR path ILIKE $%[1]d"+
 			" OR filename ILIKE $%[1]d OR array_to_string(tags, ' ') ILIKE $%[1]d)", idx)
 		args = append(args, "%"+escaped+"%")
+		idx++
+	}
+	if filter.IDs != nil {
+		where += fmt.Sprintf(" AND id = ANY($%d)", idx)
+		args = append(args, pq.Array(filter.IDs))
 	}
 
 	return where, args

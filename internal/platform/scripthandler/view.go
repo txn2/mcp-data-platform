@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -30,6 +31,9 @@ type Handler struct {
 	Enabled    bool      `json:"enabled"`
 	CreatedBy  string    `json:"created_by"`
 	CreatedAt  time.Time `json:"created_at"`
+	// EventsNotRun is the events a webhook handler could not start a run for
+	// since the last run it did start (#3193), nil for none.
+	EventsNotRun *scriptevents.NotRun `json:"events_not_run,omitempty"`
 }
 
 // Filter selects handlers. Every field narrows; a zero field does not. A nil
@@ -54,12 +58,18 @@ const MaxListLimit = 500
 // View reads the script_handlers view.
 type View struct{ DB *sql.DB }
 
-const viewColumns = `h.id, h.kind, h.type, h.script_id, s.name, s.owner_email, h.target, h.enabled, h.created_by, h.created_at`
+const viewColumns = `h.id, h.kind, h.type, h.script_id, s.name, s.owner_email, h.target, h.enabled, h.created_by, h.created_at,
+       COALESCE(w.not_run_count, 0), COALESCE(w.not_run_event, ''), w.not_run_received_at, COALESCE(w.not_run_reason, '')`
+
+// viewFrom is the view with each handler's script and, for a webhook, its own
+// row, which keeps the events that started no run.
+const viewFrom = `
+  FROM script_handlers h JOIN scripts s ON s.id = h.script_id
+  LEFT JOIN script_webhook_handlers w ON h.kind = 'webhook' AND w.id = h.id`
 
 // viewList is one page of the handlers a filter matches, and how many it
 // matches in all.
-const viewList = `SELECT ` + viewColumns + `, COUNT(*) OVER ()
-  FROM script_handlers h JOIN scripts s ON s.id = h.script_id
+const viewList = `SELECT ` + viewColumns + `, COUNT(*) OVER ()` + viewFrom + `
  WHERE ($1::text[] IS NULL OR h.type = ANY($1::text[]))
    AND ($2::uuid[] IS NULL OR h.script_id = ANY($2::uuid[]))
    AND ($3::text = '' OR lower(s.owner_email) = lower($3::text))
@@ -69,9 +79,20 @@ const viewList = `SELECT ` + viewColumns + `, COUNT(*) OVER ()
  LIMIT $6 OFFSET $7`
 
 func scanHandler(row interface{ Scan(...any) error }, extra ...any) (Handler, error) {
-	var h Handler
-	dest := append([]any{&h.ID, &h.Kind, &h.Type, &h.ScriptID, &h.ScriptName, &h.OwnerEmail, &h.Target, &h.Enabled, &h.CreatedBy, &h.CreatedAt}, extra...)
+	var (
+		h  Handler
+		n  scriptevents.NotRun
+		at sql.NullTime
+	)
+	dest := append([]any{
+		&h.ID, &h.Kind, &h.Type, &h.ScriptID, &h.ScriptName, &h.OwnerEmail, &h.Target, &h.Enabled, &h.CreatedBy, &h.CreatedAt,
+		&n.Count, &n.EventID, &at, &n.Reason,
+	}, extra...)
 	err := row.Scan(dest...)
+	if n.Count > 0 {
+		n.ReceivedAt = at.Time
+		h.EventsNotRun = &n
+	}
 	return h, err
 }
 
@@ -115,8 +136,7 @@ func (v View) List(ctx context.Context, f Filter) ([]Handler, int, error) {
 
 // Get is one handler, ErrNotFound when none has the id.
 func (v View) Get(ctx context.Context, id string) (Handler, error) {
-	h, err := scanHandler(v.DB.QueryRowContext(ctx, `SELECT `+viewColumns+`
-		  FROM script_handlers h JOIN scripts s ON s.id = h.script_id WHERE h.id::text = $1`, id))
+	h, err := scanHandler(v.DB.QueryRowContext(ctx, `SELECT `+viewColumns+viewFrom+` WHERE h.id::text = $1`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Handler{}, fmt.Errorf("no handler %s: %w", id, ErrNotFound)
 	}

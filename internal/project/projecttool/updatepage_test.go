@@ -13,7 +13,7 @@ import (
 // body replaces the brief, anchored edits change only their text, a stale
 // base_version and a reader who cannot add pages are refused and write nothing.
 func TestUpdatePage(t *testing.T) {
-	tool, _ := newTool()
+	tool, _ := newTool(t)
 	lead := project.Actor{Email: "priya@example.com"}
 	cs := client(t, tool, lead)
 	created, _, _ := call(t, cs, map[string]any{"command": "create", "name": "Acme website"})

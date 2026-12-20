@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { MessageSquare } from "lucide-react";
@@ -273,6 +274,7 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
       ) : (
         <>
           <PromptReadView prompt={prompt} viewMode={viewMode} setViewMode={setViewMode} />
+          <AttributesCard kind="prompt" id={prompt.id} onNavigate={onNavigate} />
           {prompt.source !== "system" && (
             <AttachmentsPanel prompt={prompt} canEdit={canOrganize} />
           )}

@@ -77,6 +77,7 @@ func TestPostgresDeleteFolder(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec("DELETE FROM resource_folders").
 			WithArgs("persona", "ops", "data", "data/%").WillReturnResult(sqlmock.NewResult(0, 3))
+		mock.ExpectExec("SELECT resource_folder_moved").WithArgs("persona/ops/data", nil).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.DeleteFolder(context.Background(), persona, "data"))
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -88,6 +89,7 @@ func TestPostgresDeleteFolder(t *testing.T) {
 		mock.ExpectExec("DELETE FROM resource_folders").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec("DELETE FROM portal_shares WHERE folder_path IS NOT NULL").WithArgs("reports").
 			WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectExec("SELECT resource_folder_moved").WithArgs("global/reports", nil).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.DeleteFolder(context.Background(), ScopeFilter{Scope: ScopeGlobal}, "reports"))
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -100,6 +102,15 @@ func TestPostgresDeleteFolder(t *testing.T) {
 		mock.ExpectExec("DELETE FROM portal_shares").WillReturnError(errors.New("down"))
 		mock.ExpectRollback()
 		assert.ErrorContains(t, s.DeleteFolder(context.Background(), ScopeFilter{Scope: ScopeGlobal}, "reports"), "write grants")
+	})
+	t.Run("the attributes cannot go with it", func(t *testing.T) {
+		s, mock := folderStorePG(t)
+		mock.ExpectQuery("FROM resources").WillReturnRows(countRow(0))
+		mock.ExpectBegin()
+		mock.ExpectExec("DELETE FROM resource_folders").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("SELECT resource_folder_moved").WillReturnError(errors.New("down"))
+		mock.ExpectRollback()
+		assert.ErrorContains(t, s.DeleteFolder(context.Background(), persona, "data"), "attributes")
 	})
 	t.Run("holds files", func(t *testing.T) {
 		s, mock := folderStorePG(t)
@@ -157,6 +168,7 @@ func TestPostgresMoveFolderTree(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec("INSERT INTO resource_folders").WithArgs("persona", sqlmock.AnyArg(), "a/b", "", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("SELECT resource_folder_moved").WithArgs("persona/ops/a/b", "persona/ops/a").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.MoveFolderTree(context.Background(), tree, nil))
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -172,6 +184,7 @@ func TestPostgresMoveFolderTree(t *testing.T) {
 		mock.ExpectQuery("SELECT path").WillReturnRows(sqlmock.NewRows([]string{"path", "created_by", "created_at"}))
 		mock.ExpectExec("DELETE FROM resource_folders").WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec("INSERT INTO resource_folders").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("SELECT resource_folder_moved").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit().WillReturnError(errors.New("duplicate key value violates unique constraint"))
 		assert.ErrorIs(t, s.MoveFolderTree(context.Background(), tree, nil), ErrURIConflict)
 	})
@@ -196,6 +209,15 @@ func TestPostgresMoveFolderTree(t *testing.T) {
 		mock.ExpectExec("INSERT INTO resource_folders").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec("INSERT INTO resource_folders").WillReturnError(errors.New("down"))
 		assert.ErrorContains(t, s.MoveFolderTree(context.Background(), tree, nil), "writing moved folder")
+	})
+	t.Run("the attributes cannot follow", func(t *testing.T) {
+		s, mock := folderStorePG(t)
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT path").WillReturnRows(sqlmock.NewRows([]string{"path", "created_by", "created_at"}))
+		mock.ExpectExec("DELETE FROM resource_folders").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec("INSERT INTO resource_folders").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("SELECT resource_folder_moved").WillReturnError(errors.New("down"))
+		assert.ErrorContains(t, s.MoveFolderTree(context.Background(), tree, nil), "attributes")
 	})
 	t.Run("a resource move fails", func(t *testing.T) {
 		s, mock := folderStorePG(t)
