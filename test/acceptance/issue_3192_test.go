@@ -221,13 +221,12 @@ func TestIssue3192_ASearchForTheContentsFindsNoCopy(t *testing.T) {
 		src := create3192(t, c, from, index, "The "+phrase+" ledger closed in balance.")
 		ids[index] = asString(copy3192(t, c, map[string]any{"reference": "mcp:resource:" + src.id, "path": to})["resource_id"])
 	}
-	got := issue2111AwaitSearch(t, c, phrase, func(s string) bool { return strings.Contains(s, ids["full"]) })
+	// The copy is listed as soon as its text is stored and ranks level with its
+	// source, which holds the same phrase, once its embedding is too.
+	got := issue2111AwaitSearch(t, c, phrase, func(s string) bool { return scores3192(t, s)[ids["full"]] >= 0.9 })
 	// Ranked by meaning a search also lists the nearest files that do not match,
 	// so a copy known by its title may be there, far below the one that does.
 	scores := scores3192(t, got)
-	if scores[ids["full"]] < 0.9 {
-		t.Errorf("the copy of a full file scores %v for a phrase it holds", scores[ids["full"]])
-	}
 	if _, there := scores[ids["none"]]; there || scores[ids["metadata"]] > 0.5 {
 		t.Errorf("a copy whose contents are not searched was found by them: %v, of %v", scores, ids)
 	}
