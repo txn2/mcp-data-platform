@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
@@ -139,6 +140,34 @@ type indexJobInstruments struct {
 
 	mu      sync.RWMutex
 	sampler IndexQueueSampler
+
+	// untimed is the duration histogram, empty, of each kind this replica has
+	// not completed a pass of. Nil without the Prometheus listener.
+	untimed *prometheus.HistogramVec
+}
+
+// indexDurationHelp describes indexjob_duration_seconds, which a scrape reads
+// from two places and refuses when they describe it differently.
+const indexDurationHelp = "Index job duration in seconds, from claim to the write that settled it, labeled by kind and outcome."
+
+// outcomeSucceeded is the outcome of a completed pass, the one whose duration
+// the portal's Embed latency panel reads.
+const outcomeSucceeded = "succeeded"
+
+// untimedKinds is the registry of the empty duration histograms IndexJobSeries
+// starts. An OTel histogram has no series until its first observation, and a
+// rate over a series that appears at one reads zero, so the first pass of a
+// kind on each replica was missing from Embed latency (#3190).
+//
+// A scrape gathers it after the instruments, and a kind leaves it before its
+// first pass is observed, so no scrape holds one kind's series twice.
+func (ix *indexJobInstruments) untimedKinds() *prometheus.Registry {
+	ix.untimed = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: instIndexDuration + "_seconds", Help: indexDurationHelp, Buckets: indexJobDurationBuckets,
+	}, []string{attrKind, attrOutcome})
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(ix.untimed)
+	return reg
 }
 
 // registerIndexJobInstruments registers the queue's counters, histograms and
@@ -178,8 +207,7 @@ func (m *Metrics) registerIndexJobInstruments(meter metric.Meter) error {
 		"Total index jobs enqueued, labeled by kind, trigger (write, reconciler, manual_retry), and result: created, or folded into a pending or running job for the same unit.")
 	ix.jobs = counter(instIndexJobs,
 		"Total index jobs claimed and settled, labeled by kind, trigger, and outcome (succeeded, retried, failed, source_gone, lease_lost, store_error).")
-	ix.duration = histogram(instIndexDuration,
-		"Index job duration in seconds, from claim to the write that settled it, labeled by kind and outcome.")
+	ix.duration = histogram(instIndexDuration, indexDurationHelp)
 	ix.items = counter(instIndexItems,
 		"Total items planned by index passes, labeled by kind and result: embedded (sent to the provider) or reused (text unchanged, persisted vector kept).")
 	ix.embedCalls = counter(instIndexEmbedCalls,
@@ -303,11 +331,14 @@ func (m *Metrics) IndexJobFinished(ctx context.Context, kind, trigger, outcome s
 	out := attribute.String(attrOutcome, outcome)
 	m.index.running.Add(ctx, -1, metric.WithAttributes(k))
 	m.index.jobs.Add(ctx, 1, metric.WithAttributes(k, attribute.String(attrTrigger, trigger), out))
+	if m.index.untimed != nil {
+		m.index.untimed.DeleteLabelValues(kind, outcome)
+	}
 	m.index.duration.Record(ctx, d.Seconds(), metric.WithAttributes(k, out))
 }
 
 // IndexJobSeries starts every indexjob_jobs_total series the registered kinds
-// can report at zero. A counter series appears at its first increment, and a
+// can report at zero, and each kind's duration of a completed pass. A counter series appears at its first increment, and a
 // rate or increase over a series that appears at one reads zero, so without
 // this the first job of a kind, trigger and outcome on each replica after a
 // start was invisible to every dashboard (#2218). Nil-safe.
@@ -316,6 +347,9 @@ func (m *Metrics) IndexJobSeries(ctx context.Context, kinds, triggers, outcomes 
 		return
 	}
 	for _, kind := range kinds {
+		if m.index.untimed != nil {
+			m.index.untimed.WithLabelValues(kind, outcomeSucceeded)
+		}
 		for _, trigger := range triggers {
 			for _, outcome := range outcomes {
 				m.index.jobs.Add(ctx, 0, metric.WithAttributes(attribute.String(attrKind, kind),

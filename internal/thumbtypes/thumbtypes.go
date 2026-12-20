@@ -266,6 +266,21 @@ func SourceLimitExpr(sizeCol, typeCol, familiesPlaceholder string) string {
 		sizeCol, typeCol, familiesPlaceholder, l.Large, l.Default)
 }
 
+// DueTypeExpr is a SQL predicate that keeps the rows of table whose type, in
+// typeCol, some family draws: each type among the due rows is tested once, and
+// a row is kept by equality. It goes beside the owed rule's own test, which
+// compares every row with every pattern: 100,000 files of a type nothing draws,
+// due together after an import, took a claim 5 s and a count 1.7 s, and take
+// each under 30 ms beside this (#3190). patternsPlaceholder is where the caller
+// binds Patterns(Capturable).
+//
+// OFFSET 0 keeps the planner from moving the test back below the DISTINCT.
+func DueTypeExpr(table, typeCol, patternsPlaceholder string) string {
+	return fmt.Sprintf("%[2]s = ANY(ARRAY(SELECT drawn FROM (SELECT DISTINCT %[2]s AS drawn FROM %[1]s "+
+		"WHERE thumbnail_due_at IS NOT NULL OFFSET 0) AS due WHERE drawn ILIKE ANY(%[3]s)))",
+		table, typeCol, patternsPlaceholder)
+}
+
 // Patterns are the SQL ILIKE patterns that ask of a column what matches asks of
 // one value: every spelling of each type (contenttype.Spellings), bare and with
 // parameters, and each structured suffix likewise. A type is stored canonical,
