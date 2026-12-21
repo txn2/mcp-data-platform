@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
@@ -39,6 +40,9 @@ type Config struct {
 	// Recent reads a call request's requester's recent calls of its
 	// operation (#2437); nil answers none.
 	Recent func(ctx context.Context, r *approval.Request) ([]RecentCall, error)
+	// As is a request's context carrying who made it, as the reader of stored
+	// files judges them (#2439); nil leaves the context as it is.
+	As func(r *http.Request) context.Context
 }
 
 // RecentCall is one of a requester's calls of a held call's operation in the
@@ -65,9 +69,11 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	h := &handler{cfg: cfg}
 	mux.Handle("GET "+Prefix, wrap(http.HandlerFunc(h.list)))
 	mux.Handle("POST "+Prefix, wrap(http.HandlerFunc(h.submit)))
+	mux.Handle("GET "+Prefix+"/files", wrap(http.HandlerFunc(h.files)))
 	mux.Handle("GET "+Prefix+"/{id}", wrap(http.HandlerFunc(h.get)))
 	mux.Handle("POST "+Prefix+"/{id}/decide", wrap(http.HandlerFunc(h.decide)))
 	mux.Handle("GET "+Prefix+"/{id}/calls", wrap(http.HandlerFunc(h.calls)))
+	mux.Handle("GET "+Prefix+"/{id}/plan/{n}", wrap(http.HandlerFunc(h.planCall)))
 }
 
 // submitRequest and decideRequest are the documented request bodies.
@@ -91,17 +97,21 @@ type (
 		Requests []approval.Request `json:"requests"`
 		Count    int                `json:"count"`
 	}
+	fileVersions struct {
+		// Versions are the versions somebody was asked about, newest first.
+		Versions []approval.FileState `json:"versions"`
+	}
 )
 
 // list answers the requests the caller may read.
 //
 // @Summary      List approval requests
-// @Description  The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first. status filters by pending, approved or denied; script_id by script; kind by call, handler_version, form or site; decided_since to the requests decided at or after a time, most recently decided first.
+// @Description  The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first. status filters by pending, approved, denied, withdrawn or expired; script_id by script; kind by call, handler_version, form, site, application, plan or file; decided_since to the requests decided at or after a time, most recently decided first.
 // @Tags         Approvals
 // @Produce      json
-// @Param        status     query  string  false  "pending, approved or denied"
+// @Param        status     query  string  false  "pending, approved, denied, withdrawn or expired"
 // @Param        script_id  query  string  false  "One script's requests"
-// @Param        kind       query  string  false  "call, handler_version, form or site"
+// @Param        kind       query  string  false  "call, handler_version, form, site, application, plan or file"
 // @Param        decided_since  query  string  false  "RFC 3339 time: only requests decided at or after it, most recently decided first"
 // @Success      200  {object}  listResponse
 // @Failure      400  {object}  httpjson.ProblemDetail
@@ -130,6 +140,32 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, listResponse{Requests: rs, Count: len(rs)})
+}
+
+// files answers where each version of a file stands.
+//
+// @Summary      List a file's approvals
+// @Description  Where each version of a resource or an asset that an automation asked to have approved stands (#2439), newest first: pending, approved or denied, by whom and when, and the request for a caller who may read it. A version nobody was asked about, or whose request was withdrawn or expired, is not listed. Answers 404 for a file the caller may not read, as for one that does not exist, and leaves out the versions they are not served.
+// @Tags         Approvals
+// @Produce      json
+// @Param        reference  query  string  true  "The file: mcp:resource:<id>, mcp:asset:<id>, or a resource's mcp:// address"
+// @Success      200  {object}  fileVersions
+// @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/approvals/files [get]
+func (h *handler) files(w http.ResponseWriter, r *http.Request) {
+	actor, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	if h.cfg.As != nil {
+		ctx = h.cfg.As(r)
+	}
+	got, err := h.cfg.Service.FileStates(ctx, actor, r.URL.Query().Get("reference"))
+	answer(w, fileVersions{Versions: got}, err)
 }
 
 // get answers one request.
@@ -189,6 +225,35 @@ func (h *handler) calls(w http.ResponseWriter, r *http.Request) {
 	answer(w, list, nil)
 }
 
+// planCall answers one recorded call of a plan.
+//
+// @Summary      Read a planned call
+// @Description  One of the calls an automation's planned run recorded, by its number from 1: its operation, items and the arguments it sends, with each stored secret as the placeholder the script wrote. Readable by whoever may read the request: an administrator, its requester, or an approver its policies name. Recorded calls are deleted when the request ends, and a connection that keeps nothing of what callers send has none (410).
+// @Tags         Approvals
+// @Produce      json
+// @Param        id  path  string   true  "Request id"
+// @Param        n   path  integer  true  "The call's number, from 1"
+// @Success      200  {object}  approval.PlanCall
+// @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      410  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/approvals/{id}/plan/{n} [get]
+func (h *handler) planCall(w http.ResponseWriter, r *http.Request) {
+	actor, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		answer(w, nil, approval.ErrNoPlanCall)
+		return
+	}
+	call, err := h.cfg.Service.PlanCall(r.Context(), actor, r.PathValue("id"), n)
+	answer(w, call, err)
+}
+
 // submit files a request.
 //
 // @Summary      Request approval of a version
@@ -218,7 +283,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 // decide records an administrator's decision.
 //
 // @Summary      Decide an approval request
-// @Description  Approves or denies a pending request. A call request a policy held is decided by the approvers its policies named or an administrator, never by its requester unless an administrator, and approving it grants calls until a deadline. Administrators decide every other request, their own included (recorded as self-approved); anyone else is refused.
+// @Description  Approves, denies or withdraws a pending request. A call request a policy held is decided by the approvers its policies named or an administrator, never by its requester unless an administrator, and approving it grants calls until a deadline. A planned run's request (kind plan) is decided by the same people: approving it starts the run that sends the plan, and its requester withdraws it (decision withdraw). A file version's request (kind file) is decided by the people and personas its automations named or an administrator, never by the owner of an automation that needs it unless an administrator: approving it covers that version alone and starts every run that waits for it. Administrators decide every other request, their own included (recorded as self-approved); anyone else is refused.
 // @Tags         Approvals
 // @Accept       json
 // @Produce      json
@@ -271,8 +336,10 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func status(err error) int {
 	var refused *approval.RefusedError
 	switch {
-	case errors.Is(err, approval.ErrNotFound):
+	case errors.Is(err, approval.ErrNotFound), errors.Is(err, approval.ErrNoPlanCall):
 		return http.StatusNotFound
+	case errors.Is(err, approval.ErrPlanNotKept):
+		return http.StatusGone
 	case errors.Is(err, approval.ErrNotAllowed):
 		return http.StatusForbidden
 	case errors.Is(err, approval.ErrDecided), errors.Is(err, approval.ErrPending):

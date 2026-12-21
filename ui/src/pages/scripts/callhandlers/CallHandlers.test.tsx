@@ -99,6 +99,47 @@ describe("a script's tool-call handlers", () => {
     );
   });
 
+  it("plans a whole run before it sends, with room for a second run (#2438)", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ScriptHandlers scriptId="script-005" contract={contract("script-005", 1)} />);
+    fireEvent.keyDown(await screen.findByRole("button", { name: /Add handler/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Policy/ }));
+    const form = await screen.findByTestId("call-handler-form-policy");
+    fireEvent.change(within(form).getByLabelText("Connection"), { target: { value: "acme-mailing" } });
+    fireEvent.click(within(form).getByRole("radio", { name: "Everyone" }));
+    expect(within(form).getByRole("radio", { name: "Decide each call as it is made" })).toBeChecked();
+    expect(within(form).queryByLabelText("Extra room on a second run (%)")).not.toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("radio", { name: /Plan the whole run first/ }));
+    fireEvent.change(within(form).getByLabelText("Extra room on a second run (%)"), { target: { value: "10" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add handler" }));
+    await waitFor(() =>
+      expect(sent.find((r) => r.method === "POST" && r.path === "/api/v1/portal/scripts/script-005/handlers")?.body).toMatchObject({
+        kind: "policy",
+        plan: true,
+        plan_margin: 10,
+      }),
+    );
+  });
+
+  it("opens a policy that plans, and turns planning off with its room", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ScriptHandlers scriptId="script-004" contract={contract("script-004", 2)} />);
+    const row = (await screen.findAllByTestId("handler-row")).find((r) => r.getAttribute("data-handler") === "ch-ratelimit");
+    fireEvent.click(within(row as HTMLElement).getByRole("button", { expanded: false }));
+    const panel = await screen.findByTestId("call-handler-panel");
+    expect(panel).toHaveTextContent("The whole run is planned first; a second run may go 10% over");
+    fireEvent.click(within(panel).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByTestId("call-handler-form-policy");
+    expect(within(form).getByLabelText("Extra room on a second run (%)")).toHaveValue(10);
+    fireEvent.click(within(form).getByRole("radio", { name: "Decide each call as it is made" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save handler" }));
+    await waitFor(() =>
+      expect(sent.find((r) => r.method === "PUT" && r.path === "/api/v1/portal/handlers/ch-ratelimit")?.body).toMatchObject({ plan: false, plan_margin: 0 }),
+    );
+  });
+
   it("refuses a handler with no connection before asking", async () => {
     const sent = serve();
     signIn("admin@example.com", true);

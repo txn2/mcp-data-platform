@@ -32,6 +32,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -148,16 +149,26 @@ type Link struct {
 	URL       string    `json:"url" example:"https://data.example.com/api/v1/resources/downloads/eyJ...Q/report.pdf"`
 	Expires   string    `json:"expires" example:"single_download"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Version is the one version the link serves, 0 for the file as it is
+	// when it is downloaded.
+	Version int `json:"version,omitempty" example:"7"`
 }
 
 // Mint returns a link to res of the kind expires names, a single download
 // when it names none. The caller has already checked that the person asking
 // can read res.
-func (s *Service) Mint(res *resource.Resource, expires string) (Link, error) {
+//
+// A script run held to a version of the file (#2439) gets a link to that
+// version: what it hands to a service is what was approved, though a newer one
+// is uploaded before the service fetches it.
+func (s *Service) Mint(ctx context.Context, res *resource.Resource, expires string) (Link, error) {
 	if s == nil {
 		return Link{}, ErrUnavailable
 	}
 	target := contenturl.Target{ID: res.ID}
+	if v, held := producedby.RunOf(ctx).Held(producedby.TargetResource, res.ID); held {
+		target.Version = v.Version
+	}
 	switch expires {
 	case "", SingleDownload:
 		expires, target.Once = SingleDownload, uuid.NewString()
@@ -169,7 +180,7 @@ func (s *Service) Mint(res *resource.Resource, expires string) (Link, error) {
 	}
 	token := contenturl.Sign(s.key, target)
 	return Link{
-		URL: s.base + RoutePrefix + token + "/" + url.PathEscape(res.Filename), Expires: expires, ExpiresAt: target.Expires.UTC(),
+		URL: s.base + RoutePrefix + token + "/" + url.PathEscape(res.Filename), Expires: expires, ExpiresAt: target.Expires.UTC(), Version: target.Version,
 	}, nil
 }
 
@@ -186,7 +197,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 // serve answers GET /api/v1/resources/downloads/{token}/{filename}.
 //
 // @Summary      Download a file through a download link
-// @Description  Serves the managed resource a download link names (manage_resource action=download_link or the portal's Copy link, #2847), as a download, with no session or key. A single-download link ends after its first full download (a GET without Range; a HEAD or a byte-range read does not count) or after an hour, a six-hour link after six hours. An expired, used or altered link answers 403; a file since deleted, or a name that is not the file's, answers 404.
+// @Description  Serves the managed resource a download link names (manage_resource action=download_link or the portal's Copy link, #2847), as a download, with no session or key. A single-download link ends after its first full download (a GET without Range; a HEAD or a byte-range read does not count) or after an hour, a six-hour link after six hours. A link a script made to a file it was approved to read one version of serves that version. An expired, used or altered link answers 403; a file since deleted, or a name that is not the file's, answers 404.
 // @Tags         Resources
 // @Produce      octet-stream
 // @Param        token     path  string  true  "The link's signed token"
@@ -228,7 +239,7 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request) (*resource.Res
 		httpjson.WriteError(w, http.StatusForbidden, "this download link is not valid")
 		return nil, target, false
 	}
-	res, err := s.store.Get(r.Context(), target.ID)
+	res, err := s.at(r.Context(), target)
 	if err != nil || res == nil || res.Filename != r.PathValue("filename") {
 		httpjson.WriteError(w, http.StatusNotFound, "the file this link named is no longer there")
 		return nil, target, false
@@ -238,6 +249,25 @@ func (s *Service) resolve(w http.ResponseWriter, r *http.Request) (*resource.Res
 		return nil, target, false
 	}
 	return res, target, true
+}
+
+// at is the file a link names, at the version it was minted for.
+func (s *Service) at(ctx context.Context, target contenturl.Target) (*resource.Resource, error) {
+	res, err := s.store.Get(ctx, target.ID)
+	if err != nil || res == nil || target.Version == 0 {
+		return res, err
+	}
+	versions, ok := s.store.(resource.VersionStore)
+	if !ok {
+		return nil, resource.ErrNoSuchResource
+	}
+	v, err := versions.GetVersion(ctx, target.ID, target.Version)
+	if err != nil {
+		return nil, err
+	}
+	served := *res
+	served.S3Key, served.SizeBytes, served.MIMEType = v.S3Key, v.SizeBytes, v.MIMEType
+	return &served, nil
 }
 
 // spend records the download of a single-download link, answering for it when

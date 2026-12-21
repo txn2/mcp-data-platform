@@ -115,6 +115,11 @@ const (
 	// can cite, and the call catalog keeps no record of it.
 	CategoryInputRequired = "input_required"
 
+	// CategoryPlanned is a write a planned run recorded instead of making
+	// (#2438). Like an input request it ran nothing; its row says which
+	// operation it would have been and never what it would have sent.
+	CategoryPlanned = "planned"
+
 	// CategoryPromptUnanswered is a call whose confirmation came back with no
 	// answer from the person (the client canceled or gave up waiting), told
 	// apart from user_declined, where the person said no.
@@ -166,7 +171,9 @@ type QueryFilter struct {
 	EventKind  string
 	// Search matches part of the user id, tool name, toolkit kind,
 	// connection, persona, error message or purpose, ignoring case.
-	Search    string
+	Search string
+	// Success keeps the calls that succeeded, or, when false, those that
+	// failed. A call held for a person (RanNothing) is in neither.
 	Success   *bool
 	SortBy    string
 	SortOrder SortOrder
@@ -189,3 +196,23 @@ type HandlerRun struct {
 	Outcome string `json:"outcome"`
 	MS      int64  `json:"ms"`
 }
+
+// Held reports whether a call recorded under category was held for a person
+// rather than made.
+func Held(category string) bool {
+	return category == CategoryInputRequired || category == CategoryPlanned
+}
+
+// RanNothing reports whether the call was held for a person rather than made:
+// it is neither a success nor a failure, and nothing can cite it.
+func (e *Event) RanNothing() bool { return Held(e.ErrorCategory) }
+
+// The same rule over a row of audit_logs, for every query that counts or lists
+// calls: a held call is recorded with success false, so a query that read
+// failures from success alone counted what a planned run recorded as errors.
+const (
+	// SQLRanNothing is a call held for a person.
+	SQLRanNothing = "COALESCE(error_category, '') IN ('" + CategoryInputRequired + "', '" + CategoryPlanned + "')"
+	// SQLFailed is a call that was made and did not succeed.
+	SQLFailed = "(NOT success AND NOT " + SQLRanNothing + ")"
+)

@@ -28,6 +28,8 @@ import {
   GatewayHealthBadge,
   NoCatalogBadge,
 } from "./connections/HealthBadges";
+import { WaitingBadge } from "@/components/secrets/WaitingBadge";
+import { isWaiting } from "@/components/secrets/WaitingFor";
 import { ConnectionViewer } from "./connections/ConnectionViewer";
 import { ConnectionEditor } from "./connections/ConnectionEditor";
 import {
@@ -365,8 +367,9 @@ function ConnectionRow({
   );
 }
 
-// RowBadges are the marks a connection's row carries: an OAuth problem, its
-// upstream's reachability, and an api connection with no catalog (#2271).
+// RowBadges are the marks a connection's row carries: a secret it sends that
+// has no value yet (#3199), an OAuth problem, its upstream's reachability, and
+// an api connection with no catalog (#2271).
 function RowBadges({
   connection: c,
   health,
@@ -375,13 +378,12 @@ function RowBadges({
   health: ConnectionOAuthHealthSummary | undefined;
 }) {
   const showHealth = Boolean(health?.has_oauth && (health.needs_reauth || health.idp_error_code));
-  const noCatalog = lacksCatalog(c);
-  if (!showHealth && !c.health && !noCatalog) return null;
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-1">
+    <span className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
+      {isWaiting(c) && <WaitingBadge />}
       {showHealth && <ConnectionOAuthHealthBadge health={health} />}
       <GatewayHealthBadge health={c.health} />
-      {noCatalog && <NoCatalogBadge />}
+      {lacksCatalog(c) && <NoCatalogBadge />}
     </span>
   );
 }

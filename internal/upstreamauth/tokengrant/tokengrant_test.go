@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/txn2/mcp-data-platform/internal/outbound"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 func TestIsRefusal(t *testing.T) {
@@ -60,6 +61,10 @@ func TestScrub(t *testing.T) {
 
 	assert.Equal(t, "oauth2 token fetch failed (details redacted)", Scrub(errors.New("to https://u:p@idp/token")).Error())
 	assert.Equal(t, "oauth2 token fetch failed: context deadline exceeded", Scrub(errors.New("context deadline exceeded")).Error())
+
+	waiting := &secretref.WaitingError{Secret: "crm-key", Connection: "crm"}
+	assert.Equal(t, error(waiting), Scrub(&url.Error{Op: "Post", URL: "https://idp.example/token", Err: waiting}),
+		"no token was asked for: the secret the request needs has no value")
 }
 
 func TestNewClient(t *testing.T) {

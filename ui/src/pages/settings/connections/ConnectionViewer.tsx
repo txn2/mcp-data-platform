@@ -6,6 +6,8 @@ import type { EffectiveConnection } from "@/api/admin/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CollapsibleMarkdown } from "@/components/renderers/CollapsibleMarkdown";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import { WaitingBadge } from "@/components/secrets/WaitingBadge";
+import { isWaiting, WaitingFor } from "@/components/secrets/WaitingFor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -131,13 +133,14 @@ export function ConnectionViewer({
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">{connection.name}</h2>
             {/* Kind is a category, not a status, so it carries its own tint
                 from the shared kind palette on an outline badge. */}
             <Badge variant="outline" className={kindColor(connection.kind)}>
               {kindLabel(connection.kind)}
             </Badge>
+            {isWaiting(connection) && <WaitingBadge />}
           </div>
           {connection.description && (
             <div className="mt-1">
@@ -176,6 +179,8 @@ export function ConnectionViewer({
           </div>
         )}
       </div>
+
+      <WaitingFor secrets={connection.waiting_for} onNavigate={onNavigate} />
 
       {/* An api connection with no catalog works, and nothing can discover
           what it does (#2271). */}

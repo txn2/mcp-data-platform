@@ -53,6 +53,10 @@ const defaultS3Region = "us-east-1"
 type MultiConfig struct {
 	DefaultConnection string
 	Instances         map[string]Config
+
+	// Unread are the instances whose stored secret could not be read, by
+	// name: one waiting for its value is served once it has one (#3199).
+	Unread map[string]UnreadInstance
 }
 
 // Toolkit is the one S3 toolkit of a deployment: every instance is a
@@ -85,6 +89,13 @@ type Toolkit struct {
 
 	semanticProvider semantic.Provider
 	queryProvider    query.Provider
+
+	// waiting are the connections with no client because a secret they name
+	// has no value yet, and unreadAs the name each instance the toolkit
+	// started without is called by (waiting.go). unreadAs is guarded by
+	// connMu.
+	waiting  secretref.WaitingConnections
+	unreadAs map[string]string
 }
 
 // connSettings is the per-connection half of Config: what a call against one
@@ -116,34 +127,28 @@ func New(name string, cfg Config) (*Toolkit, error) {
 // connection rules match. The default instance serves a call naming none; with
 // no default declared the alphabetically first instance is it.
 func NewMulti(cfg MultiConfig) (*Toolkit, error) {
-	if len(cfg.Instances) == 0 {
+	all := cfg.all()
+	if len(all) == 0 {
 		return nil, errors.New("at least one s3 instance is required")
 	}
 	defaultName := cfg.DefaultConnection
 	if defaultName == "" {
-		defaultName = slices.Min(slices.Collect(maps.Keys(cfg.Instances)))
+		defaultName = slices.Min(slices.Collect(maps.Keys(all)))
 	}
-	defaultCfg, ok := cfg.Instances[defaultName]
+	defaultCfg, ok := all[defaultName]
 	if !ok {
 		return nil, fmt.Errorf("default connection %q not found in instances", defaultName)
 	}
 	defaultCfg = applyDefaults(defaultName, defaultCfg)
-	client, err := createClient(defaultCfg)
-	if err != nil {
-		return nil, fmt.Errorf("instance %s: %w", defaultName, err)
-	}
 	t := &Toolkit{
 		name:         defaultCfg.ConnectionName,
 		config:       defaultCfg,
-		client:       client,
-		s3Toolkit:    s3tools.NewToolkit(client),
-		descriptions: map[string]string{defaultCfg.ConnectionName: defaultCfg.Description},
-		connections:  map[string]connSettings{defaultCfg.ConnectionName: settingsOf(defaultCfg)},
+		s3Toolkit:    s3tools.NewToolkit(nil, s3tools.WithDefaultConnection(defaultCfg.ConnectionName)),
+		descriptions: map[string]string{},
+		connections:  map[string]connSettings{},
 	}
+	t.holdUnread(cfg.Unread)
 	for _, name := range slices.Sorted(maps.Keys(cfg.Instances)) {
-		if name == defaultName {
-			continue
-		}
 		instCfg := applyDefaults(name, cfg.Instances[name])
 		if err := t.bind(instCfg); err != nil {
 			return nil, fmt.Errorf("instance %s: %w", name, err)
@@ -161,6 +166,9 @@ func (t *Toolkit) bind(cfg Config) error {
 	t.connMu.Lock()
 	t.connections[cfg.ConnectionName] = settingsOf(cfg)
 	t.descriptions[cfg.ConnectionName] = cfg.Description
+	if cfg.ConnectionName == t.name {
+		t.client = client
+	}
 	t.connMu.Unlock()
 	t.s3Toolkit.AddClient(cfg.ConnectionName, client)
 	return nil
@@ -294,6 +302,7 @@ func (t *Toolkit) SetQueryProvider(provider query.Provider) {
 // AddConnection adds a named S3 connection at runtime.
 func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 	config, err := secretref.FillConfigKeys(context.Background(), name, config, SecretKeys...)
+	t.waiting.Note(name, err)
 	if err != nil {
 		return fmt.Errorf("parsing S3 config for %s: %w", name, err)
 	}
@@ -308,6 +317,13 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 	cfg.ConnectionName = name
 	if err := t.bind(cfg); err != nil {
 		return fmt.Errorf("creating S3 client for %s: %w", name, err)
+	}
+	if bound, ok := t.boundWhenUnread(name); ok {
+		cfg.ConnectionName = bound
+		if err := t.bind(cfg); err != nil {
+			return fmt.Errorf("creating S3 client for %s: %w", bound, err)
+		}
+		t.waiting.Note(bound, nil)
 	}
 	t.configs.Record(name, config)
 	return nil
@@ -325,6 +341,12 @@ func (t *Toolkit) HoldsConfig(name string, config map[string]any) bool {
 
 // RemoveConnection removes a named S3 connection at runtime.
 func (t *Toolkit) RemoveConnection(name string) error {
+	waited := t.waiting.Of(name) != nil
+	t.waiting.Note(name, nil)
+	if waited && !t.HasConnection(name) {
+		// It was held without a client, so there is nothing to close.
+		return nil
+	}
 	if err := t.s3Toolkit.RemoveClient(name); err != nil {
 		return fmt.Errorf("removing S3 client %s: %w", name, err)
 	}
@@ -354,7 +376,7 @@ func (t *Toolkit) settings(connection string) connSettings {
 
 // HasConnection returns true if a connection with the given name exists.
 func (t *Toolkit) HasConnection(name string) bool {
-	_, err := t.s3Toolkit.GetClient(name)
+	_, err := t.clientFor(name)
 	return err == nil
 }
 
@@ -371,6 +393,8 @@ func (t *Toolkit) Close() error {
 
 // Client returns the underlying S3 client for direct use.
 func (t *Toolkit) Client() *s3client.Client {
+	t.connMu.RLock()
+	defer t.connMu.RUnlock()
 	return t.client
 }
 

@@ -63,9 +63,21 @@ export interface ScriptVersion {
   change_summary?: string;
   change_agreed_by?: string;
   change_agreed_at?: string;
+  // by_agent is set when an agent saved the version for its author.
+  by_agent?: boolean;
+  // saved_together is the one change that saved this version and other
+  // automations' (#3200), absent on a version saved alone.
+  saved_together?: SavedTogether;
   // tests is what the version's tests found when it was saved (#1972),
   // absent on a version saved before reports were kept.
   tests?: ScriptVersionTests;
+}
+
+// SavedTogether is one change across several automations: the ones the reader
+// can open, the version's own first, and a count of the ones they cannot.
+export interface SavedTogether {
+  scripts: { id: string; name: string; version: number }[];
+  others: number;
 }
 
 // ScriptVersionTests is a saved version's test report.

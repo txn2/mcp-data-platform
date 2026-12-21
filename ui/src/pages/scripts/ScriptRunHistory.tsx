@@ -9,7 +9,6 @@ import {
 import type { ScriptRun, ScriptRunDetail } from "@/api/portal/hooks/scripts";
 import { RecordingLeavesOutArguments } from "@/components/ArgumentsNotKept";
 import { SectionCard } from "@/components/patterns/SectionCard";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -19,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { formatDuration } from "@/lib/formatDuration";
 import {
   causeNote,
@@ -27,7 +27,7 @@ import {
   livenessNote,
   outputLink,
   progressText,
-  runBadge,
+  runProduced,
   runWhen,
   successRate,
   summarize,
@@ -35,7 +35,8 @@ import {
 import { RunAttempts, RunHolder } from "./ScriptRunAttempts";
 import { IncompleteBadge } from "@/components/IncompleteBadge";
 import { truncationLabel } from "@/lib/truncation";
-import { LookedAtBadge, RunLooked } from "./ScriptRunLooked";
+import { RunLooked } from "./ScriptRunLooked";
+import { RunSteps, RunStatus, RunTriggerLine } from "./ScriptRunPlan";
 import { ScriptRunPosts } from "./ScriptRunPosts";
 
 // ScriptRunHistory is the refresh history of one script: every run, what
@@ -50,7 +51,8 @@ import { ScriptRunPosts } from "./ScriptRunPosts";
 
 // RUN_COLUMNS is the width of the run table, named once so the error line and
 // the expanded detail keep spanning all of it.
-const RUN_COLUMNS = 3;
+// On a phone the status is beside the time, and there is one column less.
+const RUN_COLUMNS = 4;
 
 export function ScriptRunHistory({
   scriptId,
@@ -160,11 +162,13 @@ function RunTable({
   onNavigate: (path: string) => void;
   mayChange: boolean;
 }) {
+  const phone = useIsMobile();
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Run</TableHead>
+          {!phone && <TableHead>Status</TableHead>}
           <TableHead>Duration</TableHead>
           <TableHead>Produced</TableHead>
         </TableRow>
@@ -201,33 +205,37 @@ function RunRows({
   onNavigate: (path: string) => void;
   mayChange: boolean;
 }) {
+  const phone = useIsMobile();
+  const columns = phone ? RUN_COLUMNS - 1 : RUN_COLUMNS;
   return (
     <>
       {/* The row opens the run, as every other expandable row in the portal
           does. A run's log is the reason anyone comes here, so it should not
           be behind a second target. */}
       <TableRow className="cursor-pointer" onClick={onToggle}>
-        {/* How it ended and when, together, because they are read as one fact.
-            What triggered it and which version ran are the qualifiers of that
-            fact rather than facts of their own: the trigger is a three-value
-            enumeration (a schedule, an agent's tool call, or this page) and the
-            version is the same number down the whole column, so neither earns a
-            column at the width this page has. */}
+        {/* When it ran, with what triggered it and which version ran as its
+            qualifiers: the version is the same number down the whole column, so
+            neither earns a column at the width this page has. How it ended is a
+            column of its own, and beside the time where there is no room for one. */}
         <TableCell>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <Badge variant={runBadge(run).variant}>{runBadge(run).label}</Badge>
-            <LookedAtBadge run={run} />
+            {phone && <RunStatus run={run} />}
             <span className="text-xs">{runWhen(run)}</span>
           </div>
-          <div className="text-xs text-muted-foreground">
-            {run.trigger} · v{run.version}
-          </div>
+          <RunTriggerLine run={run} scriptId={scriptId} onNavigate={onNavigate} />
           <RunProgressLine run={run} />
         </TableCell>
+        {!phone && (
+          <TableCell className="whitespace-normal">
+            <span className="flex flex-wrap gap-1">
+              <RunStatus run={run} />
+            </span>
+          </TableCell>
+        )}
         <TableCell className="text-xs whitespace-nowrap tabular-nums">
           {run.duration_ms > 0 ? formatDuration(run.duration_ms) : "—"}
         </TableCell>
-        <TableCell className="text-xs">{outputCount(run.output_count)}</TableCell>
+        <TableCell className="text-xs whitespace-normal">{runProduced(run)}</TableCell>
       </TableRow>
       {run.error && !open && (
         <TableRow>
@@ -236,7 +244,7 @@ function RunRows({
               wrap by default, which put a Starlark traceback on one line and
               left the page scrolling sideways to read it (#1406). */}
           <TableCell
-            colSpan={RUN_COLUMNS}
+            colSpan={columns}
             className="pt-0 text-xs break-words whitespace-normal text-red-700 dark:text-red-300"
           >
             {run.error}
@@ -248,7 +256,7 @@ function RunRows({
       )}
       {open && (
         <TableRow>
-          <TableCell colSpan={RUN_COLUMNS} className="bg-muted/30 whitespace-normal">
+          <TableCell colSpan={columns} className="bg-muted/30 whitespace-normal">
             <RunDetail scriptId={scriptId} runId={run.id} onNavigate={onNavigate} mayChange={mayChange} />
           </TableCell>
         </TableRow>
@@ -267,10 +275,12 @@ function RunSummaryLine({ runs }: { runs: ScriptRun[] }) {
   const rate = successRate(summary);
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <span>
-        <span className="text-foreground tabular-nums">{rate}%</span> succeeded over the last{" "}
-        {summary.total} {summary.total === 1 ? "run" : "runs"}
-      </span>
+      {rate !== undefined && (
+        <span>
+          <span className="text-foreground tabular-nums">{rate}%</span> succeeded over the last{" "}
+          {summary.total} {summary.total === 1 ? "run" : "runs"}
+        </span>
+      )}
       {summary.failed > 0 && (
         <span className="text-red-700 dark:text-red-300">
           {summary.failed} failed
@@ -278,6 +288,8 @@ function RunSummaryLine({ runs }: { runs: ScriptRun[] }) {
       )}
       {summary.skipped > 0 && <span>{summary.skipped} skipped</span>}
       {summary.canceled > 0 && <span>{summary.canceled} canceled</span>}
+      {summary.waiting > 0 && <span>{summary.waiting} waiting</span>}
+      {summary.unapproved > 0 && <span>{summary.unapproved} not approved</span>}
       {summary.medianMs > 0 && <span>median {formatDuration(summary.medianMs)}</span>}
     </span>
   );
@@ -303,10 +315,15 @@ function RunDetail({
     return <p className="text-xs text-muted-foreground">This run could not be loaded.</p>;
   }
   const looked = <RunLooked scriptId={scriptId} run={run} mayChange={mayChange} />;
-  if (run.withheld) return <WithheldRunDetail run={run} looked={looked} />;
+  if (run.withheld) {
+    return (
+      <WithheldRunDetail run={run} looked={looked} plan={<RunSteps run={run} scriptId={scriptId} onNavigate={onNavigate} />} />
+    );
+  }
   return (
     <div className="space-y-3">
       <RunControl scriptId={scriptId} run={run} />
+      <RunSteps run={run} scriptId={scriptId} onNavigate={onNavigate} />
       <RunHolder run={run} />
       <RunFacts run={run} />
       <RecordingLeavesOutArguments connections={run.arguments_not_kept_on} />
@@ -329,9 +346,10 @@ function RunDetail({
 // WithheldRunDetail is a run read by someone who neither owns its script nor
 // asked for the run (#1994): how it went, what it cost and why it failed, and
 // none of what it was given, printed or wrote.
-function WithheldRunDetail({ run, looked }: { run: ScriptRunDetail; looked: ReactNode }) {
+function WithheldRunDetail({ run, looked, plan }: { run: ScriptRunDetail; looked: ReactNode; plan: ReactNode }) {
   return (
     <div className="space-y-3">
+      {plan}
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Computed against</dt>
@@ -542,14 +560,6 @@ function RunOutputs({
       })}
     </ul>
   );
-}
-
-// outputCount says what a run produced in words. A count on its own is the
-// least informative thing this column could hold: "0" and "2" both need the
-// noun to mean anything, and the noun is what the reader is scanning for.
-function outputCount(n: number): string {
-  if (n <= 0) return "nothing";
-  return `${n} output${n === 1 ? "" : "s"}`;
 }
 
 function RunLog({ run }: { run: ScriptRunDetail }) {

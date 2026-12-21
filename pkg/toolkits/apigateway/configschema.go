@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 )
@@ -29,10 +30,10 @@ const ownConfigSchemaProperties = `
 var ConfigSchemaJSON = fmt.Sprintf(`{
   "type": "object",
   "required": ["base_url"],
-  "properties": {%s,
+  "properties": {%s,%s,
     %s,
     %s
   }
-}`, ownConfigSchemaProperties,
+}`, ownConfigSchemaProperties, requestbody.ConfigSchemaProperty,
 	strings.TrimSuffix(strings.TrimPrefix(upstreamauth.ConfigSchemaPropertiesJSON, "{"), "}"),
 	strings.TrimSuffix(strings.TrimPrefix(connoauth.ConfigSchemaPropertiesJSON, "{"), "}"))

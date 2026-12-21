@@ -62,9 +62,10 @@ type Look struct {
 	Format       string         `json:"format,omitempty"`
 	Quality      int            `json:"quality,omitempty"`
 	Steps        []Step         `json:"steps,omitempty"`
-	// Width and Height, in place of a size, are the screen the page is
-	// drawn at in CSS pixels (#3075); Height is a desktop's when only Width
-	// is given.
+	// Width, in place of a size, is the width of the screen the page is
+	// drawn at in CSS pixels (#3075). Height is its height, with a width or a
+	// size (#3228): the size's own when it is not given, and a desktop's for
+	// a width.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// KeepScroll draws the screen where the page is after the steps
@@ -215,16 +216,15 @@ func (l Look) checkQuality() error {
 // WidthRefusal and HeightRefusal are the answers to a screen out of bounds.
 var (
 	WidthRefusal  = fmt.Sprintf("width is a screen's width in CSS pixels, from %d to %d", MinWidth, MaxWidth)
-	HeightRefusal = fmt.Sprintf("height is a screen's height in CSS pixels, from %d to %d, given with width", MinHeight, MaxHeight)
+	HeightRefusal = fmt.Sprintf("height is a screen's height in CSS pixels, from %d to %d", MinHeight, MaxHeight)
 )
 
-// checkScreen refuses a width or a height out of bounds, and a height with
-// no width.
+// checkScreen refuses a width or a height out of bounds.
 func (l Look) checkScreen() error {
 	if l.Width != 0 && (l.Width < MinWidth || l.Width > MaxWidth) {
 		return refused("%s", WidthRefusal)
 	}
-	if l.Height != 0 && (l.Width == 0 || l.Height < MinHeight || l.Height > MaxHeight) {
+	if l.Height != 0 && (l.Height < MinHeight || l.Height > MaxHeight) {
 		return refused("%s", HeightRefusal)
 	}
 	return nil
@@ -317,7 +317,7 @@ func LookSchema(props map[string]any, prefix string) {
 	props["format"] = map[string]any{keyType: str, keyEnum: []string{FormatPNG, FormatJPEG, FormatWebP}, keyDescription: prefix + "the picture's format, png (the default), jpeg or webp."}
 	props["quality"] = map[string]any{keyType: integer, "minimum": 1, "maximum": maxQuality, keyDescription: prefix + "quality for jpeg or webp, 1 to 100 (default 80)."}
 	props["width"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's width in CSS pixels, %d to %d, in place of size or sizes:", MinWidth, MaxWidth) + " draw a layout on either side of a breakpoint (1099 and 1100). output_width only scales the picture."}
-	props["height"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's height in CSS pixels, %d to %d, with width (default 800).", MinHeight, MaxHeight)}
+	props["height"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's height in CSS pixels, %d to %d, with width, size or sizes, or alone for a desktop (default: the size's own, 800 with width).", MinHeight, MaxHeight)}
 	props["keep_scroll"] = map[string]any{keyType: boolean, keyDescription: prefix + "draw the screen where the page is after the steps (a click on an in-page link, a Back to top) instead of where it was before them. scroll_y always says where the steps left it."}
 	props["loaded"] = map[string]any{keyType: boolean, keyDescription: prefix + "also list every file the page loaded with its status, and the file each image on the screen chose from its srcset (at most 200 files and 50 images, with totals). Query values and reference tokens are left out of each address."}
 	props["accessibility"] = map[string]any{keyType: boolean, keyDescription: prefix + "also run the accessibility rules (axe-core) on the page as drawn, after its steps, at each size: each problem with its rule, impact, a one-line explanation, how many elements it affects and selectors for the first three; at most 100, with totals by impact. Adds a few seconds."}

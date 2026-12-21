@@ -208,3 +208,49 @@ func TestTimesSaysHowOften(t *testing.T) {
 	assert.Equal(t, []string{`q was answered again with its last recorded answer, twice; the recording holds 2 answers for it`},
 		repeatedNotes([]scriptrec.Repeated{{Call: "q", Times: 2, Held: 2}}))
 }
+
+// testing.set_run(data=) is what a data event starts a run with (#2439), and
+// testing.answer stands in for an approval of the version it names.
+func TestSetRunGivesADataEvent(t *testing.T) {
+	report := runDeclared(t, `def main():
+    """Publish the new prices once they are approved."""
+    if run.data == None:
+        return
+    n = platform.require_approved(run.data["reference"])
+    platform.save_state({"published": n, "name": run.data["name"]})
+
+def test_new_version():
+    """A new version is published once approved."""
+    testing.set_run(data = {"reference": "mcp:resource:r1", "kind": "resource", "name": "prices.csv", "version": 3})
+    testing.answer("approval.require", {}, {"version": 3})
+    main()
+    assert.eq(testing.outputs().state, {"published": 3, "name": "prices.csv"})
+
+def test_started_by_hand():
+    """Nothing is published when no file is new."""
+    main()
+    assert.eq(run.data, None)
+    assert.eq(testing.outputs().state, None)
+`)
+	got := passed(t, report)
+	for name, r := range got {
+		assert.True(t, r.Passed, "%s: %s", name, r.Failure)
+	}
+	assert.Len(t, got, 2)
+}
+
+// TestSetRunRefusesWhatAScriptCannotRead names the part of the run that is not
+// a value a recording could hold.
+func TestSetRunRefusesWhatAScriptCannotRead(t *testing.T) {
+	for _, part := range []string{"params", "state", "call", "data"} {
+		got := passed(t, runDeclared(t, `def main():
+    """Reads nothing."""
+
+def test_main():
+    """Sets a function where a value goes."""
+    testing.set_run(`+part+` = {"f": main})
+`))["test_main"]
+		assert.False(t, got.Passed, part)
+		assert.Contains(t, got.Failure, part+": ")
+	}
+}

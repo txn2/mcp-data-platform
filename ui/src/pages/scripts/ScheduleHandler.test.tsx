@@ -200,12 +200,42 @@ describe("ScheduleHandler: changing the cadence", () => {
     expect(screen.getByText(/not a cron expression/)).toBeInTheDocument();
   });
 
-  it("refuses a duplicate in the server's words", () => {
+  const repeat =
+    "the script already runs on this schedule: handler sched-001, @daily in Europe/Berlin, environment prod. A second one would run it twice each time";
+  const shown =
+    "The script already runs on this schedule: handler sched-001, @daily in Europe/Berlin, environment prod. A second one would run it twice each time.";
+
+  // #3223: the refusal names the handler it repeats, in that handler's own
+  // expression, and what was typed stays in the form.
+  it("refuses a repeat being added, keeping the expression typed", () => {
     renderHandler({}, null, vi.fn());
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("Cron expression"), { target: { value: "0 0 */1 * *" } });
+    expect(screen.getByText(/Every day at 12:00 AM/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add schedule" }));
-    const onError = save.mock.calls[0]![1].onError as (e: unknown) => void;
-    act(() => onError(new Error("script daily-sales-report already has schedule handler sched-001 on 0 7 * * 1-5")));
-    expect(screen.getByText(/already has schedule handler sched-001/)).toBeInTheDocument();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ cron: "0 0 */1 * *" }), expect.anything());
+    act(() => save.mock.calls[0]![1].onError(new Error(repeat)));
+    expect(screen.getByText("The schedule was not added")).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.getByLabelText("Cron expression")).toHaveValue("0 0 */1 * *");
+  });
+
+  it("refuses an edit into a repeat, and goes back to the schedule in force on Cancel", () => {
+    renderHandler();
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("Cron expression"), { target: { value: "0 0 * * 0-6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update schedule" }));
+    act(() => save.mock.calls[0]![1].onError(new Error(repeat)));
+    expect(screen.getByText("The schedule was not saved")).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.getByLabelText("Cron expression")).toHaveValue("0 0 * * 0-6");
+    expect(screen.getByText(/Every weekday at 7:00 AM, America\/Los_Angeles/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("The schedule was not saved")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Weekdays" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
   });
 
   it("pauses and resumes without touching the cadence", () => {
@@ -225,7 +255,8 @@ describe("ScheduleHandler: changing the cadence", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     const onError = pause.mock.calls[0]![1].onError as (e: unknown) => void;
     act(() => onError(new Error("the handler store failed")));
-    expect(screen.getByText("the handler store failed")).toBeInTheDocument();
+    expect(screen.getByText("The schedule was not paused")).toBeInTheDocument();
+    expect(screen.getByText("The handler store failed.")).toBeInTheDocument();
   });
 
   it("disables every control while a change is in flight", () => {

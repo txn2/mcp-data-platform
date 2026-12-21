@@ -11,11 +11,15 @@
 package scriptopts
 
 import (
+	"context"
 	"errors"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptscan"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -82,4 +86,31 @@ func Compose(limits scriptrun.Options, e Execution) (scriptrun.Options, error) {
 		opts.Classifier = *e.Classifier
 	}
 	return opts, nil
+}
+
+// pinReader reads the resource versions a script version pinned (#2113).
+// The script store implements it.
+type pinReader interface {
+	ResourcePins(ctx context.Context, versionID string) (map[string]script.ResourcePin, error)
+}
+
+// Libraries is where a run of a version reads its loads: the library versions,
+// and each file it loads at the version its save pinned, so a run and a replay
+// of it read the bytes the save read. A load the version did not pin is
+// refused.
+func Libraries(ctx context.Context, libraries scriptlib.Source, sources *scriptsrc.Reader, versionID string) (scriptlib.Source, error) {
+	pins := map[string]script.ResourcePin{}
+	if pr, ok := libraries.(pinReader); ok && sources != nil {
+		var err error
+		if pins, err = pr.ResourcePins(ctx, versionID); err != nil {
+			return nil, err
+		}
+	}
+	return scriptres.With(libraries, sources, pins, nil), nil
+}
+
+// Pins is the version of each file a run's loads read, which its recording
+// keeps.
+func Pins(opts scriptrun.Options) map[string]script.ResourcePin {
+	return scriptres.PinsOf(opts.Libraries)
 }

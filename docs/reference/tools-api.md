@@ -611,7 +611,7 @@ Review, synthesize, and apply captured insights to the [platform catalog](../ser
 | `action` | string | Yes | One of: `bulk_review`, `review`, `synthesize`, `apply`, `approve`, `reject`, `rollback`, `list_changesets`, `bulk_untag` |
 | `entity_urn` | string | Conditional | Required for `review`, `synthesize`, `apply`, `list_changesets`; optional for `rollback` (validates the changeset belongs to this entity). A catalog reference (`mcp:dataset:(kind,connection,path)`, `mcp:column:(...)`, `mcp:glossary_term:<id>`, `mcp:glossary_node:<id>`, `mcp:domain:<id>`, `mcp:data_product:<id>`, `mcp:tag:<name>`). Any other form is refused |
 | `tag_urn` | string | Conditional | Required for `bulk_untag`; the tag (a name or `mcp:tag:<name>`) to remove from every dataset and column that carries it |
-| `insight_ids` | array | Conditional | Required for `approve`, `reject`; optional for `synthesize`, `apply` |
+| `insight_ids` | array | Conditional | Required for `approve`, `reject`; optional for `synthesize`, `apply`, and for `bulk_review`, which returns those pending insights in full and lists the others in `not_pending` |
 | `changes` | array | Conditional | Required for `apply` with `sink: "catalog"` |
 | `sink` | string | No | Where an `apply` writes: `catalog` (default, writes `changes` to `entity_urn` in the platform catalog), `knowledge_page` (promotes to a canonical page via `page`), or `agent_instructions` (promotes an operating rule into the deployment's own instructions via `instructions`). The capture-time `sink_class` is a hint, not a binding |
 | `page` | object | Conditional | Required for `sink: "knowledge_page"`: `{slug, title, summary, body, tags, references, force_new}`. Found-or-created by `slug`, so a repeat promotion consolidates. `{id}` names a page that exists (by id, slug or `mcp:knowledge_page` reference) and changes only the fields sent; `edits` is a list of anchored edits to its body, as `manage_asset patch` takes them, and `base_version` (the `version` `fetch` returns) refuses an edit of a page changed since (#2917). The response carries `portal_url`, where the page is read, so the address handed to a person is one the platform composed rather than one the caller guessed |
@@ -619,7 +619,8 @@ Review, synthesize, and apply captured insights to the [platform catalog](../ser
 | `changeset_id` | string | Conditional | Required for `rollback` |
 | `confirm` | bool | No | Required when `require_confirmation` is enabled (for `apply` and `rollback`) |
 | `review_notes` | string | No | Notes for `approve`/`reject` actions |
-| `itemize` | bool | No | With `bulk_review`, also return the pending insights themselves (full `insight_text` body, `captured_by`, `sink_class`, `created_at`, `suggested_actions_count`, ...; full `suggested_actions` omitted, `fetch` for it), paginated by `offset`/`limit`. The insights window is byte-budgeted (`page_size_capped: true` flags a short page, continue with `next_offset`) and `by_entity` is capped (`by_entity_truncated: true`) so the response stays under the output limit |
+| `itemize` | bool | No | With `bulk_review`, also return the pending insights themselves (full `insight_text` body, `captured_by`, `sink_class`, `created_at`, `suggested_actions_count`, ...; the `suggested_actions` themselves are read with `insight_ids`), paginated by `offset`/`limit`. The insights window is byte-budgeted (`page_size_capped: true` flags a short page, continue with `next_offset`) and `by_entity` is capped (`by_entity_truncated: true`) so the response stays under the output limit |
+| `omit_candidate_pages` | bool | No | With an itemized `bulk_review`, leave `candidate_pages` and `sections` out, so a page holds more insights. Default `false` |
 | `limit` | int | No | Page size for itemized `bulk_review` (default 20, max 100) |
 | `offset` | int | No | Page start for itemized `bulk_review`; pass the previous `next_offset` to continue |
 
@@ -676,7 +677,7 @@ A dataset and its columns carry every kind of curation; curated queries, inciden
 
 | Action | Description | Required Params |
 |--------|-------------|-----------------|
-| `bulk_review` | Counts of all pending insights; pass optional `itemize: true` (with `limit`/`offset`) to enumerate the queue, each with its full `insight_text` body, `captured_by`, `sink_class`, and `suggested_actions_count` (response bounded per page; `page_size_capped`/`by_entity_truncated` flag any cut) | None |
+| `bulk_review` | Counts of all pending insights; pass optional `itemize: true` (with `limit`/`offset`) to enumerate the queue, each with its full `insight_text` body, `captured_by`, `sink_class`, and `suggested_actions_count` (response bounded per page; `page_size_capped`/`by_entity_truncated` flag any cut); pass `insight_ids` to read those insights with their `suggested_actions` | None |
 | `review` | Insights for a specific entity with its current catalog curation | `entity_urn` |
 | `approve` | Transition insights to approved status | `insight_ids` |
 | `reject` | Transition insights to rejected status | `insight_ids` |

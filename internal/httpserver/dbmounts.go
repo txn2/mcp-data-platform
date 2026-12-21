@@ -546,7 +546,7 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 	}
 	if downloads != nil {
 		deps.DownloadLink = func(res *resource.Resource, expires string) (string, time.Time, error) {
-			link, err := downloads.Mint(res, expires)
+			link, err := downloads.Mint(context.Background(), res, expires) // a person's: to the file as it is
 			return link.URL, link.ExpiresAt, err
 		}
 		deps.ZipLink = func(ctx context.Context, by, name string, folder resource.ScopeFilter, path string, files []*resource.Resource, whole bool, expires string) (string, time.Time, error) {

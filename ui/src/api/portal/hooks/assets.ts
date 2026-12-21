@@ -553,20 +553,6 @@ export function useAssetVersions(assetId: string, enabled = true) {
   });
 }
 
-export function useVersionContent(assetId: string, version: number) {
-  return useQuery({
-    queryKey: ["version-content", assetId, version],
-    queryFn: async () => {
-      const res = await apiFetchRaw(
-        `/assets/${assetId}/versions/${version}/content`,
-      );
-      if (!res.ok) throw new Error("Failed to fetch version content");
-      return res.text();
-    },
-    enabled: !!assetId && version > 0,
-  });
-}
-
 export function useRevertVersion() {
   const qc = useQueryClient();
   return useMutation({

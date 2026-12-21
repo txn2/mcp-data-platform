@@ -141,7 +141,7 @@ func (t *Toolkit) handleList(ctx context.Context, _ *mcp.CallToolRequest, in lis
 }
 
 func (t *Toolkit) list(ctx context.Context, in listInput) (res *mcp.CallToolResult, out any) {
-	client, err := t.s3Toolkit.GetClient(in.Connection)
+	client, err := t.clientFor(in.Connection)
 	if err != nil {
 		return s3tools.ErrorResult(err.Error()), nil
 	}
@@ -193,9 +193,9 @@ func (t *Toolkit) ReadClient(connection, bucket string) (s3tools.S3Client, error
 	if connection == "" {
 		return nil, errors.New("name the S3 connection to read from")
 	}
-	client, err := t.s3Toolkit.GetClient(connection)
+	client, err := t.clientFor(connection)
 	if err != nil {
-		return nil, fmt.Errorf("no S3 connection named %q", connection)
+		return nil, notServed(connection, err)
 	}
 	if r, ok := IsReserved(bucket); ok {
 		return nil, errors.New(reservedRefusal(bucket, r))
@@ -211,9 +211,9 @@ func (t *Toolkit) ReadClient(connection, bucket string) (s3tools.S3Client, error
 // connection that reaches the platform's buckets or a backup (#2616). It is
 // never answered to a caller.
 func (t *Toolkit) BucketNames(ctx context.Context, connection string) ([]string, error) {
-	client, err := t.s3Toolkit.GetClient(connection)
+	client, err := t.clientFor(connection)
 	if err != nil {
-		return nil, fmt.Errorf("no S3 connection named %q", connection)
+		return nil, notServed(connection, err)
 	}
 	buckets, err := client.ListBuckets(ctx)
 	if err != nil {
@@ -330,7 +330,7 @@ func (t *Toolkit) admitObject(in objectInput) (s3tools.S3Client, connSettings, *
 	if in.Key == "" {
 		return nil, connSettings{}, s3tools.ErrorResult("key parameter is required")
 	}
-	client, err := t.s3Toolkit.GetClient(in.Connection)
+	client, err := t.clientFor(in.Connection)
 	if err != nil {
 		return nil, connSettings{}, s3tools.ErrorResult(err.Error())
 	}

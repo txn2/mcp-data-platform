@@ -137,7 +137,7 @@ func (h *Handler) runCalls(ctx context.Context, run *script.Run, withArgs bool) 
 		}
 		calls = append(calls, flowrun.Call{
 			CallSite: e.CallSite, Tool: e.ToolName, DurationMS: e.DurationMS,
-			Success: e.Success, Error: e.ErrorMessage, ResponseChars: e.ResponseChars, At: e.Timestamp,
+			Success: e.Success, Planned: e.RanNothing(), Error: e.ErrorMessage, ResponseChars: e.ResponseChars, At: e.Timestamp,
 			Arguments: args, ArgumentsTruncated: cut,
 		})
 	}

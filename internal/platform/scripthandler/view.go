@@ -34,13 +34,17 @@ type Handler struct {
 	// EventsNotRun is the events a webhook handler could not start a run for
 	// since the last run it did start (#3193), nil for none.
 	EventsNotRun *scriptevents.NotRun `json:"events_not_run,omitempty"`
+	// VersionsNotRun is the versions of its file a data event handler could
+	// not start a run for since the last run it did start (#2439), nil for
+	// none.
+	VersionsNotRun *scriptevents.VersionsNotRun `json:"versions_not_run,omitempty"`
 }
 
 // Filter selects handlers. Every field narrows; a zero field does not. A nil
 // ScriptIDs matches every script and an empty one none.
 type Filter struct {
 	// Types narrows to handlers of these types (endpoint, form, schedule,
-	// webhook); none is a script-list type and matches no handler.
+	// webhook, data); none is a script-list type and matches no handler.
 	Types     []string
 	ScriptIDs []string
 	// OwnerEmail narrows to the handlers of one person's scripts.
@@ -59,13 +63,15 @@ const MaxListLimit = 500
 type View struct{ DB *sql.DB }
 
 const viewColumns = `h.id, h.kind, h.type, h.script_id, s.name, s.owner_email, h.target, h.enabled, h.created_by, h.created_at,
-       COALESCE(w.not_run_count, 0), COALESCE(w.not_run_event, ''), w.not_run_received_at, COALESCE(w.not_run_reason, '')`
+       COALESCE(w.not_run_count, 0), COALESCE(w.not_run_event, ''), w.not_run_received_at, COALESCE(w.not_run_reason, ''),
+       COALESCE(d.not_run_count, 0), COALESCE(d.not_run_version, 0), d.not_run_at, COALESCE(d.not_run_reason, '')`
 
-// viewFrom is the view with each handler's script and, for a webhook, its own
-// row, which keeps the events that started no run.
+// viewFrom is the view with each handler's script and, for a webhook and a data
+// event, its own row, which keeps what started no run.
 const viewFrom = `
   FROM script_handlers h JOIN scripts s ON s.id = h.script_id
-  LEFT JOIN script_webhook_handlers w ON h.kind = 'webhook' AND w.id = h.id`
+  LEFT JOIN script_webhook_handlers w ON h.kind = 'webhook' AND w.id = h.id
+  LEFT JOIN script_data_handlers d ON h.kind = 'data' AND d.id = h.id`
 
 // viewList is one page of the handlers a filter matches, and how many it
 // matches in all.
@@ -80,18 +86,23 @@ const viewList = `SELECT ` + viewColumns + `, COUNT(*) OVER ()` + viewFrom + `
 
 func scanHandler(row interface{ Scan(...any) error }, extra ...any) (Handler, error) {
 	var (
-		h  Handler
-		n  scriptevents.NotRun
-		at sql.NullTime
+		h        Handler
+		n        scriptevents.NotRun
+		v        scriptevents.VersionsNotRun
+		at, last sql.NullTime
 	)
 	dest := append([]any{
 		&h.ID, &h.Kind, &h.Type, &h.ScriptID, &h.ScriptName, &h.OwnerEmail, &h.Target, &h.Enabled, &h.CreatedBy, &h.CreatedAt,
-		&n.Count, &n.EventID, &at, &n.Reason,
+		&n.Count, &n.EventID, &at, &n.Reason, &v.Count, &v.Version, &last, &v.Reason,
 	}, extra...)
 	err := row.Scan(dest...)
 	if n.Count > 0 {
 		n.ReceivedAt = at.Time
 		h.EventsNotRun = &n
+	}
+	if v.Count > 0 {
+		v.At = last.Time
+		h.VersionsNotRun = &v
 	}
 	return h, err
 }
@@ -172,7 +183,7 @@ func (v View) TypesOf(ctx context.Context, scriptIDs []string) (map[string][]str
 	return out, nil
 }
 
-// The keys a schedule or webhook handler says what its next run does under:
+// The keys a schedule, webhook or data handler says what its next run does under:
 // the version it executes, or why nothing will run (#2936, #2943).
 const (
 	fieldRunsVersion = "runs_version"

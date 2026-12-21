@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -106,6 +107,11 @@ func TestActorAndOpener(t *testing.T) {
 	o := Opener(isAdmin)(r)
 	assert.Equal(t, "u1", o.UserID)
 	assert.True(t, o.Admin)
+	pc := middleware.GetPlatformContext(as(isAdmin, func([]string) string { return "admin" })(r))
+	assert.Equal(t, []any{"u1", "a@b.io", "admin", []string{"admin"}, true}, []any{pc.UserID, pc.UserEmail, pc.PersonaName, pc.Roles, pc.IsAdmin},
+		"whether they may read a file is judged as their own tool calls are")
+	out := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+	assert.Nil(t, middleware.GetPlatformContext(as(isAdmin, nil)(out)))
 }
 
 func TestMountWithoutEndpoints(t *testing.T) {
@@ -130,7 +136,7 @@ func TestRegister(t *testing.T) {
 	register(mux, Deps{IsAdmin: isAdmin, Wrap: func(h http.Handler) http.Handler { wrapped++; return h }}, routes{
 		approvals: &approval.Service{}, previews: &eppreview.Previews{}, db: db, personaOf: func([]string) string { return "" },
 	})
-	assert.Equal(t, 6, wrapped, "one preview route and five approval routes (a held call's recent calls among them), all behind the portal's authentication")
+	assert.Equal(t, 8, wrapped, "one preview route and seven approval routes (a held call's recent calls, a plan's recorded call and a file's approvals among them), all behind the portal's authentication")
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, apprhttp.Prefix, http.NoBody))
 	assert.Equal(t, http.StatusUnauthorized, w.Code)

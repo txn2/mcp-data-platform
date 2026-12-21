@@ -3107,6 +3107,53 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a group with its attributes and their options (#3206), and answers the groups that are left. A group an item has, or one an item holds a value of (a retired attribute's, or one kept when the group was removed from the item, included), is refused with 409 saying how many items use it, and nothing changes. A group on every project is used by the projects that hold a value. The delete waits for a value being set and counts it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Attributes"
+                ],
+                "summary": "Delete an attribute group nothing uses",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The group's key",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/attributehttp.Groups"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
             }
         },
         "/admin/attribute-groups/{group}/attribute-order": {
@@ -3606,7 +3653,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns audit event counts grouped by a dimension. Counts are exact over the window, never capped. With success=false they are the failures: by error_category (the category a call was refused or failed with, such as search_required, schema_required or invalid_arguments), by source (mcp, script, portal, endpoint) or by persona.",
+                "description": "Returns audit event counts grouped by a dimension. Counts are exact over the window, never capped. With success=false they are the failures: by error_category (the category a call was refused or failed with, such as search_required, schema_required or invalid_arguments), by source (mcp, script, portal, endpoint) or by persona. A call held for a person, or one a planned run recorded and did not send, did not fail and is not among them.",
                 "produces": [
                     "application/json"
                 ],
@@ -6072,6 +6119,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
@@ -6139,6 +6192,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
@@ -6193,6 +6252,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
+                    },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
                     }
                 }
             }
@@ -6233,6 +6298,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -6288,6 +6359,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -6349,6 +6426,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -6508,6 +6591,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
@@ -6553,6 +6642,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "The connection waits for a secret that has no value yet",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -6720,7 +6815,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/platform.ConnectionInstance"
+                            "$ref": "#/definitions/admin.connectionDetail"
                         }
                     },
                     "404": {
@@ -6746,7 +6841,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates or updates a database-managed connection instance. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.",
+                "description": "Creates or updates a database-managed connection instance. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6874,7 +6969,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Opens the connection and asks its upstream one harmless question — a trivial query, a bucket listing, an introspection, a tools/list, a GET at the base URL — and reports whether it answered. It is read-only and persists nothing. Until this existed a connection could be created, stored, listed and read back without anything ever having opened it, so an unusable connection was indistinguishable from a working one until a real call failed. 200 means the connection answered; 503 means it did not, with the upstream's own error.",
+                "description": "Opens the connection and asks its upstream one harmless question — a trivial query, a bucket listing, an introspection, a tools/list, a GET at the base URL — and reports whether it answered. It is read-only and persists nothing. Until this existed a connection could be created, stored, listed and read back without anything ever having opened it, so an unusable connection was indistinguishable from a working one until a real call failed. 200 means the connection answered; 503 means it did not, with the upstream's own error, or that it was not tested because a stored secret it names has no value yet, in which case nothing was sent.",
                 "produces": [
                     "application/json"
                 ],
@@ -6913,6 +7008,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/admin.problemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/admin.problemDetail"
                         }
@@ -8089,7 +8190,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns one page of every script's handlers (Admin \u003e Handlers): each one's id, kind, type (endpoint, form, schedule or webhook), script, owner, target (an endpoint's name, a schedule's cadence, a webhook handler's source), whether it is on, who created it and when. type narrows to handlers of any of the types named and may be repeated; search narrows to handlers whose script name or target contains it; owner to one person's scripts; enabled to handlers that are on or off. total counts every match.",
+                "description": "Returns one page of every script's handlers (Admin \u003e Handlers): each one's id, kind, type (endpoint, form, schedule, webhook or data), script, owner, target (an endpoint's name, a schedule's cadence, a webhook handler's source, a data event handler's file), whether it is on, who created it and when. type narrows to handlers of any of the types named and may be repeated; search narrows to handlers whose script name or target contains it; owner to one person's scripts; enabled to handlers that are on or off. total counts every match.",
                 "produces": [
                     "application/json"
                 ],
@@ -13200,7 +13301,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns recent runs across every script, newest first, with what triggered each one, how it ended, how long it took, and how many outputs it produced. The operator view of what the platform has been running unattended.",
+                "description": "Returns recent runs across every script, newest first, with what triggered each one, how it ended, how long it took, how many outputs it produced, and the name and owner of the script it belongs to (both empty when the script no longer exists). The operator view of what the platform has been running unattended.",
                 "produces": [
                     "application/json"
                 ],
@@ -13421,7 +13522,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns every stored secret: its name, description, the connections it may be sent through, the personas that may use it, and who wrote it when. A value is never returned.",
+                "description": "Returns every stored secret: its name, description, the connections it may be sent through, the personas that may use it, who wrote it when, and whether it is waiting for its value. A value is never returned.",
                 "produces": [
                     "application/json"
                 ],
@@ -13496,7 +13597,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates the secret, or changes it. A value secret (kind value, the default) is referenced as {{secret:\u003cname\u003e}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers, and in an api, graphql or mcp connection's credential fields; the platform fills in the value as it sends the request and redacts it from the response. An authenticator seed (kind totp) is given as value in the otpauth://totp URI form a provider's QR code encodes, or as the bare base32 seed, and a request references its current one-time code as {{totp:\u003cname\u003e}}; the seed is never sent. allow_connections is required and names the connections it may be used by; allow_personas, when not empty, names the personas that may use it besides the administrator persona. value is required to create and may be omitted to change the rest and keep the stored value; a value must be at least 6 characters. It is encrypted at rest and never returned.",
+                "description": "Creates the secret, or changes it. A value secret (kind value, the default) is referenced as {{secret:\u003cname\u003e}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers, and in an api, graphql or mcp connection's credential fields; the platform fills in the value as it sends the request and redacts it from the response. An authenticator seed (kind totp) is given as value in the otpauth://totp URI form a provider's QR code encodes, or as the bare base32 seed, and a request references its current one-time code as {{totp:\u003cname\u003e}}; the seed is never sent. allow_connections is required and names the connections it may be used by; allow_personas, when not empty, names the personas that may use it besides the administrator persona. value is required to create, unless waiting is true, and may be omitted to change the rest and keep the stored value; a value must be at least 6 characters. It is encrypted at rest and never returned. A secret created with waiting true has no value yet: connections may name it and save, every use of it is refused before anything is sent, and an administrator enters the value later in the portal or here, by sending value; the connections that name it then work with no other change.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13592,7 +13693,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a totp secret's one-time code for this moment, the seconds left in its period, and its parameters, for an administrator to compare with the authenticator app before an automation depends on it. Showing it does not count as issuing a code: the next request that fills {{totp:\u003cname\u003e}} may send the same one. A value secret has no code and is answered 409.",
+                "description": "Returns a totp secret's one-time code for this moment, the seconds left in its period, and its parameters, for an administrator to compare with the authenticator app before an automation depends on it. Showing it does not count as issuing a code: the next request that fills {{totp:\u003cname\u003e}} may send the same one. A value secret, and a seed not entered yet, has no code and is answered 409.",
                 "produces": [
                     "application/json"
                 ],
@@ -17353,7 +17454,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in ` + "`" + `status` + "`" + ` inside the body — a 404 from the upstream arrives as HTTP 200 with ` + "`" + `\"status\": 404` + "`" + `. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (` + "`" + `tools.result_budget` + "`" + `); the only size limit it meets is the connection's ` + "`" + `max_response_bytes` + "`" + `, and a response past it fails with 413 rather than arriving cut.\n\n` + "`" + `select` + "`" + ` is a JMESPath expression applied to the parsed body of a 2xx answer: ` + "`" + `body` + "`" + ` is then what it gives, ` + "`" + `body_bytes` + "`" + ` the size read and ` + "`" + `selected_bytes` + "`" + ` the size kept. A field the expression reads that no object of the response has is named in ` + "`" + `select_note` + "`" + `, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. ` + "`" + `find` + "`" + ` (text) or ` + "`" + `pattern` + "`" + ` (RE2) searches what select returned: ` + "`" + `matches` + "`" + ` then take the body's place, each with ` + "`" + `path` + "`" + `, ` + "`" + `offset` + "`" + `, ` + "`" + `match` + "`" + ` and up to 300 characters of ` + "`" + `context` + "`" + `, at most 50, with ` + "`" + `matches_total` + "`" + ` and ` + "`" + `matches_note` + "`" + ` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.\n\nA ` + "`" + `connection` + "`" + ` key in the body is ignored; the connection is taken from the URL. ` + "`" + `operation_id` + "`" + `, ` + "`" + `path_params` + "`" + `, ` + "`" + `spec` + "`" + ` and ` + "`" + `decode` + "`" + ` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
+                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in ` + "`" + `status` + "`" + ` inside the body — a 404 from the upstream arrives as HTTP 200 with ` + "`" + `\"status\": 404` + "`" + `. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (` + "`" + `tools.result_budget` + "`" + `); the only size limit it meets is the connection's ` + "`" + `max_response_bytes` + "`" + `, and a response past it fails with 413 rather than arriving cut.\n\n` + "`" + `select` + "`" + ` is a JMESPath expression applied to the parsed body of a 2xx answer: ` + "`" + `body` + "`" + ` is then what it gives, ` + "`" + `body_bytes` + "`" + ` the size read and ` + "`" + `selected_bytes` + "`" + ` the size kept. A field the expression reads that no object of the response has is named in ` + "`" + `select_note` + "`" + `, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. ` + "`" + `find` + "`" + ` (text) or ` + "`" + `pattern` + "`" + ` (RE2) searches what select returned: ` + "`" + `matches` + "`" + ` then take the body's place, each with ` + "`" + `path` + "`" + `, ` + "`" + `offset` + "`" + `, ` + "`" + `match` + "`" + ` and up to 300 characters of ` + "`" + `context` + "`" + `, at most 50, with ` + "`" + `matches_total` + "`" + ` and ` + "`" + `matches_note` + "`" + ` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.\n\n` + "`" + `body_ref` + "`" + ` sends a stored file as the whole request body, in place of ` + "`" + `body` + "`" + `: ` + "`" + `mcp:resource:\u003cid\u003e` + "`" + `, ` + "`" + `mcp://\u003curi\u003e` + "`" + ` or ` + "`" + `mcp:asset:\u003cid\u003e` + "`" + `. A part of a ` + "`" + `multipart/form-data` + "`" + ` body takes one as ` + "`" + `content_ref` + "`" + `, in place of ` + "`" + `content` + "`" + ` or ` + "`" + `content_base64` + "`" + `. The file is read as the caller and streamed; ` + "`" + `files_sent` + "`" + ` in the answer names each one's part, reference, version, size and SHA-256. A file larger than the connection's ` + "`" + `max_file_mb` + "`" + `, or one the caller cannot open, answers 400 with nothing sent.\n\nA ` + "`" + `connection` + "`" + ` key in the body is ignored; the connection is taken from the URL. ` + "`" + `operation_id` + "`" + `, ` + "`" + `path_params` + "`" + `, ` + "`" + `spec` + "`" + ` and ` + "`" + `decode` + "`" + ` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20696,7 +20797,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first. status filters by pending, approved or denied; script_id by script; kind by call, handler_version, form or site; decided_since to the requests decided at or after a time, most recently decided first.",
+                "description": "The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first. status filters by pending, approved, denied, withdrawn or expired; script_id by script; kind by call, handler_version, form, site, application, plan or file; decided_since to the requests decided at or after a time, most recently decided first.",
                 "produces": [
                     "application/json"
                 ],
@@ -20707,7 +20808,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "pending, approved or denied",
+                        "description": "pending, approved, denied, withdrawn or expired",
                         "name": "status",
                         "in": "query"
                     },
@@ -20719,7 +20820,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "call, handler_version, form or site",
+                        "description": "call, handler_version, form, site, application, plan or file",
                         "name": "kind",
                         "in": "query"
                     },
@@ -20803,6 +20904,55 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/approvals/files": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Where each version of a resource or an asset that an automation asked to have approved stands (#2439), newest first: pending, approved or denied, by whom and when, and the request for a caller who may read it. A version nobody was asked about, or whose request was withdrawn or expired, is not listed. Answers 404 for a file the caller may not read, as for one that does not exist, and leaves out the versions they are not served.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Approvals"
+                ],
+                "summary": "List a file's approvals",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The file: mcp:resource:\u003cid\u003e, mcp:asset:\u003cid\u003e, or a resource's mcp:// address",
+                        "name": "reference",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apprhttp.fileVersions"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -20918,7 +21068,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Approves or denies a pending request. A call request a policy held is decided by the approvers its policies named or an administrator, never by its requester unless an administrator, and approving it grants calls until a deadline. Administrators decide every other request, their own included (recorded as self-approved); anyone else is refused.",
+                "description": "Approves, denies or withdraws a pending request. A call request a policy held is decided by the approvers its policies named or an administrator, never by its requester unless an administrator, and approving it grants calls until a deadline. A planned run's request (kind plan) is decided by the same people: approving it starts the run that sends the plan, and its requester withdraws it (decision withdraw). A file version's request (kind file) is decided by the people and personas its automations named or an administrator, never by the owner of an automation that needs it unless an administrator: approving it covers that version alone and starts every run that waits for it. Administrators decide every other request, their own included (recorded as self-approved); anyone else is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20980,6 +21130,68 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/approvals/{id}/plan/{n}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One of the calls an automation's planned run recorded, by its number from 1: its operation, items and the arguments it sends, with each stored secret as the placeholder the script wrote. Readable by whoever may read the request: an administrator, its requester, or an approver its policies name. Recorded calls are deleted when the request ends, and a connection that keeps nothing of what callers send has none (410).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Approvals"
+                ],
+                "summary": "Read a planned call",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Request id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The call's number, from 1",
+                        "name": "n",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/approval.PlanCall"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -28245,7 +28457,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns one handler as its kind describes it: an endpoint's settings, address, recent failed requests and, for a form, where its submissions are stored; a schedule's cadence, args, next fire and missed fires; a webhook handler's source. Restricted to the script's owner and to administrators.",
+                "description": "Returns one handler as its kind describes it: an endpoint's settings, address, recent failed requests and, for a form, where its submissions are stored; a schedule's cadence, args, next fire and missed fires; a webhook handler's source; a data event handler's file, approvers and the last version it ran. Restricted to the script's owner and to administrators.",
                 "produces": [
                     "application/json"
                 ],
@@ -28305,7 +28517,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes one handler's settings, by the rules adding one follows. An endpoint's field left out keeps its value; a schedule takes its whole cadence (cron, timezone, args); a webhook handler's source does not change, and saving one leaves it on or off as it was (enable turns it on). Answers the handler as GET /portal/handlers/{id} does.",
+                "description": "Changes one handler's settings, by the rules adding one follows. An endpoint's field left out keeps its value; a schedule takes its whole cadence (cron, timezone, args); a webhook handler's source and a data event handler's file do not change, and saving one leaves it on or off as it was (enable turns it on). Answers the handler as GET /portal/handlers/{id} does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28445,7 +28657,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Turns one handler off: an endpoint answers nothing, a schedule fires nothing, a webhook source's events start no run. Answers the handler as GET /portal/handlers/{id} does.",
+                "description": "Turns one handler off: an endpoint answers nothing, a schedule fires nothing, a webhook source's events start no run, and a new version of a data event handler's file starts none either. Answers the handler as GET /portal/handlers/{id} does.",
                 "produces": [
                     "application/json"
                 ],
@@ -28507,7 +28719,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Turns one handler on. A schedule turned on is due for the fire it was parked on. A form served to callers with no session needs an approved version before anyone but an administrator turns it on. Answers the handler as GET /portal/handlers/{id} does.",
+                "description": "Turns one handler on. A schedule turned on is due for the fire it was parked on. A data event handler turned on begins with the next version of its file. A form served to callers with no session needs an approved version before anyone but an administrator turns it on. Answers the handler as GET /portal/handlers/{id} does.",
                 "produces": [
                     "application/json"
                 ],
@@ -34162,7 +34374,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns recent runs across every script, newest first, with what triggered each one, how it ended, why it failed, and which script it belongs to. scope=mine narrows to the scripts the caller owns. A run of a script the caller does not own carries no requester or progress unless the caller requested it.",
+                "description": "Returns recent runs across every script, newest first, with what triggered each one, how it ended, why it failed, and the id, name and owner of the script it belongs to. scope=mine narrows to the scripts the caller owns. A run of a script the caller does not own carries no requester or progress unless the caller requested it.",
                 "produces": [
                     "application/json"
                 ],
@@ -34939,7 +35151,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns what starts the script: each of its handlers (an endpoint, a form, a schedule or a webhook source) as its kind describes it, with its id, kind, type, settings and whether it is on; an endpoint's recent failed requests and, for a form, where its submissions are stored; a schedule's next fire and missed fires. add says, for each kind, whether the caller may add one and why not; endpoint says where a page would answer and, on a form, the connections its submissions could be stored on; sources are the webhook sources the caller may run the script for. Restricted to the script's owner and to administrators.",
+                "description": "Returns what starts the script: each of its handlers (an endpoint, a form, a schedule, a webhook source or a data event) as its kind describes it, with its id, kind, type, settings and whether it is on; an endpoint's recent failed requests and, for a form, where its submissions are stored; a schedule's next fire and missed fires. add says, for each kind, whether the caller may add one and why not; endpoint says where a page would answer and, on a form, the connections its submissions could be stored on; sources are the webhook sources the caller may run the script for. Restricted to the script's owner and to administrators.",
                 "produces": [
                     "application/json"
                 ],
@@ -34998,7 +35210,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds what starts the script: kind endpoint (the endpoint settings manage_script's handler_set takes: endpoint, methods, path, auth_mode, callers, bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas), schedule (cron, timezone, args) or webhook (event_source). An endpoint named like one the script already has changes that one; a name another script holds is refused, naming its handler. A schedule with the cadence and args of one the script already has is refused, naming it. A script holds at most max_per_kind handlers of a kind. The script's owner adds schedules and webhook handlers (a webhook only for the source of a form they own) and the endpoint of their own form; an administrator adds any. Answers the handler as GET /portal/handlers/{id} does.",
+                "description": "Adds what starts the script: kind endpoint (the endpoint settings manage_script's handler_set takes: endpoint, methods, path, auth_mode, callers, bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas), schedule (cron, timezone, args), webhook (event_source) or data (file, approvers): a data event handler starts one run for each new version of the file. An endpoint named like one the script already has changes that one; a name another script holds is refused, naming its handler. A schedule with the cadence and args of one the script already has is refused, naming it. A script holds at most max_per_kind handlers of a kind. The script's owner adds schedules, webhook handlers (only for the source of a form they own), data event handlers (only for a file they own; the refusal is 403 whether the file is another person's or does not exist) and the endpoint of their own form; an administrator adds any. Answers the handler as GET /portal/handlers/{id} does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -43403,7 +43615,7 @@ const docTemplate = `{
         },
         "/resources/downloads/{token}/{filename}": {
             "get": {
-                "description": "Serves the managed resource a download link names (manage_resource action=download_link or the portal's Copy link, #2847), as a download, with no session or key. A single-download link ends after its first full download (a GET without Range; a HEAD or a byte-range read does not count) or after an hour, a six-hour link after six hours. An expired, used or altered link answers 403; a file since deleted, or a name that is not the file's, answers 404.",
+                "description": "Serves the managed resource a download link names (manage_resource action=download_link or the portal's Copy link, #2847), as a download, with no session or key. A single-download link ends after its first full download (a GET without Range; a HEAD or a byte-range read does not count) or after an hour, a six-hour link after six hours. A link a script made to a file it was approved to read one version of serves that version. An expired, used or altered link answers 403; a file since deleted, or a name that is not the file's, answers 404.",
                 "produces": [
                     "application/octet-stream"
                 ],
@@ -46805,6 +47017,45 @@ const docTemplate = `{
                 }
             }
         },
+        "admin.connectionDetail": {
+            "type": "object",
+            "properties": {
+                "config": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "created_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Production data warehouse"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "trino"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "acme-warehouse"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-01-15T14:30:00Z"
+                },
+                "waiting_for": {
+                    "description": "WaitingFor names the stored secrets this connection sends that have no value yet. Every call through it is refused, before anything is sent, until an administrator enters them. Empty when it waits for none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "acme-shipping-key"
+                    ]
+                }
+            }
+        },
         "admin.connectionInfo": {
             "type": "object",
             "properties": {
@@ -46899,6 +47150,16 @@ const docTemplate = `{
                 "updated_at": {
                     "type": "string",
                     "example": "2026-01-15T14:30:00Z"
+                },
+                "waiting_for": {
+                    "description": "WaitingFor names the stored secrets this connection sends that have no value yet. Every call through it is refused, before anything is sent, until an administrator enters them. Empty when it waits for none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "acme-shipping-key"
+                    ]
                 },
                 "warnings": {
                     "description": "Warnings name what the connection will not do as saved, without\nrefusing it: an api connection with no catalog (#2271).",
@@ -47064,6 +47325,16 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "waiting_for": {
+                    "description": "WaitingFor names the stored secrets this connection sends that have no value yet. Every call through it is refused, before anything is sent, until an administrator enters them. Empty when it waits for none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "acme-shipping-key"
+                    ]
                 }
             }
         },
@@ -48733,6 +49004,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "body": {},
+                "body_ref": {
+                    "description": "BodyRef names a stored file sent as the whole body (#3201).",
+                    "type": "string"
+                },
                 "connection": {
                     "type": "string"
                 },
@@ -48844,6 +49119,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/apigateway.InvokeInput"
                         }
                     ]
+                },
+                "files_sent": {
+                    "description": "FilesSent is each stored file the call sent, and its version (#3201).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/requestbody.Sent"
+                    }
                 },
                 "headers": {
                     "type": "object",
@@ -49907,7 +50189,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "handlers": {
-                    "description": "Handlers are what start the script: its endpoints, schedules and\nwebhook sources (format version 2). A tool-call handler governs a\ndeployment's people rather than an application, and is never exported.",
+                    "description": "Handlers are what start the script: its endpoints, schedules and\nwebhook sources (format version 2). A tool-call handler governs a\ndeployment's people rather than an application, and a data event handler\nnames a file of the deployment, so neither is exported.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/appbundle.Handlers"
@@ -52373,6 +52655,18 @@ const docTemplate = `{
                 }
             }
         },
+        "apprhttp.fileVersions": {
+            "type": "object",
+            "properties": {
+                "versions": {
+                    "description": "Versions are the versions somebody was asked about, newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/approval.FileState"
+                    }
+                }
+            }
+        },
         "apprhttp.listResponse": {
             "type": "object",
             "properties": {
@@ -52430,6 +52724,141 @@ const docTemplate = `{
                 }
             }
         },
+        "approval.File": {
+            "type": "object",
+            "properties": {
+                "approved_before": {
+                    "description": "ApprovedBefore is the newest older version that was approved, nil for\nnone.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/approval.FileApproved"
+                        }
+                    ]
+                },
+                "compare_with": {
+                    "description": "CompareWith is the kept version to read this one against: the one\napproved before, else the one before it. 0 is none.",
+                    "type": "integer",
+                    "example": 6
+                },
+                "id": {
+                    "type": "string",
+                    "example": "8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1"
+                },
+                "kept": {
+                    "description": "Kept is whether the version still exists.",
+                    "type": "boolean"
+                },
+                "kind": {
+                    "description": "Kind is resource or asset, and ID the file's within its kind.",
+                    "type": "string",
+                    "example": "resource"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "locations.csv"
+                },
+                "needed_by": {
+                    "description": "NeededBy are the scripts whose runs asked, by name.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/approval.FileNeed"
+                    }
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1"
+                },
+                "saved_at": {
+                    "type": "string"
+                },
+                "saved_by": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "script": {
+                    "description": "Script is the automation that asked first, kept by name: the request is\nabout the file, and outlives an automation that is deleted.",
+                    "type": "string",
+                    "example": "sync-locations"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 49152
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 7
+                }
+            }
+        },
+        "approval.FileApproved": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 6
+                }
+            }
+        },
+        "approval.FileNeed": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "runs": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "script": {
+                    "type": "string",
+                    "example": "sync-locations"
+                },
+                "script_id": {
+                    "type": "string"
+                },
+                "waiting": {
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
+        "approval.FileState": {
+            "type": "object",
+            "properties": {
+                "decided_at": {
+                    "type": "string"
+                },
+                "decided_by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "request_id": {
+                    "description": "RequestID is the request, for a reader who may open it.",
+                    "type": "string",
+                    "example": "apr_4c1f"
+                },
+                "status": {
+                    "description": "Status is pending, approved or denied.",
+                    "type": "string",
+                    "example": "approved"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 7
+                }
+            }
+        },
         "approval.HandlerAsk": {
             "type": "object",
             "properties": {
@@ -52441,6 +52870,162 @@ const docTemplate = `{
                 },
                 "summary": {
                     "type": "string"
+                }
+            }
+        },
+        "approval.Plan": {
+            "type": "object",
+            "properties": {
+                "calls": {
+                    "description": "Calls and Items total the calls to connections, and Groups counts what\nthe run would do by operation, in the order it first does each.",
+                    "type": "integer",
+                    "example": 5
+                },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/approval.PlanGroup"
+                    }
+                },
+                "items": {
+                    "type": "integer",
+                    "example": 2500
+                },
+                "kept": {
+                    "description": "Kept is whether the recorded calls can be read while the request\nwaits; NotKept says why when they cannot.",
+                    "type": "boolean"
+                },
+                "max_calls": {
+                    "description": "MaxCalls and MaxItems are what a rerun may send.",
+                    "type": "integer",
+                    "example": 5
+                },
+                "max_items": {
+                    "type": "integer",
+                    "example": 2750
+                },
+                "mode": {
+                    "description": "Mode is exact or rerun.",
+                    "type": "string",
+                    "example": "exact"
+                },
+                "not_kept": {
+                    "type": "string"
+                },
+                "result": {
+                    "description": "Result is what came of an approved plan, once its run has ended.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/approval.PlanResult"
+                        }
+                    ]
+                }
+            }
+        },
+        "approval.PlanCall": {
+            "type": "object",
+            "properties": {
+                "arguments": {
+                    "description": "Arguments are what the call sends, as indented JSON. A stored secret is\nthe placeholder the script wrote.",
+                    "type": "string",
+                    "example": "{\n  \"body\": {}\n}"
+                },
+                "connection": {
+                    "type": "string",
+                    "example": "acme-mailing"
+                },
+                "files": {
+                    "description": "Files is the version of each stored file it sends, by reference.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "items": {
+                    "type": "integer",
+                    "example": 500
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "call"
+                },
+                "number": {
+                    "description": "Number is its place in the plan, from 1, and Of how many the plan has.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "of": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "operation": {
+                    "type": "string",
+                    "example": "addMembers"
+                },
+                "route": {
+                    "type": "string",
+                    "example": "POST /lists/{id}/members"
+                },
+                "truncated": {
+                    "description": "Truncated is whether Arguments stops short of the whole.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "approval.PlanGroup": {
+            "type": "object",
+            "properties": {
+                "calls": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "connection": {
+                    "type": "string",
+                    "example": "acme-mailing"
+                },
+                "items": {
+                    "type": "integer",
+                    "example": 2500
+                },
+                "kind": {
+                    "description": "Kind is call, database, output, message, state or other.",
+                    "type": "string",
+                    "example": "call"
+                },
+                "operation": {
+                    "type": "string",
+                    "example": "addMembers"
+                },
+                "route": {
+                    "type": "string",
+                    "example": "POST /lists/{id}/members"
+                }
+            }
+        },
+        "approval.PlanResult": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "Error is why it stopped, empty when it sent everything.",
+                    "type": "string",
+                    "example": "call 4 of 5, addMembers on acme-mailing, failed: the upstream answered 422"
+                },
+                "next_request_id": {
+                    "description": "NextRequestID is the request it filed for what the approval did not\ncover.",
+                    "type": "string"
+                },
+                "of": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "run_id": {
+                    "type": "string",
+                    "example": "sr_90ab3e"
+                },
+                "sent": {
+                    "description": "Sent and Of count the calls that went out and those there were to send.",
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -52494,6 +53079,13 @@ const docTemplate = `{
                 "decision_comment": {
                     "type": "string"
                 },
+                "expires_at": {
+                    "description": "ExpiresAt is when a request nobody decided ends.",
+                    "type": "string"
+                },
+                "file": {
+                    "$ref": "#/definitions/approval.File"
+                },
                 "handlers": {
                     "description": "Handlers are the policies that held the call, with what each said.",
                     "type": "array",
@@ -52506,12 +53098,15 @@ const docTemplate = `{
                     "example": "apr_0f3c9d2e"
                 },
                 "kind": {
-                    "description": "Kind is what the request is about: call, handler_version, form or\nsite.",
+                    "description": "Kind is what the request is about: call, handler_version, form, site,\napplication, plan or file.",
                     "type": "string"
                 },
                 "operation": {
                     "type": "string",
                     "example": "addSubscribers"
+                },
+                "plan": {
+                    "$ref": "#/definitions/approval.Plan"
                 },
                 "purpose": {
                     "type": "string",
@@ -52530,6 +53125,11 @@ const docTemplate = `{
                 },
                 "requester_persona": {
                     "type": "string"
+                },
+                "run_id": {
+                    "description": "RunID is the run that waits on the request.",
+                    "type": "string",
+                    "example": "sr_7d02c1"
                 },
                 "script_id": {
                     "type": "string"
@@ -55319,6 +55919,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "a1b2c3d4e5f6g7h8"
                 },
+                "files_sent": {
+                    "description": "FilesSent are the stored files an API call sent (#3201): the part of the\nbody each was (\"\" is the whole of it), its reference, version, size and\nSHA-256. A file's name is not recorded, and is read for whoever may open\nit.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/requestbody.Sent"
+                    }
+                },
                 "id": {
                     "type": "string",
                     "example": "9b1c0f26-1a3e-4c5f-9d0b-2f7a6e5c4d31"
@@ -55521,7 +56128,7 @@ const docTemplate = `{
                     }
                 },
                 "width": {
-                    "description": "Width and Height, in place of a size, are the screen the page is\ndrawn at in CSS pixels (#3075); Height is a desktop's when only Width\nis given.",
+                    "description": "Width, in place of a size, is the width of the screen the page is\ndrawn at in CSS pixels (#3075). Height is its height, with a width or a\nsize (#3228): the size's own when it is not given, and a desktop's for\na width.",
                     "type": "integer"
                 }
             }
@@ -59073,6 +59680,10 @@ const docTemplate = `{
                     "description": "Outputs, Rows and Bytes are what the card wrote, from the run's outputs.",
                     "type": "integer"
                 },
+                "planned_calls": {
+                    "description": "PlannedCalls counts the writes a planned run recorded here instead of\nmaking (#2438).",
+                    "type": "integer"
+                },
                 "reached": {
                     "description": "Reached is true when the run made the card's call at least once.",
                     "type": "boolean"
@@ -59099,6 +59710,9 @@ const docTemplate = `{
                 },
                 "error": {
                     "type": "string"
+                },
+                "planned": {
+                    "type": "boolean"
                 },
                 "success": {
                     "type": "boolean"
@@ -59133,6 +59747,10 @@ const docTemplate = `{
                 "node": {
                     "description": "Node is the card the call was attributed to, empty for an other call.",
                     "type": "string"
+                },
+                "planned": {
+                    "description": "Planned is a write a planned run recorded instead of making (#2438):\nneither a success nor a failure.",
+                    "type": "boolean"
                 },
                 "response_chars": {
                     "type": "integer"
@@ -59271,6 +59889,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "body": {},
+                "body_ref": {
+                    "description": "BodyRef is the stored file sent as the whole request body, in place of\nBody: mcp:resource:\u003cid\u003e, mcp://\u003curi\u003e or mcp:asset:\u003cid\u003e, read as the\ncaller (#3201).",
+                    "type": "string",
+                    "example": "mcp:resource:8c1f0b7e-2f4a-4c53-9a55-0d0a4f1f6a10"
+                },
                 "find": {
                     "description": "Find (literal text) or Pattern (an RE2 expression) searches what\nselect returned (#3118): matches then take the body's place.",
                     "type": "string"
@@ -59790,7 +60413,7 @@ const docTemplate = `{
                     "additionalProperties": {}
                 },
                 "environments": {
-                    "description": "Environments are the environments of the application holding the\nscript, in promotion order, that a schedule or webhook handler may\nrun in (#2696); empty for a script no application holds.",
+                    "description": "Environments are the environments of the application holding the\nscript, in promotion order, that a schedule, webhook or data handler\nmay run in (#2696); empty for a script no application holds.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -59830,6 +60453,12 @@ const docTemplate = `{
                 "approve": {
                     "description": "Approve approves the script's latest version for handlers as the\nadministrator setting the handler.",
                     "type": "boolean"
+                },
+                "approvers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "args": {
                     "type": "object",
@@ -59881,7 +60510,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "environment": {
-                    "description": "Environment is the application environment a schedule's or webhook\nhandler's runs execute in (#2696); left out, a new one runs in the\nlast and a changed one keeps its own.",
+                    "description": "Environment is the application environment a schedule's, webhook or\ndata event handler's runs execute in (#2696); left out, a new one runs\nin the last and a changed one keeps its own.",
                     "type": "string",
                     "example": "dev"
                 },
@@ -59894,6 +60523,11 @@ const docTemplate = `{
                     "description": "Everyone applies a new handler to every caller, which an empty\npersonas and users list no longer means on its own (#2650).",
                     "type": "boolean"
                 },
+                "file": {
+                    "description": "File is the file a data event handler watches, by its reference or a\nresource's mcp:// address, and Approvers the people and personas a\nversion of it is put to when the script needs it approved (#2439): left\nout keeps a changed handler's, and none is the administrators.",
+                    "type": "string",
+                    "example": "mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1"
+                },
                 "ip_rate_limit": {
                     "description": "IPRateLimit is one client address's requests a minute (#2556); nil\nkeeps it, 0 removes it.",
                     "type": "integer"
@@ -59903,7 +60537,7 @@ const docTemplate = `{
                     "example": "subscribers"
                 },
                 "kind": {
-                    "description": "Kind is endpoint, schedule or webhook; a change reads it from the\nhandler and may leave it out.",
+                    "description": "Kind is endpoint, schedule, webhook or data; a change reads it from the\nhandler and may leave it out.",
                     "type": "string",
                     "example": "schedule"
                 },
@@ -59966,6 +60600,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "plan": {
+                    "description": "Plan has a policy hold a whole automation run to one approval, and\nPlanMargin is how far, in percent, one that runs again may go over.",
+                    "type": "boolean"
+                },
+                "plan_margin": {
+                    "type": "integer",
+                    "example": 10
                 },
                 "preview_version": {
                     "description": "PreviewVersion is the saved version form_preview renders, 0 for the\nlatest (#2494).",
@@ -68488,6 +69130,32 @@ const docTemplate = `{
                 }
             }
         },
+        "requestbody.Sent": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "string",
+                    "example": "document"
+                },
+                "reference": {
+                    "description": "Reference is mcp:resource:\u003cid\u003e or mcp:asset:\u003cid\u003e, whatever form the\ncaller named the file in.",
+                    "type": "string",
+                    "example": "mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1"
+                },
+                "sha256": {
+                    "type": "string",
+                    "example": "9f2c4187a5b0c3d2e1f4a59687b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5ee07b"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 6100000
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
         "resindexapi.IndexState": {
             "type": "object",
             "properties": {
@@ -69743,6 +70411,90 @@ const docTemplate = `{
                 }
             }
         },
+        "runwait.Counts": {
+            "type": "object",
+            "properties": {
+                "approved": {
+                    "description": "Approved is how many calls the approval that started the run was for.",
+                    "type": "integer",
+                    "example": 5
+                },
+                "calls": {
+                    "description": "Calls and Items are what the run planned itself: what it waits for, or\nwhat it went on to send under every policy's limit.",
+                    "type": "integer",
+                    "example": 5
+                },
+                "items": {
+                    "type": "integer",
+                    "example": 2500
+                },
+                "sent": {
+                    "description": "Sent and SentItems are what went out.",
+                    "type": "integer",
+                    "example": 5
+                },
+                "sent_items": {
+                    "type": "integer",
+                    "example": 2500
+                }
+            }
+        },
+        "runwait.File": {
+            "type": "object",
+            "properties": {
+                "approved": {
+                    "description": "Approved is whether it was when the run asked: a run stops at the first\nthat is not.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "name": {
+                    "type": "string",
+                    "example": "locations.csv"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 7
+                }
+            }
+        },
+        "savedtogether.Change": {
+            "type": "object",
+            "properties": {
+                "others": {
+                    "description": "Others counts the scripts of the change the reader cannot open.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "scripts": {
+                    "description": "Scripts is each script of the change that is still here to open, the one\nwhose history is read first, with the version the change saved.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/savedtogether.Script"
+                    }
+                }
+            }
+        },
+        "savedtogether.Script": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "script_a1b2c3d4"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "orders-rollup"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 8
+                }
+            }
+        },
         "script.Contract": {
             "type": "object",
             "properties": {
@@ -70172,9 +70924,24 @@ const docTemplate = `{
                 "exports": {
                     "type": "integer"
                 },
+                "files": {
+                    "description": "Files are the file versions the run asked to have approved (#2439), for\nthose who may read what the run was given.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/runwait.File"
+                    }
+                },
                 "peak_memory_bytes": {
                     "description": "PeakMemoryBytes is the most the run was measured holding (#1861): the\nStarlark values reachable from its frames and globals, sized at each\nhost call. It is an estimate of the interpreter's heap, not the\nprocess's, and is what a run's memory budget is enforced against.",
                     "type": "integer"
+                },
+                "plan": {
+                    "description": "Plan counts what the run planned and sent (#2438); absent when no policy\nplanned it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/runwait.Counts"
+                        }
+                    ]
                 },
                 "queries": {
                     "type": "integer"
@@ -70504,6 +71271,11 @@ const docTemplate = `{
                         "analyst"
                     ]
                 },
+                "by_agent": {
+                    "description": "ByAgent is whether an agent saved this version for its author. Only a\nhistory (ListVersions) carries it, and SavedTogether.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "category": {
                     "type": "string",
                     "example": "reporting"
@@ -70542,6 +71314,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/script.Param"
                     }
+                },
+                "saved_together": {
+                    "description": "SavedTogether is the change that saved this version and other scripts'\nin one call (#3200), nil for a version saved alone.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/savedtogether.Change"
+                        }
+                    ]
                 },
                 "script_id": {
                     "type": "string",
@@ -70656,6 +71436,26 @@ const docTemplate = `{
                 },
                 "received_at": {
                     "type": "string"
+                }
+            }
+        },
+        "scriptevents.VersionsNotRun": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "the script is disabled"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 9
                 }
             }
         },
@@ -71152,6 +71952,14 @@ const docTemplate = `{
                 },
                 "type": {
                     "type": "string"
+                },
+                "versions_not_run": {
+                    "description": "VersionsNotRun is the versions of its file a data event handler could\nnot start a run for since the last run it did start (#2439), nil for\nnone.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/scriptevents.VersionsNotRun"
+                        }
+                    ]
                 }
             }
         },
@@ -71218,100 +72026,13 @@ const docTemplate = `{
                 }
             }
         },
-        "scripthttp.adminRun": {
-            "type": "object",
-            "properties": {
-                "cancel_requested": {
-                    "description": "CancelRequested marks a running run somebody has asked to stop; it ends\ncanceled within seconds.",
-                    "type": "boolean"
-                },
-                "cause": {
-                    "description": "Cause is why a failed run failed and Retryable whether running it again\nis expected to succeed (#1859); both absent on any other status.",
-                    "type": "string",
-                    "example": "upstream"
-                },
-                "duration_ms": {
-                    "type": "integer",
-                    "example": 1840
-                },
-                "error": {
-                    "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
-                    "type": "string"
-                },
-                "finished_at": {
-                    "type": "string"
-                },
-                "fire_time": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string",
-                    "example": "run_a1b2c3d4"
-                },
-                "liveness": {
-                    "description": "Liveness is what a running run's worker is doing (#1860): executing,\nunresponsive (it stopped reporting), or lease_expired. Absent on any\nother status, so a run whose worker is gone never reads as running.",
-                    "type": "string",
-                    "example": "executing"
-                },
-                "looked_at": {
-                    "description": "LookedAt and LookedBy are when somebody looked at a failed run and who\n(#3170), for every reader; LookedNote is what they found, for a reader\nof the whole run. All absent while nobody has.",
-                    "type": "string"
-                },
-                "looked_by": {
-                    "type": "string",
-                    "example": "jane@example.com"
-                },
-                "looked_note": {
-                    "type": "string"
-                },
-                "output_count": {
-                    "description": "OutputCount counts what the run persisted. It is deliberately not called\n\"outputs\": the run detail carries the outputs themselves under that name,\nand one field meaning a count in one payload and a list in another is how\na client ends up rendering \"3\" where a link belongs.",
-                    "type": "integer",
-                    "example": 1
-                },
-                "progress": {
-                    "description": "Progress is the run's latest platform.progress report (#1847): how far a\nrunning run has got, or the last thing a finished one said.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/script.RunProgress"
-                        }
-                    ]
-                },
-                "requested_by": {
-                    "description": "RequestedBy is who asked for the run, empty for a scheduled one, which\nnobody requested.",
-                    "type": "string",
-                    "example": "jane@example.com"
-                },
-                "retryable": {
-                    "type": "boolean"
-                },
-                "script_id": {
-                    "type": "string"
-                },
-                "started_at": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string",
-                    "example": "succeeded"
-                },
-                "trigger": {
-                    "type": "string",
-                    "example": "schedule"
-                },
-                "version": {
-                    "type": "integer",
-                    "example": 3
-                }
-            }
-        },
         "scripthttp.adminRunListResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/scripthttp.adminRun"
+                        "$ref": "#/definitions/scripthttp.portalScriptRun"
                     }
                 },
                 "limit": {
@@ -71589,6 +72310,15 @@ const docTemplate = `{
                     "type": "string",
                     "example": "upstream"
                 },
+                "continues_run_id": {
+                    "type": "string",
+                    "example": "sr_81ff20"
+                },
+                "data": {
+                    "description": "Data is the new version of a file that started a data event run (#2439),\nas its script reads run.data, and Files the versions the run asked to\nhave approved. Both are for a reader of the whole run: a file's name is\nnot everybody's to read.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
                 "duration_ms": {
                     "type": "integer",
                     "example": 1840
@@ -71596,6 +72326,12 @@ const docTemplate = `{
                 "error": {
                     "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
                     "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/runwait.File"
+                    }
                 },
                 "finished_at": {
                     "type": "string"
@@ -71628,6 +72364,9 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "plan": {
+                    "$ref": "#/definitions/runwait.Counts"
+                },
                 "progress": {
                     "description": "Progress is the run's latest platform.progress report (#1847): how far a\nrunning run has got, or the last thing a finished one said.",
                     "allOf": [
@@ -71635,6 +72374,11 @@ const docTemplate = `{
                             "$ref": "#/definitions/script.RunProgress"
                         }
                     ]
+                },
+                "request_id": {
+                    "description": "RequestID is the approval request a run that planned its writes filed\n(#2438), for a reader of the whole run; ContinuesRunID the run whose\napproval started this one; and Plan how many calls it planned and sent.",
+                    "type": "string",
+                    "example": "apr_4c1f"
                 },
                 "requested_by": {
                     "description": "RequestedBy is who asked for the run, empty for a scheduled one, which\nnobody requested.",
@@ -71699,8 +72443,17 @@ const docTemplate = `{
                 "claimed_at": {
                     "type": "string"
                 },
+                "continues_run_id": {
+                    "type": "string",
+                    "example": "sr_81ff20"
+                },
                 "created_at": {
                     "type": "string"
+                },
+                "data": {
+                    "description": "Data is the new version of a file that started a data event run (#2439),\nas its script reads run.data, and Files the versions the run asked to\nhave approved. Both are for a reader of the whole run: a file's name is\nnot everybody's to read.",
+                    "type": "object",
+                    "additionalProperties": {}
                 },
                 "duration_ms": {
                     "type": "integer",
@@ -71709,6 +72462,12 @@ const docTemplate = `{
                 "error": {
                     "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
                     "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/runwait.File"
+                    }
                 },
                 "finished_at": {
                     "type": "string"
@@ -71771,6 +72530,9 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {}
                 },
+                "plan": {
+                    "$ref": "#/definitions/runwait.Counts"
+                },
                 "progress": {
                     "description": "Progress is the run's latest platform.progress report (#1847): how far a\nrunning run has got, or the last thing a finished one said.",
                     "allOf": [
@@ -71782,6 +72544,11 @@ const docTemplate = `{
                 "reclaims": {
                     "description": "Reclaims, the holder and Attempts are the run's queue history (#1860):\nhow many times it was taken over from a worker that stopped reporting,\nwho holds it now and until when, when that worker last reported, and\nhow each earlier attempt ended.",
                     "type": "integer"
+                },
+                "request_id": {
+                    "description": "RequestID is the approval request a run that planned its writes filed\n(#2438), for a reader of the whole run; ContinuesRunID the run whose\napproval started this one; and Plan how many calls it planned and sent.",
+                    "type": "string",
+                    "example": "apr_4c1f"
                 },
                 "requested_by": {
                     "description": "RequestedBy is who asked for the run, empty for a scheduled one, which\nnobody requested.",
@@ -71963,6 +72730,15 @@ const docTemplate = `{
                     "type": "string",
                     "example": "upstream"
                 },
+                "continues_run_id": {
+                    "type": "string",
+                    "example": "sr_81ff20"
+                },
+                "data": {
+                    "description": "Data is the new version of a file that started a data event run (#2439),\nas its script reads run.data, and Files the versions the run asked to\nhave approved. Both are for a reader of the whole run: a file's name is\nnot everybody's to read.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
                 "duration_ms": {
                     "type": "integer",
                     "example": 1840
@@ -71970,6 +72746,12 @@ const docTemplate = `{
                 "error": {
                     "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
                     "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/runwait.File"
+                    }
                 },
                 "finished_at": {
                     "type": "string"
@@ -72002,6 +72784,13 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "plan": {
+                    "$ref": "#/definitions/runwait.Counts"
+                },
                 "progress": {
                     "description": "Progress is the run's latest platform.progress report (#1847): how far a\nrunning run has got, or the last thing a finished one said.",
                     "allOf": [
@@ -72009,6 +72798,11 @@ const docTemplate = `{
                             "$ref": "#/definitions/script.RunProgress"
                         }
                     ]
+                },
+                "request_id": {
+                    "description": "RequestID is the approval request a run that planned its writes filed\n(#2438), for a reader of the whole run; ContinuesRunID the run whose\napproval started this one; and Plan how many calls it planned and sent.",
+                    "type": "string",
+                    "example": "apr_4c1f"
                 },
                 "requested_by": {
                     "description": "RequestedBy is who asked for the run, empty for a scheduled one, which\nnobody requested.",
@@ -72023,7 +72817,7 @@ const docTemplate = `{
                     "example": "script_a1b2c3d4"
                 },
                 "script_name": {
-                    "description": "ScriptName is the script's display name, falling back to its name. It is\nempty only for a run whose script is outside the listing this answer\nresolved names from, and a client shows the id in that case.",
+                    "description": "ScriptName is the script's display name, falling back to its name, and\nOwnerEmail is whose it is. Both come with the run (#3226) and are empty\nonly when the script no longer exists; a client shows the id then.",
                     "type": "string",
                     "example": "Daily Sales Report"
                 },
@@ -72757,6 +73551,10 @@ const docTemplate = `{
                 },
                 "value": {
                     "type": "string"
+                },
+                "waiting": {
+                    "description": "Waiting creates the secret with no value, for an administrator to enter later. Sent with a value, or for a secret that already has one, it is refused.",
+                    "type": "boolean"
                 }
             }
         },
@@ -72843,6 +73641,10 @@ const docTemplate = `{
                 "created_by": {
                     "type": "string"
                 },
+                "created_by_agent": {
+                    "description": "CreatedByAgent is whether an agent created it for CreatedBy.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -72858,7 +73660,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "totp": {
-                    "description": "TOTP is a totp secret's code parameters, read from the otpauth URI it\nwas saved as; absent for a value secret. The seed is never returned.",
+                    "description": "TOTP is a totp secret's code parameters, read from the otpauth URI it\nwas saved as; absent for a value secret and for a seed not entered\nyet. The seed is never returned.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/totp.Params"
@@ -72870,6 +73672,10 @@ const docTemplate = `{
                 },
                 "updated_by": {
                     "type": "string"
+                },
+                "waiting": {
+                    "description": "Waiting is whether an administrator created it with no value yet: every\nuse of it is refused until one is entered (#3199).",
+                    "type": "boolean"
                 }
             }
         },
@@ -73107,6 +73913,10 @@ const docTemplate = `{
                     "description": "EventID is the audit event's id, which the admin events surface\naddresses a single row by.",
                     "type": "string",
                     "example": "evt_a1b2c3d4e5f6"
+                },
+                "held": {
+                    "description": "Held is a call that ran nothing: it waited for a person, or a planned\nrun recorded it. It is neither a success nor a failure.",
+                    "type": "boolean"
                 },
                 "purpose": {
                     "description": "Purpose is the reason the agent stated for this call (#1317). Empty\non a call the platform does not gate and on rows older than it.",
@@ -76737,6 +77547,13 @@ const docTemplate = `{
                 "decision_comment": {
                     "type": "string"
                 },
+                "expires_at": {
+                    "description": "ExpiresAt is when a request nobody decided ends.",
+                    "type": "string"
+                },
+                "file": {
+                    "$ref": "#/definitions/approval.File"
+                },
                 "handlers": {
                     "description": "Handlers are the policies that held the call, with what each said.",
                     "type": "array",
@@ -76749,12 +77566,15 @@ const docTemplate = `{
                     "example": "apr_0f3c9d2e"
                 },
                 "kind": {
-                    "description": "Kind is what the request is about: call, handler_version, form or\nsite.",
+                    "description": "Kind is what the request is about: call, handler_version, form, site,\napplication, plan or file.",
                     "type": "string"
                 },
                 "operation": {
                     "type": "string",
                     "example": "addSubscribers"
+                },
+                "plan": {
+                    "$ref": "#/definitions/approval.Plan"
                 },
                 "purpose": {
                     "type": "string",
@@ -76773,6 +77593,11 @@ const docTemplate = `{
                 },
                 "requester_persona": {
                     "type": "string"
+                },
+                "run_id": {
+                    "description": "RunID is the run that waits on the request.",
+                    "type": "string",
+                    "example": "sr_7d02c1"
                 },
                 "script_id": {
                     "type": "string"

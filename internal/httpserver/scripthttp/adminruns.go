@@ -25,19 +25,10 @@ import (
 // complete while silently returning half of it.
 const adminRunListLimit = 50
 
-// adminRun is one run in the operator's listing. It carries the script id the
-// run belongs to, because a listing across scripts is unreadable without it;
-// the page resolves the id to a name from the script listing it already holds,
-// rather than this route joining a name onto every row.
-type adminRun struct {
-	portalRun
-	ScriptID string `json:"script_id"`
-}
-
 // adminRunListResponse is the operator run-listing payload.
 type adminRunListResponse struct {
-	Data  []adminRun `json:"data"`
-	Total int        `json:"total" example:"42"`
+	Data  []portalScriptRun `json:"data"`
+	Total int               `json:"total" example:"42"`
 	// Limit is the cap this answer was read under. A page that filled it has
 	// older runs behind it, and saying so is the difference between a listing
 	// that ended and one that was truncated.
@@ -47,7 +38,7 @@ type adminRunListResponse struct {
 // listRuns returns recent runs across every script.
 //
 // @Summary      List managed-script runs
-// @Description  Returns recent runs across every script, newest first, with what triggered each one, how it ended, how long it took, and how many outputs it produced. The operator view of what the platform has been running unattended.
+// @Description  Returns recent runs across every script, newest first, with what triggered each one, how it ended, how long it took, how many outputs it produced, and the name and owner of the script it belongs to (both empty when the script no longer exists). The operator view of what the platform has been running unattended.
 // @Tags         Scripts
 // @Produce      json
 // @Param        status    query  string  false  "Filter by run status"
@@ -72,9 +63,9 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list runs")
 		return
 	}
-	out := make([]adminRun, 0, len(runs))
+	out := make([]portalScriptRun, 0, len(runs))
 	for i := range runs {
-		out = append(out, adminRun{portalRun: summarizeRun(&runs[i]), ScriptID: runs[i].ScriptID})
+		out = append(out, listedRun(&runs[i], summarizeRun(&runs[i])))
 	}
 	// Limit is echoed so a caller can tell a listing that ended from one that
 	// was cut off: len(out) == Limit means there is more history behind it.

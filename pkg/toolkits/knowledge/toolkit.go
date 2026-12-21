@@ -82,7 +82,8 @@ type applyKnowledgeInput struct {
 	// (toReviewItems): each is the full insight record, including the insight_text
 	// body, with the uncapped suggested_actions array replaced by
 	// suggested_actions_count. Carrying the body lets a review pass read every
-	// insight without a per-insight fetch (#724). It is how an agent enumerates the
+	// insight without a per-insight fetch (#724). With InsightIDs it returns those
+	// insights instead, their suggested_actions included (#3224). It is how an agent enumerates the
 	// review queue; the relevance-ranked search tool cannot list it completely.
 	// Limit defaults to DefaultLimit and is capped at MaxLimit; Offset is the page
 	// start. A page is additionally bounded by a byte budget so the response never
@@ -91,6 +92,10 @@ type applyKnowledgeInput struct {
 	Itemize bool `json:"itemize,omitempty"`
 	Limit   int  `json:"limit,omitempty"`
 	Offset  int  `json:"offset,omitempty"`
+	// OmitCandidatePages leaves each insight's candidate pages, and their
+	// sections, out of an itemized bulk_review, and gives their room to
+	// insights (#3224).
+	OmitCandidatePages bool `json:"omit_candidate_pages,omitempty"`
 }
 
 // ApplyConfig configures the apply_knowledge tool.
@@ -418,8 +423,12 @@ func AgeDays(t, now time.Time) int {
 }
 
 // handleBulkReview summarizes the pending review queue. The default (counts-only)
-// path stays cheap and bounded; itemize:true enumerates the whole queue.
+// path stays cheap and bounded; itemize:true enumerates the whole queue, and
+// insight_ids returns the insights it names in full.
 func (t *Toolkit) handleBulkReview(ctx context.Context, input applyKnowledgeInput) (*mcp.CallToolResult, any, error) {
+	if len(input.InsightIDs) > 0 {
+		return t.reviewNamed(ctx, input)
+	}
 	if input.Itemize {
 		return t.bulkReviewItemized(ctx, input)
 	}
@@ -477,9 +486,9 @@ func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeIn
 		byConfidence[pending[i].Confidence]++
 	}
 
-	page := pageInsightsBudgeted(pending, input.Offset, input.Limit, bulkReviewItemBudgetBytes)
+	shape := reviewShape{pages: !input.OmitCandidatePages}
+	page := pageInsightsBudgeted(pending, input.Offset, input.Limit, bulkReviewItemBudgetBytes, shape.size)
 	entities, entitiesTruncated := boundedEntitySummaries(pending, maxBulkReviewEntitySummaries)
-	items, sections := t.withCandidates(ctx, toReviewItems(page.insights))
 	now := time.Now()
 	oldest, over30d := pendingStalenessFromInsights(pending, pendingStalenessCutoff(now))
 	result := map[string]any{
@@ -488,17 +497,28 @@ func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeIn
 		"by_category":   byCategory,
 		"by_confidence": byConfidence,
 		"note":          bulkReviewScopeNote,
-		"insights":      items,
-		"sections":      sections,
-		"returned":      len(page.insights),
-		"offset":        page.offset,
 	}
+	t.addReviewPage(ctx, result, page, shape)
 	addStalenessRollup(result, oldest, over30d, now)
 	if entitiesTruncated {
 		// by_entity was capped to the busiest entities so the response stays
 		// bounded; the full per-insight entity_urns remain on each insight.
 		result["by_entity_truncated"] = true
 	}
+	return toolkit.JSONResultTyped(result)
+}
+
+// addReviewPage adds one page of insights to an itemized review's answer: the
+// items in shape, the sections of their candidate pages when shape has them,
+// and where the page starts and the next one does.
+func (t *Toolkit) addReviewPage(ctx context.Context, result map[string]any, page budgetedPage, shape reviewShape) {
+	items := shape.items(page.insights)
+	if shape.pages {
+		items, result["sections"] = t.withCandidates(ctx, items)
+	}
+	result["insights"] = items
+	result["returned"] = len(items)
+	result["offset"] = page.offset
 	if page.next >= 0 {
 		result["next_offset"] = page.next
 	}
@@ -508,25 +528,29 @@ func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeIn
 		// Page on with next_offset to read the rest (#724).
 		result["page_size_capped"] = true
 	}
-	return toolkit.JSONResultTyped(result)
 }
 
 // bulkReviewItem is the per-insight shape returned by itemized bulk_review. It is
 // the full Insight (so every field a reviewer had before this change, including
 // session_id, persona and related_columns, is preserved and no per-insight fetch
-// is needed, #724) with one substitution: the suggested_actions array is hidden
-// and replaced by suggested_actions_count. suggested_actions carry uncapped query
-// SQL, so including them inline let a single insight overflow the output token
-// limit and stall paging; the full array remains available via fetch
-// mcp:insight:<id>. The outer SuggestedActions field shadows the embedded one (same
-// JSON name, shallower depth) so the array is omitted from the output.
+// is needed, #724) with one substitution: in a listing of the queue the
+// suggested_actions array is hidden and replaced by suggested_actions_count.
+// suggested_actions carry uncapped query SQL, so including them inline let a
+// single insight overflow the output token limit and stall paging; a reviewer
+// reads them by naming the insight in insight_ids (#3224). The outer
+// SuggestedActions field shadows the embedded one (same JSON name, shallower
+// depth), and nil leaves the key out.
 type bulkReviewItem struct {
 	Insight
-	SuggestedActions      []SuggestedAction `json:"suggested_actions,omitempty"`
+	SuggestedActions      []SuggestedAction `json:"suggested_actions,omitzero"`
 	SuggestedActionsCount int               `json:"suggested_actions_count"`
+	// SuggestedActionsTruncated reports that the insight alone was longer than
+	// an answer holds, so what it suggests was cut to fit.
+	SuggestedActionsTruncated bool `json:"suggested_actions_truncated,omitempty"`
 	// CandidatePages are the knowledge pages the insight is closest to, at
-	// most three, best first (#2985); [] for none.
-	CandidatePages []CandidatePage `json:"candidate_pages"`
+	// most three, best first (#2985); [] for none, and nil, which leaves the
+	// key out, when the reviewer asked for none.
+	CandidatePages []CandidatePage `json:"candidate_pages,omitzero"`
 }
 
 // withCandidates sets each item's candidate pages and returns the sections of
@@ -544,23 +568,6 @@ func (t *Toolkit) withCandidates(ctx context.Context, items []bulkReviewItem) ([
 	b, _ := json.MarshalIndent(items, "", "  ") // no field of an item can fail to marshal
 	found.fit(bulkReviewItemBudgetBytes - len(b))
 	return items, found.Sections
-}
-
-// toReviewItem wraps one insight as a review item: the suggested_actions array is
-// dropped from the embedded copy and replaced by its count.
-func toReviewItem(in Insight) bulkReviewItem {
-	count := len(in.SuggestedActions)
-	in.SuggestedActions = nil
-	return bulkReviewItem{Insight: in, SuggestedActionsCount: count, CandidatePages: []CandidatePage{}}
-}
-
-// toReviewItems maps insights to the review-item shape.
-func toReviewItems(insights []Insight) []bulkReviewItem {
-	items := make([]bulkReviewItem, len(insights))
-	for i := range insights {
-		items[i] = toReviewItem(insights[i])
-	}
-	return items
 }
 
 // collectPending returns every pending insight in the global review queue by
@@ -627,7 +634,7 @@ func pageInsights(all []Insight, offset, limit int) (page []Insight, usedOffset,
 }
 
 // bulkReviewItemBudgetBytes bounds the cumulative serialized size of the insights
-// returned by one itemized bulk_review page (measured by reviewItemSize against the
+// returned by one itemized bulk_review page (measured by reviewShape.size against the
 // emitted indented form), so a queue of large insights never pushes the response
 // past the MCP tool output token limit (#724). It is chosen together with
 // maxBulkReviewEntitySummaries so their joint worst case (this budget of insights
@@ -650,46 +657,34 @@ type budgetedPage struct {
 // size past byteBudget, so an itemized bulk_review page stays under the output cap
 // regardless of individual insight sizes (#724). At least one insight is always
 // returned when offset is in range, so paging always makes progress; this is safe
-// because the projected item (toReviewItems) drops the only uncapped field
-// (suggested_actions), leaving the body (capped at MaxInsightTextLen) the largest
-// part, so no single item approaches the output cap. The result's capped field
-// reports whether the byte budget, rather than the limit or the end of the queue,
-// ended the page.
-func pageInsightsBudgeted(all []Insight, offset, limit, byteBudget int) budgetedPage {
+// because the only uncapped field (suggested_actions) is dropped from a listing and
+// cut to the budget otherwise (fitActions), leaving the body (capped at
+// MaxInsightTextLen) the largest part, so no single item approaches the output cap.
+// The result's capped field reports whether the byte budget, rather than the limit
+// or the end of the queue, ended the page. size is what one insight takes of it.
+func pageInsightsBudgeted(all []Insight, offset, limit, byteBudget int, size func(Insight) int) budgetedPage {
 	start, end := normalizeWindow(offset, limit, len(all))
 	if start >= len(all) {
 		return budgetedPage{insights: []Insight{}, offset: start, next: -1}
 	}
-	size := 0
+	used := 0
 	i := start
 	capped := false
 	for ; i < end; i++ {
-		itemSize := reviewItemSize(all[i])
+		itemSize := size(all[i])
 		// Always include the first insight of the page so a single large insight
 		// does not stall paging; stop before a later insight overflows the budget.
-		if i > start && size+itemSize > byteBudget {
+		if i > start && used+itemSize > byteBudget {
 			capped = true
 			break
 		}
-		size += itemSize
+		used += itemSize
 	}
 	page := budgetedPage{insights: all[start:i], offset: start, next: i, capped: capped}
 	if i >= len(all) {
 		page.next = -1
 	}
 	return page
-}
-
-// reviewItemSize reports the serialized size of the review item for an insight,
-// measured against the same indented form jsonResult emits so the byte budget
-// reflects the bytes actually sent. It marshals the projected item (rather than
-// estimating per field) so the budget cannot drift as the item shape changes;
-// json.Marshal of the item cannot fail (no unmarshalable fields), so the error is
-// intentionally ignored. The second marshal here (jsonResult re-marshals the whole
-// response) is negligible against the budget it guards.
-func reviewItemSize(in Insight) int {
-	b, _ := json.MarshalIndent(toReviewItem(in), "", "  ")
-	return len(b) + candidatePagesReserve
 }
 
 // candidatePagesReserve is the room an item's candidate pages take, set after
@@ -1005,7 +1000,7 @@ func (t *Toolkit) handleApproveReject(ctx context.Context, input applyKnowledgeI
 	var errors []string
 	for _, id := range input.InsightIDs {
 		// Get current insight to validate transition
-		insight, err := t.store.Get(ctx, id)
+		insight, err := openInsight(ctx, t.store, id)
 		if err != nil {
 			errors = append(errors, fmt.Sprintf("%s: not found", id))
 			continue

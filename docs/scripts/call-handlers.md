@@ -121,6 +121,66 @@ writes, the caller, the persona and the time.
 The built-in examples `policy-rate-limit` and `policy-business-hours` are worked
 policies with typed parameters (`manage_script help`).
 
+### Planning a whole run
+
+A policy decides one call at a time, which suits a person or an agent. An
+automation that sends a list in five calls of 500 is one decision, and by the
+time the third call passes a limit two have been sent. With `plan: true` a policy
+plans the automation runs it applies to instead (#2438):
+
+1. The run starts as any run does. At the first write the policy matches, the
+   run is **held**: that write and every one after it, on any connection, is
+   recorded and answered with an empty success carrying `planned: true`. Reads
+   go out as they are.
+2. When the script ends, every policy has been asked about every recorded call,
+   so a policy that counts has counted the whole run.
+3. Under every policy's limit, what was recorded is sent at once, in the same
+   run, and nobody is asked.
+4. Over one, the run files a single request and ends `waiting`. Nothing it
+   planned has been sent.
+5. An approval starts another run (`trigger` `approval`, `continues_run_id`
+   naming the first), which sends exactly the recorded calls, in order, as the
+   script's owner. The connection grant, the persona's rules and every policy
+   are checked again as each is sent; the approval answers the policies that
+   asked, and one that did not ask then holds what is left in a request of its
+   own.
+
+What is recorded: calls that write, statements on an application database, files
+(an export, a published dashboard payload), messages, and the state and result
+the script ends with. A file's own reference is put into later calls once it is
+written.
+
+**A script that needs its writes' answers** (it creates a record and uses its id
+in the next call) sets `NEEDS_ANSWERS = True` at its top level. Its run is
+measured with nothing written, and an approval runs the script again for real, up
+to the approved number of calls and items for each operation, raised by the
+handler's `plan_margin` percent (0 to 100, rounded down). Past that it stops
+before the next write, and the rest is filed as a new request. The same is done
+where the recorded calls cannot be kept: a connection with
+[`keep_call_arguments`](../server/api-gateway.md#keep-call-arguments) off, a
+deployment with no encryption key, or writes over 32 MB together.
+
+**What a held run cannot do**, and says so by failing with nothing sent, unless
+the script sets `NEEDS_ANSWERS`: write inside a database transaction or open one
+that may write, load a table from a file with `copy_in`, or change a stored
+secret. A stored file a call names (`body_ref`, `content_ref`) is recorded by its
+version, so a file saved again while the request waits does not change what is
+sent.
+
+A policy on an application database decides each statement as it is made, and
+`plan` on it starts no plan. Once a policy on another connection has started one,
+the run's statements are held with the rest.
+
+**Where the recorded calls are kept**: encrypted, bound to their request, in
+`script_plans` and nowhere else. A stored secret stays its `{{secret:<name>}}`
+placeholder. They are deleted when the run has sent them, or when the request is
+declined, withdrawn or expires, and are in no log, audit row, notification or
+search index.
+
+**If a send stops partway**, because the upstream refused a call or the worker
+was lost, the run fails saying which call it was and how many were sent. The rest
+are not sent, and nothing is sent again on its own.
+
 ## Transform
 
 `transform(call, result)` returns the result the caller gets. Transforms on a
@@ -203,6 +263,14 @@ call request is decided by the approvers its policies named or an administrator,
 never by its requester unless an administrator (recorded as self-approved).
 Approvers are told once at submission and the requester at the decision.
 
+A planned run's request (type **Plans**) shows each operation with its calls and
+items, every recorded call one at a time, what held it, and whether approving
+sends exactly these calls or runs the automation again under a limit. It is
+decided by the approvers its policies named or an administrator. The script's
+owner may withdraw it, and one nobody decides expires after 7 days; either way
+nothing is sent. Once sent, the request names the run and how much of it went
+out, or the call it stopped at.
+
 Who is emailed about any request in the queue (#2725):
 
 - the requester is never emailed about their own request;
@@ -251,8 +319,8 @@ wrote them.
 `manage_script` `handler_set` with `kind` `policy`, `transform` or `watch` and
 `connection`, `operations`, `personas`, `users`, `conditions` (`in` `path`,
 `body` or `query`, `name`, `equals`), `args`, `timeout_ms`, `on_failure`,
-`items_path`, `writes`, `protected` and `order`; a change sends only what it
-changes. `approve: true` approves the script's latest version for handlers as
+`items_path`, `writes`, `plan`, `plan_margin`, `protected` and `order`; a change
+sends only what it changes. `approve: true` approves the script's latest version for handlers as
 the administrator. `handler_get` adds the latest failures for an administrator.
 
 `handler_test` is the test panel for an agent: every handler on `connection`
@@ -262,8 +330,15 @@ that do not apply, and the outcome, without calling the upstream and without
 spending a counter or an allowance. A handler's own reads do run.
 
 `manage_approval` `submit` with `kind` `call` files a held call; `list` takes
-`kind` (`call`, `handler_version`, `form`, `site`) and `purpose`; `decide` on a
-call request takes `calls` and `until` (RFC 3339).
+`kind` (`call`, `plan`, `handler_version`, `form`, `site`) and `purpose`; `decide`
+on a call request takes `calls` and `until` (RFC 3339). `get` with `call` returns
+one recorded call of a planned run by its number, and `decide` with `decision`
+`withdraw` takes back one's own.
+
+A run says of its plan (`manage_script get_run`, `run_script`): `plan` with
+`calls` and `items` planned, `approved`, and `sent` and `sent_items`; `request_id`
+of the request it waits on; and `continues_run_id` of the run whose plan it
+sends. A waiting run ends `approved`, `declined`, `withdrawn` or `expired`.
 
 ## In the portal
 
@@ -278,7 +353,12 @@ call request takes `calls` and `until` (RFC 3339).
   them, with **Approve version N** for an administrator. Opening one shows what
   it matches, its version and, for an administrator, Edit, Turn on or off and
   its failures.
-- **Approvals** filters by type (Calls, Handler versions, Forms, Sites). A held
+- A policy's form asks **In an automation**: decide each call as it is made, or
+  plan the whole run first, with **Extra room on a second run (%)**.
+- An automation's **Run history** shows a planned run's status (Waiting for
+  approval, Approved, Declined, Withdrawn, Expired) and what it planned or sent.
+  Opening one follows the plan, its request and the run that sent it.
+- **Approvals** filters by type (Calls, Plans, Handler versions, Forms, Sites). A held
   call shows the platform's reading of it, what held it, who decides, and the
   requester's calls of the operation in the last 24 hours (when, how many items,
   whether each ran, ran on an allowance, failed, was held or was refused); an
@@ -296,8 +376,10 @@ call request takes `calls` and `until` (RFC 3339).
 | `GET /api/v1/portal/handlers/{id}/failures` | A tool-call handler's newest failures |
 | `GET /api/v1/portal/approvals/{id}/calls` | A held call's requester's calls of its operation in the last 24 hours, never their arguments |
 
-Every route but the last is an administrator's; the last answers whoever may
-read the request. Adding, changing, enabling and deleting go through the
+| `GET /api/v1/portal/approvals/{id}/plan/{n}` | One recorded call of a pending planned run, by its number |
+
+The two approval routes answer whoever may read the request; the rest are an
+administrator's. Adding, changing, enabling and deleting go through the
 [handler routes](handlers.md#routes) with the kind's settings.
 
 ## Tables
@@ -308,3 +390,9 @@ Migration `000248` adds `call_handlers` (with a `pg_notify` trigger),
 the call request's columns on `approval_requests`, its subject `call` and the
 purposes `call_allowance` and `call_handler`; and the three kinds in the
 `script_handlers` view.
+
+Migration `000330` adds `script_plans` (a planned run's recorded calls, sealed,
+and its limits), `plan` and `plan_margin` on `call_handlers`, the request's
+subject `plan`, its `run_id`, `plan`, `expires_at` and status `expired`, and
+`request_id` and `continues_run_id` on `script_runs` with the statuses `waiting`,
+`approved`, `declined`, `withdrawn` and `expired` and the trigger `approval`.

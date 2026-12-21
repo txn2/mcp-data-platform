@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptfile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 )
 
@@ -30,8 +30,8 @@ func TestRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, scriptsession.ResourceRead, gotTool)
 	assert.Equal(t, map[string]any{"resource": "mcp:resource:r1"}, gotArgs)
-	s, ok := v.(*starlarkstruct.Struct)
-	require.True(t, ok, "the read is a struct")
+	s, ok := v.(*scriptfile.File)
+	require.True(t, ok, "the read is a file")
 	field := func(name string) starlark.Value {
 		f, err := s.Attr(name)
 		require.NoError(t, err)

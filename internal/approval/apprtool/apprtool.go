@@ -52,6 +52,8 @@ type Input struct {
 	Calls     int            `json:"calls,omitempty"`
 	// Until is decide's deadline for an allowance, in RFC 3339.
 	Until string `json:"until,omitempty"`
+	// Call is get's: the number of a plan's recorded call to read (#2438).
+	Call int `json:"call,omitempty"`
 }
 
 // CallHolder asks a held call's policies again for the request submit files
@@ -99,7 +101,14 @@ const description = "Approvals: a request for an administrator's decision. A for
 	"APPROVAL_REQUIRED and submit with kind call, the tool, its arguments, calls and a reason files it. Approved, it is " +
 	"an allowance: that many more calls of the operation, by the requester, on the connection, until a deadline; the " +
 	"person makes the call again to use it. A call request is decided by the approvers its policies named or an " +
-	"administrator, never by its requester unless an administrator. Every other request is decided by administrators, " +
+	"administrator, never by its requester unless an administrator. An automation whose run a policy plans (#2438) waits on one " +
+	"request, kind plan, for everything it would send: its calls and items by operation, and with get call=<n> each recorded " +
+	"call. Approving it sends exactly those calls, or for a script that sets NEEDS_ANSWERS runs it again up to the counts shown; " +
+	"it is decided as a call request is, its requester withdraws it (decision withdraw), and undecided it expires after 7 days. " +
+	"An automation that calls platform.require_approved(ref) (#2439) waits on a request, kind file, for one version of a resource or " +
+	"an asset: read that version before deciding, with fetch or manage_resource, which open it only if you could already. Approving it covers " +
+	"that version alone and starts every run that waits for it; the people and personas named decide it, or an administrator, never the " +
+	"automation's owner unless an administrator. Every other request is decided by administrators, " +
 	"their own included (recorded as self-approved). list answers your own requests and those naming you, or for an " +
 	"administrator every request (status, kind and purpose filter it)."
 
@@ -128,19 +137,20 @@ func schema() map[string]any {
 			},
 			"reason": str("submit: why, for the administrator deciding it."),
 			"id":     str("get, decide: the request's id."),
+			"call":   num("get on a plan request: also answer this one of its recorded calls, from 1, with the arguments it sends."),
 			"decision": map[string]any{
-				keyType: typString, keyEnum: []string{approval.DecisionApprove, approval.DecisionDeny},
-				keyDesc: "decide: approve or deny.",
+				keyType: typString, keyEnum: []string{approval.DecisionApprove, approval.DecisionDeny, approval.DecisionWithdraw},
+				keyDesc: "decide: approve or deny; withdraw takes back a plan or file request of your own.",
 			},
 			"comment": str("decide: a note the requester reads."),
 			"status": map[string]any{
 				keyType: typString,
-				keyEnum: []string{approval.StatusPending, approval.StatusApproved, approval.StatusDenied},
+				keyEnum: []string{approval.StatusPending, approval.StatusApproved, approval.StatusDenied, approval.StatusWithdrawn, approval.StatusExpired},
 				keyDesc: "list: only requests with this status.",
 			},
 			"limit": num("list: how many requests, newest first (default 100)."),
 			"kind": map[string]any{
-				keyType: typString, keyEnum: []string{approval.KindCall, approval.KindHandlerVersion, approval.KindForm, approval.KindSite},
+				keyType: typString, keyEnum: []string{approval.KindCall, approval.KindHandlerVersion, approval.KindForm, approval.KindSite, approval.KindPlan, approval.KindFile},
 				keyDesc: "submit: call files a held tool call (tool, arguments, calls, reason); list: only requests of this kind.",
 			},
 			"tool":      str("submit with kind call: the tool the held call was made with."),
@@ -203,7 +213,7 @@ func (t *Tool) run(ctx context.Context, actor approval.Actor, in Input) (any, er
 		}
 		return listed{Requests: rs, Count: len(rs)}, nil
 	case CmdGet:
-		return s.Get(ctx, actor, in.ID)
+		return t.get(ctx, actor, in)
 	case CmdDecide:
 		a, err := allowanceOf(in)
 		if err != nil {
@@ -212,6 +222,24 @@ func (t *Tool) run(ctx context.Context, actor approval.Actor, in Input) (any, er
 		return s.DecideAllowance(ctx, actor, in.ID, approval.Ruling{Decision: in.Decision, Comment: in.Comment, Allowance: a})
 	}
 	return nil, &approval.RefusedError{Msg: fmt.Sprintf("unknown command %q: one of %v", in.Command, Commands)}
+}
+
+// read is what get answers: the request, and the recorded call asked for.
+type read struct {
+	*approval.Request
+	Call *approval.PlanCall `json:"call,omitempty"`
+}
+
+func (t *Tool) get(ctx context.Context, actor approval.Actor, in Input) (any, error) {
+	r, err := t.Service.Get(ctx, actor, in.ID)
+	if err != nil || in.Call == 0 {
+		return read{Request: r}, err
+	}
+	call, err := t.Service.PlanCall(ctx, actor, in.ID, in.Call)
+	if err != nil {
+		return nil, err
+	}
+	return read{Request: r, Call: call}, nil
 }
 
 // submitCall files a held call: the policies are asked again, so the

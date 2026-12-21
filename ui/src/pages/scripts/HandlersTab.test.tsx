@@ -146,6 +146,7 @@ describe("HandlersTab", () => {
       "Form",
       "Schedule",
       "Webhook",
+      "Data event",
       "Policy",
       "Transform",
       "Watch",

@@ -67,12 +67,26 @@ function factsOf(h: CallHandlerDetail, latest: number): [string, string, boolean
     ["Operations", operationsText(h), true],
   ];
   if (h.conditions.length > 0) facts.push(["Only when", conditionsText(h), true]);
-  if (h.kind === "policy" && h.items_path) facts.push(["Items", h.items_path, true]);
+  if (h.kind === "policy") facts.push(...policyFacts(h));
   const protects = h.protected ?? [];
   if (h.kind === "transform" && protects.length > 0) facts.push(["Protects", protects.join(", "), true]);
   if (h.kind !== "watch") facts.push(["Time limit", `${h.timeout_ms.toLocaleString()} ms; on failure ${failureWords(h.on_failure)}`, false]);
   facts.push(["Version", versionText(h, latest), false]);
   return facts;
+}
+
+// policyFacts are a policy's own: what counts as an item, and how it decides
+// an automation's calls.
+function policyFacts(h: CallHandlerDetail): [string, string, boolean][] {
+  const facts: [string, string, boolean][] = [];
+  if (h.items_path) facts.push(["Items", h.items_path, true]);
+  if (h.plan) facts.push(["In an automation", planWords(h.plan_margin ?? 0), false]);
+  return facts;
+}
+
+// planWords is what a policy that plans whole runs does with one (#2438).
+function planWords(margin: number): string {
+  return margin > 0 ? `The whole run is planned first; a second run may go ${margin}% over` : "The whole run is planned first";
 }
 
 function Fact({ term, value, mono }: { term: string; value: string; mono: boolean }) {

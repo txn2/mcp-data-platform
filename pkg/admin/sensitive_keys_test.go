@@ -6,6 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	"github.com/txn2/mcp-data-platform/internal/connredacted"
 )
 
 // An S3 session token and session_login headers are redacted on a connection
@@ -17,9 +19,9 @@ func TestSessionCredentialsAreRedacted(t *testing.T) {
 		"session_login_headers": map[string]any{"X-Login-Key": "lk-1", "Ref": "{{secret:login}}"},
 		"static_headers":        map[string]any{"X-API-Key": "sk-1"},
 	}
-	got := redactConnectionConfig(cfg)
-	assert.Equal(t, redactedValue, got["session_token"])
-	assert.Equal(t, map[string]any{"X-Login-Key": redactedValue, "Ref": "{{secret:login}}"}, got["session_login_headers"])
+	got := connredacted.Redact(cfg)
+	assert.Equal(t, connredacted.Placeholder, got["session_token"])
+	assert.Equal(t, map[string]any{"X-Login-Key": connredacted.Placeholder, "Ref": "{{secret:login}}"}, got["session_login_headers"])
 	assert.Equal(t, "https://s3.example.com", got["endpoint"])
 
 	exported, err := yaml.Marshal(map[string]any{"toolkits": map[string]any{"s3": map[string]any{"instances": map[string]any{"a": cfg}}}})

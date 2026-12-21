@@ -3,6 +3,7 @@ package connsecretref
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/sessionlogin"
@@ -125,9 +127,23 @@ func (s scopes) Get(_ context.Context, name string) (secretstore.Secret, error) 
 	return sec, nil
 }
 
+func (s scopes) Waiting(context.Context) ([]string, error) {
+	if _, down := s["down"]; down {
+		return nil, errors.New("database down")
+	}
+	var out []string
+	for name, sec := range s {
+		if sec.Waiting {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
 var known = scopes{
 	"vendor-token": {Name: "vendor-token", AllowConnections: []string{"vendor"}},
 	"finance-only": {Name: "finance-only", AllowConnections: []string{"vendor"}, AllowPersonas: []string{"finance"}},
+	"seed":         {Name: "seed", AllowConnections: []string{"instance"}, Kind: secretstore.KindTOTP, Waiting: true},
 }
 
 func TestCheck(t *testing.T) {
@@ -146,12 +162,13 @@ func TestCheck(t *testing.T) {
 		want   string
 	}{
 		"out of scope":                   {known, "mcp", map[string]any{"credential": "{{secret:vendor-token}}"}, `may not be used by connection "instance"`},
-		"missing":                        {known, "api", map[string]any{"credential": "{{secret:nope}}"}, `which does not exist; store it under Admin > Secrets with "instance"`},
+		"missing":                        {known, "api", map[string]any{"credential": "{{secret:nope}}"}, `which does not exist; create it under Admin > Secrets with "instance"`},
 		"personas":                       {known, "mcp", map[string]any{"credential": "{{secret:finance-only}}", "connection_name": "vendor"}, "clear its allow_personas"},
 		"unreadable":                     {known, "api", map[string]any{"credential": "{{secret:down}}"}, "could not be read"},
 		"no store":                       {nil, "api", map[string]any{"credential": "{{secret:vendor-token}}"}, "not available on this deployment"},
 		"malformed":                      {known, "api", map[string]any{"credential": "{{secret:Bad}}"}, "not {{secret:<name>}}"},
 		"one-time code":                  {known, "api", map[string]any{"credential": "{{totp:vendor-token}}"}, "filled only in an api call's request"},
+		"an authenticator's seed":        {known, "api", map[string]any{"credential": "{{secret:seed}}"}, "names a value secret"},
 		"unfilled field":                 {known, "api", map[string]any{"base_url": "https://x/{{secret:vendor-token}}"}, "field base_url names a stored secret"},
 		"a list entry":                   {known, "api", map[string]any{"scopes": []any{"{{secret:vendor-token}}"}}, "field scopes[0] names a stored secret"},
 		"a trino field it does not fill": {known, "trino", map[string]any{"host": "{{secret:vendor-token}}"}, "may be named in password"},
@@ -206,4 +223,54 @@ func TestNames(t *testing.T) {
 	})
 	assert.ElementsMatch(t, []string{"vendor-token", "header-key", "totp:vendor-code"}, got)
 	assert.Equal(t, []string{}, Names(nil))
+}
+
+// failingScopes cannot say which secrets wait.
+type failingScopes struct{ scopes }
+
+func (failingScopes) Waiting(context.Context) ([]string, error) { return nil, errors.New("down") }
+
+func TestWaits(t *testing.T) {
+	ctx := context.Background()
+	cfg := map[string]any{
+		"username": "{{secret:ship-user}}", "password": "{{secret:ship-key}}",
+		"static_headers": map[string]any{"X-Key": "{{secret:known}}"}, keyGoogleKey: "google-key",
+	}
+	w, err := ReadWaits(ctx, scopes{
+		"ship-key": {Name: "ship-key", Waiting: true}, "ship-user": {Name: "ship-user", Waiting: true},
+		"google-key": {Name: "google-key", Waiting: true}, "known": {Name: "known"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ship-key", "ship-user", "google-key"}, w.For(cfg), "in the order the configuration's fields give")
+	assert.Equal(t, []string{}, w.For(map[string]any{"password": "{{secret:known}}"}))
+	assert.Equal(t, []string{}, w.For(map[string]any{"password": "typed"}))
+
+	none, err := ReadWaits(ctx, nil)
+	require.NoError(t, err, "without a store of secrets nothing waits")
+	assert.Equal(t, []string{}, none.For(cfg))
+	_, err = ReadWaits(ctx, failingScopes{})
+	require.ErrorContains(t, err, "which secrets wait for a value")
+}
+
+// TestNotTested is what a test of a connection answers while secrets it names
+// have no value (#3199).
+func TestNotTested(t *testing.T) {
+	assert.Empty(t, NotTested(nil))
+	assert.Equal(t, "Not tested: ship-key has no value yet", NotTested([]string{"ship-key"}))
+	assert.Equal(t, "Not tested: a, b and c have no value yet", NotTested([]string{"a", "b", "c"}))
+
+	wrapped := fmt.Errorf("gateway: upstream %q: %w", "crm", &secretref.WaitingError{Secret: "crm-key", Connection: "crm"})
+	assert.Equal(t, "Not tested: crm-key has no value yet", NotTestedFor(wrapped))
+	assert.Empty(t, NotTestedFor(errors.New("connection refused")))
+}
+
+// TestGoogleKeySecretIsTheFieldTheAuthReads pins the one field that names a
+// secret without a placeholder to its spelling in the code that reads it.
+func TestGoogleKeySecretIsTheFieldTheAuthReads(t *testing.T) {
+	c, err := upstreamauth.Parse("api", "apigateway", "https://h.example.com", map[string]any{
+		keyAuthMode: "oauth", "oauth_grant": "jwt_bearer", keyGoogleKey: "google-key",
+		"oauth_scope": "https://www.googleapis.com/auth/cloud-platform",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "google-key", c.Google.Secret)
 }

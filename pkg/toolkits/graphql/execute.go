@@ -162,6 +162,10 @@ func (t *Toolkit) execute(ctx context.Context, c *conn, body graphQLRequest) (*e
 	start := time.Now()
 	resp, err := c.client.Do(req)
 	if err != nil {
+		if waiting := secretref.Waiting(err); waiting != nil {
+			// A sign-in the transport makes, refused before it was sent.
+			return nil, waiting
+		}
 		apigwmetrics.Record(ctx, metrics, c.cfg.ConnectionName, apigwmetrics.Observation{Failed: true, Duration: time.Since(start)})
 		return nil, &TransportError{Endpoint: c.cfg.EndpointURL, Err: err}
 	}
@@ -226,6 +230,9 @@ func (*Toolkit) newRequest(ctx context.Context, c *conn, payload []byte) (*http.
 		return c.cfg.upstream().PassthroughRequest(ctx, req, c.cfg.ConnectionName)
 	}
 	if err := c.auth.Apply(req); err != nil {
+		if waiting := secretref.Waiting(err); waiting != nil {
+			return nil, waiting
+		}
 		return nil, fmt.Errorf("graphql: applying auth: %w", err)
 	}
 	return req, nil

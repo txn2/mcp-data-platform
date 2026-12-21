@@ -114,6 +114,34 @@ func TestCreate_SkipUnchanged_ChangedBytesAreTheNextVersion(t *testing.T) {
 	}
 }
 
+// An upload by a run held to an older version is compared with the version it
+// would replace: the bytes it was approved to read are a change when a newer
+// version is stored, and the newer ones are not.
+func TestCreate_SkipUnchanged_ByAHeldRunComparesWithWhatIsStored(t *testing.T) {
+	fx := newVersionedHandler(t, okExtractor)
+	approved, newer := []byte("png-bytes-v1"), []byte("png-bytes-v2")
+	_, first := uploadAt(t, fx.handler, "", "Logo", approved)
+	uploadAt(t, fx.handler, ifExistsSkipUnchanged, "Logo", newer)
+	id, _ := first["id"].(string)
+
+	for _, tc := range []struct {
+		content []byte
+		outcome string
+	}{{newer, outcomeUnchanged}, {approved, outcomeRevised}} {
+		req := buildMultipartRequest(t, map[string]string{
+			"scope": "global", "path": "brand", "display_name": "Logo", "description": "logo", ifExistsField: ifExistsSkipUnchanged,
+		}, tc.content, "logo.png")
+		w := httptest.NewRecorder()
+		fx.handler.ServeHTTP(w, req.WithContext(fx.versions.heldTo(id, 1)))
+		if body := decodeJSON(t, w.Body); w.Code != http.StatusOK || body["outcome"] != tc.outcome {
+			t.Errorf("uploading %q answers %d %v, want outcome %s", tc.content, w.Code, body, tc.outcome)
+		}
+	}
+	if head := fx.store.resources[id]; !bytes.Equal(fx.s3.objects[head.S3Key], approved) {
+		t.Errorf("the file holds %q, want what the run uploaded", fx.s3.objects[head.S3Key])
+	}
+}
+
 // A resource whose version predates hashes has nothing to compare against, so
 // its first re-upload is recorded as a version that carries one.
 func TestCreate_SkipUnchanged_AnUnhashedVersionIsRevised(t *testing.T) {

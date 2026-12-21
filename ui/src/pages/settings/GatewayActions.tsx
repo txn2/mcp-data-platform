@@ -6,6 +6,7 @@ import {
 } from "@/api/admin/hooks";
 import type { EnrichmentRule, GatewayProbeTool } from "@/api/admin/types";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { isNotTested, NotTested } from "@/components/secrets/WaitingFor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,51 @@ export { RuleListItem } from "./gateway-actions/RuleListItem";
 export { RuleEditor } from "./gateway-actions/RuleEditor";
 export { DryRunPanel } from "./gateway-actions/DryRunPanel";
 export { Field, JSONField } from "./gateway-actions/Field";
+
+interface GatewayTest {
+  healthy: boolean;
+  message: string;
+  tools?: GatewayProbeTool[];
+}
+
+// TestAnswer is what came of testing or refreshing the connection. One waiting
+// for a secret's value was not opened, so nothing is said about its upstream
+// (#3199).
+function TestAnswer({ result }: { result: GatewayTest }) {
+  if (isNotTested(result.message)) return <NotTested answer={result.message} />;
+  return (
+    <Alert
+      variant={result.healthy ? "success" : "destructive"}
+      className="px-3 py-2"
+    >
+      <AlertTitle className="text-xs">
+        {result.healthy ? "Connected" : "Failed"}
+      </AlertTitle>
+      <AlertDescription className="text-xs">
+        <span>{result.message}</span>
+        {result.tools && result.tools.length > 0 && (
+          <details className="mt-1.5">
+            <summary className="cursor-pointer text-xs uppercase tracking-wider opacity-70">
+              Discovered tools
+            </summary>
+            <ul className="mt-1 space-y-0.5 font-mono">
+              {result.tools.map((t) => (
+                <li key={t.local_name}>
+                  {t.local_name}
+                  {t.description && (
+                    <span className="ml-2 font-sans text-xs opacity-70">
+                      {t.description}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // GatewayActionBar — buttons added to a gateway connection's viewer header
@@ -35,11 +81,7 @@ export function GatewayActionBar({
   const test = useTestGatewayConnection();
   const refresh = useRefreshGatewayConnection();
 
-  const [testResult, setTestResult] = useState<{
-    healthy: boolean;
-    message: string;
-    tools?: GatewayProbeTool[];
-  } | null>(null);
+  const [testResult, setTestResult] = useState<GatewayTest | null>(null);
 
   const handleTest = useCallback(async () => {
     setTestResult(null);
@@ -100,38 +142,7 @@ export function GatewayActionBar({
           Enrichment rules
         </Button>
       </div>
-      {testResult && (
-        <Alert
-          variant={testResult.healthy ? "success" : "destructive"}
-          className="px-3 py-2"
-        >
-          <AlertTitle className="text-xs">
-            {testResult.healthy ? "Connected" : "Failed"}
-          </AlertTitle>
-          <AlertDescription className="text-xs">
-            <span>{testResult.message}</span>
-            {testResult.tools && testResult.tools.length > 0 && (
-              <details className="mt-1.5">
-                <summary className="cursor-pointer text-xs uppercase tracking-wider opacity-70">
-                  Discovered tools
-                </summary>
-                <ul className="mt-1 space-y-0.5 font-mono">
-                  {testResult.tools.map((t) => (
-                    <li key={t.local_name}>
-                      {t.local_name}
-                      {t.description && (
-                        <span className="ml-2 font-sans text-xs opacity-70">
-                          {t.description}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
+      {testResult && <TestAnswer result={testResult} />}
       {/* OAuth status block is rendered by the parent
           ConnectionsPanel via ConnectionOAuthStatusCard so the SAME
           card appears for every connection kind, not just MCP. */}

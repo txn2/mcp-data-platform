@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -203,5 +205,23 @@ func TestPatternReadsAValueBeforeATrailingLiteralWhole(t *testing.T) {
 	}
 	if _, _, ok := p.Read("3031"); ok {
 		t.Fatal("a value without the trailing literal was read")
+	}
+}
+
+// TestAStreamedBodySignsAsAHeldOne: a body too large to hold is signed as it is
+// read, to the value its bytes sign to, in every preset's layout, and one that
+// cannot be read signs nothing.
+func TestAStreamedBodySignsAsAHeldOne(t *testing.T) {
+	body := bytes.Repeat([]byte("a stored file\n"), 10_000)
+	for _, name := range []string{PresetStandardWebhooks, PresetGitHub, PresetStripe, PresetPlatform} {
+		p, ok := LookupPreset(name)
+		require.True(t, ok, name)
+		got, err := p.HeaderFrom("whsec_c2VjcmV0", "msg_1", "1700000000", bytes.NewReader(body))
+		require.NoError(t, err, name)
+		assert.Equal(t, p.Header("whsec_c2VjcmV0", "msg_1", "1700000000", body), got, name)
+
+		got, err = p.HeaderFrom("k", "i", "t", iotest.ErrReader(errors.New("gone")))
+		require.ErrorContains(t, err, "reading the body to sign", name)
+		assert.Empty(t, got, name)
 	}
 }

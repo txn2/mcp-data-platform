@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -65,7 +64,7 @@ const queryIDPrefix = "Query Identifier:"
 func (t *Toolkit) PlatformQueryIDs(ctx context.Context, connection string, extra []string) ([]string, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
+		return nil, t.notFound(connection)
 	}
 	run, release, err := c.explainer(ctx)
 	if err != nil {

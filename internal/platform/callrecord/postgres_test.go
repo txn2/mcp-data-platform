@@ -10,6 +10,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 )
 
 // recordColumns lists the record SELECT columns in scan order: the stored
@@ -20,7 +22,7 @@ var recordColumns = []string{
 	"purpose", "user_id", "user_email", "session_id", "persona",
 	"success", "error_message", "duration_ms", "response_chars",
 	"promoted_urn", "promoted_at", "promoted_by",
-	"rejected_at", "rejected_by", "rejection_note", "created_at", "arguments_not_kept",
+	"rejected_at", "rejected_by", "rejection_note", "created_at", "arguments_not_kept", "files_sent",
 	"satisfied_by", "superseded", "reuse_count", "outcome",
 }
 
@@ -49,7 +51,7 @@ func recordRow(outcome, satisfiedBy string, reuse int, extra ...any) *sqlmock.Ro
 		"Sizing revenue.", "u1", "analyst@example.com", "dps_abc", "data-engineer",
 		true, "", int64(143), 2450,
 		"", nil, "",
-		nil, "", "", testTime(), false,
+		nil, "", "", testTime(), false, nil,
 		nullable(satisfiedBy), false, reuse, outcome,
 	}}
 	cols := recordColumns
@@ -112,7 +114,7 @@ func TestListCarriesADecidedRecordsTimestamps(t *testing.T) {
 		"Sizing revenue.", "u1", "analyst@example.com", "dps_abc", "data-engineer",
 		true, "", int64(143), 2450,
 		"urn:li:query:abc", promoted, "reviewer@example.com",
-		rejected, "reviewer@example.com", "Superseded.", testTime(), true,
+		rejected, "reviewer@example.com", "Superseded.", testTime(), true, []byte(`[{"part":"document","reference":"mcp:resource:r1","version":3,"size_bytes":4,"sha256":"ab"}]`),
 		"asset", false, 0, OutcomeSatisfied,
 	)
 
@@ -127,6 +129,9 @@ func TestListCarriesADecidedRecordsTimestamps(t *testing.T) {
 	require.NotNil(t, got[0].RejectedAt)
 	assert.Equal(t, promoted.UTC(), *got[0].PromotedAt)
 	assert.Equal(t, rejected.UTC(), *got[0].RejectedAt)
+	require.Len(t, got[0].FilesSent, 1)
+	assert.Equal(t, "document", got[0].FilesSent[0].Part)
+	assert.Equal(t, 3, got[0].FilesSent[0].Version)
 	assert.False(t, got[0].Promotable(), "a decided record is no longer offered")
 }
 
@@ -514,4 +519,17 @@ func TestCatalogReadFailures(t *testing.T) {
 		_, err := store.List(context.Background(), Filter{})
 		require.Error(t, err)
 	})
+}
+
+// TestFilesSentReadBackAsWritten: a call's sent files are kept as what they
+// were, and a call that sent none keeps nothing.
+func TestFilesSentReadBackAsWritten(t *testing.T) {
+	none, err := encodeFilesSent(nil)
+	require.NoError(t, err)
+	assert.False(t, none.Valid)
+
+	sent := []requestbody.Sent{{Part: "document", Reference: "mcp:resource:r1", Version: 3}}
+	kept, err := encodeFilesSent(sent)
+	require.NoError(t, err)
+	assert.Equal(t, sent, decodeFilesSent([]byte(kept.String)))
 }

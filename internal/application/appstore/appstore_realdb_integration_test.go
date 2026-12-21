@@ -293,3 +293,33 @@ func TestRealDB_CreateRefusesANameASiteHolds(t *testing.T) {
 	require.ErrorIs(t, apps.Create(ctx, &application.Application{Name: "shop", OwnerEmail: owner, CreatedBy: owner}), application.ErrNameTaken)
 	require.NoError(t, apps.Create(ctx, &application.Application{Name: "free", OwnerEmail: owner, CreatedBy: owner}), "a name no site holds is free")
 }
+
+// TestRealDB_ScriptsOf reads the scripts an application holds and no other
+// part, by name; a script deleted since, whose part outlives it, is left out
+// (#3200).
+func TestRealDB_ScriptsOf(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s, scripts := New(db), scriptstore.New(db)
+	app := &application.Application{Name: "shop", OwnerEmail: owner, CreatedBy: owner}
+	require.NoError(t, s.Create(ctx, app))
+	of := ScriptsOf(db)
+	none, err := of(ctx, "shop")
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, none)
+
+	b, a, gone := newScript(ctx, t, scripts, "shop-b"), newScript(ctx, t, scripts, "shop-a"), newScript(ctx, t, scripts, "shop-gone")
+	newScript(ctx, t, scripts, "elsewhere")
+	for _, sc := range []*script.Script{b, a, gone} {
+		require.NoError(t, s.AddPart(ctx, app.ID, application.Part{Kind: application.KindScript, ID: sc.ID, AddedBy: owner}))
+	}
+	assetID := newAsset(ctx, t, portalstore.NewPostgresAssetStore(db, nil), portalversions.NewPostgres(db, nil, nil, nil), 1)
+	require.NoError(t, s.AddPart(ctx, app.ID, application.Part{Kind: application.KindAsset, ID: assetID, AddedBy: owner}))
+	_, err = scripts.Delete(ctx, gone.ID)
+	require.NoError(t, err)
+	for _, ref := range []string{"shop", app.ID} {
+		held, err := of(ctx, ref)
+		require.NoError(t, err)
+		assert.Equal(t, []string{a.ID, b.ID}, held)
+	}
+}

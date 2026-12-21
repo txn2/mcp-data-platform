@@ -169,3 +169,15 @@ func TestScriptRun_EveryCauseHasItsOwnSentence(t *testing.T) {
 		t.Errorf("unknown cause = %q", got)
 	}
 }
+
+// TestScriptRunAlert_ARunAnApprovalStarted says what started it (#2438).
+func TestScriptRunAlert_ARunAnApprovalStarted(t *testing.T) {
+	p := scriptRunNotification().Payload
+	p.Trigger = "approval"
+	if got := scriptRunSubject(p); got != `The approved automation "daily-sales" failed` {
+		t.Errorf("subject = %q", got)
+	}
+	if got := scriptRunBody(p); !strings.HasPrefix(got, "The platform started this run when what the automation planned was approved") {
+		t.Errorf("body = %q", got)
+	}
+}

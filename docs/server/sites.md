@@ -624,7 +624,7 @@ manage_site command=capture site=city-news environment=dev path=/blog/launch/ si
 It returns the picture, the files that did not load, and whether the page is wider
 than the screen. `size` is `phone` (390 by 844 pixels), `tablet` (820 by 1,180) or
 `desktop` (1,280 by 800, the default); a phone and a tablet are drawn as touch
-screens. `resource` files the picture in a folder the caller can write to. A path the
+screens. `height` draws any of them taller or shorter (#3228). `resource` files the picture in a folder the caller can write to. A path the
 site does not have draws its Not found page and says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
 `/app` and hands `#/orders/42` to the page's own script, so a single-page
 application's inner screens are captured. A fragment that names a part of the page
@@ -759,7 +759,8 @@ A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 | `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
 | `format` | `png` (the default), `jpeg` or `webp` |
 | `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
-| `width`, `height` | A screen of any size, in place of `size` (#3075): `width` from 320 to 2,560 CSS pixels, `height` from 480 to 2,000 (a desktop's 800 when left out). A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
+| `width` | A screen of any width, in place of `size` (#3075), from 320 to 2,560 CSS pixels and 800 tall unless `height` says otherwise. A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
+| `height` | The screen's height in CSS pixels, 480 to 2,000 (#3228), with `size`, with `sizes` (every screen gets it), with `width`, or alone, which draws a desktop that tall. The size keeps everything else it means: a phone is drawn as a phone |
 | `keep_scroll` | `true` draws the screen where the steps left the page, after a click on a link to a section near its foot; by default the picture is the screen the page was at before the steps. `scroll_x` and `scroll_y` always say where the steps left it |
 | `loaded` | `true` lists the files the page loaded, each once with its status, at most 200 with a `total`, and the file each picture on the screen chose from its `srcset` (`images`, at most 50). Query values are left out and a reference's or signed address's token is shown as `…`, so no token reaches the answer, the audit row or a log |
 | `accessibility` | `true` runs the accessibility rules (axe-core 4.14.1, MPL-2.0) on the page as drawn, after the steps and the picture, at each size. Each problem gives its `rule`, `impact`, `help`, the number of `elements` and at most three CSS `selectors`; at most 100 problems, the most serious first, with `total` and `by_impact`. The rules run apart from the page's own scripts, so a Content-Security-Policy does not stop them, and no field's value is included. When they cannot run, `error` says so and the picture is still returned |

@@ -262,9 +262,9 @@ func (t *Toolkit) exportLink(ctx context.Context, landing *toolkit.ResourceLandi
 	if err != nil {
 		return nil, msg + " No download link was made: " + err.Error()
 	}
-	link, err := t.downloadLinks.Mint(res, "")
+	link, err := t.downloadLinks.Mint(ctx, res, "")
 	if err != nil {
 		return nil, msg + " No download link was made: " + err.Error()
 	}
-	return &link, msg + " " + downloadMessage(link.Expires)
+	return &link, msg + " " + downloadMessage(&link)
 }

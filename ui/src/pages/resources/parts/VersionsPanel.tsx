@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { History, RotateCcw, Download, Upload, Loader2 } from "lucide-react";
 import { useResourceVersions, useReplaceContent, useRestoreVersion } from "@/api/resources/hooks";
 import { resourceFetchRaw } from "@/api/resources/client";
+import type { FileApprovalState } from "@/api/portal/hooks/approvals";
+import { FileApproval, useVersionApprovals } from "@/components/FileApproval";
 import { IncompleteNotice } from "@/components/IncompleteBadge";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +44,8 @@ function VersionRow({
   canModify,
   busy,
   onRestore,
+  approval,
+  onNavigate,
 }: {
   resource: Resource;
   version: ResourceVersion;
@@ -49,6 +53,8 @@ function VersionRow({
   canModify: boolean;
   busy: boolean;
   onRestore: (version: number) => void;
+  approval?: FileApprovalState;
+  onNavigate?: (path: string) => void;
 }) {
   return (
     <li data-testid={`resource-version-${v.version}`} className="text-xs text-muted-foreground">
@@ -95,6 +101,7 @@ function VersionRow({
         <span>{new Date(v.created_at).toLocaleString()}</span>
         <span className="tabular-nums">{formatBytes(v.size_bytes)}</span>
       </div>
+      <FileApproval state={approval} onNavigate={onNavigate} />
       {v.change_summary && (
         <p className="italic" data-testid={`resource-version-summary-${v.version}`}>
           {v.change_summary}
@@ -137,6 +144,7 @@ function VersionList({
   busy,
   isLoading,
   onRestore,
+  onNavigate,
 }: {
   resource: Resource;
   versions: ResourceVersion[];
@@ -145,7 +153,9 @@ function VersionList({
   busy: boolean;
   isLoading: boolean;
   onRestore: (version: number) => void;
+  onNavigate?: (path: string) => void;
 }) {
+  const approvals = useVersionApprovals("resource", resource.id);
   if (isLoading) {
     return <p className="text-xs text-muted-foreground">Loading versions...</p>;
   }
@@ -163,6 +173,8 @@ function VersionList({
           canModify={canModify}
           busy={busy}
           onRestore={onRestore}
+          approval={approvals.get(v.version)}
+          onNavigate={onNavigate}
         />
       ))}
     </ul>
@@ -249,7 +261,15 @@ function ReplaceContentButton({
 // keeps resolving, where delete-plus-re-upload would break all of them. The
 // panel says so, because the uploaded file's own name being ignored is
 // otherwise surprising.
-export function VersionsPanel({ resource, canModify }: { resource: Resource; canModify: boolean }) {
+export function VersionsPanel({
+  resource,
+  canModify,
+  onNavigate,
+}: {
+  resource: Resource;
+  canModify: boolean;
+  onNavigate?: (path: string) => void;
+}) {
   const { data, isLoading, isError } = useResourceVersions(resource.id);
   const { replaceContent, restoreVersion, error, replacing, busy } = useVersionActions(resource.id);
 
@@ -284,6 +304,7 @@ export function VersionsPanel({ resource, canModify }: { resource: Resource; can
         busy={busy}
         isLoading={isLoading}
         onRestore={(version) => void restoreVersion(version)}
+        onNavigate={onNavigate}
       />
 
       <VersionsFooter canModify={canModify} error={error} />

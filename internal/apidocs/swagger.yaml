@@ -600,6 +600,36 @@ definitions:
         example: false
         type: boolean
     type: object
+  admin.connectionDetail:
+    properties:
+      config:
+        additionalProperties: {}
+        type: object
+      created_by:
+        example: admin@example.com
+        type: string
+      description:
+        example: Production data warehouse
+        type: string
+      kind:
+        example: trino
+        type: string
+      name:
+        example: acme-warehouse
+        type: string
+      updated_at:
+        example: "2026-01-15T14:30:00Z"
+        type: string
+      waiting_for:
+        description: WaitingFor names the stored secrets this connection sends that
+          have no value yet. Every call through it is refused, before anything is
+          sent, until an administrator enters them. Empty when it waits for none.
+        example:
+        - acme-shipping-key
+        items:
+          type: string
+        type: array
+    type: object
   admin.connectionInfo:
     properties:
       connection:
@@ -671,6 +701,15 @@ definitions:
       updated_at:
         example: "2026-01-15T14:30:00Z"
         type: string
+      waiting_for:
+        description: WaitingFor names the stored secrets this connection sends that
+          have no value yet. Every call through it is refused, before anything is
+          sent, until an administrator enters them. Empty when it waits for none.
+        example:
+        - acme-shipping-key
+        items:
+          type: string
+        type: array
       warnings:
         description: |-
           Warnings name what the connection will not do as saved, without
@@ -793,6 +832,15 @@ definitions:
         type: array
       updated_at:
         type: string
+      waiting_for:
+        description: WaitingFor names the stored secrets this connection sends that
+          have no value yet. Every call through it is refused, before anything is
+          sent, until an administrator enters them. Empty when it waits for none.
+        example:
+        - acme-shipping-key
+        items:
+          type: string
+        type: array
     type: object
   admin.embeddingProviderStatusResponse:
     properties:
@@ -2079,6 +2127,9 @@ definitions:
   apigateway.InvokeInput:
     properties:
       body: {}
+      body_ref:
+        description: BodyRef names a stored file sent as the whole body (#3201).
+        type: string
       connection:
         type: string
       decode:
@@ -2174,6 +2225,12 @@ definitions:
           context budget or by the read cap (issues #1587, #1878): the
           api_export arguments that stream this same call into a portal
           asset. The caller adds a name.
+      files_sent:
+        description: FilesSent is each stored file the call sent, and its version
+          (#3201).
+        items:
+          $ref: '#/definitions/requestbody.Sent'
+        type: array
       headers:
         additionalProperties:
           items:
@@ -2970,7 +3027,8 @@ definitions:
         description: |-
           Handlers are what start the script: its endpoints, schedules and
           webhook sources (format version 2). A tool-call handler governs a
-          deployment's people rather than an application, and is never exported.
+          deployment's people rather than an application, and a data event handler
+          names a file of the deployment, so neither is exported.
       name:
         type: string
       params:
@@ -4861,6 +4919,14 @@ definitions:
       until:
         type: string
     type: object
+  apprhttp.fileVersions:
+    properties:
+      versions:
+        description: Versions are the versions somebody was asked about, newest first.
+        items:
+          $ref: '#/definitions/approval.FileState'
+        type: array
+    type: object
   apprhttp.listResponse:
     properties:
       count:
@@ -4902,6 +4968,108 @@ definitions:
       truncated:
         type: boolean
     type: object
+  approval.File:
+    properties:
+      approved_before:
+        allOf:
+        - $ref: '#/definitions/approval.FileApproved'
+        description: |-
+          ApprovedBefore is the newest older version that was approved, nil for
+          none.
+      compare_with:
+        description: |-
+          CompareWith is the kept version to read this one against: the one
+          approved before, else the one before it. 0 is none.
+        example: 6
+        type: integer
+      id:
+        example: 8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1
+        type: string
+      kept:
+        description: Kept is whether the version still exists.
+        type: boolean
+      kind:
+        description: Kind is resource or asset, and ID the file's within its kind.
+        example: resource
+        type: string
+      name:
+        example: locations.csv
+        type: string
+      needed_by:
+        description: NeededBy are the scripts whose runs asked, by name.
+        items:
+          $ref: '#/definitions/approval.FileNeed'
+        type: array
+      reference:
+        example: mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1
+        type: string
+      saved_at:
+        type: string
+      saved_by:
+        example: sam@example.com
+        type: string
+      script:
+        description: |-
+          Script is the automation that asked first, kept by name: the request is
+          about the file, and outlives an automation that is deleted.
+        example: sync-locations
+        type: string
+      sha256:
+        type: string
+      size_bytes:
+        example: 49152
+        type: integer
+      version:
+        example: 7
+        type: integer
+    type: object
+  approval.FileApproved:
+    properties:
+      at:
+        type: string
+      by:
+        example: dana@example.com
+        type: string
+      version:
+        example: 6
+        type: integer
+    type: object
+  approval.FileNeed:
+    properties:
+      owner:
+        example: sam@example.com
+        type: string
+      runs:
+        example: 2
+        type: integer
+      script:
+        example: sync-locations
+        type: string
+      script_id:
+        type: string
+      waiting:
+        example: 2
+        type: integer
+    type: object
+  approval.FileState:
+    properties:
+      decided_at:
+        type: string
+      decided_by:
+        example: dana@example.com
+        type: string
+      request_id:
+        description: RequestID is the request, for a reader who may open it.
+        example: apr_4c1f
+        type: string
+      status:
+        description: Status is pending, approved or denied.
+        example: approved
+        type: string
+      version:
+        example: 7
+        type: integer
+    type: object
   approval.HandlerAsk:
     properties:
       id:
@@ -4910,6 +5078,133 @@ definitions:
         type: string
       summary:
         type: string
+    type: object
+  approval.Plan:
+    properties:
+      calls:
+        description: |-
+          Calls and Items total the calls to connections, and Groups counts what
+          the run would do by operation, in the order it first does each.
+        example: 5
+        type: integer
+      groups:
+        items:
+          $ref: '#/definitions/approval.PlanGroup'
+        type: array
+      items:
+        example: 2500
+        type: integer
+      kept:
+        description: |-
+          Kept is whether the recorded calls can be read while the request
+          waits; NotKept says why when they cannot.
+        type: boolean
+      max_calls:
+        description: MaxCalls and MaxItems are what a rerun may send.
+        example: 5
+        type: integer
+      max_items:
+        example: 2750
+        type: integer
+      mode:
+        description: Mode is exact or rerun.
+        example: exact
+        type: string
+      not_kept:
+        type: string
+      result:
+        allOf:
+        - $ref: '#/definitions/approval.PlanResult'
+        description: Result is what came of an approved plan, once its run has ended.
+    type: object
+  approval.PlanCall:
+    properties:
+      arguments:
+        description: |-
+          Arguments are what the call sends, as indented JSON. A stored secret is
+          the placeholder the script wrote.
+        example: |-
+          {
+            "body": {}
+          }
+        type: string
+      connection:
+        example: acme-mailing
+        type: string
+      files:
+        additionalProperties:
+          type: integer
+        description: Files is the version of each stored file it sends, by reference.
+        type: object
+      items:
+        example: 500
+        type: integer
+      kind:
+        example: call
+        type: string
+      number:
+        description: Number is its place in the plan, from 1, and Of how many the
+          plan has.
+        example: 1
+        type: integer
+      of:
+        example: 5
+        type: integer
+      operation:
+        example: addMembers
+        type: string
+      route:
+        example: POST /lists/{id}/members
+        type: string
+      truncated:
+        description: Truncated is whether Arguments stops short of the whole.
+        type: boolean
+    type: object
+  approval.PlanGroup:
+    properties:
+      calls:
+        example: 5
+        type: integer
+      connection:
+        example: acme-mailing
+        type: string
+      items:
+        example: 2500
+        type: integer
+      kind:
+        description: Kind is call, database, output, message, state or other.
+        example: call
+        type: string
+      operation:
+        example: addMembers
+        type: string
+      route:
+        example: POST /lists/{id}/members
+        type: string
+    type: object
+  approval.PlanResult:
+    properties:
+      error:
+        description: Error is why it stopped, empty when it sent everything.
+        example: 'call 4 of 5, addMembers on acme-mailing, failed: the upstream answered
+          422'
+        type: string
+      next_request_id:
+        description: |-
+          NextRequestID is the request it filed for what the approval did not
+          cover.
+        type: string
+      of:
+        example: 5
+        type: integer
+      run_id:
+        example: sr_90ab3e
+        type: string
+      sent:
+        description: Sent and Of count the calls that went out and those there were
+          to send.
+        example: 3
+        type: integer
     type: object
   approval.Request:
     properties:
@@ -4950,6 +5245,11 @@ definitions:
         type: string
       decision_comment:
         type: string
+      expires_at:
+        description: ExpiresAt is when a request nobody decided ends.
+        type: string
+      file:
+        $ref: '#/definitions/approval.File'
       handlers:
         description: Handlers are the policies that held the call, with what each
           said.
@@ -4961,12 +5261,14 @@ definitions:
         type: string
       kind:
         description: |-
-          Kind is what the request is about: call, handler_version, form or
-          site.
+          Kind is what the request is about: call, handler_version, form, site,
+          application, plan or file.
         type: string
       operation:
         example: addSubscribers
         type: string
+      plan:
+        $ref: '#/definitions/approval.Plan'
       purpose:
         example: form_public
         type: string
@@ -4981,6 +5283,10 @@ definitions:
         example: jane@example.com
         type: string
       requester_persona:
+        type: string
+      run_id:
+        description: RunID is the run that waits on the request.
+        example: sr_7d02c1
         type: string
       script_id:
         type: string
@@ -7205,6 +7511,15 @@ definitions:
           its mcp:call:<event_id> reference.
         example: a1b2c3d4e5f6g7h8
         type: string
+      files_sent:
+        description: |-
+          FilesSent are the stored files an API call sent (#3201): the part of the
+          body each was ("" is the whole of it), its reference, version, size and
+          SHA-256. A file's name is not recorded, and is read for whoever may open
+          it.
+        items:
+          $ref: '#/definitions/requestbody.Sent'
+        type: array
       id:
         example: 9b1c0f26-1a3e-4c5f-9d0b-2f7a6e5c4d31
         type: string
@@ -7383,9 +7698,10 @@ definitions:
         type: array
       width:
         description: |-
-          Width and Height, in place of a size, are the screen the page is
-          drawn at in CSS pixels (#3075); Height is a desktop's when only Width
-          is given.
+          Width, in place of a size, is the width of the screen the page is
+          drawn at in CSS pixels (#3075). Height is its height, with a width or a
+          size (#3228): the size's own when it is not given, and a desktop's for
+          a width.
         type: integer
     type: object
   capturehttp.Captured:
@@ -10149,6 +10465,11 @@ definitions:
         description: Outputs, Rows and Bytes are what the card wrote, from the run's
           outputs.
         type: integer
+      planned_calls:
+        description: |-
+          PlannedCalls counts the writes a planned run recorded here instead of
+          making (#2438).
+        type: integer
       reached:
         description: Reached is true when the run made the card's call at least once.
         type: boolean
@@ -10167,6 +10488,8 @@ definitions:
         type: integer
       error:
         type: string
+      planned:
+        type: boolean
       success:
         type: boolean
       tool:
@@ -10193,6 +10516,11 @@ definitions:
         description: Node is the card the call was attributed to, empty for an other
           call.
         type: string
+      planned:
+        description: |-
+          Planned is a write a planned run recorded instead of making (#2438):
+          neither a success nor a failure.
+        type: boolean
       response_chars:
         type: integer
       start_ms:
@@ -10291,6 +10619,13 @@ definitions:
   gatewayhttp.invokeRequest:
     properties:
       body: {}
+      body_ref:
+        description: |-
+          BodyRef is the stored file sent as the whole request body, in place of
+          Body: mcp:resource:<id>, mcp://<uri> or mcp:asset:<id>, read as the
+          caller (#3201).
+        example: mcp:resource:8c1f0b7e-2f4a-4c53-9a55-0d0a4f1f6a10
+        type: string
       find:
         description: |-
           Find (literal text) or Pattern (an RE2 expression) searches what
@@ -10724,8 +11059,8 @@ definitions:
       environments:
         description: |-
           Environments are the environments of the application holding the
-          script, in promotion order, that a schedule or webhook handler may
-          run in (#2696); empty for a script no application holds.
+          script, in promotion order, that a schedule, webhook or data handler
+          may run in (#2696); empty for a script no application holds.
         items:
           type: string
         type: array
@@ -10759,6 +11094,10 @@ definitions:
           Approve approves the script's latest version for handlers as the
           administrator setting the handler.
         type: boolean
+      approvers:
+        items:
+          type: string
+        type: array
       args:
         additionalProperties: {}
         type: object
@@ -10798,9 +11137,9 @@ definitions:
         type: string
       environment:
         description: |-
-          Environment is the application environment a schedule's or webhook
-          handler's runs execute in (#2696); left out, a new one runs in the
-          last and a changed one keeps its own.
+          Environment is the application environment a schedule's, webhook or
+          data event handler's runs execute in (#2696); left out, a new one runs
+          in the last and a changed one keeps its own.
         example: dev
         type: string
       event_source:
@@ -10812,6 +11151,14 @@ definitions:
           Everyone applies a new handler to every caller, which an empty
           personas and users list no longer means on its own (#2650).
         type: boolean
+      file:
+        description: |-
+          File is the file a data event handler watches, by its reference or a
+          resource's mcp:// address, and Approvers the people and personas a
+          version of it is put to when the script needs it approved (#2439): left
+          out keeps a changed handler's, and none is the administrators.
+        example: mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1
+        type: string
       ip_rate_limit:
         description: |-
           IPRateLimit is one client address's requests a minute (#2556); nil
@@ -10822,7 +11169,7 @@ definitions:
         type: string
       kind:
         description: |-
-          Kind is endpoint, schedule or webhook; a change reads it from the
+          Kind is endpoint, schedule, webhook or data; a change reads it from the
           handler and may leave it out.
         example: schedule
         type: string
@@ -10872,6 +11219,14 @@ definitions:
         items:
           type: string
         type: array
+      plan:
+        description: |-
+          Plan has a policy hold a whole automation run to one approval, and
+          PlanMargin is how far, in percent, one that runs again may go over.
+        type: boolean
+      plan_margin:
+        example: 10
+        type: integer
       preview_version:
         description: |-
           PreviewVersion is the saved version form_preview renders, 0 for the
@@ -17522,6 +17877,27 @@ definitions:
         example: sync-invoices
         type: string
     type: object
+  requestbody.Sent:
+    properties:
+      part:
+        example: document
+        type: string
+      reference:
+        description: |-
+          Reference is mcp:resource:<id> or mcp:asset:<id>, whatever form the
+          caller named the file in.
+        example: mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1
+        type: string
+      sha256:
+        example: 9f2c4187a5b0c3d2e1f4a59687b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5ee07b
+        type: string
+      size_bytes:
+        example: 6100000
+        type: integer
+      version:
+        example: 3
+        type: integer
+    type: object
   resindexapi.IndexState:
     properties:
       counts:
@@ -18579,6 +18955,74 @@ definitions:
       tool:
         type: string
     type: object
+  runwait.Counts:
+    properties:
+      approved:
+        description: Approved is how many calls the approval that started the run
+          was for.
+        example: 5
+        type: integer
+      calls:
+        description: |-
+          Calls and Items are what the run planned itself: what it waits for, or
+          what it went on to send under every policy's limit.
+        example: 5
+        type: integer
+      items:
+        example: 2500
+        type: integer
+      sent:
+        description: Sent and SentItems are what went out.
+        example: 5
+        type: integer
+      sent_items:
+        example: 2500
+        type: integer
+    type: object
+  runwait.File:
+    properties:
+      approved:
+        description: |-
+          Approved is whether it was when the run asked: a run stops at the first
+          that is not.
+        example: true
+        type: boolean
+      name:
+        example: locations.csv
+        type: string
+      reference:
+        example: mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1
+        type: string
+      version:
+        example: 7
+        type: integer
+    type: object
+  savedtogether.Change:
+    properties:
+      others:
+        description: Others counts the scripts of the change the reader cannot open.
+        example: 1
+        type: integer
+      scripts:
+        description: |-
+          Scripts is each script of the change that is still here to open, the one
+          whose history is read first, with the version the change saved.
+        items:
+          $ref: '#/definitions/savedtogether.Script'
+        type: array
+    type: object
+  savedtogether.Script:
+    properties:
+      id:
+        example: script_a1b2c3d4
+        type: string
+      name:
+        example: orders-rollup
+        type: string
+      version:
+        example: 8
+        type: integer
+    type: object
   script.Contract:
     properties:
       category:
@@ -18962,6 +19406,13 @@ definitions:
         type: integer
       exports:
         type: integer
+      files:
+        description: |-
+          Files are the file versions the run asked to have approved (#2439), for
+          those who may read what the run was given.
+        items:
+          $ref: '#/definitions/runwait.File'
+        type: array
       peak_memory_bytes:
         description: |-
           PeakMemoryBytes is the most the run was measured holding (#1861): the
@@ -18969,6 +19420,12 @@ definitions:
           host call. It is an estimate of the interpreter's heap, not the
           process's, and is what a run's memory budget is enforced against.
         type: integer
+      plan:
+        allOf:
+        - $ref: '#/definitions/runwait.Counts'
+        description: |-
+          Plan counts what the run planned and sent (#2438); absent when no policy
+          planned it.
       queries:
         type: integer
       slowest_statement:
@@ -19302,6 +19759,12 @@ definitions:
         items:
           type: string
         type: array
+      by_agent:
+        description: |-
+          ByAgent is whether an agent saved this version for its author. Only a
+          history (ListVersions) carries it, and SavedTogether.
+        example: true
+        type: boolean
       category:
         example: reporting
         type: string
@@ -19335,6 +19798,12 @@ definitions:
         items:
           $ref: '#/definitions/script.Param'
         type: array
+      saved_together:
+        allOf:
+        - $ref: '#/definitions/savedtogether.Change'
+        description: |-
+          SavedTogether is the change that saved this version and other scripts'
+          in one call (#3200), nil for a version saved alone.
       script_id:
         example: script_a1b2c3d4
         type: string
@@ -19418,6 +19887,20 @@ definitions:
         type: string
       received_at:
         type: string
+    type: object
+  scriptevents.VersionsNotRun:
+    properties:
+      at:
+        type: string
+      count:
+        example: 2
+        type: integer
+      reason:
+        example: the script is disabled
+        type: string
+      version:
+        example: 9
+        type: integer
     type: object
   scriptflow.Edge:
     properties:
@@ -19809,6 +20292,13 @@ definitions:
         type: string
       type:
         type: string
+      versions_not_run:
+        allOf:
+        - $ref: '#/definitions/scriptevents.VersionsNotRun'
+        description: |-
+          VersionsNotRun is the versions of its file a data event handler could
+          not start a run for since the last run it did start (#2439), nil for
+          none.
     type: object
   scripthandler.HandlerScriptChoice:
     properties:
@@ -19854,94 +20344,11 @@ definitions:
       reason:
         type: string
     type: object
-  scripthttp.adminRun:
-    properties:
-      cancel_requested:
-        description: |-
-          CancelRequested marks a running run somebody has asked to stop; it ends
-          canceled within seconds.
-        type: boolean
-      cause:
-        description: |-
-          Cause is why a failed run failed and Retryable whether running it again
-          is expected to succeed (#1859); both absent on any other status.
-        example: upstream
-        type: string
-      duration_ms:
-        example: 1840
-        type: integer
-      error:
-        description: |-
-          Error is why a failed run failed, carried into the listing because a
-          history whose failures say only "failed" sends every reader to the detail
-          view to learn the same thing.
-        type: string
-      finished_at:
-        type: string
-      fire_time:
-        type: string
-      id:
-        example: run_a1b2c3d4
-        type: string
-      liveness:
-        description: |-
-          Liveness is what a running run's worker is doing (#1860): executing,
-          unresponsive (it stopped reporting), or lease_expired. Absent on any
-          other status, so a run whose worker is gone never reads as running.
-        example: executing
-        type: string
-      looked_at:
-        description: |-
-          LookedAt and LookedBy are when somebody looked at a failed run and who
-          (#3170), for every reader; LookedNote is what they found, for a reader
-          of the whole run. All absent while nobody has.
-        type: string
-      looked_by:
-        example: jane@example.com
-        type: string
-      looked_note:
-        type: string
-      output_count:
-        description: |-
-          OutputCount counts what the run persisted. It is deliberately not called
-          "outputs": the run detail carries the outputs themselves under that name,
-          and one field meaning a count in one payload and a list in another is how
-          a client ends up rendering "3" where a link belongs.
-        example: 1
-        type: integer
-      progress:
-        allOf:
-        - $ref: '#/definitions/script.RunProgress'
-        description: |-
-          Progress is the run's latest platform.progress report (#1847): how far a
-          running run has got, or the last thing a finished one said.
-      requested_by:
-        description: |-
-          RequestedBy is who asked for the run, empty for a scheduled one, which
-          nobody requested.
-        example: jane@example.com
-        type: string
-      retryable:
-        type: boolean
-      script_id:
-        type: string
-      started_at:
-        type: string
-      status:
-        example: succeeded
-        type: string
-      trigger:
-        example: schedule
-        type: string
-      version:
-        example: 3
-        type: integer
-    type: object
   scripthttp.adminRunListResponse:
     properties:
       data:
         items:
-          $ref: '#/definitions/scripthttp.adminRun'
+          $ref: '#/definitions/scripthttp.portalScriptRun'
         type: array
       limit:
         description: |-
@@ -20187,6 +20594,17 @@ definitions:
           is expected to succeed (#1859); both absent on any other status.
         example: upstream
         type: string
+      continues_run_id:
+        example: sr_81ff20
+        type: string
+      data:
+        additionalProperties: {}
+        description: |-
+          Data is the new version of a file that started a data event run (#2439),
+          as its script reads run.data, and Files the versions the run asked to
+          have approved. Both are for a reader of the whole run: a file's name is
+          not everybody's to read.
+        type: object
       duration_ms:
         example: 1840
         type: integer
@@ -20196,6 +20614,10 @@ definitions:
           history whose failures say only "failed" sends every reader to the detail
           view to learn the same thing.
         type: string
+      files:
+        items:
+          $ref: '#/definitions/runwait.File'
+        type: array
       finished_at:
         type: string
       fire_time:
@@ -20229,12 +20651,21 @@ definitions:
           a client ends up rendering "3" where a link belongs.
         example: 1
         type: integer
+      plan:
+        $ref: '#/definitions/runwait.Counts'
       progress:
         allOf:
         - $ref: '#/definitions/script.RunProgress'
         description: |-
           Progress is the run's latest platform.progress report (#1847): how far a
           running run has got, or the last thing a finished one said.
+      request_id:
+        description: |-
+          RequestID is the approval request a run that planned its writes filed
+          (#2438), for a reader of the whole run; ContinuesRunID the run whose
+          approval started this one; and Plan how many calls it planned and sent.
+        example: apr_4c1f
+        type: string
       requested_by:
         description: |-
           RequestedBy is who asked for the run, empty for a scheduled one, which
@@ -20290,8 +20721,19 @@ definitions:
         type: string
       claimed_at:
         type: string
+      continues_run_id:
+        example: sr_81ff20
+        type: string
       created_at:
         type: string
+      data:
+        additionalProperties: {}
+        description: |-
+          Data is the new version of a file that started a data event run (#2439),
+          as its script reads run.data, and Files the versions the run asked to
+          have approved. Both are for a reader of the whole run: a file's name is
+          not everybody's to read.
+        type: object
       duration_ms:
         example: 1840
         type: integer
@@ -20301,6 +20743,10 @@ definitions:
           history whose failures say only "failed" sends every reader to the detail
           view to learn the same thing.
         type: string
+      files:
+        items:
+          $ref: '#/definitions/runwait.File'
+        type: array
       finished_at:
         type: string
       fire_time:
@@ -20358,6 +20804,8 @@ definitions:
       params:
         additionalProperties: {}
         type: object
+      plan:
+        $ref: '#/definitions/runwait.Counts'
       progress:
         allOf:
         - $ref: '#/definitions/script.RunProgress'
@@ -20371,6 +20819,13 @@ definitions:
           who holds it now and until when, when that worker last reported, and
           how each earlier attempt ended.
         type: integer
+      request_id:
+        description: |-
+          RequestID is the approval request a run that planned its writes filed
+          (#2438), for a reader of the whole run; ContinuesRunID the run whose
+          approval started this one; and Plan how many calls it planned and sent.
+        example: apr_4c1f
+        type: string
       requested_by:
         description: |-
           RequestedBy is who asked for the run, empty for a scheduled one, which
@@ -20545,6 +21000,17 @@ definitions:
           is expected to succeed (#1859); both absent on any other status.
         example: upstream
         type: string
+      continues_run_id:
+        example: sr_81ff20
+        type: string
+      data:
+        additionalProperties: {}
+        description: |-
+          Data is the new version of a file that started a data event run (#2439),
+          as its script reads run.data, and Files the versions the run asked to
+          have approved. Both are for a reader of the whole run: a file's name is
+          not everybody's to read.
+        type: object
       duration_ms:
         example: 1840
         type: integer
@@ -20554,6 +21020,10 @@ definitions:
           history whose failures say only "failed" sends every reader to the detail
           view to learn the same thing.
         type: string
+      files:
+        items:
+          $ref: '#/definitions/runwait.File'
+        type: array
       finished_at:
         type: string
       fire_time:
@@ -20587,12 +21057,24 @@ definitions:
           a client ends up rendering "3" where a link belongs.
         example: 1
         type: integer
+      owner_email:
+        example: jane@example.com
+        type: string
+      plan:
+        $ref: '#/definitions/runwait.Counts'
       progress:
         allOf:
         - $ref: '#/definitions/script.RunProgress'
         description: |-
           Progress is the run's latest platform.progress report (#1847): how far a
           running run has got, or the last thing a finished one said.
+      request_id:
+        description: |-
+          RequestID is the approval request a run that planned its writes filed
+          (#2438), for a reader of the whole run; ContinuesRunID the run whose
+          approval started this one; and Plan how many calls it planned and sent.
+        example: apr_4c1f
+        type: string
       requested_by:
         description: |-
           RequestedBy is who asked for the run, empty for a scheduled one, which
@@ -20606,9 +21088,9 @@ definitions:
         type: string
       script_name:
         description: |-
-          ScriptName is the script's display name, falling back to its name. It is
-          empty only for a run whose script is outside the listing this answer
-          resolved names from, and a client shows the id in that case.
+          ScriptName is the script's display name, falling back to its name, and
+          OwnerEmail is whose it is. Both come with the run (#3226) and are empty
+          only when the script no longer exists; a client shows the id then.
         example: Daily Sales Report
         type: string
       started_at:
@@ -21203,6 +21685,11 @@ definitions:
         type: string
       value:
         type: string
+      waiting:
+        description: Waiting creates the secret with no value, for an administrator
+          to enter later. Sent with a value, or for a secret that already has one,
+          it is refused.
+        type: boolean
     type: object
   secretapi.SecretList:
     properties:
@@ -21262,6 +21749,9 @@ definitions:
         type: string
       created_by:
         type: string
+      created_by_agent:
+        description: CreatedByAgent is whether an agent created it for CreatedBy.
+        type: boolean
       description:
         type: string
       kind:
@@ -21277,11 +21767,17 @@ definitions:
         - $ref: '#/definitions/totp.Params'
         description: |-
           TOTP is a totp secret's code parameters, read from the otpauth URI it
-          was saved as; absent for a value secret. The seed is never returned.
+          was saved as; absent for a value secret and for a seed not entered
+          yet. The seed is never returned.
       updated_at:
         type: string
       updated_by:
         type: string
+      waiting:
+        description: |-
+          Waiting is whether an administrator created it with no value yet: every
+          use of it is refused until one is entered (#3199).
+        type: boolean
     type: object
   sessionview.AssetRef:
     properties:
@@ -21470,6 +21966,11 @@ definitions:
           addresses a single row by.
         example: evt_a1b2c3d4e5f6
         type: string
+      held:
+        description: |-
+          Held is a call that ran nothing: it waited for a person, or a planned
+          run recorded it. It is neither a success nor a failure.
+        type: boolean
       purpose:
         description: |-
           Purpose is the reason the agent stated for this call (#1317). Empty
@@ -24448,6 +24949,11 @@ definitions:
         type: string
       decision_comment:
         type: string
+      expires_at:
+        description: ExpiresAt is when a request nobody decided ends.
+        type: string
+      file:
+        $ref: '#/definitions/approval.File'
       handlers:
         description: Handlers are the policies that held the call, with what each
           said.
@@ -24459,12 +24965,14 @@ definitions:
         type: string
       kind:
         description: |-
-          Kind is what the request is about: call, handler_version, form or
-          site.
+          Kind is what the request is about: call, handler_version, form, site,
+          application, plan or file.
         type: string
       operation:
         example: addSubscribers
         type: string
+      plan:
+        $ref: '#/definitions/approval.Plan'
       purpose:
         example: form_public
         type: string
@@ -24479,6 +24987,10 @@ definitions:
         example: jane@example.com
         type: string
       requester_persona:
+        type: string
+      run_id:
+        description: RunID is the run that waits on the request.
+        example: sr_7d02c1
         type: string
       script_id:
         type: string
@@ -30594,6 +31106,40 @@ paths:
       tags:
       - Attributes
   /admin/attribute-groups/{group}:
+    delete:
+      description: Deletes a group with its attributes and their options (#3206),
+        and answers the groups that are left. A group an item has, or one an item
+        holds a value of (a retired attribute's, or one kept when the group was removed
+        from the item, included), is refused with 409 saying how many items use it,
+        and nothing changes. A group on every project is used by the projects that
+        hold a value. The delete waits for a value being set and counts it.
+      parameters:
+      - description: The group's key
+        in: path
+        name: group
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/attributehttp.Groups'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete an attribute group nothing uses
+      tags:
+      - Attributes
     put:
       consumes:
       - application/json
@@ -30961,7 +31507,8 @@ paths:
         exact over the window, never capped. With success=false they are the failures:
         by error_category (the category a call was refused or failed with, such as
         search_required, schema_required or invalid_arguments), by source (mcp, script,
-        portal, endpoint) or by persona.'
+        portal, endpoint) or by persona. A call held for a person, or one a planned
+        run recorded and did not send, did not fail and is not among them.'
       parameters:
       - description: 'Dimension: tool_name, user_id, persona, toolkit_kind, connection,
           event_kind, error_category, source'
@@ -32423,7 +32970,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/platform.ConnectionInstance'
+            $ref: '#/definitions/admin.connectionDetail'
         "404":
           description: Not Found
           schema:
@@ -32445,10 +32992,14 @@ paths:
         the platform configuration file declares is refused with 409: the file owns
         it. An api connection is set up in two steps: a catalog from the vendor''s
         OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then
-        this connection with config.catalog_id naming it. Saved without a catalog,
-        the connection still works by method and path, and the response carries a
-        warning that api_discover and search find none of its operations; if no spec
-        can be found, say so to the person rather than reporting the setup done.'
+        this connection with config.catalog_id naming it. A credential field may name
+        a stored secret that has no value yet (created with waiting): the connection
+        saves, waiting_for names the secret, and its calls are refused until an administrator
+        enters the value, after which it works with no other change. Saved without
+        a catalog, the connection still works by method and path, and the response
+        carries a warning that api_discover and search find none of its operations;
+        if no spec can be found, say so to the person rather than reporting the setup
+        done.'
       parameters:
       - description: Toolkit kind (trino, s3, mcp, api, graphql, postgres)
         in: path
@@ -32499,7 +33050,9 @@ paths:
         nothing. Until this existed a connection could be created, stored, listed
         and read back without anything ever having opened it, so an unusable connection
         was indistinguishable from a working one until a real call failed. 200 means
-        the connection answered; 503 means it did not, with the upstream's own error.
+        the connection answered; 503 means it did not, with the upstream's own error,
+        or that it was not tested because a stored secret it names has no value yet,
+        in which case nothing was sent.
       parameters:
       - description: Toolkit kind (trino, s3, api, graphql, mcp)
         in: path
@@ -32524,6 +33077,10 @@ paths:
             $ref: '#/definitions/admin.problemDetail'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/admin.problemDetail'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/admin.problemDetail'
         "503":
@@ -32781,6 +33338,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "503":
           description: Service Unavailable
           schema:
@@ -32829,6 +33390,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "503":
           description: Service Unavailable
           schema:
@@ -32867,6 +33432,10 @@ paths:
             $ref: '#/definitions/appdbapi.driftResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
       security:
@@ -32910,6 +33479,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -32945,6 +33518,10 @@ paths:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
       security:
@@ -32987,6 +33564,10 @@ paths:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "503":
@@ -33100,6 +33681,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "503":
           description: Service Unavailable
           schema:
@@ -33131,6 +33716,10 @@ paths:
             $ref: '#/definitions/postgres.TestLeftovers'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: The connection waits for a secret that has no value yet
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "503":
@@ -33995,12 +34584,13 @@ paths:
   /admin/handlers:
     get:
       description: 'Returns one page of every script''s handlers (Admin > Handlers):
-        each one''s id, kind, type (endpoint, form, schedule or webhook), script,
+        each one''s id, kind, type (endpoint, form, schedule, webhook or data), script,
         owner, target (an endpoint''s name, a schedule''s cadence, a webhook handler''s
-        source), whether it is on, who created it and when. type narrows to handlers
-        of any of the types named and may be repeated; search narrows to handlers
-        whose script name or target contains it; owner to one person''s scripts; enabled
-        to handlers that are on or off. total counts every match.'
+        source, a data event handler''s file), whether it is on, who created it and
+        when. type narrows to handlers of any of the types named and may be repeated;
+        search narrows to handlers whose script name or target contains it; owner
+        to one person''s scripts; enabled to handlers that are on or off. total counts
+        every match.'
       parameters:
       - collectionFormat: multi
         description: Narrow to these handler types
@@ -37488,8 +38078,10 @@ paths:
   /admin/scripts/runs:
     get:
       description: Returns recent runs across every script, newest first, with what
-        triggered each one, how it ended, how long it took, and how many outputs it
-        produced. The operator view of what the platform has been running unattended.
+        triggered each one, how it ended, how long it took, how many outputs it produced,
+        and the name and owner of the script it belongs to (both empty when the script
+        no longer exists). The operator view of what the platform has been running
+        unattended.
       parameters:
       - description: Filter by run status
         in: query
@@ -37519,8 +38111,8 @@ paths:
   /admin/secrets:
     get:
       description: 'Returns every stored secret: its name, description, the connections
-        it may be sent through, the personas that may use it, and who wrote it when.
-        A value is never returned.'
+        it may be sent through, the personas that may use it, who wrote it when, and
+        whether it is waiting for its value. A value is never returned.'
       produces:
       - application/json
       responses:
@@ -37590,19 +38182,23 @@ paths:
     put:
       consumes:
       - application/json
-      description: Creates the secret, or changes it. A value secret (kind value,
+      description: 'Creates the secret, or changes it. A value secret (kind value,
         the default) is referenced as {{secret:<name>}} in an api_invoke_endpoint
-        or api_export request's body, query_params, path_params or headers, and in
-        an api, graphql or mcp connection's credential fields; the platform fills
+        or api_export request''s body, query_params, path_params or headers, and in
+        an api, graphql or mcp connection''s credential fields; the platform fills
         in the value as it sends the request and redacts it from the response. An
         authenticator seed (kind totp) is given as value in the otpauth://totp URI
-        form a provider's QR code encodes, or as the bare base32 seed, and a request
+        form a provider''s QR code encodes, or as the bare base32 seed, and a request
         references its current one-time code as {{totp:<name>}}; the seed is never
         sent. allow_connections is required and names the connections it may be used
         by; allow_personas, when not empty, names the personas that may use it besides
-        the administrator persona. value is required to create and may be omitted
-        to change the rest and keep the stored value; a value must be at least 6 characters.
-        It is encrypted at rest and never returned.
+        the administrator persona. value is required to create, unless waiting is
+        true, and may be omitted to change the rest and keep the stored value; a value
+        must be at least 6 characters. It is encrypted at rest and never returned.
+        A secret created with waiting true has no value yet: connections may name
+        it and save, every use of it is refused before anything is sent, and an administrator
+        enters the value later in the portal or here, by sending value; the connections
+        that name it then work with no other change.'
       parameters:
       - description: Secret name
         in: path
@@ -37642,7 +38238,8 @@ paths:
         left in its period, and its parameters, for an administrator to compare with
         the authenticator app before an automation depends on it. Showing it does
         not count as issuing a code: the next request that fills {{totp:<name>}} may
-        send the same one. A value secret has no code and is answered 409.'
+        send the same one. A value secret, and a seed not entered yet, has no code
+        and is answered 409.'
       parameters:
       - description: Secret name
         in: path
@@ -40195,6 +40792,8 @@ paths:
 
         `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. `find` (text) or `pattern` (RE2) searches what select returned: `matches` then take the body's place, each with `path`, `offset`, `match` and up to 300 characters of `context`, at most 50, with `matches_total` and `matches_note` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.
 
+        `body_ref` sends a stored file as the whole request body, in place of `body`: `mcp:resource:<id>`, `mcp://<uri>` or `mcp:asset:<id>`. A part of a `multipart/form-data` body takes one as `content_ref`, in place of `content` or `content_base64`. The file is read as the caller and streamed; `files_sent` in the answer names each one's part, reference, version, size and SHA-256. A file larger than the connection's `max_file_mb`, or one the caller cannot open, answers 400 with nothing sent.
+
         A `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.
 
         Browse connections and copy a ready-made call at /portal/apis.
@@ -42487,11 +43086,11 @@ paths:
     get:
       description: The caller's own requests and the held calls whose policies name
         them, or for an administrator every request, newest first. status filters
-        by pending, approved or denied; script_id by script; kind by call, handler_version,
-        form or site; decided_since to the requests decided at or after a time, most
-        recently decided first.
+        by pending, approved, denied, withdrawn or expired; script_id by script; kind
+        by call, handler_version, form, site, application, plan or file; decided_since
+        to the requests decided at or after a time, most recently decided first.
       parameters:
-      - description: pending, approved or denied
+      - description: pending, approved, denied, withdrawn or expired
         in: query
         name: status
         type: string
@@ -42499,7 +43098,7 @@ paths:
         in: query
         name: script_id
         type: string
-      - description: call, handler_version, form or site
+      - description: call, handler_version, form, site, application, plan or file
         in: query
         name: kind
         type: string
@@ -42637,11 +43236,17 @@ paths:
     post:
       consumes:
       - application/json
-      description: Approves or denies a pending request. A call request a policy held
-        is decided by the approvers its policies named or an administrator, never
-        by its requester unless an administrator, and approving it grants calls until
-        a deadline. Administrators decide every other request, their own included
-        (recorded as self-approved); anyone else is refused.
+      description: 'Approves, denies or withdraws a pending request. A call request
+        a policy held is decided by the approvers its policies named or an administrator,
+        never by its requester unless an administrator, and approving it grants calls
+        until a deadline. A planned run''s request (kind plan) is decided by the same
+        people: approving it starts the run that sends the plan, and its requester
+        withdraws it (decision withdraw). A file version''s request (kind file) is
+        decided by the people and personas its automations named or an administrator,
+        never by the owner of an automation that needs it unless an administrator:
+        approving it covers that version alone and starts every run that waits for
+        it. Administrators decide every other request, their own included (recorded
+        as self-approved); anyone else is refused.'
       parameters:
       - description: Request id
         in: path
@@ -42685,6 +43290,86 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Decide an approval request
+      tags:
+      - Approvals
+  /portal/approvals/{id}/plan/{n}:
+    get:
+      description: 'One of the calls an automation''s planned run recorded, by its
+        number from 1: its operation, items and the arguments it sends, with each
+        stored secret as the placeholder the script wrote. Readable by whoever may
+        read the request: an administrator, its requester, or an approver its policies
+        name. Recorded calls are deleted when the request ends, and a connection that
+        keeps nothing of what callers send has none (410).'
+      parameters:
+      - description: Request id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The call's number, from 1
+        in: path
+        name: "n"
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/approval.PlanCall'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "410":
+          description: Gone
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read a planned call
+      tags:
+      - Approvals
+  /portal/approvals/files:
+    get:
+      description: 'Where each version of a resource or an asset that an automation
+        asked to have approved stands (#2439), newest first: pending, approved or
+        denied, by whom and when, and the request for a caller who may read it. A
+        version nobody was asked about, or whose request was withdrawn or expired,
+        is not listed. Answers 404 for a file the caller may not read, as for one
+        that does not exist, and leaves out the versions they are not served.'
+      parameters:
+      - description: 'The file: mcp:resource:<id>, mcp:asset:<id>, or a resource''s
+          mcp:// address'
+        in: query
+        name: reference
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apprhttp.fileVersions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a file's approvals
       tags:
       - Approvals
   /portal/assets:
@@ -47630,7 +48315,8 @@ paths:
       description: 'Returns one handler as its kind describes it: an endpoint''s settings,
         address, recent failed requests and, for a form, where its submissions are
         stored; a schedule''s cadence, args, next fire and missed fires; a webhook
-        handler''s source. Restricted to the script''s owner and to administrators.'
+        handler''s source; a data event handler''s file, approvers and the last version
+        it ran. Restricted to the script''s owner and to administrators.'
       parameters:
       - description: Handler ID
         in: path
@@ -47672,9 +48358,9 @@ paths:
       - application/json
       description: Changes one handler's settings, by the rules adding one follows.
         An endpoint's field left out keeps its value; a schedule takes its whole cadence
-        (cron, timezone, args); a webhook handler's source does not change, and saving
-        one leaves it on or off as it was (enable turns it on). Answers the handler
-        as GET /portal/handlers/{id} does.
+        (cron, timezone, args); a webhook handler's source and a data event handler's
+        file do not change, and saving one leaves it on or off as it was (enable turns
+        it on). Answers the handler as GET /portal/handlers/{id} does.
       parameters:
       - description: Handler ID
         in: path
@@ -47724,8 +48410,9 @@ paths:
   /portal/handlers/{id}/disable:
     post:
       description: 'Turns one handler off: an endpoint answers nothing, a schedule
-        fires nothing, a webhook source''s events start no run. Answers the handler
-        as GET /portal/handlers/{id} does.'
+        fires nothing, a webhook source''s events start no run, and a new version
+        of a data event handler''s file starts none either. Answers the handler as
+        GET /portal/handlers/{id} does.'
       parameters:
       - description: Handler ID
         in: path
@@ -47765,9 +48452,10 @@ paths:
   /portal/handlers/{id}/enable:
     post:
       description: Turns one handler on. A schedule turned on is due for the fire
-        it was parked on. A form served to callers with no session needs an approved
-        version before anyone but an administrator turns it on. Answers the handler
-        as GET /portal/handlers/{id} does.
+        it was parked on. A data event handler turned on begins with the next version
+        of its file. A form served to callers with no session needs an approved version
+        before anyone but an administrator turns it on. Answers the handler as GET
+        /portal/handlers/{id} does.
       parameters:
       - description: Handler ID
         in: path
@@ -51945,14 +52633,14 @@ paths:
   /portal/scripts/{id}/handlers:
     get:
       description: 'Returns what starts the script: each of its handlers (an endpoint,
-        a form, a schedule or a webhook source) as its kind describes it, with its
-        id, kind, type, settings and whether it is on; an endpoint''s recent failed
-        requests and, for a form, where its submissions are stored; a schedule''s
-        next fire and missed fires. add says, for each kind, whether the caller may
-        add one and why not; endpoint says where a page would answer and, on a form,
-        the connections its submissions could be stored on; sources are the webhook
-        sources the caller may run the script for. Restricted to the script''s owner
-        and to administrators.'
+        a form, a schedule, a webhook source or a data event) as its kind describes
+        it, with its id, kind, type, settings and whether it is on; an endpoint''s
+        recent failed requests and, for a form, where its submissions are stored;
+        a schedule''s next fire and missed fires. add says, for each kind, whether
+        the caller may add one and why not; endpoint says where a page would answer
+        and, on a form, the connections its submissions could be stored on; sources
+        are the webhook sources the caller may run the script for. Restricted to the
+        script''s owner and to administrators.'
       parameters:
       - description: Script ID
         in: path
@@ -51994,14 +52682,16 @@ paths:
       description: 'Adds what starts the script: kind endpoint (the endpoint settings
         manage_script''s handler_set takes: endpoint, methods, path, auth_mode, callers,
         bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas),
-        schedule (cron, timezone, args) or webhook (event_source). An endpoint named
-        like one the script already has changes that one; a name another script holds
-        is refused, naming its handler. A schedule with the cadence and args of one
-        the script already has is refused, naming it. A script holds at most max_per_kind
-        handlers of a kind. The script''s owner adds schedules and webhook handlers
-        (a webhook only for the source of a form they own) and the endpoint of their
-        own form; an administrator adds any. Answers the handler as GET /portal/handlers/{id}
-        does.'
+        schedule (cron, timezone, args), webhook (event_source) or data (file, approvers):
+        a data event handler starts one run for each new version of the file. An endpoint
+        named like one the script already has changes that one; a name another script
+        holds is refused, naming its handler. A schedule with the cadence and args
+        of one the script already has is refused, naming it. A script holds at most
+        max_per_kind handlers of a kind. The script''s owner adds schedules, webhook
+        handlers (only for the source of a form they own), data event handlers (only
+        for a file they own; the refusal is 403 whether the file is another person''s
+        or does not exist) and the endpoint of their own form; an administrator adds
+        any. Answers the handler as GET /portal/handlers/{id} does.'
       parameters:
       - description: Script ID
         in: path
@@ -53193,10 +53883,10 @@ paths:
   /portal/scripts/runs:
     get:
       description: Returns recent runs across every script, newest first, with what
-        triggered each one, how it ended, why it failed, and which script it belongs
-        to. scope=mine narrows to the scripts the caller owns. A run of a script the
-        caller does not own carries no requester or progress unless the caller requested
-        it.
+        triggered each one, how it ended, why it failed, and the id, name and owner
+        of the script it belongs to. scope=mine narrows to the scripts the caller
+        owns. A run of a script the caller does not own carries no requester or progress
+        unless the caller requested it.
       parameters:
       - description: Filter by run status
         in: query
@@ -58886,9 +59576,10 @@ paths:
         action=download_link or the portal''s Copy link, #2847), as a download, with
         no session or key. A single-download link ends after its first full download
         (a GET without Range; a HEAD or a byte-range read does not count) or after
-        an hour, a six-hour link after six hours. An expired, used or altered link
-        answers 403; a file since deleted, or a name that is not the file''s, answers
-        404.'
+        an hour, a six-hour link after six hours. A link a script made to a file it
+        was approved to read one version of serves that version. An expired, used
+        or altered link answers 403; a file since deleted, or a name that is not the
+        file''s, answers 404.'
       parameters:
       - description: The link's signed token
         in: path

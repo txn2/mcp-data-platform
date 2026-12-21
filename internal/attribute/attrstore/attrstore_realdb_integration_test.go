@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -262,4 +263,142 @@ func TestWriteIsOneTransactionRealDB(t *testing.T) {
 	var n int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM item_attribute_groups`).Scan(&n))
 	assert.Zero(t, n)
+}
+
+// groupOf defines a group with one text attribute, Code.
+func groupOf(t *testing.T, s *attribute.Service, label string, everyProject bool) *attribute.Group {
+	t.Helper()
+	ctx := context.Background()
+	g, err := s.SaveGroup(ctx, admin, attribute.Group{Label: label, Kinds: []string{"project", "site"}, EveryProject: everyProject}, true)
+	require.NoError(t, err)
+	a, err := s.SaveAttribute(ctx, admin, g.Key, attribute.Attribute{Label: "Code", Type: attribute.TypeText}, true)
+	require.NoError(t, err)
+	g.Attributes = []attribute.Attribute{*a}
+	return g
+}
+
+// TestDeleteGroupRealDB (#3206): the items a group is on and the ones that
+// keep a value of it are counted once each, a retired attribute's value
+// counts, and an unused group goes with its attributes and options.
+func TestDeleteGroupRealDB(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	s := service(db)
+	store := New(db)
+	g := groupOf(t, s, "Billing", false)
+	set := func(id string, in attribute.Edit) {
+		t.Helper()
+		require.NoError(t, s.Set(ctx, lead, "project", id, in))
+	}
+	code := json.RawMessage(`{"billing": {"code": "ACME-2041"}}`)
+	set("prj_a", attribute.Edit{AddGroup: "billing", Attributes: code})
+	set("prj_b", attribute.Edit{AddGroup: "billing", Attributes: code})
+	set("prj_b", attribute.Edit{RemoveGroup: "billing"})
+	set("prj_c", attribute.Edit{AddGroup: "billing"})
+	retired := g.Attributes[0]
+	retired.Retired = true
+	_, err := s.SaveAttribute(ctx, admin, "billing", retired, false)
+	require.NoError(t, err)
+
+	used, err := store.DeleteGroup(ctx, g.ID)
+	require.NoError(t, err)
+	assert.Equal(t, attribute.Usage{Added: map[string]int{"project": 2}, Holding: map[string]int{"project": 1}}, used)
+	assert.Equal(t, []string{"ACME-2041"}, held(t, s, lead, "prj_a")["code"], "a refused delete changes nothing")
+
+	set("prj_b", attribute.Edit{AddGroup: "billing"})
+	for _, id := range []string{"prj_a", "prj_b", "prj_c"} {
+		set(id, attribute.Edit{RemoveGroup: "billing", Clear: true})
+	}
+	define(t, s)
+	used, err = store.DeleteGroup(ctx, g.ID)
+	require.NoError(t, err)
+	assert.Equal(t, attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}, used)
+	groups, err := store.Groups(ctx)
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	assert.Equal(t, "client-project", groups[0].Key)
+	require.NoError(t, s.DeleteGroup(ctx, admin, "client-project"), "a group with a choice's options")
+	var left int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM attributes) + (SELECT COUNT(*) FROM attribute_options)`).Scan(&left))
+	assert.Zero(t, left)
+
+	_, err = store.DeleteGroup(ctx, g.ID)
+	require.ErrorIs(t, err, attribute.ErrNotFound)
+	require.ErrorIs(t, store.UpdateGroup(ctx, g), attribute.ErrNotFound, "a group deleted while it was edited")
+	require.ErrorIs(t, store.InsertAttribute(ctx, &attribute.Attribute{ID: "atr_new", GroupID: g.ID, Key: "k", Label: "K", Type: attribute.TypeText, Visibility: attribute.Readers}, ""), attribute.ErrNotFound)
+	require.ErrorIs(t, store.UpdateAttribute(ctx, &retired), attribute.ErrNotFound)
+
+	every := groupOf(t, s, "Everywhere", true)
+	set("prj_a", edit(`{"everywhere": {"code": "ACME-2041"}}`))
+	used, err = store.DeleteGroup(ctx, every.ID)
+	require.NoError(t, err)
+	assert.Equal(t, attribute.Usage{Added: map[string]int{}, Holding: map[string]int{"project": 1}}, used, "a group on every project is on none by row")
+}
+
+// blockedOn waits until a session is waiting for a lock.
+func blockedOn(t *testing.T, db *sql.DB, what string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var n int
+		err := db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
+		return err == nil && n > 0
+	}, 20*time.Second, 10*time.Millisecond, what)
+}
+
+// TestDeleteGroupWaitsForAValueBeingSetRealDB (#3206): a delete that starts
+// while a value is being set waits for it and is refused by it, and a value set
+// while a group is being deleted waits and is refused by name. A plain delete
+// would take the value with it.
+func TestDeleteGroupWaitsForAValueBeingSetRealDB(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	s := service(db)
+	store := New(db)
+
+	billing := groupOf(t, s, "Billing", true)
+	setting, release := make(chan struct{}), make(chan struct{})
+	written := make(chan error, 1)
+	go func() {
+		written <- store.Write(ctx, attribute.Change{
+			Kind: "project", ItemID: "prj_a", Set: map[string][]attribute.Entry{billing.Attributes[0].ID: {{Text: "ACME-2041"}}},
+			Then: func(context.Context, *sql.Tx) error { close(setting); <-release; return nil },
+		})
+	}()
+	<-setting
+	type answer struct {
+		used attribute.Usage
+		err  error
+	}
+	deleted := make(chan answer, 1)
+	go func() { used, err := store.DeleteGroup(ctx, billing.ID); deleted <- answer{used, err} }()
+	blockedOn(t, db, "the delete waits for the value being set")
+	close(release)
+	require.NoError(t, <-written)
+	got := <-deleted
+	require.NoError(t, got.err)
+	assert.Equal(t, map[string]int{"project": 1}, got.used.Holding, "the value set meanwhile is counted")
+	assert.Equal(t, []string{"ACME-2041"}, held(t, s, lead, "prj_a")["code"])
+
+	for _, of := range []func(g *attribute.Group) attribute.Change{
+		func(g *attribute.Group) attribute.Change { return attribute.Change{AddGroup: g.ID} },
+		func(g *attribute.Group) attribute.Change {
+			return attribute.Change{Set: map[string][]attribute.Entry{g.Attributes[0].ID: {{Text: "x"}}}}
+		},
+	} {
+		launch := groupOf(t, s, "Launch", false)
+		change := of(launch)
+		change.Kind, change.ItemID = "project", "prj_b"
+		tx, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		_, err = tx.ExecContext(ctx, `SELECT 1 FROM attribute_groups WHERE id = $1 FOR UPDATE`, launch.ID)
+		require.NoError(t, err)
+		go func() { written <- store.Write(ctx, change) }()
+		blockedOn(t, db, "the write waits for the delete")
+		_, err = tx.ExecContext(ctx, `DELETE FROM attribute_groups WHERE id = $1`, launch.ID)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit())
+		var refused *attribute.RefusedError
+		require.ErrorAs(t, <-written, &refused)
+		assert.Contains(t, refused.Msg, "deleted")
+	}
 }

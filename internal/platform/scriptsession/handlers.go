@@ -2,6 +2,7 @@ package scriptsession
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -24,23 +25,29 @@ type AppDBHandlers interface {
 	Statement(ctx context.Context, st callhandler.Statement) (calltransform.Transformer, error)
 }
 
+// hooks is what the platform installs beside the application databases: the
+// tool-call handlers, and what answers platform.require_approved.
+//
 //nolint:gochecknoglobals // installed once by the platform, read by every script session it opens, as the application database is
-var handlers atomic.Pointer[AppDBHandlers]
+var hooks struct {
+	handlers atomic.Pointer[AppDBHandlers]
+	files    atomic.Pointer[FileGate]
+}
 
 // InstallAppDBHandlers sets the tool-call handlers every script session's
 // application database statements are put through.
 func InstallAppDBHandlers(h AppDBHandlers) {
 	if h == nil {
-		handlers.Store(nil)
+		hooks.handlers.Store(nil)
 		return
 	}
-	handlers.Store(&h)
+	hooks.handlers.Store(&h)
 }
 
 // throughHandlers asks the installed handlers about one statement, for the
 // run's identity, unless the run is a handler's own.
 func (c *appdbCaller) throughHandlers(ctx context.Context, name, connection, sql string) (calltransform.Transformer, error) {
-	h := handlers.Load()
+	h := hooks.handlers.Load()
 	if h == nil || callhandler.Within(c.ctx) {
 		return nil, nil //nolint:nilnil // no handlers to ask: no transformer, and nothing refused
 	}
@@ -187,4 +194,47 @@ func (c *appdbCaller) copyOutThroughHandlers(ctx context.Context, st postgres.St
 	msg := fmt.Sprintf("copy_out on application database %q is refused: a transform changes what this run reads from it, "+
 		"and COPY writes the database's own bytes; read the rows with platform.query or query_iter, which pass through it", st.Connection)
 	return NewRefusal(msg, refusalEnv(codeNotAllowed, msg))
+}
+
+// ApprovalRequire is platform.require_approved as the session answers it
+// (#2439): whether the version of a stored file the script is about to read
+// has been approved. It is a host call, not a tool, and a recording keeps it
+// like any other, so a test is answered as the run was.
+const ApprovalRequire = "approval.require"
+
+// The keys of an ApprovalRequire call and of its answer.
+const (
+	KeyFile      = "file"
+	KeyApprovers = "approvers"
+	KeyVersion   = "version"
+	// KeyNote is a line for the script's log.
+	KeyNote = "note"
+)
+
+// FileGate answers ApprovalRequire for the session ctx opened, which carries
+// who the script runs as and the run it is.
+type FileGate interface {
+	Require(ctx context.Context, args map[string]any) (map[string]any, error)
+}
+
+// InstallFileGate sets what answers every script session's
+// platform.require_approved, nil for a deployment that keeps no approvals.
+func InstallFileGate(g FileGate) {
+	if g == nil {
+		hooks.files.Store(nil)
+		return
+	}
+	hooks.files.Store(&g)
+}
+
+// errNoFileGate refuses the question on a deployment with no approvals queue.
+var errNoFileGate = errors.New("this deployment keeps no approvals, so no version of a file can be approved")
+
+// requireApproved is ApprovalRequire.
+func (c *SessionCaller) requireApproved(args map[string]any) (map[string]any, error) {
+	g := hooks.files.Load()
+	if g == nil {
+		return nil, errNoFileGate
+	}
+	return (*g).Require(c.ctx, args)
 }

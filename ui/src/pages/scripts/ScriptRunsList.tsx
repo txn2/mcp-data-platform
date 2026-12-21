@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table";
 import { formatDuration } from "@/lib/formatDuration";
 import type { Audience } from "./ScriptListing";
-import { runStatusLabel, runStatusVariant, runWhen } from "./runFormat";
+import { runStatusLabel, runStatusVariant, runTriggerLabel, runWhen } from "./runFormat";
 import { LookedAtBadge } from "./ScriptRunLooked";
 
 // ScriptRunsList is every run of every script the reader may see, newest first
@@ -172,9 +172,11 @@ function CapNotice({
   );
 }
 
-// RunRow is one run: which script it belongs to, how it ended, why when it
-// failed, and when it was. The error wraps rather than truncating — a
-// half-sentence about a broken report is worse than the sentence.
+// RunRow is one run: which script it belongs to and whose that is, how it
+// ended, why when it failed, and when it was. The error wraps rather than
+// truncating — a half-sentence about a broken report is worse than the
+// sentence. A run whose script was deleted has no page to open, so its row
+// opens nothing (#3226).
 function RunRow({
   run,
   basePath,
@@ -184,37 +186,48 @@ function RunRow({
   basePath: string;
   onNavigate: (path: string) => void;
 }) {
+  const deleted = !run.script_name;
   return (
     <TableRow
-      className="cursor-pointer"
-      onClick={() => onNavigate(`${basePath}/${run.script_id}/runs/${run.id}`)}
+      className={deleted ? undefined : "cursor-pointer"}
+      onClick={deleted ? undefined : () => onNavigate(`${basePath}/${run.script_id}/runs/${run.id}`)}
     >
       <TableCell className="max-w-md whitespace-normal">
-        <button
-          type="button"
-          className="text-left font-medium break-words hover:underline"
-          onClick={(e) => {
-            // The row opens the run; this opens the script it belongs to, which
-            // is the other thing a reader wants from a listing that spans them.
-            e.stopPropagation();
-            onNavigate(`${basePath}/${run.script_id}`);
-          }}
-        >
-          {run.script_name || run.script_id}
-        </button>
+        {deleted ? (
+          <>
+            <span className="text-muted-foreground">Deleted automation</span>
+            <div className="mt-1 font-mono text-xs break-all">{run.script_id}</div>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="text-left font-medium break-words text-primary hover:underline"
+              onClick={(e) => {
+                // The row opens the run; this opens the script it belongs to, which
+                // is the other thing a reader wants from a listing that spans them.
+                e.stopPropagation();
+                onNavigate(`${basePath}/${run.script_id}`);
+              }}
+            >
+              {run.script_name}
+            </button>
+            <div className="mt-1 text-xs break-all text-muted-foreground">{run.owner_email}</div>
+          </>
+        )}
+      </TableCell>
+      <TableCell className="max-w-md whitespace-normal">
+        <span className="flex flex-wrap gap-1">
+          <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status, run.cause)}</Badge>
+          <LookedAtBadge run={run} />
+        </span>
         {run.error && (
           <div className="mt-1 text-xs break-words whitespace-pre-wrap text-red-700 dark:text-red-300">
             {run.error}
           </div>
         )}
       </TableCell>
-      <TableCell>
-        <span className="flex flex-wrap gap-1">
-          <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status, run.cause)}</Badge>
-          <LookedAtBadge run={run} />
-        </span>
-      </TableCell>
-      <TableCell className="text-xs">{run.trigger}</TableCell>
+      <TableCell className="text-xs">{runTriggerLabel(run.trigger)}</TableCell>
       <TableCell className="text-xs">{runWhen(run)}</TableCell>
       <TableCell className="text-xs">
         {run.duration_ms > 0 ? formatDuration(run.duration_ms) : "—"}

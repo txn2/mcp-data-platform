@@ -52,3 +52,29 @@ const EndpointCall = "handler_call sends one request to an endpoint as you (endp
 	"you as it checks anyone: callers, rate limits, bot check. An endpoint of an application runs for the application's " +
 	"owner and administrators, in the environment named, and one with auth_mode application is refused, since its " +
 	"callers are the application's own users."
+
+// Planned is the help command's account of a run whose writes a policy plans
+// (#2438).
+const Planned = "An administrator's policy may plan a whole run before any of it is sent. Such a run's reads go out and its " +
+	"writes (calls that write, statements on an application database, files, messages, saved state) are recorded, each " +
+	"answered with an empty success carrying planned true. Under every policy's limit they are then sent, in the same " +
+	"run. Over one, the run ends with status waiting and a request_id, nothing it planned is sent, and once a person " +
+	"approves, another run (trigger approval, continues_run_id) sends exactly what was recorded. A script that builds " +
+	"later calls from what its writes answer sets NEEDS_ANSWERS = True at its top level: it is measured first, and runs " +
+	"again for real after approval, up to what was approved. Do not run a waiting script again to get past the request: " +
+	"tell the person it waits, with the request_id."
+
+// FileApprovals is the help command's account of a run that needs a version of
+// a file approved, and of data events (#2439).
+const FileApprovals = "platform.require_approved(ref, approvers=[...]) answers the version number of a resource or an asset once a " +
+	"person has approved that version, and from there every read of the file in the run serves that version, whatever is " +
+	"uploaded meanwhile. Until somebody has, the run ends with status waiting and a request_id. One request is filed " +
+	"however many runs need the version, and its approval starts another run in place of each (trigger approval, " +
+	"continues_run_id), which reads the version approved. An approval covers that version alone: a newer one is asked " +
+	"about again. approvers are email addresses and personas; with none it is those the data event handler names, else " +
+	"the administrators. The script's owner approves only as an administrator. Ask before the first write: the script " +
+	"runs again from its start, so a run that has written anything is refused. For a table, ask for the file it was made " +
+	"from. A draft goes on with the version there is and says so in its log. handler_set kind=data runs the script once " +
+	"for each new version of a file, with run.data: reference, kind, name, version, approvers and handler. In a test, " +
+	"testing.set_run(data={...}) sets it and testing.answer(\"approval.require\", {}, {\"version\": 3}) approves. Do not run " +
+	"a waiting script again to get past the request: tell the person it waits, with the request_id."

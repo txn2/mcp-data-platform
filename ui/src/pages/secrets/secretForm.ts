@@ -12,6 +12,8 @@ export interface SecretForm {
   kind: SecretKind;
   /** value is empty on an edit that keeps the stored value. */
   value: string;
+  /** later creates the secret without its value, to be entered on its page (#3199). */
+  later: boolean;
   connections: string[];
   personas: string[];
 }
@@ -47,11 +49,15 @@ export function forbidsPersonas(connections: string[]): boolean {
 
 export const MIN_VALUE_LENGTH = 6;
 
+/** SEED_EXAMPLE is the shape a seed is typed in. */
+export const SEED_EXAMPLE = "otpauth://totp/Vendor:ops@example.com?secret=...";
+
 export const EMPTY_FORM: SecretForm = {
   name: "",
   description: "",
   kind: "value",
   value: "",
+  later: false,
   connections: [],
   personas: [],
 };
@@ -62,6 +68,7 @@ export function fromSecret(s: Secret): SecretForm {
     description: s.description,
     kind: s.kind ?? "value",
     value: "",
+    later: false,
     connections: [...s.allow_connections],
     personas: [...s.allow_personas],
   };
@@ -74,7 +81,7 @@ export function placeholder(name: string, kind: SecretKind = "value"): string {
 }
 
 /** problems lists what the server would refuse the form for. stored is the
- * kind the secret has now, when it is being edited. */
+ * kind of the value the secret holds now, when it is being edited and has one. */
 export function problems(form: SecretForm, creating: boolean, stored?: SecretKind): string[] {
   const out: string[] = [];
   if (creating && !NAME_PATTERN.test(form.name)) {
@@ -96,17 +103,29 @@ const MISSING = {
   totp: { create: "A new authenticator seed needs its seed.", change: "Changing to an authenticator seed needs the seed." },
 } as const;
 
+/** missingValue is what the form of a secret waiting for its value or seed says
+ * when it is saved without one. */
+export function missingValue(form: SecretForm): string[] {
+  if (form.value !== "") return [];
+  return [form.kind === "totp" ? "Enter the seed." : "Enter the value."];
+}
+
 /** valueProblems lists what is wrong with the value or seed typed. */
 function valueProblems(form: SecretForm, creating: boolean, stored?: SecretKind): string[] {
-  const empty = form.value === "";
-  const kindChanged = !creating && stored !== undefined && stored !== form.kind;
-  if (empty && creating) return [MISSING[form.kind].create];
-  if (empty && kindChanged) return [MISSING[form.kind].change];
-  const short = form.kind === "value" && !empty && form.value.length < MIN_VALUE_LENGTH;
+  if (creating && form.later) return [];
+  if (form.value === "") return noValue(form.kind, creating, stored);
+  const short = form.kind === "value" && form.value.length < MIN_VALUE_LENGTH;
   return short ? [`The value must be at least ${MIN_VALUE_LENGTH} characters.`] : [];
 }
 
-/** toInput is the body a save sends; an empty value on an edit keeps the stored one. */
+/** noValue is the refusal of a form with no value or seed typed: a new secret
+ * needs one, and so does one changing kind; any other keeps what is stored. */
+function noValue(kind: SecretKind, creating: boolean, stored?: SecretKind): string[] {
+  if (creating) return [MISSING[kind].create];
+  return stored !== undefined && stored !== kind ? [MISSING[kind].change] : [];
+}
+
+/** toInput is the body a save sends; an empty value on an edit keeps what is stored. */
 export function toInput(form: SecretForm): SecretInput {
   const body: SecretInput = {
     description: form.description.trim(),
@@ -114,7 +133,8 @@ export function toInput(form: SecretForm): SecretInput {
     allow_connections: form.connections,
     allow_personas: form.personas,
   };
-  if (form.value !== "") body.value = form.value;
+  if (form.later) body.waiting = true;
+  else if (form.value !== "") body.value = form.value;
   return body;
 }
 

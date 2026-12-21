@@ -93,6 +93,12 @@ var composers = map[string]bool{
 	"internal/endpoint/eprun": true, "internal/platform/callrun": true,
 }
 
+// runsWhatItIsGiven are the packages that run options another composed. They
+// build none of their own (composers does not name them), so what they run came
+// from Compose: a planned run is executed twice from the worker's (#2438), and
+// one that may ask for an approval once, through what it is asked with (#2439).
+var runsWhatItIsGiven = map[string]bool{"internal/platform/scriptplan": true, "internal/platform/scriptgate": true}
+
 // TestOptionsAreComposedHere holds every execution of a script to Compose: a
 // package that calls scriptrun.Run calls it, so none can leave out the
 // environment or the classifier (#3070).
@@ -111,7 +117,7 @@ func TestOptionsAreComposedHere(t *testing.T) {
 			}
 			if uses["Run"] && rel != filepath.Join("internal", "platform", "scripttest") {
 				running++
-				if !uses["Compose"] {
+				if !uses["Compose"] && !runsWhatItIsGiven[filepath.ToSlash(rel)] {
 					t.Errorf("%s runs a script without scriptopts.Compose", path)
 				}
 			}

@@ -1,6 +1,7 @@
 package apigateway
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/soap"
 )
 
@@ -96,33 +98,42 @@ func wirePath(sop *soapOperation, path string) string {
 // A string body still goes out verbatim: a caller holding an envelope of their
 // own — one this importer's schema cannot express, one copied from a vendor's
 // documentation — keeps the way through it has always had, and only an object
-// body is assembled here.
-func encodeFor(sop *soapOperation, method string, in InvokeInput, declared []string) (encodedBody, map[string]string, error) {
+// body is assembled here. A stored file named by body_ref is such an envelope.
+func encodeFor(ctx context.Context, sop *soapOperation, in requestbody.Input) (requestbody.Body, map[string]string, error) {
 	if sop == nil {
-		enc, err := encodeBody(method, in.Body, declared, in.Headers)
+		enc, err := requestbody.Encode(ctx, in)
 		return enc, in.Headers, err
 	}
-	enc, err := sop.encodeBody(in.Body)
+	enc, err := sop.encodeBody(ctx, in)
 	if err != nil {
-		return encodedBody{}, nil, err
+		return requestbody.Body{}, nil, err
 	}
 	return enc, sop.headers(in.Headers), nil
 }
 
 // encodeBody renders the caller's body as the envelope the upstream reads.
-func (s *soapOperation) encodeBody(body any) (encodedBody, error) {
-	contentType := s.contentType()
+func (s *soapOperation) encodeBody(ctx context.Context, in requestbody.Input) (requestbody.Body, error) {
+	if in.Ref != "" {
+		in.Declared = "" // the envelope is the file, whatever the catalog calls it
+		enc, err := requestbody.Encode(ctx, in)
+		if err != nil {
+			return requestbody.Body{}, err
+		}
+		enc.ContentType = s.contentType()
+		return enc, nil
+	}
+	body := in.Value
 	if raw, isString := body.(string); isString {
-		return encodedBody{data: []byte(raw), contentType: contentType}, nil
+		return requestbody.Bytes([]byte(raw), s.contentType()), nil
 	}
 	if body == nil {
 		body = map[string]any{}
 	}
 	envelope, err := soap.Encode(s.ext, s.schema, body)
 	if err != nil {
-		return encodedBody{}, fmt.Errorf("apigateway: building the SOAP request: %w", err)
+		return requestbody.Body{}, fmt.Errorf("apigateway: building the SOAP request: %w", err)
 	}
-	return encodedBody{data: []byte(envelope), contentType: contentType}, nil
+	return requestbody.Bytes([]byte(envelope), s.contentType()), nil
 }
 
 // contentType is the media type the operation's envelope is sent as. SOAP 1.2

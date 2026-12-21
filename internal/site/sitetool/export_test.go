@@ -58,7 +58,7 @@ func (l *memLander) LandResource(_ context.Context, dest toolkit.ResourceDestina
 
 type memLinks struct{ minted *resource.Resource }
 
-func (m *memLinks) Mint(res *resource.Resource, expires string) (resourcedownload.Link, error) {
+func (m *memLinks) Mint(_ context.Context, res *resource.Resource, expires string) (resourcedownload.Link, error) {
 	m.minted = res
 	return resourcedownload.Link{URL: "https://portal.example.com/api/v1/resources/downloads/tok/" + res.Filename, Expires: expires, ExpiresAt: time.Unix(1800000000, 0)}, nil
 }
@@ -294,7 +294,7 @@ func TestExport_WhatCouldNotBeCheckedIsSaid(t *testing.T) {
 
 type failingLinks struct{}
 
-func (failingLinks) Mint(*resource.Resource, string) (resourcedownload.Link, error) {
+func (failingLinks) Mint(context.Context, *resource.Resource, string) (resourcedownload.Link, error) {
 	return resourcedownload.Link{}, resourcedownload.ErrUnavailable
 }
 

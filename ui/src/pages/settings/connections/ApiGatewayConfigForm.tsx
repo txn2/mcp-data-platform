@@ -18,6 +18,7 @@ import { TLSMaterialEditor } from "./TlsMaterialEditor";
 import { APICatalogPicker, LegacyOpenAPISpecBanner } from "./ApiCatalogPicker";
 import { AdditionalHosts } from "./AdditionalHosts";
 import { KeepCallArgumentsField } from "./CallArgumentsCard";
+import { FilesSentFields } from "./FilesSentFields";
 
 const TRUST_LEVELS = [
   { value: "untrusted", label: "Untrusted (default)" },
@@ -101,24 +102,16 @@ export function ApiGatewayConfigForm({
       <APICatalogPicker config={config} onChange={onChange} />
       <LegacyOpenAPISpecBanner config={config} onChange={onChange} />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ConfigField
-          label="Connect timeout"
-          help="Initial dial timeout (e.g. 10s, 1m)."
-          value={String(config.connect_timeout ?? "")}
-          onChange={(v) => onChange(update(config, "connect_timeout", v))}
-          placeholder="10s"
-          mono
-        />
-        <ConfigField
-          label="Call timeout"
-          help="Per-call upstream timeout (e.g. 60s)."
-          value={String(config.call_timeout ?? "")}
-          onChange={(v) => onChange(update(config, "call_timeout", v))}
-          placeholder="60s"
-          mono
-        />
-      </div>
+      <ConfigField
+        label="Connect timeout"
+        help="Initial dial timeout (e.g. 10s, 1m)."
+        value={String(config.connect_timeout ?? "")}
+        onChange={(v) => onChange(update(config, "connect_timeout", v))}
+        placeholder="10s"
+        mono
+      />
+
+      <FilesSentFields config={config} onChange={onChange} />
 
       <ConfigField
         label="Max response bytes"

@@ -22,6 +22,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"hash"
+	"io"
 	"strings"
 )
 
@@ -170,6 +171,16 @@ func (s Scheme) Header(secret, id, timestamp string, body []byte) string {
 	return s.compiled().Header(secret, id, timestamp, body)
 }
 
+// HeaderFrom is Header for a body that is read as a stream (Template.HashFrom).
+func (s Scheme) HeaderFrom(secret, id, timestamp string, body io.Reader) (string, error) {
+	c := s.compiled()
+	mac := hmac.New(c.newHash, c.key(secret))
+	if err := c.tmpl.HashFrom(mac, id, timestamp, body); err != nil {
+		return "", err
+	}
+	return c.written(mac.Sum(nil), timestamp), nil
+}
+
 // Parse reads a signature header's value. A value none of whose signatures
 // can be read is ErrMalformed.
 func (s Scheme) Parse(value string) (Signature, error) { return s.compiled().Parse(value) }
@@ -205,7 +216,12 @@ func (c Compiled) MAC(secret, id, timestamp string, body []byte) []byte {
 
 // Header is the signature header's value for one request.
 func (c Compiled) Header(secret, id, timestamp string, body []byte) string {
-	sig := c.scheme.encode(c.MAC(secret, id, timestamp, body))
+	return c.written(c.MAC(secret, id, timestamp, body), timestamp)
+}
+
+// written is a signature laid out as the header carries it.
+func (c Compiled) written(mac []byte, timestamp string) string {
+	sig := c.scheme.encode(mac)
 	switch {
 	case c.hasPattern:
 		return c.pattern.Write(sig, timestamp)

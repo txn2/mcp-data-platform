@@ -51,6 +51,10 @@ type Repo interface {
 	Groups(ctx context.Context) ([]Group, error)
 	InsertGroup(ctx context.Context, g *Group, by string) error
 	UpdateGroup(ctx context.Context, g *Group) error
+	// DeleteGroup deletes a group nothing uses with its attributes, and
+	// deletes nothing when something does, answering what. The count and the
+	// delete are one step no write to the group's items comes between.
+	DeleteGroup(ctx context.Context, id string) (Usage, error)
 	InsertAttribute(ctx context.Context, a *Attribute, by string) error
 	// UpdateAttribute writes a and its options: one with an id is changed, one
 	// without is added, and none is removed.

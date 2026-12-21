@@ -71,12 +71,14 @@ func (e *RefusedError) TestNotRun() bool { return e.Code == CodeTestDatabasesLef
 // Error codes a direct statement is refused with.
 const (
 	CodeUnknownConnection = "unknown_connection"
-	CodeReadOnly          = "read_only_connection"
-	CodeInvalidStatement  = "invalid_statement"
-	CodeStatementFailed   = "statement_failed"
-	CodeUnavailable       = "database_unavailable"
-	CodePoolWait          = "pool_wait_timeout"
-	CodeTransactionEnded  = "transaction_ended"
+	// CodeSecretWaiting is a connection whose secret has no value yet (#3199).
+	CodeSecretWaiting    = "secret_waiting"
+	CodeReadOnly         = "read_only_connection"
+	CodeInvalidStatement = "invalid_statement"
+	CodeStatementFailed  = "statement_failed"
+	CodeUnavailable      = "database_unavailable"
+	CodePoolWait         = "pool_wait_timeout"
+	CodeTransactionEnded = "transaction_ended"
 )
 
 // FailedError is a statement the database refused or could not run. Error()
@@ -154,8 +156,7 @@ func (t *Toolkit) prepare(ctx context.Context, s Statement) (*conn, boundStateme
 	}
 	c, ok := t.lookup(s.Connection)
 	if !ok {
-		return nil, boundStatement{}, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf(
-			"%s: no application database named %q", errPrefix, s.Connection)}
+		return nil, boundStatement{}, t.notServed(s.Connection)
 	}
 	stmt, err := bindValues(ctx, s.SQL, s.Params)
 	if err != nil {

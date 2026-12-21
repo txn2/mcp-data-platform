@@ -146,6 +146,15 @@ type ConnectionUpdater interface {
 	UpdateConnection(name string, config map[string]any) error
 }
 
+// ConnectionWaiter is an optional interface for a ConnectionManager that
+// builds a connection's client once, from a credential named as a stored
+// secret. While that secret has no value there is no client, HasConnection is
+// false, and WaitingConnection is the refusal a call to the connection gets,
+// naming the secret (#3199). Nil for a connection that waits for none.
+type ConnectionWaiter interface {
+	WaitingConnection(name string) error
+}
+
 // ConfigHolder is an optional interface for a ConnectionManager that can tell
 // whether it already serves a connection under exactly a given configuration.
 // A reconcile of a configuration the toolkit holds changes nothing: a replica

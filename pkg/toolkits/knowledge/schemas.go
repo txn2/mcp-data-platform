@@ -70,7 +70,11 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
     },
     "itemize": {
       "type": "boolean",
-      "description": "With action=bulk_review, also return the pending insights themselves: each is the full insight record (id, captured_by, session_id, persona, category, confidence, status, sink_class, entity_urns, related_columns, created_at and the full insight_text body, so a review pass needs no per-insight fetch), with the suggested_actions array replaced by suggested_actions_count to keep the listing bounded (fetch mcp:insight:<id> for the full actions). Windowed by offset/limit. This is how you enumerate the global review queue. A page is additionally capped by a byte budget so the response stays under the output limit: when page_size_capped is true the page returned fewer than limit insights, page on with next_offset. by_entity is likewise capped (by_entity_truncated flags the cut; each insight still carries its full entity_urns)."
+      "description": "With action=bulk_review, also return the pending insights themselves: each is the full insight record (id, captured_by, session_id, persona, category, confidence, status, sink_class, entity_urns, related_columns, created_at and the full insight_text body, so a review pass needs no per-insight fetch), with the suggested_actions array replaced by suggested_actions_count to keep the listing bounded: pass insight_ids to read the actions themselves (fetch answers only for your own insights and applied ones). Windowed by offset/limit. This is how you enumerate the global review queue. A page is additionally capped by a byte budget so the response stays under the output limit: when page_size_capped is true the page returned fewer than limit insights, page on with next_offset. by_entity is likewise capped (by_entity_truncated flags the cut; each insight still carries its full entity_urns)."
+    },
+    "omit_candidate_pages": {
+      "type": "boolean",
+      "description": "With an itemized bulk_review, leave each insight's candidate_pages and the answer's sections out, so a page holds more insights. Default false."
     },
     "limit": {
       "type": "integer",
@@ -94,7 +98,7 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
     },
     "insight_ids": {
       "type": "array",
-      "description": "Insight IDs to operate on. Required for approve, reject and supersede. On apply, pass the source insight IDs you are promoting so the resulting changeset is linked to them and those insights are marked applied: this closes the review loop, so the queue reflects what is live and the same insight is not re-reviewed. An apply without insight_ids still writes the changes but leaves the source insights in their prior (approved/pending) state.",
+      "description": "Insight IDs to operate on. Required for approve, reject and supersede. On bulk_review, returns those pending insights in full, suggested_actions included, in place of the queue; not_pending lists each other id with its status, or not_found. On apply, pass the source insight IDs you are promoting so the resulting changeset is linked to them and those insights are marked applied: this closes the review loop, so the queue reflects what is live and the same insight is not re-reviewed. An apply without insight_ids still writes the changes but leaves the source insights in their prior (approved/pending) state.",
       "items": {"type": "string"},
       "maxItems": 50
     },

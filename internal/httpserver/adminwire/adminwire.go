@@ -62,7 +62,12 @@ func MountDatabaseAPIs(mux *http.ServeMux, p *platform.Platform,
 	if p.DB() == nil {
 		return
 	}
-	secretapi.Register(mux, auth(p), secretapi.Config{Store: secretstore.NewStore(p.DB(), p.RestEncryptor()), Author: author})
+	service := connectionService{
+		connections: p.ConnectionStore(), toolkits: p.ToolkitRegistry(), served: p.Config().ServedConfig, announce: p.PublishConnectionReload,
+	}
+	secretapi.Register(mux, auth(p), secretapi.Config{
+		Store: secretstore.NewStore(p.DB(), p.RestEncryptor()), Author: author, Filled: service.secretFilled,
+	})
 	slog.Info("Stored secret admin API enabled on /api/v1/admin/secrets")
 	// The tag list over every asset, with rename and merge (#2508).
 	assettags.RegisterAdmin(mux, auth(p), assettags.AdminConfig{Store: assettags.New(p.DB()), Author: author, Audit: p.Audit().Logger()})

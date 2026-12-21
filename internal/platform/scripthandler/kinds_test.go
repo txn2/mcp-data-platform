@@ -17,8 +17,8 @@ import (
 )
 
 func TestKindsAndTypes(t *testing.T) {
-	assert.Equal(t, []string{KindEndpoint, KindSchedule, KindWebhook, KindPolicy, KindTransform, KindWatch, KindIntegration}, Kinds())
-	assert.Equal(t, []string{KindEndpoint, TypeForm, KindSchedule, KindWebhook, KindPolicy, KindTransform, KindWatch, KindIntegration, TypeNone}, Types())
+	assert.Equal(t, []string{KindEndpoint, KindSchedule, KindWebhook, KindData, KindPolicy, KindTransform, KindWatch, KindIntegration}, Kinds())
+	assert.Equal(t, []string{KindEndpoint, TypeForm, KindSchedule, KindWebhook, KindData, KindPolicy, KindTransform, KindWatch, KindIntegration, TypeNone}, Types())
 
 	for _, name := range Kinds() {
 		k, ok := KindOf(name)
@@ -53,7 +53,7 @@ func TestCheckKind(t *testing.T) {
 
 	_, err = checkKind("rule")
 	require.ErrorIs(t, err, ErrUnknownKind)
-	assert.Contains(t, err.Error(), `"rule": one of endpoint, schedule, webhook, policy, transform, watch`)
+	assert.Contains(t, err.Error(), `"rule": one of endpoint, schedule, webhook, data, policy, transform, watch`)
 }
 
 func TestCheckTypes(t *testing.T) {

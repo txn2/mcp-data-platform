@@ -54,6 +54,7 @@ var answeredElsewhere = map[string]string{
 	scriptrun.CapabilityNotify:             under(scriptnotify.Tool),
 	scriptrun.CapabilityPublish:            under(scriptnotify.Tool),
 	scriptres.CapabilityRead:               under(scriptsession.ResourceRead),
+	scriptres.CapabilityRequireApproved:    under(scriptsession.ApprovalRequire),
 	scripttx.CapabilityTransaction:         under(scriptsession.AppDBTxQuery, scriptsession.AppDBTxExecute),
 	scripttx.CapabilityBatch:               under(scriptsession.AppDBBatch, scriptsession.AppDBTxBatch),
 	scripttx.CapabilityQueryIter:           under(scriptsession.AppDBCursorOpen, scriptsession.AppDBCursorFetch),

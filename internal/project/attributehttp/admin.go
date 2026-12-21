@@ -80,6 +80,26 @@ func (a *API) saveGroup(r *http.Request, who project.Actor) (any, error) {
 	return a.save(r, who, r.PathValue("group"))
 }
 
+// deleteGroup handles DELETE /api/v1/admin/attribute-groups/{group}.
+//
+// @Summary      Delete an attribute group nothing uses
+// @Description  Deletes a group with its attributes and their options (#3206), and answers the groups that are left. A group an item has, or one an item holds a value of (a retired attribute's, or one kept when the group was removed from the item, included), is refused with 409 saying how many items use it, and nothing changes. A group on every project is used by the projects that hold a value. The delete waits for a value being set and counts it.
+// @Tags         Attributes
+// @Produce      json
+// @Param        group  path  string  true  "The group's key"
+// @Success      200  {object}  Groups
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/attribute-groups/{group} [delete]
+func (a *API) deleteGroup(r *http.Request, who project.Actor) (any, error) {
+	if err := a.Attributes.DeleteGroup(r.Context(), attribute.Who(who), r.PathValue("group")); err != nil {
+		return nil, err
+	}
+	return a.catalog(r, who)
+}
+
 // Order is keys in the order to show what they name.
 type Order struct {
 	Keys []string `json:"keys"`

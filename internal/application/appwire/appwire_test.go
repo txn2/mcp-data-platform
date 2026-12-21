@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -74,6 +75,14 @@ func TestKitAndConnections(t *testing.T) {
 	require.NoError(t, reg.Register(pg))
 	assert.NotNil(t, Kit(reg)())
 	assert.False(t, hasConnection(reg)(context.Background(), "orders"), "a connection the toolkit does not hold")
+
+	waiting := registry.NewRegistry()
+	held := postgreskit.NewMulti(postgreskit.MultiConfig{Unread: map[string]error{
+		"orders": &secretref.WaitingError{Secret: "orders-pw", Connection: "orders"},
+	}})
+	t.Cleanup(func() { _ = held.Close() })
+	require.NoError(t, waiting.Register(held))
+	assert.True(t, hasConnection(waiting)(context.Background(), "orders"), "an application can be set up on one waiting for its password")
 }
 
 func TestSourceReads(t *testing.T) {

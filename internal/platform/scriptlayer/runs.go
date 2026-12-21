@@ -428,7 +428,7 @@ func (t *RunTasks) snapshot(sc *script.Script, run *script.Run) (*mcptask.Snapsh
 			return nil, fmt.Errorf("rendering run %s as a task: %w", run.ID, err)
 		}
 		snap.Status = mcptask.StatusCompleted
-		snap.StatusMessage = "The run " + run.Status + "."
+		snap.StatusMessage = cmp.Or(runview.Waited(run), "The run "+run.Status+".")
 		snap.Result = raw
 	}
 	return snap, nil

@@ -5,6 +5,8 @@ import type {
   SessionTimelineEntry,
 } from "@/api/admin/types";
 
+import { CallOutcomeBadge } from "@/components/cards/CallOutcomeBadge";
+import { isHeld } from "@/lib/heldCall";
 import { SessionFilters, NO_SESSION_FILTERS } from "./SessionFilters";
 import { SessionsTable } from "./SessionsTable";
 import { SessionTimeline } from "./SessionTimeline";
@@ -169,6 +171,23 @@ describe("the session timeline", () => {
     expect(screen.getByText("ERR")).toBeTruthy();
     fireEvent.click(screen.getByText("ERR"));
     expect(onSelect).toHaveBeenCalledWith("evt-1");
+  });
+});
+
+describe("a held call (#2438)", () => {
+  it("reads as held in a session, never as an error", () => {
+    render(<SessionTimeline entries={[entry({ success: false, held: true })]} isLoading={false} onSelect={vi.fn()} titleMap={{}} />);
+    expect(screen.getByText("HELD")).toBeInTheDocument();
+    expect(screen.queryByText("ERR")).not.toBeInTheDocument();
+  });
+  it("is one waiting for a person or one a planned run recorded", () => {
+    expect(["planned", "input_required", "tool_error", undefined].map((error_category) => isHeld({ error_category }))).toEqual([true, true, false, false]);
+    const { rerender } = render(<CallOutcomeBadge success={false} held long />);
+    expect(screen.getByText("Held, not made")).toBeInTheDocument();
+    rerender(<CallOutcomeBadge success={false} long />);
+    expect(screen.getByText("Error")).toBeInTheDocument();
+    rerender(<CallOutcomeBadge success long />);
+    expect(screen.getByText("Success")).toBeInTheDocument();
   });
 });
 

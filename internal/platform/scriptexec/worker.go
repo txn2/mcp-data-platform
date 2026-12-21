@@ -701,7 +701,7 @@ func (w *worker) processRun(ctx context.Context, run *script.Run, s *slot) error
 	// One stopped as the only run executing past the threshold has nowhere
 	// smaller to go, and fails on memory. Either that reported success as the
 	// cancel landed finished.
-	if outcome.result.Status != script.RunStatusSucceeded {
+	if !didItsWork(&outcome.result) {
 		if reason := s.overMemory.Load(); reason != nil {
 			outcome.result.Status, outcome.result.Error, outcome.result.Cause = script.RunStatusFailed, *reason, runstate.CauseMemory
 			outcome.retryable = false
@@ -792,8 +792,8 @@ func retryable(reason string) *attempt {
 // manage is recording what happened to the run it was holding.
 //
 // A shutdown releases the run rather than recording a verdict on it, with one
-// exception: a run whose interpreter reported success finished, and the cancel
-// that raced it decided nothing. Releasing that one would re-execute a script
+// exception: a run whose interpreter reported success finished, waiting on its
+// plan or not, and the cancel that raced it decided nothing. Releasing that one would re-execute a script
 // that had already done its work, so it is released only when its result could
 // not be written in the time a stopping worker has.
 //
@@ -802,7 +802,7 @@ func retryable(reason string) *attempt {
 // run has not finished, and a Finish whose lease was lost was decided by
 // another worker, which will report it.
 func (w *worker) resolve(run *script.Run, a attempt) bool {
-	if w.runCtx.Err() != nil && a.result.Status != script.RunStatusSucceeded {
+	if w.runCtx.Err() != nil && !didItsWork(&a.result) {
 		w.release(run, releaseReserve)
 		return false
 	}

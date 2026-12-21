@@ -1,11 +1,11 @@
 # Handlers
 
 A script's handlers are what start it, besides someone running it (#2441,
-#2434, #2435). There are three kinds, and three more an administrator binds to
+#2434, #2435, #2439). There are four kinds, and three more an administrator binds to
 a connection so the script runs for other people's calls on it: a `policy`
 decides whether a call runs, a `transform` changes what it returns, and a
 `watch` runs the script after it ([Tool-call handlers](call-handlers.md), #2436,
-#2634, #2635). A seventh, `integration`, is the script an administrator
+#2634, #2635). An eighth, `integration`, is the script an administrator
 chooses for an operation in Admin > Settings > Integrations
 ([Integrations](integrations.md), #2659): it is listed among the script's
 handlers and held to its function by the save gate, and it is chosen, changed
@@ -16,6 +16,7 @@ and cleared on the settings page, not with the handler commands:
 | `endpoint` | Each request to `/endpoints/<endpoint>/...` ([Endpoints](endpoints.md)) | `handle(req)`, or `form_spec(req)` and `form_submit(req, values)` on a form | `endpoint`, `methods`, `path`, `auth_mode` and the rest of the [endpoint settings](endpoints.md#binding-a-script); a form adds `connection` and `decrypt_personas` | An administrator; a form's owner on their own form |
 | `schedule` | Each fire of a cadence ([Running one on a schedule](running.md#running-one-on-a-schedule)) | `main()` | `cron`, `timezone`, `args` | The script's owner or an administrator |
 | `webhook` | Each event a webhook source stores ([Running one for each event](running.md#running-one-for-each-event-a-webhook-source-stores)) | `main()`, reading `run.event` | `event_source` | The script's owner or an administrator; anyone but an administrator only for the source of a form whose script they own |
+| `data` | Each new version of a resource or an asset ([Running one for each version of a file](running.md#running-one-for-each-version-of-a-file)) | `main()`, reading `run.data` | `file`, `approvers` | The file's owner, on a script they own, or an administrator |
 
 A form is not a kind of its own. An endpoint whose script defines `form_spec`
 and `form_submit` is a form, and every list reports its type as `form` rather
@@ -26,9 +27,11 @@ flowchart LR
     R["request to /endpoints/name"] --> E["endpoint handler"]
     C["cron fire"] --> S["schedule handler"]
     V["event a webhook source stores"] --> W["webhook handler"]
+    F["new version of a file"] --> D["data event handler"]
     E --> X["the script's latest saved version"]
     S --> X
     W --> X
+    D --> X
 ```
 
 A script may hold several handlers of each kind, at most 20 of a kind
@@ -40,8 +43,8 @@ release pins; a public form serves a caller with no session its approved
 version) under the roles its author held at the save; a handler carries no
 authority of its own.
 
-Each kind keeps its own table: `script_endpoints`, `script_schedules` and
-`script_webhook_handlers`. Migration `000247` dropped the one-per-script
+Each kind keeps its own table: `script_endpoints`, `script_schedules`,
+`script_webhook_handlers` and `script_data_handlers` (migration `000331`). Migration `000247` dropped the one-per-script
 constraint on the first two, moved each script's `scripts.event_source` into a
 webhook handler and dropped the column, and added the read-only view
 `script_handlers` every handler list reads.
@@ -53,7 +56,7 @@ webhook handler and dropped the column, and added the read-only view
 | `handler_set` | Adds a handler of `kind` with that kind's settings, or changes the one `handler` names |
 | `handler_list` | One script's handlers (`name`), each described as `handler_get` describes it; with no `name`, the handlers of the caller's scripts (every script's for an administrator); `kind` narrows to one kind |
 | `handler_get` | One handler, by its id (`handler`). A webhook handler whose latest events started no run says so in `events_not_run` ([An event that starts no run](running.md#running-one-for-each-event-a-webhook-source-stores)) |
-| `handler_enable`, `handler_disable` | Turns one handler on or off, by its id; a disabled endpoint answers 404 and a disabled schedule or webhook handler starts nothing |
+| `handler_enable`, `handler_disable` | Turns one handler on or off, by its id; a disabled endpoint answers 404 and a disabled schedule, webhook or data event handler starts nothing |
 | `handler_delete` | Removes one handler, by its id |
 | `form_preview` | Opens a preview of the script's form ([Publishing a form](endpoints.md#publishing-a-form)) |
 
@@ -70,14 +73,19 @@ does with no `handler` depends on the kind:
   one. A script with several endpoint handlers and no name sent is refused,
   naming them. A name another script holds is refused, naming the handler that
   holds it and its script.
-- **schedule**: it adds a schedule. A schedule with the same environment, cron,
-  timezone and args as one the script already holds is refused, naming that one
-  and its environment, since a repeated call would otherwise double the runs.
-  The same cadence in another environment is another schedule: `*/5 * * * *` in
-  `dev` and in `prod` are two handlers, each running in its own environment
-  (#3030). With `handler`, it replaces
-  that schedule's cadence in place, and the runs it produced keep pointing at
-  it.
+- **schedule**: it adds a schedule. One that would fire with a schedule the
+  script already holds is refused, naming that one, its expression and its
+  environment, since a repeated call would otherwise double the runs. Two
+  schedules fire together when they fire in the same minutes, in the same
+  timezone and environment, with the same args, however each cadence is written
+  (#3223): with `@daily` held, `0 0 * * *`, `0 0 */1 * *` and `0 0 * * 0-6` are
+  refused. The expression a schedule keeps is the one it was given. The same
+  cadence in another environment is another schedule: `*/5 * * * *` in `dev` and
+  in `prod` are two handlers, each running in its own environment (#3030). With
+  `handler`, it replaces that schedule's cadence in place, and the runs it
+  produced keep pointing at it; changing one into the cadence of another is
+  refused the same way, and it keeps the cadence it had. A script that held two
+  such schedules before v1.193.0 keeps both.
 - **webhook**: it runs the script for the source. Adding a source the script
   already runs for keeps its handler and turns it on. With `handler`, nothing
   changes: a handler's source does not change, and saving a handler that is
@@ -85,17 +93,23 @@ does with no `handler` depends on the kind:
   source, add a handler for the new source and delete the old one. A script
   that needs a value an event does not give, a required parameter with no
   default, is refused, naming the parameter (#3193).
+- **data**: it runs the script for the file. Adding a file the script already
+  runs for keeps its handler, turns it on and takes the `approvers` sent. With
+  `handler`, `approvers` replaces who a version is put to, and an empty list
+  puts it to the administrators; the file does not change. The script's owner
+  named among them is left out, and the answer says so. The versions a file has
+  when the handler is added start nothing.
 
 `handler_list` with `kind=endpoint` includes forms. Its rows without `name`
 carry each handler's `id`, `kind`, `type`, `script_id`, `script_name`,
 `owner_email`, `target` (an endpoint's name, a schedule's cron and timezone, a
-webhook handler's source), `enabled`, `created_by` and `created_at`, with
+webhook handler's source, a data event handler's file), `enabled`, `created_by` and `created_at`, with
 `count` and `total`.
 
 `handler_delete` removes an endpoint handler with its failed and refused
 requests; `/endpoints/<name>` answers nothing from then on, and a form's webhook
-source and the submissions in it stay. A webhook handler's deletion leaves the
-runs its events started. A schedule that produced runs is not deleted, because
+source and the submissions in it stay. A webhook or data event handler's deletion leaves
+the runs it started. A schedule that produced runs is not deleted, because
 its runs name it: the refusal says to disable it with `handler_disable`.
 
 Who may add or change a handler is the kind's rule in the table above, on every
@@ -120,7 +134,7 @@ schedule_set was removed: use handler_set with kind=schedule (#2441)
 `handler_set kind=webhook event_source=<source>`. A kind's settings keep the
 parameter names the old commands took.
 
-A schedule or webhook handler of a script an application holds runs in an environment (#2696): `handler_environment` with `handler` and `environment` sets it, and its runs execute the version that environment's release pins and read its variables. A new handler runs in the last environment; an environment the application lacks is refused, and so is moving a schedule into an environment where the script already holds the same one. The portal's schedule and webhook forms show an Environment field for such a script, and `GET /portal/scripts/{id}/handlers` lists the choices as `environments`.
+A schedule, webhook or data event handler of a script an application holds runs in an environment (#2696): `handler_environment` with `handler` and `environment` sets it, and its runs execute the version that environment's release pins and read its variables. A new handler runs in the last environment; an environment the application lacks is refused, and so is moving a schedule into an environment where the script already holds the same one. The portal's schedule and webhook forms show an Environment field for such a script, and `GET /portal/scripts/{id}/handlers` lists the choices as `environments`.
 
 ## What a save checks
 
@@ -135,9 +149,10 @@ portal's editor alike.
 
 A script's page has a **Handlers** section in place of the separate endpoint,
 schedule and events sections it had before. Each handler is a row with its type
-badge (**Endpoint**, **Form**, **Schedule**, **Webhook**, **Policy**,
-**Transform** or **Watch**), what it answers to (an endpoint's path, a schedule
-in words, "Each event of" a webhook handler's source, a tool-call handler's
+badge (**Endpoint**, **Form**, **Schedule**, **Webhook**, **Data event**,
+**Policy**, **Transform** or **Watch**), what it answers to (an endpoint's path, a schedule
+in words, "Each event of" a webhook handler's source, "Each new version of" a data event
+handler's file, a tool-call handler's
 connection and operations) and **On** or **Off**. Opening a row shows that kind's controls: an
 endpoint's settings, the schedule builder with Pause and Resume, a webhook
 handler's switch with how its event runs stand, and Delete. **Add handler**
@@ -146,8 +161,8 @@ Adding an endpoint to a form offers **Preview form** and **Request public
 access** first.
 
 The Automations list shows each script's type badges beside its name and
-narrows by **Filter by type**: Endpoint, Form, Schedule, Webhook, Policy,
-Transform, Watch, or None for a script with no handler. A script with a form and a schedule shows both badges
+narrows by **Filter by type**: Endpoint, Form, Schedule, Webhook, Data
+event, Policy, Transform, Watch, or None for a script with no handler. A script with a form and a schedule shows both badges
 and is listed under both. The schedule and endpoint columns show a script's
 first one and say how many more it has.
 
@@ -171,7 +186,7 @@ request that names something wrongly 400.
 
 `GET /api/v1/portal/scripts` takes `type`, repeatable: the scripts holding a
 handler of any of the types named (`endpoint`, `form`, `schedule`, `webhook`,
-`policy`, `transform`, `watch`),
+`data`, `policy`, `transform`, `watch`),
 and `none` for the scripts holding none. Each row carries `handler_types`,
 `schedules` and `endpoints`, each `[]` when empty. `endpoint=` was removed and
 is answered 400. A script's contract (what `fetch` on its reference returns)
@@ -188,11 +203,13 @@ and `PUT /api/v1/portal/scripts/{id}/schedule` and `.../schedule/enable|disable`
 
 An application bundle at `format_version` 2 lists each script's handlers under
 `handlers`: `endpoints`, `schedules` and `webhooks` (each source by name, mapped
-on import like every other name). Import reads versions 1 and 2; a version 1
+on import like every other name). A data event handler names a file of the
+deployment it was added on, so a bundle leaves it out: add it again after an
+import. Import reads versions 1 and 2; a version 1
 bundle's one endpoint, one schedule and one `event_source` per script become one
 handler each. An import gives each script its handlers as `handler_set` does,
 with the importing administrator's authority: a handler the script already holds
-(an endpoint by name, a schedule by environment, cadence and args, a webhook
-handler by source) is changed in place, one it holds that the bundle does not name is left,
+(an endpoint by name, a schedule by environment, args and when it fires, however
+its cadence is written, a webhook handler by source) is changed in place, one it holds that the bundle does not name is left,
 and each is turned on or off as the bundle holds it. See
 [Applications](../server/applications.md#export-and-import).

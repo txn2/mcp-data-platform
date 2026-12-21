@@ -101,7 +101,7 @@ func (p *Platform) readStoredConnection(kind, name string) storeresync.Read {
 	}
 	read := storeresync.Read{Found: inst != nil, Err: err}
 	if inst != nil {
-		read.Config = inst.Config
+		read.Config = p.config.ServedConfig(inst)
 	}
 	return read
 }

@@ -6,6 +6,7 @@ import {
   placeholder,
   problems,
   toggled,
+  missingValue,
   toInput,
 } from "./secretForm";
 
@@ -13,6 +14,7 @@ const secret = {
   name: "portal_password",
   description: "Vendor portal",
   kind: "value" as const,
+  waiting: false,
   allow_connections: ["grid"],
   allow_personas: [],
   created_by: "a@example.com",
@@ -59,6 +61,22 @@ describe("secretForm", () => {
       allow_personas: [],
     });
     expect(toInput({ ...form, value: "rotated!" }).value).toBe("rotated!");
+  });
+
+  // #3199: created with no value, and given one later.
+  it("creates a secret whose value is entered later, and asks for it on its page", () => {
+    const later = { ...EMPTY_FORM, name: "ok", value: "typed before", later: true, connections: ["g"] };
+    expect(problems(later, true)).toEqual([]);
+    expect(problems({ ...later, connections: [] }, true)).toEqual([expect.stringContaining("at least one connection")]);
+    expect(toInput(later)).toEqual({ description: "", kind: "value", waiting: true, allow_connections: ["g"], allow_personas: [] });
+
+    const waiting = fromSecret({ ...secret, waiting: true });
+    expect(toInput(waiting)).not.toHaveProperty("waiting");
+    expect(missingValue(waiting)).toEqual(["Enter the value."]);
+    expect(missingValue({ ...waiting, kind: "totp" })).toEqual(["Enter the seed."]);
+    expect(missingValue({ ...waiting, value: "hunter22" })).toEqual([]);
+    // With no value to replace, its kind changes on its own.
+    expect(problems({ ...waiting, kind: "totp" }, false, undefined)).toEqual([]);
   });
 
   it("toggles and offers every name", () => {

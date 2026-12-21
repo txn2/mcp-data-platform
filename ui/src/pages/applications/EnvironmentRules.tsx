@@ -89,7 +89,7 @@ export function EnvironmentSettingsDialog({ detail, env, onClose }: { detail: Ap
 }
 
 /** The handler kinds an environment runs. */
-const IN_ENVIRONMENT = ["endpoint", "schedule", "webhook"];
+const IN_ENVIRONMENT = ["endpoint", "schedule", "webhook", "data"];
 
 /** HandlersStopping lists what stops when env runs released versions alone: the handlers of scripts its release holds no version of. */
 function HandlersStopping({ detail, env }: { detail: ApplicationDetail; env: ApplicationEnvironment }) {

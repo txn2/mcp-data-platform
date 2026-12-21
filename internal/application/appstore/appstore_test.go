@@ -459,6 +459,37 @@ func TestDraftIn(t *testing.T) {
 	require.ErrorContains(t, err, "reading application")
 }
 
+// ScriptsOf reads an application's script parts and nothing else, by name or
+// id (#3200).
+func TestScriptsOf(t *testing.T) {
+	assert.Nil(t, ScriptsOf(nil))
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	of := ScriptsOf(db)
+	for ref, by := range map[string]string{"shop": "name", "app_1": "id"} {
+		mock.ExpectQuery("FROM applications WHERE " + by).WillReturnRows(appRow(1))
+		mock.ExpectQuery("FROM application_parts").WillReturnRows(partRows())
+		mock.ExpectQuery("FROM application_environments").WillReturnRows(envRows())
+		mock.ExpectQuery("JOIN scripts").WithArgs("app_1", "script").WillReturnRows(sqlmock.NewRows([]string{"ids"}).AddRow("{s1,s2}"))
+		ids, err := of(context.Background(), ref)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"s1", "s2"}, ids)
+	}
+	mock.ExpectQuery("FROM applications WHERE name").WillReturnRows(sqlmock.NewRows(appCols))
+	_, err = of(context.Background(), "nope")
+	require.ErrorContains(t, err, `no application "nope"`)
+	mock.ExpectQuery("FROM applications WHERE name").WillReturnError(errors.New("down"))
+	_, err = of(context.Background(), "x")
+	require.ErrorContains(t, err, "reading application")
+	mock.ExpectQuery("FROM applications WHERE name").WillReturnRows(appRow(1))
+	mock.ExpectQuery("FROM application_parts").WillReturnRows(partRows())
+	mock.ExpectQuery("FROM application_environments").WillReturnRows(envRows())
+	mock.ExpectQuery("JOIN scripts").WillReturnError(errors.New("down"))
+	_, err = of(context.Background(), "shop")
+	require.ErrorContains(t, err, "reading the scripts")
+}
+
 // TestSecretConnections reads and writes the connections an application's
 // secrets may be sent through (#3116).
 func TestSecretConnections(t *testing.T) {

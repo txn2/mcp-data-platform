@@ -79,10 +79,10 @@ func entryOf(a *Attribute, v any, held []Entry) (Entry, bool, error) {
 	label := ""
 	if m, isMap := v.(map[string]any); isMap {
 		if inner, named := m["value"]; named {
-			if err := onlyKeys(a, m, "value", "label"); err != nil {
+			if err := onlyKeys(a, m, "value", fieldLabel); err != nil {
 				return Entry{}, false, err
 			}
-			label, _ = m["label"].(string)
+			label, _ = m[fieldLabel].(string)
 			v = inner
 		}
 	}

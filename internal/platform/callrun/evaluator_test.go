@@ -31,6 +31,7 @@ type world struct {
 	allowance  string
 	counts     map[string]int
 	released   []string
+	releaseErr error
 	failures   []callhandler.Failure
 	filed      []approval.CallRequest
 	handlers   []callhandler.Handler
@@ -91,7 +92,7 @@ func (w *world) Count(_ context.Context, t callhandler.Tally) (int, error) {
 
 func (w *world) Release(_ context.Context, callID string) error {
 	w.released = append(w.released, callID)
-	return nil
+	return w.releaseErr
 }
 
 func (w *world) RecordFailure(_ context.Context, f callhandler.Failure) error {
@@ -343,7 +344,7 @@ func TestCallMapAndMergeApprovers(t *testing.T) {
 	m := CallMap(sample(), &h)
 	assert.InDelta(t, 5, m["items"], 0)
 	assert.Equal(t, true, m["write"])
-	assert.Equal(t, []string{"administrators", "Jo"}, mergeApprovers(mergeApprovers(nil, nil), []string{"Jo", "administrators"}))
+	assert.Equal(t, []string{"administrators", "Jo"}, addApprovers(addApprovers(nil, nil), []string{"Jo", "administrators"}))
 	assert.Equal(t, "nothing", typeName(nil))
 	assert.True(t, strings.HasPrefix(heldMessage(sample(), Verdict{Asks: []approval.HandlerAsk{{Script: "s", Summary: "waits."}}, Approvers: []string{"ops"}}),
 		"billing-api addSubscribers is held by s: waits."))
@@ -404,4 +405,15 @@ func TestInvoke_RefusesWithoutAClassifier(t *testing.T) {
 	e.Classifier = nil
 	_, err := e.invoke(context.Background(), h, nil, entry{name: callhandler.DecideName})
 	require.ErrorContains(t, err, "no classifier")
+}
+
+// TestARefusalStandsWhenItsCountsCannotBeDropped: a store that fails to drop
+// what a refused call counted does not let the call through.
+func TestARefusalStandsWhenItsCountsCannotBeDropped(t *testing.T) {
+	w := newWorld()
+	w.releaseErr = errors.New("down")
+	w.add("d", callhandler.KindPolicy, denySrc, nil)
+	v := w.evaluator(t).Decide(context.Background(), sample(), "evt-1", false)
+	assert.Equal(t, VerdictDenied, v.Outcome)
+	assert.Equal(t, []string{"evt-1"}, w.released)
 }

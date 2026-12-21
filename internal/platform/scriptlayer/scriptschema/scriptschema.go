@@ -10,9 +10,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/several"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -107,12 +110,12 @@ func Manage(commands []string) any {
 			"true and false are read as refuse and off."},
 		"event_source": map[string]any{keyType: valString, keyDescription: "For handler_set kind=webhook: the webhook source the script runs for. Each event it stores (a post, a form submission, a filed message) enqueues one run, trigger event, reading run.event (id, type, key, received_at, source, payload) under the script's saved roles; " +
 			"one run per event id, at most scripts.events.max_queued waiting for this handler (past it, skipped_backlog), one at a time when exclusive. Several scripts may run for one source and one script for several. An administrator names any source; the owner only their own form's (form-<endpoint>)."},
-		"environment":   map[string]any{keyType: valString, keyDescription: "For handler_set kind=schedule or webhook, and handler_environment: the application environment (dev, prod, ...) the handler runs in, on a script an application holds: its runs execute the version that environment's release pins and read its variables through platform.env (#2696). A new handler that names none runs in the application's last environment. For handler_call: the environment the request runs in, required on an application's endpoint."},
+		"environment":   map[string]any{keyType: valString, keyDescription: "For handler_set kind=schedule, webhook or data, and handler_environment: the application environment (dev, prod, ...) the handler runs in, on a script an application holds: its runs execute the version that environment's release pins and read its variables through platform.env (#2696). A new handler that names none runs in the application's last environment. For handler_call: the environment the request runs in, required on an application's endpoint."},
 		fieldStatus:     map[string]any{keyType: valString, keyEnum: []string{script.StatusActive, script.StatusDeprecated, script.StatusSuperseded}, keyDescription: "Lifecycle transition to apply."},
 		"superseded_by": map[string]any{keyType: valString, keyDescription: "Name of the replacing script when superseding."},
 		"search":        map[string]any{keyType: valString, keyDescription: "Substring filter for list."},
 		"limit":         map[string]any{keyType: valInteger, keyDescription: "Maximum rows for list (at most 200; a cut list reports total), or matches for locate."},
-		"brief":         map[string]any{keyType: valBoolean, keyDescription: "On list, each script's name, display name, owner, category, tags, status and version, without its description."},
+		"brief":         map[string]any{keyType: valBoolean, keyDescription: "On list, each script's id, name, display name, owner, category, tags, status and version, without its description."},
 		"args": map[string]any{
 			keyType: valObject,
 			keyDescription: "Parameter values for run_draft, or the bound values a schedule handler fires with, " +
@@ -125,7 +128,8 @@ func Manage(commands []string) any {
 				"its parts yet. The draft runs in the application's first environment, as its run role with that " +
 				"environment's schema as the search path, so unqualified SQL (FROM invoices) reads that " +
 				"environment's tables. A script already a part of an application drafts in its first environment " +
-				"without it. The application's owner and administrators may.",
+				"without it. The application's owner and administrators may. " +
+				"For locate, in place of name: the application whose scripts to search.",
 		},
 		"allow_writes": map[string]any{
 			keyType: valBoolean,
@@ -177,7 +181,8 @@ func Manage(commands []string) any {
 			keyEnum: []string{
 				script.RunStatusPending, script.RunStatusRunning,
 				script.RunStatusSucceeded, script.RunStatusFailed,
-				script.RunStatusSkippedOverlap, script.RunStatusCanceled,
+				script.RunStatusSkippedOverlap, script.RunStatusCanceled, runstate.StatusSkippedBacklog,
+				runwait.StatusWaiting, runwait.StatusApproved, runwait.StatusDeclined, runwait.StatusWithdrawn, runwait.StatusExpired,
 			},
 			keyDescription: "Filters the runs listing to one run status.",
 		},
@@ -203,6 +208,7 @@ func Manage(commands []string) any {
 		"change to the script instead, which they and patch read next.")
 	props["dry_run"] = draftable(props["dry_run"], "On patch it also runs the save gate on the result and answers ok, save_refusal, "+
 		"the tests and the differences, leaving your pending change as it was.")
+	maps.Copy(props, several.Properties())
 	maps.Copy(props, epcmd.Properties())
 	maps.Copy(props, scriptshare.ListProperties())
 	maps.Copy(props, handlercmd.Properties())

@@ -1,17 +1,21 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/connredacted"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
@@ -29,6 +33,19 @@ func (f fakeSecretScopes) Get(_ context.Context, name string) (secretstore.Secre
 		return secretstore.Secret{}, secretstore.ErrNotFound
 	}
 	return sec, nil
+}
+
+func (f fakeSecretScopes) Waiting(context.Context) ([]string, error) {
+	if _, down := f["down"]; down {
+		return nil, errors.New("database down")
+	}
+	var out []string
+	for name, sec := range f {
+		if sec.Waiting {
+			out = append(out, name)
+		}
+	}
+	return out, nil
 }
 
 // issueSecrets holds the issue's PAT (#2066), allowed only on "tableau", and
@@ -84,7 +101,7 @@ func TestSaveStoresASecretReferenceAsWrittenAndReadsItBack(t *testing.T) {
 	assert.Equal(t, "{{secret:tableau-rest}}", inst.Config["credential"])
 	headers, _ := inst.Config["static_headers"].(map[string]any)
 	assert.Equal(t, "{{secret:tableau-rest}}", headers["X-Sub"])
-	assert.Equal(t, redactedValue, headers["X-Plain"], "a literal value is still redacted")
+	assert.Equal(t, connredacted.Placeholder, headers["X-Plain"], "a literal value is still redacted")
 }
 
 func TestSaveRefusesAnUnusableSecretReference(t *testing.T) {
@@ -167,25 +184,150 @@ func TestCheckSecretReferencesByKind(t *testing.T) {
 		"vendor-token": {Name: "vendor-token", AllowConnections: []string{"vendor"}},
 	})
 	ctx := context.Background()
+	check := func(ctx context.Context, kind, name string, config map[string]any) error {
+		_, err := h.checkSecretReferences(ctx, kind, name, config)
+		return err
+	}
 	// An mcp connection is addressed by its connection_name.
-	require.NoError(t, h.checkSecretReferences(ctx, connectionKindMCP, "instance", map[string]any{
+	require.NoError(t, check(ctx, connectionKindMCP, "instance", map[string]any{
 		"credential": "{{secret:vendor-token}}", "connection_name": "vendor",
 	}))
-	err := h.checkSecretReferences(ctx, connectionKindMCP, "instance", map[string]any{"credential": "{{secret:vendor-token}}"})
+	err := check(ctx, connectionKindMCP, "instance", map[string]any{"credential": "{{secret:vendor-token}}"})
 	require.ErrorContains(t, err, `connection "instance"`)
 	// A trino connection fills its password (#1806), and nothing else.
-	require.NoError(t, h.checkSecretReferences(ctx, connectionKindTrino, "vendor", map[string]any{"password": "{{secret:vendor-token}}"}))
-	err = h.checkSecretReferences(ctx, connectionKindTrino, "vendor", map[string]any{"host": "{{secret:vendor-token}}"})
+	require.NoError(t, check(ctx, connectionKindTrino, "vendor", map[string]any{"password": "{{secret:vendor-token}}"}))
+	err = check(ctx, connectionKindTrino, "vendor", map[string]any{"host": "{{secret:vendor-token}}"})
 	require.ErrorContains(t, err, "may be named in password")
-	err = h.checkSecretReferences(ctx, connectionKindTrino, "other", map[string]any{"password": "{{secret:vendor-token}}"})
+	err = check(ctx, connectionKindTrino, "other", map[string]any{"password": "{{secret:vendor-token}}"})
 	require.ErrorContains(t, err, `connection "other"`)
-	require.NoError(t, h.checkSecretReferences(ctx, connectionKindTrino, "vendor", map[string]any{"password": "plain"}))
+	require.NoError(t, check(ctx, connectionKindTrino, "vendor", map[string]any{"password": "plain"}))
 }
 
-// redactConnectionConfig shows a reference in a map[string]string too.
-func TestRedactShowsReferencesInStringMaps(t *testing.T) {
-	out := redactConnectionConfig(map[string]any{"static_headers": map[string]string{"A": "{{secret:x}}", "B": "v"}})
-	headers, _ := out["static_headers"].(map[string]any)
-	assert.Equal(t, "{{secret:x}}", headers["A"])
-	assert.Equal(t, redactedValue, headers["B"])
+// waitingSecrets are two secrets an administrator created without a value,
+// and one that has its own (#3199).
+var waitingSecrets = fakeSecretScopes{
+	"ship-key":  {Name: "ship-key", AllowConnections: []string{"shipping"}, Waiting: true},
+	"ship-user": {Name: "ship-user", AllowConnections: []string{"shipping"}, Waiting: true},
+	"known-key": {Name: "known-key", AllowConnections: []string{"shipping"}},
+	"elsewhere": {Name: "elsewhere", AllowConnections: []string{"other"}, Waiting: true},
+}
+
+func TestAConnectionNamingAWaitingSecretSavesAndSaysSo(t *testing.T) {
+	store := &mockConnectionStore{}
+	h := secretsHandler(store, waitingSecrets)
+	basic := `{"config":{"base_url":"https://ship.example.com","auth_mode":"basic","username":"{{secret:ship-user}}","password":"{{secret:ship-key}}"}}`
+	w := putConnection(t, h, "shipping", basic)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"waiting_for":["ship-key","ship-user"]`)
+	require.Len(t, store.setCalls, 1)
+	assert.Equal(t, "{{secret:ship-key}}", store.setCalls[0].Config["password"], "stored as written")
+
+	// One that has its value waits for nothing, and says so with a list.
+	known := `{"config":{"base_url":"https://ship.example.com","auth_mode":"bearer","credential":"{{secret:known-key}}"}}`
+	w = putConnection(t, h, "shipping", known)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"waiting_for":[]`)
+
+	// Waiting relaxes nothing about which connections may use a secret.
+	w = putConnection(t, h, "shipping", strings.Replace(known, "known-key", "elsewhere", 1))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, detailOf(t, w), "may not be used by connection")
+	w = putConnection(t, h, "shipping", strings.Replace(known, "known-key", "never-created", 1))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, detailOf(t, w), "does not exist")
+}
+
+func TestWaitingConnectionsAreReadAsWaiting(t *testing.T) {
+	inst := platform.ConnectionInstance{Kind: "api", Name: "shipping", Config: map[string]any{
+		"base_url": "https://ship.example.com", "auth_mode": "bearer", "credential": "{{secret:ship-key}}",
+	}}
+	h := secretsHandler(&mockConnectionStore{getResult: &inst, instances: []platform.ConnectionInstance{inst}}, waitingSecrets)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, http.NoBody))
+		return w
+	}
+	one := get("/api/v1/admin/connection-instances/api/shipping")
+	require.Equal(t, http.StatusOK, one.Code, one.Body.String())
+	assert.Contains(t, one.Body.String(), `"waiting_for":["ship-key"]`)
+	list := get("/api/v1/admin/connection-instances/effective")
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	assert.Contains(t, list.Body.String(), `"waiting_for":["ship-key"]`)
+
+	// What waits cannot be read: no route answers that nothing does.
+	h.deps.Secrets = fakeSecretScopes{"down": {}}
+	for _, path := range []string{"/api/v1/admin/connection-instances/api/shipping", "/api/v1/admin/connection-instances/effective"} {
+		w := get(path)
+		assert.Equal(t, http.StatusInternalServerError, w.Code, path)
+		assert.Contains(t, w.Body.String(), "which stored secrets have no value yet")
+	}
+}
+
+func TestAWaitingConnectionIsNotTested(t *testing.T) {
+	inst := platform.ConnectionInstance{Kind: "api", Name: "shipping", Config: map[string]any{
+		"auth_mode": "basic", "username": "{{secret:ship-user}}", "password": "{{secret:ship-key}}",
+	}}
+	store := &mockConnectionStore{getResult: &inst}
+	h := secretsHandler(store, waitingSecrets)
+	test := func() (int, testConnectionResponse, string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/admin/connection-instances/api/shipping/test", http.NoBody))
+		var got testConnectionResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		return w.Code, got, w.Body.String()
+	}
+	code, got, _ := test()
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Equal(t, testConnectionResponse{Kind: "api", Name: "shipping", Error: "Not tested: ship-key and ship-user have no value yet"}, got)
+
+	delete(inst.Config, "username")
+	_, got, _ = test()
+	assert.Equal(t, "Not tested: ship-key has no value yet", got.Error)
+
+	// One the configuration file declares is judged on what the file says.
+	h.deps.Config = &platform.Config{Toolkits: map[string]any{"api": map[string]any{"instances": map[string]any{
+		"shipping": map[string]any{"credential": "{{secret:ship-user}}"},
+	}}}}
+	h.deps.Config.SnapshotDeclaredConnections()
+	h.deps.ToolkitsConfig = h.deps.Config.Toolkits
+	_, got, _ = test()
+	assert.Equal(t, "Not tested: ship-user has no value yet", got.Error)
+
+	h.deps.Secrets = fakeSecretScopes{"down": {}}
+	code, _, body := test()
+	assert.Equal(t, http.StatusInternalServerError, code)
+	assert.Contains(t, body, errReadWaits)
+
+	// With no store there is no configuration to judge, and the test goes on.
+	h.deps.Secrets, h.deps.Config, h.deps.ConnectionStore = waitingSecrets, nil, nil
+	code, _, body = test()
+	assert.Equal(t, http.StatusConflict, code, body)
+}
+
+// TestAWaitingGatewayConnectionIsNotTested: the mcp kind's own test and its
+// tool refresh say what the connection waits for, and dial nothing (#3199).
+func TestAWaitingGatewayConnectionIsNotTested(t *testing.T) {
+	prev := secretref.SetConnectionSource(func(_ context.Context, name, connection string) (string, error) {
+		return "", &secretref.WaitingError{Secret: name, Connection: connection}
+	})
+	t.Cleanup(func() { secretref.SetConnectionSource(prev) })
+	var dialed atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { dialed.Add(1) }))
+	t.Cleanup(upstream.Close)
+	cfg := map[string]any{"endpoint": upstream.URL, "auth_mode": "bearer", "credential": "{{secret:crm-key}}", "connect_timeout": "3s"}
+	h, _ := gatewayHandlerDeps(t, &mockConnectionStore{getResult: &platform.ConnectionInstance{Kind: "mcp", Name: "crm", Config: cfg}})
+
+	body, err := json.Marshal(testGatewayConnectionRequest{Config: cfg})
+	require.NoError(t, err)
+	post := func(path string, body []byte) testGatewayConnectionResponse {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/admin/gateway/connections/crm/"+path, bytes.NewReader(body)))
+		require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+		var got testGatewayConnectionResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		return got
+	}
+	assert.Equal(t, "Not tested: crm-key has no value yet", post("test", body).Error)
+	assert.Contains(t, post("refresh", nil).Error, "crm was not called: its secret crm-key has no value yet.")
+	assert.Zero(t, dialed.Load())
 }

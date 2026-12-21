@@ -30,7 +30,7 @@ func (f *fakeDownloads) MintZip(_ context.Context, z resourcedownload.Zip, expir
 	return resourcedownload.Link{URL: "https://p.example.com/api/v1/resources/zips/tok/" + resourcedownload.ZipName(z.Name), Expires: expires}, nil
 }
 
-func (f *fakeDownloads) Mint(res *resource.Resource, expires string) (resourcedownload.Link, error) {
+func (f *fakeDownloads) Mint(_ context.Context, res *resource.Resource, expires string) (resourcedownload.Link, error) {
 	f.res, f.expires = res, expires
 	if f.err != nil {
 		return resourcedownload.Link{}, f.err
@@ -63,7 +63,8 @@ func TestDownloadLink(t *testing.T) {
 	assert.Equal(t, "res_1", w.gotID)
 	assert.Equal(t, resourcedownload.SixHours, d.expires)
 	assert.Contains(t, out["message"], "until expires_at.")
-	assert.Contains(t, downloadMessage(resourcedownload.SingleDownload), "first full download")
+	assert.Contains(t, downloadMessage(&resourcedownload.Link{Expires: resourcedownload.SingleDownload}), "first full download")
+	assert.Contains(t, downloadMessage(&resourcedownload.Link{Expires: resourcedownload.SixHours, Version: 7}), "it serves version 7 of it")
 
 	w.located = &resource.Resource{ID: "res_2", Filename: "a.pdf"}
 	res = callResource(t, tk, manageResourceInput{Action: resourceActionDownloadLink, Path: "docs", Filename: "a.pdf"})

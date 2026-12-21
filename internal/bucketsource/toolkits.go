@@ -45,12 +45,13 @@ func FromToolkits(reg *registry.Registry, personas *persona.Registry) *Access {
 // registryClients finds a connection in the deployment's S3 toolkits.
 type registryClients struct{ reg *registry.Registry }
 
-// ReadClient is the reading client of the S3 toolkit holding the connection.
+// ReadClient is the reading client of the S3 toolkit holding the connection,
+// refused naming the secret when the connection waits for its value (#3199).
 func (r registryClients) ReadClient(connection, bucket string) (Client, error) {
 	if r.reg != nil {
 		for _, tk := range r.reg.GetByKind("s3") {
 			s3tk, ok := tk.(*s3kit.Toolkit)
-			if !ok || !s3tk.HasConnection(connection) {
+			if !ok || (!s3tk.HasConnection(connection) && s3tk.WaitingConnection(connection) == nil) {
 				continue
 			}
 			c, err := s3tk.ReadClient(connection, bucket)

@@ -11,6 +11,7 @@ package callrecord_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -19,6 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	auditpostgres "github.com/txn2/mcp-data-platform/pkg/audit/postgres"
@@ -116,6 +119,42 @@ func TestCallCatalogRealDBSaysWhichArgumentsWereNotKept(t *testing.T) {
 	got, err = calls.GetByEventID(ctx, "evt-kept", analystID)
 	require.NoError(t, err)
 	assert.False(t, got.ArgumentsNotKept)
+}
+
+// TestCallCatalogRealDBKeepsTheFilesSent: a call that sent stored files reads
+// back with each one's part and version, from an event as the gateway reports
+// it and from one that has been through the audit spool as JSON (#3201); the
+// audit row keeps the same.
+func TestCallCatalogRealDBKeepsTheFilesSent(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	calls := callrecord.NewPostgresStore(db, callrecord.Config{RetentionDays: 90})
+	logger := callrecord.NewRecorder(auditpostgres.New(db, auditpostgres.Config{RetentionDays: 30}), calls, nil, calls.Exclusion())
+	sent := []requestbody.Sent{
+		{Part: "document", Pin: storedfile.Pin{Reference: "mcp:resource:r1", Version: 3, Size: 6100000, SHA256: "9f2c"}},
+		{Pin: storedfile.Pin{Reference: "mcp:asset:a1", Version: 1, Size: 5, SHA256: "00ff"}},
+	}
+	raw, err := json.Marshal(map[string]any{requestbody.AuditKey: sent})
+	require.NoError(t, err)
+	var spooled map[string]any
+	require.NoError(t, json.Unmarshal(raw, &spooled))
+	for id, facts := range map[string]map[string]any{"evt-live": {requestbody.AuditKey: sent}, "evt-spooled": spooled} {
+		ev := apiEvent(id, analystID, "analyst")
+		ev.Parameters["result"] = facts
+		require.NoError(t, logger.Log(ctx, ev))
+		got, err := calls.GetByEventID(ctx, id, analystID)
+		require.NoError(t, err)
+		assert.Equal(t, sent, got.FilesSent, id)
+		var part string
+		require.NoError(t, db.QueryRowContext(ctx,
+			`SELECT parameters->'result'->'files_sent'->0->>'part' FROM audit_logs WHERE id = $1`, id).Scan(&part))
+		assert.Equal(t, "document", part)
+	}
+	require.NoError(t, logger.Log(ctx, apiEvent("evt-none", analystID, "analyst")))
+	got, err := calls.GetByEventID(ctx, "evt-none", analystID)
+	require.NoError(t, err)
+	assert.Nil(t, got.FilesSent)
+	assert.Equal(t, 1, countRows(ctx, t, db, `SELECT COUNT(*) FROM call_records WHERE files_sent IS NULL`))
 }
 
 func TestServiceAccountRealDBSweepRemovesRecordsAndTheirIndexUnits(t *testing.T) {

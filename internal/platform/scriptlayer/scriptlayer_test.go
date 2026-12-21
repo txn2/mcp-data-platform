@@ -299,6 +299,22 @@ func (m *memStore) UpdateWithVersion(ctx context.Context, sc *script.Script, aut
 	return m.Update(ctx, sc)
 }
 
+// UpdateTogether models the real store: a script that moved since it was read
+// refuses every edit, and none is written before all are checked.
+func (m *memStore) UpdateTogether(ctx context.Context, edits []script.Edit) error {
+	for _, e := range edits {
+		if live, ok := m.scripts[e.After.ID]; !ok || live.Version != e.Before.Version {
+			return fmt.Errorf("script %q changed after this call read it: %w", e.Before.Name, script.ErrVersionConflict)
+		}
+	}
+	for _, e := range edits {
+		if err := m.UpdateWithVersion(ctx, e.After, e.Author); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ListVersions answers newest first, as the PostgreSQL store's ORDER BY
 // version DESC does. The fake appends in save order, so it reverses on the way
 // out rather than leaving the ordering half of the contract to the caller.

@@ -29,6 +29,7 @@ var runSelectColumns = []string{
 	"event_source", "event_id", "event",
 	"call", "run_as", "call_handler_id", "environment",
 	"looked_at", "looked_by", "looked_note",
+	"request_id", "continues_run_id", "data",
 }
 
 // Positions in runSelectColumns the tests below set.
@@ -41,6 +42,15 @@ const (
 // claimColumns is what a claim hands back: the run, then whether it took the
 // run over from a worker whose lease expired.
 var claimColumns = append(append([]string{}, runSelectColumns...), "reclaimed")
+
+// runListColumns are a listing's: the run columns and its script's name and
+// owner.
+var runListColumns = append(append([]string{}, runSelectColumns...), "script_name", "owner_email")
+
+// listedRow is one row of a listing: the run, of a script called name.
+func listedRow(status, name, owner string) []driver.Value {
+	return append(runRow(status, 1, nil), name, owner)
+}
 
 // runRow returns one full run row in runColumns order.
 func runRow(status string, attempt int, outputs []byte) []driver.Value { //nolint:unparam // attempt is part of the row shape these cases assert against
@@ -57,6 +67,7 @@ func runRow(status string, attempt int, outputs []byte) []driver.Value { //nolin
 		"", "", nil,
 		nil, nil, "", "",
 		nil, "", "",
+		"", "", nil,
 	}
 }
 
@@ -81,7 +92,7 @@ func TestEnqueue_WritesAPendingRowAndWakesAWorker(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO script_runs")).
 		WithArgs("dpx_1", "script_1", "sver_1", 3, script.TriggerTool,
-			script.RunStatusPending, sqlmock.AnyArg(), "jane@example.com", nil, nil, "").
+			script.RunStatusPending, sqlmock.AnyArg(), "jane@example.com", nil, nil, "", "").
 		WillReturnRows(sqlmock.NewRows(enqueueReturning).
 			AddRow(rowTime, rowTime, int64(0), []byte("{}"), rowTime, rowTime))
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).
@@ -155,13 +166,15 @@ func TestListRuns_FiltersAndCaps(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE script_id = $1 AND status = $2 ORDER BY created_at DESC, id DESC LIMIT $3")).
 		WithArgs("script_1", script.RunStatusFailed, 5).
-		WillReturnRows(sqlmock.NewRows(runSelectColumns).AddRow(runRow(script.RunStatusFailed, 1, nil)...))
+		WillReturnRows(sqlmock.NewRows(runListColumns).AddRow(listedRow(script.RunStatusFailed, "Daily", "jane@example.com")...))
 
 	runs, err := s.ListRuns(context.Background(), script.RunFilter{
 		ScriptID: "script_1", Status: script.RunStatusFailed, Limit: 5,
 	})
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
+	assert.Equal(t, "Daily", runs[0].ScriptName)
+	assert.Equal(t, "jane@example.com", runs[0].ScriptOwner)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -170,7 +183,7 @@ func TestListRuns_FiltersAndCaps(t *testing.T) {
 func TestListRuns_ScopesToASetOfScripts(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE script_id = ANY($1) ORDER BY created_at DESC, id DESC LIMIT $2")).
-		WillReturnRows(sqlmock.NewRows(runSelectColumns).AddRow(runRow(script.RunStatusSucceeded, 1, nil)...))
+		WillReturnRows(sqlmock.NewRows(runListColumns).AddRow(listedRow(script.RunStatusSucceeded, "", "")...))
 
 	runs, err := s.ListRuns(context.Background(), script.RunFilter{
 		ScriptIDs: []string{"script_1", "script_2"},
@@ -409,7 +422,7 @@ func TestFinish_WritesTheResultAndWakesWaiters(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs")).
 		WithArgs("dpx_1", "worker-a", 1, script.RunStatusFailed, "boom", "log line", false, sqlmock.AnyArg(), nil, nil,
-			nil, "", nil, nil, nil, runstate.CauseScript, false).
+			nil, "", nil, nil, nil, runstate.CauseScript, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).
 		WithArgs(NotifyChannel, "dpx_1").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -422,11 +435,12 @@ func TestFinish_WritesTheResultAndWakesWaiters(t *testing.T) {
 }
 
 // TestPurgeRuns_OnlySweepsTerminalRows pins the retention predicate: live work
-// is never swept, however old the row is, and a schedule's skipped fires age
-// out on the same clock as the runs that did execute.
+// is never swept, however old the row is, nor is a run waiting for approval
+// (#2438), and a schedule's skipped fires age out on the same clock as the runs
+// that did execute.
 func TestPurgeRuns_OnlySweepsTerminalRows(t *testing.T) {
 	s, mock := newMock(t)
-	mock.ExpectExec(regexp.QuoteMeta("WHERE status IN ('succeeded', 'failed', 'skipped_overlap', 'canceled')")).
+	mock.ExpectExec(regexp.QuoteMeta("WHERE status IN ('succeeded', 'failed', 'skipped_overlap', 'canceled', 'approved', 'declined', 'withdrawn', 'expired')")).
 		WithArgs(86400).WillReturnResult(sqlmock.NewResult(0, 7))
 
 	n, err := s.PurgeRuns(context.Background(), 24*time.Hour)

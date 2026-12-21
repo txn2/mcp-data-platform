@@ -16,13 +16,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptgate"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptincident"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptopts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
@@ -91,6 +91,9 @@ type runner struct {
 	scanner      *filescan.Scanner
 	environments appenv.Resolver // #2696; nil runs outside any
 	access       AccessChecker   // #2269; nil runs every run
+	// gate holds a run to the versions approved for it (#2439), and its writes
+	// where a policy plans them (#2438); nil does neither.
+	gate *scriptgate.Manager
 }
 
 // newRunner builds the executor the worker drives.
@@ -100,7 +103,7 @@ func newRunner(runs script.RunStore, cfg Config) *runner {
 		audit: cfg.Audit, destinations: cfg.Destinations, subjects: cfg.Subjects,
 		portalURL: cfg.PortalURL, limits: cfg.Limits.WithDefaults(),
 		reportEvery: liveReportEvery, recordings: cfg.Recordings, keeps: cfg.CallArguments, libraries: cfg.libraries(), sources: cfg.Sources,
-		lineage: cfg.Lineage, tokens: cfg.Tokens, scanner: cfg.Scanner, environments: cfg.Environments, access: cfg.Access,
+		lineage: cfg.Lineage, tokens: cfg.Tokens, scanner: cfg.Scanner, environments: cfg.Environments, access: cfg.Access, gate: cfg.Gate,
 	}
 }
 
@@ -141,6 +144,26 @@ func (r *runner) refusal(run *script.Run, sc *script.Script, v *script.Version) 
 	return ""
 }
 
+// begin reads the file versions (#2439) and the plan (#2438) the run goes on
+// with. The attempt is what a run that cannot came to.
+func (r *runner) begin(ctx context.Context, run *script.Run, sc *script.Script, v *script.Version) (*scriptgate.Pass, *attempt) {
+	pass, err := r.gate.Begin(ctx, run, sc, v)
+	if gone := (*scriptgate.GoneError)(nil); errors.As(err, &gone) {
+		return nil, terminal(gone.Error(), runstate.CauseRefused)
+	} else if err != nil {
+		return nil, retryable(err.Error())
+	}
+	return pass, nil
+}
+
+// notInEnvironment is what a run whose environment could not be read came to.
+func notInEnvironment(run *script.Run, err error) *attempt {
+	if errors.Is(err, appenv.ErrNotReleased) {
+		return terminal("Not run: "+err.Error(), runstate.CauseRefused)
+	}
+	return retryable("reading the run's environment " + run.Environment + " failed: " + err.Error())
+}
+
 // execute runs one claimed run: open a session as the script principal,
 // execute the queued version's source, and report the outcome.
 func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script, v *script.Version) attempt {
@@ -148,7 +171,11 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 		return *terminal(refusal, runstate.CauseRefused)
 	}
 	subject := r.authorSubject(ctx, v)
-	caller, cleanup, err := r.connect(ctx, run, sc, v, subject)
+	pass, stopped := r.begin(ctx, run, sc, v)
+	if stopped != nil {
+		return *stopped
+	}
+	caller, cleanup, err := r.connect(pass.In(ctx), run, sc, v, subject)
 	if err != nil {
 		// The session is platform machinery, not the script: failing to open one
 		// says nothing about the code and everything about this replica.
@@ -160,10 +187,7 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 	// the one it sees (#2696).
 	environment, variables, err := appenv.ForRun(ctx, r.environments, run)
 	if err != nil {
-		if errors.Is(err, appenv.ErrNotReleased) {
-			return *terminal("Not run: "+err.Error(), runstate.CauseRefused)
-		}
-		return *retryable("reading the run's environment " + run.Environment + " failed: " + err.Error())
+		return *notInEnvironment(run, err)
 	}
 	opts, err := scriptopts.Compose(scriptrun.RunLimits(r.limits), scriptopts.Execution{
 		Source: v.Source, Name: sc.Name, RunID: run.ID,
@@ -184,15 +208,16 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 		return *terminal(err.Error(), runstate.CausePlatform)
 	}
 	opts.ClampStatementTimeout = v.PredatesStatementCap
-	// The event an event run was enqueued for (#2332), and the call a watch run
-	// was queued for (#2635), from the run's own row.
-	opts.Event, opts.Call = run.Event, run.Call
+	// The event an event run was enqueued for (#2332), the call a watch run was
+	// queued for (#2635) and the file version a data event run was started for
+	// (#2439), from the run's own row.
+	opts.Event, opts.Call, opts.Data = run.Event, run.Call, run.Data
 	finish, err := integration.Prepare(run.Trigger, &opts) // an integration's run calls its operation's function (#2659)
 	if err != nil {
 		return *terminal(err.Error(), runstate.CausePlatform)
 	}
 	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: sc.ID, Script: sc.ID, Actor: v.Author}, v.AuthorRoles)
-	if opts.Libraries, err = r.librariesFor(ctx, v); err != nil {
+	if opts.Libraries, err = scriptopts.Libraries(ctx, r.libraries, r.sources, v.ID); err != nil {
 		return *retryable("reading the files the version loads failed: " + err.Error())
 	}
 	opts.RunURL = r.runURL(sc.ID, run.ID)
@@ -208,13 +233,14 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 	defer stop()
 	rep := newReporter(r.runs, run.Lease(), opts.Live, stop, r.reportEvery)
 	go rep.run(ctx)
-	result, runErr := scriptrun.Run(runCtx, opts)
+	result, runErr := pass.Run(runCtx, opts)
 	rep.finish()
 
 	// A watch's run is not recorded (#2635): it holds another person's call,
 	// which its owner never reads, and a save's comparison of recent runs
-	// never replays it.
-	if !runstate.AdminsOnly(run.Trigger) {
+	// never replays it. Nor is one that waits: a plan's calls are deleted with
+	// it (#2438), and a run that needs a version approved runs again (#2439).
+	if !runstate.AdminsOnly(run.Trigger) && !pass.Unrecorded() {
 		rec.SaveTo(ctx, r.recordings, scriptrec.Meta{
 			RunID: run.ID, ScriptID: sc.ID, ScriptName: sc.Name, Kind: scriptrec.KindRun,
 			RecordedBy: sc.OwnerEmail, Version: v.Version, SourceSHA256: scriptrec.SourceHash(v.Source),
@@ -232,6 +258,7 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 		outcome.result.Status = script.RunStatusCanceled
 		outcome.result.Error = runstate.CanceledError(rep.by)
 	}
+	pass.Finish(ctx, &outcome.result)
 	r.recordAudit(ctx, run, sc, v, outcome.result)
 	return outcome
 }
@@ -246,7 +273,7 @@ func (r *runner) record(opts *scriptrun.Options) *scriptrec.Recorder {
 	rec := scriptrec.NewRecorder(scriptrec.Header{
 		RunID: opts.RunID, FireTime: opts.FireTime, Params: opts.Params, State: opts.State, Event: opts.Event,
 		RunURL: opts.RunURL, MaxRows: opts.MaxRows, Preview: opts.Exporter == nil,
-		Files: scriptres.PinsOf(opts.Libraries),
+		Files: scriptopts.Pins(*opts),
 	}).WithArguments(r.keeps)
 	opts.OnCall = rec.OnCall
 	opts.Exporter = rec.Exporter(opts.Exporter)
@@ -316,6 +343,12 @@ func (p *reporter) report(ctx context.Context) {
 		p.canceled, p.by = true, by
 		p.stop()
 	}
+}
+
+// didItsWork reports whether a run that came to res ran to its end: one that
+// waits on its plan did (#2438), and what it would send is filed.
+func didItsWork(res *script.RunResult) bool {
+	return res.Status == script.RunStatusSucceeded || res.RequestID != ""
 }
 
 // attemptFrom turns an engine result into the attempt the worker resolves.
@@ -458,12 +491,13 @@ func (r *runner) recordAudit(ctx context.Context, run *script.Run, sc *script.Sc
 		return
 	}
 	event := middleware.AuditEvent{
-		Timestamp:  time.Now().UTC(),
-		SessionID:  run.ID,
-		UserID:     sc.Principal(),
-		UserEmail:  sc.OwnerEmail,
-		ToolName:   surfaceRunScript,
-		Success:    res.Status == script.RunStatusSucceeded,
+		Timestamp: time.Now().UTC(),
+		SessionID: run.ID,
+		UserID:    sc.Principal(),
+		UserEmail: sc.OwnerEmail,
+		ToolName:  surfaceRunScript,
+		// A run that waits on a plan did its work (#2438).
+		Success:    didItsWork(&res),
 		Authorized: true,
 		Source:     middleware.SourceScript,
 		EventKind:  string(audit.EventTypeScriptRun),
@@ -491,24 +525,4 @@ func (r *runner) recordAudit(ctx context.Context, run *script.Run, sc *script.Sc
 // link, so an unconfigured portal address omits it rather than guessing one.
 func (r *runner) runURL(scriptID, runID string) string {
 	return scriptincident.RunPage(r.portalURL, scriptID, runID)
-}
-
-// pinReader reads the resource versions a script version pinned (#2113).
-// The script store implements it.
-type pinReader interface {
-	ResourcePins(ctx context.Context, versionID string) (map[string]script.ResourcePin, error)
-}
-
-// librariesFor is where a run of v reads its loads: the library versions, and
-// each file it loads at the version its save pinned, so a run and a replay of
-// it read the bytes the save read. A load the version did not pin is refused.
-func (r *runner) librariesFor(ctx context.Context, v *script.Version) (scriptlib.Source, error) {
-	pins := map[string]script.ResourcePin{}
-	if pr, ok := r.libraries.(pinReader); ok && r.sources != nil {
-		var err error
-		if pins, err = pr.ResourcePins(ctx, v.ID); err != nil {
-			return nil, err
-		}
-	}
-	return scriptres.With(r.libraries, r.sources, pins, nil), nil
 }

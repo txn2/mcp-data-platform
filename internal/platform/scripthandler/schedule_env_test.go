@@ -31,18 +31,31 @@ func TestScheduleEachEnvironment(t *testing.T) {
 
 	_, err = svc.Set(ctx, dev)
 	require.ErrorIs(t, err, ErrInvalid)
-	assert.Contains(t, err.Error(), "with these args in environment dev")
+	assert.Contains(t, err.Error(), "*/5 * * * * in UTC, environment dev")
 
 	_, err = svc.Set(ctx, every5)
 	require.NoError(t, err, "a schedule pinned to none is apart from both")
 	_, err = svc.Set(ctx, every5)
-	require.ErrorContains(t, err, "with these args in no environment")
+	require.ErrorContains(t, err, "*/5 * * * * in UTC, no environment")
 
 	t.Run("moving one onto its twin is refused", func(t *testing.T) {
 		_, err := svc.SetEnvironment(ctx, idOf(t, inDev), "prod", admin)
 		require.ErrorIs(t, err, ErrInvalid)
-		assert.Contains(t, err.Error(), "in environment prod")
+		assert.Contains(t, err.Error(), "environment prod")
 		assert.Equal(t, "dev", w.schedules.byID[idOf(t, inDev)].Environment, "the refused move changes nothing")
+	})
+	t.Run("moving one onto a respelling of it is refused", func(t *testing.T) {
+		out, err := svc.Set(ctx, SetRequest{Caller: admin, Script: app, Kind: KindSchedule, Cron: "0 */1 * * *", Environment: "dev"})
+		require.NoError(t, err)
+		twin, err := svc.Set(ctx, SetRequest{Caller: admin, Script: app, Kind: KindSchedule, Cron: "@hourly", Environment: "prod"})
+		require.NoError(t, err)
+		_, err = svc.SetEnvironment(ctx, idOf(t, twin), "dev", admin)
+		require.ErrorIs(t, err, ErrInvalid)
+		assert.Contains(t, err.Error(), idOf(t, out)+", 0 */1 * * * in UTC, environment dev")
+		for _, h := range []map[string]any{out, twin} {
+			_, err = svc.Delete(ctx, idOf(t, h), admin)
+			require.NoError(t, err)
+		}
 	})
 	t.Run("moving one to an environment it is alone in", func(t *testing.T) {
 		hourly := SetRequest{Caller: admin, Script: app, Kind: KindSchedule, Cron: "@hourly", Environment: "dev"}

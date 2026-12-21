@@ -30,6 +30,8 @@ export interface SessionTimelineEntry {
   toolkit_kind?: string;
   connection?: string;
   success: boolean;
+  /** A call that ran nothing: it waited for a person, or a planned run recorded it. */
+  held?: boolean;
   error_message?: string;
   duration_ms: number;
 }

@@ -144,6 +144,10 @@ type invokeRequest struct {
 	QueryParams map[string]any    `json:"query_params,omitempty"`
 	Headers     map[string]string `json:"headers,omitempty"`
 	Body        any               `json:"body,omitempty"`
+	// BodyRef is the stored file sent as the whole request body, in place of
+	// Body: mcp:resource:<id>, mcp://<uri> or mcp:asset:<id>, read as the
+	// caller (#3201).
+	BodyRef string `json:"body_ref,omitempty" example:"mcp:resource:8c1f0b7e-2f4a-4c53-9a55-0d0a4f1f6a10"`
 	// Paginate, when set, makes the call a page walk (issue #1535):
 	// the gateway follows the response's pagination signal itself and
 	// returns the merged array, exactly as it does for an MCP caller.
@@ -180,6 +184,8 @@ type errorEnvelope struct {
 // @Description  The body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.
 // @Description
 // @Description  `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. `find` (text) or `pattern` (RE2) searches what select returned: `matches` then take the body's place, each with `path`, `offset`, `match` and up to 300 characters of `context`, at most 50, with `matches_total` and `matches_note` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.
+// @Description
+// @Description  `body_ref` sends a stored file as the whole request body, in place of `body`: `mcp:resource:<id>`, `mcp://<uri>` or `mcp:asset:<id>`. A part of a `multipart/form-data` body takes one as `content_ref`, in place of `content` or `content_base64`. The file is read as the caller and streamed; `files_sent` in the answer names each one's part, reference, version, size and SHA-256. A file larger than the connection's `max_file_mb`, or one the caller cannot open, answers 400 with nothing sent.
 // @Description
 // @Description  A `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.
 // @Description
@@ -410,6 +416,9 @@ func buildInvokeArgs(connection string, req *invokeRequest) map[string]any {
 	}
 	if req.Body != nil {
 		args["body"] = req.Body
+	}
+	if req.BodyRef != "" {
+		args["body_ref"] = req.BodyRef
 	}
 	if req.TimeoutSeconds > 0 {
 		args["timeout_seconds"] = req.TimeoutSeconds

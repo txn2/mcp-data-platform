@@ -38,7 +38,7 @@ func (c *fakeClock) sleep(_ context.Context, d time.Duration) error {
 // totpRow is a totp secret's row as the lookup reads it.
 func totpRow(now time.Time, algorithm string, digits, period int) *sqlmock.Rows {
 	return sqlmock.NewRows(append(append([]string(nil), metaCols...), "value")).
-		AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", algorithm, digits, period, "enc:"+rfcSeed)
+		AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", algorithm, digits, period, false, false, "enc:"+rfcSeed)
 }
 
 const claimSQL = `UPDATE gateway_secrets SET totp_last_period`
@@ -58,30 +58,30 @@ func TestPutStoresAnAuthenticatorSeed(t *testing.T) {
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("mfa", "", "enc:"+rfcSeed, `{"grid"}`, "{}", "", "totp", "SHA256", 8, 60).
+		WithArgs("mfa", "", "enc:"+rfcSeed, `{"grid"}`, "{}", "", "totp", "SHA256", 8, 60, false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
-		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60))
+		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))
 	sec, created, err := s.Put(ctx, Write{Name: "mfa", Kind: KindTOTP, Value: &uri, AllowConnections: []string{"grid"}})
 	require.NoError(t, err)
-	assert.True(t, created)
+	assert.True(t, created.Created)
 	require.NotNil(t, sec.TOTP)
 	assert.Equal(t, totp.Params{Algorithm: "SHA256", Digits: 8, Period: 60}, *sec.TOTP)
 
 	// A rescope keeps the stored kind, which a write that names none means.
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
-		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60))
+		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))
 	mock.ExpectExec(`UPDATE gateway_secrets SET`).
 		WithArgs("mfa", "", sql.NullString{}, `{"grid"}`, "{}", "", "totp", "", 0, 0).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
-		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60))
+		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))
 	_, _, err = s.Put(ctx, Write{Name: "mfa", AllowConnections: []string{"grid"}})
 	require.NoError(t, err)
 
 	// Changing the kind needs a value of the new kind.
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
-		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60))
+		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))
 	_, _, err = s.Put(ctx, Write{Name: "mfa", Kind: KindValue, AllowConnections: []string{"grid"}})
 	require.ErrorIs(t, err, ErrInvalid)
 	require.ErrorContains(t, err, "needs a new value")
@@ -242,7 +242,7 @@ func TestCurrentCodeIssuesNothing(t *testing.T) {
 
 	mock.ExpectQuery(`, value FROM gateway_secrets`).WithArgs("mfa").WillReturnRows(
 		sqlmock.NewRows(append(append([]string(nil), metaCols...), "value")).
-			AddRow("mfa", "", "{grid}", "{}", "", "", clock.t, clock.t, "totp", "SHA1", 6, 30, "enc:!!"))
+			AddRow("mfa", "", "{grid}", "{}", "", "", clock.t, clock.t, "totp", "SHA1", 6, 30, false, false, "enc:!!"))
 	_, err = s.Code(context.Background(), "mfa")
 	require.ErrorContains(t, err, "computing the code")
 	require.NoError(t, mock.ExpectationsWereMet())

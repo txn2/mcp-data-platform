@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/openrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/streaks"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -37,7 +38,8 @@ const runColumns = `id, script_id, script_version_id, version, trigger_kind, sta
 	state_revision_written, result, progress_message, progress_done, progress_total,
 	progress_at, cancel_requested_at, cancel_requested_by, reclaims, attempts, claimed_at,
 	heartbeat_at, failure_cause, created_at, updated_at, state_checkpoint, event_source, event_id, event,
-	call, run_as, COALESCE(call_handler_id::text, ''), environment, looked_at, looked_by, looked_note`
+	call, run_as, COALESCE(call_handler_id::text, ''), environment, looked_at, looked_by, looked_note,
+	COALESCE(request_id, ''), COALESCE(continues_run_id, ''), data`
 
 // optionalJSON decodes a run column NULL on most runs.
 func optionalJSON(raw []byte, into any, what string) error {
@@ -68,6 +70,14 @@ const stateAtClaim = `, (state_revision, state_read) = (
 
 // runSelect is the base SELECT for the run columns.
 const runSelect = "SELECT " + runColumns + " FROM script_runs"
+
+// runListSelect is runSelect with what each run's script is called and whose
+// it is (#3226), read with the runs so a listing is one query however many
+// scripts it spans. Both are empty for a run whose script is gone.
+const runListSelect = "SELECT " + runColumns + `,
+	COALESCE((SELECT COALESCE(NULLIF(s.display_name, ''), s.name) FROM scripts s WHERE s.id = script_runs.script_id), ''),
+	COALESCE((SELECT s.owner_email FROM scripts s WHERE s.id = script_runs.script_id), '')
+	FROM script_runs`
 
 // dueClause matches rows a worker may claim: pending rows whose schedule has
 // arrived, plus running rows whose lease expired while their reclaims are
@@ -128,7 +138,7 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		paramsJSON, metricsJSON, outputsJSON []byte
 		stateRead, stateWritten              []byte
 		attemptsJSON, eventJSON              []byte
-		callJSON, runAsJSON                  []byte
+		callJSON, runAsJSON, dataJSON        []byte
 		revisionWritten                      sql.NullInt64
 		live                                 liveColumns
 		looked                               runstate.Looked
@@ -142,14 +152,14 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 		&r.CancelRequestedAt, &r.CancelRequestedBy, &r.Reclaims, &attemptsJSON, &r.ClaimedAt,
 		&r.HeartbeatAt, &r.Cause, &r.CreatedAt, &r.UpdatedAt, &r.StateCheckpoint,
 		&r.EventSource, &r.EventID, &eventJSON, &callJSON, &runAsJSON, &r.CallHandlerID, &r.Environment,
-		&lookedAt, &looked.By, &looked.Note)
+		&lookedAt, &looked.By, &looked.Note, &r.RequestID, &r.ContinuesRunID, &dataJSON)
 	if err != nil {
 		return nil, fmt.Errorf("scanning script run row: %w", err)
 	}
 	// call and run_as are NULL on every run but a watch's (#2635), event on
-	// every run but an event run's (#2332).
+	// every run but an event run's (#2332), data on all but a data event's (#2439).
 	if err := errors.Join(optionalJSON(callJSON, &r.Call, "call"), optionalJSON(runAsJSON, &r.RunAs, "identity"),
-		optionalJSON(eventJSON, &r.Event, "event")); err != nil {
+		optionalJSON(eventJSON, &r.Event, "event"), optionalJSON(dataJSON, &r.Data, "data")); err != nil {
 		return nil, err //nolint:wrapcheck // each part names its column
 	}
 	live.apply(r)
@@ -222,17 +232,19 @@ func (s *Store) insertPending(ctx context.Context, r *script.Run) error {
 	// host/DB clock skew. The two are separate columns because a retry moves one
 	// and must never move the other. The state read is pinned in the same
 	// statement, for the same reason the parameters are bound before the row
-	// exists: it is an input of the run.
+	// exists: it is an input of the run. One a run started carries that run's
+	// data event handlers, which what it saves does not start again (#2439).
 	var stateRead []byte
 	row := s.db.QueryRowContext(ctx, `
 		INSERT INTO script_runs (id, script_id, script_version_id, version, trigger_kind,
 		                         status, params, requested_by, fire_time, scheduled_for,
-		                         state_revision, state_read, exclusive, queued, environment)
+		                         state_revision, state_read, exclusive, queued, environment, data_handlers)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, NOW()), COALESCE($10, NOW()),
-		        `+StateAtCreation+`, `+exclusiveAtCreation+`, `+queuedAtCreation+`, $11)
+		        `+StateAtCreation+`, `+exclusiveAtCreation+`, `+queuedAtCreation+`, $11,
+		        COALESCE((SELECT data_handlers FROM script_runs WHERE id = $12), '{}'))
 		RETURNING fire_time, scheduled_for, state_revision, state_read, created_at, updated_at`,
 		r.ID, r.ScriptID, r.VersionID, r.Version, r.Trigger, script.RunStatusPending,
-		params, r.RequestedBy, orNilTime(r.FireTime), orNilTime(r.ScheduledFor), r.Environment)
+		params, r.RequestedBy, orNilTime(r.FireTime), orNilTime(r.ScheduledFor), r.Environment, producedby.RunID(ctx))
 	if err := row.Scan(&r.FireTime, &r.ScheduledFor, &r.StateRevision, &stateRead, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return fmt.Errorf("enqueue script run: %w", err)
 	}
@@ -274,7 +286,8 @@ func (s *Store) GetRun(ctx context.Context, id string) (*script.Run, error) {
 	return r, nil
 }
 
-// ListRuns returns runs matching the filter, newest first.
+// ListRuns returns runs matching the filter, newest first, each with its
+// script's name and owner.
 func (s *Store) ListRuns(ctx context.Context, filter script.RunFilter) ([]script.Run, error) {
 	query, args := buildRunListQuery(filter)
 	rows, err := s.db.QueryContext(ctx, query, args...)
@@ -285,10 +298,12 @@ func (s *Store) ListRuns(ctx context.Context, filter script.RunFilter) ([]script
 
 	out := []script.Run{}
 	for rows.Next() {
-		r, err := scanRun(rows)
+		var name, owner string
+		r, err := scanRun(runAnd{rows, []any{&name, &owner}})
 		if err != nil {
 			return nil, err
 		}
+		r.ScriptName, r.ScriptOwner = name, owner
 		out = append(out, *r)
 	}
 	if err := rows.Err(); err != nil {
@@ -361,7 +376,7 @@ func runWhere(filter script.RunFilter) *listQuery {
 // buildRunListQuery assembles the run listing query and its arguments.
 func buildRunListQuery(filter script.RunFilter) (query string, args []any) {
 	q := runWhere(filter)
-	query = runSelect
+	query = runListSelect
 	if len(q.where) > 0 {
 		query += " WHERE " + joinAnd(q.where)
 	}
@@ -413,7 +428,7 @@ func (s *Store) CountRuns(ctx context.Context, filter script.RunFilter) (int, er
 // to say what happened (#1860).
 func (s *Store) Claim(ctx context.Context, worker string, lease time.Duration, maxReclaims int) (*script.Run, error) {
 	var reclaimed bool
-	r, err := scanRun(runAndFlag{
+	r, err := scanRun(runAnd{
 		row: s.db.QueryRowContext(ctx, `
 		WITH due AS (
 		    SELECT id AS due_id, status AS prior_status FROM script_runs
@@ -433,7 +448,7 @@ func (s *Store) Claim(ctx context.Context, worker string, lease time.Duration, m
 		  FROM due
 		 WHERE id = due.due_id
 		 RETURNING `+runColumns+`, due.prior_status = 'running'`, worker, int(lease.Seconds()), maxReclaims),
-		flag: &reclaimed,
+		more: []any{&reclaimed},
 	})
 	// A queued run another replica's claim beat to running is not work yet;
 	// the next claim takes it once that run ends.
@@ -447,17 +462,17 @@ func (s *Store) Claim(ctx context.Context, worker string, lease time.Duration, m
 	return r, nil
 }
 
-// runAndFlag scans a row of the run columns followed by one boolean, which is
-// how a claim reports whether it took the run over from a dead worker without
-// a second query.
-type runAndFlag struct {
-	row  *sql.Row
-	flag *bool
+// runAnd scans a row of the run columns followed by the columns more holds:
+// whether a claim took the run over from a dead worker, or a listed run's
+// script, without a second query.
+type runAnd struct {
+	row  rowScanner
+	more []any
 }
 
-// Scan reads the run columns into dest and the trailing flag into flag.
-func (f runAndFlag) Scan(dest ...any) error {
-	return f.row.Scan(append(dest, f.flag)...) //nolint:wrapcheck // scanRun wraps it
+// Scan reads the run columns into dest and the trailing columns into more.
+func (f runAnd) Scan(dest ...any) error {
+	return f.row.Scan(append(dest, f.more...)...) //nolint:wrapcheck // scanRun wraps it
 }
 
 // abandonedLimit bounds how many abandoned runs one sweep fails, so a backlog
@@ -546,7 +561,9 @@ func (s *Store) RecordOutput(ctx context.Context, lease script.RunLease, out scr
 	return requireLease(res, lease)
 }
 
-// Finish records a terminal result for the claimed run and clears its lease.
+// Finish records a terminal result for the claimed run and clears its lease. A
+// run that waits on a request (#2438) is recorded the same way: its work is
+// done, and what comes of the request moves it on without a worker.
 //
 // A succeeded run that staged state (#1537) has that state applied here, in
 // the same transaction that marks it succeeded, predicated on the revision the
@@ -576,7 +593,7 @@ func (s *Store) Finish(ctx context.Context, lease script.RunLease, result script
 // recordedQuery reads whether the attempt a lease names already has its
 // verdict. Whatever else ends a running run clears the holder.
 const recordedQuery = `SELECT EXISTS (SELECT 1 FROM script_runs` + leaseClause + `
-	AND status IN ('succeeded', 'failed', 'canceled'))`
+	AND status IN ('succeeded', 'failed', 'canceled', 'waiting'))`
 
 // recorded reports whether this lease's own result is already on the row: the
 // write landed and its answer was lost, so a second one has nothing to do
@@ -679,13 +696,13 @@ func finishRow(ctx context.Context, db execer, row terminalRow) error {
 		       progress_done = CASE WHEN $14::timestamptz IS NULL THEN progress_done ELSE $13 END,
 		       progress_total = CASE WHEN $14::timestamptz IS NULL THEN progress_total ELSE $15 END,
 		       progress_at = COALESCE($14::timestamptz, progress_at),
-		       failure_cause = $16,
+		       failure_cause = $16, request_id = COALESCE(NULLIF($18, ''), request_id),
 		       attempts = attempts || `+finishedEntry+`,
 		       finished_at = NOW(), locked_until = NULL, updated_at = NOW()`+openClause,
 		row.lease.RunID, row.lease.Worker, row.lease.Attempt,
 		row.result.Status, row.result.Error, row.result.Log, row.result.LogTruncated, row.metrics,
 		stateWritten, revisionWritten, nullJSON(row.result.Result),
-		p.message, p.done, p.at, p.total, streaks.Cause(row.result), row.checkpoint)
+		p.message, p.done, p.at, p.total, streaks.Cause(row.result), row.checkpoint, row.result.RequestID)
 	if err != nil {
 		return fmt.Errorf("finish script run: %w", err)
 	}
@@ -766,7 +783,10 @@ func progressArgs(p *script.RunProgress) progressColumns {
 // that status read under the lock, so it is the one the update acted on: a
 // pending run is finished as canceled in the same statement, so it cannot be
 // claimed in between; a running run is marked, and its worker stops it at its
-// next report; anything else has already ended and is left alone.
+// next report; a run waiting on an approval request is ended with it, and what
+// it recorded to send is deleted (#2438), but a request for a version of a file
+// stands, since other runs may wait on it too (#2439); anything else has
+// already ended and is left alone.
 //
 // A running run whose worker is gone -- its lease expired, or it has not
 // reported for runstate.HeartbeatStaleAfter -- is canceled here instead (#1860):
@@ -776,14 +796,23 @@ func progressArgs(p *script.RunProgress) progressColumns {
 func (s *Store) CancelRun(ctx context.Context, id, by string) (prior, now string, err error) {
 	err = s.db.QueryRowContext(ctx, `
 		WITH prior AS (
-		    SELECT id, status,
+		    SELECT id, status, request_id,
 		           status = 'running' AND (locked_until IS NULL OR locked_until < NOW()
 		               OR COALESCE(heartbeat_at, claimed_at, started_at) < NOW() - ($3 || ' seconds')::INTERVAL) AS orphaned
-		      FROM script_runs WHERE id = $1 FOR UPDATE)
+		      FROM script_runs WHERE id = $1 FOR UPDATE),
+		withdrawn AS (
+		    UPDATE approval_requests a
+		       SET status = 'withdrawn', decided_by = $2, decided_at = NOW(), decision_comment = 'The run was canceled.'
+		      FROM prior WHERE prior.status = 'waiting' AND a.id = prior.request_id AND a.status = 'pending'
+		                   AND a.subject_kind <> 'file_version'
+		 RETURNING a.id),
+		forgotten AS (
+		    UPDATE script_plans p SET effects = NULL, ended_at = NOW()
+		      FROM withdrawn WHERE p.request_id = withdrawn.id)
 		UPDATE script_runs r
-		   SET status = CASE WHEN prior.status = 'pending' OR prior.orphaned THEN 'canceled' ELSE r.status END,
+		   SET status = CASE WHEN prior.status IN ('pending', 'waiting') OR prior.orphaned THEN 'canceled' ELSE r.status END,
 		       finished_at = CASE WHEN prior.status = 'pending' OR prior.orphaned THEN NOW() ELSE r.finished_at END,
-		       error = CASE WHEN prior.status = 'pending' THEN 'canceled by ' || $2
+		       error = CASE WHEN prior.status IN ('pending', 'waiting') THEN 'canceled by ' || $2
 		                    WHEN prior.orphaned THEN 'canceled by ' || $2 || '; the worker executing it had stopped '
 		                         || 'reporting, so the run was ended directly'
 		                    ELSE r.error END,
@@ -865,7 +894,7 @@ func requireLease(res sql.Result, lease script.RunLease) error {
 func (s *Store) PurgeRuns(ctx context.Context, retention time.Duration) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `
 		DELETE FROM script_runs
-		 WHERE status IN ('succeeded', 'failed', 'skipped_overlap', 'canceled')
+		 WHERE status IN ('succeeded', 'failed', 'skipped_overlap', 'canceled', 'approved', 'declined', 'withdrawn', 'expired')
 		   AND finished_at < NOW() - ($1 || ' seconds')::INTERVAL`,
 		int(retention.Seconds()))
 	if err != nil {
@@ -938,7 +967,7 @@ func (s *Store) openRunBlocking(ctx context.Context, scriptID, scheduleID string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT id, trigger_kind, status, started_at, created_at
 		  FROM script_runs
-		 WHERE script_id = $1 AND status IN ('pending', 'running')
+		 WHERE script_id = $1 AND status IN ('pending', 'running', 'waiting')
 		   AND (exclusive OR ($2 <> '' AND schedule_id::text = $2))
 		 ORDER BY created_at
 		 LIMIT 1`, scriptID, scheduleID).Scan(&o.ID, &o.Trigger, &o.Status, &started, &o.CreatedAt)

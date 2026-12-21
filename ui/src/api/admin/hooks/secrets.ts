@@ -6,6 +6,16 @@ import type { CurrentCode, Secret, SecretInput, SecretList } from "../types";
 
 const KEY = ["secrets"] as const;
 
+// A connection's page says which secrets it waits for (#3199), so what a
+// secret becomes changes what the connections read as well.
+const CONNECTIONS_KEY = ["connection-instances"] as const;
+
+/** reread refreshes the secrets, and the connections that may name one. */
+function reread(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: KEY });
+  void qc.invalidateQueries({ queryKey: CONNECTIONS_KEY });
+}
+
 export function useSecrets() {
   return useQuery({
     queryKey: KEY,
@@ -41,9 +51,7 @@ export function usePutSecret() {
         method: "PUT",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: KEY });
-    },
+    onSuccess: () => reread(qc),
   });
 }
 
@@ -63,8 +71,6 @@ export function useDeleteSecret() {
         );
       }
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: KEY });
-    },
+    onSuccess: () => reread(qc),
   });
 }

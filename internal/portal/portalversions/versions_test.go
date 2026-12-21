@@ -77,7 +77,7 @@ func TestPostgresVersionStoreCreateVersion(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"current_version", "max_versions"}).AddRow(1, nil))
 	mock.ExpectExec("INSERT INTO portal_asset_versions").
 		WithArgs(version.ID, version.AssetID, version.Version, version.S3Key, version.S3Bucket,
-			version.ContentType, version.SizeBytes, version.CreatedBy, version.ChangeSummary, []byte(`{}`), false).
+			version.ContentType, version.SizeBytes, version.CreatedBy, version.ChangeSummary, []byte(`{}`), false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE portal_assets").
 		WithArgs(version.Version, version.S3Key, version.ContentType, version.SizeBytes, version.AssetID, []byte(`{}`)).
@@ -759,7 +759,7 @@ func TestPostgresVersionStoreMetadata(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"current_version", "max_versions"}).AddRow(0, nil))
 	mock.ExpectExec("INSERT INTO portal_asset_versions").
 		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), 1, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), []byte(`{"region":"west"}`), false).
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), []byte(`{"region":"west"}`), false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`metadata = CASE WHEN \$6::jsonb = '\{\}'::jsonb\s+THEN metadata - .*ELSE \$6::jsonb END`).
 		WillReturnResult(sqlmock.NewResult(0, 1))

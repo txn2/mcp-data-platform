@@ -6,6 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/libraryuse"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -24,18 +28,31 @@ const versionColumns = `id, script_id, version, display_name, description,
 	created_at, change_summary, change_agreed_by, change_agreed_at, tests,
 	predates_statement_cap, author_subject`
 
+// savedTogether is the change that saved a version and other scripts' in one
+// call (#3200), null for a version saved alone: each script still here, the
+// version's own first, and a count of the ones since deleted.
+const savedTogether = `CASE WHEN change_id IS NULL THEN NULL ELSE (
+	SELECT jsonb_build_object('others', script_versions.change_scripts - COUNT(*), 'scripts',
+	           jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'version', o.version)
+	                     ORDER BY o.script_id <> script_versions.script_id, s.name, s.id))
+	  FROM script_versions o JOIN scripts s ON s.id = o.script_id
+	 WHERE o.change_id = script_versions.change_id) END`
+
 // versionSelect is the base SELECT for the version columns.
 const versionSelect = "SELECT " + versionColumns + " FROM script_versions"
 
-// scanVersion reads one row in versionColumns order into a Version.
-func scanVersion(sc rowScanner) (*script.Version, error) {
+// scanVersion reads one row in versionColumns order, and any columns after
+// them into extra, into a Version.
+func scanVersion(sc rowScanner, extra ...any) (*script.Version, error) {
 	v := &script.Version{}
 	var paramsJSON, testsJSON []byte
-	err := sc.Scan(&v.ID, &v.ScriptID, &v.Version, &v.DisplayName, &v.Description,
+	err := sc.Scan(append([]any{
+		&v.ID, &v.ScriptID, &v.Version, &v.DisplayName, &v.Description,
 		&v.Category, &v.Source, &paramsJSON, pq.Array(&v.Tags), &v.Author,
 		pq.Array(&v.AuthorRoles), &v.Status, &v.CreatedAt,
 		&v.ChangeSummary, &v.ChangeAgreedBy, &v.ChangeAgreedAt, &testsJSON,
-		&v.PredatesStatementCap, &v.AuthorSubject)
+		&v.PredatesStatementCap, &v.AuthorSubject,
+	}, extra...)...)
 	if err != nil {
 		return nil, fmt.Errorf("scanning script version row: %w", err)
 	}
@@ -67,6 +84,29 @@ type versionInsert struct {
 	Snapshot *script.Script
 	Author   script.Author
 	Status   string
+	Change   change
+}
+
+// change is what saves several scripts' versions together (#3200): its id and
+// how many scripts it saves. Zero for a save of one script.
+type change struct {
+	ID      sql.NullString
+	Scripts sql.NullInt64
+}
+
+// changeOf is the change edits make: one only when it saves versions of more
+// than one script.
+func changeOf(edits []script.Edit) change {
+	var n int64
+	for _, e := range edits {
+		if script.SnapshotChanged(e.Before, e.After) {
+			n++
+		}
+	}
+	if n <= 1 {
+		return change{}
+	}
+	return change{ID: sql.NullString{String: uuid.NewString(), Valid: true}, Scripts: sql.NullInt64{Int64: n, Valid: true}}
 }
 
 // insertVersionRow snapshots the versioned fields of ins.Snapshot as one
@@ -103,7 +143,8 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 		                             category, source_code, params, tags, author,
 		                             author_roles, status, change_summary,
 		                             change_agreed_by, change_agreed_at, tests,
-		                             predates_statement_cap, author_subject, by_agent)
+		                             predates_statement_cap, author_subject, by_agent,
+		                             change_id, change_scripts)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text, $13::text,
 		        CASE WHEN $12::text = '' THEN NULL ELSE NOW() END,
 		        COALESCE($14::jsonb, (SELECT prior.tests FROM script_versions prior
@@ -112,11 +153,11 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 		                               ORDER BY prior.version DESC LIMIT 1)),
 		        COALESCE((SELECT prior.predates_statement_cap FROM script_versions prior
 		                   WHERE prior.script_id = $1 AND prior.source_code = $6
-		                   ORDER BY prior.version DESC LIMIT 1), FALSE), $15, $16)`,
+		                   ORDER BY prior.version DESC LIMIT 1), FALSE), $15, $16, $17, $18)`,
 		ins.ScriptID, ins.Version, ins.Snapshot.DisplayName, ins.Snapshot.Description,
 		ins.Snapshot.Category, ins.Snapshot.Source, paramsJSON, pq.Array(tags),
 		ins.Author.Email, pq.Array(roles), ins.Status, ins.Snapshot.ChangeSummary, ins.Snapshot.ChangeAgreedBy,
-		testsJSON, ins.Author.Subject, producedby.ByAgent(ctx))
+		testsJSON, ins.Author.Subject, producedby.ByAgent(ctx), ins.Change.ID, ins.Change.Scripts)
 	if err != nil {
 		return fmt.Errorf("insert script version: %w", err)
 	}
@@ -198,7 +239,7 @@ func testsColumn(r *testreport.Report) (sql.NullString, error) {
 func lockScript(ctx context.Context, tx *sql.Tx, id string) (*script.Script, error) {
 	sc, err := scanScript(tx.QueryRowContext(ctx, scriptSelect+` WHERE id = $1 FOR UPDATE`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("script %s not found", id)
+		return nil, fmt.Errorf("script %s not found: %w", id, sql.ErrNoRows)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("lock script: %w", err)
@@ -232,10 +273,7 @@ func (s *Store) UpdateWithVersion(ctx context.Context, sc *script.Script, author
 		if err != nil {
 			return err
 		}
-		if err := snapshotIfMoved(ctx, tx, before, sc, author); err != nil {
-			return err
-		}
-		indexed, err = updateTx(ctx, tx, sc)
+		indexed, err = saveTx(ctx, tx, script.Edit{Before: before, After: sc, Author: author}, change{})
 		return err
 	}); err != nil {
 		return err
@@ -246,16 +284,68 @@ func (s *Store) UpdateWithVersion(ctx context.Context, sc *script.Script, author
 	return nil
 }
 
+// UpdateTogether saves the edits of several scripts as one change (#3200):
+// every one, each as UpdateWithVersion saves one, or none. A script that
+// differs from its Before fails them all with ErrVersionConflict. The rows are
+// locked in id order, so two calls over a script in common wait for each other
+// rather than deadlock, and the second finds the script changed.
+func (s *Store) UpdateTogether(ctx context.Context, edits []script.Edit) error {
+	ordered := slices.SortedFunc(slices.Values(edits), func(a, b script.Edit) int { return strings.Compare(a.After.ID, b.After.ID) })
+	shared := changeOf(ordered)
+	var indexed []string
+	if err := s.withTx(ctx, "update scripts together", func(tx *sql.Tx) error {
+		for _, e := range ordered {
+			normalizeSlices(e.After)
+			if err := lockUnchanged(ctx, tx, e.Before); err != nil {
+				return err
+			}
+			moved, err := saveTx(ctx, tx, e, shared)
+			if err != nil {
+				return err
+			}
+			if moved {
+				indexed = append(indexed, e.After.ID)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, id := range indexed {
+		s.index.NotifyWrite(ctx, id)
+	}
+	return nil
+}
+
+// lockUnchanged locks the row of a script read as before, and fails with
+// ErrVersionConflict when it has changed since, or is gone.
+func lockUnchanged(ctx context.Context, tx *sql.Tx, before *script.Script) error {
+	saved, err := lockScript(ctx, tx, before.ID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !saved.UpdatedAt.Equal(before.UpdatedAt)) {
+		return fmt.Errorf("script %q changed after this call read it: %w", before.Name, script.ErrVersionConflict)
+	}
+	return err
+}
+
+// saveTx writes one edit of a script whose row the transaction holds: its
+// version, when a versioned field moved, and its live row. It reports whether
+// the text the scripts index is built from moved.
+func saveTx(ctx context.Context, tx *sql.Tx, e script.Edit, with change) (bool, error) {
+	if err := snapshotIfMoved(ctx, tx, e, with); err != nil {
+		return false, err
+	}
+	return updateTx(ctx, tx, e.After)
+}
+
 // snapshotIfMoved records a new applied version when the edit moved a versioned
 // field, advancing sc.Version to it. An edit that moved nothing a snapshot
 // carries writes no history: the version number is what the funnel reads back to
 // know whether this edit produced a version at all.
-func snapshotIfMoved(
-	ctx context.Context, tx *sql.Tx, before, sc *script.Script, author script.Author,
-) error {
-	if !script.SnapshotChanged(before, sc) {
+func snapshotIfMoved(ctx context.Context, tx *sql.Tx, e script.Edit, with change) error {
+	if !script.SnapshotChanged(e.Before, e.After) {
 		return nil
 	}
+	sc := e.After
 	n, err := nextVersionNumber(ctx, tx, sc.ID)
 	if err != nil {
 		return err
@@ -263,14 +353,15 @@ func snapshotIfMoved(
 	sc.Version = n
 	return insertVersionRow(ctx, tx, versionInsert{
 		ScriptID: sc.ID, Version: n, Snapshot: sc,
-		Author: author, Status: script.VersionStatusApplied,
+		Author: e.Author, Status: script.VersionStatusApplied, Change: with,
 	})
 }
 
-// ListVersions returns every version of the script, newest first.
+// ListVersions returns every version of the script, newest first, each with
+// the other scripts the same change saved.
 func (s *Store) ListVersions(ctx context.Context, scriptID string) ([]script.Version, error) {
 	rows, err := s.db.QueryContext(ctx,
-		versionSelect+` WHERE script_id = $1 ORDER BY version DESC`, scriptID)
+		"SELECT "+versionColumns+", by_agent, "+savedTogether+" FROM script_versions WHERE script_id = $1 ORDER BY version DESC", scriptID)
 	if err != nil {
 		return nil, fmt.Errorf("list script versions: %w", err)
 	}
@@ -278,9 +369,17 @@ func (s *Store) ListVersions(ctx context.Context, scriptID string) ([]script.Ver
 
 	out := []script.Version{}
 	for rows.Next() {
-		v, err := scanVersion(rows)
+		var byAgent bool
+		var together []byte
+		v, err := scanVersion(rows, &byAgent, &together)
 		if err != nil {
 			return nil, err
+		}
+		v.ByAgent = byAgent
+		if len(together) > 0 {
+			if err := json.Unmarshal(together, &v.SavedTogether); err != nil {
+				return nil, fmt.Errorf("reading the scripts a version was saved with: %w", err)
+			}
 		}
 		out = append(out, *v)
 	}

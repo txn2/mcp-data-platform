@@ -9,6 +9,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
 const (
@@ -144,7 +146,7 @@ func TestList_FiltersReachSQL(t *testing.T) {
 		{
 			name:    "has failures",
 			filter:  Filter{HasFailures: true},
-			wantSQL: []string{"HAVING COUNT(*) FILTER (WHERE NOT success) > 0"},
+			wantSQL: []string{"HAVING COUNT(*) FILTER (WHERE " + audit.SQLFailed + ") > 0"},
 		},
 		{
 			name:    "has assets",
@@ -242,10 +244,11 @@ func TestTimeline_OrdersOldestFirstWithTotal(t *testing.T) {
 	store, mock := newMock(t)
 	rows := sqlmock.NewRows([]string{
 		"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
-		"connection", "success", "error_message", "duration_ms",
+		"connection", "success", "held", "error_message", "duration_ms",
 	}).
-		AddRow("evt-1", testTime(), "search", "Finding the revenue table.", "", "", true, "", 12).
-		AddRow("evt-2", testTime().Add(time.Second), "trino_query", nil, "trino", "acme-warehouse", false, "syntax error", 40)
+		AddRow("evt-1", testTime(), "search", "Finding the revenue table.", "", "", true, false, "", 12).
+		AddRow("evt-2", testTime().Add(time.Second), "trino_query", nil, "trino", "acme-warehouse", false, false, "syntax error", 40).
+		AddRow("evt-3", testTime().Add(2*time.Second), "api_invoke_endpoint", nil, "api", "acme-mailing", false, true, "", 1)
 
 	mock.ExpectQuery("ORDER BY timestamp ASC, id ASC").WithArgs(testSessionID).WillReturnRows(rows)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM audit_logs").WithArgs(testSessionID).
@@ -253,12 +256,14 @@ func TestTimeline_OrdersOldestFirstWithTotal(t *testing.T) {
 
 	entries, total, err := store.Timeline(context.Background(), Scope{SessionID: testSessionID})
 	require.NoError(t, err)
-	require.Len(t, entries, 2)
+	require.Len(t, entries, 3)
 	assert.Equal(t, testCallCount, total, "total is the session's full call count, not the page")
 	assert.Equal(t, "Finding the revenue table.", entries[0].Purpose)
 	assert.Empty(t, entries[1].Purpose, "a NULL purpose reads as empty, not a scan failure")
 	assert.False(t, entries[1].Success)
+	assert.False(t, entries[1].Held)
 	assert.Equal(t, "syntax error", entries[1].ErrorMessage)
+	assert.True(t, entries[2].Held, "a planned call ran nothing")
 }
 
 func TestTimeline_Errors(t *testing.T) {
@@ -273,7 +278,7 @@ func TestTimeline_Errors(t *testing.T) {
 		store, mock := newMock(t)
 		mock.ExpectQuery("ORDER BY timestamp ASC").WillReturnRows(sqlmock.NewRows([]string{
 			"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
-			"connection", "success", "error_message", "duration_ms",
+			"connection", "success", "held", "error_message", "duration_ms",
 		}))
 		mock.ExpectQuery("SELECT COUNT").WillReturnError(errors.New("boom"))
 		_, _, err := store.Timeline(context.Background(), Scope{SessionID: testSessionID, Limit: 10})
@@ -288,11 +293,11 @@ func TestTimeline_ScopedToTheCallerNarrowsPageAndTotal(t *testing.T) {
 	store, mock := newMock(t)
 	timelineCols := []string{
 		"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
-		"connection", "success", "error_message", "duration_ms",
+		"connection", "success", "held", "error_message", "duration_ms",
 	}
 	mock.ExpectQuery("ORDER BY timestamp ASC").WithArgs(testSessionID, "user-1").
 		WillReturnRows(sqlmock.NewRows(timelineCols).
-			AddRow("evt-1", testTime(), "search", nil, "", "", true, "", 12))
+			AddRow("evt-1", testTime(), "search", nil, "", "", true, false, "", 12))
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM audit_logs").WithArgs(testSessionID, "user-1").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
@@ -309,7 +314,7 @@ func TestTimeline_OffsetPages(t *testing.T) {
 	store, mock := newMock(t)
 	mock.ExpectQuery("LIMIT 2 OFFSET 2").WillReturnRows(sqlmock.NewRows([]string{
 		"id", "timestamp", "tool_name", "purpose", "toolkit_kind",
-		"connection", "success", "error_message", "duration_ms",
+		"connection", "success", "held", "error_message", "duration_ms",
 	}))
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(testCallCount))
 

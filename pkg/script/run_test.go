@@ -180,3 +180,14 @@ func TestDraftSource(t *testing.T) {
 		})
 	}
 }
+
+// TestRun_Settled holds no caller open for a run that waits on a person, which
+// has nevertheless not ended.
+func TestRun_Settled(t *testing.T) {
+	for status, settled := range map[string]bool{
+		script.RunStatusPending: false, script.RunStatusRunning: false, script.RunStatusFailed: true, "waiting": true, "approved": true,
+	} {
+		assert.Equal(t, settled, (&script.Run{Status: status}).Settled(), status)
+	}
+	assert.False(t, (&script.Run{Status: "waiting"}).Terminal())
+}

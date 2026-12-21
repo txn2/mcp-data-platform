@@ -195,6 +195,9 @@ export interface FlowNodeRun {
   // (a rate-limited call is made again); last_error is the last one's message.
   failed_calls: number;
   last_error?: string;
+  // planned_calls counts the writes a planned run recorded instead of making
+  // (#2438).
+  planned_calls?: number;
   reached: boolean;
   // failed marks the card the run failed at, with error its message.
   failed: boolean;
@@ -206,6 +209,7 @@ export interface FlowOtherCall {
   tool: string;
   duration_ms: number;
   success: boolean;
+  planned?: boolean;
   error?: string;
   call_site?: string[];
 }
@@ -217,6 +221,7 @@ export interface FlowTimedCall {
   duration_ms: number;
   tool: string;
   success: boolean;
+  planned?: boolean;
   error?: string;
   response_chars: number;
   call_site?: string[];

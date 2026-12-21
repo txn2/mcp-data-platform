@@ -21,6 +21,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/apigwtls"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 // FetchTimeout caps how long a single token-endpoint request can take.
@@ -67,6 +68,10 @@ func NewClient(connection, caBundlePEM string) *http.Client {
 // operator embedded in it. The result carries no prefix; the caller states
 // it in its kind's voice.
 func Scrub(err error) error {
+	if waiting := secretref.Waiting(err); waiting != nil {
+		// No token was asked for: a secret the request needs has no value.
+		return waiting
+	}
 	if re, ok := errors.AsType[*oauth2.RetrieveError](err); ok {
 		return fmt.Errorf("oauth2 token fetch failed: status=%d", re.Response.StatusCode)
 	}

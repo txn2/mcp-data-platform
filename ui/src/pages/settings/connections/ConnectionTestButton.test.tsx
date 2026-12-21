@@ -67,6 +67,17 @@ describe("ConnectionTestButton", () => {
     expect(screen.getByText(/invalid userinfo/)).toBeInTheDocument();
   });
 
+  // One waiting for a secret's value was never opened, so nothing is said of
+  // its upstream (#3199).
+  it("says a connection waiting for a secret's value was not tested", async () => {
+    renderButton(() =>
+      Promise.resolve({ kind: "trino", name: "warehouse", ok: false, error: "Not tested: acme-shipping-key has no value yet" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Not tested: acme-shipping-key has no value yet");
+    expect(screen.queryByText(/did not answer/i)).not.toBeInTheDocument();
+  });
+
   // A test that could not be run at all is a different thing from a connection
   // that answered badly, and is reported as such rather than as an unhealthy
   // connection.

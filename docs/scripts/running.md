@@ -398,10 +398,12 @@ returned by `GET /api/v1/portal/scripts/{id}` so a client builds a form without
 reading the source: `label` (the field's name; `description` becomes its help
 text), `order` and `group` (how the form is laid out), `min` and `max` (for a
 number or a date, and for each end of a range or each element of a list),
-`pattern` (a regular expression a string must match in full), and `ui`, an
-opaque object the platform stores and returns and never interprets, for an
-embedding application's own widgets (`{"widget": "location-picker"}`). The
-portal's run form renders a list as comma-separated values (checkboxes for a
+`pattern` (a regular expression a string must match in full; on a deployment
+with its own [reference scheme](../server/configuration.md#reference-scheme) a
+reference matches when either of its forms does), and `ui`, an opaque object
+the platform stores and returns and never interprets, for an embedding
+application's own widgets (`{"widget": "location-picker"}`). The portal's run
+form renders a list as comma-separated values (checkboxes for a
 list of enum), a range as two dates, and lays fields out by group and order.
 
 ### Running one from the portal
@@ -631,9 +633,11 @@ stays on its wall clock across a daylight-saving change instead of drifting by
 an hour. The floor is one fire a minute.
 
 A script may hold several schedules, at most 20, and each fires on its own
-cadence; its runs record which schedule fired them. A schedule with the same
-cadence, timezone and args as one the script already holds is refused, naming
-it. Sending `handler` with a schedule's id replaces that schedule's cadence in
+cadence; its runs record which schedule fired them. A schedule that would fire
+with one the script already holds (in the same minutes, however the expression is
+written, in the same timezone and environment, with the same args) is refused,
+naming it: beside `@daily`, `0 0 * * *` and `0 0 */1 * *` are the same schedule.
+An `@every` interval is the same as another of its length. Sending `handler` with a schedule's id replaces that schedule's cadence in
 place, keeping the run history that points at it.
 
 | Command | Does |
@@ -1242,6 +1246,51 @@ A `diff`, and the diff a `patch` answers with, show a changed line longer than
 behavior comparison elides a long result or state difference the same way
 (#2115). `verbose=true` shows each line whole.
 
+### Changing several scripts in one call
+
+A change that reaches several scripts, such as a table that moved, is found and
+made in two calls (#3200).
+
+`locate` takes `names` or `application` in place of `name` and searches every
+script they hold, at most 20. The answer lists each script that holds the text
+with its `version`, `count` and `matches`, and the `total` across them. `limit`
+holds over the whole call; `truncated` says it cut the matches.
+
+```json
+{"command": "locate", "application": "orders", "find": "sales.orders"}
+{"command": "patch", "names": ["orders-rollup", "orders-export", "orders-alerts"],
+ "edits": [{"op": "replace", "find": "sales.orders", "replace": "sales.orders_v2", "occurrence": "all"}],
+ "change_summary": "Reads orders from the new table.", "user_agreed": true}
+```
+
+`patch` with `names` makes the same `edits` to each script. `scripts` gives each
+its own, as a list of `{"name", "edits"}` with an optional `owner_email` and
+`base_version`. Either list may be sent as a string of JSON. A name may be a
+`mcp:script:<id>` reference. The call changes source alone: a script's other
+fields are changed by an `update` or a `patch` of that script.
+
+Every script passes the gates of its own patch: its owner or an administrator
+sends it, its source parses and lints, its tests pass, and a behavior change
+carries `change_summary` and `user_agreed`, which the call sends once for all of
+them. The scripts are then saved in one transaction. When one is refused, or one
+changed after the call read it, none is saved:
+
+- A script that is not found, or not the caller's to change, refuses the call
+  with an error naming it.
+- A script the gates refuse answers `status: "invalid"`, with `ok` and
+  `save_refusal` for each script. Unlike a refused patch of one script, nothing
+  is kept as a pending change: send the whole call again.
+- A script with a pending change of the caller's is refused until that change is
+  saved or `discard_pending=true` drops it.
+
+`dry_run=true` saves nothing and answers each script's diff, tests and whether it
+would be saved.
+
+Each version the call wrote carries the summary, and its `saved_together` in
+`command=versions` lists the scripts of the change with the version each was
+saved as. **Version history** on a script's page shows the same line and links
+the others. A script deleted since is counted, not named.
+
 ### Checking an edit before saving it
 
 The editor offers the same two checks `manage_script` offers an agent, on the
@@ -1468,6 +1517,11 @@ reproduce is not a governed run. With the date pinned onto the run, re-running
 it later with the same parameters asks the same question. Anything else a date
 needs — the previous day, a month boundary — is arithmetic the script does on
 this value through the date module, where a reader can see it.
+
+`date.of(run.fire_time)` is the fire's date in UTC, which for part of every day is
+not the schedule's. Name the schedule's timezone to get the same date as the
+token: `date.of(run.fire_time, zone="America/Los_Angeles")`. See
+[Dates and times in a time zone](text.md#dates-and-times-in-a-time-zone).
 
 The bound values are checked against the script's parameter contract when the
 schedule is set, not at the first fire: a schedule that could never bind is
@@ -1724,6 +1778,127 @@ scripts:
   events:
     max_queued: 100   # pending event runs one webhook handler may hold
 ```
+
+## Running one for each version of a file
+
+A data event [handler](handlers.md) runs a script once for each new version of a
+managed resource or a portal asset (#2439), however the version was saved: an
+upload, an edit in the portal, an agent, another script.
+
+```json
+{"command": "handler_set", "name": "store-locations", "kind": "data",
+ "file": "mcp:resource:<id>", "approvers": ["dana@example.com", "operations"]}
+```
+
+`file` is the resource's or the asset's reference; a resource's `mcp://` address
+works too. The file's owner adds one to a script they own, and an administrator
+to any script for any file. Somebody else's file is refused in the words of one
+that is not there. `approvers`, email addresses and personas, is who a version is
+put to when the script [asks for one to be approved](#reading-only-an-approved-version);
+with none it is the administrators.
+
+The run has `trigger` `data` and reads what it was started for as `run.data`,
+which is `None` on every other run:
+
+| Key | What it holds |
+|-----|---------------|
+| `reference`, `kind`, `name` | The file: its reference, `resource` or `asset`, and what it is called |
+| `version` | The version that started the run |
+| `approvers` | The handler's approvers, `[]` for the administrators |
+| `handler` | The handler's id |
+
+A run started for a version is not held to it: until it asks for an approval,
+`platform.read_resource(ref)` reads the newest one, and
+`platform.read_resource(ref, version = run.data["version"])` reads that one.
+
+**One version, one run.** The worker looks for new versions every 3 seconds, and
+several saved in between start a run each, in order. The versions the file has
+when the handler is added start nothing. A run binds each parameter's default,
+so `handler_set` refuses a script with a required parameter and none.
+
+**A script does not start itself.** A version saved by a run the handler led to
+does not start that handler again: a run it started, the run that goes on after
+an approval, or a run another handler started from what those saved. Another
+handler on the same file still runs. A version saved while a handler is off
+starts nothing when it is turned on.
+
+**A version that starts no run is said on the handler.** `handler_get`,
+`handler_list` and the script's page answer `versions_not_run` with `count` and
+the latest one's `version`, `at` and `reason`: the script needs a value a new
+version gives none for, 100 of the script's data event runs were already waiting to start,
+or the version was no longer kept when its run could start. The next run the
+handler starts clears it.
+
+Deleting the file leaves the handler, which reads "A deleted file" and starts
+nothing.
+
+## Reading only an approved version
+
+`platform.require_approved(ref)` has a script wait until a person approves the
+version of the file it is about to read (#2439):
+
+```python
+def main():
+    """Reports the rate a settings file sets, once somebody has approved it."""
+    ref = "mcp:resource:<id>"
+    version = platform.require_approved(ref, approvers = ["dana@example.com"])
+    settings = json.decode(platform.read_resource(ref).text)
+    platform.result({"rate": settings["rate"], "version": version})
+```
+
+With the version approved, it answers the version's number and the run goes on.
+Without, the run ends [`waiting`](#a-run-that-waits-for-approval), having written
+nothing, and a request is filed for that version. The request is on the
+**Approvals** page and in `manage_approval` (`kind` `file`). Every run that asks
+the same people about the version waits on that one request, whichever script it
+is of, so its approvers are told once.
+
+```mermaid
+flowchart TD
+    A["the script asks about a file"] --> B{"is the version approved?"}
+    B -->|yes| C["the run reads that version"]
+    B -->|declined| D["the run fails, naming who declined it"]
+    B -->|nobody has decided| E["the run waits; one request is filed"]
+    E -->|approved| F["another run starts in its place and reads that version"]
+    E -->|declined, or 7 days pass| G["the run ends declined or expired"]
+```
+
+**Which version.** A run started for a version asks about that one, and any other
+run about the newest. From then on the run reads that version and none newer,
+whatever is uploaded meanwhile and however it reads: `platform.read_resource`,
+`manage_resource`, `manage_asset`, a file a call sends by reference
+(`body_ref`, `content_ref`), and a download link it hands out. `version` names an
+older one; a newer one is refused.
+
+**What an approval covers** is one version. The next one is asked about again. A
+version somebody declined is not asked about again: the run that asks fails,
+naming who declined it.
+
+**Who approves.** `approvers` on the call; with none, those of the data event
+handler that started the run; with none there, the administrators, who may
+always decide. The script's owner is not an approver of their own script,
+named or not, unless they are an administrator. Being asked gives nobody access:
+an approver who cannot open the file sees its name, version, size and who saved
+it, and never its contents, and a script asks only about a file its own run may
+read.
+
+**Ask before the first write.** An approval runs the script again from its start.
+A script that asks after it has written anything (a call that writes, an output,
+a message, saved state) would write it twice, so the call fails, whether or not
+the version is approved, telling the author to ask first.
+
+**What is kept.** A version a run waits on, or was approved to read, is not pruned
+from the file's history until that run ends.
+
+**Tables** have no version to approve, and asking about one fails. Ask about the
+file the table was made from, and read that file: a query of the table reads the
+rows it holds when it runs.
+
+A draft does not wait: it goes on with the version there is and its log says that
+a saved run would stop, and for whom. A test sets `run.data` with
+`testing.set_run(data = {...})` and answers the question with
+`testing.answer("approval.require", {}, {"version": 3})`; a replayed draft
+answers it itself.
 
 ## Where runs execute
 
@@ -3149,6 +3324,40 @@ written twice: the run records each output as it lands, and a reclaimed run
 skips what it already produced. How many times a run is taken over is capped;
 see [a worker that dies](#a-worker-that-dies).
 
+## A run that waits for approval
+
+A run waits for one of two things. A script may need
+[a version of a file approved](#reading-only-an-approved-version) (#2439), or an
+administrator's policy may plan the run (#2438): its reads go out, and its
+writes are recorded instead of made. Under every policy's limit they are then
+sent, in the same run. Over one, or without the version's approval, the run ends
+`waiting`:
+
+| Status | What it says |
+|---|---|
+| `waiting` | The run wrote nothing, and waits on the request `request_id` names |
+| `approved` | The request was approved, and another run went on in its place |
+| `declined`, `withdrawn`, `expired` | The request ended without an approval. Nothing was written |
+
+The run an approval starts has `trigger` `approval` and `continues_run_id`, and
+the same schedule, event and arguments as the run it continues. After a plan's
+approval it sends the recorded calls in order, and is the run that writes the
+files, saves the state and hands back the result. After a version's approval it
+runs the script again from its start, reading the version approved, and
+`get_run` lists that version in `files`. A policy plans it as it would any run,
+so a script that needs both waits twice, on two requests.
+
+Runs that wait for one version wait on one request, and its approval starts one
+in place of each. Canceling one leaves the others waiting.
+
+A waiting run holds no worker and is still open: its schedule's next fires are
+skipped as overlapping and an exclusive script starts no other run, so one
+unanswered request does not become one per fire. Nobody deciding for 7 days ends
+it `expired`.
+
+A script that reads what its writes answer sets `NEEDS_ANSWERS = True`; the
+rest is in [planning a whole run](call-handlers.md#planning-a-whole-run).
+
 ## Seeing what happened
 
 The portal's **Automations** page is the human view of all of this: every script you
@@ -3241,11 +3450,18 @@ states the cap when the answer fills it:
 | Surface | Shows |
 |---|---|
 | A script's run history in the portal | The 25 most recent runs of that script |
-| The portal Runs tab | The 50 most recent runs across the scripts the caller owns, or across every script for an administrator; `script_id` narrows it to one script |
-| The admin Runs tab | The 50 most recent runs across every script |
+| The portal Runs tab | The 50 most recent runs across every script (`GET /api/v1/portal/scripts/runs`); `scope=mine` narrows it to the scripts the caller owns and `script_id` to one script |
+| The admin Runs tab | The same listing, opened under the administrator's section; an agent or an integration reads it at `GET /api/v1/admin/scripts/runs`, with `status` and `per_page` |
 | `manage_script runs` | The limit the call names, 20 when it names none, clamped to 50 |
 | A script's contract (`fetch`, a prompt reference, the detail page) | One run: the last SUCCESSFUL one |
 | The script listing | One run per script: the most recent, whatever its state |
+
+Each row of a listing across scripts carries the script's `script_id`,
+`script_name` (its display name, or its name when it has none) and `owner_email`,
+read with the runs in one query, so "what failed overnight" is one call. A run
+whose script no longer exists keeps its `script_id`, and both are empty.
+`manage_script command=list` returns each script's `id`, with `brief=true` as
+well, which is what joins a list of scripts to a list of runs.
 
 Older history is still in the table until retention sweeps it, reachable by
 narrowing the listing (by status, or one script at a time). The metric series

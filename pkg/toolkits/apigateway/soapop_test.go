@@ -138,7 +138,7 @@ func TestEncodeForBuildsAnEnvelopeFromAnObjectBody(t *testing.T) {
 		Path:   soapDocumentPath,
 		Body:   map[string]any{"OrderId": "A-9", "Detail": true},
 	}
-	enc, headers, err := encodeFor(sop, http.MethodPost, in, nil)
+	enc, headers, err := encodeCall(sop, in, nil)
 	if err != nil {
 		t.Fatalf("encodeFor: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestEncodeForSendsAStringBodyVerbatim(t *testing.T) {
 	sop := resolveSOAPOperation(specs, http.MethodPost, soapDocumentPath)
 	raw := `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body/></soap:Envelope>`
 
-	enc, _, err := encodeFor(sop, http.MethodPost, InvokeInput{Body: raw}, nil)
+	enc, _, err := encodeCall(sop, InvokeInput{Body: raw}, nil)
 	if err != nil {
 		t.Fatalf("encodeFor: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestEncodeForPutsTheActionInTheContentTypeForSOAP12(t *testing.T) {
 	specs := soapSpecFor(t, wsdl)
 	sop := resolveSOAPOperation(specs, http.MethodPost, soapDocumentPath)
 
-	enc, headers, err := encodeFor(sop, http.MethodPost, InvokeInput{Body: map[string]any{"OrderId": "x"}}, nil)
+	enc, headers, err := encodeCall(sop, InvokeInput{Body: map[string]any{"OrderId": "x"}}, nil)
 	if err != nil {
 		t.Fatalf("encodeFor: %v", err)
 	}
@@ -207,7 +207,7 @@ func TestEncodeForDoesNotWriteIntoTheCallersHeaders(t *testing.T) {
 	sop := resolveSOAPOperation(specs, http.MethodPost, soapDocumentPath)
 	callerHeaders := map[string]string{"X-Trace": "1"}
 
-	_, headers, err := encodeFor(sop, http.MethodPost, InvokeInput{
+	_, headers, err := encodeCall(sop, InvokeInput{
 		Body: map[string]any{"OrderId": "x"}, Headers: callerHeaders,
 	}, nil)
 	if err != nil {
@@ -227,7 +227,7 @@ func TestEncodeForLeavesCallerSetHeadersAlone(t *testing.T) {
 	specs := soapSpecFor(t, soapFixtureWSDL)
 	sop := resolveSOAPOperation(specs, http.MethodPost, soapDocumentPath)
 
-	_, headers, err := encodeFor(sop, http.MethodPost, InvokeInput{
+	_, headers, err := encodeCall(sop, InvokeInput{
 		Body:    map[string]any{"OrderId": "x"},
 		Headers: map[string]string{"soapaction": `"urn:override"`, "accept": "text/xml"},
 	}, nil)
@@ -251,7 +251,7 @@ func TestEncodeForBuildsAnEmptyBodyIntoAnEnvelope(t *testing.T) {
 	specs := soapSpecFor(t, soapFixtureWSDL)
 	sop := resolveSOAPOperation(specs, http.MethodPost, soapDocumentPath)
 
-	enc, _, err := encodeFor(sop, http.MethodPost, InvokeInput{}, nil)
+	enc, _, err := encodeCall(sop, InvokeInput{}, nil)
 	if err != nil {
 		t.Fatalf("encodeFor: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestEncodeForRefusesABodyThatIsNotAnObject(t *testing.T) {
 	specs := soapSpecFor(t, soapFixtureWSDL)
 	sop := resolveSOAPOperation(specs, http.MethodPost, soapDocumentPath)
 
-	if _, _, err := encodeFor(sop, http.MethodPost, InvokeInput{Body: []any{1}}, nil); err == nil {
+	if _, _, err := encodeCall(sop, InvokeInput{Body: []any{1}}, nil); err == nil {
 		t.Error("encodeFor accepted a list as a SOAP body")
 	}
 }
@@ -273,7 +273,7 @@ func TestEncodeForRefusesABodyThatIsNotAnObject(t *testing.T) {
 func TestEncodeForLeavesAnOrdinaryOperationToTheExistingEncoder(t *testing.T) {
 	in := InvokeInput{Body: map[string]any{"a": 1}, Headers: map[string]string{"X": "1"}}
 
-	enc, headers, err := encodeFor(nil, http.MethodPost, in, []string{applicationJSON})
+	enc, headers, err := encodeCall(nil, in, []string{applicationJSON})
 	if err != nil {
 		t.Fatalf("encodeFor: %v", err)
 	}

@@ -16,7 +16,6 @@ export const failureCategoryNames: Record<string, string> = {
   rate_limited: "Rate limited",
   user_declined: "Declined by the person",
   prompt_unanswered: "Question left unanswered",
-  input_required: "Waiting for the person",
   not_found: "Not found",
   tool_error: "Tool error",
   upstream_4xx: "Refused by the upstream",

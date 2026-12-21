@@ -160,6 +160,9 @@ func (r trinoReader) client(bound string) (*trinoclient.Client, error) {
 		if !ok {
 			continue
 		}
+		if err := t.WaitingConnection(bound); err != nil {
+			return nil, err
+		}
 		if m := t.Manager(); m != nil {
 			if c, err := m.Client(bound); err == nil {
 				return c, nil

@@ -321,3 +321,11 @@ func TestCaptureAPI_RedactedArguments(t *testing.T) {
 	assert.Equal(t, "getGridpointForecast [REDACTED]?[REDACTED]", calls[0].Request)
 	assert.Empty(t, calls[0].Path, "a redacted value must not resolve to a path")
 }
+
+// TestAPIRequestTextNamesTheFileSentAsTheBody: a call whose whole body was a
+// stored file reads as the request with the file's reference (#3201).
+func TestAPIRequestTextNamesTheFileSentAsTheBody(t *testing.T) {
+	call := &portal.ProvenanceCall{Method: "PUT", Path: "/files/contract.pdf"}
+	assert.Equal(t, "PUT /files/contract.pdf\nbody_ref: mcp:resource:r1",
+		APIRequestText(call, map[string]any{"body_ref": "mcp:resource:r1"}))
+}

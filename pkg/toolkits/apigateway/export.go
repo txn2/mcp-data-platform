@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/exporttrunc"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pagewalk"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/timeoutcap"
 	"github.com/txn2/mcp-data-platform/internal/upstreamretry"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -245,6 +246,7 @@ type exportInput struct {
 	Query            map[string]any    `json:"query_params"`
 	Headers          map[string]string `json:"headers"`
 	Body             any               `json:"body"`
+	BodyRef          string            `json:"body_ref,omitempty"`
 	TimeoutSeconds   int               `json:"timeout_seconds"`
 	Name             string            `json:"name"`
 	Description      string            `json:"description"`
@@ -302,6 +304,8 @@ type exportOutput struct {
 	// export max_timeout, and the timeout applied in its place (#2210).
 	timeoutcap.Cap
 	Message string `json:"message"`
+	// FilesSent is each stored file the call sent, and its version (#3201).
+	FilesSent []requestbody.Sent `json:"files_sent,omitempty"`
 	// WalkStats is set on a page walk; nil on a single-page export.
 	*WalkStats
 	// Report says whether the walk's page bound cut it and whose bound it was
@@ -352,7 +356,7 @@ func (t *Toolkit) registerExportTool(s *mcp.Server) {
 //  6. PutObject to S3, insert asset row, insert version row,
 //     optionally create a public share.
 //  7. Return asset metadata.
-func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in exportInput) (*mcp.CallToolResult, any, error) {
+func (t *Toolkit) handleExport(ctx context.Context, req *mcp.CallToolRequest, in exportInput) (*mcp.CallToolResult, any, error) {
 	t.mu.RLock()
 	deps := t.exportDeps
 	policy := t.routePolicy
@@ -368,10 +372,7 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 	if !connOK {
 		return toolkit.ErrorResult(fmt.Sprintf("connection %q not found (use list_connections to discover api connections)", in.Connection)), nil, nil
 	}
-	if in.Name == "" {
-		return toolkit.ErrorResult("name is required (the asset's download filename, or the display name of the managed resource a 'resource' destination lands in)"), nil, nil
-	}
-	if err := in.ValidateWalk(in.Paginate != nil); err != nil {
+	if err := in.check(); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	runner := exportasync.RunnerOf(deps.Background)
@@ -379,42 +380,58 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 	if handled {
 		return read, nil, nil
 	}
-	if in.Resource != nil {
-		if denial := checkResourceDestination(ctx, deps, in); denial != nil {
-			return denial, nil, nil
-		}
+	if denial := checkResourceDestination(ctx, deps, in); denial != nil {
+		return denial, nil, nil
 	}
 	uc := resolveExportUser(ctx, deps)
 	if uc == nil {
 		return toolkit.ErrorResult("authentication required for api_export"), nil, nil
 	}
 
-	// Resolve operation_id addressing into concrete method+path before
-	// route-policy and upstream work, so api_export speaks the same
-	// operation_id shortcut as api_invoke_endpoint (issue #1046).
-	// endpointPath (not "path") avoids shadowing the "path" import.
-	method, endpointPath, addrErr := operationAddressing{
-		Method: in.Method, Path: in.Path, OperationID: in.OperationID,
-		Spec: in.Spec, PathParams: in.PathParams,
-	}.resolve(c)
-	if addrErr != nil {
-		return toolkit.ErrorResult(addrErr.Error()), nil, nil
+	args := runExportArgs{
+		deps: deps, cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs,
+		webdavRoutes: c.webdavRoutes(), uc: uc, meta: callMeta(req),
 	}
-	var hostErr error
-	if in.Host, endpointPath, hostErr = c.cfg.hosts().Resolve(in.Host, endpointPath); hostErr != nil {
-		return toolkit.ErrorResult(hostErr.Error()), nil, nil
+	return t.exportOn(ctx, c, in, args, exportRun{policy: policy, runner: runner, prior: prior})
+}
+
+// check refuses an export whose own arguments do not make one.
+func (in exportInput) check() error {
+	if in.Name == "" {
+		return errors.New("name is required (the asset's download filename, or the display name of the managed resource a 'resource' destination lands in)")
 	}
-	in.Method, in.Path, in.withheld = method, endpointPath, callargs.From(ctx)
-	ctx = withOperation(ctx, c, InvokeInput{Method: method, Path: endpointPath}, in.OperationID)
+	return in.ValidateWalk(in.Paginate != nil)
+}
+
+// exportRun is how an accepted export is run: the policy its routes are read
+// against, and the runner that takes one asked for in the background, after the
+// prior run of the same key.
+type exportRun struct {
+	policy RoutePolicy
+	runner exportasync.Runner
+	prior  *exportasync.Run
+}
+
+// exportOn addresses an accepted export on its connection, holds it to the
+// route policy, and runs it.
+func (t *Toolkit) exportOn(ctx context.Context, c *conn, in exportInput, args runExportArgs, run exportRun) (*mcp.CallToolResult, any, error) {
+	// api_export takes the operation_id shortcut api_invoke_endpoint does
+	// (issue #1046).
+	at := InvokeInput{Method: in.Method, Path: in.Path, OperationID: in.OperationID, Spec: in.Spec, PathParams: in.PathParams, Host: in.Host}
+	if err := c.address(&at); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	in.Method, in.Path, in.Host, in.withheld = at.Method, at.Path, at.Host, callargs.From(ctx)
+	ctx = withOperation(ctx, c, at, in.OperationID)
 
 	// Honor the same route policy that api_invoke_endpoint does so
 	// a persona scoped to GET /v1/users cannot export from
 	// DELETE /v1/users/{id}.
-	if denial := exportDenial(ctx, policy, c, in); denial != nil {
+	if denial := exportDenial(ctx, run.policy, c, in); denial != nil {
 		return denial, nil, nil
 	}
 
-	if existing := checkExportIdempotency(ctx, deps, uc, in); existing != nil {
+	if existing := checkExportIdempotency(ctx, args.deps, args.uc, in); existing != nil {
 		return toolkit.JSONResult(existing), existing, nil
 	}
 
@@ -423,19 +440,15 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 		return toolkit.ErrorResult(selErr.Error()), nil, nil
 	}
 
-	args := runExportArgs{
-		selector: selector,
-		deps:     deps, cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs,
-		webdavRoutes: c.webdavRoutes(), uc: uc, in: in,
-	}
+	args.selector, args.in = selector, in
 	t.mu.RLock()
 	args.budget = t.memBudget
 	t.mu.RUnlock()
 	if in.Paginate != nil {
-		args.authorizeOn = func(ctx context.Context) func(InvokeInput) error { return pageAuthorizer(ctx, policy, c) }
+		args.authorizeOn = func(ctx context.Context) func(InvokeInput) error { return pageAuthorizer(ctx, run.policy, c) }
 	}
-	if exportasync.Wanted(runner, in.Async, in.Paginate != nil, mcpcontext.ResultBudget(ctx) > 0) {
-		return t.exportInBackground(ctx, runner, args, prior), nil, nil
+	if exportasync.Wanted(run.runner, in.Async, in.Paginate != nil, mcpcontext.ResultBudget(ctx) > 0) {
+		return t.exportInBackground(ctx, run.runner, args, run.prior), nil, nil
 	}
 	res, out := t.exportNow(ctx, args)
 	return res, out, nil
@@ -452,8 +465,17 @@ func exportDenial(ctx context.Context, policy RoutePolicy, c *conn, in exportInp
 	}, routeTemplateFor(policy, c, in.Method, in.Path))
 }
 
-// exportNow runs one export to its end and answers with it.
+// exportNow runs one export to its end and answers with it. The stored files
+// it sends are opened here, on the context the export runs on.
 func (t *Toolkit) exportNow(ctx context.Context, args runExportArgs) (result *mcp.CallToolResult, out any) {
+	ctx, done := requestbody.With(ctx, t.storedFiles(), args.meta)
+	defer done()
+	result, out = t.exported(ctx, args)
+	requestbody.Record(ctx, result)
+	return result, out
+}
+
+func (t *Toolkit) exported(ctx context.Context, args runExportArgs) (result *mcp.CallToolResult, out any) {
 	_, capped := resolveExportTimeout(args.in.TimeoutSeconds, args.deps.Config)
 	if args.in.Paginate != nil {
 		if args.authorizeOn != nil {
@@ -472,7 +494,7 @@ func (t *Toolkit) exportNow(ctx context.Context, args runExportArgs) (result *mc
 	if runErr != nil {
 		return budgetOrErrorResult(runErr), nil
 	}
-	written.Cap, written.SelectNote = capped, args.selector.MissingNote()
+	written.Cap, written.SelectNote, written.FilesSent = capped, args.selector.MissingNote(), requestbody.SentBy(ctx)
 	return toolkit.JSONResult(written), written
 }
 
@@ -547,6 +569,8 @@ type runExportArgs struct {
 	webdavRoutes []webdavRoute
 	uc           *ExportUserContext
 	in           exportInput
+	// meta is the call's _meta.
+	meta map[string]any
 	// selector is the call's select; nil when it sent none.
 	selector *bodyselect.Selector
 	// budget is the in-flight memory budget a body read whole is read
@@ -594,6 +618,7 @@ func (a runExportArgs) exportedBody(ctx context.Context, resp *http.Response) (e
 func (*Toolkit) runExport(ctx context.Context, a runExportArgs) (*exportOutput, error) {
 	deps, cfg, auth, client, specs, uc, in := a.deps, a.cfg, a.auth, a.client, a.specs, a.uc, a.in
 	timeout, _ := resolveExportTimeout(in.TimeoutSeconds, deps.Config)
+	requestbody.Limit(ctx, timeout)
 	req, err := buildExportRequest(ctx, exportRequestParams{cfg: cfg, auth: auth, specs: specs, webdavRoutes: a.webdavRoutes, in: in})
 	if err != nil {
 		return nil, err
@@ -610,7 +635,8 @@ func (*Toolkit) runExport(ctx context.Context, a runExportArgs) (*exportOutput, 
 	// validatePath rejects path shapes (//, @, CR/LF/NUL) that
 	// would let url.Parse be tricked into changing the host. Same
 	// SSRF guards as api_invoke_endpoint, same #nosec rationale.
-	resp, err := client.Do(req) //nolint:bodyclose // closed below
+	resp, err := client.Do(req)
+	requestbody.Answered(req)
 	if err != nil {
 		return nil, &transportError{msg: "upstream request: " + scrubTransportError(ctx, err)}
 	}
@@ -1038,6 +1064,7 @@ func exportInvokeInput(in exportInput) InvokeInput {
 		Query:          in.Query,
 		Headers:        in.Headers,
 		Body:           in.Body,
+		BodyRef:        in.BodyRef,
 		TimeoutSeconds: in.TimeoutSeconds,
 		Paginate:       in.Paginate,
 		Select:         in.Select,
@@ -1152,6 +1179,9 @@ func exportedParameters(in exportInput, status int) map[string]any {
 	}
 	if in.Select != "" {
 		params["select"] = in.Select
+	}
+	if in.BodyRef != "" {
+		params["body_ref"] = in.BodyRef
 	}
 	return params
 }

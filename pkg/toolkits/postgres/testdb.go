@@ -228,13 +228,15 @@ func (t *Toolkit) testPair(connection string) (c, srv *conn, err error) {
 	}
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf(
-			"%s: no application database named %q", errPrefix, connection)}
+		return nil, nil, t.notServed(connection)
 	}
 	if c.cfg.TestConnection == "" || c.cfg.TestConnection == connection {
 		return c, c, nil
 	}
 	srv, ok = t.lookup(c.cfg.TestConnection)
+	if !ok && t.waiting.Of(c.cfg.TestConnection) != nil {
+		return nil, nil, t.notServed(c.cfg.TestConnection)
+	}
 	if !ok {
 		return nil, nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf(
 			"%s: connection %q names test_connection %q, which is not an application database on this deployment",

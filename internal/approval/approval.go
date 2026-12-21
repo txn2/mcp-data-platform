@@ -85,6 +85,7 @@ const (
 	KindForm           = "form"
 	KindSite           = "site"
 	KindApplication    = "application"
+	KindPlan           = "plan"
 )
 
 // kindOf is the kind a request is listed under. A purpose with no kind of
@@ -94,6 +95,10 @@ func kindOf(subject, purpose string) string {
 	switch {
 	case subject == SubjectCall:
 		return KindCall
+	case subject == SubjectPlan:
+		return KindPlan
+	case subject == SubjectFile:
+		return KindFile
 	case purpose == PurposeCallHandler:
 		return KindHandlerVersion
 	case purpose == PurposeFormPublic:
@@ -112,6 +117,8 @@ const (
 	StatusApproved  = "approved"
 	StatusDenied    = "denied"
 	StatusWithdrawn = "withdrawn"
+	// StatusExpired is a request nobody decided by its ExpiresAt (#2438).
+	StatusExpired = "expired"
 )
 
 // Said is a status in the words a person reads (#2907): a decision reads
@@ -124,10 +131,12 @@ func Said(status string) string {
 	return status
 }
 
-// The decisions an administrator makes.
+// The decisions an administrator makes, and the one the requester of a plan
+// or a file version makes on their own request (#2438).
 const (
-	DecisionApprove = "approve"
-	DecisionDeny    = "deny"
+	DecisionApprove  = "approve"
+	DecisionDeny     = "deny"
+	DecisionWithdraw = "withdraw"
 )
 
 // MaxReason bounds the reason a requester gives and the comment a decision
@@ -200,13 +209,15 @@ type Request struct {
 	DecisionComment string     `json:"decision_comment,omitempty"`
 	SelfApproved    bool       `json:"self_approved"`
 	CreatedAt       time.Time  `json:"created_at"`
-	// Kind is what the request is about: call, handler_version, form or
-	// site.
+	// Kind is what the request is about: call, handler_version, form, site,
+	// application, plan or file.
 	Kind string `json:"kind"`
 	// DecidedRoles are the roles of the administrator who approved a
 	// handler version, which the handler runs with. They are never shown.
 	DecidedRoles []string `json:"-"`
 	CallSubject
+	PlanSubject
+	FileSubject
 }
 
 // CallSubject is a call request's subject (#2437): the call as the caller

@@ -5,7 +5,7 @@ import type { FlowNode, ScriptRunFlow } from "@/api/portal/hooks/scriptFlow";
 import { Button } from "@/components/ui/button";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { FAILED_COLOR, FlowLegend, RoleSwatches } from "./FlowCard";
-import { FONT_BODY, ROLE_COLOR, SELECT_COLOR, fitText, formatDuration, type Selection } from "./flowModel";
+import { FONT_BODY, ROLE_COLOR, SELECT_COLOR, callFailed, fitText, formatDuration, type Selection } from "./flowModel";
 import { buildTimeline, type TimelineBar } from "./timelineModel";
 
 // TimelineView is a run as a flame chart (#1972): every audited call placed
@@ -131,7 +131,7 @@ function barLook(bar: TimelineBar, card: FlowNode | undefined, selected: boolean
   if (!call) {
     return { fill: "hsl(var(--muted))", fillOpacity: 1, stroke: "hsl(var(--border))", strokeWidth: 1, text: bar.label, failed: false };
   }
-  const failed = !call.success;
+  const failed = callFailed(call);
   const accent = failed ? FAILED_COLOR : SELECT_COLOR;
   return {
     fill: card ? ROLE_COLOR[card.role] : "hsl(var(--muted-foreground))",
@@ -212,6 +212,7 @@ function hover(bar: TimelineBar, text: string): string {
   const c = bar.call;
   if (!c) return `${bar.label}, ${formatDuration(bar.end - bar.start)} from its first call to its last`;
   const parts = [text, `${c.tool} · ${formatDuration(c.duration_ms)}`, `${c.response_chars.toLocaleString()} characters answered`];
-  if (!c.success) parts.push(`failed: ${c.error ?? "no message"}`);
+  if (c.planned) parts.push("planned, not sent");
+  if (callFailed(c)) parts.push(`failed: ${c.error ?? "no message"}`);
   return parts.join("\n");
 }

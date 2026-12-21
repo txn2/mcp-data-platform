@@ -635,6 +635,7 @@ func recordToInsight(record memory.Record) Insight {
 	}
 
 	extractInsightMetadata(record.Metadata, &insight)
+	insight.Withdrawn = withdrawn(record)
 
 	// Ensure non-nil slices.
 	if insight.EntityURNs == nil {
@@ -650,7 +651,21 @@ func recordToInsight(record memory.Record) Insight {
 	return insight
 }
 
-// extractMetadataString extracts a string value from metadata.
+// withdrawn reports that a record was archived by its author rather than by a
+// review. Both archive the record; a review's rejection also says so in the
+// metadata, and forgetting a memory leaves the metadata as it was.
+func withdrawn(record memory.Record) bool {
+	if record.Status != memory.StatusArchived {
+		return false
+	}
+	for _, key := range []string{metaKeyInsightStatus, metaKeyLegacyStatus} {
+		if s, _ := record.Metadata[key].(string); s != "" {
+			return s != StatusRejected
+		}
+	}
+	return true
+}
+
 // resolveInsightStatus determines the insight status from a memory record,
 // preferring an explicit insight_status in metadata over the memory status mapping.
 func resolveInsightStatus(record memory.Record) string {

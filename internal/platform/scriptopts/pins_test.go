@@ -1,4 +1,4 @@
-package scriptexec
+package scriptopts
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -38,9 +39,9 @@ type noBlobs struct{ resource.S3Client }
 func TestARunReadsTheFilesItsVersionPinned(t *testing.T) {
 	pins := map[string]script.ResourcePin{"res:global/flows/page.js": {ResourceID: "r1", Version: 3}}
 	libs := &pinnedLibraries{pins: pins}
-	r := &runner{libraries: libs, sources: scriptsrc.New(noStore{}, noBlobs{}, "b", "")}
+	sources := scriptsrc.New(noStore{}, noBlobs{}, "b", "")
 
-	src, err := r.librariesFor(context.Background(), &script.Version{ID: "ver_7"})
+	src, err := Libraries(context.Background(), libs, sources, "ver_7")
 	require.NoError(t, err)
 	got, ok := src.(scriptres.Source)
 	require.True(t, ok)
@@ -49,11 +50,19 @@ func TestARunReadsTheFilesItsVersionPinned(t *testing.T) {
 	assert.Equal(t, []string{"ver_7"}, libs.asks)
 
 	libs.err = errors.New("down")
-	_, err = r.librariesFor(context.Background(), &script.Version{ID: "ver_7"})
+	_, err = Libraries(context.Background(), libs, sources, "ver_7")
 	assert.Error(t, err, "a run is not started on pins it could not read")
 
-	plain := &runner{libraries: libs}
-	src, err = plain.librariesFor(context.Background(), &script.Version{ID: "ver_7"})
+	src, err = Libraries(context.Background(), libs, nil, "ver_7")
 	require.NoError(t, err)
 	assert.Same(t, libs, src, "with no library to read files from, the library source is the run's")
+}
+
+// TestPinsOfARun: the versions a run's loads read are what its recording keeps.
+func TestPinsOfARun(t *testing.T) {
+	pins := map[string]script.ResourcePin{"res:global/flows/page.js": {ResourceID: "r1", Version: 3}}
+	src, err := Libraries(context.Background(), &pinnedLibraries{pins: pins}, scriptsrc.New(noStore{}, noBlobs{}, "b", ""), "ver_7")
+	require.NoError(t, err)
+	assert.Equal(t, pins, Pins(scriptrun.Options{Libraries: src}))
+	assert.Empty(t, Pins(scriptrun.Options{}))
 }

@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
 import { scriptsKey } from "./scriptKeys";
+import type { StoredFileKind } from "./fileVersions";
 import type { ScriptEndpoint } from "./scriptEndpoint";
 import type { ScriptSchedule } from "./scripts";
 
 // A script's handlers (#2441, #2434, #2435, #2436): what starts it. A script
 // may hold several of each kind: endpoints (an endpoint on a form script is a
-// form), schedules, webhook sources whose events each start one run, and the
-// tool-call kinds an administrator binds to a connection: a policy decides
-// whether a call runs, a transform changes what it returns, a watch runs the
-// script after it.
+// form), schedules, webhook sources whose events each start one run, data events
+// that start one for each new version of a file (#2439), and the tool-call kinds
+// an administrator binds to a connection: a policy decides whether a call runs,
+// a transform changes what it returns, a watch runs the script after it.
 
 /** CallHandlerKind is a tool-call handler's kind (#2436, #2634, #2635). */
 export type CallHandlerKind = "policy" | "transform" | "watch";
@@ -18,10 +19,10 @@ export type CallHandlerKind = "policy" | "transform" | "watch";
 export const CALL_HANDLER_KINDS: CallHandlerKind[] = ["policy", "transform", "watch"];
 
 /** HandlerKind is a kind of handler a person adds to a script. */
-export type HandlerKind = "endpoint" | "schedule" | "webhook" | CallHandlerKind;
+export type HandlerKind = "endpoint" | "schedule" | "webhook" | "data" | CallHandlerKind;
 
 /** HandlerType is what a list filters and badges by: a kind, or form. */
-export type HandlerType = "endpoint" | "form" | "schedule" | "webhook" | CallHandlerKind | "integration";
+export type HandlerType = "endpoint" | "form" | "schedule" | "webhook" | "data" | CallHandlerKind | "integration";
 
 /** HANDLER_TYPE_LABELS name each type as the portal shows it. */
 export const HANDLER_TYPE_LABELS: Record<HandlerType, string> = {
@@ -29,6 +30,7 @@ export const HANDLER_TYPE_LABELS: Record<HandlerType, string> = {
   form: "Form",
   schedule: "Schedule",
   webhook: "Webhook",
+  data: "Data event",
   policy: "Policy",
   transform: "Transform",
   watch: "Watch",
@@ -49,6 +51,15 @@ export interface EventsNotRun {
   reason: string;
 }
 
+/** VersionsNotRun is the versions of its file a data event handler started no run for since the last run it started (#2439). */
+export interface VersionsNotRun {
+  count: number;
+  /** version and at are the last one's. */
+  version: number;
+  at: string;
+  reason: string;
+}
+
 /** HandlerDetail is one handler as its kind describes it. */
 export interface HandlerDetail extends Record<string, unknown> {
   handler: string;
@@ -59,6 +70,20 @@ export interface HandlerDetail extends Record<string, unknown> {
   name: string;
   enabled: boolean;
   events_not_run?: EventsNotRun;
+  versions_not_run?: VersionsNotRun;
+}
+
+/** DataHandlerDetail is a data event handler (#2439): the file each new version of starts a run, and who approves a version the script asks to have approved. */
+export interface DataHandlerDetail extends HandlerDetail {
+  /** file is the file's reference, mcp:resource:<id> or mcp:asset:<id>. */
+  file: string;
+  file_kind: StoredFileKind;
+  /** file_name is "" once the file is deleted. */
+  file_name: string;
+  file_deleted?: boolean;
+  approvers: string[];
+  /** last_version is the newest version it started a run for. */
+  last_version?: { version: number; run_id: string; at: string };
 }
 
 /** HandlerOffer is one kind as adding a handler offers it. */
@@ -95,6 +120,7 @@ export interface HandlerRow {
   created_by: string;
   created_at: string;
   events_not_run?: EventsNotRun;
+  versions_not_run?: VersionsNotRun;
 }
 
 /** HandlerInput is a handler added or changed: its kind and settings. */

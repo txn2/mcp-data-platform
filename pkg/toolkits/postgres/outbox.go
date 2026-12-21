@@ -41,7 +41,7 @@ type Listener struct {
 func (t *Toolkit) Listen(ctx context.Context, connection string, channels []string) (*Listener, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
+		return nil, t.notFound(connection)
 	}
 	conn, err := t.dedicated(ctx, c.cfg)
 	if err != nil {
@@ -111,7 +111,7 @@ type OutboxRow struct {
 func (t *Toolkit) DrainOutbox(ctx context.Context, connection, table string, limit int, write func([]OutboxRow) error) (int, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return 0, fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
+		return 0, t.notFound(connection)
 	}
 	ident, err := pgoutbox.Identifier(table)
 	if err != nil {
@@ -219,7 +219,7 @@ const outboxPrivilegeSQL = "/* mcp-data-platform */ SELECT has_table_privilege($
 func (t *Toolkit) CheckOutbox(ctx context.Context, connection, table string) error {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
+		return t.notFound(connection)
 	}
 	if _, err := pgoutbox.Identifier(table); err != nil {
 		return err

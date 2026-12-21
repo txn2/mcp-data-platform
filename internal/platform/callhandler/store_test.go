@@ -19,13 +19,13 @@ var at = time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 
 var cols = []string{
 	"id", "script_id", "kind", "connection", "operations", "personas", "users", "conditions", "args",
-	"timeout_ms", "on_failure", "items_path", "writes", "protected", "ord", "enabled", "created_by", "updated_by", "created_at", "updated_at",
+	"timeout_ms", "on_failure", "items_path", "writes", "protected", "ord", "plan", "plan_margin", "enabled", "created_by", "updated_by", "created_at", "updated_at",
 }
 
 func row(id string) []driver.Value {
 	return []driver.Value{
 		id, "s1", KindPolicy, "billing-api", `{addSubscribers}`, `{marketing}`, `{}`, []byte(`[{"in":"path","name":"id","equals":"7"}]`),
-		[]byte(`{"limit":3}`), 2000, FailHold, "subscribers", []byte(`{"x":true}`), `{}`, 0, true, "admin@example.com", "admin@example.com", at, at,
+		[]byte(`{"limit":3}`), 2000, FailHold, "subscribers", []byte(`{"x":true}`), `{}`, 0, true, 10, true, "admin@example.com", "admin@example.com", at, at,
 	}
 }
 
@@ -62,6 +62,8 @@ func TestStoreWritesAndReads(t *testing.T) {
 	assert.Equal(t, []Condition{{In: InPath, Name: "id", Equals: "7"}}, got.Conditions)
 	assert.Equal(t, map[string]any{"limit": float64(3)}, got.Args)
 	assert.Equal(t, map[string]bool{"x": true}, got.Writes)
+	assert.True(t, got.Plan)
+	assert.Equal(t, 10, got.PlanMargin)
 
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE id = $1")).WillReturnRows(sqlmock.NewRows(cols))
 	_, err = s.Get(ctx, "none")
@@ -352,4 +354,30 @@ func TestStoreFailuresAreReported(t *testing.T) {
 	mock.ExpectCommit().WillReturnError(down)
 	require.ErrorContains(t, s.SetOrder(ctx, nil, "x"), "ordering transforms")
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestIndex_Plans: a run is only recorded where an enabled policy plans.
+func TestIndex_Plans(t *testing.T) {
+	for name, c := range map[string]struct {
+		handlers []Handler
+		want     bool
+	}{
+		"none":                   {nil, false},
+		"a policy that does not": {[]Handler{{ID: "h1", Kind: KindPolicy}}, false},
+		"a policy that does":     {[]Handler{{ID: "h1", Kind: KindPolicy}, {ID: "h2", Kind: KindPolicy, Plan: true}}, true},
+		"a watch never plans":    {[]Handler{{ID: "h1", Kind: KindWatch, Plan: true}}, false},
+	} {
+		x := &Index{Reader: &reader{list: c.handlers}}
+		assert.False(t, x.Plans(), "%s: before the handlers are read", name)
+		require.NoError(t, x.Load(context.Background()))
+		assert.Equal(t, c.want, x.Plans(), name)
+	}
+}
+
+// TestOnlyAPolicyPlans: planning is refused on a kind that holds no call.
+func TestOnlyAPolicyPlans(t *testing.T) {
+	for _, h := range []Handler{{Kind: KindWatch, Plan: true}, {Kind: KindTransform, PlanMargin: 5}} {
+		assert.ErrorContains(t, h.noPlan(), "are a policy's")
+	}
+	assert.NoError(t, (&Handler{Kind: KindWatch}).noPlan())
 }

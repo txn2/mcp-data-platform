@@ -19,6 +19,9 @@ const (
 	nearNames = 2
 )
 
+// fieldLabel is a group's, an attribute's or an option's name as people read it.
+const fieldLabel = "label"
+
 // errAdmin refuses a definition change by anyone but an administrator.
 var errAdmin = notAllowed("attribute groups are defined by administrators")
 
@@ -106,7 +109,7 @@ func (s *Service) newGroup(ctx context.Context, who Who, groups []Group, g Group
 }
 
 func groupDetail(g *Group) map[string]any {
-	return map[string]any{"group": g.Key, "label": g.Label, "kinds": g.Kinds, "on_every_project": g.EveryProject, "visibility": g.Visibility}
+	return map[string]any{"group": g.Key, fieldLabel: g.Label, "kinds": g.Kinds, "on_every_project": g.EveryProject, "visibility": g.Visibility}
 }
 
 func normalizeGroup(g *Group) error {
@@ -210,7 +213,7 @@ func (s *Service) SaveAttribute(ctx context.Context, who Who, groupKey string, a
 		return nil, err
 	}
 	s.record(ctx, who, "save_attribute", map[string]any{
-		"attribute": name(g, &a), "label": a.Label, "type": a.Type, "visibility": a.Visibility, "retired": a.Retired,
+		"attribute": name(g, &a), fieldLabel: a.Label, "type": a.Type, "visibility": a.Visibility, "retired": a.Retired,
 	})
 	return &a, nil
 }

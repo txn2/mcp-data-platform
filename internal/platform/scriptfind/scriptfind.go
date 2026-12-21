@@ -54,6 +54,9 @@ const refPrefix = refscheme.Script
 // IsReference reports whether name is a script's reference.
 func IsReference(name string) bool { return strings.HasPrefix(name, refPrefix) }
 
+// Reference is the script id's reference.
+func Reference(id string) string { return refPrefix + id }
+
 // ID is the script id a reference names, "" for one that names none.
 func ID(ref string) string {
 	id, err := uuid.Parse(strings.TrimPrefix(ref, refPrefix))

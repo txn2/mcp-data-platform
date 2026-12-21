@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/lib/pq"
@@ -159,6 +161,9 @@ func phoneIn(words string) string {
 // Write applies one change to an item in one transaction.
 func (s *Store) Write(ctx context.Context, w attribute.Change) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := lockGroups(ctx, tx, w); err != nil {
+			return err
+		}
 		if err := writeGroups(ctx, tx, w); err != nil {
 			return err
 		}
@@ -175,6 +180,34 @@ func (s *Store) Write(ctx context.Context, w attribute.Change) error {
 		}
 		return w.Then(ctx, tx)
 	})
+}
+
+// errDeleted refuses a change that names a group deleted since it was checked.
+var errDeleted = &attribute.RefusedError{Msg: "the attribute group was deleted while this was being saved"}
+
+// lockGroups holds the group a change adds and those of the attributes it sets
+// until the change is committed, so a delete of one (#3206) waits for it and
+// counts it. In one order, so two changes never wait for each other.
+func lockGroups(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
+	if w.AddGroup == "" && len(w.Set) == 0 {
+		return nil
+	}
+	set := pq.Array(slices.AppendSeq([]string{}, maps.Keys(w.Set)))
+	if err := exec(ctx, tx, "lock attribute groups", `
+		SELECT id FROM attribute_groups WHERE id = $1 OR id IN (SELECT group_id FROM attributes WHERE id = ANY($2)) ORDER BY id FOR KEY SHARE`,
+		w.AddGroup, set); err != nil {
+		return err
+	}
+	var there bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT ($1 = '' OR EXISTS (SELECT 1 FROM attribute_groups WHERE id = $1))
+		   AND (SELECT COUNT(*) FROM attributes WHERE id = ANY($2)) = CARDINALITY($2::text[])`, w.AddGroup, set).Scan(&there); err != nil {
+		return fmt.Errorf("read the attribute groups set: %w", err)
+	}
+	if !there {
+		return errDeleted
+	}
+	return nil
 }
 
 func writeGroups(ctx context.Context, tx *sql.Tx, w attribute.Change) error {

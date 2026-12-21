@@ -7,6 +7,8 @@ import type {
   ScriptSchedule,
   ScriptState,
 } from "@/api/portal/hooks/scripts";
+import { mockFileRunDetails, mockFileRuns } from "./fileVersions";
+import { mockPlannedRunDetails, mockPlannedRuns } from "./plans";
 
 // Managed-script fixtures. The set is chosen to show the states the surfaces
 // exist for: a scheduled report with a mixed run history, a second owner's
@@ -208,7 +210,54 @@ export const mockScripts: Script[] = [
     loads: [],
     updated_at: daysAgo(6),
   },
+  // One whose writes wait for a person to approve them (#2438).
+  {
+    id: "script-008",
+    name: "audience-export",
+    display_name: "Audience Export",
+    description: "Copies the campaign's audience to the mailing service each night.",
+    owner_email: "sam@example.com",
+    status: "active",
+    enabled: true,
+    version: 5,
+    category: "operations",
+    tags: [],
+    updated_at: daysAgo(3),
+  },
+  // One started by the files it reads, each version approved before it does
+  // (#2439).
+  {
+    id: "script-007",
+    name: "sync-templates",
+    display_name: "Sync Query Templates",
+    description: "Checks each new version of the query templates and files the ones that changed.",
+    owner_email: "sam@example.com",
+    status: "active",
+    enabled: true,
+    version: 1,
+    category: "operations",
+    tags: [],
+    updated_at: daysAgo(3),
+  },
 ];
+
+// audienceExportSource sends each batch of the audience it queries.
+const audienceExportSource = `def main():
+    people = platform.query("acme-warehouse", "SELECT email FROM marketing.audience").rows
+    for i in range(0, len(people), 500):
+        platform.call("api_invoke_endpoint", {
+            "connection": "acme-mailing", "operation_id": "addMembers",
+            "body": {"members": [p["email"] for p in people[i:i + 500]]},
+        })
+`;
+
+// syncTemplatesSource reads the version that started its run, once approved.
+const syncTemplatesSource = `def main():
+    ref = run.data["reference"]
+    version = platform.require_approved(ref)
+    templates = platform.read_resource(ref)
+    print(len(templates.text), "characters in version", version)
+`;
 
 // dateWindowsSource is the library's code: definitions and no main().
 const dateWindowsSource = `# The reporting windows the sales automations share.
@@ -219,6 +268,34 @@ def trailing_days(end, days):
 `;
 
 export const mockScriptVersions: Record<string, ScriptVersion[]> = {
+  "script-008": [
+    {
+      id: "sver-008-v5",
+      script_id: "script-008",
+      version: 5,
+      display_name: "Audience Export",
+      description: "Copies the campaign's audience to the mailing service each night.",
+      source: audienceExportSource,
+      author: "sam@example.com",
+      author_roles: ["analyst"],
+      status: "applied",
+      created_at: daysAgo(3),
+    },
+  ],
+  "script-007": [
+    {
+      id: "sver-007-v1",
+      script_id: "script-007",
+      version: 1,
+      display_name: "Sync Query Templates",
+      description: "Checks each new version of the query templates and files the ones that changed.",
+      source: syncTemplatesSource,
+      author: "sam@example.com",
+      author_roles: ["analyst"],
+      status: "applied",
+      created_at: daysAgo(3),
+    },
+  ],
   "script-006": [
     {
       id: "sver-006-v2",
@@ -263,6 +340,15 @@ export const mockScriptVersions: Record<string, ScriptVersion[]> = {
         "The report now lists the regions by revenue, highest first, and remembers the last day it covered so a missed day is reported the next morning.",
       change_agreed_by: "sarah.chen@example.com",
       change_agreed_at: daysAgo(31),
+      by_agent: true,
+      // One change across three automations (#3200), one of them since deleted.
+      saved_together: {
+        scripts: [
+          { id: "script-001", name: "daily-sales-report", version: 2 },
+          { id: "script-006", name: "date-windows", version: 2 },
+        ],
+        others: 1,
+      },
     },
     {
       id: "sver-001-v1",
@@ -489,6 +575,20 @@ export const mockScriptSchedules: Record<string, ScriptSchedule> = {
 // going, and an older success. Between them they are every terminal state a run
 // history has to be able to show.
 export const mockScriptRuns: Record<string, ScriptRun[]> = {
+  // A run left from an automation that was deleted (#3226).
+  "3f2b6c1e-8d4a-4b8e-9f1a-19c04e770000": [
+    {
+      id: "run-gone-001",
+      status: "succeeded",
+      trigger: "schedule",
+      version: 1,
+      fire_time: hoursAgo(8),
+      started_at: hoursAgo(8),
+      finished_at: hoursAgo(8),
+      duration_ms: 41_000,
+      output_count: 0,
+    },
+  ],
   "script-001": [
     {
       id: "run-001",
@@ -539,6 +639,8 @@ export const mockScriptRuns: Record<string, ScriptRun[]> = {
     },
   ],
   "script-002": [],
+  "script-008": mockPlannedRuns,
+  "script-007": mockFileRuns,
   // A run whose worker stopped reporting (#1860), a run failed by an upstream
   // that was briefly unavailable (#1859), and a success. The newest is still
   // running, so the listing does not count the script as failing.
@@ -620,6 +722,8 @@ wrote asset version 42
 `;
 
 export const mockScriptRunDetails: Record<string, ScriptRunDetail> = {
+  ...mockPlannedRunDetails,
+  ...mockFileRunDetails,
   // The run whose worker stopped reporting: taken over once already, its
   // second holder silent for six minutes with twelve left on its lease.
   "run-201": {
@@ -943,6 +1047,34 @@ export const mockScriptContracts: Record<string, ScriptContract> = {
     enabled: true,
     params: [],
     version: 1,
+  },
+  "script-008": {
+    id: "script-008",
+    name: "audience-export",
+    display_name: "Audience Export",
+    description: "Copies the campaign's audience to the mailing service each night.",
+    owner_email: "sam@example.com",
+    category: "operations",
+    tags: [],
+    status: "active",
+    enabled: true,
+    params: [],
+    version: 5,
+    state: { reads_state: false, saves_state: false, revision: 0 },
+  },
+  "script-007": {
+    id: "script-007",
+    name: "sync-templates",
+    display_name: "Sync Query Templates",
+    description: "Checks each new version of the query templates and files the ones that changed.",
+    owner_email: "sam@example.com",
+    category: "operations",
+    tags: [],
+    status: "active",
+    enabled: true,
+    params: [],
+    version: 1,
+    state: { reads_state: false, saves_state: false, revision: 0 },
   },
   "script-005": {
     id: "script-005",

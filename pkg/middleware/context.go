@@ -167,6 +167,11 @@ type PlatformContext struct {
 	// which the call-handler layer records and the audit row carries.
 	Handlers []audit.HandlerRun
 
+	// Planned is the operation of a write a planned run recorded instead of
+	// making (#2438), "" for every call that was made. The audit row then
+	// says so and holds none of the call's arguments.
+	Planned string
+
 	// FeedbackPrompt is the prompt the call's result carried to post platform
 	// feedback or capture knowledge (#2885), set by the layer that added it
 	// and carried by the audit row.

@@ -3,7 +3,8 @@
 A managed script's globals are `platform`, `json`, `xml`, `date`, `hash`,
 `base64`, `re`, `run` and `sum`. This page covers the text work a pipeline does on
 every record: formatting a value with `%` and `str.format`, matching it with
-`re`, and fingerprinting it with `hash`. The rest of the dialect is
+`re`, fingerprinting it with `hash`, and reading a time in a time zone with
+`date`. The rest of the dialect is
 `manage_script command=help`.
 
 ## Formatting with `%` and `.format`
@@ -117,6 +118,48 @@ is written into a statement Trino caps at 1,000,000 characters.
 Every function on this page is deterministic and has no effect, so a run
 that uses them replays from its recording with nothing recorded for them.
 
+## Dates and times in a time zone
+
+`date` works on `YYYY-MM-DD` text, and three of its functions take an instant to a
+named time zone (#3227). A report for a shop in Berlin that groups orders by
+their date in UTC counts one placed at `2026-03-31T22:30:00Z` in March; it was
+placed on 1 April there.
+
+| Call | Returns |
+| --- | --- |
+| `date.of(t)` | the date of the instant in UTC, `2026-03-31` |
+| `date.of(t, zone="Europe/Berlin")` | its date in the zone, `2026-04-01` |
+| `date.in_zone(t, "Europe/Berlin")` | a dict of `date` (`2026-04-01`), `time` (`00:30:00`), `offset` (`+02:00`) and `instant` (`2026-04-01T00:30:00+02:00`) |
+| `date.format(t, "YYYY-MM-DD HH:MI", zone="Europe/Berlin")` | `2026-04-01 00:30` |
+
+The value is an instant with its offset or `Z` (`2026-03-31T22:30:00Z`), or a
+database timestamp with neither (`2026-03-31 22:30:00`), which is read as UTC.
+Anything else is refused, naming the value; so is a plain date where a zone is
+given, because a date has no time of day to convert. A zone is an IANA name, and
+its clock changes are applied. An unknown one is refused, naming it.
+
+`date.format` replaces `YYYY`, `MM` and `DD` in its layout, and for an instant
+also `HH`, `MI` and `SS`, the time of day, and `OFFSET`, the zone's offset
+(`+02:00`). Everything else in the layout is kept as it is. With no `zone` it
+writes the instant in UTC.
+
+The fire time of a run is an instant like any other. In a script scheduled with
+the timezone `Europe/Berlin`, this is the day it ran there, the date the
+schedule's `${fire_date}` is:
+
+```python
+SHOP_ZONE = "Europe/Berlin"
+
+def main():
+    """Reports the shop's day this run belongs to."""
+    today = date.of(run.fire_time, zone = SHOP_ZONE)
+    platform.result({"day": date.add_days(today, -1), "ran_at": date.in_zone(run.fire_time, SHOP_ZONE)["time"]})
+```
+
+There is no `now()`, and the host's own time zone is never read: each function
+depends only on its arguments, so a run gives the same answer in a draft, in a
+test and on a schedule.
+
 ## Bytes as text with `base64`
 
 `base64.encode(data, urlsafe=False, pad=True)` takes bytes or a string and returns
@@ -133,9 +176,62 @@ def main():
         "path": "press",
         "filename": "photo.png",
         "content_type": "image/png",
-        "content_base64": base64.encode(photo["bytes"]),
+        "content_base64": base64.encode(photo.bytes),
     })
 ```
 
 Invalid text fails the run without repeating it. Both cost steps and memory in
 proportion to the data, and a library may use them.
+
+A file sent to an API needs neither: `api_invoke_endpoint` takes the reference and
+streams the file itself, whatever its size
+([Sending a stored file](../server/api-gateway.md#sending-a-stored-file)):
+
+```python
+def main():
+    """Sends a stored contract for signature."""
+    sent = platform.call("api_invoke_endpoint", {
+        "connection": "signing",
+        "method": "POST",
+        "path": "/envelopes",
+        "headers": {"Content-Type": "multipart/form-data"},
+        "body": {
+            "subject": "Contract for 2026",
+            "document": {"content_ref": "mcp:resource:<id>"},
+        },
+    })
+    print(sent["files_sent"][0]["version"])
+```
+
+## A stored file's text and bytes
+
+`platform.read_resource(ref)` answers a file whose fields are read by name
+(`f.text`, not `f["text"]`):
+
+| Field | Type | Holds |
+| --- | --- | --- |
+| `.text` | string | the content of a UTF-8 file, without a leading byte order mark (#3225) |
+| `.bytes` | bytes | the content as it is stored, whatever its encoding |
+| `.sha256` | string | the content's SHA-256, in hex |
+| `.content_type` | string | the type it was filed with, such as `application/json` |
+| `.size` | int | its size in bytes |
+| `.filename`, `.uri` | string | its name, and its `mcp://` address |
+
+`.text` is what `json.decode`, `xml.decode` and the string methods take:
+
+```python
+def main():
+    """Reports the rate a stored settings file sets."""
+    settings = json.decode(platform.read_resource("mcp:resource:<id>").text)
+    platform.result({"rate": settings["rate"]})
+```
+
+`bytes` is a type of its own, which they do not take. Reading `.text` of a file
+that is not UTF-8 (a photo, or a CSV saved in a Windows encoding) fails the run,
+naming the file and its content type; `str(f.bytes)` would replace what it could
+not read and say nothing. Reading only `.bytes` of such a file works.
+
+`platform.read_resource(ref, version = 3)` reads an older version of the file
+(#2439). A version the file no longer keeps fails the run, naming it. In a run
+that asked [`platform.require_approved(ref)`](running.md#reading-only-an-approved-version),
+a read with no `version` answers the version approved, not the newest.

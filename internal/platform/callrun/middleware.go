@@ -84,12 +84,17 @@ func RuntimeMiddleware(get func() *Runtime) mcp.Middleware {
 
 // serve is one request through the handlers' layer.
 func (e *Evaluator) serve(ctx context.Context, method string, req mcp.Request, next mcp.MethodHandler) (mcp.Result, error) {
-	ctr, ok := req.(*mcp.CallToolRequest)
-	if !ok || method != methodToolsCall || ctr.Params == nil || e == nil || e.Index == nil || callhandler.Within(ctx) {
+	ctr := e.toolCall(ctx, method, req)
+	if ctr == nil {
 		return next(ctx, method, req)
 	}
 	start := time.Now()
 	pc := middleware.GetPlatformContext(ctx)
+	if p := plannerOf(ctx); p != nil && pc != nil {
+		if res, done, err := e.planned(ctx, p, incoming{method: method, req: ctr, pc: pc, next: next}); done {
+			return res, err
+		}
+	}
 	if pc == nil || pc.Connection == "" || !e.Index.Any(pc.Connection) {
 		opsobs.Metrics().CallHandlersLayer(ctx, false, time.Since(start))
 		return next(ctx, method, req)
@@ -106,6 +111,19 @@ func (e *Evaluator) serve(ctx context.Context, method string, req mcp.Request, n
 	return res, err
 }
 
+// toolCall is req as the tool call the layer looks at, nil for anything else
+// and for a call a handler's own script makes.
+func (e *Evaluator) toolCall(ctx context.Context, method string, req mcp.Request) *mcp.CallToolRequest {
+	if method != methodToolsCall || e == nil || e.Index == nil || callhandler.Within(ctx) {
+		return nil
+	}
+	ctr, ok := req.(*mcp.CallToolRequest)
+	if !ok || ctr.Params == nil {
+		return nil
+	}
+	return ctr
+}
+
 // handle is one call some handler on its connection may apply to.
 func (e *Evaluator) handle(ctx context.Context, method string, req *mcp.CallToolRequest, pc *middleware.PlatformContext, next mcp.MethodHandler) (mcp.Result, error) {
 	ctx, queued := withNotices(ctx)
@@ -116,11 +134,7 @@ func (e *Evaluator) handle(ctx context.Context, method string, req *mcp.CallTool
 			return e.answered(ctx, pc, c, r), nil
 		}
 	}
-	callID := pc.EventID
-	if callID == "" {
-		callID = uuid.NewString()
-	}
-	v := e.Decide(ctx, c, callID, false)
+	v := e.Decide(ctx, c, countedAs(pc), false)
 	pc.Handlers = append(pc.Handlers, v.Runs...)
 	switch v.Outcome {
 	case VerdictDenied:
@@ -128,6 +142,29 @@ func (e *Evaluator) handle(ctx context.Context, method string, req *mcp.CallTool
 	case VerdictHeld:
 		return e.held(ctx, req, pc, c, v), nil
 	}
+	return e.carry(ctx, incoming{method: method, req: req, pc: pc, next: next}, c)
+}
+
+// countedAs is the id a call's counts are kept under: its audit event's.
+func countedAs(pc *middleware.PlatformContext) string {
+	if pc.EventID != "" {
+		return pc.EventID
+	}
+	return uuid.NewString()
+}
+
+// incoming is one tool call as the chain handed it over.
+type incoming struct {
+	method string
+	req    *mcp.CallToolRequest
+	pc     *middleware.PlatformContext
+	next   mcp.MethodHandler
+}
+
+// carry makes a call its policies let run: the transforms on its connection
+// see its result, and its watches are queued.
+func (e *Evaluator) carry(ctx context.Context, in incoming, c *callhandler.Call) (mcp.Result, error) {
+	pc := in.pc
 	transforms := e.Index.Match(c, callhandler.KindTransform)
 	if len(transforms) > 0 {
 		if res := e.protect(ctx, c, transforms); res != nil {
@@ -137,7 +174,7 @@ func (e *Evaluator) handle(ctx context.Context, method string, req *mcp.CallTool
 			pc.Handlers = append(pc.Handlers, runs...)
 		}})
 	}
-	res, err := next(ctx, method, req)
+	res, err := in.next(ctx, in.method, in.req)
 	if err != nil {
 		return res, err
 	}

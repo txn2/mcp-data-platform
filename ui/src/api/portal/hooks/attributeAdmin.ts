@@ -51,15 +51,31 @@ export function useAttributeCatalog() {
   });
 }
 
+/** useRefreshCatalog reads again everything read from the definitions. */
+function useRefreshCatalog() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: attributesKey });
+    void qc.invalidateQueries({ queryKey: ["projects"] });
+  };
+}
+
 /** useCatalogChange sends one definition change and refreshes everything read from the definitions. */
 function useCatalogChange<V, R>(mutationFn: (v: V) => Promise<R>) {
-  const qc = useQueryClient();
+  const refresh = useRefreshCatalog();
+  return useMutation({ mutationFn, onSuccess: refresh });
+}
+
+/**
+ * useDeleteGroup deletes a group nothing uses (#3206). One in use is refused
+ * with how many items use it, which the page did not have, so it reads again
+ * either way.
+ */
+export function useDeleteGroup() {
+  const refresh = useRefreshCatalog();
   return useMutation({
-    mutationFn,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: attributesKey });
-      void qc.invalidateQueries({ queryKey: ["projects"] });
-    },
+    mutationFn: (key: string) => apiFetch<{ groups: AttributeGroup[] }>(at(key), { method: "DELETE" }),
+    onSettled: refresh,
   });
 }
 

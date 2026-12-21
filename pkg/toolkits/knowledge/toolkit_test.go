@@ -98,7 +98,7 @@ func (s *fullSpyStore) Get(_ context.Context, id string) (*Insight, error) {
 		}
 		return &s.Insights[i], nil
 	}
-	return nil, fmt.Errorf("insight not found: %s", id)
+	return nil, fmt.Errorf("insight %s: %w", id, memory.ErrRecordNotFound)
 }
 
 // List models the memory-backed adapter's lossy paging faithfully: the store
@@ -1054,7 +1054,7 @@ func TestHandleBulkReview_ItemizeCapsByEntity(t *testing.T) {
 // budget-bound vs end-of-queue termination, the always-take-at-least-one rule for
 // an oversized leading insight, and out-of-range offsets.
 func TestPageInsightsBudgeted(t *testing.T) {
-	// Uniformly sized insights so item size is predictable via reviewItemSize.
+	// Uniformly sized insights so item size is predictable.
 	mk := func(n int) []Insight {
 		out := make([]Insight, n)
 		for i := range out {
@@ -1063,10 +1063,11 @@ func TestPageInsightsBudgeted(t *testing.T) {
 		return out
 	}
 	all := mk(10)
-	itemSize := reviewItemSize(all[0])
+	listing := reviewShape{pages: true}.size
+	itemSize := listing(all[0])
 
 	t.Run("empty input returns empty page and no next", func(t *testing.T) {
-		p := pageInsightsBudgeted(nil, 0, 10, 1<<20)
+		p := pageInsightsBudgeted(nil, 0, 10, 1<<20, listing)
 		assert.Empty(t, p.insights)
 		assert.Equal(t, 0, p.offset)
 		assert.Equal(t, -1, p.next)
@@ -1074,7 +1075,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 	})
 
 	t.Run("offset past end returns empty and no next", func(t *testing.T) {
-		p := pageInsightsBudgeted(all, 100, 10, 1<<20)
+		p := pageInsightsBudgeted(all, 100, 10, 1<<20, listing)
 		assert.Empty(t, p.insights)
 		assert.Equal(t, 100, p.offset)
 		assert.Equal(t, -1, p.next)
@@ -1082,7 +1083,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 	})
 
 	t.Run("whole queue under limit and budget", func(t *testing.T) {
-		p := pageInsightsBudgeted(all, 0, MaxLimit, 1<<20)
+		p := pageInsightsBudgeted(all, 0, MaxLimit, 1<<20, listing)
 		assert.Len(t, p.insights, 10)
 		assert.Equal(t, 0, p.offset)
 		assert.Equal(t, -1, p.next)
@@ -1090,7 +1091,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 	})
 
 	t.Run("limit-bound page is not flagged capped", func(t *testing.T) {
-		p := pageInsightsBudgeted(all, 0, 4, 1<<20)
+		p := pageInsightsBudgeted(all, 0, 4, 1<<20, listing)
 		assert.Len(t, p.insights, 4)
 		assert.Equal(t, 0, p.offset)
 		assert.Equal(t, 4, p.next, "next_offset advances by the limit")
@@ -1100,7 +1101,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 	t.Run("budget-bound page is flagged capped and pages on", func(t *testing.T) {
 		// Budget fits exactly three items, well under the requested limit.
 		budget := itemSize*3 + itemSize/2
-		p := pageInsightsBudgeted(all, 0, MaxLimit, budget)
+		p := pageInsightsBudgeted(all, 0, MaxLimit, budget, listing)
 		assert.Len(t, p.insights, 3)
 		assert.Equal(t, 0, p.offset)
 		assert.Equal(t, 3, p.next)
@@ -1109,7 +1110,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 
 	t.Run("single oversized insight is always returned", func(t *testing.T) {
 		// A budget smaller than one item must still make progress.
-		p := pageInsightsBudgeted(all, 0, MaxLimit, 1)
+		p := pageInsightsBudgeted(all, 0, MaxLimit, 1, listing)
 		assert.Len(t, p.insights, 1, "always take at least one so paging never stalls")
 		assert.Equal(t, 0, p.offset)
 		assert.Equal(t, 1, p.next)
@@ -1118,7 +1119,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 
 	t.Run("limit above max is clamped to MaxLimit", func(t *testing.T) {
 		big := mk(MaxLimit + 5)
-		p := pageInsightsBudgeted(big, 0, MaxLimit+50, 1<<30)
+		p := pageInsightsBudgeted(big, 0, MaxLimit+50, 1<<30, listing)
 		assert.Len(t, p.insights, MaxLimit, "page is clamped to MaxLimit even with a generous budget")
 		assert.Equal(t, 0, p.offset)
 		assert.Equal(t, MaxLimit, p.next, "the clamped limit, not the budget, ended the page")
@@ -1127,7 +1128,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 
 	t.Run("non-positive limit defaults to DefaultLimit", func(t *testing.T) {
 		big := mk(DefaultLimit + 5)
-		p := pageInsightsBudgeted(big, 0, 0, 1<<30)
+		p := pageInsightsBudgeted(big, 0, 0, 1<<30, listing)
 		assert.Len(t, p.insights, DefaultLimit, "a zero limit defaults to DefaultLimit")
 		assert.Equal(t, DefaultLimit, p.next)
 		assert.False(t, p.capped)
@@ -1135,7 +1136,7 @@ func TestPageInsightsBudgeted(t *testing.T) {
 
 	t.Run("budget cut on the final stretch returns no next", func(t *testing.T) {
 		budget := itemSize*3 + itemSize/2
-		p := pageInsightsBudgeted(all, 8, MaxLimit, budget)
+		p := pageInsightsBudgeted(all, 8, MaxLimit, budget, listing)
 		assert.Len(t, p.insights, 2, "only two insights remain from offset 8")
 		assert.Equal(t, 8, p.offset)
 		assert.Equal(t, -1, p.next, "the end of the queue, reached within budget, returns no next")

@@ -22,15 +22,15 @@ const defaultBreakdownLimit = 10
 const maxBreakdownLimit = 100
 
 // A hold is a call that waits for a person: an approval or an answer
-// (audit.CategoryInputRequired). It is recorded with success false by design,
+// (audit.CategoryInputRequired, audit.CategoryPlanned). It is recorded with success false by design,
 // and it is not a failure either, so the success rate leaves it out of both
 // sides and the error count leaves it out (#2819). These are the SQL every
 // metric shares, so no two disagree about what a hold is.
 const (
-	sqlIsHold      = "error_category = '" + audit.CategoryInputRequired + "'"
+	sqlIsHold      = audit.SQLRanNothing
 	sqlHoldCount   = "COUNT(*) FILTER (WHERE " + sqlIsHold + ") AS hold_count"
-	sqlErrorCount  = "COUNT(*) FILTER (WHERE success = false AND " + sqlIsNotHold + ") AS error_count"
-	sqlIsNotHold   = "error_category IS DISTINCT FROM '" + audit.CategoryInputRequired + "'"
+	sqlErrorCount  = "COUNT(*) FILTER (WHERE " + audit.SQLFailed + ") AS error_count"
+	sqlIsNotHold   = "NOT " + sqlIsHold
 	sqlSuccessRate = "CASE WHEN COUNT(*) FILTER (WHERE " + sqlIsNotHold + ") > 0 THEN CAST(COUNT(*) FILTER (WHERE success = true) AS FLOAT) / COUNT(*) FILTER (WHERE " + sqlIsNotHold + ") ELSE 0 END AS success_rate"
 )
 
@@ -265,7 +265,7 @@ func buildBreakdownQuery(filter audit.BreakdownFilter) (query string, args []any
 		qb = qb.Where(sq.Eq{colEventKind: filter.EventKind})
 	}
 	if filter.Success != nil {
-		qb = qb.Where(sq.Eq{"success": *filter.Success})
+		qb = qb.Where(outcome(*filter.Success))
 	}
 
 	qb = qb.GroupBy("dimension").
@@ -497,4 +497,12 @@ func defaultTimeRange(start, end *time.Time) (startTime, endTime time.Time) {
 		endTime = *end
 	}
 	return startTime, endTime
+}
+
+// outcome is the calls that succeeded, or those that failed.
+func outcome(success bool) sq.Sqlizer {
+	if success {
+		return sq.Eq{colSuccess: true}
+	}
+	return sq.Expr(audit.SQLFailed)
 }

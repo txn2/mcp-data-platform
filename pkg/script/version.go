@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/savedtogether"
 	"github.com/txn2/mcp-data-platform/internal/testreport"
 )
 
@@ -82,6 +83,12 @@ type Version struct {
 	ChangeSummary  string     `json:"change_summary,omitempty" example:"Adds a column with the order's region"`
 	ChangeAgreedBy string     `json:"change_agreed_by,omitempty" example:"jane@example.com"`
 	ChangeAgreedAt *time.Time `json:"change_agreed_at,omitempty" example:"2026-08-13T14:30:00Z"`
+	// ByAgent is whether an agent saved this version for its author. Only a
+	// history (ListVersions) carries it, and SavedTogether.
+	ByAgent bool `json:"by_agent,omitempty" example:"true"`
+	// SavedTogether is the change that saved this version and other scripts'
+	// in one call (#3200), nil for a version saved alone.
+	SavedTogether *savedtogether.Change `json:"saved_together,omitempty"`
 	// Tests is what the version's tests found when it was saved (#1972): each
 	// test and the statements they reach. Nil for a version saved before
 	// reports were kept.

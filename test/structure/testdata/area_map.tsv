@@ -27,6 +27,7 @@ pkg/notification/...	notifications
 internal/platform/assetbucket	assets
 internal/platform/assetindex	assets
 internal/platform/collectionindex	assets
+internal/platform/storedread	assets
 internal/portal/...	assets
 pkg/portal/...	assets
 internal/webhook/...	webhooks
@@ -56,8 +57,10 @@ internal/platform/scriptexamples	scripts
 internal/platform/scriptexec/...	scripts
 internal/platform/scriptfail	scripts
 internal/platform/scriptfind	scripts
+internal/platform/scriptfile	scripts
 internal/platform/scriptflow/...	scripts
 internal/platform/scriptfmt	scripts
+internal/platform/scriptgate	scripts
 internal/platform/scriptgrant	scripts
 internal/platform/scriptguard	scripts
 internal/platform/scripthandler	scripts
@@ -71,6 +74,7 @@ internal/platform/scriptlive	scripts
 internal/platform/scriptnotify	scripts
 internal/platform/scriptopts	scripts
 internal/platform/scriptout/...	scripts
+internal/platform/scriptplan/...	scripts
 internal/platform/scriptpace	scripts
 internal/platform/scriptpending	scripts
 internal/platform/scriptprofile	scripts
@@ -96,6 +100,8 @@ internal/portal/vendortemplates	scripts
 internal/runexclusive	scripts
 internal/runrefusal	scripts
 internal/runstate	scripts
+internal/runwait	scripts
+internal/savedtogether	scripts
 internal/scriptcallsite	scripts
 internal/scriptconst	scripts
 internal/scriptdate	scripts
@@ -346,6 +352,7 @@ internal/refscheme	shared
 internal/releasepolicy	shared
 internal/removedvalue	shared
 internal/reqlog	shared
+internal/requestbody	shared
 internal/routescan	shared
 internal/schemaref	shared
 internal/scratchcatalog	shared
@@ -363,6 +370,7 @@ internal/sqlrank	shared
 internal/sqltables	shared
 internal/sqltag	shared
 internal/standalone	shared
+internal/storedfile	shared
 internal/swagger2	shared
 internal/tableavail	shared
 internal/tableparquet	shared

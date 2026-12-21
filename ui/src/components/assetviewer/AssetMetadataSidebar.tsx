@@ -5,6 +5,7 @@ import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ProvenancePanel } from "@/components/ProvenancePanel";
 import { CollapsibleMarkdown } from "@/components/renderers/CollapsibleMarkdown";
 import { TablesPanel } from "@/components/tables/TablesPanel";
+import { useVersionApprovals } from "@/components/FileApproval";
 import { VersionHistoryPanel } from "@/components/VersionHistoryPanel";
 import { IncompleteNotice } from "@/components/IncompleteBadge";
 import { Badge } from "@/components/ui/badge";
@@ -266,22 +267,51 @@ export function AssetMetadataSidebar({
             canModify={isOwner}
           />
 
-          {versions && versions.length > 0 && (
-            <div className="border-t pt-4">
-              <VersionHistoryPanel
-                versions={versions}
-                currentVersion={asset.current_version}
-                isLoading={versionsLoading ?? false}
-                compare={{ assetId: asset.id, assetName: asset.name, contentType: asset.content_type }}
-                // Readers are served the published version as the newest, so
-                // only the owner and editors see it marked (#2510).
-                publishedVersion={publishedFor(asset, isOwner, isSharedEditor)}
-              />
-            </div>
-          )}
+          <Versions
+            asset={asset}
+            versions={versions}
+            loading={versionsLoading ?? false}
+            published={publishedFor(asset, isOwner, isSharedEditor)}
+            onNavigate={onNavigate}
+          />
         </>
       )}
     </>
+  );
+}
+
+/** The asset's versions, each with where it stands when an automation asked to
+ * have it approved (#2439). */
+function Versions({
+  asset,
+  versions,
+  loading,
+  published,
+  onNavigate,
+}: {
+  asset: Asset;
+  versions?: AssetVersion[];
+  loading: boolean;
+  /** Readers are served the published version as the newest, so only the owner
+   * and editors see it marked (#2510). */
+  published?: number;
+  onNavigate?: (path: string) => void;
+}) {
+  const kept = versions ?? [];
+  const approvals = useVersionApprovals("asset", kept.length > 0 ? asset.id : "");
+  if (kept.length === 0) return null;
+  return (
+    <div className="border-t pt-4">
+      <VersionHistoryPanel
+        versions={kept}
+        currentVersion={asset.current_version}
+        isLoading={loading}
+        compare={{ assetId: asset.id, assetName: asset.name, contentType: asset.content_type }}
+        publishedVersion={published}
+        approvals={approvals}
+        onNavigate={onNavigate}
+      />
+    </div>
   );
 }
 

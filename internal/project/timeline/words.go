@@ -169,11 +169,11 @@ func (v *view) recordChange(r *row) said {
 	case projectevent.Reopened:
 		return said{summary: "Reopened the project"}
 	case projectevent.GroupAdded:
-		return ending("Added", r.note, "an attribute group")
+		return ending("Added", r.note, "an attribute group since deleted")
 	case projectevent.GroupRemoved:
-		return ending("Removed", r.note, "an attribute group")
+		return ending("Removed", r.note, "an attribute group since deleted")
 	}
-	return ending("Changed", r.note, "an attribute")
+	return ending("Changed", r.note, "an attribute since deleted")
 }
 
 // kindWords is one item of a kind, as a sentence names it.

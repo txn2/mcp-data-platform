@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -38,12 +39,24 @@ type Run struct {
 // Describe names the run, what started it and since when, in the words a
 // refusal and a skipped fire's reason both use.
 func (o Run) Describe() string {
+	if o.Status == runwait.StatusWaiting {
+		return fmt.Sprintf("run %s (started by %s, waiting for approval since %s)",
+			o.ID, triggerWords(o.Trigger), waitingSince(o).UTC().Format(time.RFC3339))
+	}
 	if o.StartedAt != nil {
 		return fmt.Sprintf("run %s (started by %s, running since %s)",
 			o.ID, triggerWords(o.Trigger), o.StartedAt.UTC().Format(time.RFC3339))
 	}
 	return fmt.Sprintf("run %s (started by %s, queued since %s)",
 		o.ID, triggerWords(o.Trigger), o.CreatedAt.UTC().Format(time.RFC3339))
+}
+
+// waitingSince is when a run that waits started, the nearest time it records.
+func waitingSince(o Run) time.Time {
+	if o.StartedAt != nil {
+		return *o.StartedAt
+	}
+	return o.CreatedAt
 }
 
 // triggerWords is a trigger as a person reads it.
@@ -57,6 +70,10 @@ func triggerWords(trigger string) string {
 		return "the portal"
 	case runstate.TriggerEvent:
 		return "a webhook event"
+	case runstate.TriggerData:
+		return "a new version of a file"
+	case runwait.TriggerApproval:
+		return "an approval"
 	default:
 		return trigger
 	}

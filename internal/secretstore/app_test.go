@@ -142,7 +142,7 @@ func TestAppSecretOfListAndDelete(t *testing.T) {
 
 func appValueRow(now time.Time, kind, value string) *sqlmock.Rows {
 	return sqlmock.NewRows(append(append([]string{}, metaCols...), "value")).
-		AddRow("app/app-1/ticket-key", "", "{zendesk-api}", "{}", "lee@example.com", "lee@example.com", now, now, kind, "", 0, 0, value)
+		AddRow("app/app-1/ticket-key", "", "{zendesk-api}", "{}", "lee@example.com", "lee@example.com", now, now, kind, "", 0, 0, false, false, value)
 }
 
 func TestLookupFillsAnApplicationSecretOnlyInItsRun(t *testing.T) {

@@ -1,30 +1,21 @@
 import { useMemo, useState } from "react";
-import { useVersionContent } from "@/api/portal/hooks/assets";
-import type { AssetVersion } from "@/api/portal/types";
+import { useVersionContent, type FileVersion, type StoredFile } from "@/api/portal/hooks/fileVersions";
+import { rendersFromURL } from "@/components/renderers/registry";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { diffLines, diffStats } from "@/lib/textDiff";
 import { truncationOf } from "@/lib/truncation";
 import { cn } from "@/lib/utils";
 
-// Comparing two versions of an asset (#2600): the line diff of their source,
-// or for HTML, JSX and SVG of the words a reader sees with the markup left out.
+// Comparing two versions of an asset (#2600) or a resource (#2439): the line
+// diff of their source, or for HTML, JSX and SVG of the words a reader sees with
+// the markup left out.
 // A version that holds only part of its content (an export cut at a limit) is
 // never compared: an empty or partial diff of it would mislead.
 
-/** comparable reports whether an asset's versions are text a line diff reads. */
-export function comparable(contentType: string): boolean {
-  const ct = contentType.toLowerCase();
-  return (
-    ct.startsWith("text/") ||
-    ct.includes("json") ||
-    ct.includes("xml") ||
-    ct.includes("svg") ||
-    ct.includes("javascript") ||
-    ct.includes("jsx") ||
-    ct.includes("markdown") ||
-    ct.includes("yaml")
-  );
+/** comparable reports whether a file's versions are text a line diff reads: every kind the viewers draw from its text. */
+export function comparable(contentType: string, fileName?: string): boolean {
+  return !rendersFromURL(contentType, fileName);
 }
 
 /** hasRenderedText reports whether an asset's versions have words apart from their markup. */
@@ -34,7 +25,7 @@ export function hasRenderedText(contentType: string): boolean {
 }
 
 /** completeVersion reports whether a version holds all of its content. */
-export function completeVersion(v: AssetVersion): boolean {
+export function completeVersion(v: FileVersion): boolean {
   return !truncationOf(v.metadata);
 }
 
@@ -60,18 +51,16 @@ export interface ComparePair {
 }
 
 export function VersionCompareDialog({
-  assetId,
-  assetName,
+  file,
   contentType,
   versions,
   currentVersion,
   pair,
   onClose,
 }: {
-  assetId: string;
-  assetName: string;
+  file: StoredFile;
   contentType: string;
-  versions: AssetVersion[];
+  versions: FileVersion[];
   currentVersion: number;
   pair: ComparePair;
   onClose: () => void;
@@ -80,14 +69,14 @@ export function VersionCompareDialog({
   const [from, setFrom] = useState(pair.from);
   const [to, setTo] = useState(pair.to);
   const [mode, setMode] = useState<"source" | "text">("source");
-  const label = (v: AssetVersion) =>
+  const label = (v: FileVersion) =>
     `v${v.version} · ${v.version === currentVersion ? "current" : new Date(v.created_at).toLocaleDateString()}`;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-hidden sm:max-w-5xl" data-testid="version-compare">
         <DialogHeader>
-          <DialogTitle>Compare versions · {assetName}</DialogTitle>
-          <DialogDescription className="sr-only">The lines added and removed between two versions of this asset.</DialogDescription>
+          <DialogTitle>Compare versions · {file.name}</DialogTitle>
+          <DialogDescription className="sr-only">The lines added and removed between two versions of this file.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <VersionSelect id="compare-from" label="From" value={from} onChange={setFrom} choices={choices} labelOf={label} />
@@ -110,7 +99,7 @@ export function VersionCompareDialog({
             </div>
           )}
         </div>
-        <CompareBody assetId={assetId} from={from} to={to} mode={mode} summary={versions.find((v) => v.version === to)?.change_summary} />
+        <CompareBody file={file} from={from} to={to} mode={mode} summary={versions.find((v) => v.version === to)?.change_summary} />
       </DialogContent>
     </Dialog>
   );
@@ -128,8 +117,8 @@ function VersionSelect({
   label: string;
   value: number;
   onChange: (v: number) => void;
-  choices: AssetVersion[];
-  labelOf: (v: AssetVersion) => string;
+  choices: FileVersion[];
+  labelOf: (v: FileVersion) => string;
 }) {
   return (
     <label htmlFor={id} className="flex items-center gap-2">
@@ -151,20 +140,20 @@ function VersionSelect({
 }
 
 function CompareBody({
-  assetId,
+  file,
   from,
   to,
   mode,
   summary,
 }: {
-  assetId: string;
+  file: StoredFile;
   from: number;
   to: number;
   mode: "source" | "text";
   summary?: string;
 }) {
-  const a = useVersionContent(assetId, from);
-  const b = useVersionContent(assetId, to);
+  const a = useVersionContent(file.id, from, file.kind);
+  const b = useVersionContent(file.id, to, file.kind);
   const diff = useMemo(() => {
     if (a.data === undefined || b.data === undefined) return null;
     const read = mode === "text" ? renderedText : (s: string) => s;

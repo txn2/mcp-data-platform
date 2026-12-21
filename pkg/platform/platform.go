@@ -2789,6 +2789,7 @@ func (p *Platform) Start(ctx context.Context) error {
 	toolkitwire.PostgresGuard(p.toolkitRegistry.All(), p.db, p.restEncryptor, p.savedConnections)
 	toolkitwire.AppDB(p.toolkitRegistry.All, p.authenticator, p.authorizer, p.config.Admin.Persona, p.db)
 	toolkitwire.ResourceStreams(p.ResourceStore(), p.ResourceS3Client(), p.config.Resources.Managed.S3Bucket) // copy_in from a file (#3148)
+	files := toolkitwire.StoredFiles(p, p.config.Resources.Managed.S3Bucket, p.config.Admin.Persona)          // body_ref and content_ref (#3201)
 
 	// Register tools from all toolkits
 	p.toolkitRegistry.RegisterAllTools(p.mcpServer)
@@ -2808,7 +2809,7 @@ func (p *Platform) Start(ctx context.Context) error {
 		Assets: p.portalStore.AssetStore(), Versions: p.portalStore.VersionStore(),
 		S3: p.portalStore.ScriptS3Client(), Bucket: p.config.Portal.S3Bucket,
 		Prefix: p.config.Portal.S3Prefix, FollowTables: p.portalStore.FollowAssetTables,
-		Lander: p.portalStore.ResourceLanding(), Sources: p.portalStore.ResourceSources(), Audit: p.audit.Logger(), Sites: p.config.Sites, FileScan: p.config.FileScan, CookieDomain: p.config.Auth.BrowserSession.Domain,
+		Lander: p.portalStore.ResourceLanding(), Sources: p.portalStore.ResourceSources(), Files: files, Audit: p.audit.Logger(), Sites: p.config.Sites, FileScan: p.config.FileScan, CookieDomain: p.config.Auth.BrowserSession.Domain,
 		ReservedURLs: []string{p.config.OAuth.Issuer, p.config.Auth.OIDC.Issuer},
 		Authority: iam.Authority(p.authorizer, func(name string) bool {
 			return p.personaRegistry.IsAdminName(name, p.config.Admin.Persona)

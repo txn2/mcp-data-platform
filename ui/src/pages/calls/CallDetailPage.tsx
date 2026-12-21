@@ -1,9 +1,17 @@
 import { useState } from "react";
 import { PhoneCall } from "lucide-react";
-import { useCall, usePromoteCall, useRejectCall } from "@/api/admin/hooks";
+import { useAuditEvent, useCall, usePromoteCall, useRejectCall } from "@/api/admin/hooks";
+import type { CallRecord } from "@/api/admin/types";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { CallDetailHeader } from "./CallDetailHeader";
 import { CallDetailView } from "./CallDetailView";
+
+// useFormArguments reads the fields of a form that sent a file, which are the
+// audit event's to give; any other call has none to ask for.
+function useFormArguments(record?: CallRecord): Record<string, unknown> | undefined {
+  const sentForm = record?.files_sent?.some((f) => f.part) ?? false;
+  return useAuditEvent(sentForm && record ? record.event_id : null).data?.parameters;
+}
 
 // CallDetailPage is one recorded call opened by an operator: what ran, what it
 // was for, what came of it, and the decision to publish or decline it.
@@ -18,6 +26,7 @@ export function CallDetailPage({
   onBack: () => void;
 }) {
   const { data, isLoading, error } = useCall(callId);
+  const args = useFormArguments(data);
   const promote = usePromoteCall();
   const reject = useRejectCall();
   const [actionError, setActionError] = useState<string | undefined>();
@@ -50,6 +59,7 @@ export function CallDetailPage({
       ) : (
         <CallDetailView
           record={data}
+          args={args}
           sessionPath={(sessionId) => `/admin/sessions/${encodeURIComponent(sessionId)}`}
           assetPath={(assetId) => `/admin/assets/${encodeURIComponent(assetId)}`}
           onNavigate={onNavigate}

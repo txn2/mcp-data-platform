@@ -2,7 +2,10 @@ import { http, HttpResponse } from "msw";
 import type { ScriptEndpointInput } from "@/api/portal/hooks/scriptEndpoint";
 import type { HandlerOffer } from "@/api/portal/hooks/scriptHandlers";
 import { handlerStore, MOCK_SOURCES } from "../data/handlerStore";
+import { mockAssets } from "../data/assets";
+import { mockResources } from "../data/resources";
 import { mockScripts } from "../data/scripts";
+import { describeCron } from "@/pages/scripts/cadence";
 
 const ADMIN_BASE = "/api/v1/admin";
 const PORTAL_BASE = "/api/v1/portal";
@@ -17,12 +20,13 @@ const MAX_PER_KIND = 20;
 const MAX_LIST_LIMIT = 500;
 
 // LIST_TYPES are the types a handler list filters on; none matches no handler.
-const LIST_TYPES = ["endpoint", "form", "schedule", "webhook", "policy", "transform", "watch", "integration", "none"];
+const LIST_TYPES = ["endpoint", "form", "schedule", "webhook", "data", "policy", "transform", "watch", "integration", "none"];
 
 const OFFERS: HandlerOffer[] = [
   { kind: "endpoint", allowed: true, contract: "handle(req), or form_spec(req) and form_submit(req, values) on a form" },
   { kind: "schedule", allowed: true, contract: "main()" },
   { kind: "webhook", allowed: true, contract: "main()" },
+  { kind: "data", allowed: true, contract: "main(), reading run.data" },
   { kind: "policy", allowed: true, contract: "decide(call)" },
   { kind: "transform", allowed: true, contract: "transform(call, result)" },
   { kind: "watch", allowed: true, contract: "main(), reading run.call" },
@@ -53,6 +57,8 @@ function addCall(scriptID: string, body: Body & Record<string, unknown>) {
     timeout_ms: Number(body.timeout_ms ?? 2000),
     on_failure: String(body.on_failure ?? (kind === "transform" ? "fail" : kind === "policy" ? "hold" : "")),
     items_path: String(body.items_path ?? ""),
+    plan: body.plan === true,
+    plan_margin: Number(body.plan_margin ?? 0),
     writes: {},
     protected: (body.protected as string[] | undefined) ?? [],
     order: 0,
@@ -83,12 +89,41 @@ function scriptOf(id: string) {
   return mockScripts.find((s) => s.id === id);
 }
 
+// repeated answers the refusal of a schedule that would fire with one the script
+// holds, however its cadence is written, and null when there is none. The id is
+// the schedule being changed.
+function repeated(scriptID: string, body: Body, id?: string) {
+  const zone = body.timezone?.trim() || "UTC";
+  const environment = body.environment ?? "";
+  const cadence = describeCron(body.cron ?? "", zone);
+  const twin = handlerStore
+    .schedules(scriptID)
+    .find(
+      (x) =>
+        x.id !== id &&
+        (x.environment ?? "") === environment &&
+        describeCron(x.cron_spec, x.timezone) === cadence &&
+        sameArgs(x.params, body.args),
+    );
+  if (!twin) return null;
+  const where = environment ? `environment ${environment}` : "no environment";
+  return HttpResponse.json(
+    {
+      detail: `the script already runs on this schedule: handler ${twin.id}, ${twin.cron_spec} in ${twin.timezone}, ${where}. A second one would run it twice each time`,
+    },
+    { status: 400 },
+  );
+}
+
 type Body = ScriptEndpointInput & {
   kind?: string;
   cron?: string;
+  environment?: string;
   timezone?: string;
   args?: Record<string, unknown>;
   event_source?: string;
+  file?: string;
+  approvers?: string[];
 };
 
 function addSchedule(scriptID: string, body: Body) {
@@ -101,24 +136,15 @@ function addSchedule(scriptID: string, body: Body) {
   if (handlerStore.schedules(scriptID).length >= MAX_PER_KIND) {
     return HttpResponse.json({ detail: "this script already has 20 schedule handlers, the most a script may hold" }, { status: 403 });
   }
-  // A schedule with the cadence and args of one the script holds is refused,
-  // naming it: a repeated call would otherwise double the runs.
-  const timezone = body.timezone?.trim() || "UTC";
-  const dup = handlerStore
-    .schedules(scriptID)
-    .find((x) => x.cron_spec === body.cron?.trim() && x.timezone === timezone && sameArgs(x.params, body.args));
-  if (dup) {
-    return HttpResponse.json(
-      { detail: `script ${scriptOf(scriptID)?.name ?? scriptID} already has schedule handler ${dup.id} on ${dup.cron_spec} (${dup.timezone}) with these args` },
-      { status: 400 },
-    );
-  }
+  const refusal = repeated(scriptID, body);
+  if (refusal) return refusal;
   const id = newID("sched");
   handlerStore.addSchedule(scriptID, {
     id,
     script_id: scriptID,
     cron_spec: body.cron.trim(),
-    timezone,
+    timezone: body.timezone?.trim() || "UTC",
+    environment: body.environment ?? "",
     params: body.args ?? {},
     enabled: true,
     next_run_at: new Date(Date.now() + 22 * 3_600_000).toISOString(),
@@ -187,6 +213,53 @@ function addWebhook(scriptID: string, body: Body) {
   return HttpResponse.json(handlerStore.detail(id)?.detail, { status: 201 });
 }
 
+// fileNamed is the name of the file a reference names, undefined for none.
+function fileNamed(kind: string, id: string): string | undefined {
+  if (kind === "resource") {
+    const r = mockResources.resources.find((x) => x.id === id);
+    return r && (r.original_filename || r.filename);
+  }
+  return mockAssets.find((a) => a.id === id)?.name;
+}
+
+// addDataEvent runs a script for each new version of a file; adding one for a
+// file already held turns that handler on.
+function addDataEvent(scriptID: string, body: Body) {
+  const reference = (body.file ?? "").trim();
+  const [, kind = "", fileID = ""] = /^mcp:(resource|asset):(.+)$/.exec(reference) ?? [];
+  const name = fileNamed(kind, fileID);
+  if (!name) {
+    return HttpResponse.json(
+      { detail: `only the owner of ${reference} or an administrator can run an automation from it: not allowed` },
+      { status: 403 },
+    );
+  }
+  const approvers = body.approvers ?? [];
+  const environment = body.environment ?? "";
+  const held = handlerStore.dataEvents(scriptID).find((d) => d.file === reference);
+  if (held) {
+    Object.assign(held, { approvers, environment, enabled: true });
+    return HttpResponse.json(held, { status: 201 });
+  }
+  const id = newID("dh");
+  handlerStore.addDataEvent(scriptID, {
+    handler: id,
+    kind: "data",
+    type: "data",
+    name: scriptOf(scriptID)?.name ?? scriptID,
+    file: reference,
+    file_kind: kind as "resource" | "asset",
+    file_name: name,
+    approvers,
+    enabled: true,
+    environment,
+    created_by: "admin@example.com",
+    created_at: new Date().toISOString(),
+    runs_version: scriptOf(scriptID)?.version,
+  });
+  return HttpResponse.json(handlerStore.detail(id)?.detail, { status: 201 });
+}
+
 function change(id: string, body: Body) {
   const found = handlerStore.find(id);
   if (!found) return notFound();
@@ -194,9 +267,13 @@ function change(id: string, body: Body) {
     if (!body.cron?.trim()) {
       return HttpResponse.json({ detail: "a schedule needs a cron expression" }, { status: 400 });
     }
+    const environment = body.environment ?? found.schedule.environment ?? "";
+    const refusal = repeated(found.scriptID, { ...body, environment }, id);
+    if (refusal) return refusal;
     Object.assign(found.schedule, {
       cron_spec: body.cron.trim(),
       timezone: body.timezone?.trim() || "UTC",
+      environment,
       params: body.args ?? {},
       next_run_at: new Date(Date.now() + 22 * 3_600_000).toISOString(),
     });
@@ -208,6 +285,9 @@ function change(id: string, body: Body) {
       },
       { status: 400 },
     );
+  }
+  if (found.data) {
+    Object.assign(found.data, { ...(body.approvers ? { approvers: body.approvers } : {}), environment: body.environment ?? found.data.environment });
   }
   if (found.call) {
     const { kind: _kind, approve, ...rest } = body as Body & Record<string, unknown>;
@@ -231,7 +311,7 @@ function change(id: string, body: Body) {
 function setEnabled(id: string, enabled: boolean) {
   const found = handlerStore.find(id);
   if (!found) return notFound();
-  const target = found.schedule ?? found.endpoint ?? found.webhook ?? found.call;
+  const target = found.schedule ?? found.endpoint ?? found.webhook ?? found.data ?? found.call;
   if (target) target.enabled = enabled;
   return HttpResponse.json(handlerStore.detail(id)?.detail);
 }
@@ -263,13 +343,15 @@ export const handlerRouteMocks = [
         return addEndpoint(id, body);
       case "webhook":
         return addWebhook(id, body);
+      case "data":
+        return addDataEvent(id, body);
     }
     if (body.kind && CALL_KINDS.includes(body.kind)) return addCall(id, body as Body & Record<string, unknown>);
     return HttpResponse.json(
       {
         detail: body.kind
-          ? `unknown handler kind "${body.kind}": one of endpoint, schedule, webhook`
-          : "kind is required: one of endpoint, schedule, webhook",
+          ? `unknown handler kind "${body.kind}": one of endpoint, schedule, webhook, data`
+          : "kind is required: one of endpoint, schedule, webhook, data",
       },
       { status: 400 },
     );

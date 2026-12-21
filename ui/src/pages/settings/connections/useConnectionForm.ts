@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSetConnectionInstance } from "@/api/admin/hooks";
 import type { EffectiveConnection } from "@/api/admin/types";
+import { fileSizeError } from "./FilesSentFields";
 import { canonicalizeOAuthConfig } from "./oauthVocabulary";
 
 // useConnectionForm owns the common create/edit lifecycle for a connection
@@ -53,7 +54,7 @@ export function useConnectionForm({
     switch (kind) {
       case "trino": return Boolean(configObj.host);
       case "mcp": return Boolean(configObj.endpoint);
-      case "api": return Boolean(configObj.base_url);
+      case "api": return Boolean(configObj.base_url) && fileSizeError(configObj) === null;
       case "graphql": return Boolean(configObj.endpoint_url);
       case "appdb": return Boolean(configObj.host && configObj.database && configObj.user);
       default: return true;

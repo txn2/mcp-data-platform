@@ -100,6 +100,20 @@ func TestCapture_APage(t *testing.T) {
 	assert.Equal(t, 1280, d.pages[len(d.pages)-1].Width)
 }
 
+// A height goes with a size and with none (#3228).
+func TestCapture_AHeight(t *testing.T) {
+	d := &fakeDrawer{}
+	for _, size := range []string{"phone", ""} {
+		_, err := service(d).Capture(context.Background(), Request{Document: []byte(page), Size: size, Look: sitecapture.Look{Height: 1200}})
+		require.NoError(t, err)
+	}
+	assert.Equal(t, []int{390, 1200, 1280, 1200}, []int{d.pages[0].Width, d.pages[0].Height, d.pages[1].Width, d.pages[1].Height})
+	assert.True(t, d.pages[0].Phone, "a phone at another height is a phone")
+	assert.False(t, d.pages[1].Phone)
+	_, err := service(d).Capture(context.Background(), Request{Document: []byte(page), Size: "phone", Look: sitecapture.Look{Height: 200}})
+	assert.ErrorContains(t, err, "from 480 to 2000")
+}
+
 func TestCapture_ADeck(t *testing.T) {
 	d := &fakeDrawer{slides: 3}
 	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page), All: true})

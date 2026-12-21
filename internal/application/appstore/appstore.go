@@ -823,11 +823,7 @@ func DraftIn(db *sql.DB) func(ctx context.Context, ref, email string, admin bool
 	}
 	s := New(db)
 	return func(ctx context.Context, ref, email string, admin bool) (string, string, error) {
-		get := s.GetByName
-		if strings.HasPrefix(ref, "app_") {
-			get = s.Get
-		}
-		a, err := get(ctx, ref)
+		a, err := s.named(ctx, ref)
 		if errors.Is(err, application.ErrNotFound) {
 			return "", "", fmt.Errorf("there is no application %q to draft in", ref)
 		}
@@ -838,5 +834,42 @@ func DraftIn(db *sql.DB) func(ctx context.Context, ref, email string, admin bool
 			return "", "", fmt.Errorf("drafting in application %q is for its owner and administrators", a.Name)
 		}
 		return a.ID, a.Connection, nil
+	}
+}
+
+// named is the application ref names, by its name or its id.
+func (s *Store) named(ctx context.Context, ref string) (*application.Application, error) {
+	if strings.HasPrefix(ref, "app_") {
+		return s.Get(ctx, ref)
+	}
+	return s.GetByName(ctx, ref)
+}
+
+// scriptsOf is the scripts an application holds, by name. A part outlives the
+// script it names, so one deleted since is left out.
+const scriptsOf = `SELECT s.id::text FROM application_parts p JOIN scripts s ON s.id::text = p.part_id
+	WHERE p.application_id = $1 AND p.kind = $2 ORDER BY s.name, s.id`
+
+// ScriptsOf reads the ids of the scripts an application named by its name or
+// its id holds (#3200). Nil for no database.
+func ScriptsOf(db *sql.DB) func(ctx context.Context, ref string) ([]string, error) {
+	if db == nil {
+		return nil
+	}
+	s := New(db)
+	return func(ctx context.Context, ref string) ([]string, error) {
+		a, err := s.named(ctx, ref)
+		if errors.Is(err, application.ErrNotFound) {
+			return nil, fmt.Errorf("there is no application %q", ref)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading application %q: %w", ref, err)
+		}
+		ids := []string{}
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE(array_agg(id), '{}') FROM (`+scriptsOf+`) AS held(id)`, a.ID, application.KindScript).
+			Scan(pq.Array(&ids)); err != nil {
+			return nil, fmt.Errorf("reading the scripts of application %q: %w", ref, err)
+		}
+		return ids, nil
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
 func useScheme(t *testing.T, scheme, uri string) {
@@ -49,6 +51,10 @@ func TestCanonAndDisplay(t *testing.T) {
 	canon := Canon(in)
 	assert.Equal(t, `cites mcp:asset:a1, (mcp:dataset:(trino,w,h.s.t)) "mcp:resource:r1" mcp://global/x.png`, canon)
 	assert.Equal(t, in, Display(canon))
+	for _, escaped := range []string{`{"d":"one\nacme:asset:a1\tacme://global/x"}`, `{"d":"\u003ca\u003eacme:asset:a1\u003c/a\u003e"}`} {
+		assert.NotContains(t, string(CanonBytes([]byte(escaped))), "acme:", "a reference after an escaped character is one")
+		assert.Equal(t, escaped, string(DisplayBytes(CanonBytes([]byte(escaped)))))
+	}
 	for _, untouched := range []string{"xacme:asset:a", "https://x/acme:asset:a", "acme:unknown:a", "acme:asset", "my-acme:asset:a"} {
 		assert.Equal(t, untouched, Canon(untouched), untouched)
 	}
@@ -258,7 +264,7 @@ func TestMiddlewareScriptsAndVerbatimFields(t *testing.T) {
 	var seen string
 	opts := Options{
 		Canonical: func(ctx context.Context) bool { return ctx.Value(scriptKey{}) != nil },
-		Verbatim:  map[string][]string{"manage_script": {"source", "edits"}},
+		Verbatim:  map[string]Verbatim{"manage_script": {Arguments: []string{"source", "edits"}, Results: []string{"source", "edits"}}},
 	}
 	handler := Middleware(opts)(func(_ context.Context, _ string, req mcp.Request) (mcp.Result, error) {
 		p, _ := req.GetParams().(*mcp.CallToolParamsRaw)
@@ -294,6 +300,55 @@ func TestMiddlewareScriptsAndVerbatimFields(t *testing.T) {
 	// Another tool is rewritten whole, as before.
 	call(context.Background(), "save_asset", `{"content":"see acme:asset:a1"}`)
 	assert.JSONEq(t, `{"content":"see mcp:asset:a1"}`, seen)
+}
+
+// What a script is given is data whatever it is called, through each tool that
+// runs or schedules it: only manage_script's own code arguments are left as
+// sent, with all an edit holds (#3222).
+func TestScriptArgumentsFollowTheirPlaceNotTheirName(t *testing.T) {
+	useScheme(t, "acme", "")
+	var seen string
+	handler := Middleware(Options{Verbatim: ScriptVerbatim()})(func(_ context.Context, _ string, req mcp.Request) (mcp.Result, error) {
+		p, _ := req.GetParams().(*mcp.CallToolParamsRaw)
+		seen = string(p.Arguments)
+		return &mcp.CallToolResult{StructuredContent: map[string]any{"edits": []any{map[string]any{"diff": "mcp:asset:a"}}, "result": map[string]any{"ref": "mcp:asset:a"}, "reference": "mcp:asset:a"}}, nil
+	})
+	call := func(name, args string) map[string]any {
+		t.Helper()
+		res, err := handler(context.Background(), "tools/call", &mcp.ServerRequest[*mcp.CallToolParamsRaw]{Params: &mcp.CallToolParamsRaw{Name: name, Arguments: json.RawMessage(args)}})
+		require.NoError(t, err)
+		return as[map[string]any](t, as[*mcp.CallToolResult](t, res).StructuredContent)
+	}
+	given := make([]string, 0, len(scriptCodeResults)+len(scriptRunResults))
+	for _, name := range append(append([]string{}, scriptCodeResults...), scriptRunResults...) {
+		given = append(given, `"`+name+`":"acme:asset:`+name+`"`)
+	}
+	data := "{" + strings.Join(given, ",") + `,"n":9007199254740993,"nested":{"source":["acme:asset:deep"]}}`
+	canonical := strings.ReplaceAll(data, "acme:", "mcp:")
+
+	for _, in := range []string{"args", "arguments", "params", "body", "query", "state"} {
+		call("manage_script", `{"command":"run_draft","source":"x = \"acme:asset:a\"","`+in+`":`+data+`}`)
+		assert.JSONEq(t, `{"command":"run_draft","source":"x = \"acme:asset:a\"","`+in+`":`+canonical+`}`, seen, in)
+		assert.Contains(t, seen, "9007199254740993", "a number is kept exact")
+	}
+	call("run_script", `{"name":"acme:script:s1","args":`+data+`}`)
+	assert.JSONEq(t, `{"name":"mcp:script:s1","args":`+canonical+`}`, seen)
+
+	code := `{"command":"patch","source":"acme:asset:a","find":"acme:asset:a","pattern":"acme:asset:a","edits":[{"find":"acme:asset:a","replace":"acme:asset:b","text":"acme://x"}]}`
+	call("manage_script", code)
+	assert.JSONEq(t, code, seen, "code is passed as it was sent")
+	call("manage_script", strings.Replace(code, `"patch"`, `"patch","name":"acme:script:s1"`, 1))
+	assert.JSONEq(t, strings.Replace(code, `"patch"`, `"patch","name":"mcp:script:s1"`, 1), seen)
+
+	// A result keeps the names at any depth.
+	got := call("manage_script", `{"command":"get"}`)
+	assert.Equal(t, "acme:asset:a", got["reference"])
+	assert.Equal(t, []any{map[string]any{"diff": "mcp:asset:a"}}, got["edits"])
+	assert.Equal(t, map[string]any{"ref": "mcp:asset:a"}, call("run_script", `{"name":"x"}`)["result"])
+
+	// What is not an object is passed to the tool, which refuses it.
+	call("manage_script", `["acme:asset:a"]`)
+	assert.Equal(t, `["mcp:asset:a"]`, seen)
 }
 
 // A request to an endpoint carries back a reference a response gave out: its
@@ -360,5 +415,38 @@ func TestIsResourceAddress(t *testing.T) {
 	}
 	for _, not := range []string{"", "mcp:resource:r1", "corp://global/reports/", "https://example.com/a", "a.csv"} {
 		assert.False(t, IsResourceAddress(not), not)
+	}
+}
+
+// Every command that reads or changes a script answers its code as it is
+// saved, whichever field holds it: an agent writes its next edit from it.
+func TestScriptCodeReadsBackAsSaved(t *testing.T) {
+	useScheme(t, "acme", "")
+	const line = `THEIRS = "mcp:resource:r1"  # acme:resource:r2`
+	body := "x = 1\n" + line + "\ny = 2\n"
+	content, err := textpatch.ContentFields(body, textpatch.ContentRequest{})
+	require.NoError(t, err)
+	window, err := textpatch.LocateFields(body, textpatch.LocateQuery{Find: "THEIRS"}, textpatch.Options{})
+	require.NoError(t, err)
+	around := 1
+	lines, err := textpatch.LocateFields(body, textpatch.LocateQuery{Find: "THEIRS", ContextLines: &around}, textpatch.Options{})
+	require.NoError(t, err)
+	patched, err := textpatch.Apply(body, []textpatch.Edit{{Find: "y = 2", Replace: line}}, textpatch.Options{})
+	require.NoError(t, err)
+
+	for name, fields := range map[string]map[string]any{
+		"get_content": content, "locate by bytes": window, "locate by lines": lines, "patch": textpatch.PatchFields(patched, true),
+	} {
+		fields["reference"] = "mcp:script:s1"
+		raw, err := json.Marshal(fields)
+		require.NoError(t, err)
+		handler := Middleware(Options{Verbatim: ScriptVerbatim()})(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}}}, nil
+		})
+		res, err := handler(context.Background(), "tools/call", &mcp.ServerRequest[*mcp.CallToolParamsRaw]{Params: &mcp.CallToolParamsRaw{Name: "manage_script", Arguments: json.RawMessage(`{}`)}})
+		require.NoError(t, err, name)
+		got := as[*mcp.TextContent](t, as[*mcp.CallToolResult](t, res).Content[0]).Text
+		assert.JSONEq(t, strings.Replace(string(raw), "mcp:script:s1", "acme:script:s1", 1), got, name)
+		assert.Contains(t, got, `mcp:resource:r1\"  # acme:resource:r2`, name)
 	}
 }

@@ -42,6 +42,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire/firestore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptadmit"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptalert"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptgate"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptincident"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptqueue"
@@ -182,6 +183,13 @@ type Config struct {
 	// Lineage records what each run read and wrote as catalog lineage
 	// (#1922). Nil records none.
 	Lineage *sqllineage.Scripts
+	// Gate holds a run to the file versions approved for it (#2439), and the
+	// writes of one a policy plans until an approval covers them (#2438). Nil
+	// does neither.
+	Gate *scriptgate.Manager
+	// DataEvents enqueues a run for each new version of a file a data event
+	// handler watches (#2439). Nil enqueues none.
+	DataEvents eventLoop
 	// Tokens answers the tokens a run mints and verifies, bound to the script
 	// (#2175); nil refuses them.
 	Tokens *scripttoken.Issuer
@@ -386,6 +394,9 @@ type Handle struct {
 	worker    *worker
 	scheduler *scheduler
 	listener  listenerControl
+	// gate moves on the runs that wait on an approval (#2438).
+	gate *scriptgate.Manager
+	data eventLoop
 	// closer releases the notification enqueuer this handle built, and is nil
 	// when the notifier was supplied by the caller (whose lifecycle it is).
 	closer func()
@@ -409,6 +420,7 @@ func New(cfg Config) *Handle {
 	if enq, ok := notifier.(*notification.Enqueuer); ok && cfg.Notifier == nil {
 		h.closer = enq.Close
 	}
+	h.gate, h.data = cfg.Gate, cfg.DataEvents
 	h.worker = newWorker(workerConfig{
 		runs:        stores.runs,
 		scripts:     stores.scripts,
@@ -548,6 +560,10 @@ func (h *Handle) Start(ctx context.Context) error {
 	}
 	h.worker.Start(ctx)
 	h.scheduler.Start(ctx)
+	h.gate.Start(ctx)
+	if h.data != nil {
+		h.data.Start(ctx)
+	}
 	if h.listener != nil {
 		if err := h.listener.Start(ctx); err != nil {
 			slog.WarnContext(ctx, "scripts: run queue listener unavailable; falling back to polling", logKeyError, err)
@@ -555,6 +571,12 @@ func (h *Handle) Start(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// eventLoop enqueues runs until it is stopped.
+type eventLoop interface {
+	Start(ctx context.Context)
+	Stop()
 }
 
 // Drain stops the worker claiming runs and waits, bounded by ctx, for the runs
@@ -588,6 +610,10 @@ func (h *Handle) Stop(ctx context.Context) error {
 		h.listener.Stop()
 	}
 	h.scheduler.Stop()
+	h.gate.Stop()
+	if h.data != nil {
+		h.data.Stop()
+	}
 	if h.worker != nil {
 		h.worker.Stop(ctx)
 	}

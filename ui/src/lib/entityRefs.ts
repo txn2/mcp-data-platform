@@ -298,6 +298,12 @@ export function buildRefUrn(type: PickableRefType, id: string): string {
   return refOf(type, id);
 }
 
+/** pathOfRef is the in-app path of what a serialized reference names, or null if it has none. */
+export function pathOfRef(urn: string): string | null {
+  const ref = parseRef(urn);
+  return ref && refHref(ref.type, ref.id, ref.urn);
+}
+
 /** isRefUrn reports whether an href is a serialized entity reference. */
 export function isRefUrn(href: string | undefined): boolean {
   if (!href) return false;

@@ -69,6 +69,8 @@ interface Props {
   /** The parameter contract a run and a dry run bind against, read beside the
    * source. */
   draftParams: ScriptParam[];
+  /** Opens another script a change saved with this one. */
+  onOpenScript?: (scriptId: string) => void;
 }
 
 export function ScriptSourceEditor({
@@ -76,6 +78,7 @@ export function ScriptSourceEditor({
   contract,
   source,
   draftParams,
+  onOpenScript,
 }: Props) {
   const save = useSaveScriptSource(scriptId);
   const validate = useValidateScriptSource(scriptId);
@@ -286,7 +289,7 @@ export function ScriptSourceEditor({
             contract={contract}
           />
 
-          <ScriptVersionHistory scriptId={scriptId} contract={contract} />
+          <ScriptVersionHistory scriptId={scriptId} contract={contract} onOpenScript={onOpenScript} />
 
           {change && (
             <ScriptChangeDialog

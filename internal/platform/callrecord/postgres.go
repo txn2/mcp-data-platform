@@ -10,6 +10,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
@@ -89,7 +90,7 @@ var storedColumns = []string{
 	"r.success", "r.error_message", "r.duration_ms", "r.response_chars",
 	"r.promoted_urn", "r.promoted_at", "r.promoted_by",
 	"r.rejected_at", "r.rejected_by", "r.rejection_note", "r.created_at",
-	"r.arguments_not_kept",
+	"r.arguments_not_kept", "r.files_sent",
 }
 
 // satisfiedByCase answers how, if at all, this call was used. It is written
@@ -579,6 +580,7 @@ func listCapacity(limit int) int {
 // nullable ones, and the two derived booleans the outcome is named from.
 type rowAux struct {
 	targets     []byte
+	filesSent   []byte
 	satisfiedBy sql.NullString
 	superseded  bool
 	promotedAt  sql.NullTime
@@ -598,7 +600,7 @@ func recordDest(r *Record, aux *rowAux) []any {
 		&r.Success, &r.ErrorMessage, &r.DurationMS, &r.ResponseChars,
 		&r.PromotedURN, &aux.promotedAt, &r.PromotedBy,
 		&aux.rejectedAt, &r.RejectedBy, &r.RejectionNote, &r.CreatedAt,
-		&r.ArgumentsNotKept,
+		&r.ArgumentsNotKept, &aux.filesSent,
 		&aux.satisfiedBy, &aux.superseded, &r.ReuseCount, &aux.outcome,
 	}
 }
@@ -608,6 +610,7 @@ func finishRecord(r *Record, aux *rowAux) {
 	r.Outcome = aux.outcome
 	r.SatisfiedBy = aux.satisfiedBy.String
 	r.Targets = decodeTargets(aux.targets)
+	r.FilesSent = decodeFilesSent(aux.filesSent)
 	if aux.promotedAt.Valid {
 		t := aux.promotedAt.Time.UTC()
 		r.PromotedAt = &t
@@ -662,6 +665,28 @@ func decodeTargets(raw []byte) []string {
 		return []string{}
 	}
 	return targets
+}
+
+// decodeFilesSent reads the stored files a call sent, nil for one that sent
+// none.
+func decodeFilesSent(raw []byte) []requestbody.Sent {
+	var sent []requestbody.Sent
+	if len(raw) == 0 || json.Unmarshal(raw, &sent) != nil {
+		return nil
+	}
+	return sent
+}
+
+// encodeFilesSent is the column decodeFilesSent reads.
+func encodeFilesSent(sent []requestbody.Sent) (sql.NullString, error) {
+	if len(sent) == 0 {
+		return sql.NullString{}, nil
+	}
+	b, err := json.Marshal(sent)
+	if err != nil {
+		return sql.NullString{}, fmt.Errorf("encoding the files a call sent: %w", err)
+	}
+	return sql.NullString{String: string(b), Valid: true}, nil
 }
 
 // Get returns one record with its artifacts, or ErrNotFound when the scope
@@ -775,8 +800,8 @@ const insertQuery = `
 		method, path, operation_id, targets, purpose,
 		user_id, user_email, session_id, persona,
 		success, error_message, duration_ms, response_chars, created_at,
-		arguments_not_kept
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+		arguments_not_kept, files_sent
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 	ON CONFLICT (event_id) DO NOTHING`
 
 // Insert records one call.
@@ -784,6 +809,10 @@ func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
 	targets, err := json.Marshal(normalizeTargets(r.Targets))
 	if err != nil {
 		return fmt.Errorf("encoding call record targets: %w", err)
+	}
+	filesSent, err := encodeFilesSent(r.FilesSent)
+	if err != nil {
+		return err
 	}
 	created := r.CreatedAt
 	if created.IsZero() {
@@ -794,7 +823,7 @@ func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
 		r.Method, r.Path, r.OperationID, targets, r.Purpose,
 		r.UserID, r.UserEmail, r.SessionID, r.Persona,
 		r.Success, r.ErrorMessage, r.DurationMS, r.ResponseChars, created,
-		r.ArgumentsNotKept,
+		r.ArgumentsNotKept, filesSent,
 	); err != nil {
 		return fmt.Errorf("inserting call record: %w", err)
 	}

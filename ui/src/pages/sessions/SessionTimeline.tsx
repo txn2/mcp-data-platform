@@ -1,4 +1,4 @@
-import { StatusBadge } from "@/components/cards/StatusBadge";
+import { CallOutcomeBadge } from "@/components/cards/CallOutcomeBadge";
 import {
   Table,
   TableBody,
@@ -87,9 +87,7 @@ export function SessionTimeline({
                 {entry.connection || "-"}
               </TableCell>
               <TableCell className="px-3 text-center">
-                <StatusBadge variant={entry.success ? "success" : "error"}>
-                  {entry.success ? "OK" : "ERR"}
-                </StatusBadge>
+                <CallOutcomeBadge success={entry.success} held={entry.held} />
               </TableCell>
               <TableCell className="px-3 text-right text-xs">
                 {formatDuration(entry.duration_ms)}

@@ -312,7 +312,7 @@ func disposition(ct string, opts Options) string {
 	if name == "" {
 		return kind
 	}
-	return kind + filenameParams(withExtension(name, ct))
+	return kind + filenameParams(WithExtension(name, ct))
 }
 
 // filenameParams is the filename parameters of a Content-Disposition, written
@@ -364,12 +364,12 @@ func isAttrChar(c byte) bool {
 	}
 }
 
-// withExtension gives a name that has no extension the one its content type
+// WithExtension gives a name that has no extension the one its content type
 // maps to, so a saved download opens in the program for it. An asset is named
 // by its author (a script's output is named "sales"), and a workbook saved as
 // "sales" is a file Excel does not recognize by name. A name that already has
 // an extension, and a type with none better than ".bin", are left alone.
-func withExtension(name, ct string) string {
+func WithExtension(name, ct string) string {
 	if path.Ext(name) != "" {
 		return name
 	}

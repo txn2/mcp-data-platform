@@ -11,8 +11,12 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
+
+// fieldMessage is what a run's answer says of it in a sentence.
+const fieldMessage = "message"
 
 // StateFull is the include_state that returns the state objects.
 const StateFull = "full"
@@ -109,14 +113,18 @@ func Result(sc *script.Script, run *script.Run) map[string]any {
 		out["error"] = run.Error
 		out["cause"] = cause
 		out["retryable"] = runstate.CauseRetryable(cause)
-		out["message"] = FailureMessages[cause]
+		out[fieldMessage] = FailureMessages[cause]
 	case script.RunStatusRunning:
 		if msg := Liveness(run, time.Now()); msg != "" {
-			out["message"] = msg
+			out[fieldMessage] = msg
 		}
 	case script.RunStatusCanceled:
 		out["error"] = run.Error
-		out["message"] = "The run was canceled. The outputs it wrote before it stopped are listed and stand."
+		out[fieldMessage] = "The run was canceled. The outputs it wrote before it stopped are listed and stand."
+	default:
+		if msg := Waited(run); msg != "" {
+			out[fieldMessage] = msg
+		}
 	}
 	return out
 }
@@ -138,6 +146,10 @@ func Summary(sc *script.Script, run *script.Run) map[string]any {
 	if run.EventID != "" { // the event an event run was enqueued for (#2332)
 		out["event_source"], out["event_id"] = run.EventSource, run.EventID
 	}
+	if run.Data != nil { // the file version a data event run was started for (#2439)
+		out["data"] = run.Data
+	}
+	approvals(out, run)
 	if run.StartedAt != nil {
 		out["started_at"] = run.StartedAt.UTC()
 	}
@@ -216,3 +228,25 @@ func timeText(t *time.Time) string {
 	}
 	return t.UTC().Format(time.RFC3339)
 }
+
+// approvals adds what a run needed approved: the request it waits on, or
+// waited on, the run it goes on from (#2438), and the plan or the files' versions
+// it is about. get_run follows either run, manage_approval reads the request.
+func approvals(out map[string]any, run *script.Run) {
+	if run.RequestID != "" {
+		out["request_id"] = run.RequestID
+	}
+	if run.ContinuesRunID != "" {
+		out["continues_run_id"] = run.ContinuesRunID
+	}
+	if len(run.Metrics.Files) > 0 {
+		out["files"] = run.Metrics.Files
+	}
+	if run.Metrics.Plan != nil {
+		out["plan"] = run.Metrics.Plan
+	}
+}
+
+// Waited says what a run that waits on an approval, or waited, came to, ""
+// for any other run (#2438).
+func Waited(run *script.Run) string { return runwait.AnsweredText(run.Status, run.Metrics.Files) }

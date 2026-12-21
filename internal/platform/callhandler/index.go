@@ -3,6 +3,7 @@ package callhandler
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -140,6 +141,13 @@ func (x *Index) Any(connection string) bool {
 		}
 	}
 	return false
+}
+
+// Plans reports whether any enabled policy plans runs rather than deciding
+// their calls one at a time (#2438).
+func (x *Index) Plans() bool {
+	s := x.current()
+	return s != nil && slices.ContainsFunc(s.handlers, func(h Handler) bool { return h.Kind == KindPolicy && h.Plan })
 }
 
 // changeWait bounds how long a call waits for the read a heard change

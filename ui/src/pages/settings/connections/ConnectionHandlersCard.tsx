@@ -230,6 +230,7 @@ function MatchCell({ handler: h }: { handler: CallHandlerDetail }) {
       <span className="break-words font-mono text-xs">{operationsText(h)}</span>
       {h.conditions.length > 0 && <p className="break-words font-mono text-xs text-muted-foreground">where {conditionsText(h)}</p>}
       {h.kind === "policy" && h.items_path && <p className="text-xs text-muted-foreground">items: body.{h.items_path}</p>}
+      {h.kind === "policy" && h.plan && <p className="text-xs text-muted-foreground">plans whole automation runs</p>}
     </td>
   );
 }

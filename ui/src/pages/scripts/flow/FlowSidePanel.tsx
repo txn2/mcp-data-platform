@@ -8,6 +8,7 @@ import type {
   ScriptRunFlow,
 } from "@/api/portal/hooks/scriptFlow";
 import { Button } from "@/components/ui/button";
+import { runStatusLabel } from "../runFormat";
 import type { FlowView } from "./flowView";
 import { CallDetail } from "./CallDetail";
 import { Excerpt, Lines, Row, Rows, Swatch } from "./panelParts";
@@ -202,7 +203,7 @@ function RunSummary({ run }: { run: ScriptRunFlow }) {
   return (
     <div className="space-y-3" data-testid="flow-run-summary">
       <h4 className="font-medium">
-        Run of v{run.version}: {run.status}
+        Run of v{run.version}: {runStatusLabel(run.status).toLowerCase()}
       </h4>
       {run.cause && <p className="text-xs">Cause: {run.cause}</p>}
       {run.error && (
@@ -265,6 +266,16 @@ function RunRows({ stat }: { stat: FlowNodeRun | undefined }) {
         </Row>
       )}
       {stat.outputs > 0 && <Row label="Wrote">{stat.rows} rows</Row>}
+      {!!stat.planned_calls && <Row label="Planned">{stat.planned_calls}, recorded and not sent</Row>}
+      <FailureRows stat={stat} />
+    </>
+  );
+}
+
+// FailureRows are the calls refused at a card, and the run failing there.
+function FailureRows({ stat }: { stat: FlowNodeRun }) {
+  return (
+    <>
       {stat.failed_calls > 0 && (
         <Row label="Refused">
           {stat.failed_calls}

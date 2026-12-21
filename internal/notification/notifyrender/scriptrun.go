@@ -27,15 +27,17 @@ func scriptRunSubject(p notification.Payload) string {
 	return fmt.Sprintf("The %s %q failed", what, p.ItemTitle)
 }
 
-// Triggers a run alert names (script.TriggerSchedule, runstate.TriggerEvent),
-// spelled here for the reason the causes below are.
+// Triggers a run alert names (script.TriggerSchedule, runstate.TriggerEvent,
+// runstate.TriggerData, runwait.TriggerApproval), spelled here for the reason the causes below are.
 const (
 	triggerSchedule = "schedule"
 	triggerEvent    = "event"
+	triggerApproval = "approval"
+	triggerData     = "data"
 )
 
 // automationNoun is how an alert names the automation by what started the
-// run: a scheduled run's, an event run's, or neither for a row that predates
+// run: a scheduled run's, an event run's, a data event run's, or none of them for a row that predates
 // the trigger (#2876).
 func automationNoun(trigger string) string {
 	switch trigger {
@@ -43,6 +45,10 @@ func automationNoun(trigger string) string {
 		return "scheduled automation"
 	case triggerEvent:
 		return "event automation"
+	case triggerData:
+		return "data event automation"
+	case triggerApproval:
+		return "approved automation"
 	default:
 		return "automation"
 	}
@@ -63,6 +69,8 @@ func scriptRunOpening(trigger string) string {
 		return "The platform ran this automation on its schedule and the run did not finish."
 	case triggerEvent:
 		return "The platform ran this automation for an event its webhook source received, and the run did not finish."
+	case triggerApproval:
+		return "The platform started this run when what the automation planned was approved, and the run did not finish."
 	default:
 		return "A run of this automation that nobody started by hand did not finish."
 	}

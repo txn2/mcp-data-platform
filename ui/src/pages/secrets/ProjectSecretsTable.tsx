@@ -2,6 +2,7 @@ import { useProjectSecrets, useProjects, type ProjectSecret } from "@/api/portal
 import { byShortName, matchesSecret, SecretName, SecretReasons } from "@/components/projects/SecretReasons";
 import type { ProjectParam } from "@/components/projects/projectParam";
 import { relativeTime } from "@/components/provenance/parts";
+import { WaitingBadge } from "@/components/secrets/WaitingBadge";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Names, Personas } from "./SecretCells";
@@ -9,11 +10,25 @@ import { Names, Personas } from "./SecretCells";
 // ProjectSecretsTable is the Secrets page filtered to a project (#3158): the
 // secrets its work uses and the ones linked to it, each with why it is in the
 // project. An application's own secret is among them, marked with its
-// application and opening it, where it is managed.
-export function ProjectSecretsTable({ param, q, onNavigate }: { param: ProjectParam; q: string; onNavigate: (path: string) => void }) {
+// application and opening it, where it is managed. waiting names the stored
+// secrets with no value yet (#3199); an application's own always has one.
+export function ProjectSecretsTable({
+  param,
+  q,
+  waiting,
+  onlyWaiting,
+  onNavigate,
+}: {
+  param: ProjectParam;
+  q: string;
+  waiting: string[];
+  onlyWaiting: boolean;
+  onNavigate: (path: string) => void;
+}) {
   const { data, isLoading, error } = useProjectSecrets(param.project, param.sub);
   const all = data?.named ?? [];
-  const shown = all.filter((s) => matchesSecret(s, q)).sort(byShortName);
+  const waits = (s: ProjectSecret) => !s.application && waiting.includes(s.name);
+  const shown = all.filter((s) => matchesSecret(s, q) && (!onlyWaiting || waits(s))).sort(byShortName);
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (error) return <p className="text-sm text-destructive">{error.message}</p>;
   if (all.length === 0) return <NoneInProject id={param.project} />;
@@ -38,7 +53,7 @@ export function ProjectSecretsTable({ param, q, onNavigate }: { param: ProjectPa
             </TableRow>
           )}
           {shown.map((s) => (
-            <Row key={s.name} secret={s} onNavigate={onNavigate} />
+            <Row key={s.name} secret={s} waiting={waits(s)} onNavigate={onNavigate} />
           ))}
         </TableBody>
       </Table>
@@ -51,13 +66,14 @@ function NoneInProject({ id }: { id: string }) {
   return <p className="rounded-md border px-4 py-6 text-center text-sm text-muted-foreground">No secret belongs to {project?.name ?? "this project"}&apos;s work.</p>;
 }
 
-function Row({ secret: s, onNavigate }: { secret: ProjectSecret; onNavigate: (path: string) => void }) {
+function Row({ secret: s, waiting, onNavigate }: { secret: ProjectSecret; waiting: boolean; onNavigate: (path: string) => void }) {
   return (
     <TableRow>
       <TableCell className="max-w-64 whitespace-normal break-words">
         <span className="flex flex-wrap items-center gap-1.5">
           <SecretName secret={s} onNavigate={onNavigate} />
           {s.application && <Badge variant="outline">Application {s.application}</Badge>}
+          {waiting && <WaitingBadge />}
         </span>
         {s.description && <div className="text-xs text-muted-foreground">{s.description}</div>}
       </TableCell>

@@ -5,11 +5,13 @@
 package drafted
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
@@ -17,6 +19,12 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
+
+// toolName is the tool these answers are of.
+const toolName = "manage_script"
+
+// fieldFindings is what the gate found, in every answer that ran it.
+const fieldFindings = "findings"
 
 // Where a source came from, as an answer's source_used says it.
 const (
@@ -87,22 +95,33 @@ func Tested(report *scripttest.Report) map[string]any {
 	return out
 }
 
-// WouldSave adds to a dry-run patch's report what a save of after would say:
-// ok, save_refusal when it would be refused, and what the gate found. check
-// runs the gate, and only on a source that is a valid record and parses.
+// WouldSave adds to a dry-run patch's report what a save of after would say.
 func WouldSave(report map[string]any, after *script.Script, check func() scriptsave.Result) {
+	report["dry_run"] = true
+	_, ok := Verdict(report, after, check)
+	would := "go through"
+	if !ok {
+		would = "be refused, as save_refusal says"
+	}
+	report["message"] = "Dry run: a save of this would " + would + ". No version was created, and your pending change is as it was."
+}
+
+// Verdict adds to report what a save of after says: ok, save_refusal when it is
+// refused, and what the gate found, which it answers. check runs the gate, and
+// only on a source that is a valid record and parses.
+func Verdict(report map[string]any, after *script.Script, check func() scriptsave.Result) (gated scriptsave.Result, ok bool) {
 	maps.Copy(report, map[string]any{
-		"dry_run": true, "findings": []scriptrun.Finding{}, "differences": []string{}, "replayed": []string{},
+		fieldFindings: []scriptrun.Finding{}, "differences": []string{}, "replayed": []string{},
 	})
 	var refusal string
 	if err := after.Validate(); err != nil {
 		refusal = err.Error()
 	} else if parsed := scriptrun.Validate(after.Source); !parsed.OK {
-		refusal, report["findings"] = "the source does not parse, so it would not be saved", parsed.Findings
+		refusal, report[fieldFindings] = "the source does not parse, so it would not be saved", parsed.Findings
 	} else {
-		gated := check()
+		gated = check()
 		refusal = gated.Refusal
-		report["findings"] = gated.Lint.Findings
+		report[fieldFindings] = gated.Lint.Findings
 		report["shared_code"], report["shared_code_count"] = gated.SharedCode, gated.SharedKept
 		report["differences"], report["replayed"] = gated.Differences, gated.Replayed
 		if gated.Tests != nil {
@@ -113,9 +132,108 @@ func WouldSave(report map[string]any, after *script.Script, check func() scripts
 		}
 	}
 	report["ok"] = refusal == ""
-	would := "go through"
 	if refusal != "" {
-		report["save_refusal"], would = refusal, "be refused, as save_refusal says"
+		report["save_refusal"] = refusal
 	}
-	report["message"] = "Dry run: a save of this would " + would + ". No version was created, and your pending change is as it was."
+	return gated, refusal == ""
+}
+
+// Carried is what edits make of a pending change to saved: the change itself
+// when they are the ones it was made with, sent again, and otherwise the change
+// edited further.
+func Carried(saved, pending string, edits []textpatch.Edit, opts textpatch.Options) (textpatch.Result, error) {
+	if len(edits) == 0 {
+		return textpatch.Result{
+			Body: pending, Edits: []textpatch.EditResult{}, Diff: textpatch.UnifiedDiff(saved, pending, 0),
+			SizeBytes: len(pending), Lines: textpatch.CountLines(pending),
+		}, nil
+	}
+	if again, err := textpatch.Apply(saved, edits, opts); err == nil && scriptfmt.Format(again.Body) == pending {
+		again.Body = pending
+		return again, nil
+	}
+	return textpatch.Apply(pending, edits, opts)
+}
+
+// TestNotes carries the tests' report and the behavior comparison into a
+// response.
+func TestNotes(out map[string]any, res scriptsave.Result) {
+	if res.Tests != nil {
+		out["tests"] = res.Tests
+	}
+	if len(res.Differences) > 0 || len(res.Replayed) > 0 {
+		out["differences"] = res.Differences
+		out["replayed"] = res.Replayed
+	}
+	if res.ChangeNeeded {
+		out["change_needed"] = true
+	}
+}
+
+// GateNotes tells the author of a saved version what the gates did: what it
+// shares and is warned of, that the stored source is the formatted one, and
+// what TestNotes carries.
+func GateNotes(out map[string]any, sent string, gated scriptsave.Result) {
+	res := gated.Lint
+	out["shared_code"], out["shared_code_count"] = gated.SharedCode, gated.SharedKept // #2273, #3198
+	if len(res.Warnings) > 0 {
+		// Saved, with what the lint warns about: a warning never refuses a save.
+		out["warnings"] = res.Warnings
+	}
+	if res.Source != sent {
+		out["source_formatted"] = true
+		out["formatted_note"] = "The source was stored in the canonical format; read it back with get before patching it."
+	}
+	TestNotes(out, gated)
+}
+
+// Unparsed renders a validation refusal: the reason, plus the findings an
+// author needs to fix it, in one response so the fix takes one round trip.
+func Unparsed(reason string, report scriptrun.Report) map[string]any {
+	return map[string]any{
+		"status":      "invalid",
+		"message":     reason,
+		fieldFindings: report.Findings,
+		"help":        fmt.Sprintf("Call %s with command=help for the dialect contract and worked examples.", toolName),
+	}
+}
+
+// Refused renders a save the gate refused: the reason, every finding on
+// the formatted source (the refused ones as errors), and the tests' report and
+// behavior comparison when the gate got that far. The formatted source the
+// findings' lines refer to is echoed only when asked for (#2114): it is the
+// whole script again, and the line numbers say where to look.
+//
+// A gate that refuses a save makes the author change what they build, so the
+// first refusal in a session also says how to report a gate that forces a
+// workaround (#2885), for a persona that may post platform feedback.
+func Refused(ctx context.Context, res scriptsave.Result, verbose bool) map[string]any {
+	out := map[string]any{
+		"status":      "invalid",
+		"message":     res.Refusal,
+		fieldFindings: res.Lint.Findings,
+		"help": fmt.Sprintf("Fix what the message names and save again. Line numbers refer to the source as it is stored, "+
+			"in the canonical format; pass verbose=true to see it. Call %s with command=help for the rules.", toolName),
+	}
+	if verbose {
+		out["formatted_source"] = res.Lint.Source
+	}
+	if note := feedbackprompt.Gate(ctx); note != "" {
+		out["platform_feedback"] = note
+	}
+	TestNotes(out, res)
+	return out
+}
+
+// WithGateNote adds to a refusal of source over the size limit how to report
+// a limit that forces a workaround, the first time in a session (#2885). Any
+// other refusal is returned as it is.
+func WithGateNote(ctx context.Context, source, refusal string) string {
+	if len(source) <= script.MaxSourceBytes {
+		return refusal
+	}
+	if note := feedbackprompt.Gate(ctx); note != "" {
+		return refusal + " " + note
+	}
+	return refusal
 }

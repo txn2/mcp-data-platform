@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -178,6 +180,36 @@ func TestRecorderNamesNoResourceWhenArgumentsAreNotKept(t *testing.T) {
 				t.Errorf("the index text carries the marker: %q", IndexText(got))
 			}
 		})
+	}
+}
+
+// TestRecorderKeepsTheFilesSent: what the gateway reports a call sent is on its
+// record, and a call that reports none, or something else there, has none
+// (#3201).
+func TestRecorderKeepsTheFilesSent(t *testing.T) {
+	t.Parallel()
+	sent := []requestbody.Sent{{Part: "document", Reference: "mcp:resource:r1", Version: 3, Size: 4, SHA256: "ab"}}
+	for name, tc := range map[string]struct {
+		result any
+		want   []requestbody.Sent
+	}{
+		"as reported":   {map[string]any{requestbody.AuditKey: sent}, sent},
+		"another fact":  {map[string]any{"pages_fetched": 2}, nil},
+		"no result":     {nil, nil},
+		"not a list":    {map[string]any{requestbody.AuditKey: "x"}, nil},
+		"not even JSON": {map[string]any{requestbody.AuditKey: make(chan int)}, nil},
+	} {
+		store := &fakeStore{}
+		rec := NewRecorder(&fakeAudit{}, store, testURN, Exclusion{})
+		if err := rec.Log(context.Background(), audit.Event{
+			ID: "evt-f", ToolName: "api_invoke_endpoint", Connection: "sign", Success: true,
+			Parameters: map[string]any{"method": "POST", "path": "/envelopes", "result": tc.result},
+		}); err != nil {
+			t.Fatalf("Log: %v", err)
+		}
+		if got := store.inserted[0].FilesSent; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: files sent = %+v, want %+v", name, got, tc.want)
+		}
 	}
 }
 

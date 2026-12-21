@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useScriptConnections } from "@/api/portal/hooks/scripts";
 import type { ScriptContract, ScriptSchedule } from "@/api/portal/hooks/scripts";
 import { useSaveHandler, useSetHandlerEnabled } from "@/api/portal/hooks/scriptHandlers";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { asSentence } from "@/components/patterns/CodeText";
 import {
   DEFAULT_CADENCE,
   describeCron,
@@ -92,9 +93,10 @@ export function ScheduleHandler({ scriptId, contract, schedule, onDone }: Props)
           }
         />
 
-        {actions.error && (
+        {actions.failure && (
           <Alert variant="destructive">
-            <AlertDescription>{actions.error}</AlertDescription>
+            <AlertTitle>The schedule was not {actions.failure.not}</AlertTitle>
+            <AlertDescription>{asSentence(actions.failure.reason)}</AlertDescription>
           </Alert>
         )}
 
@@ -102,7 +104,7 @@ export function ScheduleHandler({ scriptId, contract, schedule, onDone }: Props)
           adding={!schedule}
           busy={busy}
           empty={toCron(current.cadence) === ""}
-          onCancel={onDone}
+          onCancel={schedule ? actions.discard : onDone}
         />
       </form>
     </div>
@@ -123,15 +125,16 @@ function useScheduleActions(
   // draft holds the owner's edits and nothing else, so a background refetch
   // cannot discard a schedule somebody is part-way through typing.
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   const current = draft ?? draftOf(schedule);
   const busy = save.isPending || pause.isPending;
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : "The change could not be saved");
+  const failed = (not: string) => (e: unknown) =>
+    setFailure({ not, reason: e instanceof Error ? e.message : "The change could not be saved" });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFailure(null);
     save.mutate(
       {
         kind: "schedule",
@@ -144,7 +147,7 @@ function useScheduleActions(
         ...(current.environment ? { environment: current.environment } : {}),
       },
       {
-        onError: fail,
+        onError: failed(schedule ? "saved" : "added"),
         onSuccess: () => {
           setDraft(null);
           onDone?.();
@@ -154,11 +157,28 @@ function useScheduleActions(
   };
 
   const togglePause = () => {
-    setError(null);
-    pause.mutate(!schedule?.enabled, { onError: fail });
+    setFailure(null);
+    pause.mutate(!schedule?.enabled, { onError: failed(schedule?.enabled ? "paused" : "resumed") });
   };
 
-  return { current, setDraft, busy, error, submit, togglePause };
+  // discard goes back to the schedule in force, and is offered only once there
+  // is something to go back from.
+  const changed = draft !== null || failure !== null;
+  const discard = changed
+    ? () => {
+        setDraft(null);
+        setFailure(null);
+      }
+    : undefined;
+
+  return { current, setDraft, busy, failure, submit, togglePause, discard };
+}
+
+// Failure is a change that was refused: what the schedule was not ("added",
+// "saved", "paused"), and the server's reason.
+interface Failure {
+  not: string;
+  reason: string;
 }
 
 // ScheduleHeader is the schedule in force and its pause control, nothing for
@@ -182,7 +202,7 @@ function ScheduleHeader({
 }
 
 // FormActions is the save, worded for adding a schedule or changing one, and
-// a Cancel for an addition.
+// a Cancel where there is something to cancel.
 function FormActions({
   adding,
   busy,
@@ -199,7 +219,7 @@ function FormActions({
       <Button type="submit" size="sm" disabled={busy || empty}>
         {adding ? "Add schedule" : "Update schedule"}
       </Button>
-      {adding && onCancel && (
+      {onCancel && (
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>

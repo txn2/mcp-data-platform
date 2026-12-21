@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { renderWithQuery, signIn } from "@/test/applicationHarness";
 import { lastSent, serveAttributes } from "@/test/attributeHarness";
 import { AttributesSettingsCard } from "./AttributesSettingsCard";
+import { goesWith } from "./DeleteGroup";
 import { appliesWords, counted, moved, optionWords } from "./catalogWords";
 
 // Settings > Attributes (#3156, #3157) against the admin mock routes. The
@@ -99,6 +100,66 @@ describe("the groups", () => {
     await group("Client project");
     expect(screen.getByRole("button", { name: "Move Client project" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Move Delivered on" })).toBeInTheDocument();
+  });
+});
+
+describe("deleting a group (#3206)", () => {
+  const ask = async (label: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: `Delete group ${label}` }));
+    return screen.findByRole("dialog", { name: `Delete ${label}?` });
+  };
+  const launch = {
+    id: "agr_launch", key: "launch-checks", label: "Launch checks", description: "", visibility: "readers" as const, kinds: ["site" as const], on_every_project: false,
+    attributes: [],
+  };
+
+  it("deletes a group nothing uses once confirmed, and says where it is gone from", async () => {
+    const sent = serveAttributes();
+    renderWithQuery(<AttributesSettingsCard isReadOnly={false} />);
+    await group("Client project");
+    fireEvent.click(screen.getByRole("button", { name: "New group" }));
+    const dialog = await screen.findByRole("dialog", { name: "New group" });
+    type(within(dialog).getByLabelText("Name"), "Launch checks");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await group("Launch checks");
+
+    let asked = await ask("Launch checks");
+    expect(asked).toHaveTextContent("It has no attributes. This cannot be undone.");
+    fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(lastSent(sent, "DELETE")).toBeUndefined();
+
+    asked = await ask("Launch checks");
+    fireEvent.click(within(asked).getByRole("button", { name: "Delete group" }));
+    expect((await screen.findByText("Launch checks was deleted.")).closest('[role="status"]')).toHaveTextContent("Launch checks was deleted.It is gone from this page, from Add attribute group on every kind of work, and from the filters.");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Launch checks" })).toBeNull());
+    expect(lastSent(sent, "DELETE")?.path).toBe("/api/v1/admin/attribute-groups/launch-checks");
+    fireEvent.click(screen.getByRole("button", { name: "New group" }));
+    expect(screen.queryByText("Launch checks was deleted.")).toBeNull();
+  });
+
+  it("keeps a group in use and says in its panel what uses it", async () => {
+    serveAttributes();
+    renderWithQuery(<AttributesSettingsCard isReadOnly={false} />);
+    const asked = await ask("Client project");
+    expect(asked).not.toHaveTextContent("No work holds a value");
+    fireEvent.click(within(asked).getByRole("button", { name: "Delete group" }));
+    const client = await group("Client project");
+    const refusal = await within(client).findByRole("alert");
+    expect(refusal).toHaveTextContent("Client project was not deleted");
+    expect(refusal).toHaveTextContent(/items use it: .*Clear them first, or retire its attributes/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says what goes with it", () => {
+    const named = (...labels: [string, number?][]) => ({
+      ...launch,
+      attributes: labels.map(([label, uses]) => ({ key: label, label, type: "text" as const, uses })) as never,
+    });
+    expect(goesWith(named(["Reviewer"]))).toBe("Its attribute, Reviewer, is deleted with it. No work holds a value of it.");
+    expect(goesWith(named(["Reviewer", 0], ["Review date", 0]))).toBe("Its 2 attributes, Reviewer and Review date, are deleted with it. No work holds a value of either.");
+    expect(goesWith(named(["A"], ["B"], ["C"]))).toBe("Its 3 attributes, A, B and C, are deleted with it. No work holds a value of any of them.");
+    expect(goesWith(named(["A", 2], ["B"]))).toBe("Its 2 attributes, A and B, are deleted with it.");
   });
 });
 

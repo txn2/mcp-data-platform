@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { useTestConnectionInstance } from "@/api/admin/hooks";
 import type { ConnectionTestResult } from "@/api/admin/types";
+import { isNotTested, NotTested } from "@/components/secrets/WaitingFor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Plug } from "lucide-react";
@@ -46,18 +47,25 @@ export function ConnectionTestButton({
     }
   }, [kind, name, test]);
 
+  // A connection waiting for a secret's value was not opened, so nothing is
+  // said about its upstream (#3199).
+  const notTested = isNotTested(result?.error) ? result?.error : undefined;
+
   return (
     <div className="space-y-3">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => void handleTest()}
-        disabled={test.isPending}
-      >
-        <Plug className="size-4" />
-        {test.isPending ? "Testing…" : "Test connection"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void handleTest()}
+          disabled={test.isPending}
+        >
+          <Plug className="size-4" />
+          {test.isPending ? "Testing…" : "Test connection"}
+        </Button>
+        {notTested && <NotTested answer={notTested} />}
+      </div>
 
       {failed && (
         <Alert variant="destructive">
@@ -66,17 +74,22 @@ export function ConnectionTestButton({
         </Alert>
       )}
 
-      {result && (
-        <Alert variant={result.ok ? "default" : "destructive"}>
-          <AlertTitle>
-            {result.ok ? "The connection answered" : "The connection did not answer"}
-          </AlertTitle>
-          <AlertDescription className="space-y-1">
-            {result.detail && <p>{result.detail}</p>}
-            {result.error && <p className="font-mono text-xs break-all">{result.error}</p>}
-          </AlertDescription>
-        </Alert>
-      )}
+      {result && !notTested && <TestAnswer result={result} />}
     </div>
+  );
+}
+
+// TestAnswer is what the opened connection said.
+function TestAnswer({ result }: { result: ConnectionTestResult }) {
+  return (
+    <Alert variant={result.ok ? "default" : "destructive"}>
+      <AlertTitle>
+        {result.ok ? "The connection answered" : "The connection did not answer"}
+      </AlertTitle>
+      <AlertDescription className="space-y-1">
+        {result.detail && <p>{result.detail}</p>}
+        {result.error && <p className="font-mono text-xs break-all">{result.error}</p>}
+      </AlertDescription>
+    </Alert>
   );
 }

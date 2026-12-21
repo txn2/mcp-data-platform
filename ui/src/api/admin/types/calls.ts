@@ -23,6 +23,16 @@ export interface CallArtifact {
   name: string;
 }
 
+/** One stored file a call sent (#3201): never its name, which the reader's own access gives. */
+export interface FileSent {
+  /** The part of the form it was; absent when it was the whole body. */
+  part?: string;
+  reference: string;
+  version: number;
+  size_bytes: number;
+  sha256: string;
+}
+
 export interface CallRecord {
   id: string;
   event_id: string;
@@ -37,6 +47,7 @@ export interface CallRecord {
   targets: string[];
   /** The connection does not keep what callers send (#3183). */
   arguments_not_kept?: boolean;
+  files_sent?: FileSent[];
   purpose?: string;
   user_id?: string;
   user_email?: string;

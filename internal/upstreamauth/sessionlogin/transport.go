@@ -250,8 +250,10 @@ func (t *sessionTransport) current(ctx context.Context) (sessionState, error) {
 	t.mu.Lock()
 	if err != nil {
 		// A caller that gave up did not learn anything about the
-		// credential, so its failure is not held against the next one.
-		if ctx.Err() == nil {
+		// credential, so its failure is not held against the next one. Nor
+		// is a sign-in that was never sent, its secret having no value yet:
+		// the next call after the value is entered signs in (#3199).
+		if ctx.Err() == nil && secretref.Waiting(err) == nil {
 			t.failErr, t.failedAt = err, t.now()
 		}
 		t.mu.Unlock()

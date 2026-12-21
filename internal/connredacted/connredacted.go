@@ -1,14 +1,15 @@
-// Package connredacted is what a save of a connection does with the fields the
-// admin API showed as "[REDACTED]": a form that was loaded and saved sends the
-// placeholder back, and the stored value takes its place, so a secret is never
-// overwritten with it. Which fields those are is the encryption layer's own
-// list (pkg/platform/fieldcrypt).
+// Package connredacted is how a connection's secret fields are read and saved
+// back through the admin API: a read shows each as "[REDACTED]" (Redact), a
+// form that was loaded and saved sends the placeholder back, and the stored
+// value takes its place (Fill), so a secret is never overwritten with it.
+// Which fields those are is the encryption layer's own list
+// (pkg/platform/fieldcrypt).
 package connredacted
 
 import "github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 
-// placeholder is what a secret field reads as.
-const placeholder = "[REDACTED]"
+// Placeholder is what a secret field reads as.
+const Placeholder = "[REDACTED]"
 
 // sensitiveKeys are the config keys that hold a secret, and nestedKeys those
 // whose value is a map of them.
@@ -21,7 +22,7 @@ var (
 func Held(config map[string]any) bool {
 	for _, key := range sensitiveKeys {
 		if v, ok := config[key]; ok {
-			if s, isStr := v.(string); isStr && s == placeholder {
+			if s, isStr := v.(string); isStr && s == Placeholder {
 				return true
 			}
 		}
@@ -35,20 +36,20 @@ func Held(config map[string]any) bool {
 }
 
 // nestedHeld reports whether any inner string value equals
-// placeholder. Used so an update that only re-asserts the existing
+// Placeholder. Used so an update that only re-asserts the existing
 // (redacted) header values triggers Fill and preserves
 // the stored secret instead of overwriting it with "[REDACTED]".
 func nestedHeld(raw any) bool {
 	switch v := raw.(type) {
 	case map[string]any:
 		for _, val := range v {
-			if s, ok := val.(string); ok && s == placeholder {
+			if s, ok := val.(string); ok && s == Placeholder {
 				return true
 			}
 		}
 	case map[string]string:
 		for _, s := range v {
-			if s == placeholder {
+			if s == Placeholder {
 				return true
 			}
 		}
@@ -61,7 +62,7 @@ func nestedHeld(raw any) bool {
 func Fill(submitted, existing map[string]any) map[string]any {
 	for _, key := range sensitiveKeys {
 		if v, ok := submitted[key]; ok {
-			if s, isStr := v.(string); isStr && s == placeholder {
+			if s, isStr := v.(string); isStr && s == Placeholder {
 				if existingVal, found := existing[key]; found {
 					submitted[key] = existingVal
 				}
@@ -78,7 +79,7 @@ func Fill(submitted, existing map[string]any) map[string]any {
 }
 
 // fillNested merges a submitted nested map with the stored
-// one: any inner string value equal to placeholder is replaced with
+// one: any inner string value equal to Placeholder is replaced with
 // the stored counterpart. Inner names absent from submitted are
 // dropped (operator deleted that header); names absent from existing
 // are kept (operator added a new header). Returns the submitted value
@@ -93,7 +94,7 @@ func fillNested(submitted, existing any) any {
 	existMap := asMap(existing)
 	for k, v := range subMap {
 		s, isStr := v.(string)
-		if !isStr || s != placeholder {
+		if !isStr || s != Placeholder {
 			continue
 		}
 		if existVal, ok := existMap[k]; ok {

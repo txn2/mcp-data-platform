@@ -11,6 +11,8 @@ import {
 import type { AuditEvent, AuditSortColumn, SortOrder } from "@/api/admin/types";
 import { formatDuration } from "@/lib/formatDuration";
 import { formatToolName } from "@/lib/formatToolName";
+import { isHeld } from "@/lib/heldCall";
+import { CallOutcomeBadge } from "@/components/cards/CallOutcomeBadge";
 import { PrincipalLabel } from "@/components/PrincipalLabel";
 import { COLUMNS, sourceLabel } from "./columns";
 
@@ -102,9 +104,7 @@ export function EventsTable({
               </TableCell>
               <TableCell className="px-3 text-right">{formatDuration(event.duration_ms)}</TableCell>
               <TableCell className="px-3 text-center">
-                <StatusBadge variant={event.success ? "success" : "error"}>
-                  {event.success ? "OK" : "ERR"}
-                </StatusBadge>
+                <CallOutcomeBadge success={event.success} held={isHeld(event)} />
               </TableCell>
               <TableCell className="px-3 text-center">
                 {event.enrichment_applied ? (

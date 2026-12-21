@@ -31,7 +31,8 @@ export function appliesWords(g: Pick<AttributeGroup, "kinds" | "on_every_project
   return `On ${listed(nouns)} that add it`;
 }
 
-function listed(words: string[]): string {
+/** listed is words as a sentence lists them: "a, b and c". */
+export function listed(words: string[]): string {
   return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 

@@ -1,6 +1,7 @@
 package drafted
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -8,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -96,4 +99,86 @@ func TestTested(t *testing.T) {
 	out = Tested(report)
 	assert.Equal(t, true, out["ok"])
 	assert.NotContains(t, out, "save_refusal")
+}
+
+// TestGateNotes_Warnings hands the author what the lint warned about on a
+// save it went through with.
+func TestGateNotes_Warnings(t *testing.T) {
+	out := map[string]any{}
+	GateNotes(out, "src", scriptsave.Result{Lint: scriptlint.Result{
+		Source:   "src",
+		Warnings: []scriptrun.Finding{{Rule: scriptlint.RuleStateDiscardedOnFail, Line: 3}},
+	}})
+	assert.Len(t, out["warnings"], 1)
+
+	none := map[string]any{}
+	GateNotes(none, "src", scriptsave.Result{Lint: scriptlint.Result{Source: "src"}})
+	assert.NotContains(t, none, "warnings")
+}
+
+// TestCarried: a pending change with nothing more, the edits it was made with
+// sent again, which are the change itself, and an edit made to it.
+func TestCarried(t *testing.T) {
+	const saved, pending = "x = 1\ny = 2\n", "x = 3\ny = 2\n"
+	replace := func(find, with string) []textpatch.Edit {
+		return []textpatch.Edit{{Op: textpatch.OpReplace, Find: find, Replace: with}}
+	}
+	for name, c := range map[string]struct {
+		edits []textpatch.Edit
+		want  string
+	}{
+		"none":            {want: pending},
+		"the same again":  {edits: replace("x = 1", "x=3"), want: pending},
+		"another":         {edits: replace("x = 3", "x = 4"), want: "x = 4\ny = 2\n"},
+		"one on the rest": {edits: replace("y = 2", "y = 5"), want: "x = 3\ny = 5\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := Carried(saved, pending, c.edits, textpatch.Options{})
+			require.NoError(t, err)
+			assert.Equal(t, c.want, res.Body)
+			assert.NotEmpty(t, res.Diff)
+			assert.Len(t, res.Edits, len(c.edits))
+		})
+	}
+	_, err := Carried(saved, pending, replace("absent", "z"), textpatch.Options{})
+	assert.Error(t, err)
+}
+
+// TestUnparsedAndRefused: a refusal carries the reason, the findings, and the
+// stored form only when asked for.
+func TestUnparsedAndRefused(t *testing.T) {
+	found := []scriptrun.Finding{{Rule: "syntax", Line: 2}}
+	out := Unparsed("it does not parse", scriptrun.Report{Findings: found})
+	assert.Equal(t, "it does not parse", out["message"])
+	assert.Equal(t, found, out["findings"])
+	assert.Contains(t, out["help"], "manage_script")
+
+	res := scriptsave.Result{Refusal: "a test fails", ChangeNeeded: true, Lint: scriptlint.Result{Source: "x = 1\n"}}
+	out = Refused(t.Context(), res, false)
+	assert.Equal(t, "a test fails", out["message"])
+	assert.Equal(t, true, out["change_needed"])
+	assert.NotContains(t, out, "formatted_source")
+	assert.Equal(t, "x = 1\n", Refused(t.Context(), res, true)["formatted_source"])
+}
+
+// TestGateNotes_WhatChangedAndWhatWasStored: a save says what the new version
+// does differently, that it still needs the person's agreement, and that the
+// stored source is not the one sent.
+func TestGateNotes_WhatChangedAndWhatWasStored(t *testing.T) {
+	out := map[string]any{}
+	GateNotes(out, "x=1", scriptsave.Result{
+		Lint: scriptlint.Result{Source: "x = 1\n"}, Tests: &scripttest.Report{}, Replayed: []string{"sr_1"}, ChangeNeeded: true,
+	})
+	assert.Equal(t, true, out["source_formatted"])
+	assert.Equal(t, []string{"sr_1"}, out["replayed"])
+	assert.Equal(t, true, out["change_needed"])
+	assert.Contains(t, out, "tests")
+}
+
+// TestWithGateNote_OutsideASession: a refusal is returned as it was written
+// when nobody is there to report to, over the size limit or under it.
+func TestWithGateNote_OutsideASession(t *testing.T) {
+	for _, source := range []string{"x = 1", strings.Repeat("x", script.MaxSourceBytes+1)} {
+		assert.Equal(t, "refused", WithGateNote(context.Background(), source, "refused"))
+	}
 }

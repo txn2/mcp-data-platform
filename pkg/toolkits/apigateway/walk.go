@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/pagewalk"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 )
 
 // pageRequester is the gateway's side of a page walk (issue #1535): it
@@ -31,6 +32,7 @@ func withTarget(in InvokeInput, t pagewalk.Target) InvokeInput {
 // Do implements pagewalk.Requester.
 func (r *pageRequester) Do(ctx context.Context, t pagewalk.Target) (*http.Response, error) {
 	r.last = withTarget(r.base, t)
+	ctx = requestbody.Without(ctx, "a page walk (paginate) sends no stored file")
 	req, err := buildUpstreamRequest(ctx, r.inv.cfg, r.inv.auth, catalogView{specs: r.inv.specs, webdavRoutes: r.inv.webdavRoutes}, r.last)
 	if err != nil {
 		return nil, err
@@ -87,7 +89,7 @@ func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) err
 	if in.Paginate == nil {
 		return nil, errors.New("apigateway: paginate block is required for a page walk")
 	}
-	if in.Paginate.In == pagewalk.InBody && !methodsAllowingBody[strings.ToUpper(strings.TrimSpace(in.Method))] {
+	if in.Paginate.In == pagewalk.InBody && !requestbody.MethodSends(strings.ToUpper(strings.TrimSpace(in.Method))) {
 		return nil, fmt.Errorf("apigateway: paginate.in is \"body\", but a %s request sends no body", strings.ToUpper(in.Method))
 	}
 	// A walk on one of the connection's additional hosts reads its next

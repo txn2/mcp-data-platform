@@ -82,13 +82,14 @@ func New(source ToolkitSource) *Reconciler {
 // what calls found the connection in (internal/connstate, #2444).
 // Toolkits that do not hold the connection are skipped, because removing an
 // absent connection is not a state-corrupting error (several toolkits return a
-// not-found error for it). Returns one Failure per toolkit whose
+// not-found error for it). One waiting for a secret's value is held without
+// being served, and is forgotten (#3199). Returns one Failure per toolkit whose
 // RemoveConnection returned an error, in registration order.
 func (r *Reconciler) Remove(kind, name string) []Failure {
 	connstate.Forget(kind, name)
 	var failures []Failure
 	for _, cm := range r.managers(kind) {
-		if !cm.HasConnection(name) {
+		if !cm.HasConnection(name) && waiting(cm, name) == nil {
 			continue
 		}
 		if err := cm.RemoveConnection(name); err != nil {
@@ -182,6 +183,14 @@ func upsertOne(cm toolkit.ConnectionManager, name string, config map[string]any)
 		return Failure{Phase: PhaseAdd, Err: err}, false
 	}
 	return Failure{}, true
+}
+
+// waiting is what cm says name waits for, nil when it waits for nothing.
+func waiting(cm toolkit.ConnectionManager, name string) error {
+	if w, ok := cm.(toolkit.ConnectionWaiter); ok {
+		return w.WaitingConnection(name)
+	}
+	return nil
 }
 
 // managers returns every registered toolkit of kind that implements

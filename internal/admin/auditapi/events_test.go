@@ -286,7 +286,7 @@ func TestGetAuditEvent(t *testing.T) {
 
 func TestGetAuditStats(t *testing.T) {
 	t.Run("returns stats", func(t *testing.T) {
-		aq := &mockAuditQuerier{countResult: 100}
+		aq := &mockAuditQuerier{countResult: 100, countFailed: 7}
 		h := testMux(Config{Events: aq})
 
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/audit/stats", http.NoBody)
@@ -299,7 +299,7 @@ func TestGetAuditStats(t *testing.T) {
 		// Both total and success count come from the same mock value
 		assert.Equal(t, 100, body.Total)
 		assert.Equal(t, 100, body.Success)
-		assert.Equal(t, 0, body.Failures)
+		assert.Equal(t, 7, body.Failures, "counted, so a held call is not one")
 	})
 
 	t.Run("returns 500 on total count error", func(t *testing.T) {

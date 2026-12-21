@@ -147,7 +147,7 @@ status.
 
 Below the details, on a script you own, is **Handlers**: what starts the script besides
 someone running it (#2435). Each handler is a row with its type badge (**Endpoint**,
-**Form**, **Schedule** or **Webhook**), what it answers to, and **On** or **Off**; opening
+**Form**, **Schedule**, **Webhook** or **Data event**), what it answers to, and **On** or **Off**; opening
 a row shows that kind's controls and **Delete**. **Add handler** offers each kind, and a
 kind you may not add is shown with the reason, such as an endpoint on a script that is not
 a form, which is an administrator's. A webhook handler you add names the source made for
@@ -167,6 +167,12 @@ that nothing starts the script but someone running it.
   none". The events themselves are still in the source, and the notice goes away with the
   next event that starts a run. See
   [Running one for each event](../scripts/running.md#running-one-for-each-event-a-webhook-source-stores).
+- A **data event** runs the script once for each new version of a resource or an asset
+  (#2439). You choose a file you own, and an administrator any. **Approvers** are the
+  people or personas asked when the automation needs a version approved; left empty, the
+  administrators are. Opening the row shows the file, its approvers and the last version it
+  ran for, and says when versions started no run and why. See
+  [Running one for each version of a file](../scripts/running.md#running-one-for-each-version-of-a-file).
 
 ### A schedule
 
@@ -316,7 +322,8 @@ recorded cannot be drawn on the cards: the diagram says so, dims nothing, and th
 groups its calls by tool. The drawn run is served at
 `GET /api/v1/portal/scripts/{id}/runs/{runID}/flow` to the script's owner and to
 administrators, and reads at most 10,000 of the run's calls, saying so when there were
-more. The run history the menu pages is
+more. A write a [planned run](../scripts/call-handlers.md#planning-a-whole-run) recorded
+is counted on its card as planned (`planned_calls`), never as failed (#2438). The run history the menu pages is
 `GET /api/v1/portal/scripts/{id}/runs?per_page=25&page=2&status=failed`, whose `total` is
 every run the filter matches.
 
@@ -453,6 +460,21 @@ while the run is queued or executing, and a control to stop it: Cancel run for a
 run, which then never starts, and Stop run for an executing one, which ends canceled
 within seconds and keeps what it already wrote (#1847). A run that handed a value back
 with `platform.result` shows it as Result (#1845).
+
+A run a policy plans (#2438) works out everything it would send before sending any of it.
+Over a policy's limit it reads **Waiting for approval**, with the calls and items it
+planned, and opening it follows the plan to its request and to the run that sent it. It
+ends **Approved**, **Declined**, **Withdrawn** or **Expired**; the run an approval started
+says how many of the approved calls it sent. A waiting run counts as neither a success nor
+a failure. See [planning a whole run](../scripts/call-handlers.md#planning-a-whole-run).
+
+A run whose script needs a version of a file approved (#2439) reads **Waiting for approval**
+too, naming the file and the version. Its request is on the **Approvals** page for the
+approvers and the administrators: who needs the version and how many runs wait, who saved
+it, and the version approved before. An approver who can open the file reads the version
+there and compares it with the one before; one who cannot is told so. Approving starts a
+run in place of each that waits. See
+[reading only an approved version](../scripts/running.md#reading-only-an-approved-version).
 
 A failed run says, under its error, whether running it again is expected to help (#1859):
 a service it called that was briefly unavailable reads "Temporary: ... the next run should

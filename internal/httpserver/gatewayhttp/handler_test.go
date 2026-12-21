@@ -109,6 +109,14 @@ func TestBuildInvokeArgs(t *testing.T) {
 			},
 		},
 		{
+			name:       "a stored file as the body reaches the tool arguments",
+			connection: "acme",
+			req:        invokeRequest{Method: "PUT", Path: "/files/a.pdf", BodyRef: "mcp:resource:r1"},
+			want: map[string]any{
+				"connection": "acme", "method": "PUT", "path": "/files/a.pdf", "body_ref": "mcp:resource:r1",
+			},
+		},
+		{
 			name:       "absent paginate adds no key",
 			connection: "acme",
 			req:        invokeRequest{Method: "GET", Path: "/v1/things", Paginate: nil},

@@ -471,7 +471,8 @@ func reverse(events []audit.Event) {
 
 // ranSomething reports whether an audit row is a call that ran. One answered
 // with input requests asked the client to confirm first and ran nothing
-// (#2586), so it is not a source of anything an asset holds, cited or not.
+// (#2586), and one a planned run recorded was never made (#2438), so neither
+// is a source of anything an asset holds, cited or not.
 func ranSomething(ev audit.Event) bool {
-	return ev.ErrorCategory != audit.CategoryInputRequired
+	return !ev.RanNothing()
 }

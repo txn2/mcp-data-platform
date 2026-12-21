@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -213,11 +214,15 @@ func TestPortalListScripts_EveryRowCarriesItsLastRun(t *testing.T) {
 		"script_1": {ID: "run_1", ScriptID: "script_1", Status: script.RunStatusFailed, Error: "boom"},
 		"script_2": {
 			ID: "run_2", ScriptID: "script_2", Status: script.RunStatusFailed, Error: "upstream down",
-			Cause: "upstream", RequestedBy: "carol@example.com", Progress: progress,
+			Cause: "upstream", RequestedBy: "carol@example.com", Progress: progress, RequestID: "apr_1",
+			Data:    map[string]any{"name": "salaries.csv", "version": 7},
+			Metrics: script.RunMetrics{Files: []runwait.File{{Name: "salaries.csv", Version: 7}}},
 		},
 	}}
 	rec := servePortal(t, portalDeps(store, runs, nil, owner), "/api/v1/portal/scripts")
 	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "salaries.csv", "a file another owner's run was about is not everybody's to know of (#2439)")
+	assert.NotContains(t, rec.Body.String(), "apr_1")
 	assert.ElementsMatch(t, []string{"script_1", "script_2"}, runs.latestFor)
 
 	var body portalScriptListResponse
@@ -516,14 +521,14 @@ func TestPortalListVersions_AnonymousOwnerIsNotEveryone(t *testing.T) {
 func TestPortalListOwnRuns_ScopeMineBindsTheCallersScripts(t *testing.T) {
 	finished := time.Date(2026, 8, 14, 7, 0, 0, 0, time.UTC)
 	runs := &stubRuns{runs: []script.Run{{
-		ID: "run_1", ScriptID: "script_1", Version: 3, Status: script.RunStatusFailed,
+		ID: "run_1", ScriptID: "script_1", ScriptName: "Daily Sales Report", ScriptOwner: "jane@example.com",
+		Version: 3, Status: script.RunStatusFailed,
 		Trigger: script.TriggerSchedule, FinishedAt: &finished,
 		Error:   "trino: table not found",
 		Metrics: script.RunMetrics{DurationMS: 1840},
 		Log:     "printed while working",
 	}}}
 	store := portalStore()
-	store.scripts[0].DisplayName = "Daily Sales Report"
 	rec := servePortal(t, portalDeps(store, runs, nil, owner), "/api/v1/portal/scripts/runs?scope=mine")
 	require.Equal(t, http.StatusOK, rec.Code)
 
@@ -538,22 +543,34 @@ func TestPortalListOwnRuns_ScopeMineBindsTheCallersScripts(t *testing.T) {
 	require.Len(t, body.Data, 1)
 	assert.Equal(t, "script_1", body.Data[0].ScriptID)
 	assert.Equal(t, "Daily Sales Report", body.Data[0].ScriptName)
+	assert.Equal(t, "jane@example.com", body.Data[0].OwnerEmail)
 	assert.Equal(t, "trino: table not found", body.Data[0].Error)
 	assert.Equal(t, portalOwnRunsLimit, body.Limit)
 	// The log is read one run at a time here too.
 	assert.NotContains(t, rec.Body.String(), "printed while working")
 }
 
-// A script nobody has named is listed under the name it was created with.
-func TestPortalListOwnRuns_FallsBackToTheScriptName(t *testing.T) {
-	runs := &stubRuns{runs: []script.Run{{ID: "run_1", ScriptID: "script_1"}}}
-	rec := servePortal(t, portalDeps(portalStore(), runs, nil, owner), "/api/v1/portal/scripts/runs")
+// TestPortalListOwnRuns_NamesComeWithTheRuns pins #3226: a row is named, and
+// read in full by its script's owner, from the run itself, whatever a list of
+// scripts would hold, and a run whose script is gone has an empty name.
+func TestPortalListOwnRuns_NamesComeWithTheRuns(t *testing.T) {
+	runs := &stubRuns{runs: []script.Run{
+		{ID: "run_1", ScriptID: "script_201", ScriptName: "Past the cap", ScriptOwner: "jane@example.com", RequestedBy: "carol@example.com"},
+		{ID: "run_2", ScriptID: "script_gone"},
+	}}
+	store := portalStore()
+	store.listErr = errors.New("the script list is not read")
+	rec := servePortal(t, portalDeps(store, runs, nil, owner), "/api/v1/portal/scripts/runs")
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var body portalOwnRunsResponse
 	decodeInto(t, rec, &body)
-	require.Len(t, body.Data, 1)
-	assert.Equal(t, "daily", body.Data[0].ScriptName)
+	require.Len(t, body.Data, 2)
+	assert.Equal(t, "Past the cap", body.Data[0].ScriptName)
+	assert.Equal(t, "jane@example.com", body.Data[0].OwnerEmail)
+	assert.Equal(t, "carol@example.com", body.Data[0].RequestedBy, "the script's owner reads its runs in full")
+	assert.Equal(t, "script_gone", body.Data[1].ScriptID)
+	assert.Contains(t, rec.Body.String(), `"script_name":""`, "a run whose script is gone says so with an empty name")
 }
 
 // A caller who owns no script and asks for their own must not fall through
@@ -572,12 +589,16 @@ func TestPortalListOwnRuns_OwningNothingBindsAnEmptySet(t *testing.T) {
 // An administrator reads every run, which is the reach their script listing
 // already has.
 func TestPortalListOwnRuns_AdministratorIsUnscoped(t *testing.T) {
-	runs := &stubRuns{}
+	runs := &stubRuns{runs: []script.Run{{ID: "run_c", ScriptID: "script_2", ScriptOwner: "carol@example.com", RequestedBy: "carol@example.com"}}}
 	rec := servePortal(t, portalDeps(portalStore(), runs, nil, admin), "/api/v1/portal/scripts/runs")
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	assert.Nil(t, runs.lastFilter.ScriptIDs)
 	assert.Empty(t, runs.lastFilter.ScriptID)
+	var body portalOwnRunsResponse
+	decodeInto(t, rec, &body)
+	require.Len(t, body.Data, 1)
+	assert.Equal(t, "carol@example.com", body.Data[0].RequestedBy, "another owner's run is read in full")
 }
 
 // Naming one script narrows the listing to it (#1407), which is the run log a
@@ -610,10 +631,10 @@ func TestPortalListOwnRuns_ANamedScriptStaysInsideTheScope(t *testing.T) {
 func TestPortalListOwnRuns_EveryReaderSeesEveryScriptsRuns(t *testing.T) {
 	runs := &stubRuns{runs: []script.Run{
 		{
-			ID: "run_c", ScriptID: "script_2", Status: script.RunStatusFailed, Error: "boom", RequestedBy: "carol@example.com",
+			ID: "run_c", ScriptID: "script_2", ScriptOwner: "carol@example.com", Status: script.RunStatusFailed, Error: "boom", RequestedBy: "carol@example.com",
 			Progress: &script.RunProgress{Message: "page 3"},
 		},
-		{ID: "run_j", ScriptID: "script_2", Status: script.RunStatusSucceeded, RequestedBy: "jane@example.com"},
+		{ID: "run_j", ScriptID: "script_2", ScriptOwner: "carol@example.com", Status: script.RunStatusSucceeded, RequestedBy: "jane@example.com"},
 	}}
 	store := portalStore()
 	rec := servePortal(t, portalDeps(store, runs, nil, owner), "/api/v1/portal/scripts/runs")
@@ -648,7 +669,7 @@ func TestPortalListOwnRuns_StoreFailures(t *testing.T) {
 	t.Run("the script listing", func(t *testing.T) {
 		store := portalStore()
 		store.listErr = errors.New("boom")
-		rec := servePortal(t, portalDeps(store, &stubRuns{}, nil, owner), "/api/v1/portal/scripts/runs")
+		rec := servePortal(t, portalDeps(store, &stubRuns{}, nil, owner), "/api/v1/portal/scripts/runs?scope=mine")
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	})
 	t.Run("the run listing", func(t *testing.T) {

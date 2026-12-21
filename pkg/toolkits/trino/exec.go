@@ -2,6 +2,7 @@
 package trino
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -262,15 +263,13 @@ func (t *Toolkit) execClient(connection string) (*trinoclient.Client, error) {
 	if t.manager == nil {
 		return nil, errors.New("no Trino client available")
 	}
-	var (
-		client *trinoclient.Client
-		err    error
-	)
-	if connection != "" {
-		client, err = t.manager.Client(connection)
-	} else {
-		client, err = t.manager.DefaultClient()
+	if err := t.waiting.Of(cmp.Or(connection, t.name)); err != nil {
+		return nil, err
 	}
+	if connection == "" && t.detached {
+		connection = t.name
+	}
+	client, err := t.manager.Client(connection)
 	if err != nil {
 		return nil, fmt.Errorf("resolving trino connection: %w", err)
 	}

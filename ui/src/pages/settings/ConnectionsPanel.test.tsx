@@ -107,3 +107,16 @@ describe("ConnectionsPanel search and filter (#2350)", () => {
     expect(params.get("type")).toBe("api");
   });
 });
+
+describe("ConnectionsPanel for connections waiting for a secret's value (#3199)", () => {
+  it("marks each in the list, and no other", () => {
+    vi.mocked(useEffectiveConnections).mockReturnValue({
+      data: connections.map((c) => ({ ...c, waiting_for: c.name === "billing" || c.name === "acme-drop" ? ["key"] : [] })),
+      isLoading: false,
+      isFetching: false,
+    } as unknown as ReturnType<typeof useEffectiveConnections>);
+    renderWithQuery(<ConnectionsPanel onNavigate={vi.fn()} />);
+    const marked = screen.queryAllByRole("button").filter((b) => b.textContent?.includes("Waiting for a value"));
+    expect(marked.map((b) => b.textContent!.split("Waiting")[0])).toEqual(["billing", "acme-drop"]);
+  });
+});

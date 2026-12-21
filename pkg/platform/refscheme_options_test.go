@@ -19,13 +19,17 @@ func TestReferenceSchemeOptions(t *testing.T) {
 	if o.Canonical(context.Background()) || o.Canonical(middleware.WithSource(context.Background(), middleware.SourceREST)) {
 		t.Error("an agent's or a REST caller's session is canonical")
 	}
+	author, run := o.Verbatim["manage_script"], o.Verbatim["run_script"]
 	for _, f := range []string{"source", "edits", "log", "result", "tests"} {
-		if !slices.Contains(o.Verbatim["manage_script"], f) {
-			t.Errorf("manage_script does not keep %s verbatim", f)
+		if !slices.Contains(author.Results, f) {
+			t.Errorf("manage_script's results do not keep %s verbatim", f)
 		}
 	}
-	if slices.Contains(o.Verbatim["run_script"], "source") || !slices.Contains(o.Verbatim["run_script"], "log") {
-		t.Errorf("run_script's verbatim fields: %v", o.Verbatim["run_script"])
+	if !slices.Contains(author.Arguments, "source") || slices.Contains(author.Arguments, "state") || len(run.Arguments) != 0 {
+		t.Errorf("arguments kept verbatim: manage_script %v, run_script %v", author.Arguments, run.Arguments)
+	}
+	if slices.Contains(run.Results, "source") || !slices.Contains(run.Results, "log") {
+		t.Errorf("run_script's verbatim result fields: %v", run.Results)
 	}
 	if !slices.Equal(o.PlatformText, []string{defaultInitTool}) {
 		t.Errorf("platform text tools: %v", o.PlatformText)

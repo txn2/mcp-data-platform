@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // ErrDeleteContent marks a delete that failed while removing the stored
@@ -46,6 +48,10 @@ func (d Deps) RecordDeleted(ctx context.Context, res *Resource, claims Claims) {
 // route answers its client before it runs them, and a tool call runs them
 // before it reports.
 func DeleteResource(ctx context.Context, deps Deps, res *Resource) error {
+	ctx, res, err := asStored(ctx, deps, res)
+	if err != nil {
+		return err
+	}
 	if err := deleteAllBlobs(ctx, deps, res); err != nil {
 		return fmt.Errorf("removing the resource's stored objects: %w (%w)", err, ErrDeleteContent)
 	}
@@ -53,6 +59,21 @@ func DeleteResource(ctx context.Context, deps Deps, res *Resource) error {
 		return fmt.Errorf("deleting the resource record: %w", err)
 	}
 	return nil
+}
+
+// asStored is res as its row holds it, and the context to read its versions
+// with. A script run held to an older version of the file (#2439) was shown
+// that one, and what is deleted, or compared with an upload, is what is stored.
+func asStored(ctx context.Context, deps Deps, res *Resource) (context.Context, *Resource, error) {
+	if _, held := producedby.RunOf(ctx).Held(producedby.TargetResource, res.ID); !held {
+		return ctx, res, nil
+	}
+	ctx = producedby.AsStored(ctx)
+	stored, err := deps.Store.Get(ctx, res.ID)
+	if err != nil {
+		return ctx, nil, fmt.Errorf("reading the resource as it is stored: %w", err)
+	}
+	return ctx, stored, nil
 }
 
 // deleteAllBlobs removes the head blob and every recorded version's blob.

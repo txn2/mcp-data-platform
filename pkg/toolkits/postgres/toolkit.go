@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connprobe"
 	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
@@ -84,6 +85,10 @@ type Toolkit struct {
 	guard   atomic.Pointer[ConnectGuard]
 	metrics atomic.Pointer[observability.Metrics]
 	dbCfg   observability.DBConfig
+
+	// waiting are the connections with no pool because a secret they name has
+	// no value yet (#3199).
+	waiting secretref.WaitingConnections
 }
 
 // conn is one connection in service: its configuration, its pool, and the
@@ -132,6 +137,9 @@ func NewMulti(cfg MultiConfig) *Toolkit {
 		dbCfg:       observability.DBConfigFromEnv(),
 	}
 	t.catchUp = conncatchup.New(&t.changes, Kind, ErrConnectionNotFound)
+	for name, err := range cfg.Unread {
+		t.waiting.Note(name, err)
+	}
 	names := make([]string, 0, len(cfg.Instances))
 	for name := range cfg.Instances {
 		names = append(names, name)
@@ -294,6 +302,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 // AddConnection implements toolkit.ConnectionManager.
 func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 	cfg, err := parseFilled(name, config)
+	t.waiting.Note(name, err)
 	if err != nil {
 		return err
 	}
@@ -315,9 +324,19 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 // pool replaces the old one, which closes once its statements in flight end.
 // The same configuration again keeps the live pool: a replica that took a
 // connection on from the store hears the saving replica's announcement next,
-// and closing the pool then fails a call that had looked it up.
+// and closing the pool then fails a call that had looked it up. A
+// configuration that now names a secret with no value takes the old pool out
+// of service: the credential it holds is no longer the connection's (#3199).
 func (t *Toolkit) UpdateConnection(name string, config map[string]any) error {
 	cfg, err := parseFilled(name, config)
+	t.waiting.Note(name, err)
+	if waiting := secretref.Waiting(err); waiting != nil {
+		if t.HasConnection(name) {
+			_ = t.RemoveConnection(name)
+			t.waiting.Note(name, err)
+		}
+		return waiting
+	}
 	if err != nil {
 		return err
 	}
@@ -348,11 +367,44 @@ func (t *Toolkit) RemoveConnection(name string) error {
 	c, ok := t.connections[name]
 	delete(t.connections, name)
 	t.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("removing %s: %w", name, ErrConnectionNotFound)
+	waited := t.waiting.Of(name) != nil
+	t.waiting.Note(name, nil)
+	if ok {
+		go c.close()
+		return nil
 	}
-	go c.close()
-	return nil
+	if waited {
+		return nil
+	}
+	return fmt.Errorf("removing %s: %w", name, ErrConnectionNotFound)
+}
+
+// WaitingConnection implements toolkit.ConnectionWaiter.
+func (t *Toolkit) WaitingConnection(name string) error { return t.waiting.Of(name) }
+
+// KnowsConnection reports whether name is an application database here:
+// served, or saved and waiting for a secret's value, which a statement on it
+// is then refused for by name.
+func (t *Toolkit) KnowsConnection(ctx context.Context, name string) bool {
+	return t.ServesConnection(ctx, name) || t.waiting.Of(name) != nil
+}
+
+// notServed refuses a statement on a connection this toolkit has no pool for:
+// naming the secret it waits for, or that no database has the name.
+func (t *Toolkit) notServed(connection string) *RefusedError {
+	if err := t.waiting.Of(connection); err != nil {
+		return &RefusedError{Code: CodeSecretWaiting, msg: err.Error()}
+	}
+	return &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf("%s: no application database named %q", errPrefix, connection)}
+}
+
+// notFound is notServed for a caller that tells a connection that does not
+// exist from one that could not be reached.
+func (t *Toolkit) notFound(connection string) error {
+	if err := t.waiting.Of(connection); err != nil {
+		return err
+	}
+	return fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
 }
 
 // HasConnection implements toolkit.ConnectionManager.
@@ -367,9 +419,15 @@ func (t *Toolkit) HasConnection(name string) bool {
 // when its configuration does not parse, and when its database answers and is
 // the platform's own or on a server older than MinServerMajor. A database
 // that does not answer is not refused here: both checks run again on every
-// connection the pool opens.
+// connection the pool opens. One naming a secret with no value yet is judged
+// on the rest of its configuration and not opened (#3199).
 func (t *Toolkit) ValidateConnection(name string, config map[string]any) error {
 	cfg, err := parseFilled(name, config)
+	if secretref.Waiting(err) != nil {
+		// The references stand in for the values, which no check here reads.
+		_, err = ParseConfig(config)
+		return err
+	}
 	if err != nil {
 		return err
 	}
@@ -418,6 +476,9 @@ const probeSQL = "/* mcp-data-platform */ SELECT current_setting('server_version
 // server its version and the database and user it reached, and reports them.
 func (t *Toolkit) ProbeConnection(ctx context.Context, name string) connprobe.Result {
 	c, ok := t.lookup(name)
+	if waiting := t.waiting.Of(name); waiting != nil {
+		return connprobe.Failure(waiting.Error(), nil)
+	}
 	if !ok {
 		return connprobe.Failure(fmt.Sprintf("connection %q is not served by this toolkit", name), nil)
 	}
@@ -472,6 +533,7 @@ var (
 	_ toolkit.ConnectionManager   = (*Toolkit)(nil)
 	_ toolkit.ConnectionUpdater   = (*Toolkit)(nil)
 	_ toolkit.ConnectionValidator = (*Toolkit)(nil)
+	_ toolkit.ConnectionWaiter    = (*Toolkit)(nil)
 	_ toolkit.ConnectionLister    = (*Toolkit)(nil)
 	_ connprobe.Prober            = (*Toolkit)(nil)
 )

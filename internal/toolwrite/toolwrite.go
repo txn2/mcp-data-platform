@@ -244,6 +244,10 @@ var readOnlyTools = map[string]bool{
 	// platform.read_resource (#2616): a managed resource's bytes, read through
 	// the run's resources/read. It is a host call, not a tool.
 	"resource.read": true,
+	// platform.require_approved (#2439): whether a version of a file is
+	// approved. The request a run files for one that is not is the run's own,
+	// after it has stopped. It is a host call, not a tool.
+	"approval.require": true,
 	// platform.transaction's steps that write nothing themselves (#2402):
 	// opening the transaction, a read in it, and ending it. A write in it is
 	// appdb.tx_execute, which the barrier refuses in a draft, so a commit

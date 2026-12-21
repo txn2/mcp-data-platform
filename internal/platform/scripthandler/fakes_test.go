@@ -43,6 +43,7 @@ type world struct {
 	bindings  *bindings
 	schedules *schedules
 	webhooks  *webhooks
+	data      *dataEvents
 	rule      *rule
 	sources   *sourceList
 	calls     *calls
@@ -57,6 +58,7 @@ func newWorld() *world {
 	w.bindings = &bindings{w: w, byID: map[string]epbinding.Binding{}}
 	w.schedules = &schedules{w: w, byID: map[string]script.Schedule{}}
 	w.webhooks = &webhooks{w: w, byID: map[string]scriptevents.Handler{}}
+	w.data = &dataEvents{w: w, files: map[string]scriptevents.StoredFile{}, byID: map[string]scriptevents.DataHandler{}}
 	w.rule = &rule{}
 	w.sources = &sourceList{}
 	w.calls = &calls{w: w, byID: map[string]callhandler.Handler{}}
@@ -87,7 +89,7 @@ func (w *world) add(id, name, owner, source string) *script.Script {
 func (w *world) service() *Service {
 	return &Service{
 		View: view{w}, Scripts: scripts{w}, Endpoints: &epcmd.Handler{Store: w.bindings, BaseURL: "https://data.example.com"},
-		Schedules: w.schedules, Webhooks: w.webhooks, Sources: w.rule, SourceList: w.sources,
+		Schedules: w.schedules, Webhooks: w.webhooks, Data: w.data, Sources: w.rule, SourceList: w.sources,
 		Now: func() time.Time { return fakeEpoch }, Calls: w.calls, Versions: w.versions,
 	}
 }
@@ -144,6 +146,9 @@ func (v view) rows() []Handler {
 	}
 	for _, h := range v.w.webhooks.byID {
 		row(h.ID, KindWebhook, KindWebhook, h.ScriptID, h.Source, h.Enabled, h.CreatedBy, h.CreatedAt)
+	}
+	for _, h := range v.w.data.byID {
+		row(h.ID, KindData, KindData, h.ScriptID, h.File, h.Enabled, h.CreatedBy, h.CreatedAt)
 	}
 	for _, h := range v.w.calls.byID {
 		row(h.ID, h.Kind, h.Kind, h.ScriptID, h.Connection, h.Enabled, h.CreatedBy, h.CreatedAt)

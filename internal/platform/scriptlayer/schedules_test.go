@@ -237,7 +237,7 @@ func TestScheduleSet_AScriptHoldsSeveralCadences(t *testing.T) {
 	require.Len(t, all, 2)
 
 	again := scheduleSet(t, h, authorCtx(), manageScriptInput{Cron: "@daily"})
-	assert.Contains(t, again["error"], fmt.Sprintf("already has schedule handler %s on @daily", daily["handler"]))
+	assert.Contains(t, again["error"], fmt.Sprintf("already runs on this schedule: handler %s, @daily in UTC", daily["handler"]))
 
 	dailyID, _ := daily["handler"].(string)
 	require.NotEmpty(t, dailyID)

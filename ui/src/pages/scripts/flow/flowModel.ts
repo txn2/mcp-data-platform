@@ -99,12 +99,14 @@ export function formatDuration(ms: number): string {
 }
 
 // runChip is what one run did at a card, as its chip: the calls, how many of
-// them failed (#1933), and their time; or the rows it wrote; or that it ran.
+// them failed (#1933) or were planned and not sent (#2438), and their time; or
+// the rows it wrote; or that it ran.
 export function runChip(stat: FlowNodeRun | undefined): string | null {
   if (!stat) return null;
   if (stat.calls > 0) {
     const failed = stat.failed_calls > 0 ? ` · ${stat.failed_calls} failed` : "";
-    return `${stat.calls} call${stat.calls === 1 ? "" : "s"}${failed} · ${formatDuration(stat.duration_ms)}`;
+    const planned = stat.planned_calls ? ` · ${stat.planned_calls} planned` : "";
+    return `${stat.calls} call${stat.calls === 1 ? "" : "s"}${failed}${planned} · ${formatDuration(stat.duration_ms)}`;
   }
   if (stat.outputs > 0) return `${stat.rows} row${stat.rows === 1 ? "" : "s"}`;
   return stat.reached ? "ran" : null;
@@ -287,12 +289,20 @@ export function excerpt(source: string, line: number, before: number, after: num
   return out.join("\n");
 }
 
+// callFailed is whether a call was made and did not succeed: one a planned run
+// recorded was not made (#2438).
+export function callFailed(call: { success: boolean; planned?: boolean }): boolean {
+  return !call.success && !call.planned;
+}
+
 // CallGroup is the calls of one tool a run made that no card made (#1972),
 // counted rather than listed one per line.
 export interface CallGroup {
   tool: string;
   succeeded: number;
   failed: number;
+  // planned counts the writes a planned run recorded instead of making.
+  planned: number;
   // errors counts each failure message, most frequent first.
   errors: { error: string; count: number }[];
   medianMS: number;
@@ -312,14 +322,16 @@ export function groupCalls(calls: FlowOtherCall[]): CallGroup[] {
   for (const [tool, list] of byTool) {
     const errors = new Map<string, number>();
     for (const c of list) {
-      if (!c.success) errors.set(c.error || "no message", (errors.get(c.error || "no message") ?? 0) + 1);
+      if (callFailed(c)) errors.set(c.error || "no message", (errors.get(c.error || "no message") ?? 0) + 1);
     }
     const durations = list.map((c) => c.duration_ms).sort((a, b) => a - b);
-    const failed = list.filter((c) => !c.success).length;
+    const failed = list.filter(callFailed).length;
+    const planned = list.filter((c) => c.planned).length;
     out.push({
       tool,
-      succeeded: list.length - failed,
+      succeeded: list.length - failed - planned,
       failed,
+      planned,
       errors: [...errors].map(([error, count]) => ({ error, count })).sort((a, b) => b.count - a.count),
       medianMS: durations[Math.floor((durations.length - 1) / 2)] ?? 0,
       totalMS: durations.reduce((s, d) => s + d, 0),
@@ -337,5 +349,6 @@ export function callGroupText(g: CallGroup): string {
     const why = g.errors.map((e) => `${e.error} ${e.count}`).join(", ");
     parts.push(`${g.failed} failed (${why})`);
   }
+  if (g.planned > 0) parts.push(`${g.planned} planned and not sent`);
   return `${g.tool}: ${parts.join(", ")}, median ${formatDuration(g.medianMS)}`;
 }

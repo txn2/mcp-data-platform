@@ -17,6 +17,10 @@ export interface Secret {
   name: string;
   description: string;
   kind: SecretKind;
+  /** waiting is a secret created with no value yet (#3199): every call that needs it is refused until one is entered. */
+  waiting: boolean;
+  /** created_by_agent is an agent having created it for created_by. */
+  created_by_agent?: boolean;
   totp?: TOTPParams;
   allow_connections: string[];
   allow_personas: string[];
@@ -30,11 +34,12 @@ export interface SecretList {
   secrets: Secret[];
 }
 
-/** SecretInput is a create or a change; value is omitted to keep the stored one. */
+/** SecretInput is a create or a change; value is omitted to keep the stored one. waiting creates the secret without its value, to be entered later. */
 export interface SecretInput {
   description: string;
   kind?: SecretKind;
   value?: string;
+  waiting?: boolean;
   allow_connections: string[];
   allow_personas: string[];
 }

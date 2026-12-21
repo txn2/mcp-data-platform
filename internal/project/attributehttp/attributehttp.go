@@ -59,6 +59,7 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	manage("GET "+admin, a.catalog)
 	manage("POST "+admin, a.addGroup)
 	manage("PUT "+admin+"/{group}", a.saveGroup)
+	manage("DELETE "+admin+"/{group}", a.deleteGroup)
 	manage("PUT "+admin+"-order", a.orderGroups)
 	manage("POST "+admin+"/{group}/attributes", a.addAttribute)
 	manage("PUT "+admin+"/{group}/attributes/{attribute}", a.saveAttribute)
@@ -106,6 +107,7 @@ func answer(w http.ResponseWriter, r *http.Request, h asked, who project.Actor) 
 	v, err := h(r, who)
 	var refused *attribute.RefusedError
 	var alike *attribute.AlikeError
+	var inUse *attribute.InUseError
 	switch {
 	case err == nil:
 		httpjson.WriteJSON(w, http.StatusOK, v)
@@ -113,6 +115,8 @@ func answer(w http.ResponseWriter, r *http.Request, h asked, who project.Actor) 
 		httpjson.WriteError(w, http.StatusBadRequest, refused.Msg)
 	case errors.As(err, &alike):
 		httpjson.WriteJSON(w, http.StatusConflict, AlikeAnswer{Detail: alike.Error(), Names: alike.Names})
+	case errors.As(err, &inUse):
+		httpjson.WriteError(w, http.StatusConflict, inUse.Msg)
 	case errors.Is(err, attribute.ErrNotFound):
 		httpjson.WriteError(w, http.StatusNotFound, "no such item")
 	case errors.Is(err, attribute.ErrNotAllowed):

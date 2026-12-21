@@ -36,7 +36,9 @@ type Config struct {
 
 // reporter is the part of the postgres toolkit these routes read.
 type reporter interface {
-	HasConnection(name string) bool
+	// KnowsConnection includes a connection that waits for a secret's value,
+	// whose reads are refused naming the secret (#3199).
+	KnowsConnection(ctx context.Context, name string) bool
 	Report(ctx context.Context, connection, schema string) (*postgreskit.SchemaReport, error)
 	PendingPlan(ctx context.Context, connection, schema string) (*postgreskit.Plan, error)
 }
@@ -155,7 +157,7 @@ func (h *handler) toolkitFor(ctx context.Context, name string) reporter {
 		h.cfg.CatchUp.TakeOn(ctx, postgreskit.Kind, name)
 	}
 	for _, tk := range h.cfg.Toolkits() {
-		if r, ok := tk.(reporter); ok && r.HasConnection(name) {
+		if r, ok := tk.(reporter); ok && r.KnowsConnection(ctx, name) {
 			return r
 		}
 	}

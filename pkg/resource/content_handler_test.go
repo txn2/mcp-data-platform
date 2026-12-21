@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/exporttrunc"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // --- fakes ---
@@ -79,11 +81,13 @@ func (f *fakeVersions) AddRevision(_ context.Context, rev Revision) (*Version, e
 	return &v, nil
 }
 
-func (f *fakeVersions) ListVersions(_ context.Context, resourceID string) ([]Version, error) {
+func (f *fakeVersions) ListVersions(ctx context.Context, resourceID string) ([]Version, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	out := append([]Version(nil), f.byResource[resourceID]...)
+	out := slices.DeleteFunc(slices.Clone(f.byResource[resourceID]), func(v Version) bool {
+		return !producedby.RunOf(ctx).Reads(producedby.TargetResource, resourceID, v.Version)
+	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Version > out[j].Version })
 	return out, nil
 }
@@ -805,6 +809,59 @@ func TestDelete_RemovesEveryVersionBlob(t *testing.T) {
 	}
 	if len(s3.objects) != 0 {
 		t.Errorf("objects left in storage = %d, want 0: deleting a resource must not orphan its version blobs", len(s3.objects))
+	}
+}
+
+// heldTo is a script run held to version n of the file (#2439), its bytes as
+// they are stored.
+func (f *fakeVersions) heldTo(id string, n int) context.Context {
+	run := &producedby.Run{ID: "sr_1"}
+	for _, v := range f.byResource[id] {
+		if v.Version == n {
+			run.Hold(producedby.TargetResource, id, producedby.HeldVersion{Version: n, SizeBytes: v.SizeBytes, ContentType: v.MIMEType, Key: v.S3Key})
+		}
+	}
+	return producedby.InRun(context.Background(), run)
+}
+
+// A run held to an older version deletes what is stored, the newer version it
+// may not read included.
+func TestDelete_ByARunHeldToAnOlderVersionLeavesNothing(t *testing.T) {
+	fx := newVersionedHandler(t, okExtractor)
+	seedVersionedResource(t, fx.store, fx.s3, fx.versions)
+	for i := range 2 {
+		req := buildMultipartRequest(t, nil, fmt.Appendf(nil, "rev-%d", i), "f.csv")
+		req.URL.Path = "/api/v1/resources/res-1/content"
+		fx.handler.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	ctx := fx.versions.heldTo("res-1", 1)
+	if kept, _ := fx.versions.ListVersions(ctx, "res-1"); len(kept) != 1 {
+		t.Fatalf("the run is served %d versions, want the one it is held to", len(kept))
+	}
+
+	w := httptest.NewRecorder()
+	fx.handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodDelete, "/api/v1/resources/res-1", nil))
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204: %s", w.Code, w.Body.String())
+	}
+	if len(fx.s3.objects) != 0 {
+		t.Errorf("objects left in storage = %d, want 0", len(fx.s3.objects))
+	}
+}
+
+// The file as it is stored is read before anything of it is removed, so a
+// failure leaves it whole.
+func TestDelete_ByAHeldRunOfAFileAlreadyGone(t *testing.T) {
+	fx := newVersionedHandler(t, okExtractor)
+	seedVersionedResource(t, fx.store, fx.s3, fx.versions)
+	res, ctx := fx.store.resources["res-1"], fx.versions.heldTo("res-1", 1)
+	delete(fx.store.resources, "res-1")
+	stored := len(fx.s3.objects)
+	if err := DeleteResource(ctx, fx.handler.deps, res); err == nil || len(fx.s3.objects) != stored {
+		t.Errorf("err = %v with %d of %d objects left", err, len(fx.s3.objects), stored)
+	}
+	if _, err := headSHA256(ctx, fx.handler.deps, res); err == nil {
+		t.Error("the stored version of a file that is gone was read")
 	}
 }
 

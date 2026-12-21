@@ -73,6 +73,7 @@ type Kit interface {
 	appdbconsole.Signaller
 	appdbconsole.Transactor
 	HasConnection(name string) bool
+	WaitingConnection(name string) error
 	ListConnections() []toolkit.ConnectionDetail
 	TestLeftovers(ctx context.Context, connection string) (*postgres.TestLeftovers, error)
 	RemoveTestLeftovers(ctx context.Context, connection string) (int, error)
@@ -141,13 +142,19 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 }
 
 // kitFor is the toolkit serving the request's connection, answering 404
-// when there is none.
+// when there is none, and 409 for one that waits for a secret's value (#3199).
 func (h *handler) kitFor(w http.ResponseWriter, r *http.Request) (Kit, string, bool) {
 	name := r.PathValue("name")
 	if h.cfg.TakeOn != nil {
 		h.cfg.TakeOn(r.Context(), postgres.Kind, name)
 	}
 	kit := h.cfg.Kit()
+	if kit != nil && !kit.HasConnection(name) {
+		if waiting := kit.WaitingConnection(name); waiting != nil {
+			httpjson.WriteError(w, http.StatusConflict, waiting.Error())
+			return nil, "", false
+		}
+	}
 	if kit == nil || !kit.HasConnection(name) {
 		httpjson.WriteError(w, http.StatusNotFound, "no application database named "+name)
 		return nil, "", false
@@ -164,6 +171,7 @@ func (h *handler) kitFor(w http.ResponseWriter, r *http.Request) (Kit, string, b
 // @Param        name  path  string  true  "Application database connection name"
 // @Success      200  {object}  appdbhealth.Report
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/connection-instances/appdb/{name}/health [get]
@@ -202,6 +210,7 @@ type historyResponse struct {
 // @Success      200  {object}  historyResponse
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/connection-instances/appdb/{name}/health/history [get]
@@ -243,6 +252,7 @@ type driftResponse struct {
 // @Param        schema  query  string  false  "One schema to check"
 // @Success      200  {object}  driftResponse
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/connection-instances/appdb/{name}/drift [get]
@@ -322,6 +332,7 @@ type maintenanceRequest struct {
 // @Success      200  {object}  appdbops.Outcome
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Failure      503  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -359,6 +370,7 @@ func (h *handler) maintenance(w http.ResponseWriter, r *http.Request) {
 // @Param        name  path  string  true  "Application database connection name"
 // @Success      200  {object}  postgres.TestLeftovers
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Failure      503  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -385,6 +397,7 @@ func (h *handler) testDatabases(w http.ResponseWriter, r *http.Request) {
 // @Param        name  path  string  true  "Application database connection name"
 // @Success      200  {object}  postgres.TestLeftovers
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Failure      503  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -417,6 +430,7 @@ func (h *handler) removeTestDatabases(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  appdbconsole.SignalResult
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Failure      503  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -453,6 +467,7 @@ func (h *handler) signal(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  appdbconsole.ConsoleResult
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
 // @Failure      503  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth

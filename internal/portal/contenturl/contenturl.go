@@ -52,7 +52,8 @@ const (
 )
 
 // Target is what a token reads: one version of an asset, or a managed
-// resource (#2847, under its own key, where Version is unused).
+// resource (#2847, under its own key, where Version is 0 for the file as it is
+// when it is read).
 type Target struct {
 	ID      string
 	Version int

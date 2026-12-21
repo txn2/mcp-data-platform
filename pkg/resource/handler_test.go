@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
 // --- mock store ---
@@ -46,12 +48,23 @@ func (m *mockStore) Insert(_ context.Context, r Resource) error {
 	return nil
 }
 
-func (m *mockStore) Get(_ context.Context, id string) (*Resource, error) {
+func (m *mockStore) Get(ctx context.Context, id string) (*Resource, error) {
 	r, ok := m.resources[id]
 	if !ok {
 		return nil, fmt.Errorf("not found")
 	}
-	return r, nil
+	return asServed(ctx, r), nil
+}
+
+// asServed is r as the Postgres store answers it: a script run held to a
+// version of the file is shown that one (#2439).
+func asServed(ctx context.Context, r *Resource) *Resource {
+	if _, held := producedby.RunOf(ctx).Held(producedby.TargetResource, r.ID); !held {
+		return r
+	}
+	shown := *r
+	servedAt(ctx, &shown)
+	return &shown
 }
 
 // GetByIDs models the store's bulk read: an id with no row is simply absent
@@ -66,13 +79,13 @@ func (m *mockStore) GetByIDs(_ context.Context, ids []string) (map[string]*Resou
 	return out, nil
 }
 
-func (m *mockStore) GetByURI(_ context.Context, uri string) (*Resource, error) {
+func (m *mockStore) GetByURI(ctx context.Context, uri string) (*Resource, error) {
 	if m.getByURIErr != nil {
 		return nil, m.getByURIErr
 	}
 	for _, r := range m.resources {
 		if r.URI == uri {
-			return r, nil
+			return asServed(ctx, r), nil
 		}
 	}
 	// A live URI wins; an address a resource has vacated resolves only when no

@@ -8,20 +8,25 @@ import {
   useSecret,
   useSecretCode,
 } from "@/api/admin/hooks";
-import type { Secret, SecretKind } from "@/api/admin/types";
+import type { Secret } from "@/api/admin/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { PageHeader } from "@/components/patterns/PageHeader";
+import { relativeTime } from "@/components/provenance/parts";
+import { WaitingBadge } from "@/components/secrets/WaitingBadge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ConfigField, ConfigGroup, ConfigSelect } from "@/pages/settings/connections/fields";
+import { ConfigField, ConfigGroup } from "@/pages/settings/connections/fields";
+import { ConnectionPicker } from "./ConnectionPicker";
+import { EnterValue } from "./EnterValue";
 import {
   choices,
   EMPTY_FORM,
   forbidsPersonas,
   fromSecret,
   isPlatformUse,
+  missingValue,
   placeholder,
   PLATFORM_USES,
   problems,
@@ -29,17 +34,14 @@ import {
   toggled,
   toInput,
 } from "./secretForm";
+import { ValueFields } from "./ValueFields";
 import { sortNames } from "@/lib/sortByName";
 
 // SecretEditor creates a secret, or changes one (#2051). The value is
 // write-only: an edit shows an empty field, and leaving it empty keeps the
 // stored value. A secret is a value, or an authenticator seed whose current
-// one-time code a request is sent (#2065).
-
-const KINDS = [
-  { value: "value", label: "Value" },
-  { value: "totp", label: "Authenticator seed" },
-];
+// one-time code a request is sent (#2065). One created to have its value
+// entered later (#3199) opens on the field it waits for.
 
 export function SecretEditor({
   name,
@@ -93,18 +95,25 @@ function EditorForm({
   onNavigate: (path: string) => void;
 }) {
   const creating = secret === undefined;
+  const waiting = secret?.waiting === true;
   const [form, setForm] = useState<SecretForm>(
     secret ? fromSecret(secret) : EMPTY_FORM,
   );
   const [shown, setShown] = useState<string[]>([]);
+  // A refusal is shown by the button that asked: the value's, or the form's.
+  const [asked, setAsked] = useState<"value" | "form">("form");
   const put = usePutSecret();
   const set =
     <K extends keyof SecretForm>(key: K) =>
     (value: SecretForm[K]) =>
       setForm((f) => ({ ...f, [key]: value }));
 
-  const save = () => {
-    const found = problems(form, creating, secret?.kind);
+  // A secret with no value yet has only its kind to change, so a kind needs a
+  // new value only when there is one it replaces.
+  const save = (from: "value" | "form") => {
+    const required = from === "value" ? missingValue(form) : [];
+    const found = [...required, ...problems(form, creating, waiting ? undefined : secret?.kind)];
+    setAsked(from);
     setShown(found);
     if (found.length > 0) return;
     put.mutate(
@@ -113,23 +122,25 @@ function EditorForm({
     );
   };
 
+  const refusals = <Refusals shown={shown} error={put.error as Error | null} />;
+
   return (
     <div className="space-y-4">
-      <PageHeader
-        backLabel="Secrets"
-        onBack={onBack}
-        icon={KeySquare}
-        title={secret ? secret.name : "New secret"}
-        urn={secret ? placeholder(secret.name, secret.kind) : undefined}
-        subtitle="A request names it as a placeholder; the platform fills in the value, or an authenticator seed's current code, as the request is sent."
-        actions={
-          secret ? (
-            <DeleteButton name={secret.name} onDeleted={onBack} />
-          ) : undefined
-        }
-      />
+      <EditorHeader secret={secret} onBack={onBack} />
 
       <SecretProjects secret={secret} onNavigate={onNavigate} />
+
+      {secret && waiting && (
+        <EnterValue
+          name={secret.name}
+          form={form}
+          saving={put.isPending}
+          onChange={set("value")}
+          onSave={() => save("value")}
+          onNavigate={onNavigate}
+        />
+      )}
+      {asked === "value" && refusals}
 
       <ConfigGroup title="Secret">
         {creating && (
@@ -148,12 +159,10 @@ function EditorForm({
           value={form.description}
           onChange={set("description")}
         />
-        <ValueFields form={form} creating={creating} set={set} />
+        <ValueFields form={form} creating={creating} waiting={waiting} set={set} />
       </ConfigGroup>
 
-      {secret?.kind === "totp" && secret.totp && (
-        <SeedGroup name={secret.name} params={secret.totp} />
-      )}
+      <StoredSeed secret={secret} />
 
       <ConnectionsGroup
         chosen={form.connections}
@@ -175,15 +184,47 @@ function EditorForm({
         disabled={forbidsPersonas(form.connections)}
       />
 
-      <Refusals shown={shown} error={put.error as Error | null} />
+      {asked === "form" && refusals}
       <Actions
         creating={creating}
         saving={put.isPending}
         onCancel={onBack}
-        onSave={save}
+        onSave={() => save("form")}
       />
     </div>
   );
+}
+
+const PURPOSE =
+  "A request names it as a placeholder; the platform fills in the value, or an authenticator seed's current code, as the request is sent.";
+
+/** EditorHeader names the secret, marked and with who created it while it has no value. */
+function EditorHeader({ secret, onBack }: { secret?: Secret; onBack: () => void }) {
+  if (!secret) {
+    return <PageHeader backLabel="Secrets" onBack={onBack} icon={KeySquare} title="New secret" subtitle={PURPOSE} />;
+  }
+  return (
+    <PageHeader
+      backLabel="Secrets"
+      onBack={onBack}
+      icon={KeySquare}
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          {secret.name}
+          {secret.waiting && <WaitingBadge />}
+        </span>
+      }
+      urn={placeholder(secret.name, secret.kind)}
+      subtitle={secret.waiting ? `Created by ${secret.created_by_agent ? "the agent of " : ""}${secret.created_by}, ${relativeTime(secret.created_at)}.` : PURPOSE}
+      actions={<DeleteButton name={secret.name} onDeleted={onBack} />}
+    />
+  );
+}
+
+/** StoredSeed is what an authenticator seed's codes are computed with, once it has one. */
+function StoredSeed({ secret }: { secret?: Secret }) {
+  if (secret?.kind !== "totp" || !secret.totp) return null;
+  return <SeedGroup name={secret.name} params={secret.totp} />;
 }
 
 /** SecretProjects is the projects a stored secret is linked to, and Add to project (#3158). */
@@ -203,57 +244,6 @@ function SecretProjects({
       onNavigate={onNavigate}
     />
   );
-}
-
-/** ValueFields are the kind and the value or seed typed for it. */
-function ValueFields({
-  form,
-  creating,
-  set,
-}: {
-  form: SecretForm;
-  creating: boolean;
-  set: <K extends keyof SecretForm>(key: K) => (value: SecretForm[K]) => void;
-}) {
-  const seed = form.kind === "totp";
-  return (
-    <>
-      <ConfigSelect
-        label="Kind"
-        value={form.kind}
-        onChange={(v) => set("kind")(v as SecretKind)}
-        options={KINDS}
-        help={
-          seed
-            ? "The seed is never sent. A request writes {{totp:<name>}} and is sent the code for that moment, one request per period."
-            : "Sent where a request writes {{secret:<name>}}, and redacted from what comes back."
-        }
-      />
-      <ConfigField
-        label={valueLabel(seed, creating)}
-        required={creating}
-        sensitive
-        mono={seed}
-        value={form.value}
-        onChange={set("value")}
-        placeholder={seed ? "otpauth://totp/Vendor:ops@example.com?secret=..." : undefined}
-        help={valueHelp(seed, creating)}
-      />
-    </>
-  );
-}
-
-/** valueLabel names the field the value or seed is typed into. */
-function valueLabel(seed: boolean, creating: boolean): string {
-  if (seed) return creating ? "Seed" : "New seed";
-  return creating ? "Value" : "New value";
-}
-
-/** valueHelp says what the field takes and what saving it does. */
-function valueHelp(seed: boolean, creating: boolean): string {
-  const kept = creating ? "Never shown again after it is saved." : "Leave empty to keep the stored one.";
-  if (!seed) return creating ? kept : "Leave empty to keep the stored value.";
-  return `The otpauth://totp/... URI the provider's QR code holds, or the bare base32 seed. ${kept}`;
 }
 
 /** SeedGroup shows a stored seed's parameters, and its current code on request
@@ -359,8 +349,9 @@ function Actions({
 // SECRET_KINDS are the connection kinds a stored secret can be used by: an
 // api connection's requests fill it (#2051), an api, graphql or mcp
 // connection's own configuration may name it (#2066), and so may a trino
-// connection's password and an s3 connection's keys (#1806).
-const SECRET_KINDS = ["api", "graphql", "mcp", "trino", "s3"];
+// connection's password, an s3 connection's keys (#1806) and an application
+// database's passwords (#2403).
+const SECRET_KINDS = ["api", "graphql", "mcp", "trino", "s3", "appdb"];
 
 function ConnectionsGroup({
   chosen,
@@ -377,18 +368,15 @@ function ConnectionsGroup({
   const connections = chosen.filter((n) => !isPlatformUse(n));
   return (
     <ConfigGroup title="Connections">
-      <p className="text-xs text-muted-foreground">
-        The connections the secret may be used by: in an API connection&apos;s requests, and in the
-        configuration of an API, GraphQL or MCP connection that names it. Any other use is refused
-        before anything is sent.
-      </p>
-      <Checklist
-        label="Connections"
-        names={choices(known, connections).filter((n) => !isPlatformUse(n))}
+      <ConnectionPicker
         chosen={connections}
+        known={known}
+        loading={isLoading}
         onChange={(next) => onChange(sortNames([...next, ...uses]))}
-        empty={isLoading ? "Loading..." : "No API, GraphQL or MCP connection is configured."}
       />
+      <p className="text-xs text-muted-foreground">
+        The connections whose requests may carry this value.
+      </p>
     </ConfigGroup>
   );
 }

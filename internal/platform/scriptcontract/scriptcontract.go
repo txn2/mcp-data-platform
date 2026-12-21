@@ -203,17 +203,12 @@ WHAT IS AVAILABLE
       mcp:asset: reference the body names that references did not list,
       each served exactly as written and resolving to nothing, and the run
       log names them too.
-      A document is produced two ways, and the choice is made here, not later.
       Compose the whole document in the script when each run is its own kept
-      document (a dated archive series), when the structure varies with the
-      data (a section that appears only when a threshold trips), or when
-      nobody will edit the presentation. Publish the document once and refresh
-      only its data region with platform.publish_data when there is one
-      stable-named asset at one URL whose layout a person may edit and whose
-      numbers alone move per run. Composing the whole document every run
-      overwrites the current version, a layout edit made in the portal with
-      it, and publish_data against a
-      document whose structure must vary leaves data the markup cannot render.
+      document (a dated archive series), when its structure varies with the
+      data, or when nobody will edit it: each run
+      overwrites the current version, and a layout edit made in the portal
+      with it. Where one asset keeps its layout and only its numbers move,
+      publish it once and refresh its data region with platform.publish_data.
       name is the output's identity across runs: the same name from the same
       script is one portal asset, and every run adds a version of it.
       destination says where the output goes. The default, "portal", is that
@@ -223,19 +218,17 @@ WHAT IS AVAILABLE
       its content, which is the destination for a data file other things read
       (a table registration, an asset that references it, a second script). A
       destination the deployment configures for a bucket delivers the same
-      bytes to an external system instead; the script names only the
-      destination, and the connection, bucket and prefix come from the
-      configuration. Exporting one result to several places is one call each,
+      bytes to an external system instead; its connection, bucket and prefix
+      come from the configuration. Exporting one result to several places is one call each,
       sharing the name.
       key is the object key beneath a bucket destination's configured prefix
       ("2026/08/sales.csv"); it defaults to the output name plus the format's
-      extension, and the portal takes no key because it stores its own objects.
+      extension, and the portal takes none.
       For "resources" the key is REQUIRED and is the file's path in the library
-      ("datasets/orders.csv"), folder and filename: it is the file's identity
-      across runs, so the same key next run records the next version of that
-      same file, and the record carries its resource_id, reference, uri and
-      version. The file lands in the library of the person the run acts for;
-      name is its display name there.
+      ("datasets/orders.csv"), folder and filename: the same key next run
+      records the next version of that file, and the record carries its
+      resource_id, reference, uri and version. The file lands in the library of
+      the person the run acts for; name is its display name there.
       scope and scope_id file a "resources" output in another library, as
       manage_resource's do: scope="persona" with scope_id the persona's name,
       scope="global" for the platform's library, scope="user" with scope_id
@@ -294,21 +287,16 @@ WHAT IS AVAILABLE
       asset, so every refresh is a self-contained as-of snapshot; a document
       without the marked region fails the run rather than being written
       anywhere else. Publish the presentation once with
-      platform.export(name, body, format="html") (or "jsx" or "markdown"),
-      then let the schedule refresh only the numbers: the layout can be
-      edited in the asset like any document, with no script change needed.
+      platform.export(name, body, format="html") (or "jsx" or "markdown"); its
+      layout is then edited in the asset, with no script change.
       In a draft run this writes nothing and reports the payload size it
       would splice.
   platform.call(tool, args={}, on_error="raise", retry=True)  Call any
-      platform tool by name and get its structured result. The helpers above
-      are built on it; it reaches everything else the platform can do: writing a table with
-      trino_execute, fetching an external API server-side with
-      api_invoke_endpoint, reading an object with s3_object, capturing a
-      memory, updating the catalog, refreshing the stored file a dashboard
-      reads with manage_resource.
-      That keeps a referencing asset's data current: replace_content writes
-      new bytes and keeps the resource's id, mcp:// URI and filename, so
-      every asset referencing it serves them with no asset re-saved.
+      platform tool by name and get its structured result: an external API
+      with api_invoke_endpoint, an object with s3_object, a memory, the
+      catalog, the stored file a dashboard reads with manage_resource.
+      Its replace_content keeps the file's id, mcp:// URI and filename, so
+      every asset referencing the file serves the new bytes.
       A table registered over that resource, or over an output this script
       exports, follows the version you write unless it was registered with
       follow=false: the write moves the table before it returns, its result
@@ -489,20 +477,24 @@ WHAT IS AVAILABLE
       sensitive fields decrypted (see FORMS).
   platform.secret_put, secret_delete, secret_exists  An application's own
       secrets: see platform-application-secrets.
-  platform.read_resource(ref)  A managed resource (mcp://... or
-      mcp:resource:<id>) read as the run, up to 8 MiB: .bytes, .sha256,
-      .content_type, .size, .filename, .uri. The S3 tools refuse the
-      platform's own buckets.
+  platform.read_resource(ref, version=None)  A managed resource (mcp://... or
+      mcp:resource:<id>) read as the run, up to 8 MiB: .text (a string, for
+      json.decode; a file that is not UTF-8 fails the run), .bytes (type
+      bytes), .sha256, .content_type, .size, .filename, .uri. The S3 tools
+      refuse the platform's own buckets.
   platform.scan(content) / platform.scan(resource="mcp:resource:<id>")  Checks
       a file for malware: {"verdict": "clean", "infected" or "error",
       "signature": "", "message": ""}. With no file scanner set, or no answer
       from it, the verdict is "error": take only "clean" as clean. A resource
       may be past read_resource's 8 MiB, up to the scanner's own limit.
+  platform.require_approved(ref, approvers=[...])  The file's version, once
+      somebody approved it; until then the run waits. See file_approvals.
   print(...)  Goes to the run log (capped; anything larger is an export).
-  run.run_id, run.fire_time, run.params["name"], run.state, run.event  The
+  run.run_id, run.fire_time, run.params["name"], run.state  The
       frozen run record. run.state is the script's state as it stood when the
-      run was created, {} for a script that has never saved any; read it with
-      run.state.get("key", default). run.event: an event run's event, or None.
+      run was created, {} with none saved; read it with
+      run.state.get("key", default). run.event and run.data are what an event
+      run and a data event run were started for, or None.
       A parameter is typed string, int, float, bool, date, enum or connection.
       run.params holds every declared one: an omitted optional parameter is
       its default, else 0 (int), 0.0 (float), False (bool), [] (list) or ""
@@ -523,10 +515,17 @@ WHAT IS AVAILABLE
       prefix does not matter. find returns None when nothing matches; a path
       outside this subset fails the run.
   xml.encode(tree)  Writes an element, or a dict of the same five fields,
-      back to a document — for building a SOAP request body from data.
+      back to a document.
   date.of, date.parse, date.format, date.add_days, date.add_months,
       date.diff_days, date.start_of_month, date.weekday  All dates are
       YYYY-MM-DD strings. date.format uses YYYY, MM and DD tokens.
+  date.in_zone(t, "Europe/Berlin")  An instant in an IANA time zone:
+      {"date": "2026-04-01", "time": "00:30:00", "offset": "+02:00",
+      "instant": "2026-04-01T00:30:00+02:00"}. date.of(t, zone=...) is its
+      date there, in UTC with no zone, and date.format(t, layout, zone=...)
+      also takes HH, MI, SS and OFFSET. t has an offset or Z, or is a database
+      timestamp, read as UTC. date.of(run.fire_time, zone=<the schedule's
+      timezone>) is the day the run fired there.
   hash.md5(s), hash.sha1(s), hash.sha256(s), hash.sha512(s)  The lowercase
       hex digest of a string's (or bytes') bytes. hash.hmac_sha1(key, s),
       hash.hmac_sha256(key, s), hash.hmac_sha512(key, s) are the hex HMAC,
@@ -537,6 +536,8 @@ WHAT IS AVAILABLE
       text. base64.decode(text) is the bytes of either alphabet, padded or
       not. A file sent on: f = platform.read_resource(ref), then
       manage_resource create with content_base64 = base64.encode(f.bytes).
+      An API takes the reference itself: api_invoke_endpoint with body_ref, or
+      {"content_ref": ref} as a multipart part.
   re.search(p, s), re.match(p, s), re.fullmatch(p, s)  A match or None.
       A match has .group(n or name), .groups(), .groupdict(), .start(n),
       .end(n), .span(n) and .string; offsets are byte offsets, as slicing
@@ -937,9 +938,8 @@ TESTS, AND WHAT A SAVE RUNS
   version. A refactor that changes no output saves without them.
 
 EDITING THE SOURCE
-  patch takes "edits", an ordered list of anchored edits. Each edit names the
-  text it acts on and carries the text it writes, under a key that depends on
-  the op:
+  patch takes "edits", an ordered list. Each edit names the text it acts on and
+  carries the text it writes, under the key its op reads:
     {"op": "replace",       "find": "<exact text>", "replace": "<new text>"}
     {"op": "insert_before", "find": "<exact text>", "text": "<new text>"}
     {"op": "insert_after",  "find": "<exact text>", "text": "<new text>"}
@@ -947,13 +947,15 @@ EDITING THE SOURCE
     {"op": "prepend", "text": "<new text>"}
   op defaults to replace. "pattern" anchors on a Go RE2 regex instead of
   "find", and "occurrence" ("first", "last", "all", or a 1-based index) acts on
-  a repeated anchor. An edit that omits the key its op reads is REFUSED rather
-  than treated as empty, and so is one carrying a key this list does not name:
-  deleting the anchor is "replace": "" written out. An anchor matching nothing or matching ambiguously refuses the
-  whole call and writes nothing, so a patch lands as sent or leaves the script
-  exactly as it was. dry_run returns the diff and what a save would say
+  a repeated anchor. An edit that omits the key its op reads, or carries a key
+  this list does not name, is REFUSED: deleting the anchor is "replace": ""
+  written out. An anchor matching nothing, or ambiguously, refuses the whole
+  call and writes nothing. dry_run returns the diff and what a save would say
   (ok, save_refusal, tests, differences), saving and keeping nothing;
   base_version refuses a patch made to a version the script has moved past.
+  Across scripts, names=[...] makes the same edits to up to 20, and
+  scripts=[{"name", "edits"}] gives each its own: all are saved or none is.
+  locate takes names, or application=<name>.
 
 WHO OWNS IT AND WHO WROTE IT
   get reports owner_email, the person the script is filed under now; an

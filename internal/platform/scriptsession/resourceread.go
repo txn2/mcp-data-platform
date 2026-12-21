@@ -45,9 +45,14 @@ const referencePrefix = refscheme.Resource
 // resources/read, so the read is authenticated as the run, refused for a
 // resource outside the run's scope by the check every resources/read crosses,
 // and recorded as a read of the resource. A reference is resolved to the
-// resource's address by manage_resource get, under the same identity.
+// resource's address by manage_resource get, under the same identity. A version
+// asked for is read under the same check (#2439).
 func (c *SessionCaller) readResource(ctx context.Context, args map[string]any) (map[string]any, error) {
-	uri, content, err := c.askResource(ctx, args, nil)
+	var meta mcp.Meta
+	if v, ok := args[KeyVersion]; ok {
+		meta = mcp.Meta{scriptcallsite.VersionKey: v}
+	}
+	uri, content, err := c.askResource(ctx, args, meta)
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +81,9 @@ func (c *SessionCaller) askResource(ctx context.Context, args map[string]any, me
 	res, err := c.session.ReadResource(ctx, &mcp.ReadResourceParams{Meta: meta, URI: uri})
 	if err != nil && strings.Contains(err.Error(), frameTooLarge) {
 		return "", nil, fmt.Errorf("resource %s is larger than the %d bytes one read hands a script", uri, c.readLimit())
+	}
+	if v, asked := meta[scriptcallsite.VersionKey]; asked && err != nil {
+		return "", nil, fmt.Errorf("the run cannot read version %v of %s: %w", v, uri, err)
 	}
 	if err != nil {
 		return "", nil, fmt.Errorf("no resource the run can read is at %s: %w", uri, err)

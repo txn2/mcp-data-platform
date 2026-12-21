@@ -120,7 +120,7 @@ var Capabilities = []string{
 	CapabilityQuery, CapabilityExecute, CapabilityExport, CapabilityPublishData, CapabilityCall, CapabilitySaveState,
 	CapabilityCheckpoint, CapabilityRemainingMS, scriptenv.CapabilityEnv, scriptenv.CapabilityEnvironment, scriptpace.SleepCapability, CapabilityNotify, CapabilityPublish, scriptlive.CapabilityProgress, scriptlive.CapabilityResult,
 	scripttoken.CapabilityMint, scripttoken.CapabilityVerify, scripttoken.CapabilityDecrypt, scripttoken.CapabilitySecretPut, scripttoken.CapabilitySecretDelete, scripttoken.CapabilitySecretExists,
-	scripttx.CapabilityTransaction, scripttx.CapabilityBatch, scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn, scripttx.CapabilityCopyOut, scripttx.CapabilityMaintain, scriptres.CapabilityRead, scriptscan.Capability,
+	scripttx.CapabilityTransaction, scripttx.CapabilityBatch, scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn, scripttx.CapabilityCopyOut, scripttx.CapabilityMaintain, scriptres.CapabilityRead, scriptres.CapabilityRequireApproved, scriptscan.Capability,
 	scriptdecide.CapabilityAllow, scriptdecide.CapabilityDeny, scriptdecide.CapabilityRequireApproval, scriptdecide.CapabilityCount,
 }
 
@@ -369,17 +369,12 @@ func (h *hostState) resolveDestination(name string) (script.Destination, error) 
 // daily report recompute "yesterday" identically when it is re-run months
 // later to explain what it said.
 func (h *hostState) runValue() starlark.Value {
-	return h.runRecord(h.opts.Params, h.opts.State)
+	return h.runRecord(h.opts.Params, h.opts.State, h.opts.Call, h.opts.Data)
 }
 
-// runRecord is the frozen run record over the given parameters and state.
-func (h *hostState) runRecord(paramValues, stateValues map[string]any) *starlarkstruct.Struct {
-	return h.runRecordWithCall(paramValues, stateValues, h.opts.Call)
-}
-
-// runRecordWithCall is the frozen run record over the given parameters,
-// state and the call a watch's run was handed.
-func (h *hostState) runRecordWithCall(paramValues, stateValues, call map[string]any) *starlarkstruct.Struct {
+// runRecord is the frozen run record over the given parameters and state, the
+// call a watch's run was handed and the file version a data event's was.
+func (h *hostState) runRecord(paramValues, stateValues, call, data map[string]any) *starlarkstruct.Struct {
 	// Params are bound and type-checked by script.BindParams before a run
 	// exists, and state was validated as JSON when it was saved.
 	params, state := starlarkconv.DictOrNone(paramValues), starlarkconv.DictOrNone(stateValues)
@@ -390,15 +385,15 @@ func (h *hostState) runRecordWithCall(paramValues, stateValues, call map[string]
 		"state":     state,
 		"event":     eventValue(h.opts.Event),
 		"call":      eventValue(call),
+		"data":      eventValue(data),
 	})
 	rec.Freeze()
 	return rec
 }
 
-// eventValue is the event an event run carries as run.event (#2332), None
-// for every other run. It was decoded from JSON when the run was created, so
-// a value it cannot convert is a defect in the store, and reads as None
-// rather than failing the run with a message no author can act on.
+// eventValue is what started a run, as run.event (#2332), run.call or
+// run.data, None for every other run. It was decoded from JSON, so a value it
+// cannot convert is a defect in the store and reads as None.
 func eventValue(event map[string]any) starlark.Value {
 	if event == nil {
 		return starlark.None

@@ -90,6 +90,9 @@ flowchart LR
    `sections`, the part of each page it would change. An insight that updates
    an existing page is applied to that page: an edit with `replace_section`,
    the section's `heading`, and the candidate's `version` as `base_version`.
+   The list counts what an insight suggests; `insight_ids` returns the insights
+   named with their `suggested_actions`, which `fetch` gives only for your own
+   and for applied ones.
 3. **Promote**: `apply_knowledge` applies approved insights — to the catalog as
    curation changes (recorded as changesets, so they can be rolled back), or to
    a knowledge page (find-or-create by slug, so a topic consolidates onto one

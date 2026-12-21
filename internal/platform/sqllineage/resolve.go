@@ -42,11 +42,9 @@ func trinoDefaults(all []registry.Toolkit, bound string) (catalogName, schema st
 		if !ok {
 			continue
 		}
-		if m := t.Manager(); m != nil {
-			for _, info := range m.ConnectionInfos() {
-				if info.Name == bound {
-					return info.Catalog, info.Schema
-				}
+		for _, info := range t.ConnectionInfos() {
+			if info.Name == bound {
+				return info.Catalog, info.Schema
 			}
 		}
 	}
@@ -60,11 +58,9 @@ func defaultConnection(all []registry.Toolkit) string {
 		if !ok {
 			continue
 		}
-		if m := t.Manager(); m != nil {
-			for _, info := range m.ConnectionInfos() {
-				if info.IsDefault {
-					return info.Name
-				}
+		for _, info := range t.ConnectionInfos() {
+			if info.IsDefault {
+				return info.Name
 			}
 		}
 	}

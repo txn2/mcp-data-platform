@@ -280,7 +280,7 @@ func restampOpenRuns(ctx context.Context, tx *sql.Tx, sc *script.Script) error {
 	refuse, queue := mode == runexclusive.Refuse, mode == runexclusive.Queue
 	_, err := tx.ExecContext(ctx, `
 		UPDATE script_runs SET exclusive = $2, queued = $3, updated_at = NOW()
-		 WHERE script_id = $1 AND status IN ('pending', 'running')
+		 WHERE script_id = $1 AND status IN ('pending', 'running', 'waiting')
 		   AND (exclusive IS DISTINCT FROM $2 OR queued IS DISTINCT FROM $3)`, sc.ID, refuse, queue)
 	if isUniqueViolation(err) {
 		return fmt.Errorf("stamping the script's open runs: %w: %s", openrun.ErrOpen, openrun.BlockedMessage)

@@ -135,9 +135,69 @@ func (s *Store) UpdateGroup(ctx context.Context, g *attribute.Group) error {
 		UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, updated_at = NOW()
 		 WHERE id = $1 RETURNING updated_at`,
 		g.ID, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject).Scan(&g.UpdatedAt); err != nil {
-		return fmt.Errorf("change attribute group: %w", err)
+		return changing("change attribute group", err)
 	}
 	return nil
+}
+
+// foreignKey is PostgreSQL's code for a row naming one that is not there.
+const foreignKey = "23503"
+
+// changing is what failed about a definition, ErrNotFound when the group it is
+// of was deleted meanwhile.
+func changing(what string, err error) error {
+	var pqErr *pq.Error
+	if errors.Is(err, sql.ErrNoRows) || (errors.As(err, &pqErr) && pqErr.Code == foreignKey) {
+		return attribute.ErrNotFound
+	}
+	return fmt.Errorf("failed to %s: %w", what, err)
+}
+
+// DeleteGroup deletes a group nothing uses, and answers what does when
+// something does (#3206). The group is locked first, which waits for every
+// write to an item that names the group (lockGroups) and holds off the next,
+// so what is counted is what the delete would take.
+func (s *Store) DeleteGroup(ctx context.Context, id string) (attribute.Usage, error) {
+	used := attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}
+	err := s.within(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM attribute_groups WHERE id = $1 FOR UPDATE`, id).Scan(&id); err != nil {
+			return changing("lock attribute group", err)
+		}
+		if err := countUsage(ctx, tx, id, used); err != nil || len(used.Added)+len(used.Holding) > 0 {
+			return err
+		}
+		return exec(ctx, tx, "delete attribute group", `DELETE FROM attribute_groups WHERE id = $1`, id)
+	})
+	return used, err
+}
+
+// countUsage counts into used the items a group was added to, and the others
+// that hold a value of one of its attributes.
+func countUsage(ctx context.Context, tx *sql.Tx, id string, used attribute.Usage) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT TRUE, item_kind, COUNT(*) FROM item_attribute_groups WHERE group_id = $1 GROUP BY item_kind
+		UNION ALL
+		SELECT FALSE, v.item_kind, COUNT(DISTINCT v.item_id)
+		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id
+		 WHERE a.group_id = $1
+		   AND NOT EXISTS (SELECT 1 FROM item_attribute_groups g WHERE g.group_id = $1 AND g.item_kind = v.item_kind AND g.item_id = v.item_id)
+		 GROUP BY v.item_kind`, id)
+	if err != nil {
+		return fmt.Errorf("count what uses the attribute group: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return everyRow(rows, "what uses the attribute group", func(scan scanner) error {
+		var added bool
+		var kind string
+		var n int
+		err := scan(&added, &kind, &n)
+		if added {
+			used.Added[kind] = n
+		} else {
+			used.Holding[kind] = n
+		}
+		return err
+	})
 }
 
 // InsertAttribute adds an attribute with its options.
@@ -148,7 +208,7 @@ func (s *Store) InsertAttribute(ctx context.Context, a *attribute.Attribute, by 
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING updated_at`,
 			a.ID, a.GroupID, a.Key, a.Label, a.Help, a.Type, a.Visibility, a.Multiple, a.Required, a.Unit, a.Currency, a.ShowInLists,
 			a.Position, a.Retired, by).Scan(&a.UpdatedAt); err != nil {
-			return fmt.Errorf("record attribute: %w", err)
+			return changing("record attribute", err)
 		}
 		return saveOptions(ctx, tx, a)
 	})
@@ -163,7 +223,7 @@ func (s *Store) UpdateAttribute(ctx context.Context, a *attribute.Attribute) err
 			       show_in_lists = $10, retired = $11, updated_at = NOW()
 			 WHERE id = $1 RETURNING updated_at`,
 			a.ID, a.Label, a.Help, a.Type, a.Visibility, a.Multiple, a.Required, a.Unit, a.Currency, a.ShowInLists, a.Retired).Scan(&a.UpdatedAt); err != nil {
-			return fmt.Errorf("change attribute: %w", err)
+			return changing("change attribute", err)
 		}
 		if err := saveOptions(ctx, tx, a); err != nil {
 			return err

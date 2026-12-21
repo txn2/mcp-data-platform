@@ -67,6 +67,9 @@ func (s *store) CreateVersion(ctx context.Context, version portaldomain.AssetVer
 	// under a rolled-back transaction is a version that lists and cannot be read.
 	s.deletePrunedObjects(ctx, version.AssetID, pruned)
 	s.noteProducer(ctx, version.AssetID, nextVersion)
+	producedby.RunOf(ctx).Wrote(producedby.TargetAsset, version.AssetID, producedby.HeldVersion{
+		Version: nextVersion, SizeBytes: version.SizeBytes, ContentType: version.ContentType, Bucket: version.S3Bucket, Key: version.S3Key,
+	})
 	return nextVersion, nil
 }
 
@@ -131,8 +134,8 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 
 	insertQuery := `
 		INSERT INTO portal_asset_versions
-		(id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes, created_by, change_summary, metadata, by_agent)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		(id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes, created_by, change_summary, metadata, by_agent, written_by_run)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`
 	metadata, err := marshalMetadata(version.Metadata)
 	if err != nil {
@@ -141,7 +144,7 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 	_, err = tx.ExecContext(ctx, insertQuery,
 		version.ID, version.AssetID, nextVersion,
 		version.S3Key, version.S3Bucket, version.ContentType,
-		version.SizeBytes, version.CreatedBy, version.ChangeSummary, metadata, producedby.ByAgent(ctx),
+		version.SizeBytes, version.CreatedBy, version.ChangeSummary, metadata, producedby.ByAgent(ctx), producedby.RunID(ctx),
 	)
 	if err != nil {
 		return 0, pruneResult{}, fmt.Errorf("inserting version: %w", err)
@@ -221,7 +224,8 @@ func (s *store) effectiveCap(stored sql.NullInt64) int {
 // the guard. A version an application's release pins is kept (#2411): it is
 // what the asset serves while that release is current, and what a rollback to
 // it restores. So is the version its owner or an editor published (#2510):
-// readers are served it.
+// readers are served it. So is one a run was started for, waits on or was
+// approved to read, until that run ends (#2439).
 func prune(ctx context.Context, tx *sql.Tx, assetID string, latestVersion, keep int) (pruneResult, error) {
 	if keep <= portaldomain.MaxVersionsUnlimited || latestVersion <= keep {
 		return pruneResult{}, nil
@@ -236,6 +240,8 @@ func prune(ctx context.Context, tx *sql.Tx, assetID string, latestVersion, keep 
 		   AND v.version IS DISTINCT FROM a.published_version
 		   AND NOT EXISTS (SELECT 1 FROM application_release_pins p
 		                    WHERE p.kind = 'asset' AND p.part_id = v.asset_id AND p.version = v.version)
+		   AND NOT EXISTS (SELECT 1 FROM held_file_versions h
+		                    WHERE h.kind = 'asset' AND h.file_id = v.asset_id AND h.version = v.version)
 		RETURNING v.version, v.s3_bucket, v.s3_key`, assetID, latestVersion-keep)
 	if err != nil {
 		return pruneResult{}, fmt.Errorf("pruning asset versions: %w", err)
@@ -461,6 +467,9 @@ func (s *store) ListByAsset(ctx context.Context, assetID string, limit, offset i
 		if scanErr != nil {
 			return nil, 0, scanErr
 		}
+		if !producedby.RunOf(ctx).Reads(producedby.TargetAsset, assetID, v.Version) {
+			continue // newer than the one the run was approved to read (#2439)
+		}
 		versions = append(versions, v)
 	}
 	if err := rows.Err(); err != nil {
@@ -471,6 +480,9 @@ func (s *store) ListByAsset(ctx context.Context, assetID string, limit, offset i
 }
 
 func (s *store) GetByVersion(ctx context.Context, assetID string, version int) (*portaldomain.AssetVersion, error) { //nolint:revive // interface impl
+	if !producedby.RunOf(ctx).Reads(producedby.TargetAsset, assetID, version) {
+		return nil, fmt.Errorf("version %d is newer than the one this run was approved to read: %w", version, sql.ErrNoRows)
+	}
 	query := `
 		SELECT id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes,
 		       created_by, change_summary, created_at, metadata
@@ -493,6 +505,9 @@ func (s *store) GetByVersion(ctx context.Context, assetID string, version int) (
 }
 
 func (s *store) GetLatest(ctx context.Context, assetID string) (*portaldomain.AssetVersion, error) { //nolint:revive // interface impl
+	if held, ok := producedby.RunOf(ctx).Held(producedby.TargetAsset, assetID); ok {
+		return s.GetByVersion(ctx, assetID, held.Version)
+	}
 	query := `
 		SELECT id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes,
 		       created_by, change_summary, created_at, metadata

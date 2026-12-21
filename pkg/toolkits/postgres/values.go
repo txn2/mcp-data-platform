@@ -3,10 +3,7 @@ package postgres
 import (
 	"database/sql/driver"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -47,36 +44,31 @@ var mappedTypes = map[string]bool{
 	"timestamptz": true, "timestamp": true, "date": true,
 }
 
-const (
-	layoutTimestamp = "2006-01-02T15:04:05.999999"
-	layoutDate      = "2006-01-02"
-)
-
 // jsonValue maps one decoded value of a column whose type is typeName.
 func jsonValue(v any, typeName string) any {
 	switch t := v.(type) {
 	case nil:
 		return nil
 	case pgtype.Numeric:
-		return numericText(t)
+		return pgtext.Numeric(t)
 	case time.Time:
-		return timeText(t, typeName)
-	case [uuidLen]byte:
-		return uuidText(t)
+		return pgtext.Time(t, typeName)
+	case [pgtext.UUIDLen]byte:
+		return pgtext.UUID(t)
 	case []byte:
 		return base64.StdEncoding.EncodeToString(t)
 	case []any:
 		return arrayValue(t, typeName)
 	case int64:
-		return intValue(t)
+		return pgtext.Int(t)
 	case int32:
 		return int64(t)
 	case int16:
 		return int64(t)
 	case float64:
-		return floatValue(t)
+		return pgtext.Float(t)
 	case float32:
-		return floatValue(float64(t))
+		return pgtext.Float(float64(t))
 	}
 	return scalarValue(v)
 }
@@ -88,7 +80,7 @@ func scalarValue(v any) any {
 	case string, bool, int64, map[string]any:
 		return t
 	case pgtype.Time:
-		return pgTimeText(t)
+		return pgtext.TimeOfDay(t)
 	case driver.Valuer:
 		inner, err := t.Value()
 		if err != nil {
@@ -110,78 +102,6 @@ func arrayValue(elems []any, typeName string) []any {
 		out[i] = jsonValue(e, elemType)
 	}
 	return out
-}
-
-// numericText is a numeric as a decimal string, keeping every digit.
-func numericText(n pgtype.Numeric) any {
-	if !n.Valid {
-		return nil
-	}
-	v, err := n.Value()
-	if err != nil {
-		return nil
-	}
-	return v
-}
-
-// timeText writes a timestamptz as RFC 3339 in UTC, a timestamp without a
-// zone, and a date as the day.
-func timeText(t time.Time, typeName string) string {
-	switch typeName {
-	case "date":
-		return t.Format(layoutDate)
-	case "timestamp":
-		return t.Format(layoutTimestamp)
-	default:
-		return t.UTC().Format(time.RFC3339Nano)
-	}
-}
-
-// pgTimeText writes a time of day.
-func pgTimeText(t pgtype.Time) any {
-	if !t.Valid {
-		return nil
-	}
-	d := time.Duration(t.Microseconds) * time.Microsecond
-	return time.Time{}.Add(d).Format("15:04:05.999999")
-}
-
-// uuidLen is a uuid's size in bytes.
-const uuidLen = 16
-
-// uuidText writes a uuid in its canonical 8-4-4-4-12 form.
-func uuidText(b [uuidLen]byte) string {
-	h := hex.EncodeToString(b[:])
-	return strings.Join([]string{h[:8], h[8:12], h[12:16], h[16:20], h[20:]}, "-") //nolint:revive // the canonical form's group boundaries
-}
-
-// maxSafeInteger is the largest integer a JSON reader that decodes numbers
-// as doubles (every JavaScript client, Go's encoding/json into any) holds
-// exactly.
-const maxSafeInteger = 1<<53 - 1
-
-// intValue is an integer as a number, or as a decimal string when a reader
-// would change it.
-func intValue(v int64) any {
-	if v > maxSafeInteger || v < -maxSafeInteger {
-		return strconv.FormatInt(v, decimal)
-	}
-	return v
-}
-
-// floatValue is a float as a number, or as PostgreSQL's spelling when JSON
-// cannot hold it.
-func floatValue(f float64) any {
-	switch {
-	case math.IsNaN(f):
-		return "NaN"
-	case math.IsInf(f, 1):
-		return "Infinity"
-	case math.IsInf(f, -1):
-		return "-Infinity"
-	default:
-		return f
-	}
 }
 
 // textTypes decodes the text of a scalar inside a structured value (a range's
@@ -269,7 +189,7 @@ func baseValue(name, text string) (any, error) {
 	}
 	out := make([]any, len(v))
 	for i, f := range v {
-		out[i] = floatValue(f)
+		out[i] = pgtext.Float(f)
 	}
 	return out, nil
 }
@@ -311,7 +231,7 @@ func intervalValue(text string) (any, error) {
 	if err := textTypes.Scan(pgtype.IntervalOID, pgtype.TextFormatCode, []byte(text), &iv); err != nil {
 		return nil, fmt.Errorf("reading interval %q: %w", text, err)
 	}
-	return map[string]any{"months": int64(iv.Months), "days": int64(iv.Days), "microseconds": intValue(iv.Microseconds), "text": text}, nil
+	return map[string]any{"months": int64(iv.Months), "days": int64(iv.Days), "microseconds": pgtext.Int(iv.Microseconds), "text": text}, nil
 }
 
 // hstoreValue is an hstore as an object.

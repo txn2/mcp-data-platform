@@ -271,14 +271,22 @@ With `audit.enabled: false` no rows are written and moves are performed exactly 
 
 A call answered with input requests (a confirmation the client puts to a person
 before the call runs, `error_category` `input_required`) is recorded with
-`success: false`, since it ran nothing, and it is not a failure either. The
-metrics endpoints count such holds apart (#2819):
+`success: false`, since it ran nothing, and it is not a failure either. The same
+is true of a write a [planned run](../scripts/call-handlers.md#planning-a-whole-run)
+recorded and did not send (`error_category` `planned`, #2438). The metrics
+endpoints count such holds apart (#2819):
 
 - `hold_count` is reported on the overview, on each breakdown entry and on each
   timeseries bucket.
 - `success_rate` (overview and breakdown) leaves holds out of both sides: the
   successes over the calls that were not holds.
 - `error_count` (overview and timeseries) leaves holds out.
+- The `success` filter of the event list, the breakdown and the totals of
+  `GET /api/v1/admin/audit/stats` leaves holds out of both answers: with
+  `success=false` they give the calls that failed (#2438). Without the filter
+  every call is there, and `group_by=error_category` counts the holds by category.
+- A session's `failure_count` and its failures filter leave holds out, and each
+  such call of its timeline has `held: true`.
 - `GET /api/v1/admin/audit/metrics/breakdown?group_by=event_kind` groups by event
   kind, so tool calls are seen apart from resource reads, prompts served, script
   runs and the rest.
@@ -302,7 +310,8 @@ with `success=false`; `success=true` counts the successes, and no `success`
 counts every call. Every breakdown count is exact over its window
 (`start_time`, `end_time`), never capped: the event list's `total` stops at
 10,000 (`total_capped`), and the breakdown is how a larger window is counted.
-A call held for a person is a failure here, under `input_required`.
+A call held for a person, or one a planned run recorded, did not fail and is not
+counted with `success=false`.
 
 Admin > Audit > Overview shows the same three counts for the page's time range
 under **Failures**, for tool calls.

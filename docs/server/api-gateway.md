@@ -425,7 +425,7 @@ Each key is one field:
 
 - a **scalar** (string, number, boolean) becomes a text field;
 - an **array** becomes one part per element under the same field name, which is how an upstream taking several files under one name expects them;
-- an object carrying `filename`, `content`, `content_base64`, or `content_type` becomes a **part**: `content` is sent as UTF-8 text, `content_base64` is decoded to raw bytes first, and a part naming a `filename` defaults to `application/octet-stream` when it declares no type. A part may set `content_type` without a `filename` — that is the typed metadata field several upstreams require alongside a file. Those four are the only attributes a part may carry; any other key is refused by name, so a misspelling fails loudly instead of travelling as a field that was silently dropped;
+- an object carrying `filename`, `content`, `content_base64`, `content_ref`, or `content_type` becomes a **part**: `content` is sent as UTF-8 text, `content_base64` is decoded to raw bytes first, `content_ref` sends a [stored file](#sending-a-stored-file), and a part naming a `filename` defaults to `application/octet-stream` when it declares no type. A part may set `content_type` without a `filename` — that is the typed metadata field several upstreams require alongside a file. Those five are the only attributes a part may carry; any other key is refused by name, so a misspelling fails loudly instead of travelling as a field that was silently dropped;
 - any **other object** is JSON-encoded into a text field.
 
 The platform generates the multipart boundary. Do not assemble a multipart body by hand and do not set `Content-Type` for one: a boundary that does not match the bytes yields a body the upstream parses as zero parts, which surfaces as a confusing upstream 400 blaming the caller. An object body sent under a caller-supplied `multipart/form-data` header is encoded by the platform, and the platform's boundary replaces the caller's.
@@ -435,6 +435,63 @@ A body that is not an object on a multipart operation is refused at the platform
 Bulk operations are the usual reason an upstream asks for multipart, and they are the ones worth automating: the US Census batch geocoder takes 10,000 addresses in one file part, where the single-address endpoint would take 10,000 calls.
 
 The platform's own catalog-spec upload (`PUT /api/v1/admin/api-catalogs/{id}/specs/{spec}/upload`, a `multipart/form-data` route with a `file` part) is reachable this way through the built-in `platform-admin` connection. Registering spec **text** is still simpler through the sibling inline route, with `{"source_kind": "inline", "content": "..."}`.
+
+### Sending a stored file
+
+A file the platform stores, a managed resource or an asset, is sent by its reference (#3201). Its bytes pass through neither the conversation nor a script, so a PDF of 60 MB is sent the same way as one of 6 KB.
+
+As one part of a form, `content_ref` takes the place of `content`:
+
+```json
+{
+  "connection": "signing",
+  "operation_id": "createEnvelope",
+  "body": {
+    "subject":  "Contract for 2026",
+    "document": {"content_ref": "mcp:resource:<id>"}
+  }
+}
+```
+
+The part's `filename` and `content_type` are the file's own unless the part sets them. An array sends several files under one field name.
+
+As the whole body, `body_ref` takes the place of `body`:
+
+```json
+{"connection": "files", "method": "PUT", "path": "/contracts/2026.pdf", "body_ref": "mcp:resource:<id>"}
+```
+
+The request's `Content-Type` is the one in `headers`, or else the file's own. `body` and `body_ref` together are refused, and so are `body_ref` with `paginate`, on a GET or HEAD, and on an operation that takes `multipart/form-data`, where the file goes in a part.
+
+A reference is `mcp:resource:<id>`, `mcp:asset:<id>`, or a resource's address (`mcp://...`). Both forms work in `api_invoke_endpoint`, `api_export` and `platform.call` in a managed script, and on the REST route `POST /api/v1/gateway/{connection}/invoke`.
+
+- **The file is read as the caller.** One the caller cannot read is refused in the words a missing one is, `no such file`. A script's run sends what its person owns.
+- **The file is opened last**, after the persona's route rules, an approval the call needs, and a run's check of its writes have allowed the call. Nothing is read for a call that is refused.
+- **One version is sent.** The reference is resolved once, and every retry sends the same version, the [one a script's run makes after a 429](../scripts/running.md#failures) included, even when a newer version is saved between them.
+- **The connection's authentication applies as on any call.** An [HMAC](#hmac-signing) connection signs the file's bytes: it reads the file twice, once for the signature and once to send.
+- **A redirect is not followed**, so the file goes to the connection's own host.
+- **What the file holds is sent as it is.** A `{{secret:<name>}}` written inside a file is not filled, and a reference that arrives in an answer or a webhook event is a value like any other until a caller sends it.
+
+`max_file_mb` on the connection is the largest file a call sends, in megabytes: 100 by default, from 1 to 2048. A call naming a larger one is refused before anything is sent, with the file's size and the limit. The file is streamed from storage with its `Content-Length`, so the platform's memory does not grow with it. Each replica sends files for two calls at a time; a third waits, and the wait counts against its own timeout. A large file needs a `call_timeout` that covers sending it.
+
+The answer names what was sent:
+
+```json
+{
+  "status": 201,
+  "files_sent": [{
+    "part": "document",
+    "reference": "mcp:resource:<id>",
+    "version": 3,
+    "size_bytes": 6396314,
+    "sha256": "9f2c41..."
+  }]
+}
+```
+
+The audit row, the [call's record](provenance.md) and a script run's recording keep the same five facts and never the bytes. On **Admin > Calls** a call's page lists them under **Files sent**, by the file's name when the reader can open it and by its reference when not. A connection with [`keep_call_arguments`](#keep-call-arguments) off names no file in any of them.
+
+In the portal, **Largest file (MB)** is under **Files sent** in the connection's editor, beside **Request timeout (seconds)**.
 
 ## When to use
 
@@ -683,7 +740,7 @@ The placeholder works in `body` (an object, or a string of JSON or form text, wi
 - **Where it may go.** Each secret names the connections it may be sent through (`allow_connections`, required) and, optionally, the personas that may use it (`allow_personas`; empty means any persona that can reach one of its connections, and the administrator persona may always use it). `allow_connections` holds for every caller, the administrator included: it is where the value may go. A placeholder outside that scope, a name no secret is stored under, and a malformed placeholder are each refused by name before anything is sent. A placeholder is never sent as written.
 - **What comes back.** Every occurrence of the value in the upstream's response headers and body, as written or JSON-, query- or path-escaped, is replaced with `[REDACTED:<name>]` before the response reaches the caller, so reading the field back (`GET .../element/{id}/property/value`) does not hand it over. An error message that would carry it (a filled path in a transport error) is redacted the same way. An `api_export` is redacted as it streams.
 - **Storage.** The value is encrypted at rest with the same field encryption as connection credentials, must be at least 6 characters (it is redacted wherever it appears, and a shorter one would rewrite ordinary text), and is never returned by the API or shown in the portal. Changing a secret without a `value` keeps the stored one. A rotated value is used from the next call, with no reload.
-- **Finding one.** The search box above the **Admin > Secrets** table narrows it as you type, matching a secret's name, description, and the connections and personas it is allowed for (every word typed must match); a persona's name also finds the secrets no persona list restricts, since any persona may use those (#2352). The search is kept in the page's address as `?q=`, so a filtered list can be linked and survives a reload. It never reads a value. The **Project** filter beside it lists the secrets one project's work uses, each with why, an application's own among them ([Projects](projects.md#secrets), #3158).
+- **Finding one.** The search box above the **Admin > Secrets** table narrows it as you type, matching a secret's name, description, and the connections and personas it is allowed for (every word typed must match); a persona's name also finds the secrets no persona list restricts, since any persona may use those (#2352). The search is kept in the page's address as `?q=`, so a filtered list can be linked and survives a reload. It never reads a value. The **Project** filter beside it lists the secrets one project's work uses, each with why, an application's own among them ([Projects](projects.md#secrets), #3158). The **Value** filter lists the ones created with [no value yet](#a-secret-whose-value-comes-later), kept in the address as `?value=waiting` (#3199).
 
 Two uses of a stored secret are the platform's own rather than a connection's, and each is named in `allow_connections` by a reserved name: `bot_check` for a bot check provider's secret key (see [Endpoints](../scripts/endpoints.md#bot-checks)), and `script_token` for the key a script signs tokens with (see [Signed tokens](../scripts/endpoints.md#signed-tokens)), whose `allow_personas` is checked against the persona the script's author roles resolve to.
 
@@ -703,9 +760,32 @@ A connection's own credential can name a stored secret too, so it is held in one
 
 - **Where it may be written.** On an `api` or `graphql` connection: `credential`, `username`, `password`, `path_secret`, `session_login_body`, `session_login_secret`, the values of `static_headers` and `session_login_headers`, and `oauth_client_id` and `oauth_client_secret` under the `client_credentials` grant. On an `mcp` connection: `credential`, and the OAuth client id and secret under `client_credentials`. On a `trino` connection: `password`. On an `s3` connection: `access_key_id`, `secret_access_key` and `session_token`. A reference anywhere else, a malformed one, and a `{{totp:<name>}}` are refused at save.
 - **Saving.** The portal and the admin API store the reference as written and read it back as written: a credential field holding only a reference is not shown as `[REDACTED]`. A body that names a stored secret needs no `session_login_secret`; one carried back from the portal as `[REDACTED]` is dropped. The built-in `platform-admin` connection sets `fill_secrets: false`, so a connection saved through it reaches the admin API with the reference intact. Any `api` connection can set the same key to send a call's placeholders as written.
-- **Scope.** The secret's `allow_connections` must list the connection and its `allow_personas` must be empty, since a connection's credential serves every persona that uses it. A save that names a missing secret, or one that may not be used by the connection, is refused naming both.
+- **Scope.** The secret's `allow_connections` must list the connection and its `allow_personas` must be empty, since a connection's credential serves every persona that uses it. A save that names a missing secret, or one that may not be used by the connection, is refused naming both. A secret that exists and has [no value yet](#a-secret-whose-value-comes-later) is accepted.
 - **When it is read.** On `api`, `graphql` and `mcp` connections, each time the connection sends a request of its own: every call's credential and headers, every sign-in, every client-credentials token exchange. Rotating the secret changes the next request or sign-in, with no connection save. The value is redacted from the response like a call's own secret; on an `mcp` connection, from every forwarded tool result (its text, embedded resources and structured content) and error (#2357), and a failed client_credentials exchange reports only the token endpoint's status and error code. A `trino` or `s3` connection builds its client once, so its secret is read when the connection is built: at startup, when the connection is saved, and when another replica reloads it. After rotating the secret, save the connection again. The platform's own clients over the same connection (the portal's bucket, the query provider) read it the same way. A secret that cannot be read is never replaced by an empty credential: the connection is not built, and the reason is logged naming the connection and the field.
 - **Not covered.** mTLS keys and signed-JWT private keys are read when the connection is built, so they are written in full.
+
+### A secret whose value comes later
+
+A connection can be set up before anybody has its credential (#3199). An administrator, or an agent working for one, creates the secret with no value, names it in the connection, and a person enters the value afterwards:
+
+```
+PUT /api/v1/admin/secrets/acme-shipping-key
+{"description": "API key of the shipping account", "waiting": true, "allow_connections": ["acme-shipping"]}
+
+PUT /api/v1/admin/connection-instances/api/acme-shipping
+{"config": {"base_url": "https://api.shipping.example.com", "auth_mode": "api_key", "credential": "{{secret:acme-shipping-key}}"}}
+```
+
+In the portal, **Admin > Secrets > New secret** has **Enter the value later**, and **Add** under Connections takes a name no connection has yet, so the secret can come first. An authenticator seed (`kind: totp`) waits the same way.
+
+- **Until the value is entered**, both save and nothing is sent. A call through the connection, an export, a page of a walk, a sign-in, a token request and a script's call are each refused before the upstream is reached: `acme-shipping was not called: its secret acme-shipping-key has no value yet. An administrator enters it under Admin, Secrets.` A call that names the secret in its own arguments is refused the same way. A connection test answers `Not tested: acme-shipping-key has no value yet`. An empty credential or an unfilled placeholder is never sent.
+- **Where it shows.** The secret reads **Waiting for a value** in the list and on its page (`"waiting": true` from the API). So does the connection, whose page names the secret and links to where the value is entered; `GET /connection-instances/{kind}/{name}`, the effective list and the answer to a save carry the names in `waiting_for`, `[]` when it waits for none.
+- **Entering it.** The secret's page lists every connection allowed to use the value, with the address each sends it to and whether it is waiting for it, above the field: whoever enters the value may not be who chose them. Saving sends that list with the value. Over the API it is `PUT /api/v1/admin/secrets/{name}` with `value`. The value is encrypted and write-only like any other, and a secret that has one cannot go back to waiting.
+- **What happens then.** An `api` or `graphql` connection sends the value from its next call. A `trino`, `s3`, `mcp` or `appdb` connection has no client while it waits, and is connected when the value is entered, on every replica, with no restart and no second save. One case waits for a restart: a change to the connection a Trino server started with as its default, which keeps the credential it started with until then. `trino_query` with no `connection` is refused on a server that started while its default waited, until it is restarted or the call names the connection.
+- **Who can.** An administrator's secret alone. A secret an application stores is always stored with its value. A sign-in's client secret and a signing key are read by the platform itself, so an application cannot be bound to one that has no value.
+- **What is still checked at save.** The secret has to exist, and its `allow_connections` has to list the connection. A Trino connection that would send its password over plain HTTP is refused whether or not the password is known.
+
+Migration 000328 lets a stored secret be kept with no value, as `NULL` and never as an empty string. Rolling it back deletes the secrets that still wait.
 
 ### A one-time code in the request
 
@@ -1176,6 +1256,7 @@ Request body (the `connection` is taken from the URL and overrides any value in 
   "query_params":    { "limit": 50 },
   "headers":         { "X-Trace": "abc" },
   "body":            null,
+  "body_ref":        "",
   "timeout_seconds": 30,
   "paginate":        { "items": "data", "cursor_param": "cursor", "max_pages": 10 },
   "select":          "data[].{id: id, name: name}",
@@ -1188,6 +1269,10 @@ thing here: the gateway follows the response's pagination signal itself and
 returns the merged array, so a REST caller reaching a paginated upstream does
 not have to reimplement the follow loop the gateway already owns. It is refused
 on `/invoke-raw`, where there is nothing to merge in a byte stream.
+
+[`body_ref`](#sending-a-stored-file) sends a stored file as the whole body, in
+place of `body`, read as the credential's user; `content_ref` in a multipart part
+works here too, and `/invoke-raw` takes both.
 
 [`select`](#selecting-fields-from-a-response) works here as it does on the tool:
 `body` is what the expression gives, `selected_bytes` its size, and

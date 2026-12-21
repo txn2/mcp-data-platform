@@ -239,3 +239,53 @@ func TestActorCarriesRoles(t *testing.T) {
 	a := (&Tool{}).actorOf(as("admin@example.com", true, ""))
 	assert.Equal(t, []string{"r"}, a.Roles)
 }
+
+// planReader reads the calls of the plan apr_1.
+type planReader struct{ approval.WaitingRuns }
+
+func (planReader) Call(_ context.Context, id string, n int) (*approval.PlanCall, error) {
+	if n != 2 {
+		return nil, approval.ErrNoPlanCall
+	}
+	return &approval.PlanCall{Number: n, Of: 5, Operation: "addMembers", Items: 500, Arguments: `{"id":"` + id + `"}`}, nil
+}
+
+// TestPlans reads a plan's recorded calls and withdraws it (#2438).
+func TestPlans(t *testing.T) {
+	st := &store{rows: map[string]*approval.Request{}}
+	svc := &approval.Service{Store: st, Scripts: scripts{}, Plans: planReader{}}
+	tool := &Tool{Service: svc}
+	_, err := svc.SubmitPlan(context.Background(), approval.SubmitPlan{
+		ID: "apr_1", ScriptID: "s1", Script: "add-members", Version: 3, RunID: "sr_1", SHA256: "abc", Connection: "acme-mailing",
+		Plan: approval.Plan{Mode: approval.PlanExact, Calls: 5, Items: 2500, Kept: true}, Approvers: []string{"lead@example.com"}, RequesterEmail: "jane@example.com",
+	})
+	require.NoError(t, err)
+	as := func(email string) context.Context {
+		return middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{UserEmail: email})
+	}
+	ask := func(email string, in Input) (map[string]any, string) {
+		res, _, err := tool.Handle(as(email), in)
+		require.NoError(t, err)
+		answer, ok := res.Content[0].(*mcp.TextContent)
+		require.True(t, ok)
+		out := map[string]any{}
+		_ = json.Unmarshal([]byte(answer.Text), &out)
+		return out, answer.Text
+	}
+	got, _ := ask("lead@example.com", Input{Command: CmdGet, ID: "apr_1"})
+	assert.Equal(t, "sr_1", got["run_id"])
+	assert.NotContains(t, got, "call")
+	got, _ = ask("lead@example.com", Input{Command: CmdGet, ID: "apr_1", Call: 2})
+	assert.Equal(t, "plan", got["subject_kind"], "the request is answered beside the call")
+	call, _ := got["call"].(map[string]any)
+	assert.Equal(t, `{"id":"apr_1"}`, call["arguments"])
+	_, text := ask("lead@example.com", Input{Command: CmdGet, ID: "apr_1", Call: 9})
+	assert.Contains(t, text, "records no such call")
+	_, text = ask("sam@example.com", Input{Command: CmdGet, ID: "apr_1", Call: 2})
+	assert.Equal(t, "no such request", text, "a person no policy names reads nothing")
+
+	_, text = ask("lead@example.com", Input{Command: CmdDecide, ID: "apr_1", Decision: approval.DecisionWithdraw})
+	assert.Contains(t, text, "the person who asked withdraws a plan")
+	got, _ = ask("jane@example.com", Input{Command: CmdDecide, ID: "apr_1", Decision: approval.DecisionWithdraw})
+	assert.Equal(t, approval.StatusWithdrawn, got["status"])
+}

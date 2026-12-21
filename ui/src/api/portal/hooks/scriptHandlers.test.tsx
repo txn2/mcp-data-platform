@@ -127,6 +127,7 @@ describe("HANDLER_TYPE_LABELS", () => {
       form: "Form",
       schedule: "Schedule",
       webhook: "Webhook",
+      data: "Data event",
       policy: "Policy",
       transform: "Transform",
       watch: "Watch",

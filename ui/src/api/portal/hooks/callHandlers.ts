@@ -56,6 +56,11 @@ export interface CallHandlerDetail extends HandlerDetail {
   writes?: Record<string, boolean> | null;
   protected?: string[] | null;
   order: number;
+  /** plan is a policy that holds a whole automation run to one approval
+   * (#2438), and plan_margin how far, in percent, one that has to run again
+   * may go over what was approved. */
+  plan?: boolean;
+  plan_margin?: number;
   contract: string;
   created_by?: string;
   running_version?: number;

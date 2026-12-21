@@ -96,6 +96,8 @@ func (w *walker) value(v starlark.Value) {
 		w.set(x)
 	case *starlarkstruct.Struct:
 		w.structure(x)
+	case holder:
+		w.holding(x)
 	}
 	// Functions, builtins and modules are code and bindings the platform
 	// predeclared, not data the script built.
@@ -176,6 +178,23 @@ func (w *walker) structure(s *starlarkstruct.Struct) {
 		if v, err := s.Attr(name); err == nil {
 			w.value(v)
 		}
+	}
+}
+
+// holder is a value of the platform's own that holds a script's data, such as
+// the file platform.read_resource answers.
+type holder interface {
+	Held() starlark.StringDict
+}
+
+func (w *walker) holding(h holder) {
+	if !w.first(h) {
+		return
+	}
+	fields := h.Held()
+	w.total += listBytes + int64(len(fields))*structFieldBytes
+	for _, v := range fields {
+		w.value(v)
 	}
 }
 

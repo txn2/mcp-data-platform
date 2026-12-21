@@ -23,7 +23,7 @@ type fakeKit struct {
 	schema string
 }
 
-func (*fakeKit) HasConnection(name string) bool { return name == "shop" }
+func (*fakeKit) KnowsConnection(_ context.Context, name string) bool { return name == "shop" }
 
 func (f *fakeKit) Report(_ context.Context, connection, schema string) (*postgreskit.SchemaReport, error) {
 	f.schema = schema

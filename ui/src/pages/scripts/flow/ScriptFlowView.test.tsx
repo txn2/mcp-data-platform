@@ -385,6 +385,30 @@ describe("ScriptFlowView: a run drawn on the diagram (#1907)", () => {
     expect(screen.getByTestId("flow-side-panel")).toHaveTextContent("never reached");
   });
 
+  it("draws what a waiting run planned as planned, never as failed (#2438)", async () => {
+    withRuns();
+    const planned = {
+      ...runFlow(),
+      status: "waiting",
+      cause: undefined,
+      error: undefined,
+      failed_node: undefined,
+      structure_failed: undefined,
+      nodes: { "op:1": { calls: 5, duration_ms: 19, response_chars: 10, outputs: 0, rows: 0, failed_calls: 0, planned_calls: 5, reached: true, failed: false } },
+      other_calls: [{ tool: "s3_object", duration_ms: 1, success: false, planned: true }],
+    };
+    mockRunFlow.mockImplementation(
+      (_id, runId) => (runId ? { data: planned, isLoading: false, error: null } : { isLoading: false }) as unknown as ReturnType<typeof useScriptRunFlow>,
+    );
+    render(<ScriptFlowView scriptId="script-001" version={2} owned source={source} sourceSelection={null} />);
+    expect(await card("op:1")).toHaveTextContent("5 calls · 5 planned · 19 ms");
+    expect(await card("op:1")).not.toHaveTextContent("failed");
+    const summary = screen.getByTestId("flow-run-summary");
+    expect(summary).toHaveTextContent("Run of v2: waiting for approval");
+    fireEvent.pointerUp(await card("op:1"));
+    expect(screen.getByTestId("flow-side-panel")).toHaveTextContent("5, recorded and not sent");
+  });
+
   it("offers no run picker to a reader, and draws the saved version", async () => {
     withRuns();
     render(<ScriptFlowView scriptId="script-001" version={2} source={source} sourceSelection={null} />);

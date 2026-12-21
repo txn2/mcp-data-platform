@@ -21,6 +21,7 @@ function run(overrides: Partial<PortalScriptRun> = {}): PortalScriptRun {
     id: "run-042",
     script_id: "script-001",
     script_name: "Daily Sales Report",
+    owner_email: "dana@example.com",
     status: "succeeded",
     trigger: "schedule",
     version: 2,
@@ -49,7 +50,25 @@ describe("ScriptRunsList", () => {
     owned();
     expect(screen.getByText("Daily Sales Report")).toBeInTheDocument();
     expect(screen.getByText("succeeded")).toBeInTheDocument();
-    expect(screen.getByText("schedule")).toBeInTheDocument();
+    expect(screen.getByText("Schedule")).toBeInTheDocument();
+  });
+
+  it("says whose automation each run belongs to (#3226)", () => {
+    owned();
+    expect(screen.getByRole("button", { name: "Daily Sales Report" }).closest("td")).toHaveTextContent("dana@example.com");
+  });
+
+  it.each([
+    ["event", "Webhook"],
+    ["watch", "Watch"],
+    ["integration", "Integration"],
+    ["portal", "Portal"],
+    ["tool", "Agent"],
+    ["unheard-of", "unheard-of"],
+  ])("names a run started by %s as %s", (trigger, label) => {
+    mockRuns.mockReturnValue(query({ data: [run({ trigger })], total: 1, limit: 50 }));
+    owned();
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   it("tags a failed run somebody looked at (#3170)", () => {
@@ -91,17 +110,21 @@ describe("ScriptRunsList", () => {
       query({ data: [run({ status: "failed", error: reason })], total: 1, limit: 50 }),
     );
     owned();
-    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(reason).closest("td")).toHaveTextContent("failed");
   });
 
-  // A run whose script is outside the listing the server resolved names from
-  // still names something a person can search for.
-  it("falls back to the script id when the run carries no name", () => {
+  // A run whose script was deleted keeps the script's id, and neither it nor
+  // its row opens a page that is not there (#3226).
+  it("shows a deleted automation's id and links it nowhere", () => {
     mockRuns.mockReturnValue(
-      query({ data: [run({ script_name: undefined })], total: 1, limit: 50 }),
+      query({ data: [run({ script_name: "", owner_email: "" })], total: 1, limit: 50 }),
     );
     owned();
-    expect(screen.getByRole("button", { name: "script-001" })).toBeInTheDocument();
+    expect(screen.getByText("Deleted automation")).toBeInTheDocument();
+    expect(screen.getByText("script-001")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("row", { name: /Deleted automation/ }));
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("says a run that never finished has no duration rather than showing zero", () => {

@@ -1,11 +1,12 @@
 import type { ScriptSchedule } from "@/api/portal/hooks/scripts";
 import type { ScriptEndpoint } from "@/api/portal/hooks/scriptEndpoint";
-import type { EventsNotRun, HandlerDetail, HandlerRow, HandlerType } from "@/api/portal/hooks/scriptHandlers";
+import type { DataHandlerDetail, EventsNotRun, HandlerDetail, HandlerRow, HandlerType } from "@/api/portal/hooks/scriptHandlers";
 import type { CallHandlerDetail } from "@/api/portal/hooks/callHandlers";
+import { mockDataHandlers } from "./fileVersions";
 import { mockScripts, mockScriptSchedules } from "./scripts";
 
 // The mock session's handlers (#2441, #2434): each script's schedules,
-// endpoints and webhook sources, mutable so a handler added, changed, turned
+// endpoints, webhook sources and data events, mutable so a handler added, changed, turned
 // off or deleted on a page is what the next read answers, as on the server.
 
 export interface MockWebhook {
@@ -82,6 +83,8 @@ const webhooks: Record<string, MockWebhook[]> = {
   ],
 };
 
+const dataEvents: Record<string, DataHandlerDetail[]> = { "script-007": mockDataHandlers };
+
 /** MOCK_SOURCES are the webhook sources the mock caller may name. */
 export const MOCK_SOURCES = ["shop-orders", "form-contact", "github-pushes"];
 
@@ -133,6 +136,8 @@ const calls: Record<string, CallHandlerDetail[]> = {
       timeout_ms: 2000,
       on_failure: "hold",
       items_path: "leads",
+      plan: true,
+      plan_margin: 10,
       writes: {},
       protected: [],
       order: 0,
@@ -235,11 +240,15 @@ export const handlerStore = {
   webhooks(scriptID: string): MockWebhook[] {
     return webhooks[scriptID] ?? [];
   },
+  dataEvents(scriptID: string): DataHandlerDetail[] {
+    return dataEvents[scriptID] ?? [];
+  },
   types(scriptID: string): HandlerType[] {
     const out = new Set<HandlerType>();
     for (const e of handlerStore.endpoints(scriptID)) out.add(endpointType(e));
     if (handlerStore.schedules(scriptID).length > 0) out.add("schedule");
     if (handlerStore.webhooks(scriptID).length > 0) out.add("webhook");
+    if (handlerStore.dataEvents(scriptID).length > 0) out.add("data");
     for (const c of handlerStore.calls(scriptID)) out.add(c.kind);
     return [...out].sort();
   },
@@ -251,6 +260,7 @@ export const handlerStore = {
       ),
       ...handlerStore.schedules(scriptID).map((s) => scheduleDetail(name, s)),
       ...handlerStore.webhooks(scriptID).map((w) => webhookDetail(name, w)),
+      ...handlerStore.dataEvents(scriptID),
       ...handlerStore.calls(scriptID),
     ];
   },
@@ -284,8 +294,12 @@ export const handlerStore = {
         created_by: String(d.created_by ?? sc.owner_email ?? ""),
         created_at: String(d.created_at ?? CREATED),
         ...(d.events_not_run ? { events_not_run: d.events_not_run } : {}),
+        ...(d.versions_not_run ? { versions_not_run: d.versions_not_run } : {}),
       })),
     );
+  },
+  addDataEvent(scriptID: string, d: DataHandlerDetail) {
+    (dataEvents[scriptID] ??= []).push(d);
   },
   addSchedule(scriptID: string, s: ScriptSchedule) {
     (schedules[scriptID] ??= []).push(s);
@@ -309,6 +323,10 @@ export const handlerStore = {
       const w = list.find((x) => x.id === id);
       if (w) return { scriptID, webhook: w };
     }
+    for (const [scriptID, list] of Object.entries(dataEvents)) {
+      const d = list.find((x) => x.handler === id);
+      if (d) return { scriptID, data: d };
+    }
     for (const [scriptID, list] of Object.entries(calls)) {
       const c = list.find((x) => x.handler === id);
       if (c) return { scriptID, call: c };
@@ -316,7 +334,7 @@ export const handlerStore = {
     return undefined;
   },
   remove(id: string): boolean {
-    for (const map of [schedules, endpoints, webhooks, calls] as Record<string, { id?: string; handler?: string }[]>[]) {
+    for (const map of [schedules, endpoints, webhooks, dataEvents, calls] as Record<string, { id?: string; handler?: string }[]>[]) {
       for (const [scriptID, list] of Object.entries(map)) {
         const next = list.filter((x) => (x.handler ?? x.id) !== id);
         if (next.length !== list.length) {
@@ -369,6 +387,8 @@ function rowTarget(d: HandlerDetail): string {
       return `${String(d.cron ?? "")} ${String(d.timezone ?? "")}`;
     case "webhook":
       return String(d.event_source ?? "");
+    case "data":
+      return d.file_deleted ? "A deleted file" : String(d.file_name ?? "");
     default:
       return `${String(d.connection ?? "")} ${((d.operations as string[] | undefined) ?? []).join(", ")}`.trim();
   }

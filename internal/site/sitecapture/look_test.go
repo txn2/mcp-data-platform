@@ -1,6 +1,7 @@
 package sitecapture
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
 )
 
 func TestStep_ReadsEveryFormItIsWrittenIn(t *testing.T) {
@@ -139,8 +141,8 @@ func TestCapture_DrawsThePageAsItsLookAsks(t *testing.T) {
 }
 
 // TestLook_Screen holds #3075's bounds: a width from 320 to 2560 and a height
-// from 480 to 2000, the height only with a width, each refused naming its
-// limits; and a width is never given with a size, naming both.
+// from 480 to 2000, each refused naming its limits, the height with a width or
+// without one (#3228); and a width is never given with a size, naming both.
 func TestLook_Screen(t *testing.T) {
 	for _, c := range []struct {
 		look Look
@@ -153,7 +155,9 @@ func TestLook_Screen(t *testing.T) {
 		{Look{Width: MaxWidth + 1}, "from 320 to 2560"},
 		{Look{Width: 1100, Height: MinHeight - 1}, "from 480 to 2000"},
 		{Look{Width: 1100, Height: MaxHeight + 1}, "from 480 to 2000"},
-		{Look{Height: 900}, "given with width"},
+		{Look{Height: 900}, ""},
+		{Look{Height: 200}, "from 480 to 2000"},
+		{Look{Height: 5000}, "from 480 to 2000"},
 	} {
 		err := c.look.Check()
 		if c.want == "" {
@@ -206,6 +210,21 @@ func TestScreenOf(t *testing.T) {
 	assert.Equal(t, []any{SizeTablet, 820}, []any{name, v.Width})
 	_, _, err = ScreenOf("watch", 0, 0)
 	assert.Contains(t, refusal(t, err), "size is")
+	_, _, err = ScreenOf("watch", 0, 900)
+	assert.Contains(t, refusal(t, err), "size is")
+
+	// A height leaves a named size everything else it means (#3228).
+	for size, want := range map[string]tilepage.View{
+		SizePhone:   {Width: 390, Height: 1400, Phone: true},
+		SizeTablet:  {Width: 820, Height: 1400, Phone: true},
+		SizeDesktop: {Width: 1280, Height: 1400},
+		"":          {Width: 1280, Height: 1400},
+	} {
+		v, name, err := ScreenOf(size, 0, 1400)
+		require.NoError(t, err, size)
+		assert.Equal(t, want, v, size)
+		assert.Equal(t, cmp.Or(size, SizeDesktop), name)
+	}
 }
 
 // TestCapture_DrawsAtAWidthAndReportsWhatItFound holds #3075 and #3076 on a

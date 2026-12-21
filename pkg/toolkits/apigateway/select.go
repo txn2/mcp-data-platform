@@ -36,6 +36,20 @@ func compileSelect(ctx context.Context, in InvokeInput) (*bodyselect.Selector, e
 	return selector, nil
 }
 
+// compileReads compiles what a call reads its response with: its select, and
+// its find or pattern. Each is nil when it sends none.
+func compileReads(ctx context.Context, in InvokeInput) (*bodyselect.Selector, *bodyfind.Finder, error) {
+	selector, err := compileSelect(ctx, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	finder, err := bodyfind.New(ctx, in.Find, in.Pattern)
+	if err != nil {
+		return nil, nil, err
+	}
+	return selector, finder, nil
+}
+
 // rawRefusal is why a call cannot run on the raw passthrough route, which
 // streams the body unread, or empty when it can.
 func rawRefusal(in InvokeInput) string {

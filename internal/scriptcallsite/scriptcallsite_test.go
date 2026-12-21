@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
+
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 )
 
 // Of reads the script frames of the running thread, outermost first, at each
@@ -32,6 +34,21 @@ func TestContext(t *testing.T) {
 	assert.Nil(t, From(ctx))
 	assert.Equal(t, ctx, With(ctx, nil), "no site, no value")
 	assert.Equal(t, []string{"1:2"}, From(With(ctx, []string{"1:2"})))
+}
+
+// An attempt is sent with the versions the attempt before it was answered with,
+// and another host call starts with none.
+func TestAttemptsOfOneCallShareVersions(t *testing.T) {
+	site := []string{"1:2"}
+	ctx := With(context.Background(), site)
+	assert.Equal(t, map[string]any{MetaKey: site}, Meta(ctx))
+	Answered(ctx, map[string]any{storedfile.MetaVersions: map[string]any{"mcp:asset:a": float64(3)}})
+	Answered(ctx, nil)
+	assert.Equal(t, map[string]any{MetaKey: site, storedfile.MetaVersions: map[string]int{"mcp:asset:a": 3}}, Meta(ctx))
+	assert.Equal(t, map[string]any{MetaKey: site}, Meta(With(ctx, site)))
+
+	Answered(context.Background(), map[string]any{storedfile.MetaVersions: map[string]int{"mcp:asset:a": 3}})
+	assert.Nil(t, Meta(context.Background()))
 }
 
 func TestFromMeta(t *testing.T) {

@@ -251,6 +251,26 @@ func TestAdmin(t *testing.T) {
 	}
 }
 
+// TestDeleteGroup: a group nothing uses goes, one a project has is a conflict
+// saying how many without what they hold, and one that is not there is 404.
+func TestDeleteGroup(t *testing.T) {
+	s := filled(t)
+	var g attribute.Group
+	s.read("", http.MethodPost, admin, `{"label": "Equipment", "kinds": ["site"]}`, &g)
+	code, text := s.do("", http.MethodDelete, admin+"/client-project", "")
+	assert.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, text, "1 item uses it: 1 project has the group")
+	assert.NotContains(t, text, "ACME-2041")
+	var left Groups
+	s.read("", http.MethodDelete, admin+"/equipment", "", &left)
+	assert.NotEmpty(t, left.Groups)
+	for _, g := range left.Groups {
+		assert.NotEqual(t, "equipment", g.Key)
+	}
+	code, _ = s.do("", http.MethodDelete, admin+"/equipment", "")
+	assert.Equal(t, http.StatusNotFound, code)
+}
+
 // TestStoreDown: a failure is answered without its detail.
 func TestStoreDown(t *testing.T) {
 	s := filled(t)

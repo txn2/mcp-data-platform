@@ -74,6 +74,37 @@ export interface ScriptRun {
   looked_at?: string;
   looked_by?: string;
   looked_note?: string;
+  // request_id is the approval request a run that planned its writes filed
+  // (#2438), for a reader of the whole run; continues_run_id the run whose
+  // approval started this one; and plan how many calls it planned and sent.
+  request_id?: string;
+  continues_run_id?: string;
+  plan?: RunPlanCounts;
+  // data is the new version of a file that started a data event run (#2439),
+  // and files the versions the run asked to have approved, each with whether it
+  // was when the run asked: a run stops at the first that is not. Both are for a
+  // reader of the whole run.
+  data?: { reference: string; name: string; version: number };
+  files?: RunFile[];
+}
+
+/** RunFile is a version of a file a run asked to have approved before it read it. */
+export interface RunFile {
+  reference: string;
+  name: string;
+  version: number;
+  approved: boolean;
+}
+
+// RunPlanCounts is what a planned run worked out it would send, and what went
+// out: calls and items are its own plan, approved how many calls the approval
+// that started it was for.
+export interface RunPlanCounts {
+  calls?: number;
+  items?: number;
+  approved?: number;
+  sent: number;
+  sent_items: number;
 }
 
 // ScriptRunCause is why a failed run failed.
@@ -384,12 +415,12 @@ export { scriptListQuery, useScriptListing } from "./scriptListFilter";
 
 // PortalScriptRun is one run in the caller's cross-script listing (#1405): the
 // run, plus which script it belongs to. The name is what the row reads as and
-// the id is what its link is built from; a run whose script is outside the
-// listing the server resolved names from carries no name, and the row shows
-// the id.
+// the id is what its link is built from. The name and the owner come with the
+// run (#3226) and are empty only when the script no longer exists.
 export interface PortalScriptRun extends ScriptRun {
   script_id: string;
-  script_name?: string;
+  script_name: string;
+  owner_email: string;
 }
 
 // OwnRunsResponse carries the cap the answer was read under, so a page that

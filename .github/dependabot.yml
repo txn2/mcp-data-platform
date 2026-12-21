@@ -13,6 +13,9 @@ updates:
       mcp:
         patterns:
           - "github.com/mark3labs/mcp-go*"
+      otel-contrib:
+        patterns:
+          - "go.opentelemetry.io/contrib/*"
 
   - package-ecosystem: npm
     directory: /ui
@@ -32,6 +35,12 @@ updates:
     labels:
       - dependencies
       - ci
+    groups:
+      # CodeQL refuses to run with its steps on different versions, so they
+      # are updated in one pull request.
+      codeql:
+        patterns:
+          - "github/codeql-action/*"
 
   - package-ecosystem: docker
     directory: /

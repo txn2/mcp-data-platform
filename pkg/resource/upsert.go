@@ -92,6 +92,10 @@ type occupantUpload struct {
 // whose blob the head points at. Empty when that version was written before
 // hashes were recorded, which makes the next upload a new version.
 func headSHA256(ctx context.Context, deps Deps, res *Resource) (string, error) {
+	ctx, res, err := asStored(ctx, deps, res)
+	if err != nil {
+		return "", err
+	}
 	versions, err := deps.Versions.ListVersions(ctx, res.ID)
 	if err != nil {
 		return "", fmt.Errorf("reading the versions: %w", err)

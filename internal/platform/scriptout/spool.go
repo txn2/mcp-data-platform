@@ -172,3 +172,11 @@ func (*Copied) Truth() starlark.Bool { return starlark.True }
 
 // Hash implements starlark.Value: copied bytes are not a dict key.
 func (*Copied) Hash() (uint32, error) { return 0, errors.New("unhashable type: copied") }
+
+// Stored is an output already serialized, written as it is: what a planned
+// run recorded and an approval sends (#2438).
+func Stored(name, format string, data []byte, rows int, ident Identity) *Spool {
+	s := &Spool{name: name, format: format, rows: rows, ident: ident}
+	s.data = *bytes.NewBuffer(data)
+	return s
+}

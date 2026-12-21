@@ -955,6 +955,18 @@ export const mockResourceVersions: Record<string, ResourceVersion[]> = {
       created_at: daysAgo(45),
     },
   ],
+  // The file a data event runs a script for (#2439), each version saved by
+  // hand: the ones asked about say where they stand.
+  "res-009": [7, 6, 5, 4].map((version, i) => ({
+    resource_id: "res-009",
+    version,
+    mime_type: "application/sql",
+    size_bytes: 8_192 - i * 64,
+    s3_key: `resources/user/marcus-engineer/res-009/v/rev${version}/query-templates.sql`,
+    uploader_sub: "marcus-engineer",
+    uploader_email: "marcus.johnson@example.com",
+    created_at: daysAgo(20 + i * 9),
+  })),
   // The CSV a registration has to correct before it can read it (see
   // tornCSVSourceID in ./tables). Until the correction is taken the trail is
   // one uploaded version with nothing to say about why it exists.

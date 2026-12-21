@@ -74,6 +74,10 @@ func (s *Store) fill(ctx context.Context, name, connection, persona string, want
 	if err := Allowed(sec, connection, persona); err != nil {
 		return "", err
 	}
+	if sec.Waiting {
+		// After the scope, so a caller the secret refuses is told only that.
+		return "", &secretref.WaitingError{Secret: name, Connection: connection}
+	}
 	if !wantCode {
 		return value, nil
 	}
@@ -124,23 +128,26 @@ func (s *Store) ConnectionValue(ctx context.Context, name, connection string) (s
 	if err != nil {
 		return "", err
 	}
-	if sec.Kind == KindTOTP {
-		return "", fmt.Errorf("secret %q is an authenticator seed, which is never sent; a connection's configuration names a value secret", name)
-	}
 	if err := ConnectionAllowed(sec, connection); err != nil {
 		return "", err
+	}
+	if sec.Waiting {
+		return "", &secretref.WaitingError{Secret: name, Connection: connection}
 	}
 	return value, nil
 }
 
 // ConnectionAllowed refuses sec to the configuration of a connection it may
-// not be used by: one its allow_connections does not list, or any connection
-// at all while it names personas, since a connection's credential serves
-// every persona that uses the connection. The admin API asks it when a
-// connection configuration naming the secret is saved (#2066), and the read
-// at send time asks it again, so a secret rescoped afterwards is refused
-// from the next request on.
+// not be used by: any connection when it is an authenticator's seed, one its
+// allow_connections does not list, or any at all while it names personas,
+// since a connection's credential serves every persona that uses the
+// connection. The admin API asks it when a connection configuration naming the
+// secret is saved (#2066), and the read at send time asks it again, so a
+// secret rescoped afterwards is refused from the next request on.
 func ConnectionAllowed(sec Secret, connection string) error {
+	if sec.Kind == KindTOTP {
+		return fmt.Errorf("secret %q is an authenticator seed, which is never sent; a connection's configuration names a value secret", sec.Name)
+	}
 	if !slices.Contains(sec.AllowConnections, connection) {
 		return fmt.Errorf("secret %q may not be used by connection %q; it is allowed on %s", sec.Name, connection, strings.Join(sec.AllowConnections, listSep))
 	}
@@ -174,6 +181,9 @@ func (s *Store) UseValue(ctx context.Context, name, use, persona string, admin b
 		if err := Allowed(sec, use, persona); err != nil {
 			return "", err
 		}
+	}
+	if sec.Waiting {
+		return "", &secretref.WaitingError{Secret: name}
 	}
 	return value, nil
 }

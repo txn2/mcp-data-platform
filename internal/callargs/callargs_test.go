@@ -78,6 +78,12 @@ func TestPolicyKeepsTheOperationAndNoValue(t *testing.T) {
 			},
 			op: "translateText",
 		},
+		"a stored file as the body": {
+			tool: toolInvoke,
+			args: map[string]any{"connection": "translate", "method": "PUT", "path": "/people/" + secret, "body_ref": "mcp:resource:" + secret},
+			want: map[string]any{"connection": "translate", "method": "PUT", "path": Marker, "body_ref": Marker},
+			op:   "PUT",
+		},
 		"a path nothing matches is its method alone": {
 			tool: toolInvoke,
 			args: map[string]any{"connection": "translate", "method": "PUT", "path": "/people/" + secret, "body": []any{secret}},

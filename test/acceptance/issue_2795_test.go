@@ -25,7 +25,8 @@ import (
 //
 // Other criteria run against the same stack at the same time, so a count is
 // held to the audit rows of its window as the database holds them, not to the
-// number of calls this criterion made.
+// number of calls this criterion made. A call held for a person, or only
+// planned, did not fail (#2438).
 
 // breakdown2795 is the breakdown's counts by dimension for a window.
 func breakdown2795(t *testing.T, c *client, groupBy, success string, from, to time.Time) map[string]int {
@@ -63,7 +64,8 @@ func dbCounts2795(t *testing.T, column string, from, to time.Time) map[string]in
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	rows, err := db.QueryContext(ctx, `SELECT COALESCE(`+column+`, ''), count(*) FROM audit_logs
-		WHERE timestamp >= $1 AND timestamp <= $2 AND success = false GROUP BY 1`, from, to) // #nosec G202 -- a column the criterion names
+		WHERE timestamp >= $1 AND timestamp <= $2 AND success = false
+			AND COALESCE(error_category, '') NOT IN ('input_required', 'planned') GROUP BY 1`, from, to) // #nosec G202 -- a column the criterion names
 	if err != nil {
 		t.Fatalf("counting audit_logs by %s: %v", column, err)
 	}

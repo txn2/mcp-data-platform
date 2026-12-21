@@ -69,47 +69,79 @@ func issue3147Gzip(t *testing.T, body []byte) []byte {
 	return buf.Bytes()
 }
 
-// issue3147Heap is the largest go_memstats_heap_inuse_bytes across the
-// replicas' /metrics.
-func issue3147Heap(t *testing.T) float64 {
+// issue3147Collected is what a replica's /metrics says of its last collection:
+// how many there have been, and the bytes the last one kept.
+type issue3147Collected struct{ count, live float64 }
+
+// issue3147Live reads one replica's last collection. The kept bytes are worked
+// out from the heap size the collector set for its next run, which is what it
+// kept and GOGC percent more. Heap in use is not what is asked: it counts
+// garbage no collection has reached yet, and swings by most of the file's size
+// on when the last one ran.
+func issue3147Live(t *testing.T, url string) issue3147Collected {
 	t.Helper()
-	var peak float64
-	for _, u := range metricsURLs() {
-		res, err := http.Get(u) //nolint:noctx,gosec // the dev stack's own metrics endpoint
-		if err != nil {
-			t.Fatalf("reading %s: %v", u, err)
-		}
-		raw, _ := io.ReadAll(res.Body)
-		_ = res.Body.Close()
-		for line := range strings.SplitSeq(string(raw), "\n") {
-			if v, ok := strings.CutPrefix(line, "go_memstats_heap_inuse_bytes "); ok {
-				if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && f > peak {
-					peak = f
-				}
+	res, err := http.Get(url) //nolint:noctx,gosec // the dev stack's own metrics endpoint
+	if err != nil {
+		t.Fatalf("reading %s: %v", url, err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	read := map[string]float64{}
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		name, value, _ := strings.Cut(line, " ")
+		switch name {
+		case "go_memstats_next_gc_bytes", "go_gc_gogc_percent", "go_gc_duration_seconds_count":
+			if read[name], err = strconv.ParseFloat(strings.TrimSpace(value), 64); err != nil {
+				t.Fatalf("%s reports %s as %q", url, name, value)
 			}
 		}
 	}
-	if peak == 0 {
-		t.Fatal("no replica reports go_memstats_heap_inuse_bytes")
+	if len(read) != 3 || read["go_gc_gogc_percent"] <= 0 {
+		t.Fatalf("%s does not report its collector: %v", url, read)
 	}
-	return peak
+	return issue3147Collected{
+		count: read["go_gc_duration_seconds_count"],
+		live:  read["go_memstats_next_gc_bytes"] / (1 + read["go_gc_gogc_percent"]/100),
+	}
 }
 
-// issue3147Watch samples the heap until stop is closed and answers the peak.
+// issue3147Settled is what each replica holds at rest: its live heap once two
+// collections have run, which is how many a pooled buffer of the request before
+// outlives. Reading /metrics makes the garbage that brings them on, and Go runs
+// one every two minutes whatever is allocated.
+func issue3147Settled(t *testing.T, urls []string) []float64 {
+	t.Helper()
+	out := make([]float64, len(urls))
+	for i, u := range urls {
+		first, deadline := issue3147Live(t, u), time.Now().Add(5*time.Minute)
+		now := first
+		for now.count < first.count+2 {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s ran no two collections in five minutes", u)
+			}
+			now = issue3147Live(t, u)
+		}
+		out[i] = now.live
+	}
+	return out
+}
+
+// issue3147Watch samples what each replica holds until stop is called, which
+// answers the most any one's live heap grew by from rest.
 func issue3147Watch(t *testing.T) (stop func() float64) {
 	t.Helper()
+	urls := metricsURLs()
+	rest := issue3147Settled(t, urls)
 	done := make(chan struct{})
-	var mu sync.Mutex
-	var peak float64
+	var grew float64
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()
 		for {
-			h := issue3147Heap(t)
-			mu.Lock()
-			peak = max(peak, h)
-			mu.Unlock()
+			for i, u := range urls {
+				grew = max(grew, issue3147Live(t, u).live-rest[i])
+			}
 			select {
 			case <-done:
 				return
@@ -120,7 +152,7 @@ func issue3147Watch(t *testing.T) (stop func() float64) {
 	return func() float64 {
 		close(done)
 		wg.Wait()
-		return peak
+		return grew
 	}
 }
 
@@ -232,7 +264,6 @@ func TestIssue3147_ALargeCSVRegistersByConversion(t *testing.T) {
 	id, _ := issue2395Upload(t, c, "acc-3147-"+stamp+".csv", "text/csv", body)
 	uri := "mcp:resource:" + id // manage_table names a file by its reference
 
-	base := issue3147Heap(t)
 	stop := issue3147Watch(t)
 	answer := issue3147Register(t, c, "mcp:resource:"+id, "acc_3147_big_"+stamp)
 	if total, _ := answer["total_bytes"].(float64); int(total) != len(body) {
@@ -240,7 +271,7 @@ func TestIssue3147_ALargeCSVRegistersByConversion(t *testing.T) {
 	}
 	rid, _ := answer["registration_id"].(string)
 	out := issue3147Await(t, c, uri, rid)
-	peak := stop()
+	grew := stop()
 
 	if out["converted"] != true || out["format"] != "parquet" {
 		t.Fatalf("the table does not read a Parquet copy: %v", out)
@@ -252,11 +283,12 @@ func TestIssue3147_ALargeCSVRegistersByConversion(t *testing.T) {
 	if n := issue3147Rows(t, c, table); n != issue3147Lines {
 		t.Errorf("the table holds %d rows, want the file's %d data lines", n, issue3147Lines)
 	}
-	// Holding the file whole would grow the heap by its size; a block and a
-	// row group at a time stays well under it.
-	if grew := peak - base; grew >= float64(len(body)) {
-		t.Errorf("the heap grew by %.0f MB converting a %d MB file", grew/(1<<20), len(body)>>20)
+	// Holding the file whole would grow what the server holds by its size; a
+	// block and a row group at a time stays well under it.
+	if grew >= float64(len(body)) {
+		t.Errorf("the live heap grew by %.0f MB converting a %d MB file", grew/(1<<20), len(body)>>20)
 	}
+	t.Logf("the live heap grew by at most %.0f MB", grew/(1<<20))
 }
 
 // TestIssue3147_AGzippedCSVGivesTheSameTable: the .csv.gz of the same data

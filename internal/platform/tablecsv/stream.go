@@ -157,6 +157,13 @@ type blockReader struct {
 	block  []byte // the unread rest of the block held
 }
 
+// Blocks reads the first size bytes of a stored object exactly as they are
+// held, a block at a time: neither the byte-order mark nor the compression
+// OpenStream takes off. An object that ends before size reads as cut short.
+func Blocks(ctx context.Context, store RangeGetter, bucket, key string, size int64) io.Reader {
+	return &blockReader{ctx: ctx, store: store, bucket: bucket, key: key, size: size}
+}
+
 func (b *blockReader) Read(p []byte) (int, error) {
 	if len(b.block) == 0 {
 		if err := b.fetch(); err != nil {

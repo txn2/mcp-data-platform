@@ -21,11 +21,22 @@ type Options struct {
 	// every comparison with a literal mcp: prefix the moment an operator set
 	// the key. Its requests are still made canonical.
 	Canonical func(context.Context) bool
-	// Verbatim names, per tool, the argument and result fields that hold code
-	// and are neither canonicalized nor displayed (#2788): a script's source
-	// is a tool argument, and rewriting it stored s.replace("acme://", ...)
-	// as s.replace("mcp://", ...).
-	Verbatim map[string][]string
+	// Verbatim is, per tool, what its requests and results hold that is
+	// neither canonicalized nor displayed (#2788): a script's source is a
+	// tool argument, and rewriting it stored s.replace("acme://", ...) as
+	// s.replace("mcp://", ...).
+	Verbatim map[string]Verbatim
+}
+
+// Verbatim is what one tool keeps as written.
+type Verbatim struct {
+	// Arguments are the arguments left as sent, with all they hold. A name
+	// means that argument of the tool and nothing deeper (#3222): a script's
+	// own argument called source is data, and follows the ordinary rule.
+	Arguments []string
+	// Results are the result fields left as they are at any depth: a diff's
+	// lines and a test's log are nested in what they belong to.
+	Results []string
 }
 
 // Middleware is the MCP boundary of the scheme: every reference a request
@@ -36,8 +47,8 @@ type Options struct {
 // form is rewritten too (Prose, #2818) wherever the text is the platform's:
 // tools/list, the server's instructions, a refusal, and the result of each
 // tool named in PlatformText. A script's session reads results canonical, and
-// the fields Verbatim names pass both ways untouched (#2788). With no scheme
-// set it passes everything through untouched.
+// the arguments and result fields Verbatim names pass untouched (#2788). With
+// no scheme set it passes everything through untouched.
 func Middleware(o Options) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
@@ -45,7 +56,7 @@ func Middleware(o Options) mcp.Middleware {
 				return next(ctx, method, req)
 			}
 			verbatim := o.verbatimFor(req)
-			canonRequest(req, verbatim)
+			canonRequest(req, verbatim.Arguments)
 			res, err := next(ctx, method, req)
 			if err != nil || res == nil {
 				return res, err
@@ -53,41 +64,45 @@ func Middleware(o Options) mcp.Middleware {
 			if o.Canonical != nil && o.Canonical(ctx) {
 				return res, nil
 			}
-			return displayResult(res, platformTextTool(req, o.PlatformText), verbatim), nil
+			return displayResult(res, platformTextTool(req, o.PlatformText), nameSet(verbatim.Results)), nil
 		}
 	}
 }
 
-// verbatimFor is the set of fields a tools/call request's tool keeps
-// verbatim, nil for none.
-func (o Options) verbatimFor(req mcp.Request) map[string]bool {
-	if req == nil || len(o.Verbatim) == 0 {
-		return nil
+// verbatimFor is what a tools/call request's tool keeps verbatim, nothing for
+// any other request.
+func (o Options) verbatimFor(req mcp.Request) Verbatim {
+	if req == nil {
+		return Verbatim{}
 	}
 	p, ok := req.GetParams().(*mcp.CallToolParamsRaw)
 	if !ok || p == nil {
+		return Verbatim{}
+	}
+	return o.Verbatim[p.Name]
+}
+
+// nameSet is names as a set, nil for none.
+func nameSet(names []string) map[string]bool {
+	if len(names) == 0 {
 		return nil
 	}
-	keys := o.Verbatim[p.Name]
-	if len(keys) == 0 {
-		return nil
-	}
-	set := make(map[string]bool, len(keys))
-	for _, k := range keys {
-		set[k] = true
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
 	}
 	return set
 }
 
 // canonRequest writes the references a request names in the canonical form,
-// leaving the verbatim fields as sent.
-func canonRequest(req mcp.Request, verbatim map[string]bool) {
+// leaving the verbatim arguments as sent.
+func canonRequest(req mcp.Request, verbatim []string) {
 	if req == nil {
 		return
 	}
 	switch p := req.GetParams().(type) {
 	case *mcp.CallToolParamsRaw:
-		p.Arguments = rewriteJSONBytes(p.Arguments, CanonBytes, Canon, verbatim)
+		p.Arguments = canonArguments(p.Arguments, verbatim)
 	case *mcp.CallToolParams:
 		p.Arguments = canonValue(p.Arguments)
 	case *mcp.ReadResourceParams:
@@ -97,6 +112,31 @@ func canonRequest(req mcp.Request, verbatim map[string]bool) {
 			p.Arguments[k] = Canon(v)
 		}
 	}
+}
+
+// canonArguments is a tool call's arguments with their references canonical,
+// each argument verbatim names left as sent, with all it holds. Every other
+// argument is rewritten as a tool with none is, so what a script is given
+// reads the same through each tool that runs it (#3222).
+func canonArguments(raw json.RawMessage, verbatim []string) json.RawMessage {
+	fixed := CanonBytes(raw)
+	if len(verbatim) == 0 || bytes.Equal(fixed, raw) {
+		return fixed
+	}
+	var sent, out map[string]json.RawMessage
+	if json.Unmarshal(raw, &sent) != nil || json.Unmarshal(fixed, &out) != nil {
+		return fixed
+	}
+	for _, name := range verbatim {
+		if v, ok := sent[name]; ok {
+			out[name] = v
+		}
+	}
+	joined, err := json.Marshal(out)
+	if err != nil {
+		return raw
+	}
+	return joined
 }
 
 // rewriteJSONBytes rewrites a JSON document's references with whole, or,

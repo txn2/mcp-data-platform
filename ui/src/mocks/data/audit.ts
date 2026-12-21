@@ -639,7 +639,62 @@ function withheldEvents(): AuditEvent[] {
   ];
 }
 
-export const mockAuditEvents = [...generateEvents(500), ...automationEvents(), ...withheldEvents()].sort(
+// Calls that sent a stored file (#3201): one part of a form, whose reader can
+// open the file, and the whole body of a request, whose reader cannot.
+function filesSentEvents(): AuditEvent[] {
+  const common = {
+    request_id: "req-files",
+    session_id: agentSessions[0]!,
+    user_id: MOCK_CALLER_EMAIL,
+    user_email: MOCK_CALLER_EMAIL,
+    persona: "data-engineer",
+    tool_name: "api_invoke_endpoint",
+    toolkit_kind: "api",
+    toolkit_name: "api",
+    connection: "acme-billing-api",
+    purpose: "Send the signed-off playbook for signature",
+    content_blocks: 1,
+    transport: "http",
+    source: "mcp",
+    enrichment_applied: false,
+    authorized: true,
+    success: true,
+    request_chars: 310,
+    response_chars: 96,
+  };
+  const sent = { version: 3, size_bytes: 6396314, sha256: "9f2c41d07b6e4a1f8c3d5e2b7a9046f1c8d2e5b3a7f60914d8c2b1a5e3f7e07b" };
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return [
+    {
+      ...common,
+      id: "evt-files-1",
+      timestamp: ago(60),
+      duration_ms: 1840,
+      parameters: {
+        connection: "acme-billing-api",
+        method: "POST",
+        path: "/envelopes",
+        body: { subject: "Query playbook for 2026", signer: "lee@example.com", document: { content_ref: "mcp:resource:res-003" } },
+        result: { files_sent: [{ part: "document", reference: "mcp:resource:res-003", ...sent }] },
+      },
+    },
+    {
+      ...common,
+      id: "evt-files-2",
+      timestamp: ago(64),
+      duration_ms: 1210,
+      parameters: {
+        connection: "acme-billing-api",
+        method: "PUT",
+        path: "/files/contract-2026.pdf",
+        body_ref: "mcp:resource:8c1f0b7e-2f4a-4c53-9a55-0d0a4f1f6a10",
+        result: { files_sent: [{ reference: "mcp:resource:8c1f0b7e-2f4a-4c53-9a55-0d0a4f1f6a10", ...sent }] },
+      },
+    },
+  ];
+}
+
+export const mockAuditEvents = [...generateEvents(500), ...automationEvents(), ...withheldEvents(), ...filesSentEvents()].sort(
   (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
 );
 

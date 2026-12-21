@@ -39,7 +39,7 @@ func TestIssue3030_ASecondScheduleInOneEnvironmentIsRefusedNamingIt(t *testing.T
 	a := newApp2696(t)
 	a.admin.handlerSet(a.endpoint, "schedule", map[string]any{"cron": cron3030, "environment": "dev"})
 	out, text := a.admin.handlerSetRaw(a.endpoint, "schedule", map[string]any{"cron": cron3030, "environment": "dev"})
-	if out != nil || !strings.Contains(text, "with these args in environment dev") {
+	if out != nil || !strings.Contains(text, "in UTC, environment dev") {
 		t.Fatalf("a repeat in dev: %v %s", out, text)
 	}
 }

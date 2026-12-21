@@ -56,7 +56,7 @@ func (c *client) scheduleSet(name, cron, zone string, args map[string]any) map[s
 	if out != nil {
 		return out
 	}
-	if strings.Contains(text, "already has schedule handler") {
+	if strings.Contains(text, "already runs on this schedule") {
 		for _, h := range c.handlersOf(name, "schedule", "") {
 			if h["cron"] == cron {
 				return h

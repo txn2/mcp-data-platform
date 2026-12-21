@@ -155,9 +155,9 @@ func (p *produced) value() (starlark.Value, error) {
 		id := publishID(req.Name)
 		publishes = append(publishes, &watched{
 			typ:    "publish",
-			fields: starlark.StringDict{"name": starlark.String(req.Name), "data": data},
+			fields: starlark.StringDict{"name": starlark.String(req.Name), fieldData: data},
 			onAttr: func(name string) {
-				if name == "data" {
+				if name == fieldData {
 					p.reads.mark(id)
 				}
 			},

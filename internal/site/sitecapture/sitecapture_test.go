@@ -268,6 +268,18 @@ func TestCapture_ReportsThePage(t *testing.T) {
 	assert.NotNil(t, got.Failed, "an empty list is [], never null")
 }
 
+// TestCapture_AHeightIsEverySizes is #3228: sizes drawn at one height, each
+// with everything else its size means.
+func TestCapture_AHeightIsEverySizes(t *testing.T) {
+	f, s := newFakes()
+	_, err := s.Capture(as("x"), pat, Request{Sizes: []string{SizePhone, SizeTablet}, Look: Look{Height: 1400}})
+	require.NoError(t, err)
+	assert.Equal(t, []tilepage.View{
+		{Address: "/", Width: 390, Height: 1400, Phone: true, Origin: "https://news--dev.pages.example"},
+		{Address: "/", Width: 820, Height: 1400, Phone: true, Origin: "https://news--dev.pages.example"},
+	}, f.views)
+}
+
 // partsTo is a page's pictures down to height.
 func partsTo(height int) []headless.Part {
 	out := make([]headless.Part, 0, height/PartHeight+1)

@@ -149,7 +149,7 @@ const maintainableSQL = "/* mcp-data-platform */ SELECT c.relname::text FROM pg_
 func (t *Toolkit) MaintainableTables(ctx context.Context, connection, schema, table string) ([]string, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf("%s: no application database named %q", errPrefix, connection)}
+		return nil, t.notServed(connection)
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.StatementTimeout)
 	defer cancel()
@@ -173,6 +173,9 @@ func (t *Toolkit) MaintainableTables(ctx context.Context, connection, schema, ta
 // connection runs undoes both settings.
 func (t *Toolkit) RunMaintenance(ctx context.Context, connection, stmt string, lockTimeout, timeout time.Duration) error {
 	c, ok := t.lookup(connection)
+	if !ok && t.waiting.Of(connection) != nil {
+		return t.notServed(connection)
+	}
 	verb, _, _ := strings.Cut(strings.TrimSpace(stmt), " ")
 	if !ok || !slices.Contains(maintenanceVerbs, strings.ToUpper(verb)) {
 		return &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf("%s: no maintenance of %q on connection %q", errPrefix, verb, connection)}

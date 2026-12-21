@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -104,7 +105,11 @@ var rawForwardedHeaders = map[string]bool{
 //   - a non-error sentinel once streaming has begun, because the HTTP
 //     status and headers are already flushed and cannot be rewritten.
 func (*Toolkit) handleInvokeRaw(ctx context.Context, c *conn, in InvokeInput, raw *RawPassthrough) (*mcp.CallToolResult, any, error) {
+	if refusal := rawRefusal(in); refusal != "" {
+		return toolkit.ErrorResult(refusal), nil, nil
+	}
 	timeout := resolveTimeout(in.TimeoutSeconds, c.cfg.CallTimeout)
+	requestbody.Limit(ctx, timeout)
 	req, err := buildUpstreamRequest(ctx, c.cfg, c.auth, catalogView{specs: c.specs, webdavRoutes: c.webdavRoutes()}, in)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
@@ -120,6 +125,7 @@ func (*Toolkit) handleInvokeRaw(ctx context.Context, c *conn, in InvokeInput, ra
 	// inside buildRawRequest, satisfying the "gateway holds the credential"
 	// constraint even on the streamed path.
 	resp, err := c.client.Do(req)
+	requestbody.Answered(req)
 	if err != nil {
 		return toolkit.ErrorResult(scrubTransportError(callCtx, err)), nil, nil
 	}

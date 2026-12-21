@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
 
 // TestList_BindsEveryElement is #1844's first criterion at the contract: a
@@ -149,4 +151,30 @@ func TestBind_ContractAndSchedule(t *testing.T) {
 	sched := Schedule{ScriptID: "s", CronSpec: "0 6 * * *", Timezone: "UTC"}
 	err := sched.Validate(tenant)
 	require.ErrorContains(t, err, "a schedule has no caller")
+}
+
+// TestPattern_TakesAReferenceInEitherForm is #3222: a pattern written in the
+// stored form or in the deployment's accepts a reference in either, one that no
+// rewriting recognizes included, and still refuses another kind's.
+func TestPattern_TakesAReferenceInEitherForm(t *testing.T) {
+	require.NoError(t, refscheme.Configure("acme", ""))
+	t.Cleanup(func() { _ = refscheme.Configure("", "") })
+	bind := func(pattern, value string) error {
+		_, err := BindParams([]Param{{Name: "library", Type: ParamTypeString, Pattern: pattern}}, map[string]any{"library": value})
+		return err
+	}
+	for _, pattern := range []string{"acme:collection:.+", "mcp:collection:.+", "acme:(site|collection):.+"} {
+		for _, value := range []string{"acme:collection:c1", "mcp:collection:c1"} {
+			assert.NoError(t, bind(pattern, value), "%s, %s", pattern, value)
+		}
+		for _, value := range []string{"acme:asset:a1", "mcp:asset:a1", "x mcp:collection:c1"} {
+			assert.ErrorContains(t, bind(pattern, value), "does not match the pattern", "%s, %s", pattern, value)
+		}
+	}
+	list := []Param{{Name: "libraries", Type: ParamTypeList, Items: ParamTypeString, Pattern: "acme:collection:.+"}}
+	_, err := BindParams(list, map[string]any{"libraries": []any{"mcp:collection:c1", "mcp:asset:a1"}})
+	assert.ErrorContains(t, err, "element 1")
+
+	require.NoError(t, refscheme.Configure("", ""))
+	assert.Error(t, bind("acme:collection:.+", "mcp:collection:c1"), "with no scheme a pattern is matched as written")
 }

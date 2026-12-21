@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/connrecords"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/query"
@@ -245,4 +246,20 @@ func TestResourceStreams(t *testing.T) {
 	assert.False(t, ResourceStreams(nil, rangeClient{}, "b"))
 	assert.False(t, ResourceStreams(noLookup{}, struct{}{}, "b"))
 	assert.True(t, ResourceStreams(noLookup{}, rangeClient{}, "b"))
+}
+
+// A script's statement on an application database that waits for a secret's
+// value is one on that database, refused naming the secret, and never sent to
+// Trino as a connection no database has (#3199).
+func TestAppDBRunner_AWaitingDatabase(t *testing.T) {
+	pg := postgreskit.NewMulti(postgreskit.MultiConfig{Unread: map[string]error{
+		"orders": &secretref.WaitingError{Secret: "orders-pw", Connection: "orders"},
+	}})
+	t.Cleanup(func() { _ = pg.Close() })
+	assert.True(t, scriptsessionServes(pg, "orders"))
+	_, err := appdbRunner{Toolkit: pg}.Begin(context.Background(), postgreskit.TxOptions{Connection: "orders"})
+	var refused *postgreskit.RefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, postgreskit.CodeSecretWaiting, refused.Code)
+	assert.Contains(t, err.Error(), "its secret orders-pw has no value yet")
 }

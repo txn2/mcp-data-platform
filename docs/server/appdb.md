@@ -55,7 +55,7 @@ toolkits:
 | `port` | `5432` | Server port |
 | `database` | (required) | Database to connect to. The platform's own database is refused (below) |
 | `user` | (required) | The database user every statement on this connection runs as |
-| `password` | | The user's password, or `{{secret:<name>}}` naming a [stored secret](api-gateway.md#a-secret-in-the-request) whose `allow_connections` lists the connection. Encrypted at rest and never returned by a read |
+| `password` | | The user's password, or `{{secret:<name>}}` naming a [stored secret](api-gateway.md#a-secret-in-the-request) whose `allow_connections` lists the connection. Encrypted at rest and never returned by a read. The secret may have [no value yet](api-gateway.md#a-secret-whose-value-comes-later): the connection saves, is refused until the value is entered, and connects then with no restart |
 | `sslmode` | `verify-full` | `disable`, `require` (encrypts, checks nothing), `verify-ca` (checks the chain, not the name) or `verify-full` (checks the chain and that the certificate names `host`) |
 | `tls_ca_bundle_pem` | | Certificates trusted beside the system roots |
 | `mtls_client_cert_pem`, `mtls_client_key_pem` | | A client certificate and its key. The key is encrypted at rest and never returned by a read |

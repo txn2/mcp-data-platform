@@ -13,13 +13,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
-	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/libraryuse"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexamples"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/listanswer"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
@@ -56,15 +56,15 @@ func newScript(ctx context.Context, input manageScriptInput) *script.Script {
 func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
 	sc := newScript(ctx, input)
 	if err := sc.Validate(); err != nil {
-		return errorResult(withGateNote(ctx, sc.Source, err.Error())), nil, nil
+		return errorResult(drafted.WithGateNote(ctx, sc.Source, err.Error())), nil, nil
 	}
 	if report := scriptrun.Validate(sc.Source); !report.OK {
-		return jsonResult(h.keepPending(ctx, input, sc.Source, refusedReport("the source does not parse, so it was not saved", report)))
+		return jsonResult(h.keepPending(ctx, input, sc.Source, drafted.Unparsed("the source does not parse, so it was not saved", report)))
 	}
 	sent := sc.Source
 	gated := h.gate.Check(ctx, h.saveRequest(ctx, nil, sc.Name, sent, input))
 	if gated.Refused() {
-		return jsonResult(h.keepPending(ctx, input, cmp.Or(gated.Lint.Source, sent), saveRefusal(ctx, gated, input.Verbose)))
+		return jsonResult(h.keepPending(ctx, input, cmp.Or(gated.Lint.Source, sent), drafted.Refused(ctx, gated, input.Verbose)))
 	}
 	gated.Apply(sc)
 	author := callerAuthor(ctx)
@@ -84,7 +84,7 @@ func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mc
 			"load(\"lib:%s@%d\", \"<function>\"); every later save is a new version, and a script keeps the version it names.", sc.Name, sc.Version)
 	}
 	addDescriptionNotice(out, sc)
-	addGateNotes(out, sent, gated)
+	drafted.GateNotes(out, sent, gated)
 	return jsonResult(out)
 }
 
@@ -180,7 +180,7 @@ func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mc
 	}
 	extra := map[string]any{}
 	if gated != nil {
-		addGateNotes(extra, input.Source, *gated)
+		drafted.GateNotes(extra, input.Source, *gated)
 	}
 	return h.persist(ctx, &before, existing, extra, attributes)
 }
@@ -202,7 +202,7 @@ func (h *Handle) applyUpdates(ctx context.Context, sc *script.Script, input mana
 		return nil, errResult
 	}
 	if err := sc.Validate(); err != nil {
-		return nil, errorResult(withGateNote(ctx, sc.Source, err.Error()))
+		return nil, errorResult(drafted.WithGateNote(ctx, sc.Source, err.Error()))
 	}
 	return gated, nil
 }
@@ -217,13 +217,13 @@ func (h *Handle) gateSource(ctx context.Context, sc *script.Script, source, what
 		return nil, nil
 	}
 	if report := scriptrun.Validate(source); !report.OK {
-		out := refusedReport("the source does not parse, so "+what+" was not saved", report)
+		out := drafted.Unparsed("the source does not parse, so "+what+" was not saved", report)
 		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, source, out))
 		return nil, result
 	}
 	gated := h.gate.Check(ctx, h.saveRequest(ctx, sc, sc.Name, source, input))
 	if gated.Refused() {
-		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, cmp.Or(gated.Lint.Source, source), saveRefusal(ctx, gated, input.Verbose)))
+		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, cmp.Or(gated.Lint.Source, source), drafted.Refused(ctx, gated, input.Verbose)))
 		return nil, result
 	}
 	gated.Apply(sc)
@@ -281,12 +281,9 @@ func (h *Handle) persist(ctx context.Context, before, after *script.Script, extr
 	if err != nil {
 		return editError(err), nil, nil
 	}
-	if after.Source != before.Source {
-		h.keepRecordings(ctx, after)
-		h.dropChange(ctx, after)
-	}
 	out := map[string]any{fieldName: after.Name, fieldVersion: after.Version}
 	maps.Copy(out, extra)
+	h.landed(ctx, before, after, out)
 	if attributes != nil {
 		if err := attributes(ctx); err != nil {
 			return errorResult(err.Error()), nil, nil
@@ -294,15 +291,24 @@ func (h *Handle) persist(ctx context.Context, before, after *script.Script, extr
 		out["attributes"] = linkfilter.HeldBy(ctx, linkfilter.KindAutomation, after.ID)
 	}
 	out[fieldStatus] = "updated"
-	if h.partFindings != nil && after.Source != before.Source {
-		if found := h.partFindings(ctx, after.ID, before.Version); len(found) > 0 {
-			out["application_findings"] = found
+	return jsonResult(out)
+}
+
+// landed is what a saved edit does after its version is written, whether it
+// was saved alone or with others (#3200), and what out says of it.
+func (h *Handle) landed(ctx context.Context, before, after *script.Script, out map[string]any) {
+	if after.Source != before.Source {
+		h.keepRecordings(ctx, after)
+		h.dropChange(ctx, after)
+		if h.partFindings != nil {
+			if found := h.partFindings(ctx, after.ID, before.Version); len(found) > 0 {
+				out["application_findings"] = found
+			}
 		}
 	}
 	addDescriptionNotice(out, after)
 	lister, _ := h.environments.(appenv.Lister)
 	out[fieldMessage] = appenv.SavedMessage(ctx, lister, after)
-	return jsonResult(out)
 }
 
 // editError maps an edit failure to a caller-facing message. The one the
@@ -487,17 +493,6 @@ func (h *Handle) handleList(ctx context.Context, input manageScriptInput) (*mcp.
 	return jsonResult(out)
 }
 
-// refusedReport renders a validation refusal: the reason, plus the findings an
-// author needs to fix it, in one response so the fix takes one round trip.
-func refusedReport(reason string, report scriptrun.Report) map[string]any {
-	return map[string]any{
-		fieldStatus:  "invalid",
-		fieldMessage: reason,
-		"findings":   report.Findings,
-		"help":       fmt.Sprintf("Call %s with command=help for the dialect contract and worked examples.", ToolNameManageScript),
-	}
-}
-
 // contentVerb runs a read-only content verb over a script's source: resolve the
 // script, build the body fields, stamp the script's identity onto them.
 func (h *Handle) contentVerb(
@@ -528,77 +523,6 @@ func (h *Handle) validateTarget(ctx context.Context, input manageScriptInput) *s
 		return nil
 	}
 	return sc
-}
-
-// saveRefusal renders a save the gate refused: the reason, every finding on
-// the formatted source (the refused ones as errors), and the tests' report and
-// behavior comparison when the gate got that far. The formatted source the
-// findings' lines refer to is echoed only when asked for (#2114): it is the
-// whole script again, and the line numbers say where to look.
-//
-// A gate that refuses a save makes the author change what they build, so the
-// first refusal in a session also says how to report a gate that forces a
-// workaround (#2885), for a persona that may post platform feedback.
-func saveRefusal(ctx context.Context, res scriptsave.Result, verbose bool) map[string]any {
-	out := map[string]any{
-		fieldStatus:  "invalid",
-		fieldMessage: res.Refusal,
-		"findings":   res.Lint.Findings,
-		"help": fmt.Sprintf("Fix what the message names and save again. Line numbers refer to the source as it is stored, "+
-			"in the canonical format; pass verbose=true to see it. Call %s with command=help for the rules.", ToolNameManageScript),
-	}
-	if verbose {
-		out["formatted_source"] = res.Lint.Source
-	}
-	if note := feedbackprompt.Gate(ctx); note != "" {
-		out["platform_feedback"] = note
-	}
-	addTestNotes(out, res)
-	return out
-}
-
-// withGateNote adds to a refusal of source over the size limit how to report
-// a limit that forces a workaround, the first time in a session (#2885). Any
-// other refusal is returned as it is.
-func withGateNote(ctx context.Context, source, refusal string) string {
-	if len(source) <= script.MaxSourceBytes {
-		return refusal
-	}
-	if note := feedbackprompt.Gate(ctx); note != "" {
-		return refusal + " " + note
-	}
-	return refusal
-}
-
-// addTestNotes carries the tests' report and the behavior comparison into a
-// response.
-func addTestNotes(out map[string]any, res scriptsave.Result) {
-	if res.Tests != nil {
-		out["tests"] = res.Tests
-	}
-	if len(res.Differences) > 0 || len(res.Replayed) > 0 {
-		out["differences"] = res.Differences
-		out["replayed"] = res.Replayed
-	}
-	if res.ChangeNeeded {
-		out["change_needed"] = true
-	}
-}
-
-// addGateNotes tells the author of a saved version what the gates did: that
-// the stored source is the formatted one.
-func addGateNotes(out map[string]any, sent string, gated scriptsave.Result) {
-	res := gated.Lint
-	out["shared_code"], out["shared_code_count"] = gated.SharedCode, gated.SharedKept // #2273, #3198
-	if len(res.Warnings) > 0 {
-		// Saved, with what the lint warns about: a warning never refuses a save.
-		out["warnings"] = res.Warnings
-	}
-	if res.Source != sent {
-		out["source_formatted"] = true
-		out["formatted_note"] = "The source was stored in the canonical format; read it back with get before patching it."
-	}
-	addTestNotes(out, gated)
 }
 
 // sourceFromRef reads the source a create or an update names by reference

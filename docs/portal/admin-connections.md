@@ -58,6 +58,22 @@ A save removes leading and trailing whitespace, line breaks included, from the f
 
 ![Edit Connection](../images/screenshots/light/admin-admin-connection-edit-light.webp#only-light)![Edit Connection](../images/screenshots/dark/admin-admin-connection-edit-dark.webp#only-dark)
 
+### A connection waiting for a secret's value
+
+A credential field can name a stored secret as `{{secret:<name>}}`, and the
+secret can be created before anybody has its value (#3199). Until it is entered
+the connection reads **Waiting for a value**, in the list and on its page, where
+**Waiting for** names the secret and **Enter the value** opens its page. Calls
+through the connection are refused, and **Test connection** answers
+`Not tested: acme-shipping-key has no value yet`.
+
+On **Admin > Secrets**, the **Value** filter lists the secrets still waiting.
+A waiting secret's page shows each connection that may use the value, the
+address it sends it to and whether it is waiting for it. Check them, type the
+value and choose **Save value**: the connection works from then on, with
+nothing else to change. See
+[A secret whose value comes later](../server/api-gateway.md#a-secret-whose-value-comes-later).
+
 ### MCP Gateway Connections
 
 Connections of kind **mcp** proxy upstream MCP servers and re-expose

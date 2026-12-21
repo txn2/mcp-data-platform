@@ -16,6 +16,8 @@ import {
   mockGraphQLSchemaState,
   mockAppDBMigrations,
 } from "../data/connections";
+import { mockShippingConnections } from "../data/secrets";
+import { waitingSecrets } from "./secrets";
 
 // ADMIN_BASE mirrors handlers.ts. These handlers only cover the
 // connection endpoints that are currently UNHANDLED there:
@@ -245,7 +247,12 @@ export const connectionInstanceHandlers = [
   http.post(`${ADMIN_BASE}/connection-instances/:kind/:name/test`, ({ params }) => {
     const kind = String(params["kind"]);
     const name = decodeURIComponent(String(params["name"]));
-    if (!findInstance(kind, name)) {
+    const shipping = mockShippingConnections(waitingSecrets()).find((c) => c.kind === kind && c.name === name);
+    if (shipping?.waiting_for?.length) {
+      const error = `Not tested: ${shipping.waiting_for[0]} has no value yet`;
+      return HttpResponse.json({ kind, name, ok: false, error }, { status: 503 });
+    }
+    if (!shipping && !findInstance(kind, name)) {
       return HttpResponse.json(
         {
           kind,

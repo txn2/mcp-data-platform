@@ -59,6 +59,7 @@ func (h *Handle) handleHandlerSet(ctx context.Context, input manageScriptInput) 
 		Caller: h.caller(ctx), Script: sc, Kind: input.Kind, Handler: input.Handler,
 		Endpoint: input.Input, TimeoutSeconds: input.TimeoutSeconds,
 		Cron: input.Cron, Timezone: input.Timezone, Args: input.Args, Environment: input.Environment,
+		File: input.File, Approvers: input.Approvers,
 		Call: input.Patch(input.Connection), Approve: input.Approve,
 	}
 	if input.EventSource != nil {
@@ -148,7 +149,7 @@ func (h *Handle) handleHandlerEnable(ctx context.Context, input manageScriptInpu
 	return h.enableHandler(ctx, input, true)
 }
 
-// handleHandlerEnvironment points a schedule or webhook handler at the
+// handleHandlerEnvironment points a schedule, webhook or data handler at the
 // application environment its runs execute in (#2696).
 func (h *Handle) handleHandlerEnvironment(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
 	if off := h.handlersOff(); off != nil {

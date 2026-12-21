@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -102,7 +103,7 @@ func send(mux *http.ServeMux, method, link, rangeHeader string) *httptest.Respon
 func TestMint_ASingleDownload(t *testing.T) {
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	s, mux := newService(t, now)
-	link, err := s.Mint(&resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, "")
+	link, err := s.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, SingleDownload, link.Expires)
 	assert.True(t, strings.HasPrefix(link.URL, "https://data.example.com"+RoutePrefix), link.URL)
@@ -119,7 +120,7 @@ func TestMint_ASingleDownload(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code, "a second full download")
 	assert.Contains(t, rec.Body.String(), "has been used")
 
-	unused, err := s.Mint(&resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, SingleDownload)
+	unused, err := s.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, SingleDownload)
 	require.NoError(t, err)
 	s.Now = func() time.Time { return now.Add(time.Hour) }
 	rec = get(mux, unused.URL)
@@ -132,7 +133,7 @@ func TestMint_ASingleDownload(t *testing.T) {
 func TestMint_SixHours(t *testing.T) {
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	s, mux := newService(t, now)
-	link, err := s.Mint(&resource.Resource{ID: "r1", Filename: "a.pdf"}, SixHours)
+	link, err := s.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "a.pdf"}, SixHours)
 	require.NoError(t, err)
 	assert.Equal(t, now.Add(6*time.Hour), link.ExpiresAt)
 	link.URL = strings.Replace(link.URL, "/a.pdf", "/invoice%207.pdf", 1)
@@ -141,7 +142,7 @@ func TestMint_SixHours(t *testing.T) {
 	}
 	s.Now = func() time.Time { return now.Add(6 * time.Hour) }
 	assert.Equal(t, http.StatusForbidden, get(mux, link.URL).Code)
-	_, err = s.Mint(&resource.Resource{ID: "r1", Filename: "a.pdf"}, "2h")
+	_, err = s.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "a.pdf"}, "2h")
 	require.ErrorIs(t, err, ErrBadExpiry)
 }
 
@@ -151,7 +152,7 @@ func TestServe_ARecordThatFails(t *testing.T) {
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	s, mux := newService(t, now)
 	s.uses = &memUses{err: errors.New("db down")}
-	link, err := s.Mint(&resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, "")
+	link, err := s.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, get(mux, link.URL).Code)
 }
@@ -162,7 +163,7 @@ func TestServe_ARecordThatFails(t *testing.T) {
 func TestServe_Refusals(t *testing.T) {
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	s, mux := newService(t, now)
-	link, err := s.Mint(&resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, "")
+	link, err := s.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "invoice 7.pdf"}, "")
 	require.NoError(t, err)
 	token, _, _ := strings.Cut(strings.TrimPrefix(link.URL, "https://data.example.com"+RoutePrefix), "/")
 
@@ -180,15 +181,15 @@ func TestServe_Refusals(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, get(mux, RoutePrefix+token+"/other.pdf").Code)
 
-	gone, err := s.Mint(&resource.Resource{ID: "r9", Filename: "x.pdf"}, "")
+	gone, err := s.Mint(t.Context(), &resource.Resource{ID: "r9", Filename: "x.pdf"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusNotFound, get(mux, gone.URL).Code)
 
-	missing, err := s.Mint(&resource.Resource{ID: "r3", Filename: "gone.pdf"}, "")
+	missing, err := s.Mint(t.Context(), &resource.Resource{ID: "r3", Filename: "gone.pdf"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusNotFound, get(mux, missing.URL).Code, "an object missing from storage")
 
-	page, err := s.Mint(&resource.Resource{ID: "r2", Filename: "page.html"}, "")
+	page, err := s.Mint(t.Context(), &resource.Resource{ID: "r2", Filename: "page.html"}, "")
 	require.NoError(t, err)
 	rec := get(mux, page.URL)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -206,7 +207,7 @@ func TestNew_NeedsAKeyAndAnAddress(t *testing.T) {
 	assert.Nil(t, New(Options{Master: master, Base: "https://x", Uses: uses}))
 	assert.Nil(t, New(Options{Master: master, Base: "https://x", Store: store, Uses: NewUses(nil)}), "no database to record single downloads in")
 	var s *Service
-	_, err := s.Mint(&resource.Resource{ID: "r1"}, "")
+	_, err := s.Mint(t.Context(), &resource.Resource{ID: "r1"}, "")
 	require.ErrorIs(t, err, ErrUnavailable)
 	assert.Contains(t, err.Error(), "portal.public_base_url")
 	s.Mount(http.NewServeMux())
@@ -214,9 +215,52 @@ func TestNew_NeedsAKeyAndAnAddress(t *testing.T) {
 	noBlobs := New(Options{Master: master, Base: "https://x", Store: fakeStore{"r1": {ID: "r1", Filename: "a.pdf", S3Key: "k"}}, Uses: uses})
 	mux := http.NewServeMux()
 	noBlobs.Mount(mux)
-	link, err := noBlobs.Mint(&resource.Resource{ID: "r1", Filename: "a.pdf"}, "")
+	link, err := noBlobs.Mint(t.Context(), &resource.Resource{ID: "r1", Filename: "a.pdf"}, "")
 	require.NoError(t, err)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, strings.TrimPrefix(link.URL, "https://x"), http.NoBody))
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+}
+
+// keptSix keeps version 6 of invoice 7.pdf.
+type keptSix struct {
+	fakeStore
+	resource.VersionStore
+}
+
+func (keptSix) GetVersion(_ context.Context, id string, n int) (*resource.Version, error) {
+	if id != "r1" || n != 6 {
+		return nil, errors.New("no such version")
+	}
+	return &resource.Version{ResourceID: id, Version: n, MIMEType: "application/pdf", SizeBytes: 8, S3Key: "k6"}, nil
+}
+
+// TestMint_ALinkFromAHeldRunServesItsVersion: a run approved to read version 6
+// of a file hands out version 6, though the file has moved on when the link is
+// fetched; one held to a version since gone serves nothing newer (#2439).
+func TestMint_ALinkFromAHeldRunServesItsVersion(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	files := fakeStore{"r1": {ID: "r1", Filename: "invoice 7.pdf", MIMEType: "application/pdf", S3Key: "k1", SizeBytes: 8}}
+	objects := &fakeObjects{objects: map[string][]byte{"k1": []byte("%PDF-1.7"), "k6": []byte("%PDF-1.6")}}
+	run := &producedby.Run{ID: "sr_1"}
+	ctx := producedby.InRun(t.Context(), run)
+	fetch := func(store Store, version int) (Link, *httptest.ResponseRecorder) {
+		run.Hold(producedby.TargetResource, "r1", producedby.HeldVersion{Version: version, Key: "k6"})
+		s := New(Options{Master: master, Base: "https://data.example.com", Store: store, Objects: objects, Bucket: "resources", Uses: &memUses{used: map[string]bool{}}})
+		s.Now = func() time.Time { return now }
+		link, err := s.Mint(ctx, files["r1"], SixHours)
+		require.NoError(t, err)
+		mux, w := http.NewServeMux(), httptest.NewRecorder()
+		s.Mount(mux)
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, strings.TrimPrefix(link.URL, "https://data.example.com"), http.NoBody))
+		return link, w
+	}
+	link, w := fetch(keptSix{fakeStore: files}, 6)
+	assert.Equal(t, 6, link.Version)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "%PDF-1.6", w.Body.String())
+	_, w = fetch(keptSix{fakeStore: files}, 5)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	_, w = fetch(files, 6)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }
