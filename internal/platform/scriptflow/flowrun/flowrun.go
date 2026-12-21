@@ -17,10 +17,12 @@ import (
 
 // Call is one audited tool call a run made, as the overlay reads it.
 type Call struct {
-	CallSite      []string
-	Tool          string
-	DurationMS    int64
-	Success       bool
+	CallSite   []string
+	Tool       string
+	DurationMS int64
+	Success    bool
+	// Planned is a write a planned run recorded instead of making.
+	Planned       bool
 	Error         string
 	ResponseChars int
 	// At is when the call started.
@@ -30,6 +32,9 @@ type Call struct {
 	Arguments          string
 	ArgumentsTruncated bool
 }
+
+// failed is a call that was made and did not succeed.
+func (c Call) failed() bool { return !c.Success && !c.Planned }
 
 // RunFacts is what the run record says about how the run went.
 type RunFacts struct {
@@ -62,6 +67,9 @@ type NodeRun struct {
 	// one's message is LastError.
 	FailedCalls int    `json:"failed_calls"`
 	LastError   string `json:"last_error,omitempty"`
+	// PlannedCalls counts the writes a planned run recorded here instead of
+	// making (#2438).
+	PlannedCalls int `json:"planned_calls,omitempty"`
 	// Reached is true when the run made the card's call at least once.
 	Reached bool `json:"reached"`
 	// Failed is true on the card the run failed at, with Error its message.
@@ -76,6 +84,7 @@ type OtherCall struct {
 	Tool       string   `json:"tool"`
 	DurationMS int64    `json:"duration_ms"`
 	Success    bool     `json:"success"`
+	Planned    bool     `json:"planned,omitempty"`
 	Error      string   `json:"error,omitempty"`
 	CallSite   []string `json:"call_site,omitempty"`
 }
@@ -107,10 +116,13 @@ type Overlay struct {
 
 // TimedCall is one call placed in time: StartMS after the run started.
 type TimedCall struct {
-	StartMS       int64    `json:"start_ms"`
-	DurationMS    int64    `json:"duration_ms"`
-	Tool          string   `json:"tool"`
-	Success       bool     `json:"success"`
+	StartMS    int64  `json:"start_ms"`
+	DurationMS int64  `json:"duration_ms"`
+	Tool       string `json:"tool"`
+	Success    bool   `json:"success"`
+	// Planned is a write a planned run recorded instead of making (#2438):
+	// neither a success nor a failure.
+	Planned       bool     `json:"planned,omitempty"`
 	Error         string   `json:"error,omitempty"`
 	ResponseChars int      `json:"response_chars"`
 	CallSite      []string `json:"call_site,omitempty"`
@@ -144,12 +156,12 @@ func Draw(g scriptflow.Graph, calls []Call, facts RunFacts) Overlay {
 		o.Timeline = append(o.Timeline, timed(c, start, id, ok && len(c.CallSite) > 0))
 		if !ok || len(c.CallSite) == 0 {
 			o.Other = append(o.Other, OtherCall{
-				Tool: c.Tool, DurationMS: c.DurationMS, Success: c.Success, Error: c.Error, CallSite: c.CallSite,
+				Tool: c.Tool, DurationMS: c.DurationMS, Success: c.Success, Planned: c.Planned, Error: c.Error, CallSite: c.CallSite,
 			})
 			continue
 		}
 		o.addCall(id, c)
-		if !c.Success {
+		if c.failed() {
 			failedCalls = append(failedCalls, failedCall{id: id, site: c.CallSite})
 		}
 	}
@@ -180,7 +192,7 @@ func runStart(calls []Call, facts RunFacts) time.Time {
 // timed places one call on the run's timeline.
 func timed(c Call, start time.Time, id string, onCard bool) TimedCall {
 	t := TimedCall{
-		DurationMS: c.DurationMS, Tool: c.Tool, Success: c.Success, Error: c.Error,
+		DurationMS: c.DurationMS, Tool: c.Tool, Success: c.Success, Planned: c.Planned, Error: c.Error,
 		ResponseChars: c.ResponseChars, CallSite: c.CallSite,
 		Arguments: c.Arguments, ArgumentsTruncated: c.ArgumentsTruncated,
 	}
@@ -283,7 +295,10 @@ func (o *Overlay) addCall(id string, c Call) {
 	n.DurationMS += c.DurationMS
 	n.ResponseChars += c.ResponseChars
 	n.Reached = true
-	if !c.Success {
+	if c.Planned {
+		n.PlannedCalls++
+	}
+	if c.failed() {
 		n.FailedCalls++
 		n.LastError = c.Error
 	}

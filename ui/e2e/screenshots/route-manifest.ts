@@ -11,6 +11,7 @@ import { apiBrowserAdminRoutes, apiBrowserUserRoutes } from "./route-apis";
 import { sectionIntroRoutes } from "./route-section-intros";
 import { assetFeedbackRoutes } from "./route-feedback-sheet";
 import { adminCatalogRoutes, knowledgeCatalogRoutes } from "./route-catalog";
+import { adminSecretRoutes } from "./route-secrets";
 import { adminWebhookRoutes } from "./route-webhooks";
 import { platformFeedbackRoutes } from "./route-platform-feedback";
 import { adminConnectionRoutes } from "./route-connections";
@@ -473,23 +474,7 @@ export const routes: ScreenshotRoute[] = [
   { slug: "admin-user", path: "/portal/admin/users/sarah.chen%40example.com", category: "admin" },
   // The programs that sign people in (#2958).
   { slug: "admin-oauth-clients", path: "/portal/admin/oauth-clients", category: "admin" },
-  {
-    // Stored secrets (#2051): the list, one secret's editor, and the form a
-    // secret is created with. No value is ever shown.
-    slug: "admin-secrets",
-    path: "/portal/admin/secrets",
-    category: "admin",
-  },
-  {
-    slug: "admin-secret-edit",
-    path: "/portal/admin/secrets/portal_password",
-    category: "admin",
-  },
-  {
-    slug: "admin-secret-new",
-    path: "/portal/admin/secrets/new",
-    category: "admin",
-  },
+  ...adminSecretRoutes,
   ...adminWebhookRoutes,
   ...adminCatalogRoutes,
   {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -19,6 +20,18 @@ type MultiConfig struct {
 
 	// Instances maps connection names to their parsed configurations.
 	Instances map[string]Config
+
+	// Unread are the instances whose stored secret could not be read, by
+	// name: one waiting for its value is served once it has one (#3199).
+	Unread map[string]UnreadInstance
+}
+
+// UnreadInstance is an instance with no password to open it with.
+type UnreadInstance struct {
+	// Config is the instance without its password.
+	Config Config
+	// Err is why the secret could not be read.
+	Err error
 }
 
 // SecretKeys are the configuration keys a trino connection may name a stored
@@ -33,11 +46,11 @@ func ParseMultiConfig(defaultName string, instances map[string]map[string]any) (
 		Instances:         make(map[string]Config, len(instances)),
 	}
 	for name, raw := range instances {
-		filled, err := secretref.FillConfigKeys(context.Background(), name, raw, SecretKeys...)
-		if err != nil {
-			slog.Warn("skipping connection instance whose stored secret could not be read",
-				"kind", "trino", "instance", name, "error", logsan.SanitizeForLog(err.Error()))
-			continue
+		filled, unread := secretref.FillConfigKeys(context.Background(), name, raw, SecretKeys...)
+		if unread != nil {
+			slog.Warn("a trino connection is not served: its stored secret could not be read",
+				"instance", logsan.SanitizeForLog(name), "error", logsan.SanitizeForLog(unread.Error()))
+			filled = withoutSecrets(raw)
 		}
 		cfg, err := ParseConfig(filled)
 		if err != nil {
@@ -48,9 +61,26 @@ func ParseMultiConfig(defaultName string, instances map[string]map[string]any) (
 		if cfg.ConnectionName == "" {
 			cfg.ConnectionName = name
 		}
+		if unread != nil {
+			if mc.Unread == nil {
+				mc.Unread = map[string]UnreadInstance{}
+			}
+			mc.Unread[name] = UnreadInstance{Config: cfg, Err: unread}
+			continue
+		}
 		mc.Instances[name] = cfg
 	}
 	return mc, nil
+}
+
+// withoutSecrets is a connection's configuration without the keys that may
+// name a stored secret, so no reference is ever held as a credential.
+func withoutSecrets(raw map[string]any) map[string]any {
+	out := maps.Clone(raw)
+	for _, key := range SecretKeys {
+		delete(out, key)
+	}
+	return out
 }
 
 // ParseConfig parses a Trino toolkit configuration from a map.

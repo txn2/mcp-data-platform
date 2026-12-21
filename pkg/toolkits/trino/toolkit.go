@@ -173,7 +173,16 @@ type Toolkit struct {
 	configs connledger.Ledger
 	// primary is the default connection's client settings, which a
 	// connection added at run time inherits what it leaves unset from.
-	primary      trinoclient.Config
+	primary trinoclient.Config
+	// detached is whether the default connection had no password to be built
+	// with when the toolkit started (waiting.go).
+	detached bool
+	// unreadDefault is why it had none, nil once it is served. Guarded by
+	// connMu, as primary is while detached.
+	unreadDefault error
+	// waiting are the connections with no client because the secret they
+	// name has no value yet (#3199).
+	waiting      secretref.WaitingConnections
 	trinoToolkit *trinotools.Toolkit
 
 	semanticProvider semantic.Provider
@@ -220,19 +229,20 @@ type Toolkit struct {
 // This replaces the previous pattern of creating N separate single-client
 // toolkits that would clobber each other's tool registrations.
 func NewMulti(cfg MultiConfig) (*Toolkit, error) {
-	if len(cfg.Instances) == 0 {
+	all := cfg.all("")
+	if len(all) == 0 {
 		return nil, errors.New("at least one trino instance is required")
 	}
 
 	defaultName := cfg.resolveDefault()
 
-	defaultCfg, ok := cfg.Instances[defaultName]
+	defaultCfg, ok := all[defaultName]
 	if !ok {
 		return nil, fmt.Errorf("default connection %q not found in instances", defaultName)
 	}
 
 	// Validate all instance configs.
-	for name, instCfg := range cfg.Instances {
+	for name, instCfg := range all {
 		if err := validateConfig(instCfg); err != nil {
 			return nil, fmt.Errorf("instance %s: %w", name, err)
 		}
@@ -242,17 +252,25 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 	// Build multiserver config from instance configs, and refuse it whole
 	// when the client would refuse any connection in it (#2014).
 	msCfg := buildMultiserverConfig(defaultName, defaultCfg, cfg.Instances)
-	if err := validateClientConfigs(msCfg); err != nil {
+	primary, unread := msCfg.Primary, cfg.unreadErrors()
+	detached := unread[defaultName] != nil
+	if detached {
+		msCfg = detachDefault(msCfg, unread)
+	}
+	refused := refusedClientConfigs(msCfg)
+	delete(refused, "") // the place a detached default leaves
+	if err := joinRefusals(refused); err != nil {
 		return nil, err
 	}
+	instances := served(cfg.Instances, unread)
 
 	mgr := multiserver.NewManager(msCfg)
 
 	// Use the default instance config for toolkit-level settings.
 	defaultCfg = applyDefaults(defaultName, defaultCfg)
 
-	descs := make(map[string]string, len(cfg.Instances))
-	for name, instCfg := range cfg.Instances {
+	descs := make(map[string]string, len(instances))
+	for name, instCfg := range instances {
 		descs[name] = instCfg.Description
 	}
 
@@ -260,20 +278,26 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 		name:                   defaultName,
 		config:                 defaultCfg,
 		manager:                mgr,
-		primary:                msCfg.Primary,
+		primary:                primary,
+		detached:               detached,
+		unreadDefault:          unread[defaultName],
 		connectionDescriptions: descs,
-		readOnly:               buildReadOnlyInterceptor(defaultName, cfg.Instances),
-		scratch:                buildScratchTargets(cfg.Instances),
+		readOnly:               buildReadOnlyInterceptor(defaultName, instances),
+		scratch:                buildScratchTargets(instances),
 	}
 	t.catchUp = conncatchup.New(&t.changes, kindTrino, ErrConnectionNotFound)
+	for name, err := range unread {
+		t.waiting.Note(name, err)
+	}
 
 	// Every connection's settings are held whether or not they enable a
 	// prompt, so a connection added later with one turned on is prompted
 	// for from its first call (#2052).
-	t.elicitation = newElicitationMiddleware(defaultName, cfg.Instances, t.explainClient, &t.telemetry)
+	t.elicitation = newElicitationMiddleware(defaultName, all, t.explainClient, &t.telemetry)
 
-	connRequired := buildConnectionRequired(defaultName, cfg.Instances)
-	opts := buildToolkitOptions(defaultCfg, connRequired, t.readOnly)
+	connRequired := buildConnectionRequired(defaultName, all)
+	opts := append([]trinotools.ToolkitOption{trinotools.WithMiddleware(waitingMiddleware{t: t})},
+		buildToolkitOptions(defaultCfg, connRequired, t.readOnly)...)
 	opts = append(opts, t.observerOptions()...)
 	// A registered table's describe names the file it reads (#3140).
 	opts = append(opts, trinotools.WithMiddleware(RegisteredSourceNote{DefaultConn: defaultName}))
@@ -611,7 +635,7 @@ func (t *Toolkit) ListConnections() []toolkit.ConnectionDetail {
 		}}
 	}
 
-	infos := t.manager.ConnectionInfos()
+	infos := t.ConnectionInfos()
 	details := make([]toolkit.ConnectionDetail, len(infos))
 
 	t.connMu.RLock()
@@ -647,7 +671,11 @@ func (t *Toolkit) ValidateConnection(name string, config map[string]any) error {
 	if t.manager == nil {
 		return nil
 	}
-	return t.validateDynamic(name, dynamicConnection(config))
+	conn, err := t.settled(name, config, unreadPassword)
+	if err != nil {
+		return err
+	}
+	return t.validateDynamic(name, conn)
 }
 
 // dynamicConnection is a connection added at run time, as the multiserver
@@ -671,6 +699,10 @@ func dynamicConnection(config map[string]any) multiserver.ConnectionConfig {
 // validateDynamic runs the client's validation over a connection added at run
 // time, on the settings it inherits from the default connection.
 func (t *Toolkit) validateDynamic(name string, conn multiserver.ConnectionConfig) error {
+	if t.detached {
+		// conn carries everything it inherits.
+		return validateClientConfigs(multiserver.Config{Default: name, Primary: effective(trinoclient.Config{}, name, conn)})
+	}
 	return validateClientConfigs(multiserver.Config{
 		Default: t.name, Primary: t.primary, Connections: map[string]multiserver.ConnectionConfig{name: conn},
 	})
@@ -685,11 +717,11 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 
 	warnInertConnectionName(name, getString(config, "connection_name"))
 
-	config, err := secretref.FillConfigKeys(context.Background(), name, config, SecretKeys...)
+	config, conn, err := t.readConnection(name, config)
+	t.waiting.Note(name, err)
 	if err != nil {
 		return fmt.Errorf("adding trino connection %s: %w", name, err)
 	}
-	conn := dynamicConnection(config)
 	if err := t.validateDynamic(name, conn); err != nil {
 		return err
 	}
@@ -703,6 +735,7 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 
 	t.connMu.Lock()
 	defer t.connMu.Unlock()
+	t.attachDefault(name, conn)
 
 	// Keep the description map current for list_connections.
 	if t.connectionDescriptions == nil {
@@ -761,6 +794,12 @@ func (t *Toolkit) RemoveConnection(name string) error {
 	if t.manager == nil {
 		return errors.New("dynamic connections require multi-connection mode")
 	}
+	waited := t.waiting.Of(name) != nil
+	t.waiting.Note(name, nil)
+	if waited && !t.HasConnection(name) {
+		// It was held without a client, so there is nothing to close.
+		return nil
+	}
 	if err := t.manager.RemoveConnection(name); err != nil {
 		return fmt.Errorf("removing trino connection %s: %w", name, err)
 	}
@@ -781,7 +820,7 @@ func (t *Toolkit) RemoveConnection(name string) error {
 
 // HasConnection returns true if a connection with the given name exists.
 func (t *Toolkit) HasConnection(name string) bool {
-	if t.manager == nil {
+	if t.manager == nil || t.waiting.Of(name) != nil {
 		return false
 	}
 	return t.manager.HasConnection(name)

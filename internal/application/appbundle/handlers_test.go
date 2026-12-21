@@ -159,7 +159,7 @@ func TestImport_AHandlerThatCannotBeSetRefuses(t *testing.T) {
 		fault  func(f *handlerFaults)
 		want   string
 	}{
-		"a schedule read":   {bundle: data, fault: func(f *handlerFaults) { f.view = errDown }, want: "reading the schedules of script shop-api"},
+		"a schedule read":   {bundle: data, fault: func(f *handlerFaults) { f.listSchedules = errDown }, want: "reading the schedules of script shop-api"},
 		"a schedule":        {bundle: string(bad), want: "the schedule of script shop-api"},
 		"a webhook source":  {bundle: data, fault: func(f *handlerFaults) { f.addHandler = errDown }, want: "running script shop-api for webhook source orders-hook"},
 		"turning one off":   {bundle: data, fault: func(f *handlerFaults) { f.enable = errDown }, want: "turning handler"},

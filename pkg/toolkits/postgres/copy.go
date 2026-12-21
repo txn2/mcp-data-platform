@@ -47,7 +47,7 @@ const (
 func (t *Toolkit) CopyIn(ctx context.Context, in CopyIn) (int64, error) {
 	c, ok := t.lookup(in.Connection)
 	if !ok {
-		return 0, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf("%s: no application database named %q", errPrefix, in.Connection)}
+		return 0, t.notServed(in.Connection)
 	}
 	if c.cfg.ReadOnly {
 		return 0, &RefusedError{Code: CodeReadOnly, msg: fmt.Sprintf("%s: connection %q is read_only and copies nothing in", errPrefix, in.Connection)}

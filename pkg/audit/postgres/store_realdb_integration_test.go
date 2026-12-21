@@ -181,7 +181,7 @@ func TestMetrics_RealDB_HoldsAreNeitherSuccessNorFailure(t *testing.T) {
 	logCall(true, "")
 	logCall(true, "")
 	logCall(false, audit.CategoryInputRequired)
-	logCall(false, audit.CategoryInputRequired)
+	logCall(false, audit.CategoryPlanned)
 	read := audit.NewEvent(tool).WithEventKind(audit.EventTypeResourceRead).WithResult(true, "", 1)
 	require.NoError(t, store.Log(ctx, *read))
 
@@ -200,6 +200,20 @@ func TestMetrics_RealDB_HoldsAreNeitherSuccessNorFailure(t *testing.T) {
 	assert.Equal(t, 1, o.ErrorCount, "a hold is not an error")
 	assert.Equal(t, 2, o.HoldCount)
 	assert.InDelta(t, 2.0/3.0, o.SuccessRate, 1e-9, "two successes of three calls that finished")
+
+	for success, want := range map[bool]int{true: 2, false: 1} {
+		filter := audit.QueryFilter{ToolName: tool, EventKind: string(audit.EventTypeMCPToolCall), Success: &success}
+		n, err := store.Count(ctx, filter)
+		require.NoError(t, err)
+		assert.Equal(t, want, n, "success %v counts no hold", success)
+		events, err := store.Query(ctx, filter)
+		require.NoError(t, err)
+		assert.Len(t, events, want, "success %v lists no hold", success)
+		by, err := store.Breakdown(ctx, audit.BreakdownFilter{GroupBy: audit.BreakdownByErrorCategory, ToolName: tool, EventKind: string(audit.EventTypeMCPToolCall), Success: &success})
+		require.NoError(t, err)
+		require.Len(t, by, 1)
+		assert.Equal(t, want, by[0].Count)
+	}
 
 	kinds, err := store.Breakdown(ctx, audit.BreakdownFilter{GroupBy: audit.BreakdownByEventKind})
 	require.NoError(t, err)

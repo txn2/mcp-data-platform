@@ -101,6 +101,12 @@ func init() { current.Store(&config{scheme: Canonical, stored: Canonical}) }
 // kindAlternation matches every kind.
 var kindAlternation = strings.Join(Kinds, "|")
 
+// refStart matches what a reference starts after: the start of the text, or
+// anything no name or path continues from. A line break or a bracket written
+// as a JSON escape ends in a letter or a digit, and is one of those all the
+// same: a request body is read as its JSON.
+const refStart = `(^|[^A-Za-z0-9_.\-/]|\\(?:[bfnrt]|u[0-9a-fA-F]{4}))`
+
 // Configure sets the scheme references are written under; "" is mcp.
 // uriScheme is resources.managed.uri_scheme: with none set, resource URIs are
 // stored as mcp:// and written out as <scheme>:// too.
@@ -123,10 +129,9 @@ func Configure(scheme, uriScheme string) error {
 		scheme:    scheme,
 		stored:    stored,
 		resources: resources,
-		// A reference starts where no name or path continues before it.
-		toCanon:   regexp.MustCompile(`(^|[^A-Za-z0-9_.\-/])` + q + `:((?:` + kindAlternation + `):` + uri + `)`),
-		toDisplay: regexp.MustCompile(`(^|[^A-Za-z0-9_.\-/])` + Canonical + `:((?:` + kindAlternation + `):` + uri + `)`),
-		prose:     regexp.MustCompile(`(^|[^A-Za-z0-9_.\-/])` + Canonical + `:(<|(?:` + kindAlternation + `)(?:[^:A-Za-z0-9_]|$)|[\s` + "`" + `'"),.;\\]|$)`),
+		toCanon:   regexp.MustCompile(refStart + q + `:((?:` + kindAlternation + `):` + uri + `)`),
+		toDisplay: regexp.MustCompile(refStart + Canonical + `:((?:` + kindAlternation + `):` + uri + `)`),
+		prose:     regexp.MustCompile(refStart + Canonical + `:(<|(?:` + kindAlternation + `)(?:[^:A-Za-z0-9_]|$)|[\s` + "`" + `'"),.;\\]|$)`),
 	})
 	return nil
 }

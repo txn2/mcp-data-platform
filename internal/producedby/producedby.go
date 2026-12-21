@@ -143,10 +143,22 @@ type Store interface {
 // returning an unbounded page.
 const DefaultProducerLimit = 200
 
-// contextKey is this package's private context key type.
-type contextKey int
+// contextKey is this package's private context key.
+type contextKey struct{}
 
-const producerKey contextKey = iota
+// writer is what a context says of the writes made under it: who makes them,
+// and the run they are made in, nil outside one.
+type writer struct {
+	producer Producer
+	run      *Run
+}
+
+// writerOf is what ctx says so far. Each half is set on its own, and setting
+// one leaves the other as it was.
+func writerOf(ctx context.Context) writer {
+	w, _ := ctx.Value(contextKey{}).(writer)
+	return w
+}
 
 // With returns a copy of ctx carrying the producer every write made under it is
 // recorded against.
@@ -161,13 +173,15 @@ func With(ctx context.Context, p Producer) context.Context {
 	if !p.Valid() {
 		return ctx
 	}
-	return context.WithValue(ctx, producerKey, p)
+	w := writerOf(ctx)
+	w.producer = p
+	return context.WithValue(ctx, contextKey{}, w)
 }
 
 // From returns the producer carried by ctx, and whether there was one.
 func From(ctx context.Context) (Producer, bool) {
-	p, ok := ctx.Value(producerKey).(Producer)
-	return p, ok
+	p := writerOf(ctx).producer
+	return p, p.Valid()
 }
 
 // Has reports whether ctx already names a producer. A stamping middleware that

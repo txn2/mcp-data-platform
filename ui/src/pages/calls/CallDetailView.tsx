@@ -7,7 +7,9 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CallArtifact, CallRecord } from "@/api/admin/types";
 import { formatDuration } from "@/lib/formatDuration";
 import { formatUser } from "@/lib/formatUser";
-import { callSummary, OUTCOME_DESCRIPTION, OutcomeBadge, SATISFIED_BY_LABEL } from "./outcome";
+import { FilesSent } from "./FilesSent";
+import { OUTCOME_DESCRIPTION, OutcomeBadge, SATISFIED_BY_LABEL } from "./outcome";
+import { requestText } from "./requestText";
 
 // CallDetailView is one recorded call as it reads once loaded: what it was
 // for, what ran, what came of it, and what a reviewer can do about it.
@@ -20,6 +22,7 @@ import { callSummary, OUTCOME_DESCRIPTION, OutcomeBadge, SATISFIED_BY_LABEL } fr
 
 export function CallDetailView({
   record,
+  args,
   sessionPath,
   assetPath,
   onNavigate,
@@ -30,6 +33,8 @@ export function CallDetailView({
   showUser = true,
 }: {
   record: CallRecord;
+  /** The call's own arguments, for the fields of a form that sent a file. */
+  args?: Record<string, unknown>;
   /** Where this record's session opens, or undefined where it has no page. */
   sessionPath?: (sessionId: string) => string;
   /** Where an asset built from this record opens. */
@@ -49,22 +54,9 @@ export function CallDetailView({
     <div className="space-y-4">
       <CallStats record={record} />
 
-      <SectionCard title={record.kind === "sql" ? "Statement" : "Request"}>
-        <p className="pb-3 text-sm text-muted-foreground">
-          {record.purpose || "The caller stated no purpose for this call."}
-        </p>
-        <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap">
-          {callSummary(record)}
-        </pre>
-        {record.error_message && (
-          <p className="pt-3 text-sm text-destructive">{record.error_message}</p>
-        )}
-        {record.arguments_not_kept && (
-          <div className="pt-3">
-            <ArgumentsNotKept connection={record.connection} />
-          </div>
-        )}
-      </SectionCard>
+      <CallRequestCard record={record} args={args} />
+
+      {record.files_sent && <FilesSent files={record.files_sent} onNavigate={onNavigate} />}
 
       <div className="grid gap-3 lg:grid-cols-2">
         <SectionCard title="What it addressed">
@@ -363,6 +355,29 @@ function CallReview({
           )}
         </div>
       </div>
+    </SectionCard>
+  );
+}
+
+// CallRequestCard is what the call was for and what it sent, as much of it as
+// was kept, with what the far side refused.
+function CallRequestCard({ record, args }: { record: CallRecord; args?: Record<string, unknown> }) {
+  return (
+    <SectionCard title={record.kind === "sql" ? "Statement" : "Request"}>
+      <p className="pb-3 text-sm text-muted-foreground">
+        {record.purpose || "The caller stated no purpose for this call."}
+      </p>
+      <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap">
+        {requestText(record, args)}
+      </pre>
+      {record.error_message && (
+        <p className="pt-3 text-sm text-destructive">{record.error_message}</p>
+      )}
+      {record.arguments_not_kept && (
+        <div className="pt-3">
+          <ArgumentsNotKept connection={record.connection} />
+        </div>
+      )}
     </SectionCard>
   );
 }

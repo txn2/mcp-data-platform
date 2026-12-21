@@ -62,6 +62,9 @@ const (
 	keyStaticHeaders        = "static_headers"
 	keyAuthMode             = "auth_mode"
 	keyConnectionName       = "connection_name"
+	// keyGoogleKey names the stored secret holding a Google service
+	// account's key file, by its name alone.
+	keyGoogleKey = "google_service_account_secret"
 
 	authModeOAuth             = "oauth"
 	authModeClientCredentials = "oauth2_client_credentials" // #nosec G101 -- an auth mode's name, not a credential
@@ -205,10 +208,11 @@ func Fields(kind string) string {
 	return "none of a " + kind + " connection's fields"
 }
 
-// Scopes reads a stored secret's scope, never its value.
-// *secretstore.Store satisfies it.
+// Scopes reads a stored secret's scope and which secrets have no value yet,
+// never a value. *secretstore.Store satisfies it.
 type Scopes interface {
 	Get(ctx context.Context, name string) (secretstore.Secret, error)
+	Waiting(ctx context.Context) ([]string, error)
 }
 
 // reference is one configuration value naming a stored secret.
@@ -274,7 +278,7 @@ func checkScope(ctx context.Context, scopes Scopes, path, secret, connection str
 	}
 	sec, err := scopes.Get(ctx, secret)
 	if errors.Is(err, secretstore.ErrNotFound) {
-		return fmt.Errorf("field %s names secret %q, which does not exist; store it under Admin > Secrets with %q in its allowed connections first", path, secret, connection)
+		return fmt.Errorf("field %s names secret %q, which does not exist; create it under Admin > Secrets with %q in its allowed connections first (it can be created before its value is known)", path, secret, connection)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "connsecretref: reading the secret failed", "error", err)
@@ -301,17 +305,80 @@ func references(cfg map[string]any) []reference {
 
 // Names is the stored secrets a connection's configuration names, each once,
 // and nothing else of the configuration: what a page listing a connection's
-// secrets reads (#3158).
+// secrets reads (#3158). It includes the secret holding a Google key file,
+// which is named on its own rather than in a placeholder (#2061).
 func Names(cfg map[string]any) []string {
 	out := []string{}
+	add := func(name string) {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
 	for _, ref := range references(cfg) {
 		for _, name := range secretref.Names(ref.value) {
-			if !slices.Contains(out, name) {
-				out = append(out, name)
-			}
+			add(name)
+		}
+	}
+	if name, _ := cfg[keyGoogleKey].(string); strings.TrimSpace(name) != "" {
+		add(strings.TrimSpace(name))
+	}
+	return out
+}
+
+// Waits says which of the stored secrets a configuration names have no value
+// yet, in the order Names gives them (#3199). It holds one read of the
+// secrets that wait, so a list of connections is answered with one query.
+type Waits struct{ names []string }
+
+// ReadWaits reads the secrets that wait for a value. With no store of
+// secrets, nothing waits.
+func ReadWaits(ctx context.Context, scopes Scopes) (Waits, error) {
+	if scopes == nil {
+		return Waits{}, nil
+	}
+	names, err := scopes.Waiting(ctx)
+	if err != nil {
+		return Waits{}, fmt.Errorf("reading which secrets wait for a value: %w", err)
+	}
+	return Waits{names: names}, nil
+}
+
+// For is the secrets cfg names that have no value yet, empty for a
+// configuration that waits for none.
+func (w Waits) For(cfg map[string]any) []string {
+	out := []string{}
+	if len(w.names) == 0 {
+		return out
+	}
+	for _, name := range Names(cfg) {
+		if slices.Contains(w.names, name) {
+			out = append(out, name)
 		}
 	}
 	return out
+}
+
+// NotTested is what a test of a connection waiting for these secrets answers
+// (#3199): nothing would be sent, so there is nothing to report on the
+// upstream. It is "" when it waits for none.
+func NotTested(waiting []string) string {
+	last := len(waiting) - 1
+	switch {
+	case last < 0:
+		return ""
+	case last == 0:
+		return "Not tested: " + waiting[0] + " has no value yet"
+	}
+	return "Not tested: " + strings.Join(waiting[:last], listSep) + " and " + waiting[last] + " have no value yet"
+}
+
+// NotTestedFor is NotTested for the secret an error names as having no value
+// yet, "" for any other error.
+func NotTestedFor(err error) string {
+	if waiting, ok := errors.AsType[*secretref.WaitingError](err); ok {
+		return NotTested([]string{waiting.Secret})
+	}
+	return ""
 }
 
 // walk visits every string in a configuration value at its dotted path; a

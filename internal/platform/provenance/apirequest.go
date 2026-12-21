@@ -126,6 +126,9 @@ func requestText(call *portal.ProvenanceCall, params map[string]any) string {
 	if body := bodyText(params["body"]); body != "" {
 		return head + "\n" + body
 	}
+	if ref := stringParam(params, "body_ref"); ref != "" {
+		return head + "\nbody_ref: " + ref
+	}
 	return head
 }
 

@@ -62,6 +62,14 @@ func TestFormatBytes(t *testing.T) {
 	assert.Equal(t, "1.5 GiB", FormatBytes(3*gib/2))
 }
 
+// file is a value of the platform's own that holds a script's data.
+type file struct {
+	starlark.Value
+	fields starlark.StringDict
+}
+
+func (f *file) Held() starlark.StringDict { return f.fields }
+
 func TestSize(t *testing.T) {
 	list := starlark.NewList([]starlark.Value{starlark.String("ab"), starlark.MakeInt(7)})
 	dict := starlark.NewDict(1)
@@ -85,6 +93,9 @@ func TestSize(t *testing.T) {
 	assert.Equal(t, tableBytes(1)+Size(starlark.String("member")), Size(set))
 	assert.Positive(t, Size(st))
 	assert.Zero(t, Size(starlark.NewBuiltin("f", nil)), "code is not data the script built")
+	f := &file{Value: starlark.None, fields: starlark.StringDict{"bytes": starlark.Bytes(strings.Repeat("x", 1024))}}
+	assert.Equal(t, int64(listBytes+structFieldBytes+boxedBytes+1024), Size(f), "a platform value is what it holds")
+	assert.Equal(t, int64(tupleBytes+2*slotBytes)+Size(f), Size(starlark.Tuple{f, f}))
 
 	shared := starlark.NewList(nil)
 	twice := starlark.NewList([]starlark.Value{shared, shared})

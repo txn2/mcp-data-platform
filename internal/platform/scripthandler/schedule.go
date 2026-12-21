@@ -1,10 +1,10 @@
 package scripthandler
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -13,8 +13,8 @@ import (
 var errNoSchedules = fmt.Errorf("this deployment cannot store schedules: %w", ErrInvalid)
 
 // setSchedule adds a schedule to the script, or replaces the one req names.
-// A schedule a script already holds with the same cadence and arguments is
-// refused, naming it: a repeated call would otherwise double the runs.
+// One that would fire with another the script holds is refused, naming it: a
+// repeated call would otherwise double the runs.
 func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]any, error) {
 	if s.Schedules == nil {
 		return nil, errNoSchedules
@@ -40,10 +40,8 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	case prev != nil:
 		sched.Environment = prev.Environment
 	}
-	if prev == nil {
-		if err := checkNewSchedule(sc, held, sched); err != nil {
-			return nil, err
-		}
+	if err := checkHeld(sc, held, prev, sched); err != nil {
+		return nil, err
 	}
 	if err := s.Schedules.SetSchedule(ctx, sched); err != nil {
 		return nil, storeOr(err)
@@ -53,11 +51,11 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	return out, nil
 }
 
-// moveSchedule points the schedule id at env. A schedule the script already
-// holds in env on the same cadence with the same arguments is refused, naming
-// it, as a new one is: two of them would double the runs there (#3030).
+// moveSchedule points the schedule id at env. One that would fire with another
+// the script holds in env is refused, naming it, as a new one is: two of them
+// would double the runs there (#3030).
 func (s *Service) moveSchedule(ctx context.Context, sc *script.Script, id, env, by string) error {
-	sched, err := s.Schedules.ScheduleByID(ctx, id)
+	prev, err := s.Schedules.ScheduleByID(ctx, id)
 	if err != nil {
 		return storeOr(err)
 	}
@@ -65,13 +63,12 @@ func (s *Service) moveSchedule(ctx context.Context, sc *script.Script, id, env, 
 	if err != nil {
 		return storeErr(err)
 	}
+	sched := *prev
 	sched.Environment, sched.UpdatedBy = env, by
-	others := slices.DeleteFunc(slices.Clone(held), func(h script.Schedule) bool { return h.ID == id })
-	if dup := sameSchedule(others, sched); dup != nil {
-		return fmt.Errorf("script %s already has schedule handler %s on %s (%s) with these args in %s: %w",
-			sc.Name, dup.ID, dup.CronSpec, dup.Timezone, environmentName(dup.Environment), ErrInvalid)
+	if err := checkHeld(sc, held, prev, &sched); err != nil {
+		return err
 	}
-	if err := s.Schedules.SetSchedule(ctx, sched); err != nil {
+	if err := s.Schedules.SetSchedule(ctx, &sched); err != nil {
 		return storeOr(err)
 	}
 	return nil
@@ -90,17 +87,46 @@ func heldSchedule(held []script.Schedule, id string) *script.Schedule {
 	return nil
 }
 
-// checkNewSchedule refuses adding sched to a script that holds the most
-// schedules a script may, or one on its cadence with its arguments.
-func checkNewSchedule(sc *script.Script, held []script.Schedule, sched *script.Schedule) error {
-	if len(held) >= MaxPerKind {
+// checkHeld refuses storing sched, in place of prev or, with none, as one more,
+// on a script that holds the most schedules a script may, or one that sched
+// would fire with. A change that leaves prev firing when it did is no new
+// repeat, so a script holding one from before the rule may still edit it
+// (#3223).
+func checkHeld(sc *script.Script, held []script.Schedule, prev, sched *script.Schedule) error {
+	switch {
+	case prev == nil && len(held) >= MaxPerKind:
 		return fmt.Errorf("script %s already has %d schedule handlers, the most a script may hold: %w", sc.Name, len(held), ErrNotAllowed)
+	case prev != nil && firesWith(prev, sched):
+		return nil
 	}
-	if dup := sameSchedule(held, sched); dup != nil {
-		return fmt.Errorf("script %s already has schedule handler %s on %s (%s) with these args in %s: %w",
-			sc.Name, dup.ID, dup.CronSpec, dup.Timezone, environmentName(dup.Environment), ErrInvalid)
+	for i := range held {
+		if h := &held[i]; h.ID != sched.ID && firesWith(h, sched) {
+			return invalid(fmt.Errorf("the script already runs on this schedule: handler %s, %s in %s, %s. A second one would run it twice each time",
+				h.ID, h.CronSpec, h.Timezone, environmentName(h.Environment)))
+		}
 	}
 	return nil
+}
+
+// firesWith is the one rule for a repeated schedule, which adding, editing,
+// moving and importing read (#3223): two schedules of a script run it twice
+// when they fire in the same minutes, however each cadence is written, read in
+// the same timezone, with the same arguments, in the same environment. The
+// same cadence in another environment is not a repeat: each environment runs
+// its own schedule (#3030).
+func firesWith(a, b *script.Schedule) bool {
+	return a.Environment == b.Environment && a.Timezone == b.Timezone && sameCadence(a, b) && sameArgs(a.Params, b.Params)
+}
+
+// sameCadence compares two schedules' expressions by when they fire. One the
+// parser no longer takes is compared as written.
+func sameCadence(a, b *script.Schedule) bool {
+	if a.CronSpec == b.CronSpec {
+		return true
+	}
+	x, errA := script.ParseCron(a.CronSpec, a.Timezone)
+	y, errB := script.ParseCron(b.CronSpec, b.Timezone)
+	return errA == nil && errB == nil && x.SameCadence(y)
 }
 
 // environmentName is how a refusal names a schedule's environment: its name,
@@ -121,37 +147,29 @@ type ScheduleMatch struct {
 	Args        map[string]any
 }
 
-// SameSchedule reports whether the schedule handler id fires in the
-// environment, on the cadence and with the arguments given, as an import
-// matches a bundle's schedule to one the script already holds. A schedule in
-// another environment is another schedule (#3030).
-func (s *Service) SameSchedule(ctx context.Context, id string, m ScheduleMatch) (bool, error) {
+// MatchingSchedule is the id of the schedule the script already holds that
+// fires with the one given, empty for none, as an import finds the one a
+// bundle's replaces. Of several, which a script may hold from before repeats
+// were refused, it is the one written as the bundle's is.
+func (s *Service) MatchingSchedule(ctx context.Context, scriptID string, m ScheduleMatch) (string, error) {
 	if s.Schedules == nil {
-		return false, errNoSchedules
+		return "", nil
 	}
-	sched, err := s.Schedules.ScheduleByID(ctx, id)
+	held, err := s.Schedules.ListSchedules(ctx, script.ScheduleFilter{ScriptID: scriptID})
 	if err != nil {
-		return false, storeOr(err)
+		return "", storeErr(err)
 	}
-	if m.Timezone == "" {
-		m.Timezone = script.DefaultTimezone
+	given := &script.Schedule{
+		Environment: m.Environment, CronSpec: m.Cron, Timezone: cmp.Or(m.Timezone, script.DefaultTimezone), Params: m.Args,
 	}
-	return sched.Environment == m.Environment && sched.CronSpec == m.Cron &&
-		sched.Timezone == m.Timezone && sameArgs(sched.Params, m.Args), nil
-}
-
-// sameSchedule is the schedule in held with sched's environment, cadence and
-// arguments. The same cadence in another environment is not a repeat: each
-// environment runs its own schedule (#3030).
-func sameSchedule(held []script.Schedule, sched *script.Schedule) *script.Schedule {
+	id := ""
 	for i := range held {
 		h := &held[i]
-		if h.Environment == sched.Environment && h.CronSpec == sched.CronSpec &&
-			h.Timezone == sched.Timezone && sameArgs(h.Params, sched.Params) {
-			return h
+		if firesWith(h, given) && (id == "" || h.CronSpec == given.CronSpec) {
+			id = h.ID
 		}
 	}
-	return nil
+	return id, nil
 }
 
 func sameArgs(a, b map[string]any) bool {

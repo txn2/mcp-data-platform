@@ -44,3 +44,13 @@ func TestAReferenceNamesAnID(t *testing.T) {
 	assert.Equal(t, id, ID("mcp:script:"+id))
 	assert.Empty(t, ID("mcp:script:weekly"), "a malformed reference never reaches the database")
 }
+
+// TestReference_NamesTheScriptItWasMadeFrom: a reference reads back as the id
+// it was built of, and is one to every reader.
+func TestReference_NamesTheScriptItWasMadeFrom(t *testing.T) {
+	const id = "6b0e3c1e-52a8-4b52-9d5c-0c5c0a6f7a10"
+	ref := Reference(id)
+	assert.True(t, IsReference(ref))
+	assert.Equal(t, id, ID(ref))
+	assert.Empty(t, ID(Reference("not-an-id")))
+}

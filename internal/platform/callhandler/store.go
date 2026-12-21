@@ -23,16 +23,16 @@ const FailureRetention = 7 * 24 * time.Hour
 
 // handlerColumns are a handler's columns in the order scanHandler reads them.
 const handlerColumns = `id, script_id, kind, connection, operations, personas, users, conditions, args,
-	timeout_ms, on_failure, items_path, writes, protected, ord, enabled, created_by, updated_by, created_at, updated_at`
+	timeout_ms, on_failure, items_path, writes, protected, ord, plan, plan_margin, enabled, created_by, updated_by, created_at, updated_at`
 
 const (
 	insertSQL = `INSERT INTO call_handlers (script_id, kind, connection, operations, personas, users, conditions, args,
-		timeout_ms, on_failure, items_path, writes, protected, ord, enabled, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16)
+		timeout_ms, on_failure, items_path, writes, protected, ord, enabled, created_by, updated_by, plan, plan_margin)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18)
 		RETURNING id, created_at, updated_at`
 	updateSQL = `UPDATE call_handlers SET connection = $2, operations = $3, personas = $4, users = $5, conditions = $6,
 		args = $7, timeout_ms = $8, on_failure = $9, items_path = $10, writes = $11, protected = $12, ord = $13,
-		updated_by = $14, updated_at = NOW()
+		updated_by = $14, plan = $15, plan_margin = $16, updated_at = NOW()
 		WHERE id = $1 RETURNING updated_at`
 	getSQL       = `SELECT ` + handlerColumns + ` FROM call_handlers WHERE id = $1`
 	byScriptSQL  = `SELECT ` + handlerColumns + ` FROM call_handlers WHERE script_id = $1 ORDER BY kind, ord, created_at`
@@ -74,7 +74,7 @@ func (s *Store) Insert(ctx context.Context, h *Handler) error {
 	}
 	row := s.DB.QueryRowContext(ctx, insertSQL, h.ScriptID, h.Kind, h.Connection, pq.Array(h.Operations),
 		pq.Array(h.Personas), pq.Array(h.Users), enc.cond, enc.args, h.TimeoutMS, h.OnFailure, h.ItemsPath, enc.writes,
-		pq.Array(h.Protected), h.Order, h.Enabled, h.CreatedBy)
+		pq.Array(h.Protected), h.Order, h.Enabled, h.CreatedBy, h.Plan, h.PlanMargin)
 	if err := row.Scan(&h.ID, &h.CreatedAt, &h.UpdatedAt); err != nil {
 		return fmt.Errorf("inserting call handler: %w", err)
 	}
@@ -90,7 +90,8 @@ func (s *Store) Update(ctx context.Context, h *Handler) error {
 		return err
 	}
 	row := s.DB.QueryRowContext(ctx, updateSQL, h.ID, h.Connection, pq.Array(h.Operations), pq.Array(h.Personas),
-		pq.Array(h.Users), enc.cond, enc.args, h.TimeoutMS, h.OnFailure, h.ItemsPath, enc.writes, pq.Array(h.Protected), h.Order, h.UpdatedBy)
+		pq.Array(h.Users), enc.cond, enc.args, h.TimeoutMS, h.OnFailure, h.ItemsPath, enc.writes, pq.Array(h.Protected), h.Order, h.UpdatedBy,
+		h.Plan, h.PlanMargin)
 	if err := row.Scan(&h.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -316,7 +317,7 @@ func scanHandlers(rows *sql.Rows) ([]Handler, error) {
 		var cond, args, writes []byte
 		if err := rows.Scan(&h.ID, &h.ScriptID, &h.Kind, &h.Connection, pq.Array(&h.Operations), pq.Array(&h.Personas),
 			pq.Array(&h.Users), &cond, &args, &h.TimeoutMS, &h.OnFailure, &h.ItemsPath, &writes, pq.Array(&h.Protected),
-			&h.Order, &h.Enabled, &h.CreatedBy, &h.UpdatedBy, &h.CreatedAt, &h.UpdatedAt); err != nil {
+			&h.Order, &h.Plan, &h.PlanMargin, &h.Enabled, &h.CreatedBy, &h.UpdatedBy, &h.CreatedAt, &h.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("reading call handlers: %w", err)
 		}
 		_ = json.Unmarshal(cond, &h.Conditions)

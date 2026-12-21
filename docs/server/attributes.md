@@ -19,9 +19,17 @@ An **attribute** belongs to one group. It has a key made from its name when it i
 | Required | Flagged on an item that has none. Saving is never refused for it, so a group can be added before its values are known |
 | Visibility | `readers` or `managers`, below |
 | Show in lists | A column of the item lists and of a parent project's sub-project table |
-| Retired | Offered nowhere new. Items that hold a value keep it. Attributes and options are retired, never deleted |
+| Retired | Offered nowhere new. Items that hold a value keep it. An attribute or option is retired, never deleted; a group nothing uses can be deleted with all of its own, below |
 
 Before an attribute, a group or an option is created, names that look like one in use are answered with a 409 that lists them. Sending the request again with `new` set creates it.
+
+### Deleting a group
+
+**Delete group** in a group's panel, or `DELETE /api/v1/admin/attribute-groups/{group}`, deletes a group nothing uses with its attributes and their options (#3206). It is gone from the settings page, from **Add attribute group**, from the filters and from `manage_project command=attributes`.
+
+A group is used by every item that has it and every item that holds a value of one of its attributes: a retired attribute's value counts, and so does one an item kept when the group was removed from it. A group marked **On every project** is used only by the projects that hold a value. A delete of a group in use is answered 409 with how many items use it, and changes nothing: "15 items use it: 14 projects have the group, and 1 site it was removed from still holds a value." To clear a value an item kept, add the group to the item again, then remove it and clear its values.
+
+The count and the delete are one transaction. A value being set when the group is deleted is waited for and counted, and one sent after the delete is refused because the group is gone. A project's history keeps the entries that name a deleted group and shows them to the people who manage the project, as an attribute group since deleted. The audit row names the group and holds no value.
 
 ### Types
 
@@ -111,7 +119,7 @@ List commands and `search` take `attributes` as a filter: `{"client-project.bill
 | `GET /api/v1/portal/attribute-matches?kind=&attr=` | The items of a kind that match, each with how |
 | `GET /api/v1/portal/attribute-work?attr=` | All work with a value; `sub_projects=false` leaves sub-projects out |
 | `POST /api/v1/portal/attribute-value-id` | The id that names an email address, a phone number or a managers-only value in an address |
-| `GET`, `POST /api/v1/admin/attribute-groups`, `PUT .../{group}` | List, create and change groups |
+| `GET`, `POST /api/v1/admin/attribute-groups`, `PUT`, `DELETE .../{group}` | List, create and change groups, and delete one nothing uses |
 | `PUT /api/v1/admin/attribute-groups-order`, `PUT .../{group}/attribute-order` | Set the order of groups, or of a group's attributes |
 | `POST .../{group}/attributes`, `PUT .../{group}/attributes/{attribute}` | Create and change an attribute and its options |
 | `POST .../{group}/attributes/{attribute}/merge` | Merge one option into another |

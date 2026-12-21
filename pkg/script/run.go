@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 )
 
 // Run lifecycle statuses.
@@ -27,6 +28,9 @@ import (
 //   - skipped_backlog (runstate.StatusSkippedBacklog): terminal, and never
 //     executed; an event arrived past the script's bound on waiting event
 //     runs (#2332).
+//   - waiting (runwait.StatusWaiting): the run did its work and waits on an
+//     approval request for what it would send (#2438). It is open, held by no
+//     worker, and ends approved, declined, withdrawn or expired.
 const (
 	RunStatusPending        = "pending"
 	RunStatusRunning        = "running"
@@ -86,6 +90,12 @@ type RunMetrics struct {
 	// SlowestStatement is the statement that ran longest against the timeout
 	// it ran under (#2073); absent when the run issued none.
 	SlowestStatement *runstate.StatementTiming `json:"slowest_statement,omitempty"`
+	// Plan counts what the run planned and sent (#2438); absent when no policy
+	// planned it.
+	Plan *runwait.Counts `json:"plan,omitempty"`
+	// Files are the file versions the run asked to have approved (#2439), for
+	// those who may read what the run was given.
+	Files []runwait.File `json:"files,omitempty"`
 }
 
 // RunOutput is one persisted output of a run: where it went, and what landed
@@ -196,6 +206,11 @@ type Run struct {
 
 	ScriptID  string `json:"script_id"`
 	VersionID string `json:"version_id"`
+	// ScriptName and ScriptOwner are what a person calls the script and whose
+	// it is, set by ListRuns alone (#3226) so a listing across scripts names
+	// every row, and empty for a run whose script is gone.
+	ScriptName  string `json:"-"`
+	ScriptOwner string `json:"-"`
 	// Version is the version NUMBER executed, carried alongside the id so a
 	// run reads as "daily-sales v3" without a second lookup.
 	Version int `json:"version" example:"3"`
@@ -217,12 +232,24 @@ type Run struct {
 	EventID     string         `json:"event_id,omitempty"`
 	Event       map[string]any `json:"event,omitempty"`
 
+	// Data is the file version a data event run was started for (#2439),
+	// handed to the script as run.data: its reference, kind, name and version,
+	// and who may approve it. The run that continues such a run carries it on.
+	Data map[string]any `json:"data,omitempty"`
+
 	// Call, RunAs and CallHandlerID are a watch run's (#2635): the tool call
 	// it was queued for, handed to the script as run.call; the administrator
 	// whose approval it runs on, and their roles; and the watch.
 	Call          map[string]any  `json:"call,omitempty"`
 	RunAs         *runstate.RunAs `json:"-"`
 	CallHandlerID string          `json:"call_handler_id,omitempty"`
+
+	// RequestID is the approval request a run that waits filed (#2438), kept
+	// once it is decided, and ContinuesRunID the run whose approval started
+	// this one. Together they are the chain a plan, its request and the run
+	// that sent it read as.
+	RequestID      string `json:"request_id,omitempty"`
+	ContinuesRunID string `json:"continues_run_id,omitempty"`
 
 	// Environment is the application environment the run executes in,
 	// empty for the last (#2696): the version it runs is that environment's
@@ -323,8 +350,13 @@ type Run struct {
 // so nothing is ever going to move it.
 func (r *Run) Terminal() bool {
 	return r.Status == RunStatusSucceeded || r.Status == RunStatusFailed ||
-		r.Status == RunStatusSkippedOverlap || r.Status == RunStatusCanceled || r.Status == runstate.StatusSkippedBacklog
+		r.Status == RunStatusSkippedOverlap || r.Status == RunStatusCanceled || r.Status == runstate.StatusSkippedBacklog ||
+		runwait.AnsweredStatus(r.Status)
 }
+
+// Settled reports whether nothing is executing or queued for the run: it
+// ended, or it waits on a person (#2438), which no caller is held open for.
+func (r *Run) Settled() bool { return r.Terminal() || r.Status == runwait.StatusWaiting }
 
 // Output returns the recorded output this run wrote under one name to one
 // destination, or nil. A worker consults it before writing: an output this run
@@ -361,8 +393,10 @@ type RunLease struct {
 
 // RunResult is the terminal outcome of one attempt, as the worker reports it.
 type RunResult struct {
-	// Status is RunStatusSucceeded, RunStatusFailed or RunStatusCanceled.
-	Status string
+	// Status is RunStatusSucceeded, RunStatusFailed, RunStatusCanceled, or
+	// runwait.StatusWaiting for a run that filed RequestID and waits on it.
+	Status    string
+	RequestID string
 	// Error is the failure message, carrying the Starlark backtrace when the
 	// script itself failed.
 	Error        string
@@ -488,7 +522,8 @@ type RunStore interface {
 	// GetRun returns one run by id, or ErrRunNotFound.
 	GetRun(ctx context.Context, id string) (*Run, error)
 
-	// ListRuns returns runs matching the filter, newest first.
+	// ListRuns returns runs matching the filter, newest first, each with its
+	// script's name and owner.
 	ListRuns(ctx context.Context, filter RunFilter) ([]Run, error)
 
 	// Claim takes the next due run for worker, holding it for lease. It

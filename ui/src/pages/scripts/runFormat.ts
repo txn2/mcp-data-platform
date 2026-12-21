@@ -1,4 +1,5 @@
-import type { ScriptContract, ScriptRun, ScriptRunOutput } from "@/api/portal/hooks/scripts";
+import type { RunFile, ScriptContract, ScriptRun, ScriptRunOutput } from "@/api/portal/hooks/scripts";
+import { countOf } from "@/pages/approvals/planWords";
 
 // Shared rendering rules for a script's runs and its execution state, so the
 // listing and the detail page say the same thing about the same row.
@@ -14,8 +15,13 @@ export function runStatusVariant(status: string): "success" | "danger" | "warnin
       return "success";
     case "failed":
       return "danger";
+    case "approved":
+      return "success";
+    case "declined":
+      return "danger";
     case "running":
       return "info";
+    case "waiting":
     case "skipped_overlap":
     case "skipped_backlog":
       return "warning";
@@ -24,8 +30,9 @@ export function runStatusVariant(status: string): "success" | "danger" | "warnin
   }
 }
 
-// runStatusLabel renders a status for a human. Only the two skips need
-// translating; the rest are already words. A skipped backlog is an event the
+// runStatusLabel renders a status for a human. The two skips and a run that
+// waits for its plan to be approved (#2438) need translating; the rest are
+// already words. A skipped backlog is an event the
 // script's source stored while as many event runs as the deployment allows
 // were already waiting (#2332).
 export function runStatusLabel(status: string, cause?: string): string {
@@ -33,6 +40,7 @@ export function runStatusLabel(status: string, cause?: string): string {
   if (status === "failed" && cause === "refused") return "refused";
   if (status === "skipped_overlap") return "Skipped (overlap)";
   if (status === "skipped_backlog") return "Skipped (backlog)";
+  if (status === "waiting") return "Waiting for approval";
   return status;
 }
 
@@ -264,6 +272,10 @@ export interface RunSummary {
   failed: number;
   skipped: number;
   canceled: number;
+  /** waiting and unapproved are planned runs (#2438): one whose plan nobody has
+   * decided, and one whose plan was declined, withdrawn or left to expire. */
+  waiting: number;
+  unapproved: number;
   /** medianMs is the median duration of the runs that recorded one. */
   medianMs: number;
   /** lastFailure is the most recent failed run, if the window holds one. */
@@ -273,8 +285,13 @@ export interface RunSummary {
 // OUTCOME_COUNTER names the summary count each terminal status adds to. A
 // status not listed (pending, running) is still in flight and counts only
 // toward the total.
-const OUTCOME_COUNTER: Record<string, "succeeded" | "failed" | "skipped" | "canceled"> = {
+const OUTCOME_COUNTER: Record<string, "succeeded" | "failed" | "skipped" | "canceled" | "waiting" | "unapproved"> = {
   succeeded: "succeeded",
+  approved: "succeeded",
+  waiting: "waiting",
+  declined: "unapproved",
+  withdrawn: "unapproved",
+  expired: "unapproved",
   failed: "failed",
   skipped_overlap: "skipped",
   skipped_backlog: "skipped",
@@ -283,7 +300,7 @@ const OUTCOME_COUNTER: Record<string, "succeeded" | "failed" | "skipped" | "canc
 
 /** summarize folds a run history into what it adds up to. */
 export function summarize(runs: ScriptRun[]): RunSummary {
-  const out: RunSummary = { total: runs.length, succeeded: 0, failed: 0, skipped: 0, canceled: 0, medianMs: 0 };
+  const out: RunSummary = { total: runs.length, succeeded: 0, failed: 0, skipped: 0, canceled: 0, waiting: 0, unapproved: 0, medianMs: 0 };
   const durations: number[] = [];
   for (const run of runs) {
     const counter = OUTCOME_COUNTER[run.status];
@@ -300,17 +317,73 @@ export function summarize(runs: ScriptRun[]): RunSummary {
   return out;
 }
 
+/** planProduced is what a run that planned its writes (#2438) came to, in the
+ * place a run's outputs are counted: what it planned, what it sent, or both.
+ * Empty for a run no policy planned. */
+export function planProduced(run: Pick<ScriptRun, "plan" | "status">): string {
+  if (!run.plan) return "";
+  const { calls = 0, approved = 0, sent } = run.plan;
+  if (run.status === "failed") return `${sent} of ${countOf(approved || calls, "call")} sent`;
+  // What it planned is still to send when it waits, or had already sent some.
+  const waits = run.status !== "succeeded" && calls > 0;
+  if (waits && sent === 0) return `Plan of ${countOf(calls, "call")}`;
+  return `${countOf(sent, "call")} sent${waits ? `, plan of ${calls.toLocaleString("en-US")} more` : ""}`;
+}
+
+// readsApproved is the approved versions a finished run read (#2439).
+function readsApproved(run: Pick<ScriptRun, "files" | "status">): string {
+  if (run.status !== "succeeded") return "";
+  const files = (run.files ?? []).filter((f) => f.approved);
+  return files.length > 0 ? `Read ${files.map((f) => `${f.name} v${f.version}`).join(", ")}` : "";
+}
+
+/** runProduced is what a run came to, in words: the plan it made or sent, the
+ * approved versions it read, then the outputs it wrote. A count on its own is
+ * the least informative thing the column could hold: "0" and "2" both need the
+ * noun to mean anything, and the noun is what the reader is scanning for. */
+export function runProduced(run: ScriptRun): string {
+  const n = run.output_count;
+  const parts = [planProduced(run), readsApproved(run), n > 0 ? countOf(n, "output") : ""].filter(Boolean);
+  if (parts.length > 0) return parts.join(", ");
+  return awaitedFile(run) ? "" : "nothing";
+}
+
+/** awaitedFile is the version a run stopped at because it was not approved. */
+export function awaitedFile(run: Pick<ScriptRun, "files">): RunFile | undefined {
+  return (run.files ?? []).find((f) => !f.approved);
+}
+
 /** successRate is the share of runs that succeeded, or undefined when the
- * window holds none — no runs is not a 0% success rate. */
+ * window holds none — no runs is not a 0% success rate. A run whose plan waits
+ * or was not approved neither succeeded nor failed, and is not counted. */
 export function successRate(summary: RunSummary): number | undefined {
-  if (summary.total === 0) return undefined;
-  return Math.round((summary.succeeded / summary.total) * 100);
+  const ended = summary.total - summary.waiting - summary.unapproved;
+  if (ended === 0) return undefined;
+  return Math.round((summary.succeeded / ended) * 100);
 }
 
 // runTrigger is how a run was started, in a word (#1972): a schedule fired it,
 // or somebody asked for it, on the page or through an agent.
 export function runTrigger(trigger: string): string {
   return trigger === "schedule" ? "scheduled" : "manual";
+}
+
+// RUN_TRIGGER_LABELS name what started a run by the handler that did, in the
+// handlers' own words, and the two ways a person starts one.
+const RUN_TRIGGER_LABELS: Record<string, string> = {
+  schedule: "Schedule",
+  event: "Webhook",
+  data: "Data event",
+  watch: "Watch",
+  integration: "Integration",
+  portal: "Portal",
+  tool: "Agent",
+  approval: "Approval",
+};
+
+/** runTriggerLabel is what started a run, as a column of runs names it. */
+export function runTriggerLabel(trigger: string): string {
+  return RUN_TRIGGER_LABELS[trigger] ?? trigger;
 }
 
 // runPickerLabel is a run as the Flow tab's picker lists it (#1972): when and

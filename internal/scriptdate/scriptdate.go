@@ -40,7 +40,10 @@ const TimeLayout = time.RFC3339
 // crossing into SQL and into an output file either way, the string form is what
 // an author reads in a log, and a string needs no marshaling contract of its
 // own.
-// Module is the date module the engine predeclares.
+//
+// An instant is read in UTC unless the call names a zone (#3227). The zone is
+// always an argument: the host's own is never read, so a run gives the same
+// answer on every host.
 var Module = &starlarkstruct.Module{
 	Name: "date",
 	Members: starlark.StringDict{
@@ -53,12 +56,16 @@ var Module = &starlarkstruct.Module{
 		"start_of_month": starlark.NewBuiltin("date.start_of_month",
 			dateStartOfMonth),
 		"weekday": starlark.NewBuiltin("date.weekday", dateWeekday),
+		"in_zone": starlark.NewBuiltin("date.in_zone", dateInZone),
 	},
 }
 
 // argValue is the argument name every date function that takes a single date
 // shares, spelled once so the three-place callers and unpackValue agree.
 const argValue = "value"
+
+// argZone is the argument name of the zone an instant is read in.
+const argZone = "zone"
 
 // argErr wraps an argument-unpacking failure with the binding it came from, so
 // an author reads which call they got wrong rather than a bare argument name.
@@ -91,22 +98,30 @@ func parseDate(name, value string) (time.Time, error) {
 }
 
 // dateOf extracts the calendar date from an instant such as run.fire_time,
-// which is the intended bridge from the run's pinned time into date arithmetic.
+// which is the intended bridge from the run's pinned time into date arithmetic:
+// the date in the zone named, or in UTC.
 func dateOf(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-	value, err := unpackValue(b, args, kwargs)
+	var (
+		value string
+		zone  starlark.Value = starlark.None
+	)
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, argValue, &value, argZone+"?", &zone); err != nil {
+		return nil, argErr(b, err)
+	}
+	t, ok, err := localInstant(b.Name(), value, zone)
 	if err != nil {
 		return nil, err
 	}
-	t, err := time.Parse(TimeLayout, value)
-	if err != nil {
-		// A caller who already holds a date should get it back unchanged rather
-		// than an error telling them to convert what is already converted.
-		if d, dErr := parseDate(b.Name(), value); dErr == nil {
-			return starlark.String(d.Format(script.DateLayout)), nil
-		}
-		return nil, fmt.Errorf("in %s: %q is neither an RFC 3339 timestamp nor a YYYY-MM-DD date", b.Name(), value)
+	if ok {
+		return starlark.String(t.Format(script.DateLayout)), nil
 	}
-	return starlark.String(t.UTC().Format(script.DateLayout)), nil
+	// A caller who already holds a date should get it back unchanged rather
+	// than an error telling them to convert what is already converted.
+	d, err := parseDate(b.Name(), value)
+	if err != nil {
+		return nil, fmt.Errorf("in %s: %q is neither an RFC 3339 timestamp nor a database timestamp nor a YYYY-MM-DD date", b.Name(), value)
+	}
+	return starlark.String(d.Format(script.DateLayout)), nil
 }
 
 // dateParse validates a date and returns it normalized.
@@ -124,15 +139,26 @@ func dateParse(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwa
 
 // dateFormat renders a date through a small token vocabulary — YYYY, MM, DD —
 // rather than exposing Go's reference-time layouts, which are folklore an agent
-// should not have to have learned.
+// should not have to have learned. An instant, in the zone named or in UTC, has
+// a time of day too (formatInstant).
 func dateFormat(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-	var value, layout string
-	if err := starlark.UnpackArgs(b.Name(), args, kwargs, argValue, &value, "layout", &layout); err != nil {
+	var (
+		value, layout string
+		zone          starlark.Value = starlark.None
+	)
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, argValue, &value, "layout", &layout, argZone+"?", &zone); err != nil {
 		return nil, argErr(b, err)
+	}
+	at, ok, err := localInstant(b.Name(), value, zone)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return starlark.String(formatInstant(at, layout)), nil
 	}
 	t, err := parseDate(b.Name(), value)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("in %s: %q is not a date in YYYY-MM-DD form, and not an instant (2026-03-31T22:30:00Z)", b.Name(), value)
 	}
 	rendered := strings.NewReplacer(
 		"YYYY", t.Format("2006"),

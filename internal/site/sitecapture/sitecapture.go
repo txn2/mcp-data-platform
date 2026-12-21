@@ -229,21 +229,22 @@ func (s *Service) envOrigin(ctx context.Context, st *site.Site, env string) stri
 	return u.Scheme + "://" + u.Host
 }
 
-// ScreenOf is the viewport a capture is drawn at: width and height when width
-// is set (#3075), otherwise size's. Its name is the size's, or "1100px".
-// The look is checked first, so a width here is within its bounds.
+// ScreenOf is the viewport a capture is drawn at: one width wide when width is
+// set (#3075), otherwise size's, either of them height tall when height is set
+// (#3228). Its name is the size's, or "1100px". The look is checked first, so a
+// width and a height here are within their bounds.
 func ScreenOf(size string, width, height int) (v tilepage.View, name string, err error) {
-	if width == 0 {
-		v, name, ok := Screen(size)
-		if !ok {
-			return v, "", refused(SizeRefusal)
-		}
-		return v, name, nil
+	v, name, ok := Screen(size)
+	switch {
+	case width != 0:
+		v, name = tilepage.View{Width: width, Height: desktopHeight, Phone: width <= tabletWidth}, fmt.Sprintf("%dpx", width)
+	case !ok:
+		return v, "", refused(SizeRefusal)
 	}
-	if height == 0 {
-		height = desktopHeight
+	if height != 0 {
+		v.Height = height
 	}
-	return tilepage.View{Width: width, Height: height, Phone: width <= tabletWidth}, fmt.Sprintf("%dpx", width), nil
+	return v, name, nil
 }
 
 // Screen is the viewport a size is drawn at, and the size's name; false for
@@ -552,8 +553,8 @@ func screensOf(req Request) ([]sized, error) {
 	}
 	out := []sized{}
 	for _, name := range req.Sizes {
-		v, size, ok := Screen(name)
-		if !ok || name == "" {
+		v, size, err := ScreenOf(name, 0, req.Look.Height)
+		if err != nil || name == "" {
 			return nil, refused("sizes lists one or more of phone, tablet and desktop")
 		}
 		if !slices.ContainsFunc(out, func(s sized) bool { return s.size == size }) {

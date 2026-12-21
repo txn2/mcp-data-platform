@@ -2,14 +2,15 @@ package scriptlayer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptfmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/several"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/versionview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -57,18 +58,81 @@ func (h *Handle) handleGetContent(ctx context.Context, input manageScriptInput) 
 // handleLocate reports every match of a literal or regex anchor, so an author
 // can pick a unique anchor before patching.
 func (h *Handle) handleLocate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	q := textpatch.LocateQuery{
+		Find:         input.Find,
+		Pattern:      input.Pattern,
+		Section:      input.Section,
+		Selector:     input.Selector,
+		Occurrence:   input.Occurrence,
+		ContextBytes: input.ContextBytes,
+		ContextLines: input.ContextLines,
+		Limit:        input.Limit,
+	}
+	if input.Given() || input.Application != "" {
+		return severalAnswer(h.several(ctx, input).Locate(ctx, severalCall(input), q))
+	}
 	return h.contentVerb(ctx, input, func(body string) (map[string]any, error) {
-		return textpatch.LocateFields(body, textpatch.LocateQuery{
-			Find:         input.Find,
-			Pattern:      input.Pattern,
-			Section:      input.Section,
-			Selector:     input.Selector,
-			Occurrence:   input.Occurrence,
-			ContextBytes: input.ContextBytes,
-			ContextLines: input.ContextLines,
-			Limit:        input.Limit,
-		}, textpatch.Options{Syntax: scriptSyntax})
+		return textpatch.LocateFields(body, q, textpatch.Options{Syntax: scriptSyntax})
 	})
+}
+
+// several is what a locate or a patch over several scripts is made of
+// (#3200): each step as the caller's call of one script takes it.
+func (h *Handle) several(ctx context.Context, input manageScriptInput) several.Layer {
+	return several.Layer{
+		Store: h.store, Author: callerAuthor(ctx), Parts: h.partsOf, Landed: h.landed,
+		Find: func(ctx context.Context, name, owner string, change bool) (*script.Script, string) {
+			one := manageScriptInput{Name: name, OwnerEmail: owner}
+			find := h.viewable
+			if change {
+				find = h.editable
+				if h.pendingCreate(ctx, one) != nil {
+					return nil, fmt.Sprintf("script %q is not saved yet: patch it by itself", name)
+				}
+			}
+			sc, refused := find(ctx, one)
+			return sc, refusalText(refused)
+		},
+		Held: func(ctx context.Context, sc *script.Script) string {
+			if input.DiscardPending || h.change(ctx, sc) == nil {
+				return ""
+			}
+			return "you have a pending change to this script: patch it by itself, or send discard_pending=true to drop it"
+		},
+		Check: func(ctx context.Context, sc *script.Script, source string) scriptsave.Result {
+			return h.gate.Check(ctx, h.saveRequest(ctx, sc, sc.Name, source, input))
+		},
+	}
+}
+
+// severalCall is input as a call over several scripts.
+func severalCall(input manageScriptInput) several.Call {
+	return several.Call{
+		Named: input.Named, Name: input.Name, Application: input.Application, Owner: input.OwnerEmail,
+		Edits: input.Edits, BaseVersion: input.BaseVersion, DryRun: input.DryRun, Verbose: input.Verbose,
+	}
+}
+
+// severalAnswer renders what a call over several scripts came to.
+func severalAnswer(out map[string]any, err error) (*mcp.CallToolResult, any, error) {
+	var refused several.RefusedError
+	switch {
+	case errors.As(err, &refused):
+		return errorResult(refused.Error()), nil, nil
+	case err != nil:
+		return editError(err), nil, nil
+	default:
+		return jsonResult(out)
+	}
+}
+
+// patchSeveral makes one change of several scripts.
+func (h *Handle) patchSeveral(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	if input.DisplayName != "" || input.Description != "" || input.Category != nil || input.Params != nil ||
+		input.Tags != nil || input.Enabled != nil || input.Exclusive != nil {
+		return errorResult("a patch of several scripts changes their source alone; send a script's other fields in a patch or update of its own"), nil, nil
+	}
+	return severalAnswer(h.several(ctx, input).Patch(ctx, severalCall(input)))
 }
 
 // handlePatch applies anchored edits to a script's source and lands the result
@@ -77,6 +141,9 @@ func (h *Handle) handleLocate(ctx context.Context, input manageScriptInput) (*mc
 // leaves the script unparseable is a mistake caught now rather than at the next
 // run.
 func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	if input.Given() {
+		return h.patchSeveral(ctx, input)
+	}
 	if p := h.pendingCreate(ctx, input); p != nil {
 		return h.patchPending(ctx, input, p)
 	}
@@ -111,7 +178,7 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 		// A patch that deleted the whole body; the record check below refuses it.
 		existing.Source = res.Body
 	} else {
-		addGateNotes(report, res.Body, *gated)
+		drafted.GateNotes(report, res.Body, *gated)
 	}
 	applyFields(existing, input)
 	// The record check that create and update both run. Without it a patch is
@@ -146,23 +213,11 @@ func (h *Handle) patched(ctx context.Context, sc *script.Script, input *manageSc
 	if errResult != nil {
 		return textpatch.Result{}, errResult, nil
 	}
-	if p == nil {
-		res, err := textpatch.Apply(sc.Source, input.Edits, opts)
+	if p != nil {
+		res, err := drafted.Carried(sc.Source, p.Source, input.Edits, opts)
 		return res, nil, err
 	}
-	res := textpatch.Result{
-		Body: p.Source, Edits: []textpatch.EditResult{}, Diff: textpatch.UnifiedDiff(sc.Source, p.Source, 0),
-		SizeBytes: len(p.Source), Lines: textpatch.CountLines(p.Source),
-	}
-	var err error
-	if len(input.Edits) > 0 {
-		again, sameErr := textpatch.Apply(sc.Source, input.Edits, opts)
-		if sameErr == nil && scriptfmt.Format(again.Body) == p.Source {
-			res, res.Body = again, p.Source
-		} else {
-			res, err = textpatch.Apply(p.Source, input.Edits, opts)
-		}
-	}
+	res, err := textpatch.Apply(sc.Source, input.Edits, opts)
 	return res, nil, err
 }
 

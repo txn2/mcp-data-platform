@@ -1,9 +1,9 @@
 // Package scripthandler is what starts a managed script (#2441, #2434,
 // #2435): its handlers. A handler is one of a list of kinds, each keeping its
-// own table: an endpoint (script_endpoints), a schedule (script_schedules)
-// and a webhook source (script_webhook_handlers). A script may hold several
-// handlers of each kind, and the read-only view script_handlers lists them
-// all. The manage_script handler_* commands and the portal's handler routes
+// own table: an endpoint (script_endpoints), a schedule (script_schedules), a
+// webhook source (script_webhook_handlers) and a data event, each new version
+// of a file (script_data_handlers, #2439). A script may hold several handlers
+// of each kind, and the read-only view script_handlers lists them all. The manage_script handler_* commands and the portal's handler routes
 // carry out the same Service, so who may do what to which kind is decided in
 // one place.
 //
@@ -28,6 +28,8 @@ const (
 	KindEndpoint = "endpoint"
 	KindSchedule = "schedule"
 	KindWebhook  = "webhook"
+	// KindData is a data event: each new version of a stored file (#2439).
+	KindData = "data"
 	// The tool-call kinds (#2436, #2634, #2635): bound by an administrator
 	// to a connection's calls, kept in call_handlers.
 	KindPolicy    = callhandler.KindPolicy
@@ -110,10 +112,16 @@ var kinds = []Kind{
 		Creator:  "the script's owner or an administrator; anyone but an administrator only for the source of a form they own",
 	},
 	{
+		Name:     KindData,
+		Contract: "main()",
+		Settings: []string{"file", "approvers"},
+		Creator:  "the script's owner or an administrator; anyone but an administrator only for a file they own",
+	},
+	{
 		Name:     KindPolicy,
 		Contract: callhandler.Contract(callhandler.KindPolicy),
 		Check:    callhandler.CheckPolicy,
-		Settings: append(append([]string{}, callSettings...), "items_path", "writes"),
+		Settings: append(append([]string{}, callSettings...), "items_path", "writes", "plan", "plan_margin"),
 		Creator:  callCreator,
 	},
 	{
@@ -150,7 +158,7 @@ func Kinds() []string {
 
 // Types is every type a handler list filters on, in list order.
 func Types() []string {
-	return []string{KindEndpoint, TypeForm, KindSchedule, KindWebhook, KindPolicy, KindTransform, KindWatch, KindIntegration, TypeNone}
+	return []string{KindEndpoint, TypeForm, KindSchedule, KindWebhook, KindData, KindPolicy, KindTransform, KindWatch, KindIntegration, TypeNone}
 }
 
 // KindOf is the registered kind with the name.

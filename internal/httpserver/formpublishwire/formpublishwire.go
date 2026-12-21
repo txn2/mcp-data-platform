@@ -7,7 +7,6 @@ package formpublishwire
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -45,7 +44,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		return
 	}
 	if bridge := d.Notify.PortalNotifier(notifydelivery.PortalStores{}, p.Config().Portal.PublicBaseURL); bridge != nil {
-		wireNotices(e.Approvals, bridge, user.NewPostgresStore(p.DB()), d.IsAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, d.IsAdmin))
+		users := user.NewPostgresStore(p.DB())
+		wireNotices(e.Approvals, bridge, users, d.IsAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, d.IsAdmin))
+		e.Approvals.Members = func(ctx context.Context, name string) []string { return p.PersonaRegistry().Members(ctx, users, name) }
 	}
 	register(mux, d, routes{
 		approvals: e.Approvals, previews: e.Previews, db: p.DB(), personaOf: personaName(p.PersonaRegistry()),
@@ -118,7 +119,7 @@ func recentCalls(rt *callrun.Runtime, db *sql.DB) func(ctx context.Context, r *a
 // register mounts the preview route and the Approvals routes behind d.Wrap.
 func register(mux *http.ServeMux, d Deps, r routes) {
 	(&eppreview.Portal{Previews: r.previews, Scripts: scriptstore.New(r.db), Opener: Opener(d.IsAdmin)}).Register(mux, d.Wrap)
-	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent}
+	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent, As: as(d.IsAdmin, r.personaOf)}
 	apprhttp.Register(mux, d.Wrap, cfg)
 	d.Waiting.Add(apprhttp.WaitingSource(cfg))
 }
@@ -142,6 +143,20 @@ func Actor(isAdmin func([]string) bool, personaOf func([]string) string) func(r 
 			return nil
 		}
 		return &approval.Actor{Email: u.Email, Admin: isAdmin(u.Roles), Persona: personaOf(u.Roles), Roles: u.Roles}
+	}
+}
+
+// as is a portal request's context carrying its caller as the platform knows
+// one, which the reader of stored files judges.
+func as(isAdmin func([]string) bool, personaOf func([]string) string) func(r *http.Request) context.Context {
+	return func(r *http.Request) context.Context {
+		u := portal.GetUser(r.Context())
+		if u == nil {
+			return r.Context()
+		}
+		pc := middleware.NewPlatformContext("")
+		pc.UserID, pc.UserEmail, pc.PersonaName, pc.Roles, pc.IsAdmin = u.UserID, u.Email, personaOf(u.Roles), u.Roles, isAdmin(u.Roles)
+		return middleware.WithPlatformContext(r.Context(), pc)
 	}
 }
 
@@ -206,11 +221,7 @@ func (n Notifier) Withdraw(ctx context.Context, r *approval.Request) {
 
 // Decided tells the requester how their request was decided.
 func (n Notifier) Decided(ctx context.Context, r *approval.Request) {
-	msg := fmt.Sprintf("%s %s it.", r.DecidedBy, approval.Said(r.Status))
-	if r.DecisionComment != "" {
-		msg += " " + r.DecisionComment
-	}
 	n.Bridge.NotifyApprovalDecision(ctx, notifydelivery.AccessNotice{
-		To: r.RequesterEmail, Actor: r.DecidedBy, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: msg,
+		To: r.RequesterEmail, Actor: r.DecidedBy, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: approval.Decided(r),
 	})
 }

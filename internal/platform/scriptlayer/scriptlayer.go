@@ -118,6 +118,8 @@ type Handle struct {
 	// draftIn resolves the application a draft of a script not yet its part
 	// runs in (#2709): its id and connection. Nil refuses the argument.
 	draftIn func(ctx context.Context, ref, email string, admin bool) (id, connection string, err error)
+	// partsOf is the scripts an application holds, by id (#3200).
+	partsOf func(ctx context.Context, ref string) ([]string, error)
 	// partFindings is what a save newly gives its application to find (#2540).
 	partFindings func(ctx context.Context, scriptID string, before int) []string
 	// renamer renames a script for update rename_to (#2875); nil refuses it.
@@ -491,13 +493,18 @@ func (h *Handle) ownsOrAdmin(ctx context.Context, sc *script.Script) bool {
 	return h.isAdminPersona(ctx) || sc.OwnedBy(resolveEmail(ctx))
 }
 
-// SetPartFindings installs the findings a save of a script over a version
-// introduced in its application (#2540).
 // SetDraftApplications wires the application a run_draft names (#2709).
 func (h *Handle) SetDraftApplications(f func(ctx context.Context, ref, email string, admin bool) (id, connection string, err error)) {
 	h.draftIn = f
 }
 
+// SetApplicationScripts wires the application a locate names (#3200).
+func (h *Handle) SetApplicationScripts(f func(ctx context.Context, ref string) ([]string, error)) {
+	h.partsOf = f
+}
+
+// SetPartFindings installs the findings a save of a script over a version
+// introduced in its application (#2540).
 func (h *Handle) SetPartFindings(f func(ctx context.Context, scriptID string, before int) []string) {
 	h.partFindings = f
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 )
@@ -223,7 +224,7 @@ func (s *postgresStore) Get(ctx context.Context, id string) (*Resource, error) {
 	query := selectResource + `
 		FROM resources WHERE id = $1
 	`
-	return s.scanOne(s.db.QueryRowContext(ctx, query, id))
+	return s.scanOne(ctx, s.db.QueryRowContext(ctx, query, id))
 }
 
 func (s *postgresStore) GetByIDs(ctx context.Context, ids []string) (map[string]*Resource, error) { //nolint:revive // interface impl
@@ -241,7 +242,7 @@ func (s *postgresStore) GetByIDs(ctx context.Context, ids []string) (map[string]
 
 	out := make(map[string]*Resource, len(ids))
 	for rows.Next() {
-		r, err := s.scanRow(rows)
+		r, err := s.scanRow(ctx, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -265,7 +266,7 @@ func (s *postgresStore) GetByURI(ctx context.Context, uri string) (*Resource, er
 	query := selectResource + `
 		FROM resources WHERE uri = $1
 	`
-	res, err := s.scanOne(s.db.QueryRowContext(ctx, query, uri))
+	res, err := s.scanOne(ctx, s.db.QueryRowContext(ctx, query, uri))
 	if err == nil || !IsNotFound(err) {
 		return res, err
 	}
@@ -277,7 +278,7 @@ func (s *postgresStore) GetByURI(ctx context.Context, uri string) (*Resource, er
 	aliased := selectResource + `
 		FROM resources
 		WHERE id = (SELECT resource_id FROM resource_uri_aliases WHERE uri = $1)`
-	return s.scanOne(s.db.QueryRowContext(ctx, aliased, uri))
+	return s.scanOne(ctx, s.db.QueryRowContext(ctx, aliased, uri))
 }
 
 // buildList renders the count and the page statements a listing runs, with the
@@ -340,7 +341,7 @@ func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Resource, in
 
 	var resources []Resource
 	for rows.Next() {
-		r, err := s.scanRow(rows)
+		r, err := s.scanRow(ctx, rows)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -848,23 +849,33 @@ func (s *resourceScan) finish(r *Resource) {
 	r.ThumbnailSkipped, r.ThumbnailSourceLimit = thumbtypes.Skipped(r.MIMEType, r.SizeBytes)
 }
 
-func (*postgresStore) scanOne(row *sql.Row) (*Resource, error) { //nolint:revive // interface-adjacent helper
+// servedAt shows a resource at the version the script run reading it is held to
+// (#2439), whichever read named it.
+func servedAt(ctx context.Context, r *Resource) {
+	if v, ok := producedby.RunOf(ctx).Held(producedby.TargetResource, r.ID); ok {
+		r.S3Key, r.SizeBytes, r.MIMEType = v.Key, v.SizeBytes, v.ContentType
+	}
+}
+
+func (*postgresStore) scanOne(ctx context.Context, row *sql.Row) (*Resource, error) { //nolint:revive // interface-adjacent helper
 	var r Resource
 	var sc resourceScan
 	if err := row.Scan(sc.dest(&r)...); err != nil {
 		return nil, fmt.Errorf("scanning resource: %w", err)
 	}
 	sc.finish(&r)
+	servedAt(ctx, &r)
 	return &r, nil
 }
 
-func (*postgresStore) scanRow(rows *sql.Rows) (*Resource, error) { //nolint:revive // interface-adjacent helper
+func (*postgresStore) scanRow(ctx context.Context, rows *sql.Rows) (*Resource, error) { //nolint:revive // interface-adjacent helper
 	var r Resource
 	var sc resourceScan
 	if err := rows.Scan(sc.dest(&r)...); err != nil {
 		return nil, fmt.Errorf("scanning resource row: %w", err)
 	}
 	sc.finish(&r)
+	servedAt(ctx, &r)
 	return &r, nil
 }
 

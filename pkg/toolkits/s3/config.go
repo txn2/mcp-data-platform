@@ -3,6 +3,7 @@ package s3
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -73,20 +74,37 @@ var SecretKeys = []string{"access_key_id", "secret_access_key", "session_token"}
 func ParseMultiConfig(defaultName string, instances map[string]map[string]any) (MultiConfig, error) {
 	mc := MultiConfig{DefaultConnection: defaultName, Instances: make(map[string]Config, len(instances))}
 	for name, raw := range instances {
-		filled, err := secretref.FillConfigKeys(context.Background(), name, raw, SecretKeys...)
-		if err != nil {
-			slog.Warn("skipping connection instance whose stored secret could not be read",
-				"kind", "s3", "instance", name, "error", logsan.SanitizeForLog(err.Error()))
-			continue
+		filled, unread := secretref.FillConfigKeys(context.Background(), name, raw, SecretKeys...)
+		if unread != nil {
+			slog.Warn("an s3 connection is not served: its stored secret could not be read",
+				"instance", logsan.SanitizeForLog(name), "error", logsan.SanitizeForLog(unread.Error()))
+			filled = withoutSecrets(raw)
 		}
 		cfg, err := ParseConfig(filled)
 		if err != nil {
 			slog.Warn("skipping invalid connection instance", "kind", "s3", "instance", name, "error", err)
 			continue
 		}
+		if unread != nil {
+			if mc.Unread == nil {
+				mc.Unread = map[string]UnreadInstance{}
+			}
+			mc.Unread[name] = UnreadInstance{Config: cfg, Err: unread}
+			continue
+		}
 		mc.Instances[name] = cfg
 	}
 	return mc, nil
+}
+
+// withoutSecrets is a connection's configuration without the keys that may
+// name a stored secret, so no reference is ever held as a credential.
+func withoutSecrets(raw map[string]any) map[string]any {
+	out := maps.Clone(raw)
+	for _, key := range SecretKeys {
+		delete(out, key)
+	}
+	return out
 }
 
 // AnnotationConfig holds tool annotation overrides from configuration.

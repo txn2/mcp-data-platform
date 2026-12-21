@@ -184,7 +184,9 @@ type connectionHolder interface {
 // ServesConnection implements scriptsession.AppDBRunner. A name another
 // kind serves is not an application database (the two kinds never share a
 // name), so platform.query on a Trino connection is answered without the
-// connection store read a name no toolkit holds costs (#2662).
+// connection store read a name no toolkit holds costs (#2662). One that waits
+// for a secret's value is one still, so a statement on it is refused naming
+// the secret rather than sent to Trino (#3199).
 func (r appdbRunner) ServesConnection(ctx context.Context, name string) bool {
 	if r.HasConnection(name) {
 		return true
@@ -196,7 +198,7 @@ func (r appdbRunner) ServesConnection(ctx context.Context, name string) bool {
 			}
 		}
 	}
-	return r.Toolkit.ServesConnection(ctx, name)
+	return r.KnowsConnection(ctx, name)
 }
 
 // Begin implements scriptsession.AppDBRunner.

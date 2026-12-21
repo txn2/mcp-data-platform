@@ -3,19 +3,16 @@ import { useState } from "react";
 import {
   useApproval,
   useApprovals,
-  useDecideApproval,
   useRecentCalls,
   type ApprovalKind,
   type ApprovalRequest,
   type ApprovalStatus,
   type RecentCall,
 } from "@/api/portal/hooks/approvals";
-import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/stores/auth";
 import { PreviewButton } from "@/pages/scripts/endpoints/FormPublish";
 import { formatWhen } from "@/pages/scripts/runFormat";
@@ -30,6 +27,9 @@ import {
 } from "./ApprovalViews";
 import { ApplicationAccessRequest, ApplicationIdentityRequest, ReleaseMoveRequest, RenameRequest } from "./ApplicationRequests";
 import { SiteFolderRequest } from "./SiteFolderRequest";
+import { FileRequest } from "./FileRequest";
+import { PlanRequest } from "./PlanRequest";
+import { Decide, Withdraw, useDecisions } from "./DecideRequest";
 
 // ApprovalsPage is the Approvals queue (#2437, #2494). An administrator reads
 // every request and decides the pending ones, their own included; anyone else
@@ -46,11 +46,14 @@ const FILTERS: { value: ApprovalStatus | ""; label: string }[] = [
   { value: "approved", label: APPROVAL_STATUS_LABEL.approved },
   { value: "denied", label: APPROVAL_STATUS_LABEL.denied },
   { value: "withdrawn", label: APPROVAL_STATUS_LABEL.withdrawn },
+  { value: "expired", label: APPROVAL_STATUS_LABEL.expired },
 ];
 
 const KINDS: { value: ApprovalKind | ""; label: string }[] = [
   { value: "", label: "All types" },
   { value: "call", label: "Calls" },
+  { value: "plan", label: "Plans" },
+  { value: "file", label: "File versions" },
   { value: "handler_version", label: "Handler versions" },
   { value: "form", label: "Forms" },
   { value: "site", label: "Sites" },
@@ -310,13 +313,13 @@ function RequestCard({
   /** The request on its own page, from its email: a decided one says who decided it (#2725). */
   standalone?: boolean;
 }) {
-  const me = useAuthStore((s) => s.user);
-  const decides = r.status === "pending" && mayDecide(r, isAdmin, me?.email ?? "", me?.persona ?? "");
+  const { decides, withdraws } = useDecisions(r, isAdmin);
   return (
     <div className="space-y-2 rounded-md border p-3" data-testid={`approval-${r.id}`}>
       <RequestBody request={r} onNavigate={onNavigate} decides={decides} />
       <Decided request={r} standalone={standalone} />
       {decides && <Decide request={r} />}
+      {withdraws && <Withdraw request={r} />}
     </div>
   );
 }
@@ -324,6 +327,8 @@ function RequestCard({
 // Decided is how a decided request says who decided it: on its own page, the
 // note with nothing left to do (#2725); in the list, one line.
 function Decided({ request: r, standalone }: { request: ApprovalRequest; standalone: boolean }) {
+  // A plan's own body says who decided it and what was sent (#2438).
+  if (r.subject_kind === "plan") return null;
   if (standalone) return r.status === "pending" ? null : <DecidedNote request={r} />;
   if (!r.decided_by) return null;
   return (
@@ -335,25 +340,27 @@ function Decided({ request: r, standalone }: { request: ApprovalRequest; standal
 }
 
 function RequestBody({ request: r, onNavigate, decides }: { request: ApprovalRequest; onNavigate: (path: string) => void; decides: boolean }) {
-  if (r.subject_kind === "call") return <CallRequest request={r} decides={decides} />;
-  if (r.subject_kind === "site_release" || r.subject_kind === "site_environment") return <SiteRequest request={r} />;
+  switch (r.subject_kind) {
+    case "call":
+      return <CallRequest request={r} decides={decides} />;
+    case "plan":
+      return <PlanRequest request={r} onNavigate={onNavigate} />;
+    case "file_version":
+      return <FileRequest request={r} onNavigate={onNavigate} />;
+    case "site_release":
+    case "site_environment":
+      return <SiteRequest request={r} />;
+  }
+  return <PurposeRequest request={r} onNavigate={onNavigate} />;
+}
+
+// PurposeRequest is a request about an application or a script, by what it asks.
+function PurposeRequest({ request: r, onNavigate }: { request: ApprovalRequest; onNavigate: (path: string) => void }) {
   if (r.purpose === "call_handler") return <HandlerVersionRequest request={r} onNavigate={onNavigate} />;
   if (r.purpose === "application_release") return <ReleaseMoveRequest request={r} />;
   if (r.subject_kind === "application_environment") return <ApplicationIdentityRequest request={r} />;
   if (r.purpose === "application_rename" || r.purpose === "script_rename") return <RenameRequest request={r} />;
   return <ScriptRequest request={r} onNavigate={onNavigate} />;
-}
-
-// mayDecide mirrors the server's rule, to show the controls only to someone
-// it would not refuse: an administrator decides any request; a held call's is
-// also decided by a person or persona its policies named, never by its
-// requester unless an administrator.
-export function mayDecide(r: ApprovalRequest, isAdmin: boolean, email: string, persona: string): boolean {
-  if (isAdmin) return true;
-  if (r.subject_kind !== "call") return false;
-  const mine = email.toLowerCase();
-  if (mine && r.requester_email.toLowerCase() === mine) return false;
-  return (r.approvers ?? []).some((a) => (mine && a.toLowerCase() === mine) || (persona !== "" && a === persona));
 }
 
 // whoDecides names who may decide a held call's request.
@@ -529,70 +536,5 @@ function Changes({ request: r }: { request: ApprovalRequest }) {
       )}
       {c.truncated && <p className="mt-1 text-muted-foreground">The comparison is cut short here.</p>}
     </details>
-  );
-}
-
-// Decide approves or denies a request; approving a held call grants calls
-// until a deadline, at most what was asked.
-function Decide({ request: r }: { request: ApprovalRequest }) {
-  const id = r.id;
-  const decide = useDecideApproval();
-  const [comment, setComment] = useState("");
-  const isCall = r.subject_kind === "call";
-  const [calls, setCalls] = useState(String(r.calls_asked ?? 1));
-  const [until, setUntil] = useState("");
-  const send = (decision: "approve" | "deny") =>
-    decide.mutate({
-      id,
-      decision,
-      comment: comment.trim(),
-      ...(isCall && decision === "approve"
-        ? { calls: Number(calls) || undefined, until: until ? new Date(until).toISOString() : undefined }
-        : {}),
-    });
-  return (
-    <div className="space-y-2 border-t pt-2">
-      {isCall && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Label htmlFor={`calls-${id}`}>Approve</Label>
-          <Input
-            id={`calls-${id}`}
-            type="number"
-            min={1}
-            max={r.calls_asked ?? 1}
-            className="h-8 w-20"
-            value={calls}
-            onChange={(e) => setCalls(e.target.value)}
-          />
-          <Label htmlFor={`until-${id}`}>calls until</Label>
-          <Input
-            id={`until-${id}`}
-            type="datetime-local"
-            className="h-8 w-56"
-            value={until}
-            onChange={(e) => setUntil(e.target.value)}
-          />
-          <span className="text-xs text-muted-foreground">You may approve fewer than asked. With no time, 24 hours from now.</span>
-        </div>
-      )}
-      <Label htmlFor={`comment-${id}`} className="text-xs text-muted-foreground">
-        Comment for the requester
-      </Label>
-      <Textarea id={`comment-${id}`} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
-      <div className="flex gap-2">
-        <Button size="sm" disabled={decide.isPending} onClick={() => send("approve")}>
-          Approve
-        </Button>
-        <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => send("deny")}>
-          Decline
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">Your decision is recorded with your name.</p>
-      {decide.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{decide.error.message}</AlertDescription>
-        </Alert>
-      )}
-    </div>
   );
 }

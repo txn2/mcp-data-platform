@@ -250,11 +250,16 @@ func TestBreakdown_AllDimensions(t *testing.T) {
 // only the calls that failed (or only those that succeeded).
 func TestBreakdown_FailuresOnly(t *testing.T) {
 	failed := false
-	query, args, err := buildBreakdownQuery(audit.BreakdownFilter{GroupBy: audit.BreakdownByErrorCategory, Success: &failed})
+	query, _, err := buildBreakdownQuery(audit.BreakdownFilter{GroupBy: audit.BreakdownByErrorCategory, Success: &failed})
 	require.NoError(t, err)
 	assert.Contains(t, query, "COALESCE(error_category, '') AS dimension")
+	assert.Contains(t, query, "AND "+audit.SQLFailed+" GROUP BY")
+
+	succeeded := true
+	query, args, err := buildBreakdownQuery(audit.BreakdownFilter{GroupBy: audit.BreakdownByErrorCategory, Success: &succeeded})
+	require.NoError(t, err)
 	assert.Contains(t, query, "AND success = $3 GROUP BY")
-	assert.Equal(t, false, args[2])
+	assert.Equal(t, true, args[2])
 
 	query, _, err = buildBreakdownQuery(audit.BreakdownFilter{GroupBy: audit.BreakdownBySource})
 	require.NoError(t, err)

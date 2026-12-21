@@ -32,10 +32,17 @@ func (w *worker) notifyOutcome(ctx context.Context, run *script.Run, sc *script.
 	res = scriptincident.RecordedResult(ctx, w.cfg.runs, run, res)
 	switch {
 	// An event run (#2332) has nobody present either: the sender was
-	// answered when the event was stored.
-	case res.Status == script.RunStatusFailed && (run.Trigger == script.TriggerSchedule || run.Trigger == runstate.TriggerEvent):
+	// answered when the event was stored. Nor has a run an approval started
+	// (#2438): who asked may have left days ago.
+	case res.Status == script.RunStatusFailed && unattended(run):
 		alerts.Failed(ctx, run, sc, res, func() int { return scriptincident.Repeats(ctx, w.cfg.runs, sc.ID) })
 	case res.Status == script.RunStatusSucceeded:
 		alerts.Succeeded(ctx, run, sc)
 	}
+}
+
+// unattended reports whether nobody waits on a run: one that continues
+// another was started by an approval.
+func unattended(run *script.Run) bool {
+	return run.Trigger == script.TriggerSchedule || run.Trigger == runstate.TriggerEvent || run.Trigger == runstate.TriggerData || run.ContinuesRunID != ""
 }

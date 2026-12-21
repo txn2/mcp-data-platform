@@ -333,3 +333,52 @@ func TestRealDB_RunHistoryPagesAndCounts(t *testing.T) {
 		assert.NotEqual(t, first[1].ID, r.ID)
 	}
 }
+
+// TestRealDB_AListedRunNamesItsScript reads a listing across scripts against
+// the real schema (#3226): each run comes with what its script is called, the
+// display name when it has one, and whose it is, and one whose script is gone
+// keeps its id with neither.
+func TestRealDB_AListedRunNamesItsScript(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db)
+	ctx := context.Background()
+
+	enqueue := func(id string, sc *script.Script, version *script.Version) {
+		require.NoError(t, s.Enqueue(ctx, &script.Run{
+			ID: id, ScriptID: sc.ID, VersionID: version.ID, Version: version.Version, Trigger: script.TriggerTool,
+		}))
+	}
+	daily, dailyVersion := savedScript(ctx, t, s, "daily")
+	enqueue("dpx_daily", daily, dailyVersion)
+	plain := newScript("plain", "lee@example.com")
+	plain.DisplayName = ""
+	require.NoError(t, s.Create(ctx, plain, testAuthor))
+	plainVersion, err := s.GetVersion(ctx, plain.ID, plain.Version)
+	require.NoError(t, err)
+	enqueue("dpx_plain", plain, plainVersion)
+	enqueue("dpx_gone", daily, dailyVersion)
+
+	const gone = "00000000-0000-4000-8000-000000000001"
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	for _, q := range []string{
+		`SET LOCAL session_replication_role = replica`,
+		`UPDATE script_runs SET script_id = '` + gone + `' WHERE id = 'dpx_gone'`,
+	} {
+		_, err := tx.ExecContext(ctx, q)
+		require.NoError(t, err)
+	}
+	require.NoError(t, tx.Commit())
+
+	runs, err := s.ListRuns(ctx, script.RunFilter{})
+	require.NoError(t, err)
+	got := map[string][3]string{}
+	for _, r := range runs {
+		got[r.ID] = [3]string{r.ScriptID, r.ScriptName, r.ScriptOwner}
+	}
+	assert.Equal(t, map[string][3]string{
+		"dpx_daily": {daily.ID, "Daily", "jane@example.com"},
+		"dpx_plain": {plain.ID, "plain", "lee@example.com"},
+		"dpx_gone":  {gone, "", ""},
+	}, got)
+}

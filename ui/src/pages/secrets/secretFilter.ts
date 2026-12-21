@@ -1,11 +1,26 @@
 import type { Secret } from "@/api/admin/types";
 
-// The Secrets page's search (#2352): what a secret is matched on, and how the
-// search is kept in the page's address as ?q= so a filtered list can be linked
-// and survives a reload. A secret's value is never read; the server does not
-// return one.
+// The Secrets page's search (#2352) and Value filter (#3199): what a secret is
+// matched on, and how both are kept in the page's address as ?q= and
+// ?value=waiting so a filtered list can be linked and survives a reload. A
+// secret's value is never read; the server does not return one.
 
 export const SEARCH_PARAM = "q";
+export const VALUE_PARAM = "value";
+const WAITING = "waiting";
+
+/** readWaiting reads whether only the secrets with no value yet are listed. */
+export function readWaiting(search: string): boolean {
+  return new URLSearchParams(search).get(VALUE_PARAM) === WAITING;
+}
+
+/** writeWaiting sets the Value filter on params, removing it when it is Any. */
+export function writeWaiting(params: URLSearchParams, waiting: boolean): URLSearchParams {
+  const out = new URLSearchParams(params);
+  if (waiting) out.set(VALUE_PARAM, WAITING);
+  else out.delete(VALUE_PARAM);
+  return out;
+}
 
 /** readSearch reads the search text from a query string. */
 export function readSearch(search: string): string {

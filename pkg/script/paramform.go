@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
 
 // Form metadata bounds (#1844). A label or group is a heading on a form, not
@@ -161,11 +163,21 @@ func elementType(p Param) string {
 func checkConstraints(p Param, typ string, v any) error {
 	if p.Pattern != "" && typ == ParamTypeString {
 		s, _ := v.(string)
-		if !regexp.MustCompile(`^(?:` + p.Pattern + `)$`).MatchString(s) {
+		if !matchesPattern(p.Pattern, s) {
 			return fmt.Errorf("value %q does not match the pattern %s", s, p.Pattern)
 		}
 	}
 	return checkRange(p, typ, v)
+}
+
+// matchesPattern reports whether the whole of s matches pattern as it was
+// given, in the form a reference in it is stored in, or in the form the
+// deployment displays (#3222): a request's references arrive in the stored
+// form, and an author writes a pattern in the form they see.
+func matchesPattern(pattern, s string) bool {
+	re := regexp.MustCompile(`^(?:` + pattern + `)$`)
+	stored := refscheme.Canon(s)
+	return re.MatchString(s) || re.MatchString(stored) || re.MatchString(refscheme.Display(stored))
 }
 
 // checkRange applies Min and Max to one coerced value of typ.

@@ -98,8 +98,7 @@ type Tx struct {
 func (t *Toolkit) Begin(ctx context.Context, o TxOptions) (*Tx, error) {
 	c, ok := t.lookup(o.Connection)
 	if !ok {
-		return nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf(
-			"%s: no application database named %q", errPrefix, o.Connection)}
+		return nil, t.notServed(o.Connection)
 	}
 	level, ok := isolationLevels[o.Isolation]
 	if !ok {
@@ -466,8 +465,7 @@ func (t *Toolkit) abandonOpen() {
 func (t *Toolkit) Batch(ctx context.Context, connection string, stmts []Statement) ([]*Result, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf(
-			"%s: no application database named %q", errPrefix, connection)}
+		return nil, t.notServed(connection)
 	}
 	bound, err := bindAll(ctx, stmts)
 	if err != nil {

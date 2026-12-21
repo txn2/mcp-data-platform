@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 )
 
 // TestSessionCaller_TextOnlyResultIsParsed covers the fallback for a tool that
@@ -172,7 +173,10 @@ func TestSessionCaller_SendsTheCallSite(t *testing.T) {
 	server.AddTool(&mcp.Tool{Name: "trino_query", InputSchema: json.RawMessage(`{"type":"object"}`)},
 		func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			got = append(got, req.Params.Meta)
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "{}"}}}, nil
+			return &mcp.CallToolResult{
+				Content: []mcp.Content{&mcp.TextContent{Text: "{}"}},
+				Meta:    mcp.Meta{storedfile.MetaVersions: map[string]int{"mcp:asset:a": 3}},
+			}, nil
 		})
 	t1, t2 := mcp.NewInMemoryTransports()
 	serverSession, err := server.Connect(ctx, t1, nil)
@@ -191,6 +195,16 @@ func TestSessionCaller_SendsTheCallSite(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, []string{"9:6", "22:20"}, scriptcallsite.FromMeta(got[0]))
 	assert.Nil(t, scriptcallsite.FromMeta(got[1]), "a call with no site sends none")
+
+	// A second attempt of one call names the files' versions the first was
+	// answered with (#3201).
+	call := scriptcallsite.With(ctx, []string{"9:6"})
+	for range 2 {
+		_, err = caller.CallTool(call, "trino_query", map[string]any{})
+		require.NoError(t, err)
+	}
+	assert.Nil(t, storedfile.Versions(got[2]))
+	assert.Equal(t, map[string]int{"mcp:asset:a": 3}, storedfile.Versions(got[3]))
 }
 
 // TestRefusalError pins how a failed result becomes the error a Caller returns:

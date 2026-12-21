@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -21,7 +22,7 @@ const resourceActionDownloadLink = "download_link"
 
 // DownloadLinks mints download links (resourcedownload.Service).
 type DownloadLinks interface {
-	Mint(res *resource.Resource, expires string) (resourcedownload.Link, error)
+	Mint(ctx context.Context, res *resource.Resource, expires string) (resourcedownload.Link, error)
 	// MintZip mints one link to a zip of several files (#3089).
 	MintZip(ctx context.Context, z resourcedownload.Zip, expires string) (resourcedownload.Link, error)
 }
@@ -55,7 +56,7 @@ func (t *Toolkit) handleDownloadLink(ctx context.Context, input manageResourceIn
 	if refusal != "" {
 		return toolkit.ErrorResult(refusal), nil, nil
 	}
-	link, err := t.downloadLinks.Mint(res, strings.TrimSpace(input.Expires))
+	link, err := t.downloadLinks.Mint(ctx, res, strings.TrimSpace(input.Expires))
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
@@ -63,7 +64,7 @@ func (t *Toolkit) handleDownloadLink(ctx context.Context, input manageResourceIn
 		Link: link, Reference: knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN(),
 		Filename:    res.Filename,
 		ContentType: res.MIMEType, SizeBytes: res.SizeBytes,
-		Message: downloadMessage(link.Expires),
+		Message: downloadMessage(&link),
 	})
 }
 
@@ -99,14 +100,18 @@ func (t *Toolkit) readableResource(ctx context.Context, input manageResourceInpu
 }
 
 // downloadMessage says how long the link works and for whom.
-func downloadMessage(expires string) string {
+func downloadMessage(link *resourcedownload.Link) string {
 	until := "until its first full download or expires_at, whichever comes first (a HEAD request or a byte-range " +
 		"read does not count as the download)"
-	if expires == resourcedownload.SixHours {
+	if link.Expires == resourcedownload.SixHours {
 		until = "until expires_at"
 	}
+	serves := "the file as it is when downloaded."
+	if link.Version > 0 {
+		serves = fmt.Sprintf("version %d of it, the one this run was approved to read.", link.Version)
+	}
 	return "Anybody holding url can download this file, with no sign-in, " + until + ". Pass it to the connection " +
-		"or service that needs the file; it serves the file as it is when downloaded."
+		"or service that needs the file; it serves " + serves
 }
 
 // handleZipLink mints one link to a zip of the files, or the folder, a call

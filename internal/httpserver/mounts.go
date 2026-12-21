@@ -597,8 +597,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 	// The connection test takes on a connection another replica saved before
 	// the reload bus announces it, as a tool call does (#1888).
 	catchUp := callcatchup.New(p.ToolkitRegistry(), callcatchup.Reader(
-		p.ConnectionStore(), platform.ErrConnectionNotFound,
-		func(inst *platform.ConnectionInstance) map[string]any { return inst.Config }))
+		p.ConnectionStore(), platform.ErrConnectionNotFound, p.Config().ServedConfig))
 	deps := admin.Deps{
 		Config:          p.Config(),
 		ConfigStore:     p.ConfigStore(),

@@ -47,6 +47,7 @@ describe("GET /portal/scripts/{id}/handlers", () => {
       ["endpoint", true],
       ["schedule", true],
       ["webhook", true],
+      ["data", true],
       ["policy", true],
       ["transform", true],
       ["watch", true],
@@ -86,6 +87,36 @@ describe("POST /portal/scripts/{id}/handlers", () => {
     expect((await handlersOf("script-004")).handlers.map((h) => h.handler)).toContain(added.handler);
   });
 
+  it("adds a data event for a file, keeps one a file, and changes all but the file", async () => {
+    const path = "/api/v1/portal/scripts/script-004/handlers";
+    const { status, json } = await call("POST", path, { kind: "data", file: "mcp:asset:ast-001", approvers: ["operations"] });
+    expect(status).toBe(201);
+    const added = json as HandlerDetail;
+    expect(added).toMatchObject({
+      kind: "data",
+      type: "data",
+      file: "mcp:asset:ast-001",
+      file_kind: "asset",
+      file_name: "Q4 Revenue Dashboard",
+      approvers: ["operations"],
+      enabled: true,
+    });
+    const off = await call("POST", `/api/v1/portal/handlers/${added.handler}/disable`);
+    expect((off.json as HandlerDetail).enabled).toBe(false);
+    const changed = await call("PUT", `/api/v1/portal/handlers/${added.handler}`, { kind: "data", approvers: [], file: "mcp:asset:ast-002" });
+    expect(changed.json).toMatchObject({ approvers: [], file: "mcp:asset:ast-001" });
+    const again = await call("POST", path, { kind: "data", file: "mcp:asset:ast-001" });
+    expect(again.json).toMatchObject({ handler: added.handler, enabled: true });
+    expect((await handlersOf("script-004")).handlers.filter((h) => h.kind === "data")).toHaveLength(1);
+    expect((await adminList("?type=data")).data.map((r) => r.target)).toEqual(
+      expect.arrayContaining(["Q4 Revenue Dashboard", "query-templates.sql", "A deleted file"]),
+    );
+
+    const refused = await call("POST", path, { kind: "data", file: "mcp:resource:nowhere" });
+    expect(refused.status).toBe(403);
+    expect((refused.json as { detail: string }).detail).toContain("only the owner of mcp:resource:nowhere");
+  });
+
   it("refuses a schedule the script already holds, naming it, and one with no cadence", async () => {
     const dup = await call("POST", "/api/v1/portal/scripts/script-001/handlers", {
       kind: "schedule",
@@ -94,10 +125,32 @@ describe("POST /portal/scripts/{id}/handlers", () => {
       args: { report_date: "${fire_date}" },
     });
     expect(dup.status).toBe(400);
-    expect((dup.json as { detail: string }).detail).toMatch(/already has schedule handler sched-001/);
+    expect((dup.json as { detail: string }).detail).toBe(
+      "the script already runs on this schedule: handler sched-001, 0 7 * * 1-5 in America/Los_Angeles, no environment. A second one would run it twice each time",
+    );
     // Another cadence on the same script is a second schedule.
     expect((await call("POST", "/api/v1/portal/scripts/script-001/handlers", { kind: "schedule", cron: "0 18 * * *" })).status).toBe(201);
     expect((await call("POST", "/api/v1/portal/scripts/script-001/handlers", { kind: "schedule", cron: " " })).status).toBe(400);
+  });
+
+  it("refuses a schedule written another way, added or edited into one it holds", async () => {
+    const path = "/api/v1/portal/scripts/script-005/handlers";
+    const held = await call("POST", path, { kind: "schedule", cron: "@daily", timezone: "Europe/Berlin", environment: "prod" });
+    expect(held.status).toBe(201);
+    const id = (held.json as HandlerDetail).handler;
+    const refusal = `the script already runs on this schedule: handler ${id}, @daily in Europe/Berlin, environment prod. A second one would run it twice each time`;
+    for (const cron of ["0 0 * * *", "0 0 */1 * *", "0 0 * * 0-6"]) {
+      const dup = await call("POST", path, { kind: "schedule", cron, timezone: "Europe/Berlin", environment: "prod" });
+      expect(dup).toEqual({ status: 400, json: { detail: refusal } });
+    }
+    expect((await call("POST", path, { kind: "schedule", cron: "0 0 * * *", timezone: "Europe/Berlin", environment: "dev" })).status).toBe(201);
+
+    const weekdays = await call("POST", path, { kind: "schedule", cron: "0 6 * * 1-5", timezone: "Europe/Berlin", environment: "prod" });
+    const other = `/api/v1/portal/handlers/${(weekdays.json as HandlerDetail).handler}`;
+    const edited = await call("PUT", other, { kind: "schedule", cron: "0 0 * * 0-6", timezone: "Europe/Berlin", environment: "prod" });
+    expect(edited).toEqual({ status: 400, json: { detail: refusal } });
+    expect((await call("GET", other)).json).toMatchObject({ cron: "0 6 * * 1-5" });
+    expect((await call("PUT", other, { kind: "schedule", cron: "0 7 * * 1-5", timezone: "Europe/Berlin" })).status).toBe(200);
   });
 
   it("adds a webhook, keeps the one a script holds for a source turned on, and refuses an unknown source", async () => {

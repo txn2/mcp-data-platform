@@ -9,6 +9,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
 )
@@ -67,7 +68,7 @@ func groupedSessions(filter Filter) sq.SelectBuilder {
 		"MIN(timestamp) AS started_at",
 		"MAX(timestamp) AS last_active_at",
 		"COUNT(*) AS call_count",
-		"COUNT(*) FILTER (WHERE NOT success) AS failure_count",
+		"COUNT(*) FILTER (WHERE "+audit.SQLFailed+") AS failure_count",
 		// The caller and persona of the session's first event: a session
 		// belongs to one caller, and every one of its rows repeats it.
 		"(array_agg(user_id ORDER BY timestamp) FILTER (WHERE user_id <> ''))[1] AS user_id",
@@ -84,7 +85,7 @@ func groupedSessions(filter Filter) sq.SelectBuilder {
 
 	qb = applyEventFilters(qb, filter)
 	if filter.HasFailures {
-		qb = qb.Having("COUNT(*) FILTER (WHERE NOT success) > 0")
+		qb = qb.Having("COUNT(*) FILTER (WHERE " + audit.SQLFailed + ") > 0")
 	}
 	return qb
 }
@@ -300,7 +301,7 @@ func (s *PostgresStore) Timeline(ctx context.Context, scope Scope) ([]TimelineEn
 	}
 	qb := psq.Select(
 		"id", colTimestamp, "tool_name", "purpose", colToolkitKind,
-		"connection", "success", "error_message", "duration_ms",
+		"connection", "success", audit.SQLRanNothing+" AS held", "error_message", "duration_ms",
 	).From(tableAudit).
 		Where(timelineScope(scope)).
 		OrderBy(colTimestamp+" ASC", "id ASC").
@@ -342,7 +343,7 @@ func (s *PostgresStore) queryTimeline(ctx context.Context, query string, args []
 		)
 		if err := rows.Scan(
 			&e.EventID, &e.Timestamp, &e.ToolName, &purpose, &e.ToolkitKind,
-			&e.Connection, &e.Success, &e.ErrorMessage, &e.DurationMS,
+			&e.Connection, &e.Success, &e.Held, &e.ErrorMessage, &e.DurationMS,
 		); err != nil {
 			return nil, fmt.Errorf("scanning session timeline row: %w", err)
 		}

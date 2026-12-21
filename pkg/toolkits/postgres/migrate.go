@@ -190,8 +190,7 @@ func (t *Toolkit) Status(ctx context.Context, connection, schema string, migrati
 func (t *Toolkit) schemaConn(connection, schema string) (*conn, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf(
-			"%s: no application database named %q", errPrefix, connection)}
+		return nil, t.notServed(connection)
 	}
 	if !schemaName.MatchString(schema) {
 		return nil, &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf(

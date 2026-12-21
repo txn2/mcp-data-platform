@@ -229,6 +229,38 @@ func TestSessionView_RealDB_ToleratesNullColumns(t *testing.T) {
 	assert.Empty(t, got[0].UserID)
 }
 
+// TestSessionView_RealDB_AHeldCallIsNoFailure: a session whose calls were only
+// planned, or wait for a person, has no failed call in its row, in the filter
+// or in a search, and its timeline says each was held (#2438).
+func TestSessionView_RealDB_AHeldCallIsNoFailure(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	store := NewPostgresStore(db)
+	calls := auditpg.New(db, auditpg.Config{RetentionDays: 30})
+	for i, category := range []string{"", audit.CategoryPlanned, audit.CategoryInputRequired} {
+		ev := audit.NewEvent("api_invoke_endpoint").WithUser("u1", "u1@example.com").WithResult(category == "", "", 1).WithErrorCategory(category)
+		ev.SessionID, ev.Purpose = realDBSession, "Sending the newsletter."
+		ev.Timestamp = time.Now().Add(time.Duration(i) * time.Second)
+		require.NoError(t, calls.Log(ctx, *ev))
+	}
+	rows, err := store.List(ctx, Filter{SessionID: realDBSession})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 3, rows[0].CallCount)
+	assert.Zero(t, rows[0].FailureCount)
+	rows, err = store.List(ctx, Filter{HasFailures: true})
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+	found, err := store.Search(ctx, SearchQuery{UserID: "u1", Text: "newsletter"})
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	assert.Zero(t, found[0].FailureCount)
+	entries, _, err := store.Timeline(ctx, Scope{SessionID: realDBSession})
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	assert.Equal(t, []bool{false, true, true}, []bool{entries[0].Held, entries[1].Held, entries[2].Held})
+}
+
 // TestSessionView_RealDB_TimelinePages proves the paging is over the session's
 // own calls and that the total stays the session's full count.
 func TestSessionView_RealDB_TimelinePages(t *testing.T) {

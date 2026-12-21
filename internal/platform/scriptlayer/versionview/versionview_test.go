@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/savedtogether"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -66,4 +67,10 @@ func TestFields(t *testing.T) {
 	assert.Equal(t, "jane@example.com", plain["change_agreed_by"])
 	assert.Equal(t, []string{}, Fields(v, true)["author_roles"])
 	assert.NotContains(t, Fields(&script.Version{}, false), "change_summary")
+	assert.NotContains(t, plain, "saved_together")
+	assert.NotContains(t, plain, "by_agent")
+	v.ByAgent = true
+	assert.Equal(t, true, Fields(v, false)["by_agent"])
+	v.SavedTogether = &savedtogether.Change{Scripts: []savedtogether.Script{{Name: "orders-rollup", Version: 2}}, Others: 1}
+	assert.Equal(t, v.SavedTogether, Fields(v, false)["saved_together"])
 }

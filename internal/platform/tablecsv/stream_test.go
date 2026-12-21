@@ -166,3 +166,20 @@ func TestIsGzipName(t *testing.T) {
 	assert.True(t, IsGzipName("ORDERS.CSV.GZ"))
 	assert.False(t, IsGzipName("orders.csv"))
 }
+
+// TestBlocks_ReadsTheObjectAsHeld: the byte-order mark and the compression are
+// the file's own bytes, only the size asked for is read, and an object that
+// ends before it is cut short rather than complete.
+func TestBlocks_ReadsTheObjectAsHeld(t *testing.T) {
+	held := append([]byte("\ufeff"), gzipped(t, []byte("a,b\n1,2\n"))...)
+	got, err := io.ReadAll(Blocks(context.Background(), &rangeStore{body: held}, "b", "k", int64(len(held))))
+	require.NoError(t, err)
+	assert.Equal(t, held, got)
+
+	got, err = io.ReadAll(Blocks(context.Background(), &rangeStore{body: held}, "b", "k", 5))
+	require.NoError(t, err)
+	assert.Equal(t, held[:5], got)
+
+	_, err = io.ReadAll(Blocks(context.Background(), &rangeStore{body: held, empty: true}, "b", "k", int64(len(held))+1))
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+}

@@ -127,10 +127,13 @@ type TimelineEntry struct {
 	ToolName  string    `json:"tool_name" example:"trino_query"`
 	// Purpose is the reason the agent stated for this call (#1317). Empty
 	// on a call the platform does not gate and on rows older than it.
-	Purpose      string `json:"purpose,omitempty" example:"Sizing Q3 revenue by region for the board deck."`
-	ToolkitKind  string `json:"toolkit_kind,omitempty" example:"trino"`
-	Connection   string `json:"connection,omitempty" example:"acme-warehouse"`
-	Success      bool   `json:"success" example:"true"`
+	Purpose     string `json:"purpose,omitempty" example:"Sizing Q3 revenue by region for the board deck."`
+	ToolkitKind string `json:"toolkit_kind,omitempty" example:"trino"`
+	Connection  string `json:"connection,omitempty" example:"acme-warehouse"`
+	Success     bool   `json:"success" example:"true"`
+	// Held is a call that ran nothing: it waited for a person, or a planned
+	// run recorded it. It is neither a success nor a failure.
+	Held         bool   `json:"held,omitempty"`
 	ErrorMessage string `json:"error_message,omitempty"`
 	DurationMS   int64  `json:"duration_ms" example:"143"`
 }

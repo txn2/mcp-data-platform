@@ -178,17 +178,20 @@ type SessionInsight struct {
 // of the work. A caller reads the presence of the reference as the answer to
 // whether there is a record to fetch.
 type SessionCall struct {
-	Reference    string    `json:"reference,omitempty" example:"mcp:call:a1b2c3d4e5f6"`
-	EventID      string    `json:"event_id" example:"a1b2c3d4e5f6"`
-	Timestamp    time.Time `json:"timestamp"`
-	ToolName     string    `json:"tool_name" example:"trino_query"`
-	Purpose      string    `json:"purpose,omitempty" example:"Sizing Q3 revenue by region for the board deck."`
-	Kind         string    `json:"kind,omitempty" example:"sql"`
-	Connection   string    `json:"connection,omitempty" example:"acme-warehouse"`
-	Success      bool      `json:"success" example:"true"`
-	ErrorMessage string    `json:"error_message,omitempty"`
-	DurationMS   int64     `json:"duration_ms" example:"143"`
-	Outcome      string    `json:"outcome,omitempty" example:"satisfied"`
+	Reference  string    `json:"reference,omitempty" example:"mcp:call:a1b2c3d4e5f6"`
+	EventID    string    `json:"event_id" example:"a1b2c3d4e5f6"`
+	Timestamp  time.Time `json:"timestamp"`
+	ToolName   string    `json:"tool_name" example:"trino_query"`
+	Purpose    string    `json:"purpose,omitempty" example:"Sizing Q3 revenue by region for the board deck."`
+	Kind       string    `json:"kind,omitempty" example:"sql"`
+	Connection string    `json:"connection,omitempty" example:"acme-warehouse"`
+	Success    bool      `json:"success" example:"true"`
+	// Held is a call that ran nothing: it waited for a person, or a planned
+	// run recorded it.
+	Held         bool   `json:"held,omitempty"`
+	ErrorMessage string `json:"error_message,omitempty"`
+	DurationMS   int64  `json:"duration_ms" example:"143"`
+	Outcome      string `json:"outcome,omitempty" example:"satisfied"`
 }
 
 // recall assembles the agent-facing session from the read model, annotating the
@@ -274,6 +277,7 @@ func sessionCallOf(e sessionview.TimelineEntry) SessionCall {
 		Purpose:      e.Purpose,
 		Connection:   e.Connection,
 		Success:      e.Success,
+		Held:         e.Held,
 		ErrorMessage: e.ErrorMessage,
 		DurationMS:   e.DurationMS,
 	}

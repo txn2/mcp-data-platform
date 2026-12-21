@@ -166,6 +166,7 @@ func (s *postgresAssetStore) Get(ctx context.Context, id string) (*portaldomain.
 	if err := finishScannedAsset(&asset, tags, prov, deletedAt, maxVersions); err != nil {
 		return nil, err
 	}
+	servedAt(ctx, &asset)
 
 	return &asset, nil
 }
@@ -196,6 +197,7 @@ func (s *postgresAssetStore) GetByIdempotencyKey(ctx context.Context, ownerID, k
 	if err := finishScannedAsset(&asset, tags, prov, deletedAt, maxVersions); err != nil {
 		return nil, err
 	}
+	servedAt(ctx, &asset)
 
 	return &asset, nil
 }
@@ -236,6 +238,7 @@ func (s *postgresAssetStore) GetByIDs(ctx context.Context, ids []string) (map[st
 		if err := finishScannedAsset(&asset, tags, prov, deletedAt, maxVersions); err != nil {
 			return nil, err
 		}
+		servedAt(ctx, &asset)
 
 		a := asset
 		result[a.ID] = &a
@@ -358,6 +361,7 @@ func (s *postgresAssetStore) queryAssets(ctx context.Context, filter portaldomai
 		if scanErr != nil {
 			return nil, scanErr
 		}
+		servedAt(ctx, &asset)
 		assets = append(assets, asset)
 	}
 	if err := rows.Err(); err != nil {
@@ -1147,6 +1151,7 @@ func (s *postgresShareStore) ListSharedWithUser(ctx context.Context, userID, ema
 		if err := unmarshalAssetSummaryJSON(&sa.Asset, tags, summary); err != nil {
 			return nil, 0, err
 		}
+		servedAt(ctx, &sa.Asset)
 		results = append(results, sa)
 	}
 	if err := rows.Err(); err != nil {
@@ -1769,6 +1774,17 @@ func (j jsonInto) Scan(src any) error {
 func finishScannedAsset(asset *portaldomain.Asset, tags, prov []byte, deletedAt sql.NullTime, maxVersions sql.NullInt64) error {
 	applyScannedNullables(asset, deletedAt, maxVersions)
 	return unmarshalAssetJSON(asset, tags, prov)
+}
+
+// servedAt shows a script run held to a version of the asset (#2439) the asset
+// at that version. Every read that answers a caller with an asset's row passes
+// it through here, a listing as much as a read of one.
+func servedAt(ctx context.Context, asset *portaldomain.Asset) {
+	if v, ok := producedby.RunOf(ctx).Held(producedby.TargetAsset, asset.ID); ok {
+		asset.ShowVersion(&portaldomain.AssetVersion{
+			Version: v.Version, SizeBytes: v.SizeBytes, ContentType: v.ContentType, S3Bucket: v.Bucket, S3Key: v.Key,
+		})
+	}
 }
 
 // finishScannedListAsset does the same for a listing row, whose projection

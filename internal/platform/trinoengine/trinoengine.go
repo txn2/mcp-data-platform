@@ -87,7 +87,7 @@ func connections(toolkits ToolkitLister) []multiserver.ConnectionInfo {
 		if !ok || t.Manager() == nil {
 			continue
 		}
-		out = append(out, t.Manager().ConnectionInfos()...)
+		out = append(out, t.ConnectionInfos()...)
 	}
 	return out
 }

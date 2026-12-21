@@ -136,6 +136,8 @@ describe("groupCalls (#1972)", () => {
     expect(groups[0]!.totalMS).toBe(315);
     expect(callGroupText(groups[1]!)).toBe("trino_query: 0 succeeded, 1 failed (no message 1), median 5 ms");
     expect(callGroupText(groups[2]!)).toBe("s3_list: 1 succeeded, median 4 ms");
+    const planned = groupCalls([{ tool: "notify", duration_ms: 2, success: false, planned: true }]);
+    expect(callGroupText(planned[0]!)).toBe("notify: 0 succeeded, 1 planned and not sent, median 2 ms");
     expect(groupCalls([])).toEqual([]);
   });
 });

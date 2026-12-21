@@ -1,6 +1,7 @@
 package upstreamauth
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -154,10 +155,39 @@ func TestHMACApplyBodies(t *testing.T) {
 	broken, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://r.example.com", http.NoBody)
 	broken.GetBody = func() (io.ReadCloser, error) { return nil, errors.New("gone") }
 	assert.Error(t, a.Apply(broken))
+	// A body opened for signing that fails part way is not signed.
+	cut, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://r.example.com", http.NoBody)
+	cut.Body = io.NopCloser(strings.NewReader("whole"))
+	cut.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(failingReader{}), nil }
+	require.Error(t, a.Apply(cut))
+	assert.Empty(t, cut.Header.Get("X-Signature"))
 	unreadable, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://r.example.com", http.NoBody)
 	unreadable.Body = io.NopCloser(failingReader{})
 	unreadable.GetBody = nil
 	assert.Error(t, a.Apply(unreadable))
+}
+
+// Only a method that carries no body by definition is refused for sending none:
+// an empty POST is signed over its empty body, as a receiver verifies it.
+func TestHMACEmptyBodyByMethod(t *testing.T) {
+	a, err := newHMACAuth(hmacConfig(t, nil), time.Now)
+	require.NoError(t, err)
+	for method, signed := range map[string]bool{
+		http.MethodGet: false, http.MethodHead: false, http.MethodPost: true, http.MethodDelete: true,
+	} {
+		t.Run(method, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), method, "https://r.example.com", http.NoBody)
+			require.NoError(t, err)
+			err = a.Apply(req)
+			if signed {
+				require.NoError(t, err)
+				assert.NotEmpty(t, req.Header.Get("X-Signature"))
+				return
+			}
+			require.ErrorContains(t, err, "a "+method+" with no body has nothing to sign")
+			assert.Empty(t, req.Header.Get("X-Signature"))
+		})
+	}
 }
 
 func TestHMACReservedHeaders(t *testing.T) {
@@ -174,4 +204,53 @@ func TestHMACReservedHeaders(t *testing.T) {
 	assert.Error(t, c.ValidateStaticHeaders())
 	c.StaticHeaders = map[string]string{"X-Tenant": "acme"}
 	assert.NoError(t, c.ValidateStaticHeaders())
+}
+
+// blocks is a body of n bytes read a block at a time, counting the largest
+// read asked of it.
+type blocks struct {
+	left    int
+	largest *int
+}
+
+func (b *blocks) Read(p []byte) (int, error) {
+	*b.largest = max(*b.largest, len(p))
+	if b.left == 0 {
+		return 0, io.EOF
+	}
+	n := min(b.left, len(p))
+	for i := range p[:n] {
+		p[i] = 'x'
+	}
+	b.left -= n
+	return n, nil
+}
+
+// TestHMACSignsAStreamedBody: a body that can be opened again is signed as it
+// is read, once for each place the scheme names it, with the signature its
+// bytes held whole would have, and is never read into one buffer.
+func TestHMACSignsAStreamedBody(t *testing.T) {
+	const size = 8 << 20
+	for name, signed := range map[string]string{
+		"body": "body", "timestamp and body": "timestamp.body", "the body first": "{body}|{timestamp}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := hmacConfig(t, map[string]any{"hmac_signed": signed, "hmac_timestamp_header": "X-Ts"})
+			a, err := newHMACAuth(cfg, func() time.Time { return time.Unix(1700000000, 0) })
+			require.NoError(t, err)
+			largest, opened := 0, 0
+			req, _ := http.NewRequestWithContext(context.Background(), http.MethodPut, "https://r.example.com", http.NoBody)
+			req.GetBody = func() (io.ReadCloser, error) {
+				opened++
+				return io.NopCloser(&blocks{left: size, largest: &largest}), nil
+			}
+			req.Body, _ = req.GetBody()
+			opened = 0
+			require.NoError(t, a.Apply(req))
+			want := cfg.HMAC.scheme().Header(cfg.Credential, "", "1700000000", bytes.Repeat([]byte("x"), size))
+			assert.Equal(t, want, req.Header.Get("X-Signature"))
+			assert.Equal(t, 1, opened)
+			assert.Less(t, largest, size/8, "the body is read in blocks")
+		})
+	}
 }

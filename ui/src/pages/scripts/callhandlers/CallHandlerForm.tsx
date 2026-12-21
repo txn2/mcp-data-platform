@@ -62,6 +62,8 @@ function blankState(kind: CallHandlerKind, conn: string): FormState {
     operations: [],
     conditions: [],
     itemsPath: "",
+    plan: false,
+    planMargin: "0",
     timeoutMS: "2000",
     onFailure: kind === "transform" ? "fail" : "hold",
     protectedCols: [],
@@ -80,6 +82,8 @@ function fromHandler(h: CallHandlerDetail, waiting: boolean): FormState {
     operations: list(h.operations),
     conditions: h.conditions,
     itemsPath: h.items_path,
+    plan: h.plan ?? false,
+    planMargin: String(h.plan_margin ?? 0),
     timeoutMS: String(h.timeout_ms),
     onFailure: h.on_failure,
     protectedCols: list(h.protected),
@@ -106,7 +110,11 @@ export function inputOf(kind: CallHandlerKind, st: FormState, params: ScriptPara
     args: typedArgs(st.args, params),
     approve: st.approve,
   };
-  if (kind === "policy") input.items_path = st.itemsPath.trim();
+  if (kind === "policy") {
+    input.items_path = st.itemsPath.trim();
+    input.plan = st.plan;
+    input.plan_margin = st.plan ? Number(st.planMargin) || 0 : 0;
+  }
   if (kind !== "watch") input.on_failure = st.onFailure;
   if (kind === "transform") input.protected = st.protectedCols;
   return input;
@@ -276,6 +284,7 @@ function KindSettings({ kind, st, set }: { kind: CallHandlerKind; st: FormState;
           <Input id="ch-items" className="font-mono" value={st.itemsPath} onChange={(e) => set({ itemsPath: e.target.value })} />
         </Field>
       )}
+      {kind === "policy" && <PlanChoice st={st} set={set} />}
       {kind === "transform" && <ProtectedField values={st.protectedCols} onChange={(protectedCols) => set({ protectedCols })} />}
       {kind !== "watch" && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
@@ -286,6 +295,49 @@ function KindSettings({ kind, st, set }: { kind: CallHandlerKind; st: FormState;
         </div>
       )}
       <KindNote kind={kind} />
+    </>
+  );
+}
+
+// PlanChoice is when a policy decides an automation's calls: each as it is
+// made, or all of a run's together before any is sent (#2438).
+function PlanChoice({ st, set }: { st: FormState; set: SetState }) {
+  return (
+    <>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-sm font-medium">When an automation makes these calls</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="radio" name="ch-plan" className="mt-1" checked={!st.plan} onChange={() => set({ plan: false })} />
+          <span>Decide each call as it is made</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="radio" name="ch-plan" className="mt-1" checked={st.plan} onChange={() => set({ plan: true })} aria-describedby="ch-plan-hint" />
+          <span>
+            Plan the whole run first
+            <span id="ch-plan-hint" className="block text-xs text-muted-foreground">
+              The run works out every write before sending any. This policy then decides on all of them together. Over its limit, one request is
+              filed for the whole plan.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+      {st.plan && (
+        <Field
+          label="Extra room on a second run (%)"
+          htmlFor="ch-plan-margin"
+          hint="For an automation that needs its writes' answers and runs again after approval. It may send this much more than was approved."
+        >
+          <Input
+            id="ch-plan-margin"
+            type="number"
+            min={0}
+            max={100}
+            className="w-28"
+            value={st.planMargin}
+            onChange={(e) => set({ planMargin: e.target.value })}
+          />
+        </Field>
+      )}
     </>
   );
 }

@@ -1,10 +1,8 @@
 package upstreamauth
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/hex"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -246,28 +244,41 @@ func newDeliveryID() (string, error) {
 func (a hmacAuth) Apply(req *http.Request) error {
 	h := a.cfg.HMAC
 	scheme := h.scheme()
-	body, err := requestBody(req)
+	body, empty, err := hmacsig.RequestBody(req)
 	if err != nil {
 		return a.cfg.errf("hmac: reading the request body to sign: %w", err)
 	}
-	if h.Signed == hmacsig.SignedBody && len(body) == 0 &&
+	defer func() { _ = body.Close() }()
+	if h.Signed == hmacsig.SignedBody && empty &&
 		(req.Method == http.MethodGet || req.Method == http.MethodHead) {
 		return a.cfg.errf("hmac: a %s with no body has nothing to sign when %s is body; "+
 			"send a body, or sign a timestamp with %s timestamp.body", req.Method, cfgKeyHMACSigned, cfgKeyHMACSigned)
 	}
-	var ts string
-	if scheme.UsesTimestamp() || strings.Contains(h.HeaderPattern, hmacsig.PlaceholderTimestamp) {
-		ts = a.timestamp()
-		if h.TimestampHeader != "" {
-			req.Header.Set(h.TimestampHeader, ts)
-		}
-	}
+	ts := a.stamp(req, scheme)
 	id, err := a.deliveryID(req)
 	if err != nil {
 		return err
 	}
-	req.Header.Set(h.SignatureHeader, scheme.Header(a.secret, id, ts, body))
+	signature, err := scheme.HeaderFrom(a.secret, id, ts, body)
+	if err != nil {
+		return a.cfg.errf("hmac: signing the request body: %w", err)
+	}
+	req.Header.Set(h.SignatureHeader, signature)
 	return nil
+}
+
+// stamp is the time the request is signed at, written to the timestamp header
+// where the connection names one, and empty for a scheme that uses none.
+func (a hmacAuth) stamp(req *http.Request, scheme hmacsig.Scheme) string {
+	h := a.cfg.HMAC
+	if !scheme.UsesTimestamp() && !strings.Contains(h.HeaderPattern, hmacsig.PlaceholderTimestamp) {
+		return ""
+	}
+	ts := a.timestamp()
+	if h.TimestampHeader != "" {
+		req.Header.Set(h.TimestampHeader, ts)
+	}
+	return ts
 }
 
 // deliveryID is the request's delivery id, written to the id header: the
@@ -296,29 +307,4 @@ func (a hmacAuth) timestamp() string {
 		return strconv.FormatInt(t.UnixMilli(), decimal)
 	}
 	return strconv.FormatInt(t.Unix(), decimal)
-}
-
-// requestBody returns the bytes the request will send, leaving the request
-// able to send them. A request built with a bytes body carries GetBody, which
-// is read without touching Body; any other body is read and replaced.
-func requestBody(req *http.Request) ([]byte, error) {
-	if req.GetBody != nil {
-		rc, err := req.GetBody()
-		if err != nil {
-			return nil, err //nolint:wrapcheck // Apply wraps it in the kind's voice
-		}
-		defer func() { _ = rc.Close() }()
-		return io.ReadAll(rc) //nolint:wrapcheck // Apply wraps it in the kind's voice
-	}
-	if req.Body == nil || req.Body == http.NoBody {
-		return nil, nil
-	}
-	body, err := io.ReadAll(req.Body)
-	_ = req.Body.Close()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // Apply wraps it in the kind's voice
-	}
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
-	return body, nil
 }

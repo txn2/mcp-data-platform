@@ -1,4 +1,4 @@
-import type { AuditEvent, CallKind, CallRecord } from "@/api/admin/types";
+import type { AuditEvent, CallKind, CallRecord, FileSent } from "@/api/admin/types";
 import type { ProvenanceCall } from "@/api/portal/types";
 import type { CallerPersonaShare, CallerShare, TopCallers } from "@/api/admin/indexjobs";
 import { MOCK_CALLER_EMAIL, mockAuditEvents } from "./audit";
@@ -128,6 +128,7 @@ function toRecord(event: AuditEvent, kind: CallKind): CallRecord {
     method: kind === "api" ? String(event.parameters?.["method"] ?? "").toUpperCase() : "",
     path: kind === "api" ? String(event.parameters?.["path"] ?? "").replace("[REDACTED]", "") : "",
     arguments_not_kept: event.arguments_not_kept,
+    files_sent: (event.parameters?.result as { files_sent?: FileSent[] } | undefined)?.files_sent,
     operation_id: kind === "api" ? String(event.parameters?.["operation_id"] ?? "") : "",
     targets: targetsOf(event, kind),
     purpose: event.purpose,

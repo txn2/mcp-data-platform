@@ -66,7 +66,7 @@ func newGroup3156(t *testing.T) group3156 {
 }
 
 // defineGroup3156 saves a group with its attributes and answers its key. Its
-// attributes are retired at the end: a group is never deleted.
+// attributes are retired at the end: the items that hold its values stay.
 func defineGroup3156(t *testing.T, admin *client, label string, kinds []string, attributes ...map[string]any) string {
 	t.Helper()
 	status, saved := admin.rest(http.MethodPost, "/api/v1/admin/attribute-groups", jsonBody(t, map[string]any{

@@ -79,7 +79,7 @@ func (d TrinoDescriber) find(connection string) (*multiserver.Manager, multiserv
 		if !ok || t.Manager() == nil {
 			continue
 		}
-		for _, info := range t.Manager().ConnectionInfos() {
+		for _, info := range t.ConnectionInfos() {
 			if (connection == "" && info.IsDefault) || (connection != "" && info.Name == connection) {
 				return t.Manager(), info, true
 			}

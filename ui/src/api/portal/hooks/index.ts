@@ -1,5 +1,6 @@
 export * from "./shared";
 export * from "./assets";
+export * from "./fileVersions";
 export * from "./activity";
 export * from "./collections";
 export * from "./prompts";

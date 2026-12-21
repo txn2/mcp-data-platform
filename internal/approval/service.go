@@ -36,6 +36,13 @@ type Notifier interface {
 	Withdraw(ctx context.Context, r *Request)
 }
 
+// WaitingRuns are the runs that wait on requests.
+type WaitingRuns interface {
+	// Settle moves every run waiting on a decided request on: started again
+	// when it was approved, ended when it was not.
+	Settle(ctx context.Context, requestID string)
+}
+
 // Actor is who is asking.
 type Actor struct {
 	Email   string
@@ -58,12 +65,24 @@ type Service struct {
 	IsForm func(source string) bool
 	// Approvers lists the administrators' addresses; nil notifies nobody.
 	Approvers func(ctx context.Context) []string
+	// Members lists the people a persona named to approve a file version
+	// reaches (#2439); nil names nobody.
+	Members func(ctx context.Context, persona string) []string
+	// Opens is the file a reference or an address names, by its reference,
+	// when the caller ctx carries may read it at version (0 is the one they
+	// are served), and ErrNotFound when they may not; nil opens nothing.
+	Opens func(ctx context.Context, reference string, version int) (string, error)
 	// Notifier sends the two notices; nil sends none.
 	Notifier Notifier
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Allowances spends approved call allowances; nil spends none.
 	Allowances AllowanceStore
+	// Runs is told when a request a run waits on has been decided (#2438);
+	// nil leaves the run to its own check.
+	Runs WaitingRuns
+	// Plans reads a plan's recorded calls (#2438); nil has none.
+	Plans PlanReader
 }
 
 // Submit is what a requester asks for.
@@ -261,15 +280,18 @@ func (s *Service) Decide(ctx context.Context, actor Actor, id, decision, comment
 // an administrator, never by its requester unless an administrator; every
 // other request by an administrator.
 func (s *Service) DecideAllowance(ctx context.Context, actor Actor, id string, r Ruling) (*Request, error) {
-	status, err := statusOf(r.Decision)
-	if err != nil {
-		return nil, err
-	}
 	comment, err := limitReason(r.Comment)
 	if err != nil {
 		return nil, refused("comment: at most %d bytes", MaxReason)
 	}
 	cur, err := s.Store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if cur.holdsRuns() {
+		return s.decideWaited(ctx, actor, cur, r.Decision, comment)
+	}
+	status, err := statusOf(r.Decision)
 	if err != nil {
 		return nil, err
 	}
@@ -328,10 +350,10 @@ func (s *Service) record(ctx context.Context, actor Actor, cur *Request, d Decis
 }
 
 // requesterMayDecide reports whether the person filing r could decide it
-// themselves: an administrator, for every request but a held call, which its
-// requester never decides (mayDecideCall).
+// themselves: an administrator, for every request but a held call or a plan,
+// which the approvers its policies named are always told of.
 func requesterMayDecide(actor Actor, r *Request) bool {
-	return actor.Admin && r.SubjectKind != SubjectCall
+	return actor.Admin && !approversDecide(r)
 }
 
 // notifyRequested tells the approvers a request waits on them (#2725), never

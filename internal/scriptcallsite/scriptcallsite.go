@@ -16,8 +16,9 @@
 // row. And a failed run's backtrace names the site it failed at
 // (FromBacktrace).
 //
-// The package also holds the other _meta keys a run's session and the server
-// agree on: those of a read of a file's record.
+// The package also holds what else a run's session and the server agree on in
+// _meta: the keys of a read of a file's record and of one of its versions, and the versions of the stored
+// files a call sent, which its next attempt sends again (Meta, Answered).
 package scriptcallsite
 
 import (
@@ -25,8 +26,11 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"sync"
 
 	"go.starlark.net/starlark"
+
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 )
 
 // MetaKey is the _meta key a script's tool call carries its call site under.
@@ -41,6 +45,10 @@ const (
 	RecordKey   = "mcp-data-platform/resource_record"
 	RecordIDKey = "mcp-data-platform/resource_id"
 )
+
+// VersionKey is the _meta key by which a resources/read asks for one version
+// of the file, a number, in place of its newest (#2439).
+const VersionKey = "mcp-data-platform/resource_version"
 
 // Of is the call site of the call being made on thread: the positions of the
 // script's frames, outermost first, leaving out the builtin being called. A
@@ -63,18 +71,63 @@ func Of(thread *starlark.Thread) []string {
 
 type ctxKey struct{}
 
-// With returns ctx carrying a call site.
+// hostCall is one call of the script's to a host function, however many times
+// the host asks the tool.
+type hostCall struct {
+	site []string
+
+	mu sync.Mutex
+	// versions is the last attempt's answer to storedfile.MetaVersions.
+	versions map[string]int
+}
+
+func callOf(ctx context.Context) *hostCall {
+	c, _ := ctx.Value(ctxKey{}).(*hostCall)
+	return c
+}
+
+// With returns ctx for one host call, made at site. Every attempt of the call
+// is made on it, so a file the first one sent is sent again at its version.
 func With(ctx context.Context, site []string) context.Context {
 	if len(site) == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, ctxKey{}, site)
+	return context.WithValue(ctx, ctxKey{}, &hostCall{site: site})
 }
 
 // From is the call site ctx carries, or nil.
 func From(ctx context.Context) []string {
-	site, _ := ctx.Value(ctxKey{}).([]string)
-	return site
+	if c := callOf(ctx); c != nil {
+		return c.site
+	}
+	return nil
+}
+
+// Meta is the _meta an attempt of the call on ctx is sent with: its site, and
+// the versions an attempt before it sent. nil when there is neither.
+func Meta(ctx context.Context) map[string]any {
+	c := callOf(ctx)
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	meta := map[string]any{MetaKey: c.site}
+	if len(c.versions) > 0 {
+		meta[storedfile.MetaVersions] = c.versions
+	}
+	return meta
+}
+
+// Answered keeps what an attempt's answer says of the files it sent.
+func Answered(ctx context.Context, meta map[string]any) {
+	c, versions := callOf(ctx), storedfile.Versions(meta)
+	if c == nil || len(versions) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.versions = versions
 }
 
 // FromMeta reads a call site from a request's _meta, or nil when it carries

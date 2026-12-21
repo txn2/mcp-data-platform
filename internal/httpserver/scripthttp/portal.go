@@ -27,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/producedview"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -274,6 +275,18 @@ type portalRun struct {
 	LookedAt   *time.Time `json:"looked_at,omitempty"`
 	LookedBy   string     `json:"looked_by,omitempty" example:"jane@example.com"`
 	LookedNote string     `json:"looked_note,omitempty"`
+	// RequestID is the approval request a run that planned its writes filed
+	// (#2438), for a reader of the whole run; ContinuesRunID the run whose
+	// approval started this one; and Plan how many calls it planned and sent.
+	RequestID      string          `json:"request_id,omitempty" example:"apr_4c1f"`
+	ContinuesRunID string          `json:"continues_run_id,omitempty" example:"sr_81ff20"`
+	Plan           *runwait.Counts `json:"plan,omitempty"`
+	// Data is the new version of a file that started a data event run (#2439),
+	// as its script reads run.data, and Files the versions the run asked to
+	// have approved. Both are for a reader of the whole run: a file's name is
+	// not everybody's to read.
+	Data  map[string]any `json:"data,omitempty"`
+	Files []runwait.File `json:"files,omitempty"`
 }
 
 // failing reports whether this run leaves its script failing: it failed, and
@@ -284,11 +297,14 @@ func (p *portalRun) failing() bool {
 
 // forReader is a run summary as a reader who neither owns its script nor
 // requested the run has it (#1994): how it went, and not who asked for it, the
-// progress lines the script reported, which are its own words, or the note of
-// whoever looked at it.
+// progress lines the script reported, which are its own words, the note of
+// whoever looked at it, the approval request, which they may not read, or the
+// files the run was about.
 func forReader(p portalRun) portalRun {
 	p.RequestedBy = ""
 	p.LookedNote = ""
+	p.RequestID = ""
+	p.Data, p.Files = nil, nil
 	p.Progress = nil
 	return p
 }
@@ -318,6 +334,11 @@ func summarizeRun(r *script.Run) portalRun {
 		// Only while it can still act: a finished run's request is history,
 		// and its status already says how it ended.
 		CancelRequested: r.CancelRequestedAt != nil && !r.Terminal(),
+		RequestID:       r.RequestID,
+		ContinuesRunID:  r.ContinuesRunID,
+		Plan:            r.Metrics.Plan,
+		Data:            r.Data,
+		Files:           r.Metrics.Files,
 	}
 	if r.Looked != nil {
 		out.LookedAt, out.LookedBy, out.LookedNote = &r.Looked.At, r.Looked.By, r.Looked.Note
@@ -858,10 +879,17 @@ func orEmptyObject(v map[string]any) map[string]any {
 type portalScriptRun struct {
 	portalRun
 	ScriptID string `json:"script_id" example:"script_a1b2c3d4"`
-	// ScriptName is the script's display name, falling back to its name. It is
-	// empty only for a run whose script is outside the listing this answer
-	// resolved names from, and a client shows the id in that case.
-	ScriptName string `json:"script_name,omitempty" example:"Daily Sales Report"`
+	// ScriptName is the script's display name, falling back to its name, and
+	// OwnerEmail is whose it is. Both come with the run (#3226) and are empty
+	// only when the script no longer exists; a client shows the id then.
+	ScriptName string `json:"script_name" example:"Daily Sales Report"`
+	OwnerEmail string `json:"owner_email" example:"jane@example.com"`
+}
+
+// listedRun is r as a listing across scripts answers it, with the summary its
+// reader may have.
+func listedRun(r *script.Run, summary portalRun) portalScriptRun {
+	return portalScriptRun{portalRun: summary, ScriptID: r.ScriptID, ScriptName: r.ScriptName, OwnerEmail: r.ScriptOwner}
 }
 
 // portalOwnRunsResponse is the cross-script run listing payload.
@@ -895,14 +923,15 @@ const portalOwnRunsLimit = 50
 // than filtered out of the answer, so a run this caller may not read is never
 // fetched.
 //
-// The owned set is read under the script store's own listing cap, so a caller
-// holding more scripts than that cap reads the runs of the most recently
-// updated of them. That is far beyond any real personal collection, and the
-// alternative — an unbounded id list bound into every run query — is a worse
-// answer to a case nobody is in.
+// The owned set scope=mine binds is read under the script store's own listing
+// cap, so a caller holding more scripts than that cap reads the runs of the
+// most recently updated of them. That is far beyond any real personal
+// collection, and the alternative — an unbounded id list bound into every run
+// query — is a worse answer to a case nobody is in. What each row's script is
+// called and whose it is come with the run (#3226), never from that set.
 //
 // @Summary      List the caller's script runs
-// @Description  Returns recent runs across every script, newest first, with what triggered each one, how it ended, why it failed, and which script it belongs to. scope=mine narrows to the scripts the caller owns. A run of a script the caller does not own carries no requester or progress unless the caller requested it.
+// @Description  Returns recent runs across every script, newest first, with what triggered each one, how it ended, why it failed, and the id, name and owner of the script it belongs to. scope=mine narrows to the scripts the caller owns. A run of a script the caller does not own carries no requester or progress unless the caller requested it.
 // @Tags         Scripts
 // @Produce      json
 // @Param        status     query  string  false  "Filter by run status"
@@ -916,18 +945,6 @@ const portalOwnRunsLimit = 50
 // @Security     BearerAuth
 // @Router       /portal/scripts/runs [get]
 func (h *Handler) portalListOwnRuns(w http.ResponseWriter, r *http.Request, user *PortalIdentity) {
-	// The scope alone: the facet axes narrow which scripts a reader asked to
-	// see, and a run listing is not filtered by them.
-	mine := r.URL.Query().Get("scope") == scriptlist.ScopeMine
-	scope := url.Values{}
-	if mine {
-		scope.Set("scope", scriptlist.ScopeMine)
-	}
-	scripts, err := h.deps.Scripts.List(r.Context(), scriptlist.Filter(user.owner(), user.IsAdmin, scope))
-	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list scripts")
-		return
-	}
 	limit := httpjson.ParseLimit(r.URL.Query())
 	if limit <= 0 || limit > portalOwnRunsLimit {
 		limit = portalOwnRunsLimit
@@ -942,7 +959,14 @@ func (h *Handler) portalListOwnRuns(w http.ResponseWriter, r *http.Request, user
 		Status:   r.URL.Query().Get("status"),
 		Limit:    limit,
 	}
-	if mine && !user.IsAdmin {
+	if r.URL.Query().Get("scope") == scriptlist.ScopeMine && !user.IsAdmin {
+		// The scope alone: the facet axes narrow which scripts a reader asked
+		// to see, and a run listing is not filtered by them.
+		scripts, err := h.deps.Scripts.List(r.Context(), scriptlist.Filter(user.owner(), false, url.Values{"scope": {scriptlist.ScopeMine}}))
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "failed to list scripts")
+			return
+		}
 		// A non-nil, empty set is the answer for a caller who owns nothing: it
 		// matches no run, where a nil set would list every run on the platform.
 		filter.ScriptIDs = scriptIDs(scripts)
@@ -952,19 +976,13 @@ func (h *Handler) portalListOwnRuns(w http.ResponseWriter, r *http.Request, user
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list runs")
 		return
 	}
-	names := scriptNames(scripts)
-	owned := ownedIDs(scripts, user)
 	out := make([]portalScriptRun, 0, len(runs))
 	for i := range runs {
 		summary := summarizeRun(&runs[i])
-		if (!owned[runs[i].ScriptID] && !ownsEmail(runs[i].RequestedBy, user.owner())) || adminsOnly(&runs[i], user) {
+		if !readsRunInFull(&runs[i], user) {
 			summary = forReader(summary)
 		}
-		out = append(out, portalScriptRun{
-			portalRun:  summary,
-			ScriptID:   runs[i].ScriptID,
-			ScriptName: names[runs[i].ScriptID],
-		})
+		out = append(out, listedRun(&runs[i], summary))
 	}
 	httpjson.WriteJSON(w, http.StatusOK, portalOwnRunsResponse{
 		Data: out, Total: len(out), Limit: limit,
@@ -981,28 +999,14 @@ func scriptIDs(scripts []script.Script) []string {
 	return ids
 }
 
-// ownedIDs is the set of a listing's scripts the caller reads runs of in full.
-func ownedIDs(scripts []script.Script, user *PortalIdentity) map[string]bool {
-	owned := make(map[string]bool, len(scripts))
-	for i := range scripts {
-		if ownsScript(&scripts[i], user) {
-			owned[scripts[i].ID] = true
-		}
+// readsRunInFull reports whether the caller reads a listed run as the script's
+// owner does: they own the script or asked for the run, or are an
+// administrator, and the run is not one administrators alone read.
+func readsRunInFull(run *script.Run, user *PortalIdentity) bool {
+	if user.IsAdmin {
+		return true
 	}
-	return owned
-}
-
-// scriptNames maps a listing's ids to what a person calls each script.
-func scriptNames(scripts []script.Script) map[string]string {
-	names := make(map[string]string, len(scripts))
-	for i := range scripts {
-		name := scripts[i].DisplayName
-		if name == "" {
-			name = scripts[i].Name
-		}
-		names[scripts[i].ID] = name
-	}
-	return names
+	return !adminsOnly(run, user) && (ownsEmail(run.ScriptOwner, user.owner()) || ownsEmail(run.RequestedBy, user.owner()))
 }
 
 // portalListRuns returns an owned script's run history, newest first.

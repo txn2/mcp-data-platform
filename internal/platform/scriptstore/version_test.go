@@ -6,13 +6,16 @@ import (
 	"database/sql/driver"
 	"errors"
 	"regexp"
+	"slices"
 	"testing"
+	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/savedtogether"
 	"github.com/txn2/mcp-data-platform/internal/testreport"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -25,6 +28,10 @@ var versionSelectColumns = []string{
 	"created_at", "change_summary", "change_agreed_by", "change_agreed_at", "tests",
 	"predates_statement_cap", "author_subject",
 }
+
+// historyColumns is the shape of a version in ListVersions: its columns and
+// who wrote it and what it was saved together with.
+var historyColumns = append(slices.Clone(versionSelectColumns), "by_agent", "saved_together")
 
 // versionRow returns one full version row in versionColumns order.
 func versionRow(version int, source, status string, paramsJSON []byte) []driver.Value {
@@ -126,9 +133,10 @@ func TestListVersions(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("FROM script_versions WHERE script_id = $1 ORDER BY version DESC")).
 		WithArgs("script_1").
-		WillReturnRows(sqlmock.NewRows(versionSelectColumns).
-			AddRow(versionRow(2, "print(2)", script.VersionStatusApplied, emptyParams(t))...).
-			AddRow(versionRow(1, "print(1)", script.VersionStatusSuperseded, emptyParams(t))...))
+		WillReturnRows(sqlmock.NewRows(historyColumns).
+			AddRow(append(versionRow(2, "print(2)", script.VersionStatusApplied, emptyParams(t)), true,
+				[]byte(`{"scripts": [{"id": "script_1", "name": "daily", "version": 2}], "others": 1}`))...).
+			AddRow(append(versionRow(1, "print(1)", script.VersionStatusSuperseded, emptyParams(t)), false, nil)...))
 
 	got, err := s.ListVersions(context.Background(), "script_1")
 	require.NoError(t, err)
@@ -139,6 +147,9 @@ func TestListVersions(t *testing.T) {
 	assert.Equal(t, []string{}, got[0].Tags)
 	assert.Equal(t, []string{"analyst"}, got[0].AuthorRoles,
 		"the snapshot carries the authority a run of this version presents")
+	assert.Equal(t, &savedtogether.Change{Scripts: []savedtogether.Script{{ID: "script_1", Name: "daily", Version: 2}}, Others: 1}, got[0].SavedTogether)
+	assert.Nil(t, got[1].SavedTogether)
+	assert.Equal(t, []bool{true, false}, []bool{got[0].ByAgent, got[1].ByAgent})
 	require.NoError(t, mock.ExpectationsWereMet())
 
 	mock.ExpectQuery("FROM script_versions").WillReturnError(errors.New("boom"))
@@ -149,11 +160,66 @@ func TestListVersions(t *testing.T) {
 func TestListVersions_ScanErrorPropagates(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery("FROM script_versions").
-		WillReturnRows(sqlmock.NewRows(versionSelectColumns).
-			AddRow(versionRow(1, "print(1)", script.VersionStatusApplied, []byte("{bad"))...))
+		WillReturnRows(sqlmock.NewRows(historyColumns).
+			AddRow(append(versionRow(1, "print(1)", script.VersionStatusApplied, []byte("{bad")), false, nil)...))
 
 	_, err := s.ListVersions(context.Background(), "script_1")
 	assert.ErrorContains(t, err, "unmarshal version params")
+
+	mock.ExpectQuery("FROM script_versions").
+		WillReturnRows(sqlmock.NewRows(historyColumns).
+			AddRow(append(versionRow(1, "print(1)", script.VersionStatusApplied, emptyParams(t)), false, []byte("{bad"))...))
+	_, err = s.ListVersions(context.Background(), "script_1")
+	assert.ErrorContains(t, err, "saved with")
+}
+
+// lockedEdit is an edit of the script expectLockedScript answers, read when it
+// is locked.
+func lockedEdit() script.Edit {
+	before := &script.Script{ID: "script_1", Name: "daily", Source: "print(1)", UpdatedAt: rowTime}
+	after := *before
+	after.Source = "print(2)"
+	return script.Edit{Before: before, After: &after, Author: testAuthor}
+}
+
+// TestUpdateTogether_RefusesAScriptThatChanged: a row moved, or gone, since it
+// was read names itself and saves nothing.
+func TestUpdateTogether_RefusesAScriptThatChanged(t *testing.T) {
+	s, mock := newMock(t)
+	mock.ExpectBegin()
+	expectLockedScript(t, mock)
+	mock.ExpectRollback()
+	stale := lockedEdit()
+	stale.Before.UpdatedAt = rowTime.Add(-time.Second)
+	err := s.UpdateTogether(context.Background(), []script.Edit{stale})
+	require.ErrorIs(t, err, script.ErrVersionConflict)
+	assert.ErrorContains(t, err, `script "daily" changed`)
+
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta("FOR UPDATE")).WillReturnRows(sqlmock.NewRows(scriptSelectColumns))
+	mock.ExpectRollback()
+	assert.ErrorIs(t, s.UpdateTogether(context.Background(), []script.Edit{lockedEdit()}), script.ErrVersionConflict)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestUpdateTogether_AFailedWriteSavesNone: a lock or a write the database
+// refuses rolls the call back, and is not told as a changed script.
+func TestUpdateTogether_AFailedWriteSavesNone(t *testing.T) {
+	s, mock := newMock(t)
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta("FOR UPDATE")).WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
+	err := s.UpdateTogether(context.Background(), []script.Edit{lockedEdit()})
+	require.ErrorContains(t, err, "lock script")
+	require.NotErrorIs(t, err, script.ErrVersionConflict)
+
+	mock.ExpectBegin()
+	expectLockedScript(t, mock)
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT GREATEST")).WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
+	err = s.UpdateTogether(context.Background(), []script.Edit{lockedEdit()})
+	assert.ErrorContains(t, err, "next version number")
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestGetVersion(t *testing.T) {
@@ -280,7 +346,7 @@ func TestCreate_WritesTheTestReport(t *testing.T) {
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sql.NullString{String: `{"tests":[],"passed":2,"failed":0,"coverage":{"statements":4,"covered":4,"percent":100,"missed_lines":[]}}`, Valid: true},
-			"oidc|jane", false).
+			"oidc|jane", false, nil, nil).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO script_resource_pins")).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectCommit()
@@ -290,5 +356,19 @@ func TestCreate_WritesTheTestReport(t *testing.T) {
 		Coverage: testreport.Coverage{Statements: 4, Covered: 4, Percent: 100, MissedLines: []int{}},
 	}}
 	require.NoError(t, s.Create(context.Background(), sc, script.Author{Email: "jane@example.com", Subject: "oidc|jane"}))
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestUpdateTogether_LocksInIDOrder: whatever order a call names its scripts
+// in, their rows are locked in one order, so two calls cannot deadlock.
+func TestUpdateTogether_LocksInIDOrder(t *testing.T) {
+	s, mock := newMock(t)
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta("FOR UPDATE")).WithArgs("script_1").WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
+	last := lockedEdit()
+	last.Before.ID, last.After.ID = "script_2", "script_2"
+	err := s.UpdateTogether(context.Background(), []script.Edit{last, lockedEdit()})
+	require.ErrorContains(t, err, "lock script")
 	require.NoError(t, mock.ExpectationsWereMet())
 }

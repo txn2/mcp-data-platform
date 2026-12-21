@@ -34,6 +34,27 @@ type operationAddressing struct {
 	PathParams  map[string]string
 }
 
+// address settles where a call goes before any gating or upstream work: an
+// operation id becomes its method and path, so the route policy, path
+// validation and audit all see the values a plain method+path call would
+// (#1046), and a path written as a whole URL, which names its host (#3130), is
+// made relative, so the route policy reads the same path on every host.
+func (c *conn) address(in *InvokeInput) error {
+	method, path, err := operationAddressing{
+		Method: in.Method, Path: in.Path, OperationID: in.OperationID,
+		Spec: in.Spec, PathParams: in.PathParams,
+	}.resolve(c)
+	if err != nil {
+		return err
+	}
+	host, path, err := c.cfg.hosts().Resolve(in.Host, path)
+	if err != nil {
+		return err
+	}
+	in.Method, in.Path, in.Host = method, path, host
+	return nil
+}
+
 // resolve returns the concrete (method, path) for the call. In the plain
 // method+path mode it returns them unchanged, once the path is inside the
 // connection's required prefix. In the operation_id mode it

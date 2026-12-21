@@ -1,6 +1,6 @@
 import type { FlowTimedCall, ScriptFlow, ScriptRunFlow } from "@/api/portal/hooks/scriptFlow";
 import { Button } from "@/components/ui/button";
-import { formatDuration, type Selection } from "./flowModel";
+import { callFailed, formatDuration, type Selection } from "./flowModel";
 import { Row, Rows } from "./panelParts";
 import { lineOf } from "./timelineModel";
 
@@ -37,7 +37,7 @@ export function CallDetail({
         <Row label="Took">{formatDuration(call.duration_ms)}</Row>
         <Row label="Answered">{call.response_chars.toLocaleString()} characters</Row>
         <Row label="Outcome">
-          {call.success ? "succeeded" : <span className="text-destructive">failed: {call.error || "no message"}</span>}
+          <Outcome call={call} />
         </Row>
         {line > 0 && <Row label="Line">{line}</Row>}
         {card && (
@@ -61,6 +61,11 @@ export function CallDetail({
       )}
     </div>
   );
+}
+
+function Outcome({ call }: { call: FlowTimedCall }) {
+  if (callFailed(call)) return <span className="text-destructive">failed: {call.error || "no message"}</span>;
+  return <>{call.planned ? "planned, not sent" : "succeeded"}</>;
 }
 
 // callLine is the line of the script that made a call: the innermost frame of

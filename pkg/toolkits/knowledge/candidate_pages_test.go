@@ -92,7 +92,7 @@ func TestCandidatePages_NoEmbedder(t *testing.T) {
 func TestWithCandidates(t *testing.T) {
 	pw := &rankedPages{fakePageWriter: newFakePageWriter(), results: []knowledgepage.ScoredPage{scored("a", 0.95, false)}}
 	tk := reviewToolkit(pw, fakeEmbedder{})
-	items, sections := tk.withCandidates(context.Background(), toReviewItems([]Insight{{ID: "i1", InsightText: "t"}}))
+	items, sections := tk.withCandidates(context.Background(), reviewShape{pages: true}.items([]Insight{{ID: "i1", InsightText: "t"}}))
 	require.Len(t, items[0].CandidatePages, 1)
 	assert.Equal(t, "a", items[0].CandidatePages[0].ID)
 	assert.NotNil(t, sections)
@@ -126,7 +126,7 @@ func policyPage(id, body string) knowledgepage.ScoredPage {
 func TestCandidatePages_Sections(t *testing.T) {
 	pw := &rankedPages{fakePageWriter: newFakePageWriter(), results: []knowledgepage.ScoredPage{policyPage("p", refundPage)}}
 	tk := reviewToolkit(pw, wordEmbedder{})
-	items, sections := tk.withCandidates(context.Background(), toReviewItems([]Insight{
+	items, sections := tk.withCandidates(context.Background(), reviewShape{pages: true}.items([]Insight{
 		{ID: "i1", InsightText: "the refund period is 30 days"},
 		{ID: "i2", InsightText: "a refund is paid to the card used"},
 		{ID: "i3", InsightText: "shipping takes five days"},

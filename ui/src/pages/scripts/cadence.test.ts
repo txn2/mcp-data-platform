@@ -122,6 +122,24 @@ suite("describing a cadence", () => {
     expect(describeCron("*/30 * * * *", "UTC")).toBe("Custom schedule: */30 * * * *, UTC");
   });
 
+  // An expression that is one of the builder's cadences written another way
+  // reads as that cadence, and is still kept as it was written (#3223).
+  it.each([
+    ["@daily", "Every day at 12:00 AM, UTC"],
+    ["0 0 */1 * *", "Every day at 12:00 AM, UTC"],
+    ["0 0 * * 0-6", "Every day at 12:00 AM, UTC"],
+    ["0 0 1-31 1-12 ?", "Every day at 12:00 AM, UTC"],
+    ["15 0-23 * * *", "Every hour at 15 minutes past, UTC"],
+    ["0 7 */1 * 1-5", "Every weekday at 7:00 AM, UTC"],
+    // Two chosen day fields add to each other, so neither range can be dropped.
+    ["0 7 1-31 * 1-5", "Custom schedule: 0 7 1-31 * 1-5, UTC"],
+    ["0 7 1 * 0-6", "Custom schedule: 0 7 1 * 0-6, UTC"],
+    ["0 7 */2 * *", "Custom schedule: 0 7 */2 * *, UTC"],
+  ])("states %s as %s", (spec, line) => {
+    expect(describeCron(spec, "UTC")).toBe(line);
+    expect(fromCron(spec)).toEqual({ kind: "custom", spec });
+  });
+
   it("says plainly when there is no cadence at all", () => {
     expect(describeCron("", "UTC")).toBe("No cadence set");
   });

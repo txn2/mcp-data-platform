@@ -264,6 +264,28 @@ export function usesOf(ref: string, opt?: string): number {
   return [...held.values()].filter((h) => (h.values[ref] ?? []).some((v) => !opt || v.value === opt)).length;
 }
 
+/**
+ * deleteGroup deletes a group nothing uses and says nothing, or says how many
+ * items use it and leaves it (#3206).
+ */
+export function deleteGroup(g: AttributeGroup): string | undefined {
+  const [has, keeps] = [new Map<AttributeKind, number>(), new Map<AttributeKind, number>()];
+  for (const [at, h] of held) {
+    const kind = at.slice(0, at.indexOf(":")) as AttributeKind;
+    const holds = Object.entries(h.values).some(([r, v]) => r.startsWith(`${g.key}.`) && v.length > 0);
+    const on = h.groups.includes(g.key) && !(g.on_every_project && kind === "project");
+    if (on || holds) (on ? has : keeps).set(kind, ((on ? has : keeps).get(kind) ?? 0) + 1);
+  }
+  const words = (by: Map<AttributeKind, number>) => [...by].map(([k, n]) => `${n} ${k.replace("_", " ")}${n === 1 ? "" : "s"}`).join(" and ");
+  const total = [...has.values(), ...keeps.values()].reduce((a, b) => a + b, 0);
+  if (total === 0) {
+    groups.splice(groups.indexOf(g), 1);
+    return undefined;
+  }
+  const said = [has.size > 0 && `${words(has)} have the group`, keeps.size > 0 && `${words(keeps)} ${g.on_every_project ? "" : "it was removed from still "}hold a value`].filter(Boolean);
+  return `${total} ${total === 1 ? "item uses" : "items use"} it: ${said.join(", and ")}. Clear them first, or retire its attributes to stop them being offered.`;
+}
+
 /** catalog is every group with how much of the work uses each part, as an administrator reads it. */
 export function catalog(): AttributeGroup[] {
   return groups.map((g) => {

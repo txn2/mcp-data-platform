@@ -3,6 +3,7 @@ package approval
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -31,6 +32,12 @@ func (m *memStore) Insert(_ context.Context, r *Request) error {
 		return m.failIns
 	}
 	for _, x := range m.rows {
+		if r.File != nil {
+			if x.File != nil && x.Status == StatusPending && x.File.ID == r.File.ID && x.Version == r.Version && slices.Equal(x.Approvers, r.Approvers) {
+				return ErrPending
+			}
+			continue
+		}
 		if r.SubjectKind != SubjectCall && x.Status == StatusPending && x.ScriptID == r.ScriptID && x.Purpose == r.Purpose && x.Version == r.Version &&
 			x.SiteReleaseID == r.SiteReleaseID && x.Target == r.Target && x.SiteID == r.SiteID && x.ApplicationID == r.ApplicationID {
 			return ErrPending
@@ -84,7 +91,7 @@ func (m *memStore) Decide(_ context.Context, id string, d Decision) (*Request, e
 	}
 	at := d.At
 	r.Status, r.DecidedBy, r.DecisionComment, r.SelfApproved, r.DecidedAt = d.Status, d.By, d.Comment, d.SelfApproved, &at
-	r.DecidedRoles, r.CallsApproved, r.Until = d.Roles, d.CallsApproved, d.Until
+	r.DecidedRoles, r.CallsApproved, r.Until, r.decidedAsAdmin = d.Roles, d.CallsApproved, d.Until, d.AsAdmin
 	c := *r
 	return &c, nil
 }

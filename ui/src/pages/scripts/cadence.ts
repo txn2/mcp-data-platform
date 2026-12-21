@@ -167,8 +167,39 @@ export function describe(c: Cadence, timezone: string): string {
     case "monthly":
       return `On the ${ordinal(c.day)} of each month at ${clockTime(c.hour, c.minute)}, ${zone}`;
     case "custom":
-      return c.spec ? `Custom schedule: ${c.spec}, ${zone}` : "No cadence set";
+      if (!c.spec) return "No cadence set";
+      return customLine(c.spec, zone) ?? `Custom schedule: ${c.spec}, ${zone}`;
   }
+}
+
+// customLine states an expression the builder keeps as custom in the words of
+// the cadence it is: a descriptor, or one of the builder's own cadences written
+// another way (0 0 */1 * * is every day at midnight). It answers null for
+// anything else, and the expression itself is never rewritten.
+function customLine(spec: string, zone: string): string | null {
+  const plain = fromCron(widened(spec));
+  return plain.kind === "custom" ? descriptorLine(spec, zone) : describe(plain, zone);
+}
+
+// widened writes each field of an expression that names every value it can
+// (star over one, or the whole range) as a star. The two day fields narrow each
+// other only when one is a star, and add to each other otherwise, so a whole
+// range beside a chosen day stays as written: 0 0 1 * 0-6 is every day.
+function widened(spec: string): string {
+  const fields = spec.trim().split(/\s+/);
+  if (fields.length !== 5) return spec;
+  const [min, hr, dom, mon, dow] = fields as [string, string, string, string, string];
+  const star = (field: string) => field === "*" || field === "*/1" || field === "?";
+  const every = (field: string, range: string) => star(field) || field === range;
+  const anyDate = star(dom) || (dom === "1-31" && every(dow, "0-6"));
+  const anyDay = star(dow) || (dow === "0-6" && every(dom, "1-31"));
+  return [
+    min,
+    every(hr, "0-23") ? "*" : hr,
+    anyDate ? "*" : dom,
+    every(mon, "1-12") ? "*" : mon,
+    anyDay ? "*" : dow,
+  ].join(" ");
 }
 
 /** describeCron is describe over an expression, for a cadence read back from
@@ -249,7 +280,7 @@ export function scheduleLine(spec: string, timezone: string): string {
   }
   return (
     stepLine(cadence.spec, zone) ??
-    descriptorLine(cadence.spec, zone) ??
+    customLine(cadence.spec, zone) ??
     `Custom cadence, ${zone}`
   );
 }

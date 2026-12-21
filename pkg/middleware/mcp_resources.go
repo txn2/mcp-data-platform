@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -258,7 +259,35 @@ func handleManagedRead(ctx context.Context, next mcp.MethodHandler, method strin
 		recordManagedRead(ctx, cfg, res, pc)
 		return resourceRecord(res), nil
 	}
+	if asked, ok := params.Meta[scriptcallsite.VersionKey]; ok {
+		return serveManagedVersion(ctx, cfg, res, pc, asked)
+	}
 	return serveManagedRead(ctx, cfg, res, pc)
+}
+
+// serveManagedVersion is the content of one version of a resource the caller
+// may open (scriptcallsite.VersionKey).
+func serveManagedVersion(ctx context.Context, cfg ManagedResourceConfig, res *resource.Resource, pc *PlatformContext, asked any) (mcp.Result, error) {
+	n, _ := asked.(float64)
+	versions, ok := cfg.Store.(resource.VersionStore)
+	if !ok {
+		return nil, errors.New("this deployment keeps no versions of its resources")
+	}
+	v, err := versions.GetVersion(ctx, res.ID, int(n))
+	switch {
+	case resource.IsNotFound(err):
+		return nil, fmt.Errorf("no version %v of the resource is kept", asked)
+	case err != nil:
+		slog.ErrorContext(ctx, "managed resources read: reading the version failed", logKeyURI, res.URI, logKeyError, logsan.SanitizeForLog(err.Error()))
+		return nil, errors.New("the resource could not be read; try again")
+	}
+	at := *res
+	at.MIMEType, at.SizeBytes, at.S3Key = v.MIMEType, v.SizeBytes, v.S3Key
+	result, err := fetchResourceContent(ctx, cfg, &at)
+	if err == nil {
+		recordManagedRead(ctx, cfg, res, pc)
+	}
+	return result, err
 }
 
 // serveManagedRead is the content of a resource the caller may open.
@@ -271,7 +300,8 @@ func serveManagedRead(ctx context.Context, cfg ManagedResourceConfig, res *resou
 	if err == nil && cfg.S3Client != nil {
 		recordManagedRead(ctx, cfg, res, pc)
 	}
-	if err != nil && errors.Is(err, errResourceBlobMissing) {
+	_, held := producedby.RunOf(ctx).Held(producedby.TargetResource, res.ID) // served an older version (#2439), which says nothing of the newest
+	if err != nil && errors.Is(err, errResourceBlobMissing) && !held {
 		// Self-heal: the backing object is confirmed gone, so the row is a
 		// permanent orphan that would keep appearing in resources/list and
 		// failing every read. Best-effort prune it so the list/read divergence

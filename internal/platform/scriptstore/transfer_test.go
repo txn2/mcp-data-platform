@@ -53,7 +53,7 @@ func TestTransfer_WritesTheVersionThatCarriesTheNewAuthority(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO script_versions")).
 		WithArgs("script_1", 4, "Daily", "A daily report", "", "print(1)", sqlmock.AnyArg(),
 			pq.Array([]string{}), "admin@example.com", pq.Array([]string{"admin"}),
-			script.VersionStatusApplied, "", "", sqlmock.AnyArg(), "oidc|admin", false).
+			script.VersionStatusApplied, "", "", sqlmock.AnyArg(), "oidc|admin", false, nil, nil).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO script_resource_pins")).WillReturnResult(sqlmock.NewResult(0, 0))
 	expectLiveRowUpdate(mock, false)

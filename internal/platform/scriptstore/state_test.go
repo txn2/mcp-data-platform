@@ -144,7 +144,7 @@ func TestFinish_AppliesStagedStateInTheSuccessTransaction(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 	mock.ExpectExec(regexp.QuoteMeta("state_written = $9, state_revision_written = $10")).
 		WithArgs("dpx_1", "worker-a", 1, script.RunStatusSucceeded, "", "", false, sqlmock.AnyArg(),
-			[]byte(`{"synced_through":"2026-08-28"}`), int64(3), nil, "", nil, nil, nil, "", false).
+			[]byte(`{"synced_through":"2026-08-28"}`), int64(3), nil, "", nil, nil, nil, "", false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).
@@ -173,7 +173,7 @@ func TestFinish_ARefusedStateWriteFailsTheRunNamingTheWriter(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows(stateSelectColumns).AddRow(stateRow(3)...))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs")).
 		WithArgs("dpx_1", "worker-a", 1, script.RunStatusFailed, sqlmock.AnyArg(), "", false, sqlmock.AnyArg(), nil, nil,
-			nil, "", nil, nil, nil, runstate.CauseStateConflict, false).
+			nil, "", nil, nil, nil, runstate.CauseStateConflict, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).WillReturnResult(sqlmock.NewResult(0, 1))
@@ -192,7 +192,7 @@ func TestFinish_AFailedRunNeverTouchesTheState(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs")).
 		WithArgs("dpx_1", "worker-a", 1, script.RunStatusFailed, "boom", "", false, sqlmock.AnyArg(), nil, nil,
-			nil, "", nil, nil, nil, runstate.CauseScript, false).
+			nil, "", nil, nil, nil, runstate.CauseScript, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -422,7 +422,7 @@ func TestFinish_AFailedRunCommitsItsCheckpoint(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(int64(3)))
 	mock.ExpectExec(regexp.QuoteMeta("state_checkpoint = $17")).
 		WithArgs("dpx_1", "worker-a", 1, script.RunStatusFailed, "page 9 would not answer", "", false, sqlmock.AnyArg(),
-			[]byte(`{"through":"07:00"}`), int64(3), nil, "", nil, nil, nil, runstate.CauseUpstream, true).
+			[]byte(`{"through":"07:00"}`), int64(3), nil, "", nil, nil, nil, runstate.CauseUpstream, true, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).WillReturnResult(sqlmock.NewResult(0, 1))
@@ -449,7 +449,7 @@ func TestFinish_ARefusedCheckpointKeepsTheRunsOwnFailure(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows(stateSelectColumns).AddRow(stateRow(3)...))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs")).
 		WithArgs("dpx_1", "worker-a", 1, script.RunStatusFailed, sqlmock.AnyArg(), "", false, sqlmock.AnyArg(), nil, nil,
-			nil, "", nil, nil, nil, runstate.CauseScript, false).
+			nil, "", nil, nil, nil, runstate.CauseScript, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).WillReturnResult(sqlmock.NewResult(0, 1))

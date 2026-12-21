@@ -3,7 +3,8 @@ import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { getResponse } from "msw";
 import { approvalHandlers } from "@/mocks/handlers/approvals";
 import { renderWithQuery, signIn, type SentRequest } from "@/test/applicationHarness";
-import { ApprovalsPage, mayDecide } from "./ApprovalsPage";
+import { ApprovalsPage } from "./ApprovalsPage";
+import { mayDecide } from "./DecideRequest";
 import { ApplicationRoutes } from "@/pages/applications/ApplicationRoutes";
 
 // The Approvals queue (#2494): a pending request with what changed since the

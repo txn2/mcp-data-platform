@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/connredacted"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -166,7 +167,7 @@ func TestSetConnectionInstance_CanonicalConfigSurvivesTheRoundTrip(t *testing.T)
 	assert.Equal(t, "oauth", got.Config["auth_mode"])
 	assert.Equal(t, "authorization_code", got.Config["oauth_grant"])
 	assert.Equal(t, "consent", got.Config["oauth_prompt"])
-	assert.Equal(t, redactedValue, got.Config["oauth_client_secret"])
+	assert.Equal(t, connredacted.Placeholder, got.Config["oauth_client_secret"])
 }
 
 func TestSetConnectionInstance_ResolvesARedactedSecretAgainstAnUnreconcilableStoredRow(t *testing.T) {

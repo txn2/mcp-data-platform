@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
@@ -21,6 +24,28 @@ func (t *Toolkit) SetSecrets(src secretstore.Source) {
 	for name, c := range t.connections {
 		wireKeySecrets(c.auth, src, name)
 	}
+}
+
+// SetFiles installs the stored files a call's body may name (#3201). Without
+// it a call that names one is refused.
+func (t *Toolkit) SetFiles(files *requestbody.Files) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.files = files
+}
+
+func (t *Toolkit) storedFiles() *requestbody.Files {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.files
+}
+
+// callMeta is the _meta a call was sent with.
+func callMeta(req *mcp.CallToolRequest) map[string]any {
+	if req == nil || req.Params == nil {
+		return nil
+	}
+	return req.Params.Meta
 }
 
 // connectionSecrets is the read of a secret a connection's own configuration
@@ -80,7 +105,7 @@ func fillSecrets(ctx context.Context, in InvokeInput) (InvokeInput, error) {
 		}
 		return v, nil
 	})
-	ct, _ := callerContentType(in.Headers)
+	ct, _ := requestbody.CallerContentType(in.Headers)
 	req, err := secretref.FillRequest(secretref.Request{Path: in.Path, Headers: in.Headers, Query: in.Query, Body: in.Body, ContentType: ct}, record)
 	if err != nil {
 		return in, err

@@ -1,13 +1,10 @@
 package apigateway
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -23,11 +20,11 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apiresponse"
 	"github.com/txn2/mcp-data-platform/internal/bodyfind"
 	"github.com/txn2/mcp-data-platform/internal/bodyselect"
-	"github.com/txn2/mcp-data-platform/internal/formdata"
 	"github.com/txn2/mcp-data-platform/internal/inlinefit"
 	"github.com/txn2/mcp-data-platform/internal/listcut"
 	"github.com/txn2/mcp-data-platform/internal/pagewalk"
 	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/timeoutcap"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
@@ -66,23 +63,6 @@ var supportedMethods = map[string]bool{
 // MCP request lifecycle is not designed for hour-long operations.
 const maxTimeoutSeconds = 600
 
-// methodsAllowingBody is the set of methods for which an input body
-// is forwarded. GET and HEAD are explicitly excluded; some upstreams
-// reject GET-with-body and the model can move parameters to query
-// instead.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
-var methodsAllowingBody = map[string]bool{
-	http.MethodPost:   true,
-	http.MethodPut:    true,
-	http.MethodDelete: true,
-	http.MethodPatch:  true,
-	"PROPFIND":        true,
-	methodReport:      true,
-	"MOVE":            true,
-	"COPY":            true,
-}
-
 // InvokeInput is the parsed argument shape for api_invoke_endpoint.
 // Field names match the JSON schema.
 //
@@ -100,12 +80,14 @@ type InvokeInput struct {
 	Spec        string            `json:"spec,omitempty"`
 	PathParams  map[string]string `json:"path_params,omitempty"`
 	// Host is the additional host to send the call to (#3130); empty is the base URL's.
-	Host           string            `json:"host,omitempty"`
-	Query          map[string]any    `json:"query_params,omitempty"`
-	Headers        map[string]string `json:"headers,omitempty"`
-	Body           any               `json:"body,omitempty"`
-	Decode         string            `json:"decode,omitempty"`
-	TimeoutSeconds int               `json:"timeout_seconds,omitempty"`
+	Host    string            `json:"host,omitempty"`
+	Query   map[string]any    `json:"query_params,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    any               `json:"body,omitempty"`
+	// BodyRef names a stored file sent as the whole body (#3201).
+	BodyRef        string `json:"body_ref,omitempty"`
+	Decode         string `json:"decode,omitempty"`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
 	// Paginate, when set, makes the call a page walk (issue #1535): the
 	// gateway follows the response's pagination signal itself and returns
 	// the merged array. Absent, the signal is reported and not followed.
@@ -216,6 +198,8 @@ type InvokeOutput struct {
 	Hint       string `json:"hint,omitempty"`
 	DurationMs int64  `json:"duration_ms"`
 	Error      string `json:"error,omitempty"`
+	// FilesSent is each stored file the call sent, and its version (#3201).
+	FilesSent []requestbody.Sent `json:"files_sent,omitempty"`
 	// WalkStats is set on a page walk: pages_fetched, items_merged, and
 	// stopped_by. nil on a single-page call, so its output is unchanged.
 	*WalkStats
@@ -225,7 +209,7 @@ type InvokeOutput struct {
 // the call path can be tested without standing up a full Toolkit.
 //
 // specs is the connection's parsed OpenAPI catalog keyed by component
-// spec name. It is consulted by encodeBody to drive Content-Type
+// spec name. It is consulted by buildFilledRequest to drive Content-Type
 // negotiation from the operation's declared requestBody.content (see
 // issue #453); leaving it nil falls back to today's type-driven
 // heuristic and is the path test-only invocations take.
@@ -287,13 +271,15 @@ type catalogView struct {
 // time says which limit stopped it (#2210).
 func invoke(ctx context.Context, inv invocation, in InvokeInput) (InvokeOutput, error) {
 	timeout, capped := timeoutcap.Apply(cmp.Or(inv.cfg.CallTimeout, DefaultCallTimeout), min(in.TimeoutSeconds, maxTimeoutSeconds), timeoutcap.CappedByCallTimeout)
+	requestbody.Limit(ctx, timeout)
 	req, err := buildUpstreamRequest(ctx, inv.cfg, inv.auth, catalogView{specs: inv.specs, webdavRoutes: inv.webdavRoutes}, in)
 	if err != nil {
 		return InvokeOutput{}, err
 	}
 	// The time limit starts once the request is built: filling a one-time
 	// code can wait for its next period, and that wait is the platform's,
-	// never the upstream's (#2218).
+	// never the upstream's (#2218). A request that sends a stored file is
+	// already inside it, from the first file.
 	callCtx, cancel := context.WithTimeout(req.Context(), timeout)
 	defer cancel()
 	req = req.WithContext(callCtx)
@@ -311,7 +297,7 @@ func invoke(ctx context.Context, inv invocation, in InvokeInput) (InvokeOutput, 
 		decoder:       newResponseDecoder(in, inv.specs),
 		google:        inv.cfg.Google.Set,
 	})
-	out.Cap = capped
+	out.Cap, out.FilesSent = capped, requestbody.SentBy(ctx)
 	if out.Status == 0 {
 		out.Error = timeoutcap.Explain(out.Error, timeout, in.TimeoutSeconds, capped)
 	}
@@ -448,11 +434,11 @@ func buildUpstreamRequest(ctx context.Context, cfg Config, auth Authenticator, c
 	if cfg.FillSecrets {
 		var err error
 		if filled, err = fillSecrets(ctx, in); err != nil {
-			return nil, err
+			return nil, secretref.Plain(err)
 		}
 	}
 	req, err := buildFilledRequest(ctx, cfg, auth, cat, filled)
-	return req, redactedError(ctx, err)
+	return req, redactedError(ctx, secretref.Plain(err))
 }
 
 // buildFilledRequest is buildUpstreamRequest after the placeholders are
@@ -485,16 +471,17 @@ func buildFilledRequest(ctx context.Context, cfg Config, auth Authenticator, cat
 		return nil, err
 	}
 	declaredContentTypes := resolveDeclaredContentTypes(cat.specs, cat.webdavRoutes, method, in.Path)
-	enc, headers, err := encodeFor(sop, method, in, declaredContentTypes)
+	enc, headers, err := encodeFor(ctx, sop, requestbody.Input{
+		Method: method, Value: in.Body, Ref: in.BodyRef, Headers: in.Headers,
+		Declared: preferredContentType(declaredContentTypes), MaxFileMB: cfg.MaxFileMB,
+	})
 	if err != nil {
 		return nil, err
 	}
 	req, err := buildRequest(ctx, requestSpec{
 		method:        method,
 		url:           reqURL,
-		body:          enc.data,
-		contentType:   enc.contentType,
-		authoritative: enc.authoritative,
+		body:          enc,
 		headers:       headers,
 		staticHeaders: cfg.StaticHeaders,
 	})
@@ -593,165 +580,13 @@ func scalarToString(val any) string {
 
 // applicationJSON is the canonical content-type literal used across
 // the spec-driven negotiation logic; named so the same string isn't
-// repeated across encodeBody's branches and the catalog matcher.
+// repeated across the catalog matcher's branches.
 const applicationJSON = "application/json"
-
-// textPlainUTF8 is today's fallback Content-Type for string bodies
-// without a JSON signal. Pulled out as a constant for the same reason
-// as applicationJSON.
-const textPlainUTF8 = "text/plain; charset=utf-8"
 
 // headerContentType is the canonical Content-Type header name, named so
 // the literal isn't repeated across the request builder, the response
 // decoder, and the inlineability guard.
 const headerContentType = "Content-Type"
-
-// encodedBody is what encodeBody produces: the request bytes, the
-// Content-Type the gateway proposes for them, and whether that type is
-// authoritative over a caller-supplied Content-Type header.
-//
-// authoritative is true only for a gateway-assembled multipart body.
-// That Content-Type carries the boundary the bytes were written with,
-// so letting a caller's header stand in its place would send a body the
-// upstream parses as zero parts (issue #1296). Every other encoding
-// yields to the caller's header, which is what makes an explicit
-// Content-Type an escape hatch from catalog-driven negotiation.
-type encodedBody struct {
-	data          []byte
-	contentType   string
-	authoritative bool
-}
-
-// encodeFormData assembles a multipart/form-data body (internal/formdata),
-// whose generated boundary is authoritative over a caller's Content-Type.
-func encodeFormData(body any) (encodedBody, error) {
-	data, contentType, err := formdata.Encode(body)
-	if err != nil {
-		return encodedBody{}, err
-	}
-	return encodedBody{data: data, contentType: contentType, authoritative: true}, nil
-}
-
-// encodeBody serializes the body for an outbound HTTP request and
-// returns the Content-Type the gateway proposes to set. Selection
-// rules, in order (issues #453, #1296):
-//
-//  1. Method does not allow a body, or body is nil: nothing to send.
-//  2. The caller's headers already contain a Content-Type: emit the
-//     bytes using today's type-driven encoder and let buildRequest keep
-//     the caller's header — except for an object body under a pinned
-//     multipart/form-data, which is encoded as multipart because
-//     json.Marshal under a multipart header can only produce a body no
-//     upstream can read.
-//  3. The catalog declares application/json on the resolved operation
-//     and the caller did NOT set Content-Type:
-//     - object/array/scalar bodies marshal as JSON (unchanged from
-//     today's behavior),
-//     - string bodies that parse as JSON pass through verbatim with
-//     Content-Type: application/json (the new behavior, which closes
-//     the case where a tool-call layer pre-serialized the argument),
-//     - string bodies that do NOT parse as JSON fall back to
-//     text/plain (today's behavior preserved).
-//  4. The catalog declares multipart/form-data: the body is assembled
-//     by the multipart encoder, which refuses anything but an object
-//     with a message naming the shape it wants.
-//  5. The catalog declares a single other non-JSON media type and the
-//     body is a string: send verbatim with that media type.
-//  6. Anything else (no catalog match, no caller header): today's
-//     type-driven behavior, i.e. string to text/plain, anything else
-//     to application/json via json.Marshal.
-//
-// declaredContentTypes is the sorted slice returned by
-// resolveDeclaredContentTypes; an empty/nil slice means the operation
-// could not be located in the catalog. callerHeaders is the model's
-// per-call headers map; case-insensitive lookup is required because
-// the model can send "content-type" in any casing.
-func encodeBody(method string, body any, declaredContentTypes []string, callerHeaders map[string]string) (encodedBody, error) {
-	if body == nil || !methodsAllowingBody[method] {
-		return encodedBody{}, nil
-	}
-	if ct, ok := callerContentType(callerHeaders); ok {
-		return encodeBodyWithCallerType(ct, body)
-	}
-	pick := preferredContentType(declaredContentTypes)
-	switch {
-	case pick == "":
-		return encodeBodyTypeDriven(body)
-	case pick == applicationJSON:
-		return encodeBodyForJSONOperation(body)
-	case formdata.Is(pick):
-		return encodeFormData(body)
-	}
-	if s, ok := body.(string); ok {
-		return encodedBody{data: []byte(s), contentType: pick}, nil
-	}
-	return encodeBodyTypeDriven(body)
-}
-
-// encodeBodyWithCallerType handles the branch where the model pinned
-// Content-Type itself. The pin normally means "send my bytes as I typed
-// them", which is the type-driven encoder. The one exception is an
-// object body under multipart/form-data: there are no caller bytes to
-// respect — hand-assembling multipart through a JSON tool argument is
-// what issue #1296 showed does not survive — so the gateway encodes the
-// object and its own boundary replaces the caller's.
-func encodeBodyWithCallerType(contentType string, body any) (encodedBody, error) {
-	if _, isObject := body.(map[string]any); isObject && formdata.Is(contentType) {
-		return encodeFormData(body)
-	}
-	return encodeBodyTypeDriven(body)
-}
-
-// encodeBodyTypeDriven implements the pre-issue-#453 behavior: string
-// bodies emit text/plain verbatim, every other type marshals as JSON.
-// Reused on the "no catalog hint" and "caller-supplied Content-Type"
-// branches so the legacy behavior is preserved character-for-character.
-func encodeBodyTypeDriven(body any) (encodedBody, error) {
-	if s, ok := body.(string); ok {
-		return encodedBody{data: []byte(s), contentType: textPlainUTF8}, nil
-	}
-	encoded, jerr := json.Marshal(body)
-	if jerr != nil {
-		return encodedBody{}, fmt.Errorf("apigateway: encoding body as JSON: %w", jerr)
-	}
-	return encodedBody{data: encoded, contentType: applicationJSON}, nil
-}
-
-// encodeBodyForJSONOperation handles the "catalog declares JSON, no
-// caller header" branch. Non-string bodies marshal as JSON (today's
-// behavior). String bodies are probed with json.Unmarshal: a successful
-// parse means the caller already serialized JSON and the gateway should
-// hand the bytes through with application/json; a failed parse falls
-// back to text/plain so the existing fixture 3 case (literal text
-// payload that happens to be a string) is unchanged.
-func encodeBodyForJSONOperation(body any) (encodedBody, error) {
-	if s, ok := body.(string); ok {
-		var probe any
-		if err := json.Unmarshal([]byte(s), &probe); err == nil {
-			return encodedBody{data: []byte(s), contentType: applicationJSON}, nil
-		}
-		return encodedBody{data: []byte(s), contentType: textPlainUTF8}, nil
-	}
-	encoded, jerr := json.Marshal(body)
-	if jerr != nil {
-		return encodedBody{}, fmt.Errorf("apigateway: encoding body as JSON: %w", jerr)
-	}
-	return encodedBody{data: encoded, contentType: applicationJSON}, nil
-}
-
-// callerContentType returns the Content-Type the model pinned in its
-// per-call headers, and whether it set one at all. Lookup is
-// case-insensitive because the model can write "content-type",
-// "Content-Type", or any other casing and Go's http header set treats
-// them the same.
-func callerContentType(h map[string]string) (string, bool) {
-	for name, value := range h {
-		if strings.EqualFold(name, headerContentType) {
-			return value, true
-		}
-	}
-	return "", false
-}
 
 // resolveDeclaredContentTypes returns the sorted requestBody content
 // types the connection's OpenAPI catalog declares for the operation
@@ -769,7 +604,7 @@ func callerContentType(h map[string]string) (string, bool) {
 // across calls because Go's map iteration is randomized.
 //
 // nil specs (test-only invocations) and operations without a
-// requestBody both return nil so encodeBody falls back to its
+// requestBody both return nil so the body falls back to the
 // type-driven encoder.
 //
 // A real WebDAV verb (documented under a carrier method) or a nested
@@ -892,27 +727,21 @@ func resolveTimeout(requested int, defaultTimeout time.Duration) time.Duration {
 // signature stays under revive's argument-limit ceiling without
 // losing any of the data the request-building step needs.
 type requestSpec struct {
-	method      string
-	url         string
-	body        []byte
-	contentType string
-	// authoritative makes contentType override a Content-Type already
-	// present in headers/staticHeaders instead of yielding to it. Set
-	// for a gateway-assembled multipart body, whose boundary parameter
-	// is the only one matching the bytes (issue #1296).
-	authoritative bool
+	method string
+	url    string
+	// body carries its Content-Type, which overrides one already present in
+	// headers/staticHeaders when it is authoritative: a gateway-assembled
+	// multipart body, whose boundary parameter is the only one matching the
+	// bytes (issue #1296).
+	body          requestbody.Body
 	headers       map[string]string
 	staticHeaders map[string]string
 }
 
 func buildRequest(ctx context.Context, spec requestSpec) (*http.Request, error) {
-	var bodyReader io.Reader
-	if spec.body != nil {
-		bodyReader = bytes.NewReader(spec.body)
-	}
-	req, err := http.NewRequestWithContext(ctx, spec.method, spec.url, bodyReader)
+	req, err := spec.body.Request(ctx, spec.method, spec.url)
 	if err != nil {
-		return nil, fmt.Errorf("apigateway: building request: %w", err)
+		return nil, err
 	}
 	for name, value := range spec.headers {
 		req.Header.Set(name, value)
@@ -925,8 +754,8 @@ func buildRequest(ctx context.Context, spec requestSpec) (*http.Request, error) 
 	for name, value := range spec.staticHeaders {
 		req.Header.Set(name, value)
 	}
-	if spec.contentType != "" && (spec.authoritative || req.Header.Get(headerContentType) == "") {
-		req.Header.Set(headerContentType, spec.contentType)
+	if ct := spec.body.ContentType; ct != "" && (spec.body.Authoritative || req.Header.Get(headerContentType) == "") {
+		req.Header.Set(headerContentType, ct)
 	}
 	if req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "application/json, */*;q=0.5")
@@ -1003,6 +832,10 @@ func scrubTransportError(ctx context.Context, err error) string {
 // scrubURLError is the message of err with the URL's query and userinfo
 // dropped.
 func scrubURLError(err error) string {
+	if waiting := secretref.Waiting(err); waiting != nil {
+		// A sign-in the transport makes, refused before it was sent.
+		return waiting.Error()
+	}
 	var ue *url.Error
 	if !errors.As(err, &ue) {
 		return err.Error()
@@ -1064,6 +897,7 @@ func executeRequest(p execParams) (InvokeOutput, error) {
 	// the connection's pre-registered host; SSRF is defeated at the construction
 	// site even though gosec's taint analysis cannot see the runtime guards.
 	resp, err := p.client.Do(p.req)
+	requestbody.Answered(p.req)
 	duration := time.Since(start).Milliseconds()
 	if err != nil {
 		return InvokeOutput{Status: 0, Error: scrubTransportError(p.req.Context(), err), DurationMs: duration}, nil

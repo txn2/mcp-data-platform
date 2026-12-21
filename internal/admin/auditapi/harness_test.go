@@ -12,9 +12,11 @@ import (
 
 // mockAuditQuerier is the canned-result double for EventQuerier.
 type mockAuditQuerier struct {
-	queryResult         []audit.Event
-	queryErr            error
-	countResult         int
+	queryResult []audit.Event
+	queryErr    error
+	countResult int
+	// countFailed is what a count of the failed calls answers.
+	countFailed         int
 	countErr            error
 	distinctResult      []string
 	distinctErr         error
@@ -30,7 +32,10 @@ func (m *mockAuditQuerier) Query(_ context.Context, filter audit.QueryFilter) ([
 	return m.queryResult, m.queryErr
 }
 
-func (m *mockAuditQuerier) Count(_ context.Context, _ audit.QueryFilter) (int, error) {
+func (m *mockAuditQuerier) Count(_ context.Context, f audit.QueryFilter) (int, error) {
+	if f.Success != nil && !*f.Success {
+		return m.countFailed, m.countErr
+	}
 	return m.countResult, m.countErr
 }
 

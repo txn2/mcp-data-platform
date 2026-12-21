@@ -7,9 +7,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -44,19 +42,4 @@ func TestRunResult_Checkpoint(t *testing.T) {
 
 	run.StateCheckpoint = false
 	assert.NotContains(t, runview.Result(sc, run), "state_checkpoint")
-}
-
-// TestAddGateNotes_Warnings hands the author what the lint warned about on a
-// save it went through with.
-func TestAddGateNotes_Warnings(t *testing.T) {
-	out := map[string]any{}
-	addGateNotes(out, "src", scriptsave.Result{Lint: scriptlint.Result{
-		Source:   "src",
-		Warnings: []scriptrun.Finding{{Rule: scriptlint.RuleStateDiscardedOnFail, Line: 3}},
-	}})
-	assert.Len(t, out["warnings"], 1)
-
-	none := map[string]any{}
-	addGateNotes(none, "src", scriptsave.Result{Lint: scriptlint.Result{Source: "src"}})
-	assert.NotContains(t, none, "warnings")
 }

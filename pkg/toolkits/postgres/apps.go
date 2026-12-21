@@ -132,7 +132,7 @@ func addPartCall(connection, schema string) string {
 func (t *Toolkit) migratedSchemas(ctx context.Context, connection string) ([]string, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return nil, fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
+		return nil, t.notFound(connection)
 	}
 	seen := map[string]bool{}
 	if t.migrations != nil {
@@ -606,7 +606,7 @@ func (c *conn) identityPool(ctx context.Context, id Identity) (*pgxpool.Pool, er
 func (t *Toolkit) IsMember(ctx context.Context, connection, member, role string) (bool, error) {
 	c, ok := t.lookup(connection)
 	if !ok {
-		return false, fmt.Errorf("appdb: no application database named %q: %w", connection, ErrConnectionNotFound)
+		return false, t.notFound(connection)
 	}
 	var memberExists, roleExists bool
 	if err := c.roleQ().QueryRow(ctx, roleExistsSQL, member).Scan(&memberExists); err != nil {

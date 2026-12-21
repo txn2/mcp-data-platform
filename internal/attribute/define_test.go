@@ -1,7 +1,10 @@
 package attribute_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -27,12 +30,86 @@ func TestDefinitionsTakeAnAdministrator(t *testing.T) {
 			_, err := s.Merge(ctx, lead, "client-project.service-level", "standard", "priority")
 			return err
 		},
-		"groups":     func() error { return s.OrderGroups(ctx, lead, nil) },
-		"attributes": func() error { return s.OrderAttributes(ctx, lead, "client-project", nil) },
-		"catalog":    func() error { _, err := s.Catalog(ctx, lead); return err },
+		"delete":                       func() error { return s.DeleteGroup(ctx, lead, "client-project") },
+		"delete one that is not there": func() error { return s.DeleteGroup(ctx, lead, "none") },
+		"groups":                       func() error { return s.OrderGroups(ctx, lead, nil) },
+		"attributes":                   func() error { return s.OrderAttributes(ctx, lead, "client-project", nil) },
+		"catalog":                      func() error { _, err := s.Catalog(ctx, lead); return err },
 	} {
 		require.ErrorIs(t, call(), attribute.ErrNotAllowed, what)
 	}
+}
+
+// TestDeleteGroup: a group items use is refused with how many and how, and
+// one none uses goes with its attributes, recorded by name.
+func TestDeleteGroup(t *testing.T) {
+	s := filled(t)
+	recorded := []map[string]any{}
+	s.Record = func(_ context.Context, _ attribute.Who, action string, detail map[string]any) {
+		if action == "delete_attribute_group" {
+			recorded = append(recorded, detail)
+		}
+	}
+	var inUse *attribute.InUseError
+	require.ErrorAs(t, s.DeleteGroup(ctx, admin, "client-project"), &inUse)
+	assert.Contains(t, inUse.Error(), "use")
+	assert.Empty(t, recorded)
+	require.ErrorIs(t, s.DeleteGroup(ctx, admin, "none"), attribute.ErrNotFound)
+
+	g, err := s.SaveGroup(ctx, admin, attribute.Group{Label: "Launch checks", Kinds: []string{"site"}}, true)
+	require.NoError(t, err)
+	_, err = s.SaveAttribute(ctx, admin, g.Key, attribute.Attribute{Label: "Reviewer", Type: attribute.TypePerson}, true)
+	require.NoError(t, err)
+	require.NoError(t, s.DeleteGroup(ctx, admin, g.Key))
+	assert.Equal(t, []map[string]any{{"group": "launch-checks", "label": "Launch checks"}}, recorded)
+	groups, err := s.Catalog(ctx, admin)
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(groups, func(g attribute.Group) bool { return g.Key == "launch-checks" }))
+	require.ErrorIs(t, s.DeleteGroup(ctx, admin, g.Key), attribute.ErrNotFound)
+
+	s, held := service(t)
+	held.Err = errors.New("down")
+	require.ErrorIs(t, s.DeleteGroup(ctx, admin, "client-project"), held.Err)
+}
+
+// used is a store whose delete finds the group used, or fails.
+type used struct {
+	attribute.Repo
+	usage attribute.Usage
+	err   error
+}
+
+func (u used) DeleteGroup(context.Context, string) (attribute.Usage, error) { return u.usage, u.err }
+
+// TestDeleteGroupSaysWhatUsesIt: the refusal counts the items that have the
+// group, the projects a group on every project has a value on, and the items it
+// was removed from that keep one.
+func TestDeleteGroupSaysWhatUsesIt(t *testing.T) {
+	const clearFirst = " Clear them first, or retire its attributes to stop them being offered."
+	for _, tc := range []struct {
+		everywhere     bool
+		added, holding map[string]int
+		says           string
+	}{
+		{false, map[string]int{"project": 14}, map[string]int{"site": 1}, "15 items use it: 14 projects have the group, and 1 site it was removed from still holds a value."},
+		{false, map[string]int{"knowledge_page": 1}, nil, "1 item uses it: 1 knowledge page has the group."},
+		{false, map[string]int{"site": 2, "project": 1}, map[string]int{"asset": 3}, "6 items use it: 1 project and 2 sites have the group, and 3 assets it was removed from still hold a value."},
+		{true, nil, map[string]int{"project": 2, "site": 1}, "3 items use it: 2 projects hold a value, and 1 site it was removed from still holds a value."},
+		{true, nil, map[string]int{"project": 1}, "1 item uses it: 1 project holds a value."},
+		{false, map[string]int{"elsewhere": 1}, nil, "1 item uses it: 1 elsewhere has the group."},
+	} {
+		s, _ := service(t)
+		g, err := s.SaveGroup(ctx, admin, attribute.Group{Label: "Billing", Kinds: []string{"project", "site"}, EveryProject: tc.everywhere}, true)
+		require.NoError(t, err)
+		s.Repo = used{Repo: s.Repo, usage: attribute.Usage{Added: tc.added, Holding: tc.holding}}
+		err = s.DeleteGroup(ctx, admin, g.Key)
+		var inUse *attribute.InUseError
+		require.ErrorAs(t, err, &inUse)
+		assert.Equal(t, tc.says+clearFirst, inUse.Msg)
+	}
+	s, _ := service(t)
+	s.Repo = used{Repo: s.Repo, err: errors.New("down")}
+	require.EqualError(t, s.DeleteGroup(ctx, admin, "client-project"), "down")
 }
 
 // TestSaveGroup: a key made from the name that never changes, the names that

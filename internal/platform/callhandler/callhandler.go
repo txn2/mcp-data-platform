@@ -52,10 +52,12 @@ const (
 const (
 	DefaultTimeoutMS = 2000
 	MaxTimeoutMS     = 60000
-	maxOperations    = 50
-	maxPeople        = 200
-	maxConditions    = 10
-	maxProtected     = 50
+	// MaxPlanMargin is the most, in percent, a planned run may go over.
+	MaxPlanMargin = 100
+	maxOperations = 50
+	maxPeople     = 200
+	maxConditions = 10
+	maxProtected  = 50
 )
 
 // ErrInvalid is a handler that names something wrongly.
@@ -95,11 +97,18 @@ type Handler struct {
 	Writes     map[string]bool `json:"writes"`
 	Protected  []string        `json:"protected"`
 	Order      int             `json:"order"`
-	Enabled    bool            `json:"enabled"`
-	CreatedBy  string          `json:"created_by"`
-	UpdatedBy  string          `json:"updated_by"`
-	CreatedAt  time.Time       `json:"created_at"`
-	UpdatedAt  time.Time       `json:"updated_at"`
+	// Plan has a policy hold a whole automation run to one approval (#2438):
+	// the first write it matches in a scripted run, and every write after it,
+	// is recorded and not made, and the run asks once for all of them.
+	Plan bool `json:"plan"`
+	// PlanMargin is how far past its planned counts, in percent, a run that
+	// has to be executed again after approval may go.
+	PlanMargin int       `json:"plan_margin"`
+	Enabled    bool      `json:"enabled"`
+	CreatedBy  string    `json:"created_by"`
+	UpdatedBy  string    `json:"updated_by"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // IsKind reports whether name is a tool-call handler kind.
@@ -208,6 +217,20 @@ func (h *Handler) validatePolicy() error {
 	if len(h.Protected) > 0 {
 		return invalid("protected fields are a transform's; a policy protects nothing")
 	}
+	if h.PlanMargin < 0 || h.PlanMargin > MaxPlanMargin {
+		return invalid("plan_margin must be between 0 and %d percent", MaxPlanMargin)
+	}
+	if h.PlanMargin > 0 && !h.Plan {
+		return invalid("plan_margin is what a planned run may go over by when it runs again; it needs plan to be true")
+	}
+	return nil
+}
+
+// noPlan refuses planning on a handler that is not a policy.
+func (h *Handler) noPlan() error {
+	if h.Plan || h.PlanMargin != 0 {
+		return invalid("plan and plan_margin are a policy's: a %s holds no call", h.Kind)
+	}
 	return nil
 }
 
@@ -225,7 +248,7 @@ func (h *Handler) validateTransform() error {
 	if h.ItemsPath != "" {
 		return invalid("items_path is a policy's: it counts what a call carries")
 	}
-	return nil
+	return h.noPlan()
 }
 
 func (h *Handler) validateWatch() error {
@@ -235,7 +258,7 @@ func (h *Handler) validateWatch() error {
 	if len(h.Protected) > 0 || h.ItemsPath != "" {
 		return invalid("a watch reads the call; protected fields and items_path are not its")
 	}
-	return nil
+	return h.noPlan()
 }
 
 // cleanList trims entries, drops empty ones and duplicates, and folds case

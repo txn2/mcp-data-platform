@@ -49,6 +49,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -81,6 +82,10 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// the same limits and the same identity a run has. Built first because
 	// its token issuer (#2175) answers runs and drafts as well.
 	endpoints := epwire.Build(endpointDeps(deps))
+	// Runs that wait: for a file's version to be approved (#2439), and for one
+	// approval to cover their planned writes (#2438). Both are filed in the
+	// queue the endpoints' approvals are.
+	gate := gateOver(deps, endpoints)
 	scripts := scriptexec.New(scriptexec.Config{
 		DB:           deps.DB,
 		Environments: environments(deps.DB),
@@ -106,6 +111,9 @@ func Wire(deps Deps) *scriptexec.Handle {
 		},
 		Audit:   deps.Audit,
 		Sources: deps.Sources,
+		Gate:    gate,
+		// The runs each new version of a file starts (#2439).
+		DataEvents: dataEvents(deps.DB),
 		// The subject a run's author authenticates as, so the run files
 		// managed resources where that person's own session does (#1677).
 		Subjects: deps.Subjects,
@@ -162,6 +170,9 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// Tool-call handlers (#2436, #2634, #2635): policies, transforms and
 	// watches an administrator binds to a connection's calls.
 	callHandlers := wireCallHandlers(deps, endpoints, layer)
+	if callHandlers != nil {
+		gate.PlansWhile(callHandlers.Evaluator.Index.Plans)
+	}
 	// Integrations (#2659): an operation's script, chosen by an
 	// administrator, called when its items change and on a timer.
 	wireIntegrations(deps, endpoints, sites)
@@ -173,6 +184,8 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// A draft of a script not yet an application's part runs in the
 	// application it names (#2709).
 	layer.SetDraftApplications(appstore.DraftIn(deps.DB))
+	// locate over an application's scripts (#3200).
+	layer.SetApplicationScripts(appstore.ScriptsOf(deps.DB))
 	// update rename_to renames a script (#2875).
 	renamer := ScriptRenamer(deps.DB, endpoints, deps.Audit, deps.Authority)
 	if renamer != nil {
@@ -389,6 +402,9 @@ type Deps struct {
 	// Sources reads managed-resource text a script is saved from or loads
 	// (#2113, #2114). Nil refuses both.
 	Sources *scriptsrc.Reader
+	// Files finds a stored file a call names, as its caller (#3201): what a
+	// planned call's files are held at (#2438).
+	Files storedfile.Finder
 	// Authority resolves what the roles a run presents act as (#2080).
 	Authority scriptexec.Authority
 

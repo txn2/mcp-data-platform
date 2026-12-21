@@ -190,7 +190,7 @@ func applyAuditFilter(qb sq.SelectBuilder, filter audit.QueryFilter) sq.SelectBu
 		qb = qb.Where(sq.LtOrEq{colTimestamp: *filter.EndTime})
 	}
 	if filter.Success != nil {
-		qb = qb.Where(sq.Eq{colSuccess: *filter.Success})
+		qb = qb.Where(outcome(*filter.Success))
 	}
 	if filter.Search != "" {
 		like := "%" + filter.Search + "%"

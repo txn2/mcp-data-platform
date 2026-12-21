@@ -100,6 +100,8 @@ describe("the compare helpers", () => {
     expect(comparable("text/csv")).toBe(true);
     expect(comparable("application/json")).toBe(true);
     expect(comparable("image/svg+xml")).toBe(true);
+    expect(comparable("application/sql")).toBe(true);
+    expect(comparable("application/octet-stream", "stores.csv")).toBe(true);
     expect(comparable("application/pdf")).toBe(false);
     expect(hasRenderedText("text/html")).toBe(true);
     expect(hasRenderedText("text/csv")).toBe(false);

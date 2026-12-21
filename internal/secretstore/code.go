@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/totp"
 )
 
@@ -80,6 +81,9 @@ func (s *Store) Code(ctx context.Context, name string) (CurrentCode, error) {
 	}
 	if sec.Kind != KindTOTP {
 		return CurrentCode{}, fmt.Errorf("secret %q holds a value: %w", name, ErrNotTOTP)
+	}
+	if sec.Waiting {
+		return CurrentCode{}, &secretref.WaitingError{Secret: name}
 	}
 	now := s.now()
 	counter := sec.TOTP.Counter(now)

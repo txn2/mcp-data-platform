@@ -229,6 +229,7 @@ func (s *Service) callFields(ctx context.Context, sc *script.Script, h callhandl
 		"everyone":   h.Everyone(),
 		"conditions": nonNilConds(h.Conditions), settingArgs: h.Args, "timeout_ms": h.TimeoutMS, "on_failure": h.OnFailure,
 		"items_path": h.ItemsPath, "writes": h.Writes, "protected": h.Protected, "order": h.Order,
+		"plan": h.Plan, "plan_margin": h.PlanMargin,
 		fieldEnabled: h.Enabled, "contract": callhandler.Contract(h.Kind), fieldCreatedBy: h.CreatedBy,
 	}
 	if s.Versions != nil {

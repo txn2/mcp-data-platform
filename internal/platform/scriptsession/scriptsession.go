@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/inprocess"
 	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/mcpobs"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 )
 
@@ -36,8 +37,12 @@ const TextResultKey = "text"
 // The exceptions are an application database (#2428, #2402), whose calls
 // IsAppDBCall names are answered here against the connection's pool and never
 // reach the server, and a resource read (#2616), answered by the session's own
-// resources/read.
+// resources/read, and platform.require_approved (#2439), answered by the
+// installed FileGate.
 type SessionCaller struct {
+	// ctx is the session's own, which carries who the script runs as and the
+	// run it is: what answers a host call reads both from it.
+	ctx     context.Context
 	session *mcp.ClientSession
 	appdb   *appdbCaller
 	// maxRead bounds a resource read; zero is MaxResourceReadBytes.
@@ -58,6 +63,10 @@ func Connect(ctx context.Context, server *mcp.Server, label string) (*SessionCal
 	if server == nil {
 		return nil, nil, errors.New("script execution is unavailable on this deployment")
 	}
+	if producedby.RunOf(ctx) == nil {
+		// Not a saved run, and still held to a version it is approved to read.
+		ctx = producedby.InRun(ctx, &producedby.Run{})
+	}
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
 	serverSession, err := server.Connect(ctx, &limitedTransport{
 		Transport: serverTransport, maxResult: MaxToolResultBytes, maxFrame: maxFrameBytes,
@@ -75,7 +84,7 @@ func Connect(ctx context.Context, server *mcp.Server, label string) (*SessionCal
 		return nil, nil, fmt.Errorf("opening a script session: %w", err)
 	}
 	appdb := newAppDBCaller(ctx)
-	return &SessionCaller{session: session, appdb: appdb}, func() {
+	return &SessionCaller{ctx: ctx, session: session, appdb: appdb}, func() {
 		appdb.close()
 		_ = session.Close()
 		_ = serverSession.Close()
@@ -99,12 +108,12 @@ func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[stri
 		return c.readResource(ctx, args)
 	case ResourceRecord:
 		return c.recordResource(ctx, args)
+	case ApprovalRequire:
+		return c.requireApproved(args)
 	}
-	params := &mcp.CallToolParams{Name: name, Arguments: args}
-	// Where in the script the call was made (#1907), for the audit row.
-	if site := scriptcallsite.From(ctx); site != nil {
-		params.Meta = mcp.Meta{scriptcallsite.MetaKey: site}
-	}
+	// Where in the script the call was made (#1907), for the audit row, and the
+	// versions of the files an earlier attempt of it sent (#3201).
+	params := &mcp.CallToolParams{Name: name, Arguments: args, Meta: scriptcallsite.Meta(ctx)}
 	// The run's trace (#1897): the session is in-process, so the call's span
 	// finds its parent in _meta or not at all.
 	params.Meta = mcpobs.WithTraceMeta(ctx, params.Meta)
@@ -115,6 +124,7 @@ func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[stri
 		}
 		return nil, fmt.Errorf("calling %s: %w", name, err)
 	}
+	scriptcallsite.Answered(ctx, res.Meta)
 	jsonnum.Plain(res.StructuredContent)
 	if res.IsError {
 		return nil, refusalError(res)

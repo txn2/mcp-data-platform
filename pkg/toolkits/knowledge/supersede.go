@@ -64,8 +64,8 @@ func SupersedeInsight(ctx context.Context, store InsightStore, pages PageLookup,
 	if !ok {
 		return ErrSupersedeUnavailable
 	}
-	insight, err := store.Get(ctx, id)
-	if err != nil || insight == nil {
+	insight, err := openInsight(ctx, store, id)
+	if err != nil {
 		return fmt.Errorf("superseding %s: %w", id, ErrInsightNotFound)
 	}
 	if err := ValidateStatusTransition(insight.Status, StatusSuperseded); err != nil {

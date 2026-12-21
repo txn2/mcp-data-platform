@@ -143,7 +143,7 @@ func TestSetEnvironment(t *testing.T) {
 	epID, _ := ep[fieldHandler].(string)
 	svc.Environments = everyScript{}
 	_, err = svc.SetEnvironment(ctx, epID, "dev", admin)
-	require.ErrorContains(t, err, "only a schedule or webhook handler")
+	require.ErrorContains(t, err, "only a schedule, webhook or data handler")
 }
 
 // everyScript holds every script in an application with dev.

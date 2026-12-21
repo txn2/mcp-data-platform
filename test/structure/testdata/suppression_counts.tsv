@@ -2,7 +2,7 @@
 # TestSuppressionCounts holds each count equal to the tree, and
 # `make ratchet-check` refuses one above the merge base's, so they only fall.
 #nosec	455
-bodyclose	2
+bodyclose	1
 containedctx	20
 dupl	2
 err113	1
@@ -10,7 +10,7 @@ errcheck	201
 errchkjson	4
 errorlint	4
 forcetypeassert	2
-gochecknoglobals	96
+gochecknoglobals	95
 goconst	1
 gocritic	4
 gosec	37
@@ -25,4 +25,4 @@ staticcheck	2
 tagliatelle	3
 unparam	4
 unused	5
-wrapcheck	320
+wrapcheck	317

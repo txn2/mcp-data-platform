@@ -281,11 +281,12 @@ func Live(reg *registry.Registry) *postgreskit.Toolkit {
 }
 
 // hasConnection reports whether name is an application database connection,
-// one another replica saved a moment ago included (#2662).
+// one another replica saved a moment ago included (#2662), and one that waits
+// for a secret's value (#3199): an application can be set up on it now.
 func hasConnection(reg *registry.Registry) func(ctx context.Context, name string) bool {
 	return func(ctx context.Context, name string) bool {
 		pg := Live(reg)
-		return pg != nil && pg.ServesConnection(ctx, name)
+		return pg != nil && pg.KnowsConnection(ctx, name)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptcontract"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/several"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
@@ -123,7 +124,8 @@ type manageScriptInput struct {
 
 	// Application is the application a run_draft of a script that is not yet
 	// one of its parts runs in (#2709): its first environment's schema and
-	// role, so unqualified SQL reads that environment's tables.
+	// role, so unqualified SQL reads that environment's tables. On locate it
+	// is the one whose scripts are searched (#3200).
 	Application string `json:"application,omitempty"`
 
 	// ChangeSummary and UserAgreed carry a behavior change on a save (#1942):
@@ -184,6 +186,7 @@ type manageScriptInput struct {
 	// The handler commands' fields (#2441), an endpoint handler's settings
 	// (#2171), and list's library filter (#2273).
 	handlercmd.Target
+	handlercmd.DataSettings
 	epcmd.Input
 	scriptshare.ListInput
 	// A tool-call handler's settings and handler_test's call (#2436).
@@ -192,6 +195,8 @@ type manageScriptInput struct {
 	epcall.Sent
 	// update's rename (#2875).
 	scriptrename.Fields
+	// The scripts of a locate or a patch over several (#3200).
+	several.Named
 }
 
 // RegisterTool registers manage_script and, where the deployment can execute
@@ -297,6 +302,15 @@ var sourceRefCommands = map[string]bool{cmdCreate: true, cmdUpdate: true, cmdVal
 func errorResult(msg string) *mcp.CallToolResult {
 	result := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
 	return result
+}
+
+// refusalText is the message of a tool error result, "" for none.
+func refusalText(res *mcp.CallToolResult) string {
+	if res == nil || len(res.Content) == 0 {
+		return ""
+	}
+	text, _ := res.Content[0].(*mcp.TextContent)
+	return text.Text
 }
 
 // jsonResult creates a JSON tool result.

@@ -116,6 +116,14 @@ const hostSchemaProperty = `
       "description": "Optional: one of the connection's additional hosts (list_connections shows them) to send the call to, with its authentication. Empty sends it to the base URL's host. A path written as a whole URL names its host instead. Any other host is refused."
     },`
 
+// bodyRefSchemaProperty is the `body_ref` parameter api_invoke_endpoint and
+// api_export take (#3201).
+const bodyRefSchemaProperty = `
+    "body_ref": {
+      "type": "string",
+      "description": "Optional: a stored file sent as the whole request body, in place of body: a resource or an asset by reference (mcp:resource:<id>, mcp:asset:<id>), or a resource by its address. It is read as you, streamed, and sent under a Content-Type in headers or else the file's own. Send body or body_ref, not both. On an operation that takes multipart/form-data the file goes in a part instead (content_ref in body). The answer's files_sent names the version sent, its size and its SHA-256. The connection's max_file_mb is the largest file it sends. Not with paginate."
+    },`
+
 // findSchemaProperties are the `find` and `pattern` parameters of
 // api_invoke_endpoint (#3118).
 const findSchemaProperties = `
@@ -177,8 +185,8 @@ var Export = json.RawMessage(`{
       "additionalProperties": {"type": "string"}
     },
     "body": {
-      "description": "Optional request body. Same encoding rules as api_invoke_endpoint."
-    },
+      "description": "Optional request body. Same encoding rules as api_invoke_endpoint, content_ref in a multipart part included."
+    },` + bodyRefSchemaProperty + `
     "timeout_seconds": {
       "type": "integer",
       "minimum": 1,
@@ -260,8 +268,8 @@ var Invoke = json.RawMessage(`{
       "additionalProperties": {"type": "string"}
     },
     "body": {
-      "description": "Optional request body. When the connection's OpenAPI catalog declares application/json on the resolved operation, objects/arrays are JSON-encoded and strings that parse as JSON pass through verbatim, both with Content-Type: application/json. Strings that do not parse as JSON, and bodies on operations the catalog does not declare, fall back to: objects/arrays as application/json, strings as text/plain. When the catalog declares multipart/form-data, pass an object of form fields: a scalar becomes a text field, an array becomes one part per element, and a file part is {\"filename\": \"data.csv\", \"content_type\": \"text/csv\", \"content\": \"...\"} — use \"content_base64\" instead of \"content\" for binary. The platform generates the multipart boundary, so never assemble a multipart body by hand or set its Content-Type. An explicit Content-Type in headers otherwise wins. Ignored for GET, HEAD, and MKCOL."
-    },
+      "description": "Optional request body. When the connection's OpenAPI catalog declares application/json on the resolved operation, objects/arrays are JSON-encoded and strings that parse as JSON pass through verbatim, both with Content-Type: application/json. Strings that do not parse as JSON, and bodies on operations the catalog does not declare, fall back to: objects/arrays as application/json, strings as text/plain. When the catalog declares multipart/form-data, pass an object of form fields: a scalar becomes a text field, an array becomes one part per element, and a file part is {\"filename\": \"data.csv\", \"content_type\": \"text/csv\", \"content\": \"...\"} — use \"content_base64\" instead of \"content\" for binary, or \"content_ref\" for a stored file: {\"content_ref\": \"mcp:resource:<id>\"} sends that resource or asset, read as you, under its own filename and type unless you set them. The platform generates the multipart boundary, so never assemble a multipart body by hand or set its Content-Type. An explicit Content-Type in headers otherwise wins. Ignored for GET, HEAD, and MKCOL."
+    },` + bodyRefSchemaProperty + `
     "decode": {
       "type": "string",
       "enum": ["auto", "json", "xml", "text"],

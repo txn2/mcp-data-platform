@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,6 +65,31 @@ func TestImport_OneScheduleEachEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	_, schedules, _ = into.held("shop-api")
 	assert.Len(t, schedules, 2, "a second import matches each environment's schedule, adding none")
+}
+
+// A bundle's schedule takes the place of the one the script holds that fires
+// with it, however either is written (#3223).
+func TestImport_ARespelledScheduleIsTheOneHeld(t *testing.T) {
+	w := source(t)
+	w.schedules = map[string]*script.Schedule{"sched_1": {ID: "sched_1", ScriptID: apiID, CronSpec: "0 0 * * *", Timezone: "UTC", Enabled: true}}
+	_, err := bundler(w).Export(context.Background(), admin, "shop", 0)
+	require.NoError(t, err)
+
+	into := newWorld()
+	b := bundler(into)
+	b.Reader = reader{string(w.landed)}
+	_, err = b.Import(adminCtx(), admin, "mcp:resource:r1", fullMap)
+	require.NoError(t, err)
+	_, first, _ := into.held("shop-api")
+	require.Len(t, first, 1)
+
+	b.Reader = reader{strings.ReplaceAll(string(w.landed), "0 0 * * *", "@daily")}
+	_, err = b.Import(adminCtx(), admin, "mcp:resource:r1", fullMap)
+	require.NoError(t, err)
+	_, schedules, _ := into.held("shop-api")
+	require.Len(t, schedules, 1, "the respelled schedule adds none")
+	assert.Equal(t, first[0].ID, schedules[0].ID)
+	assert.Equal(t, "@daily", schedules[0].CronSpec, "and reads as the bundle has it")
 }
 
 // An application here without the schedule's environment takes the schedule

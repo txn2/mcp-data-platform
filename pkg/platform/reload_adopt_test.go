@@ -44,3 +44,30 @@ func TestReloadConnectionLocal_UpsertAdoptsOnAnAdopter(t *testing.T) {
 		}
 	}
 }
+
+// TestReloadConnectionLocal_ADeclaredConnectionRunsOnTheFilesConfig: a peer
+// announces a connection the configuration file declares when a secret it
+// names gets its value (#3199). It is put into service from the file, not from
+// its row, which connbackfill seeds with no configuration at all.
+func TestReloadConnectionLocal_ADeclaredConnectionRunsOnTheFilesConfig(t *testing.T) {
+	const kind, name = graphqlkit.Kind, "erp"
+	tk := &adoptingConnMgr{recordingConnMgr{kind: kind}}
+	reg := registry.NewRegistry()
+	if err := reg.Register(tk); err != nil {
+		t.Fatalf("register toolkit: %v", err)
+	}
+	cfg := &Config{Toolkits: map[string]any{kind: map[string]any{"instances": map[string]any{
+		name: map[string]any{"endpoint_url": "https://erp.example.com/graphql"},
+	}}}}
+	cfg.SnapshotDeclaredConnections()
+	p := &Platform{
+		config: cfg, toolkitRegistry: reg,
+		connectionStore: configurableConnStore{inst: &ConnectionInstance{Kind: kind, Name: name, Config: map[string]any{}}},
+	}
+
+	p.reloadConnectionLocal(kind, name, ReloadUpsert.String())
+
+	if len(tk.addConfigs) != 1 || tk.addConfigs[0]["endpoint_url"] != "https://erp.example.com/graphql" {
+		t.Errorf("adopted %v, want the file's configuration", tk.addConfigs)
+	}
+}

@@ -133,7 +133,7 @@ func mayDecideCall(actor Actor, r *Request) error {
 		return nil
 	}
 	if strings.EqualFold(actor.Email, r.RequesterEmail) {
-		return fmt.Errorf("you asked for this call; someone its policies name, or an administrator, decides it: %w", ErrNotAllowed)
+		return fmt.Errorf("you asked for this %s; someone its policies name, or an administrator, decides it: %w", r.SubjectKind, ErrNotAllowed)
 	}
 	if !namedApprover(actor, r) {
 		return fmt.Errorf("only %s or an administrator decide this request: %w", strings.Join(r.Approvers, ", "), ErrNotAllowed)
@@ -153,9 +153,11 @@ func namedApprover(actor Actor, r *Request) bool {
 }
 
 // mayRead reports whether actor may read r: an administrator, its requester,
-// or someone a call request's policies name.
+// someone it names to decide it, or the owner of another automation that needs
+// the file version it is about.
 func mayRead(actor Actor, r *Request) bool {
-	return actor.Admin || strings.EqualFold(r.RequesterEmail, actor.Email) || (r.SubjectKind == SubjectCall && namedApprover(actor, r))
+	return actor.Admin || strings.EqualFold(r.RequesterEmail, actor.Email) || r.needs(actor.Email) ||
+		(approversDecide(r) && namedApprover(actor, r))
 }
 
 // decideCall records the decision on a call request: approved, an allowance
@@ -258,6 +260,8 @@ var purposeSentences = map[string]func(r *Request) string{
 		}
 		return fmt.Sprintf("%d %s call(s) on %s, which a policy held", r.CallsAsked, op, r.CallConnection)
 	},
+	PurposePlanSend: describePlan,
+	PurposeFileRead: describeFile,
 	PurposeCallHandler: func(r *Request) string {
 		return fmt.Sprintf("version %d of %s to run as a policy, transform or watch", r.Version, r.ScriptName)
 	},
@@ -297,13 +301,28 @@ var purposeSentences = map[string]func(r *Request) string{
 	},
 }
 
-// MayDecide reports whether actor may decide r (#2907): a call request is
-// decided by the approvers its policies name or an administrator, never by
-// its requester unless an administrator (mayDecideCall); every other request
-// by an administrator.
+// approversDecide reports whether the approvers a request names decide it: a
+// held call (#2437), a plan (#2438) and a file version (#2439).
+func approversDecide(r *Request) bool {
+	return r.SubjectKind == SubjectCall || r.holdsRuns()
+}
+
+// mayDecideNamed refuses an actor who may not decide a request the approvers
+// it names decide.
+func mayDecideNamed(actor Actor, r *Request) error {
+	if r.SubjectKind == SubjectFile {
+		return mayDecideFile(actor, r)
+	}
+	return mayDecideCall(actor, r)
+}
+
+// MayDecide reports whether actor may decide r (#2907): a call, a plan or a
+// file version is decided by the approvers it names or an administrator, never
+// by its requester unless an administrator (mayDecideNamed); every other
+// request by an administrator.
 func MayDecide(actor Actor, r *Request) bool {
-	if r.SubjectKind == SubjectCall {
-		return mayDecideCall(actor, r) == nil
+	if approversDecide(r) {
+		return mayDecideNamed(actor, r) == nil
 	}
 	return actor.Admin
 }

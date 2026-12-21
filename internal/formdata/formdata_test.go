@@ -2,12 +2,17 @@ package formdata
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 )
 
 // encoded is one encoding, as the tests below read it.
@@ -20,7 +25,24 @@ type encoded struct {
 // encodeBody runs Encode; every body it assembles is authoritative, since the
 // boundary is generated here.
 func encodeBody(body any) (encoded, error) {
-	data, contentType, err := Encode(body)
+	return encodeWith(body, nil)
+}
+
+// encodeWith is encodeBody with the files a content_ref names, the segments
+// joined as they are sent.
+func encodeWith(body any, open Opener) (encoded, error) {
+	segments, contentType, err := Encode(body, open)
+	var data []byte
+	for _, s := range segments {
+		data = append(data, s.Data...)
+		if s.File != nil {
+			held, readErr := io.ReadAll(s.File.Bytes(context.Background()))
+			if readErr != nil {
+				return encoded{}, fmt.Errorf("reading the part's file: %w", readErr)
+			}
+			data = append(data, held...)
+		}
+	}
 	return encoded{data: data, contentType: contentType, authoritative: err == nil}, err
 }
 
@@ -340,7 +362,41 @@ func TestEncode_Errors(t *testing.T) {
 			body: map[string]any{"f": map[string]any{
 				"filename": "a.txt", "content": "x", "content_base64": "eA==",
 			}},
-			wantSub: "supply exactly one",
+			wantSub: `multipart field "f" sets both content and content_base64; supply exactly one`,
+		},
+		{
+			name: "content and content_ref",
+			body: map[string]any{"f": map[string]any{
+				"content": "x", "content_ref": "mcp:resource:a",
+			}},
+			wantSub: `multipart field "f" sets both content and content_ref; supply exactly one`,
+		},
+		{
+			name: "all three content forms",
+			body: map[string]any{"f": map[string]any{
+				"content": "x", "content_base64": "eA==", "content_ref": "mcp:resource:a",
+			}},
+			wantSub: `multipart field "f" sets content, content_base64 and content_ref; supply exactly one`,
+		},
+		{
+			name:    "content_ref not a string",
+			body:    map[string]any{"f": map[string]any{"content_ref": 7}},
+			wantSub: "content_ref must be a string",
+		},
+		{
+			name:    "content_ref where no file can be read",
+			body:    map[string]any{"f": map[string]any{"content_ref": "mcp:resource:a"}},
+			wantSub: "none can be read here",
+		},
+		{
+			name:    "a string of JSON that is no object",
+			body:    `["a"]`,
+			wantSub: "body must be an object of form fields",
+		},
+		{
+			name:    "a string holding null",
+			body:    `null`,
+			wantSub: "body must be an object of form fields",
 		},
 		{
 			name:    "content not a string",
@@ -409,5 +465,83 @@ func TestEncode_EscapesQuotes(t *testing.T) {
 	part := findPart(t, readParts(t, enc.contentType, enc.data), `od"d`)
 	if part.filename != `a"b.txt` {
 		t.Errorf("filename = %q; want a\"b.txt", part.filename)
+	}
+}
+
+// contract is a stored file a part names.
+func contract() *storedfile.File {
+	return &storedfile.File{
+		Reference: "mcp:resource:a", Version: 3, Size: 5,
+		Name: "contract\r\nX-Evil: 1.pdf", ContentType: "application/pdf",
+		Bytes: func(context.Context) io.Reader { return strings.NewReader("%PDF\x00") },
+	}
+}
+
+// TestEncode_StoredFile: a part named by content_ref carries the file's bytes,
+// between the fields around it, under the file's own name and type; both forms
+// of the body are encoded alike, and the bytes are named in the body rather
+// than copied into it.
+func TestEncode_StoredFile(t *testing.T) {
+	object := map[string]any{
+		"a": "first", "document": map[string]any{"content_ref": "mcp:resource:a"}, "z": "last",
+	}
+	for name, body := range map[string]any{
+		"object": object, "string": `{"a": "first", "document": {"content_ref": "mcp:resource:a"}, "z": "last"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked []string
+			open := func(field, ref string) (*storedfile.File, error) {
+				asked = append(asked, field+" "+ref)
+				return contract(), nil
+			}
+			enc, err := encodeWith(body, open)
+			if err != nil {
+				t.Fatalf("Encode: %v", err)
+			}
+			parts := readParts(t, enc.contentType, enc.data)
+			doc := findPart(t, parts, "document")
+			if doc.body != "%PDF\x00" || doc.filename != "contractX-Evil: 1.pdf" || doc.contentType != "application/pdf" {
+				t.Errorf("document = %+v", doc)
+			}
+			if findPart(t, parts, "a").body != "first" || findPart(t, parts, "z").body != "last" || len(parts) != 3 {
+				t.Errorf("parts = %+v", parts)
+			}
+			if len(asked) != 1 || asked[0] != "document mcp:resource:a" {
+				t.Errorf("opened %v", asked)
+			}
+
+			segments, _, err := Encode(body, func(string, string) (*storedfile.File, error) { return contract(), nil })
+			if err != nil {
+				t.Fatalf("Encode: %v", err)
+			}
+			if len(segments) != 3 || segments[1].File == nil || segments[1].Data != nil {
+				t.Errorf("segments = %+v; want the file between two runs of bytes", segments)
+			}
+		})
+	}
+}
+
+// TestEncode_StoredFileUnderAnotherName: a part's own filename and type win
+// over the file's.
+func TestEncode_StoredFileUnderAnotherName(t *testing.T) {
+	enc, err := encodeWith(map[string]any{"f": map[string]any{
+		"content_ref": "mcp:resource:a", "filename": "signed.pdf", "content_type": "application/x-signed",
+	}}, func(string, string) (*storedfile.File, error) { return contract(), nil })
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	if p := findPart(t, readParts(t, enc.contentType, enc.data), "f"); p.filename != "signed.pdf" || p.contentType != "application/x-signed" {
+		t.Errorf("part = %+v", p)
+	}
+}
+
+// TestEncode_StoredFileRefused: what refuses a file refuses the body, naming
+// the part.
+func TestEncode_StoredFileRefused(t *testing.T) {
+	refusal := errors.New("no file there")
+	_, err := encodeWith(map[string]any{"f": map[string]any{"content_ref": "mcp:resource:a"}},
+		func(string, string) (*storedfile.File, error) { return nil, refusal })
+	if !errors.Is(err, refusal) || !strings.Contains(err.Error(), `multipart field "f": content_ref`) {
+		t.Errorf("error = %v", err)
 	}
 }

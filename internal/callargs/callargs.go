@@ -55,7 +55,7 @@ const (
 // withheldArgs are the arguments a caller's data travels in: each one sent is
 // recorded as Marker.
 var withheldArgs = []string{
-	"path_params", argQuery, "headers", "body", "host", "select", "find", "pattern", "paginate", "decode",
+	"path_params", argQuery, "headers", "body", "body_ref", "host", "select", "find", "pattern", "paginate", "decode",
 }
 
 // settingArgs say how the call is made. A number or a bool is kept; anything

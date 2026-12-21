@@ -20,9 +20,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/apigwmetrics"
-	"github.com/txn2/mcp-data-platform/internal/bodyfind"
 	"github.com/txn2/mcp-data-platform/internal/conncatchup"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
@@ -126,6 +126,7 @@ type Toolkit struct {
 	// secrets fills a request's {{secret:<name>}} placeholders (#2051).
 	// nil refuses every request that names one.
 	secrets secretstore.Source
+	files   *requestbody.Files // see SetFiles
 
 	// metrics is the observability recorder wired by the platform.
 	// nil = metrics subsystem disabled; the instrumented transport
@@ -1126,7 +1127,16 @@ func (t *Toolkit) Close() error {
 // result either as a JSON-encoded text content (for human-readable
 // chat surfaces) and as a typed Output (so structured-output-aware
 // clients can consume it directly).
-func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in InvokeInput) (*mcp.CallToolResult, any, error) {
+func (t *Toolkit) handleInvoke(ctx context.Context, req *mcp.CallToolRequest, in InvokeInput) (*mcp.CallToolResult, any, error) {
+	ctx, done := requestbody.With(ctx, t.storedFiles(), callMeta(req))
+	defer done()
+	result, out, err := t.invoked(ctx, in)
+	requestbody.Record(ctx, result)
+	return result, out, err
+}
+
+// invoked is handleInvoke with the call's stored files ready to be opened.
+func (t *Toolkit) invoked(ctx context.Context, in InvokeInput) (*mcp.CallToolResult, any, error) {
 	if in.Connection == "" {
 		return toolkit.ErrorResult("connection is required"), nil, nil
 	}
@@ -1140,42 +1150,23 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 		return toolkit.ErrorResult(fmt.Sprintf("connection %q not found (use list_connections to discover api connections)", in.Connection)), nil, nil
 	}
 
-	// Resolve operation_id addressing into concrete method+path before
-	// any gating or upstream work, so the route policy, path validation,
-	// and audit all see the same values a plain method+path call would
-	// (issue #1046).
-	method, path, addrErr := operationAddressing{
-		Method: in.Method, Path: in.Path, OperationID: in.OperationID,
-		Spec: in.Spec, PathParams: in.PathParams,
-	}.resolve(c)
-	if addrErr != nil {
-		return toolkit.ErrorResult(addrErr.Error()), nil, nil
+	if err := c.address(&in); err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	// A path written as a whole URL names its host (#3130), and is made
-	// relative so the route policy reads the same path on every host.
-	var hostErr error
-	if in.Host, path, hostErr = c.cfg.hosts().Resolve(in.Host, path); hostErr != nil {
-		return toolkit.ErrorResult(hostErr.Error()), nil, nil
-	}
-	in.Method, in.Path = method, path
 	ctx = withOperation(ctx, c, in, in.OperationID)
 
 	// Run the route policy BEFORE invoke() so an unauthorized call
 	// never produces an outbound HTTP request — and never appears in
 	// the upstream's access log.
-	if res := checkRoutePolicy(ctx, policy, in, routeTemplateFor(policy, c, method, path)); res != nil {
+	if res := checkRoutePolicy(ctx, policy, in, routeTemplateFor(policy, c, in.Method, in.Path)); res != nil {
 		return res, nil, nil
 	}
 
 	// Compiled before the request is built, so an expression that does not
 	// compile sends nothing upstream.
-	selector, selErr := compileSelect(ctx, in)
-	if selErr != nil {
-		return toolkit.ErrorResult(selErr.Error()), nil, nil
-	}
-	finder, findErr := bodyfind.New(ctx, in.Find, in.Pattern)
-	if findErr != nil {
-		return toolkit.ErrorResult(findErr.Error()), nil, nil
+	selector, finder, err := compileReads(ctx, in)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	// Raw passthrough (issue #535): when the REST shim has installed a
@@ -1184,9 +1175,6 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 	// already authorized the call, so the streamed path inherits the
 	// same gating as the buffered path.
 	if raw := rawPassthroughFromContext(ctx); raw != nil {
-		if refusal := rawRefusal(in); refusal != "" {
-			return toolkit.ErrorResult(refusal), nil, nil
-		}
 		return t.handleInvokeRaw(ctx, c, in, raw)
 	}
 

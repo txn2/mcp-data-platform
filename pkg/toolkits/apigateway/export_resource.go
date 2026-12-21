@@ -50,12 +50,16 @@ func exportDestinationOf(in exportInput) toolkit.ResourceDestination {
 // checkResourceDestination settles everything about a resource destination that
 // can be settled before the upstream is called: that the deployment has one to
 // land in, that the call is not asking for asset-only behavior at the same time,
-// and that the address is one this caller may write.
+// and that the address is one this caller may write. An export to an asset has
+// nothing to settle.
 //
 // It runs before the request for the reason the two-call lander exists: an
 // export can be a POST, and a POST whose result has nowhere to go should not
 // have been sent.
 func checkResourceDestination(ctx context.Context, deps *ExportDeps, in exportInput) *mcp.CallToolResult {
+	if in.Resource == nil {
+		return nil
+	}
 	if deps.ResourceLander == nil {
 		return toolkit.ErrorResult(resourceDestinationUnavailable)
 	}

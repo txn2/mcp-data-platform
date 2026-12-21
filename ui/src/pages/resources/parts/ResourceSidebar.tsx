@@ -123,7 +123,7 @@ export function ResourceSidebar({
         canModify={canModify}
       />
 
-      <VersionsPanel resource={r} canModify={canModify} />
+      <VersionsPanel resource={r} canModify={canModify} onNavigate={onNavigate} />
 
       <UsedByPrompts resourceId={r.id} />
 

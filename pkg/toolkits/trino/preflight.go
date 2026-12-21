@@ -3,6 +3,8 @@ package trino
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
@@ -34,15 +36,33 @@ func (mc MultiConfig) Validate() error {
 // refuse to open, judged on the settings the client is built from. Nil when it
 // would open every one.
 func (mc MultiConfig) Refused() map[string]error {
-	if len(mc.Instances) == 0 {
+	all := mc.all(unreadPassword)
+	if len(all) == 0 {
 		return nil
 	}
 	defaultName := mc.resolveDefault()
-	defaultCfg, ok := mc.Instances[defaultName]
+	defaultCfg, ok := all[defaultName]
 	if !ok {
 		return map[string]error{defaultName: fmt.Errorf("default connection %q not found in instances", defaultName)}
 	}
-	return refusedClientConfigs(buildMultiserverConfig(defaultName, defaultCfg, mc.Instances))
+	return refusedClientConfigs(buildMultiserverConfig(defaultName, defaultCfg, all))
+}
+
+// unreadPassword stands in for a password that could not be read while a
+// connection's settings are judged: the client refuses a password over plain
+// HTTP whatever it is. It is never held by a connection.
+const unreadPassword = "unread"
+
+// all is every instance, one whose secret could not be read with password in
+// its place.
+func (mc MultiConfig) all(password string) map[string]Config {
+	out := make(map[string]Config, len(mc.Instances))
+	maps.Copy(out, mc.Instances)
+	for name, u := range mc.Unread {
+		u.Config.Password = password
+		out[name] = u.Config
+	}
+	return out
 }
 
 // resolveDefault is the default connection's name: the one configured, or the
@@ -51,12 +71,7 @@ func (mc MultiConfig) resolveDefault() string {
 	if mc.DefaultConnection != "" {
 		return mc.DefaultConnection
 	}
-	names := make([]string, 0, len(mc.Instances))
-	for name := range mc.Instances {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names[0]
+	return slices.Min(slices.Collect(maps.Keys(mc.all(""))))
 }
 
 // validateClientConfigs runs the client's validation over every connection of

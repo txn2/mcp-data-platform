@@ -274,7 +274,8 @@ func TestScheduleHandlers(t *testing.T) {
 	t.Run("a repeated cadence is refused naming the one it repeats", func(t *testing.T) {
 		_, err := set(SetRequest{Cron: "0 19 * * *"})
 		require.ErrorIs(t, err, ErrInvalid)
-		assert.Contains(t, err.Error(), fmt.Sprintf("already has schedule handler %s on 0 19 * * *", evening["handler"]))
+		assert.Equal(t, fmt.Sprintf("the script already runs on this schedule: handler %s, 0 19 * * * in UTC, no environment. "+
+			"A second one would run it twice each time", evening["handler"]), err.Error())
 		_, err = set(SetRequest{Cron: "0 19 * * *", Args: map[string]any{"region": "east"}})
 		require.NoError(t, err, "the same cadence with other args is another schedule")
 	})
@@ -363,8 +364,9 @@ func TestScheduleHandlers_ADeploymentWithNoScheduleStore(t *testing.T) {
 	_, err := svc.Set(context.Background(), SetRequest{Caller: jane, Script: daily, Kind: KindSchedule, Cron: "@daily"})
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), "cannot store schedules")
-	_, err = svc.SameSchedule(context.Background(), "sched_1", ScheduleMatch{Cron: "@daily"})
-	require.ErrorIs(t, err, ErrInvalid)
+	held, err := svc.MatchingSchedule(context.Background(), "s1", ScheduleMatch{Cron: "@daily"})
+	require.NoError(t, err)
+	assert.Empty(t, held)
 }
 
 // TestScheduleNote says plainly what a saved schedule will do.
@@ -376,45 +378,102 @@ func TestScheduleNote(t *testing.T) {
 	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true}), "as the script's own principal")
 }
 
-// TestSameSchedule is how an import matches a bundle's schedule to one the
+// TestMatchingSchedule is how an import matches a bundle's schedule to one the
 // script already holds.
-func TestSameSchedule(t *testing.T) {
+func TestMatchingSchedule(t *testing.T) {
 	w := newWorld()
 	w.add("s1", "daily", "jane@example.com", mainSource)
-	w.schedules.byID["sched_1"] = script.Schedule{
-		ID: "sched_1", ScriptID: "s1", CronSpec: "@daily", Timezone: script.DefaultTimezone, Params: map[string]any{"n": float64(1)},
+	for _, h := range []script.Schedule{
+		{ID: "sched_1", ScriptID: "s1", CronSpec: "@daily", Timezone: script.DefaultTimezone, Params: map[string]any{"n": float64(1)}},
+		{ID: "sched_2", ScriptID: "s1", CronSpec: "@hourly", Timezone: "UTC"},
+		{ID: "sched_3", ScriptID: "s1", CronSpec: "*/5 * * * *", Timezone: "UTC", Environment: "dev"},
+		// A repeat saved before repeats spelled another way were refused.
+		{ID: "sched_4", ScriptID: "s1", CronSpec: "0 0 */1 * *", Timezone: "UTC", Params: map[string]any{"n": float64(1)}},
+		{ID: "sched_5", ScriptID: "s2", CronSpec: "@weekly", Timezone: "UTC"},
+	} {
+		w.schedules.byID[h.ID] = h
 	}
-	w.schedules.byID["sched_2"] = script.Schedule{ID: "sched_2", ScriptID: "s1", CronSpec: "@hourly", Timezone: "UTC"}
-	w.schedules.byID["sched_3"] = script.Schedule{ID: "sched_3", ScriptID: "s1", CronSpec: "*/5 * * * *", Timezone: "UTC", Environment: "dev"}
 	svc := w.service()
 	ctx := context.Background()
 
 	cases := []struct {
-		name, id, env, cron, tz string
-		args                    map[string]any
-		want                    bool
+		name, env, cron, tz string
+		args                map[string]any
+		want                string
 	}{
-		{name: "same, default timezone", id: "sched_1", cron: "@daily", args: map[string]any{"n": float64(1)}, want: true},
-		{name: "other args", id: "sched_1", cron: "@daily", args: map[string]any{"n": float64(2)}},
-		{name: "other cadence", id: "sched_1", cron: "@hourly", args: map[string]any{"n": float64(1)}},
-		{name: "other timezone", id: "sched_2", cron: "@hourly", tz: "America/Chicago"},
-		{name: "no args either way", id: "sched_2", cron: "@hourly", tz: "UTC", args: map[string]any{}, want: true},
-		{name: "same environment", id: "sched_3", env: "dev", cron: "*/5 * * * *", tz: "UTC", want: true},
-		{name: "other environment", id: "sched_3", env: "prod", cron: "*/5 * * * *", tz: "UTC"},
-		{name: "pinned against none", id: "sched_3", cron: "*/5 * * * *", tz: "UTC"},
+		{name: "same, default timezone", cron: "@daily", args: map[string]any{"n": float64(1)}, want: "sched_1"},
+		{name: "the one written the same", cron: "0 0 */1 * *", args: map[string]any{"n": float64(1)}, want: "sched_4"},
+		{name: "written another way", cron: "0 */1 * * *", want: "sched_2"},
+		{name: "other args", cron: "@daily", args: map[string]any{"n": float64(2)}},
+		{name: "other cadence", cron: "@hourly", args: map[string]any{"n": float64(1)}},
+		{name: "other timezone", cron: "@hourly", tz: "America/Chicago"},
+		{name: "no args either way", cron: "@hourly", tz: "UTC", args: map[string]any{}, want: "sched_2"},
+		{name: "same environment", env: "dev", cron: "0-59/5 * * * *", tz: "UTC", want: "sched_3"},
+		{name: "other environment", env: "prod", cron: "*/5 * * * *", tz: "UTC"},
+		{name: "pinned against none", cron: "*/5 * * * *", tz: "UTC"},
+		{name: "another script's", cron: "@weekly"},
+		{name: "no cron expression", cron: "every tuesday"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := svc.SameSchedule(ctx, tc.id, ScheduleMatch{Environment: tc.env, Cron: tc.cron, Timezone: tc.tz, Args: tc.args})
+			got, err := svc.MatchingSchedule(ctx, "s1", ScheduleMatch{Environment: tc.env, Cron: tc.cron, Timezone: tc.tz, Args: tc.args})
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
-	_, err := svc.SameSchedule(ctx, "nope", ScheduleMatch{Cron: "@daily"})
-	require.ErrorIs(t, err, script.ErrScheduleNotFound)
-	w.schedules.readErr = errDown
-	_, err = svc.SameSchedule(ctx, "sched_1", ScheduleMatch{Cron: "@daily"})
+	w.schedules.listErr = errDown
+	_, err := svc.MatchingSchedule(ctx, "s1", ScheduleMatch{Cron: "@daily"})
 	require.ErrorIs(t, err, ErrStore)
+}
+
+// TestScheduleHandlers_ARepeatSpelledAnotherWay is #3223: a schedule that would
+// fire with one the script holds is refused when it is added and when another
+// is edited into it, however it is written; a schedule saved as a repeat before
+// that may still be edited without changing when it fires.
+func TestScheduleHandlers_ARepeatSpelledAnotherWay(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld()
+	daily := w.add("s1", "daily", "jane@example.com", mainSource)
+	daily.Params = []script.Param{{Name: "region", Type: script.ParamTypeString}}
+	svc := w.service()
+	set := func(req SetRequest) (map[string]any, error) {
+		req.Caller, req.Script, req.Kind = jane, daily, KindSchedule
+		return svc.Set(ctx, req)
+	}
+	held, err := set(SetRequest{Cron: "@daily", Timezone: "Europe/Berlin"})
+	require.NoError(t, err)
+	refused := fmt.Sprintf("handler %s, @daily in Europe/Berlin, no environment", idOf(t, held))
+	for _, cron := range []string{"0 0 * * *", "0 0 */1 * *", "0 0 * * 0-6"} {
+		_, err := set(SetRequest{Cron: cron, Timezone: "Europe/Berlin"})
+		require.ErrorIs(t, err, ErrInvalid, cron)
+		assert.Contains(t, err.Error(), refused, cron)
+	}
+	other, err := set(SetRequest{Cron: "0 0 * * *", Timezone: "UTC"})
+	require.NoError(t, err, "another timezone")
+	assert.Equal(t, "0 0 * * *", other["cron"], "an expression is stored as it was written")
+	_, err = set(SetRequest{Cron: "0 0 * * *", Timezone: "Europe/Berlin", Args: map[string]any{"region": "west"}})
+	require.NoError(t, err, "other arguments")
+	weekdays, err := set(SetRequest{Cron: "0 0 * * 1-5", Timezone: "Europe/Berlin"})
+	require.NoError(t, err, "other days")
+
+	id := idOf(t, weekdays)
+	_, err = set(SetRequest{Handler: id, Cron: "0 0 * * 0-6", Timezone: "Europe/Berlin"})
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.Contains(t, err.Error(), refused)
+	assert.Equal(t, "0 0 * * 1-5", w.schedules.byID[id].CronSpec, "the refused edit changes nothing")
+
+	// A repeat saved before the rule: respelling it is no new repeat, and
+	// turning it into another cadence is allowed.
+	old := script.Schedule{ID: "sched_old", ScriptID: "s1", CronSpec: "0 0 1-31 * *", Timezone: "Europe/Berlin", Enabled: true}
+	w.schedules.byID[old.ID] = old
+	kept, err := set(SetRequest{Handler: old.ID, Cron: "0 0 * * *", Timezone: "Europe/Berlin"})
+	require.NoError(t, err)
+	assert.Equal(t, "0 0 * * *", kept["cron"])
+	require.NoError(t, svc.moveSchedule(ctx, daily, old.ID, "", jane.Email), "leaving it where it is")
+	_, err = set(SetRequest{Handler: old.ID, Cron: "0 1 * * *", Timezone: "Europe/Berlin"})
+	require.NoError(t, err)
+	_, err = set(SetRequest{Handler: old.ID, Cron: "0 0 * * *", Timezone: "Europe/Berlin"})
+	require.ErrorIs(t, err, ErrInvalid, "once it has a cadence of its own, going back is a repeat")
 }
 
 // TestWebhookHandlers is the webhook kind (#2434): a script runs for several
@@ -733,11 +792,11 @@ func TestOffers(t *testing.T) {
 		return m
 	}
 	assert.Equal(t, with(map[string]string{
-		KindEndpoint: "An administrator adds an endpoint to a script that is not a form.", KindSchedule: "", KindWebhook: "",
+		KindEndpoint: "An administrator adds an endpoint to a script that is not a form.", KindSchedule: "", KindWebhook: "", KindData: "",
 	}), reasons(svc.Offers(lookup, jane)))
-	assert.Equal(t, with(map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: ""}), reasons(svc.Offers(contact, jane)),
+	assert.Equal(t, with(map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: ""}), reasons(svc.Offers(contact, jane)),
 		"a form's owner adds its endpoint")
-	assert.Equal(t, map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindPolicy: "", KindTransform: "", KindWatch: ""},
+	assert.Equal(t, map[string]string{KindEndpoint: "", KindSchedule: "", KindWebhook: "", KindData: "", KindPolicy: "", KindTransform: "", KindWatch: ""},
 		reasons(svc.Offers(lookup, admin)))
 	for _, r := range reasons(svc.Offers(lookup, bob)) {
 		assert.Equal(t, "Only the script's owner or an administrator adds its handlers.", r)
@@ -746,10 +805,11 @@ func TestOffers(t *testing.T) {
 		assert.Equal(t, "A library is loaded by other scripts and never runs.", r)
 	}
 
-	svc.Endpoints, svc.Sources, svc.Calls = nil, nil, nil
+	svc.Endpoints, svc.Sources, svc.Calls, svc.Data = nil, nil, nil, nil
 	noCalls := "This deployment cannot keep tool-call handlers."
 	assert.Equal(t, map[string]string{
 		KindEndpoint: "This deployment cannot bind scripts to endpoints.", KindSchedule: "", KindWebhook: "This deployment has no webhook sources.",
+		KindData:   "This deployment keeps no files.",
 		KindPolicy: noCalls, KindTransform: noCalls, KindWatch: noCalls,
 	}, reasons(svc.Offers(lookup, admin)))
 }

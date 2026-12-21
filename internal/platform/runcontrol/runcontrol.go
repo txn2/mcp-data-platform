@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -36,6 +37,9 @@ const (
 	// CanceledQueued: the run was pending and is now canceled; no worker
 	// will claim it.
 	CanceledQueued CancelOutcome = "canceled"
+	// CanceledWaiting: the run was waiting for approval (#2438). Its request
+	// is withdrawn and nothing it planned is sent.
+	CanceledWaiting CancelOutcome = "canceled_waiting"
 	// CancelRequested: the run is executing, and its worker stops it at its
 	// next report, within seconds.
 	CancelRequested CancelOutcome = "requested"
@@ -52,6 +56,8 @@ func OutcomeOf(prior, now string) CancelOutcome {
 	switch {
 	case prior == script.RunStatusPending:
 		return CanceledQueued
+	case prior == runwait.StatusWaiting:
+		return CanceledWaiting
 	case prior == script.RunStatusRunning && now == script.RunStatusCanceled:
 		return CanceledOrphaned
 	case prior == script.RunStatusRunning:
@@ -66,6 +72,8 @@ func CancelMessage(prior, now string) string {
 	switch OutcomeOf(prior, now) {
 	case CanceledQueued:
 		return "Canceled before it started; it will not run."
+	case CanceledWaiting:
+		return "Canceled while it waited for approval. Its request is withdrawn, and nothing it planned was sent."
 	case CancelRequested:
 		return "Stopping. The run ends canceled within seconds, keeping the outputs it already wrote."
 	case CanceledOrphaned:
@@ -81,8 +89,8 @@ type RunReader interface {
 	GetRun(ctx context.Context, id string) (*script.Run, error)
 }
 
-// AwaitRun re-reads a run every pollEvery until it is terminal or budget runs
-// out, and returns the latest read along with whether it finished. A read
+// AwaitRun re-reads a run every pollEvery until it ends, stops to wait for
+// approval (#2438), or budget runs out, and returns the latest read along with whether it finished. A read
 // that fails, or a context that ends, stops the wait with the last run seen:
 // the run is executing elsewhere, and neither says anything about it. A
 // failed read is returned for the caller to log; it is not the run's failure.
@@ -90,7 +98,7 @@ type RunReader interface {
 func AwaitRun(ctx context.Context, runs RunReader, run *script.Run, budget, pollEvery time.Duration) (*script.Run, bool, error) {
 	deadline := time.Now().Add(budget)
 	current := run
-	for !current.Terminal() {
+	for !current.Settled() {
 		if !time.Now().Before(deadline) {
 			return current, false, nil
 		}

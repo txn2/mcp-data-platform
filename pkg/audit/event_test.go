@@ -1,6 +1,10 @@
 package audit
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 const (
 	redactedValue          = "[REDACTED]"
@@ -173,5 +177,16 @@ func TestSanitizeParameters_Nil(t *testing.T) {
 	sanitized := SanitizeParameters(nil)
 	if sanitized != nil {
 		t.Error("SanitizeParameters(nil) should return nil")
+	}
+}
+
+// TestRanNothing: a call held for a person was not made, whichever way it was
+// held, and a call that failed was.
+func TestRanNothing(t *testing.T) {
+	for category, want := range map[string]bool{
+		CategoryInputRequired: true, CategoryPlanned: true, "": false, "tool_error": false,
+	} {
+		assert.Equal(t, want, Held(category), category)
+		assert.Equal(t, want, (&Event{ErrorCategory: category}).RanNothing(), category)
 	}
 }

@@ -395,8 +395,7 @@ func (p *Platform) addToolCallMiddleware() {
 			SessionResolver: p.buildSessionResolver(),
 			PurposeResolver: toolargs.BuildPurposeResolver(p.config.Purpose, p.toolkitRegistry),
 			ConnectionCatchUp: callcatchup.New(p.toolkitRegistry, callcatchup.Reader(
-				p.connectionStore, ErrConnectionNotFound,
-				func(inst *ConnectionInstance) map[string]any { return inst.Config })),
+				p.connectionStore, ErrConnectionNotFound, p.config.ServedConfig)),
 			ToolRegistered: p.isPlatformTool,
 		}),
 	)

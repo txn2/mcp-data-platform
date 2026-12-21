@@ -80,7 +80,7 @@ func (h *handler) getAuditTimeseries(w http.ResponseWriter, r *http.Request) {
 // getAuditBreakdown handles GET /api/v1/admin/audit/metrics/breakdown.
 //
 // @Summary      Get audit breakdown
-// @Description  Returns audit event counts grouped by a dimension. Counts are exact over the window, never capped. With success=false they are the failures: by error_category (the category a call was refused or failed with, such as search_required, schema_required or invalid_arguments), by source (mcp, script, portal, endpoint) or by persona.
+// @Description  Returns audit event counts grouped by a dimension. Counts are exact over the window, never capped. With success=false they are the failures: by error_category (the category a call was refused or failed with, such as search_required, schema_required or invalid_arguments), by source (mcp, script, portal, endpoint) or by persona. A call held for a person, or one a planned run recorded and did not send, did not fail and is not among them.
 // @Tags         Audit
 // @Produce      json
 // @Param        group_by    query  string  true   "Dimension: tool_name, user_id, persona, toolkit_kind, connection, event_kind, error_category, source"

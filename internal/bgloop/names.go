@@ -45,14 +45,20 @@ const (
 	NameIndexJob           = "indexjob"
 	// NamePeopleReload reloads who is managed, aliased or refused
 	// (internal/platform/people), on a notification and on a poll.
-	NamePeopleReload        = "people_reload"
-	NameNotifyWorker        = "notification_worker"
-	NameNotifyDelivery      = "notification_delivery"
-	NameScriptScheduler     = "script_scheduler"
-	NameScriptWorker        = "script_worker"
-	NameScriptShed          = "script_shed"
-	NameScriptRun           = "script_run"
-	NameScriptProgress      = "script_progress"
+	NamePeopleReload    = "people_reload"
+	NameNotifyWorker    = "notification_worker"
+	NameNotifyDelivery  = "notification_delivery"
+	NameScriptScheduler = "script_scheduler"
+	NameScriptWorker    = "script_worker"
+	NameScriptShed      = "script_shed"
+	NameScriptRun       = "script_run"
+	NameScriptProgress  = "script_progress"
+	// NameScriptPlans moves on the runs whose plans were decided, expires the
+	// ones nobody decided, and deletes what the ended ones held (#2438).
+	NameScriptPlans = "script_plans"
+	// NameScriptDataEvents starts a run for each new version of a file a data
+	// event handler watches (#2439).
+	NameScriptDataEvents    = "script_data_events"
 	NameThumbnailWorker     = "thumbnail_worker"
 	NameThumbnailRender     = "thumbnail_render"
 	NameWebhookCompactor    = "webhook_compactor"

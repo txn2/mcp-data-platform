@@ -76,7 +76,10 @@ func serveAdmin(t *testing.T, deps Deps, path string) *httptest.ResponseRecorder
 // different from the per-script one: it names no script.
 func TestListRuns_AcrossEveryScript(t *testing.T) {
 	store := &adminRunStore{stubStore: newStore(), runs: []script.Run{
-		{ID: "dpx_1", ScriptID: "script_1", Status: script.RunStatusSucceeded, Trigger: script.TriggerSchedule},
+		{
+			ID: "dpx_1", ScriptID: "script_1", ScriptName: "Daily Sales Report", ScriptOwner: "jane@example.com",
+			Status: script.RunStatusSucceeded, Trigger: script.TriggerSchedule,
+		},
 		{ID: "dpx_2", ScriptID: "script_9", Status: script.RunStatusFailed, Error: "boom"},
 	}}
 	rec := serveAdmin(t, adminRunDeps(store), "/api/v1/admin/scripts/runs")
@@ -88,7 +91,11 @@ func TestListRuns_AcrossEveryScript(t *testing.T) {
 	var body adminRunListResponse
 	decodeInto(t, rec, &body)
 	require.Len(t, body.Data, 2)
-	assert.Equal(t, "script_1", body.Data[0].ScriptID, "a cross-script listing names the script")
+	assert.Equal(t, "script_1", body.Data[0].ScriptID)
+	assert.Equal(t, "Daily Sales Report", body.Data[0].ScriptName, "a cross-script listing names the script")
+	assert.Equal(t, "jane@example.com", body.Data[0].OwnerEmail)
+	assert.Equal(t, "script_9", body.Data[1].ScriptID)
+	assert.Empty(t, body.Data[1].ScriptName, "a run whose script is gone keeps its id alone")
 	assert.Equal(t, "boom", body.Data[1].Error, "a failure says why in the listing")
 }
 

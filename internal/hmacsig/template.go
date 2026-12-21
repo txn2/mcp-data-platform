@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"io"
 	"strings"
 )
 
@@ -125,6 +126,21 @@ func (t Template) Hash(h hash.Hash, id, timestamp string, body []byte) {
 	if len(pending) > 0 {
 		_, _ = h.Write(pending)
 	}
+}
+
+// HashFrom is Hash for a body too large to hold: it is read into h as it
+// comes. A template names the body once, so one reading is enough.
+func (t Template) HashFrom(h hash.Hash, id, timestamp string, body io.Reader) error {
+	for _, s := range t.segs {
+		if s.kind != segBody {
+			_, _ = io.WriteString(h, segmentText(s, id, timestamp))
+			continue
+		}
+		if _, err := io.Copy(h, body); err != nil {
+			return fmt.Errorf("reading the body to sign: %w", err)
+		}
+	}
+	return nil
 }
 
 // Bytes is the signed bytes as one slice, for a verifier that needs the whole

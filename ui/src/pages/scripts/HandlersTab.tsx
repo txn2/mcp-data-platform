@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { sortNames } from "@/lib/sortByName";
 import { useDebounced } from "@/lib/useDebounced";
 import { describeCron } from "./cadence";
+import { VersionsNotRunBadge } from "./DataHandler";
 import { EventsNotRunBadge } from "./EventsNotRun";
 import { HandlerTypeBadge } from "./HandlerTypeBadge";
 import { agoText } from "./listingFormat";
@@ -33,6 +34,7 @@ const TYPE_OPTIONS = [
   { value: "form", label: "Form" },
   { value: "schedule", label: "Schedule" },
   { value: "webhook", label: "Webhook" },
+  { value: "data", label: "Data event" },
   { value: "policy", label: "Policy" },
   { value: "transform", label: "Transform" },
   { value: "watch", label: "Watch" },
@@ -172,7 +174,7 @@ function HandlerResults({
     return (
       <EmptyState icon={Zap}>
         No automation has a handler yet. A script runs only when someone asks until it is given an endpoint, a
-        schedule or a webhook source, on its own page.
+        schedule, a webhook source or a data event, on its own page.
       </EmptyState>
     );
   }
@@ -225,6 +227,7 @@ function HandlerTable({ rows, onOpen }: { rows: HandlerRow[]; onOpen: (r: Handle
                 <span className="flex flex-wrap items-center gap-1">
                   <Badge variant={r.enabled ? "success" : "muted"}>{r.enabled ? "On" : "Off"}</Badge>
                   <EventsNotRunBadge notRun={r.events_not_run} />
+                  <VersionsNotRunBadge notRun={r.versions_not_run} />
                 </span>
               </TableCell>
               <TableCell
@@ -241,8 +244,11 @@ function HandlerTable({ rows, onOpen }: { rows: HandlerRow[]; onOpen: (r: Handle
   );
 }
 
+/** DELETED_FILE is the target of a data event handler whose file is gone. */
+const DELETED_FILE = "A deleted file";
+
 // targetText is what a handler answers to, in words: an endpoint's address, a
-// schedule's cadence, a webhook handler's source.
+// schedule's cadence, a webhook handler's source, a data event handler's file.
 function targetText(r: HandlerRow): string {
   switch (r.kind) {
     case "endpoint":
@@ -254,6 +260,8 @@ function targetText(r: HandlerRow): string {
     }
     case "webhook":
       return `Each event of ${r.target}`;
+    case "data":
+      return r.target === DELETED_FILE ? r.target : `Each new version of ${r.target}`;
     default:
       // A policy, transform or watch: its connection and what it matches.
       return r.target;

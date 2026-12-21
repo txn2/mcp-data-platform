@@ -29,7 +29,7 @@ type testConnectionResponse struct {
 // testConnectionInstance handles POST /api/v1/admin/connection-instances/{kind}/{name}/test.
 //
 // @Summary      Test a connection instance
-// @Description  Opens the connection and asks its upstream one harmless question — a trivial query, a bucket listing, an introspection, a tools/list, a GET at the base URL — and reports whether it answered. It is read-only and persists nothing. Until this existed a connection could be created, stored, listed and read back without anything ever having opened it, so an unusable connection was indistinguishable from a working one until a real call failed. 200 means the connection answered; 503 means it did not, with the upstream's own error.
+// @Description  Opens the connection and asks its upstream one harmless question — a trivial query, a bucket listing, an introspection, a tools/list, a GET at the base URL — and reports whether it answered. It is read-only and persists nothing. Until this existed a connection could be created, stored, listed and read back without anything ever having opened it, so an unusable connection was indistinguishable from a working one until a real call failed. 200 means the connection answered; 503 means it did not, with the upstream's own error, or that it was not tested because a stored secret it names has no value yet, in which case nothing was sent.
 // @Tags         Connections
 // @Produce      json
 // @Param        kind  path  string  true  "Toolkit kind (trino, s3, api, graphql, mcp)"
@@ -37,6 +37,7 @@ type testConnectionResponse struct {
 // @Success      200   {object}  testConnectionResponse
 // @Failure      404   {object}  problemDetail
 // @Failure      409   {object}  problemDetail
+// @Failure      500   {object}  problemDetail
 // @Failure      503   {object}  testConnectionResponse
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -47,6 +48,15 @@ func (h *Handler) testConnectionInstance(w http.ResponseWriter, r *http.Request)
 
 	if !knownConnectionKinds[kind] {
 		writeError(w, http.StatusBadRequest, "unknown connection kind: "+kind)
+		return
+	}
+	why, err := h.notTested(r.Context(), kind, name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, errReadWaits)
+		return
+	}
+	if why != "" {
+		writeJSON(w, http.StatusServiceUnavailable, testConnectionResponse{Kind: kind, Name: name, Error: why})
 		return
 	}
 	prober, found := h.findProber(kind)

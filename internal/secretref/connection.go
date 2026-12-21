@@ -132,6 +132,10 @@ func FillConfigKeys(ctx context.Context, connection string, cfg map[string]any, 
 			continue
 		}
 		filled, err := FillConnection(ctx, connection, s, func(v string) string { return v })
+		if waiting := Waiting(err); waiting != nil {
+			// It names the connection and the secret itself.
+			return nil, waiting
+		}
 		if err != nil {
 			return nil, fmt.Errorf("connection %q field %s: %w", connection, key, err)
 		}

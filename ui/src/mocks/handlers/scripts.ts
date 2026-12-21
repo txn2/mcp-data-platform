@@ -168,6 +168,13 @@ function sortScripts(
   });
 }
 
+// runScriptNamed is what each listed run says of its script (#3226): its name
+// and owner, both empty when the script no longer exists.
+function runScriptNamed(scriptID: string): { script_name: string; owner_email: string } {
+  const script = scripts.find((s) => s.id === scriptID);
+  return { script_name: script ? script.display_name || script.name : "", owner_email: script?.owner_email ?? "" };
+}
+
 export const scriptHandlers = [
   http.get(`${ADMIN_BASE}/scripts`, () =>
     HttpResponse.json({ data: scripts, total: scripts.length }),
@@ -176,7 +183,7 @@ export const scriptHandlers = [
   // The operator's cross-script run listing (#1307).
   http.get(`${ADMIN_BASE}/scripts/runs`, () => {
     const all = Object.entries(mockScriptRuns).flatMap(([scriptID, runs]) =>
-      runs.map((run) => ({ ...run, script_id: scriptID })),
+      runs.map((run) => ({ ...run, script_id: scriptID, ...runScriptNamed(scriptID) })),
     );
     all.sort((a, b) => (a.fire_time < b.fire_time ? 1 : -1));
     // The server answers with the cap it read under, which is what lets the
@@ -304,9 +311,6 @@ export const scriptHandlers = [
     if (emptyDemoRequested("scripts")) {
       return HttpResponse.json({ data: [], total: 0, limit: 50 });
     }
-    const named = new Map(
-      scripts.map((script) => [script.id, script.display_name || script.name]),
-    );
     // The listing narrows to one script on the server (#1407), so the mock
     // narrows it too: a page that filtered its own rows would pass against a
     // server that ignored the parameter.
@@ -317,7 +321,7 @@ export const scriptHandlers = [
         runs.map((run) => ({
           ...run,
           script_id: scriptID,
-          script_name: named.get(scriptID),
+          ...runScriptNamed(scriptID),
         })),
       );
     all.sort((a, b) => (a.fire_time < b.fire_time ? 1 : -1));

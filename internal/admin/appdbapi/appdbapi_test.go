@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/appdbdrift"
 	"github.com/txn2/mcp-data-platform/internal/appdbwatch"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
@@ -33,6 +34,13 @@ type kit struct {
 }
 
 func (*kit) HasConnection(name string) bool { return name == "shop" }
+func (*kit) WaitingConnection(name string) error {
+	if name == "orders" {
+		return &secretref.WaitingError{Secret: "orders-password", Connection: name}
+	}
+	return nil
+}
+
 func (*kit) ListConnections() []toolkit.ConnectionDetail {
 	return []toolkit.ConnectionDetail{{Name: "shop"}}
 }
@@ -181,6 +189,10 @@ func TestEveryRouteIsWrapped(t *testing.T) {
 	assert.True(t, r.called, "the admin wrapper guards the route")
 	rec, _ := r.do(http.MethodGet, "/api/v1/admin/connection-instances/appdb/nope/health", "")
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+	// One that waits for its password is there, and says what it waits for (#3199).
+	rec, _ = r.do(http.MethodGet, "/api/v1/admin/connection-instances/appdb/orders/health", "")
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "orders was not called: its secret orders-password has no value yet.")
 	mux := http.NewServeMux()
 	Register(mux, func(h http.Handler) http.Handler { return h }, Config{})
 	rec = httptest.NewRecorder()

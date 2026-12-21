@@ -121,3 +121,14 @@ func TestCopiedIsWrittenWholeInItsFormat(t *testing.T) {
 		t.Error("an appended output's spool is not copied")
 	}
 }
+
+// TestStoredIsWrittenAsItWasRecorded: an output an approval sends is the bytes
+// that were approved, not serialized again.
+func TestStoredIsWrittenAsItWasRecorded(t *testing.T) {
+	want := Identity{ContentType: "text/csv", Extension: "csv"}
+	s := Stored("out", "csv", []byte("a;b\n1;2\n"), 1, want)
+	data, ident, err := s.Data()
+	if err != nil || string(data) != "a;b\n1;2\n" || ident != want || s.Rows() != 1 {
+		t.Fatalf("stored = %q %+v rows %d %v", data, ident, s.Rows(), err)
+	}
+}

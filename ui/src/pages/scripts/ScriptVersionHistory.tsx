@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SourceView } from "./DiffView";
 import { formatWhen } from "./runFormat";
+import { SavedTogether } from "./SavedTogether";
 import { ScriptVersionCompare } from "./ScriptVersionCompare";
 
 // ScriptVersionHistory is what has been written: every version with its
@@ -23,11 +24,14 @@ export function ScriptVersionHistory({
   scriptId,
   contract,
   owned = true,
+  onOpenScript,
 }: {
   scriptId: string;
   contract: ScriptContract;
   /** Whether the reader owns the script, and is shown its authors' roles. */
   owned?: boolean;
+  /** Opens another script a change saved with this one. */
+  onOpenScript?: (scriptId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -45,7 +49,7 @@ export function ScriptVersionHistory({
         )}
         Version history
       </button>
-      {open && <VersionList scriptId={scriptId} contract={contract} owned={owned} />}
+      {open && <VersionList scriptId={scriptId} contract={contract} owned={owned} onOpenScript={onOpenScript} />}
     </div>
   );
 }
@@ -60,10 +64,12 @@ function VersionList({
   scriptId,
   contract,
   owned,
+  onOpenScript,
 }: {
   scriptId: string;
   contract: ScriptContract;
   owned: boolean;
+  onOpenScript?: (scriptId: string) => void;
 }) {
   const { data, isLoading, error } = usePortalScriptVersions(scriptId, true);
   const [openVersion, setOpenVersion] = useState<number | null>(null);
@@ -90,6 +96,7 @@ function VersionList({
             <VersionRow
               version={v}
               owned={owned}
+              onOpenScript={onOpenScript}
               executing={v.version === contract.version}
               open={openVersion === v.version}
               onToggle={() => setOpenVersion(openVersion === v.version ? null : v.version)}
@@ -115,9 +122,42 @@ function VersionList({
   );
 }
 
+// VersionTitle is what a version's row says of it: its number, who wrote it
+// and when, and what the change was.
+function VersionTitle({
+  version,
+  executing,
+  open,
+  onOpenScript,
+}: {
+  version: ScriptVersion;
+  executing: boolean;
+  open: boolean;
+  onOpenScript?: (scriptId: string) => void;
+}) {
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        <Chevron className="size-3.5 text-muted-foreground" />
+        <span className="font-mono">v{version.version}</span>
+        <Badge variant="muted">{version.status}</Badge>
+        {executing && <Badge variant="success">Runs</Badge>}
+      </div>
+      <div className="text-xs text-muted-foreground">
+        written by {version.by_agent && "the agent of "}
+        {version.author || "unknown"} on {formatWhen(version.created_at)}
+      </div>
+      {version.change_summary && <p className="text-sm">{version.change_summary}</p>}
+      <SavedTogether version={version} onOpenScript={onOpenScript} />
+    </div>
+  );
+}
+
 function VersionRow({
   version,
   owned,
+  onOpenScript,
   executing,
   open,
   onToggle,
@@ -127,6 +167,7 @@ function VersionRow({
 }: {
   version: ScriptVersion;
   owned: boolean;
+  onOpenScript?: (scriptId: string) => void;
   executing: boolean;
   open: boolean;
   onToggle: () => void;
@@ -154,22 +195,7 @@ function VersionRow({
         }}
         className="flex cursor-pointer flex-wrap items-center justify-between gap-2 select-none"
       >
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-sm">
-            {open ? (
-              <ChevronDown className="size-3.5 text-muted-foreground" />
-            ) : (
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-            )}
-            <span className="font-mono">v{version.version}</span>
-            <Badge variant="muted">{version.status}</Badge>
-            {executing && <Badge variant="success">Runs</Badge>}
-          </div>
-          <div className="text-xs text-muted-foreground">
-            written by {version.author || "unknown"} on {formatWhen(version.created_at)}
-          </div>
-          {version.change_summary && <p className="text-sm">{version.change_summary}</p>}
-        </div>
+        <VersionTitle version={version} executing={executing} open={open} onOpenScript={onOpenScript} />
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           {compareWith !== undefined && (
             <Button

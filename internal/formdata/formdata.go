@@ -7,6 +7,7 @@ package formdata
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -16,8 +17,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/txn2/mcp-data-platform/internal/pagewalk"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 )
 
 // MediaType is the media type this encoder answers for. An operation whose
@@ -40,7 +43,37 @@ const (
 	partKeyContentType   = "content_type"
 	partKeyContent       = "content"
 	partKeyContentBase64 = "content_base64"
+	partKeyContentRef    = "content_ref"
 )
+
+// contentKeys are the attributes that say where a part's bytes come from. A
+// part sets exactly one.
+var contentKeys = []string{partKeyContent, partKeyContentBase64, partKeyContentRef}
+
+// Segment is one run of a body: bytes held, or a stored file read as it is
+// sent.
+type Segment struct {
+	Data []byte
+	File *storedfile.File
+}
+
+// Opener opens the stored file a part names by content_ref. field is the
+// part's field name.
+type Opener func(field, ref string) (*storedfile.File, error)
+
+// Fields is a body as an object of form fields: the object itself, or a string
+// holding one as JSON.
+func Fields(body any) (map[string]any, bool) {
+	if s, isString := body.(string); isString {
+		var fields map[string]any
+		if err := json.Unmarshal([]byte(s), &fields); err != nil || fields == nil {
+			return nil, false
+		}
+		return fields, true
+	}
+	fields, ok := body.(map[string]any)
+	return fields, ok
+}
 
 // quoteEscaper escapes the two characters that are not representable
 // raw inside a quoted-string Content-Disposition parameter. It mirrors
@@ -65,17 +98,21 @@ func Is(contentType string) bool {
 }
 
 // Encode assembles a multipart/form-data body from an object body and
-// returns it with the Content-Type carrying the generated boundary.
+// returns it, in the segments it is sent in, with the Content-Type carrying
+// the generated boundary. open opens the file a content_ref names.
 //
-// The body must be a JSON object; each key is one form field:
+// The body must be a JSON object, or a string holding one; each key is one
+// form field:
 //
 //   - a scalar becomes a plain text field,
 //   - an array becomes one part per element under the same field name,
 //   - an object carrying any of filename / content / content_base64 /
-//     content_type becomes a part with those attributes: content is sent
-//     as UTF-8 text, content_base64 is decoded first, and a part naming a
-//     filename defaults to application/octet-stream. Such an object may
-//     carry no other key, so a typo is refused rather than dropped,
+//     content_ref / content_type becomes a part with those attributes:
+//     content is sent as UTF-8 text, content_base64 is decoded first,
+//     content_ref names a stored file whose bytes, filename and type the part
+//     takes, and a part naming a filename defaults to
+//     application/octet-stream. Such an object may carry no other key, so a
+//     typo is refused rather than dropped,
 //   - any other object is JSON-encoded into a text field, which is how
 //     upstreams that take a JSON metadata field alongside a file part
 //     expect it.
@@ -84,14 +121,14 @@ func Is(contentType string) bool {
 // here and a caller-supplied Content-Type header must not survive,
 // because a boundary that does not match these bytes yields a body the
 // upstream parses as zero parts (issue #1296).
-func Encode(body any) (data []byte, contentType string, err error) {
-	fields, ok := body.(map[string]any)
+func Encode(body any, open Opener) (segments []Segment, contentType string, err error) {
+	fields, ok := Fields(body)
 	if !ok {
 		return nil, "", fmt.Errorf(
 			"apigateway: this operation takes multipart/form-data, so body must be an object of form fields, not %T. "+
-				"A file part is {\"filename\": \"data.csv\", \"content\": \"...\"} (or \"content_base64\" for binary); "+
-				"every other value is sent as a text field. The gateway generates the multipart boundary, so do not "+
-				"assemble the body or set Content-Type yourself", body)
+				"A file part is {\"filename\": \"data.csv\", \"content\": \"...\"} (or \"content_base64\" for binary, or "+
+				"\"content_ref\" for a stored file); every other value is sent as a text field. The gateway generates the "+
+				"multipart boundary, so do not assemble the body or set Content-Type yourself", body)
 	}
 	names := make([]string, 0, len(fields))
 	for name := range fields {
@@ -99,22 +136,46 @@ func Encode(body any) (data []byte, contentType string, err error) {
 	}
 	sort.Strings(names)
 
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
+	w := newWriter(open)
 	for _, name := range names {
-		if err := writeMultipartField(w, name, fields[name]); err != nil {
+		if err := w.field(name, fields[name]); err != nil {
 			return nil, "", err
 		}
 	}
-	if err := w.Close(); err != nil {
+	if err := w.parts.Close(); err != nil {
 		return nil, "", fmt.Errorf("apigateway: finishing multipart body: %w", err)
 	}
-	return buf.Bytes(), w.FormDataContentType(), nil
+	w.flush()
+	return w.segments, w.parts.FormDataContentType(), nil
 }
 
-// writeMultipartField writes the part(s) one body key produces. See
+// writer assembles the parts. What it writes gathers in held until a stored
+// file interrupts it, so a file's bytes are named in the body and never copied
+// into it.
+type writer struct {
+	parts    *multipart.Writer
+	held     *bytes.Buffer
+	segments []Segment
+	open     Opener
+}
+
+func newWriter(open Opener) *writer {
+	held := &bytes.Buffer{}
+	return &writer{parts: multipart.NewWriter(held), held: held, open: open}
+}
+
+// flush ends the run of held bytes.
+func (w *writer) flush() {
+	if w.held.Len() == 0 {
+		return
+	}
+	w.segments = append(w.segments, Segment{Data: bytes.Clone(w.held.Bytes())})
+	w.held.Reset()
+}
+
+// field writes the part(s) one body key produces. See
 // Encode for the value-shape rules.
-func writeMultipartField(w *multipart.Writer, name string, value any) error {
+func (w *writer) field(name string, value any) error {
 	if err := rejectHeaderBreak(name, "field name", name); err != nil {
 		return err
 	}
@@ -122,43 +183,43 @@ func writeMultipartField(w *multipart.Writer, name string, value any) error {
 	case nil:
 		return nil
 	case []any:
-		return writeMultipartElements(w, name, v)
+		return w.elements(name, v)
 	case map[string]any:
-		return writeMultipartObject(w, name, v)
+		return w.object(name, v)
 	default:
-		return writeMultipartText(w, name, pagewalk.ScalarString(v))
+		return w.text(name, pagewalk.ScalarString(v))
 	}
 }
 
-// writeMultipartElements sends one part per array element under the
+// elements sends one part per array element under the
 // same field name, which is how form encoding represents a repeated
 // field (and how an upstream taking several files under one name
 // expects them).
-func writeMultipartElements(w *multipart.Writer, name string, items []any) error {
+func (w *writer) elements(name string, items []any) error {
 	for _, item := range items {
-		if err := writeMultipartField(w, name, item); err != nil {
+		if err := w.field(name, item); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// writeMultipartObject routes an object value: a part descriptor to the
+// object routes an object value: a part descriptor to the
 // part writer, anything else to a JSON-encoded text field.
-func writeMultipartObject(w *multipart.Writer, name string, obj map[string]any) error {
+func (w *writer) object(name string, obj map[string]any) error {
 	if isPartDescriptor(obj) {
-		return writeMultipartPart(w, name, obj)
+		return w.part(name, obj)
 	}
 	encoded, err := json.Marshal(obj)
 	if err != nil {
 		return fmt.Errorf("apigateway: encoding multipart field %q as JSON: %w", name, err)
 	}
-	return writeMultipartText(w, name, string(encoded))
+	return w.text(name, string(encoded))
 }
 
-// writeMultipartText writes a plain text field part.
-func writeMultipartText(w *multipart.Writer, name, value string) error {
-	if err := w.WriteField(name, value); err != nil {
+// text writes a plain text field part.
+func (w *writer) text(name, value string) error {
+	if err := w.parts.WriteField(name, value); err != nil {
 		return fmt.Errorf("apigateway: writing multipart field %q: %w", name, err)
 	}
 	return nil
@@ -167,12 +228,12 @@ func writeMultipartText(w *multipart.Writer, name, value string) error {
 // partKeys is the closed set of attributes a part descriptor may carry.
 //
 //nolint:gochecknoglobals // intentionally a package-level constant set
-var partKeys = []string{partKeyFilename, partKeyContentType, partKeyContent, partKeyContentBase64}
+var partKeys = []string{partKeyFilename, partKeyContentType, partKeyContent, partKeyContentBase64, partKeyContentRef}
 
 // isPartDescriptor reports whether an object value describes one part
 // (a file or an explicitly typed field) rather than a nested structure
 // to JSON-encode. Presence of any recognized key is enough; validation
-// of the combination happens in writeMultipartPart, so a half-formed
+// of the combination happens in part, so a half-formed
 // descriptor produces a message naming what is missing.
 func isPartDescriptor(obj map[string]any) bool {
 	for _, key := range partKeys {
@@ -202,22 +263,48 @@ func rejectUnknownPartKeys(spec map[string]any, field string) error {
 		field, strings.Join(unknown, ", "), strings.Join(partKeys, ", "))
 }
 
-// writeMultipartPart writes one part from a descriptor object.
-func writeMultipartPart(w *multipart.Writer, name string, spec map[string]any) error {
+// part writes one part from a descriptor object.
+func (w *writer) part(name string, spec map[string]any) error {
 	if err := rejectUnknownPartKeys(spec, name); err != nil {
 		return err
 	}
-	filename, err := partString(spec, name, partKeyFilename)
+	content, err := w.content(spec, name)
 	if err != nil {
 		return err
+	}
+	header, err := partHeader(name, spec, content.File)
+	if err != nil {
+		return err
+	}
+	pw, err := w.parts.CreatePart(header)
+	if err != nil {
+		return fmt.Errorf("apigateway: creating multipart part %q: %w", name, err)
+	}
+	if content.File != nil {
+		w.flush()
+		w.segments = append(w.segments, content)
+		return nil
+	}
+	if _, err := pw.Write(content.Data); err != nil {
+		return fmt.Errorf("apigateway: writing multipart part %q: %w", name, err)
+	}
+	return nil
+}
+
+// partHeader is a part's header: the file name and type its descriptor gives
+// it, and otherwise the ones of the stored file it sends.
+func partHeader(name string, spec map[string]any, file *storedfile.File) (textproto.MIMEHeader, error) {
+	filename, err := partString(spec, name, partKeyFilename)
+	if err != nil {
+		return nil, err
 	}
 	contentType, err := partString(spec, name, partKeyContentType)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	data, err := partContent(spec, name)
-	if err != nil {
-		return err
+	if file != nil {
+		filename = cmp.Or(filename, oneLine(file.Name))
+		contentType = cmp.Or(contentType, oneLine(file.ContentType))
 	}
 	if contentType == "" && filename != "" {
 		contentType = octetStream
@@ -227,14 +314,18 @@ func writeMultipartPart(w *multipart.Writer, name string, spec map[string]any) e
 	if contentType != "" {
 		header.Set("Content-Type", contentType)
 	}
-	pw, err := w.CreatePart(header)
-	if err != nil {
-		return fmt.Errorf("apigateway: creating multipart part %q: %w", name, err)
-	}
-	if _, err := pw.Write(data); err != nil {
-		return fmt.Errorf("apigateway: writing multipart part %q: %w", name, err)
-	}
-	return nil
+	return header, nil
+}
+
+// oneLine is a stored file's name or type as a part header takes it: a file
+// may be named anything, and a line break would end the header.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // partDisposition builds the Content-Disposition header for one part.
@@ -268,39 +359,65 @@ func partString(spec map[string]any, field, key string) (string, error) {
 	return s, nil
 }
 
-// partContent returns the bytes a part descriptor carries. Exactly one
-// of content (UTF-8 text) or content_base64 (decoded) must be present.
-func partContent(spec map[string]any, field string) ([]byte, error) {
-	raw, hasRaw := spec[partKeyContent]
-	encoded, hasEncoded := spec[partKeyContentBase64]
-	switch {
-	case hasRaw && hasEncoded:
-		return nil, fmt.Errorf("apigateway: multipart field %q sets both %s and %s; supply exactly one",
-			field, partKeyContent, partKeyContentBase64)
-	case hasRaw:
-		s, ok := raw.(string)
-		if !ok {
-			return nil, fmt.Errorf("apigateway: multipart field %q: %s must be a string, got %T",
-				field, partKeyContent, raw)
+// content is what a part descriptor sends. Exactly one of content (UTF-8
+// text), content_base64 (decoded) and content_ref (a stored file) must be
+// present.
+func (w *writer) content(spec map[string]any, field string) (Segment, error) {
+	var set []string
+	for _, key := range contentKeys {
+		if _, ok := spec[key]; ok {
+			set = append(set, key)
 		}
-		return []byte(s), nil
-	case hasEncoded:
-		return decodePartBase64(encoded, field)
-	default:
-		return nil, fmt.Errorf("apigateway: multipart field %q describes a part but carries no bytes; set %s (text) or %s (binary)",
-			field, partKeyContent, partKeyContentBase64)
 	}
+	if len(set) == 0 {
+		return Segment{}, fmt.Errorf("apigateway: multipart field %q describes a part but carries no bytes; set %s (text), %s (binary) or %s (a stored file)",
+			field, partKeyContent, partKeyContentBase64, partKeyContentRef)
+	}
+	if len(set) > 1 {
+		return Segment{}, fmt.Errorf("apigateway: multipart field %q sets %s; supply exactly one",
+			field, joined(set))
+	}
+	s, ok := spec[set[0]].(string)
+	if !ok {
+		return Segment{}, fmt.Errorf("apigateway: multipart field %q: %s must be a string, got %T", field, set[0], spec[set[0]])
+	}
+	switch set[0] {
+	case partKeyContentRef:
+		return w.stored(field, s)
+	case partKeyContentBase64:
+		data, err := decodePartBase64(s, field)
+		return Segment{Data: data}, err
+	default:
+		return Segment{Data: []byte(s)}, nil
+	}
+}
+
+// joined names the attributes a part sets together: "both a and b", or "a, b
+// and c".
+func joined(keys []string) string {
+	last := len(keys) - 1
+	if last == 1 {
+		return "both " + keys[0] + " and " + keys[1]
+	}
+	return strings.Join(keys[:last], ", ") + " and " + keys[last]
+}
+
+// stored opens the file a part names.
+func (w *writer) stored(field, ref string) (Segment, error) {
+	if w.open == nil {
+		return Segment{}, fmt.Errorf("apigateway: multipart field %q: %s names a stored file, and none can be read here", field, partKeyContentRef)
+	}
+	file, err := w.open(field, ref)
+	if err != nil {
+		return Segment{}, fmt.Errorf("apigateway: multipart field %q: %s: %w", field, partKeyContentRef, err)
+	}
+	return Segment{File: file}, nil
 }
 
 // decodePartBase64 decodes a content_base64 attribute, accepting both
 // the padded and unpadded standard alphabets because models emit
 // either.
-func decodePartBase64(value any, field string) ([]byte, error) {
-	s, ok := value.(string)
-	if !ok {
-		return nil, fmt.Errorf("apigateway: multipart field %q: %s must be a string, got %T",
-			field, partKeyContentBase64, value)
-	}
+func decodePartBase64(s, field string) ([]byte, error) {
 	if decoded, err := base64.StdEncoding.DecodeString(s); err == nil {
 		return decoded, nil
 	}

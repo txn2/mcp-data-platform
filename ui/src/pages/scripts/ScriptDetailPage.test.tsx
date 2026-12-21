@@ -959,13 +959,13 @@ describe("ScriptDetailPage: the run history", () => {
   // #1362: the table laid out six columns and needed horizontal room it does
   // not have. Trigger and version repeat down the whole column, so they are
   // folded into the row they qualify rather than each holding a column open.
-  it("carries the run in three columns, with the repeating fields folded in", () => {
+  it("carries the run in four columns, with the repeating fields folded in", () => {
     renderPage();
     const runTable = screen.getByRole("columnheader", { name: "Run" }).closest("table")!;
     expect(
       within(runTable).getAllByRole("columnheader").map((h) => h.textContent),
-    ).toEqual(["Run", "Duration", "Produced"]);
-    expect(within(runTable).getAllByText("schedule · v2").length).toBe(runs.length);
+    ).toEqual(["Run", "Status", "Duration", "Produced"]);
+    expect(within(runTable).getAllByText("Schedule · v2").length).toBe(runs.length);
   });
 
   // A bare count needs its noun to mean anything, and the noun is what a reader
@@ -995,11 +995,11 @@ describe("ScriptDetailPage: the run history", () => {
   it("spans the whole table with the failure line and the expanded run", () => {
     renderPage();
     const failure = screen.getByText(/relation does not exist/);
-    expect(failure.getAttribute("colspan")).toBe("3");
+    expect(failure.getAttribute("colspan")).toBe("4");
     fireEvent.click(screen.getAllByRole("row", { name: /succeeded/ })[0]!);
     expect(
       screen.getByText("Requested by").closest("td")?.getAttribute("colspan"),
-    ).toBe("3");
+    ).toBe("4");
   });
 });
 

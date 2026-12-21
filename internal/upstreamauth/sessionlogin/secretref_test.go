@@ -161,3 +161,31 @@ func TestValidateAStoredSecretBody(t *testing.T) {
 	err = keys(`{"s":"{{secret:Upper}}"}`, "").Validate("apigateway")
 	require.ErrorContains(t, err, "not {{secret:<name>}}")
 }
+
+// TestAWaitingSecretIsNotAFailedSignIn: a sign-in refused because its secret
+// has no value yet was never sent, so it is not held against the calls that
+// follow, as a credential the upstream refused is: the first one after the
+// value is entered signs in (#3199).
+func TestAWaitingSecretIsNotAFailedSignIn(t *testing.T) {
+	up, srv := newSessionUpstream(t)
+	waiting := &secretref.WaitingError{Secret: "tableau-rest", Connection: "tableau"}
+	prev := secretref.SetConnectionSource(func(context.Context, string, string) (string, error) { return "", waiting })
+	t.Cleanup(func() { secretref.SetConnectionSource(prev) })
+	client := NewHTTPClient(storedSecretConfig(t, srv.URL, "tableau"))
+	for range 2 {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/3.22/sites/x/workbooks", http.NoBody)
+		require.NoError(t, err)
+		resp, err := client.Do(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		require.ErrorIs(t, err, waiting)
+	}
+	up.mu.Lock()
+	assert.Zero(t, up.attempts, "nothing was sent")
+	up.mu.Unlock()
+
+	installPAT(t, up.secret)
+	status, body := get(t, client, srv.URL+"/api/3.22/sites/x/workbooks")
+	require.Equal(t, http.StatusOK, status, body)
+}

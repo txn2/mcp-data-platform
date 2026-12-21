@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { portalSectionVisible } from "@/lib/portalAccess";
 import { formatWhen } from "@/pages/scripts/runFormat";
+import { planTotals } from "./planWords";
 
 // The Approvals page's views of one request and of the recent decisions
 // (#2725): the way back to the list, how a decided request reads on its own
@@ -14,6 +15,7 @@ export const STATUS_VARIANT: Record<ApprovalStatus, "warning" | "success" | "dan
   approved: "success",
   denied: "danger",
   withdrawn: "muted",
+  expired: "muted",
 };
 
 /** requestPath is where one request opens (#2907), for the people it names whatever their areas. */
@@ -42,6 +44,7 @@ export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   approved: "Approved",
   denied: "Declined",
   withdrawn: "Withdrawn",
+  expired: "Expired",
 };
 
 // DecidedNote is how a decided request reads on its own page: who decided it,
@@ -139,6 +142,8 @@ const TITLES: Partial<Record<ApprovalRequest["subject_kind"], (r: ApprovalReques
   site_release: (r) => `${r.site_name ?? ""} release ${r.version} in ${r.target ?? ""}`,
   site_environment: (r) => `${r.site_name ?? ""} ${r.target ?? ""}`,
   application_environment: (r) => `${r.application_name ?? ""} ${r.target ?? ""} identity provider`,
+  plan: (r) => `${r.script_name || r.script_id} on ${r.connection ?? ""}${r.plan ? `: ${planTotals(r.plan)}` : ""}`,
+  file_version: (r) => `${r.file?.name ?? "A file"} version ${r.version}${r.script_name ? ` for ${r.script_name}` : ""}`,
 };
 
 function scriptTitle(r: ApprovalRequest): string {

@@ -3,8 +3,6 @@ package admin
 import (
 	"cmp"
 	"context"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,7 +25,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 	"github.com/txn2/mcp-data-platform/pkg/connreconcile"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
-	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
@@ -126,7 +123,7 @@ func connectionWarnings(kind string, config map[string]any) []string {
 // connectionSaveResponse is a saved connection and the warnings its save
 // carries.
 type connectionSaveResponse struct {
-	platform.ConnectionInstance
+	connectionDetail
 	// Warnings name what the connection will not do as saved, without
 	// refusing it: an api connection with no catalog (#2271).
 	Warnings []string `json:"warnings,omitempty"`
@@ -183,7 +180,7 @@ func (h *Handler) listConnectionInstances(w http.ResponseWriter, r *http.Request
 		instances = []platform.ConnectionInstance{}
 	}
 	for i := range instances {
-		instances[i].Config = redactConnectionConfig(instances[i].Config)
+		instances[i].Config = connredacted.Redact(instances[i].Config)
 	}
 	writeJSON(w, http.StatusOK, instances)
 }
@@ -196,7 +193,7 @@ func (h *Handler) listConnectionInstances(w http.ResponseWriter, r *http.Request
 // @Produce      json
 // @Param        kind  path  string  true  "Toolkit kind (trino, s3, mcp, api, graphql, postgres)"
 // @Param        name  path  string  true  "Instance name"
-// @Success      200   {object}  platform.ConnectionInstance
+// @Success      200   {object}  connectionDetail
 // @Failure      404   {object}  problemDetail
 // @Failure      500   {object}  problemDetail
 // @Security     ApiKeyAuth
@@ -215,8 +212,14 @@ func (h *Handler) getConnectionInstance(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "failed to get connection instance")
 		return
 	}
-	inst.Config = redactConnectionConfig(inst.Config)
-	writeJSON(w, http.StatusOK, inst)
+	waits, err := h.waits(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, errReadWaits)
+		return
+	}
+	detail := connectionDetail{ConnectionInstance: *inst, WaitingFor: waits.For(inst.Config)}
+	detail.Config = connredacted.Redact(inst.Config)
+	writeJSON(w, http.StatusOK, detail)
 }
 
 // setConnectionInstanceRequest is the JSON body for creating/updating a connection instance.
@@ -228,7 +231,7 @@ type setConnectionInstanceRequest struct {
 // setConnectionInstance handles PUT /api/v1/admin/connection-instances/{kind}/{name}.
 //
 // @Summary      Create or update connection instance
-// @Description  Creates or updates a database-managed connection instance. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.
+// @Description  Creates or updates a database-managed connection instance. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
@@ -285,9 +288,7 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	// present) and POSTs it back does NOT persist the snapshot. The
 	// expiry is recomputed from the leaf cert on every GET; storing
 	// it would let a stale value survive a cert removal.
-	for _, key := range platformInternalKeys {
-		delete(req.Config, key)
-	}
+	connredacted.DropDerived(req.Config)
 
 	// A Google key file sent as a JSON object is stored as its text, which
 	// is the form the at-rest encryption encrypts (#2061).
@@ -311,7 +312,7 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	}
 	req.Config = canonical
 
-	connsecretref.DropCarriedSessionSecret(req.Config, redactedValue)
+	connsecretref.DropCarriedSessionSecret(req.Config, connredacted.Placeholder)
 
 	// If any sensitive field is "[REDACTED]", preserve the existing value from the store.
 	if connredacted.Held(req.Config) {
@@ -359,7 +360,8 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
 		return
 	}
-	if err := h.checkSecretReferences(r.Context(), kind, name, req.Config); err != nil {
+	waitingFor, err := h.checkSecretReferences(r.Context(), kind, name, req.Config)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
 		return
 	}
@@ -390,8 +392,10 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	}
 
 	warnings := connectionWarnings(kind, inst.Config)
-	inst.Config = redactConnectionConfig(inst.Config)
-	writeJSON(w, http.StatusOK, connectionSaveResponse{ConnectionInstance: inst, Warnings: warnings})
+	inst.Config = connredacted.Redact(inst.Config)
+	writeJSON(w, http.StatusOK, connectionSaveResponse{
+		ConnectionInstance: inst, WaitingFor: waitingFor, Warnings: warnings,
+	})
 }
 
 // storedAPIConfig is the configuration an API connection is saved with now, empty
@@ -513,6 +517,8 @@ type effectiveConnection struct {
 	FileDeclared bool `json:"file_declared,omitempty" example:"true"`
 	// CallArguments says whether records of calls on an API connection keep what callers send, and when that was changed and by whom. Absent for every other kind.
 	CallArguments *argchange.State `json:"call_arguments,omitempty"`
+	// WaitingFor names the stored secrets this connection sends that have no value yet. Every call through it is refused, before anything is sent, until an administrator enters them. Empty when it waits for none.
+	WaitingFor []string `json:"waiting_for" example:"acme-shipping-key"`
 }
 
 // listEffectiveConnections returns the merged view of file-configured and DB-managed connections.
@@ -539,9 +545,15 @@ func (h *Handler) listEffectiveConnections(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	waits, err := h.waits(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, errReadWaits)
+		return
+	}
 	result := mergeConnections(live, dbInstances)
 	for i := range result {
-		result[i].Config = redactConnectionConfig(result[i].Config)
+		result[i].WaitingFor = waits.For(result[i].Config)
+		result[i].Config = connredacted.Redact(result[i].Config)
 		result[i].FileDeclared = h.fileDeclaresConnection(result[i].Kind, result[i].Name)
 	}
 	if err := h.addCallArguments(r.Context(), result); err != nil {
@@ -725,153 +737,6 @@ func mergeConnections(live []liveConnectionInfo, dbInstances []platform.Connecti
 		}
 	}
 	return result
-}
-
-// redactedValue is the placeholder used for sensitive config fields in API responses.
-const redactedValue = "[REDACTED]"
-
-// Field-name constants for legacy or connection-specific sensitive keys
-// kept distinct from the shared sensitive-key set in config_handler.go so
-// the connection schema can evolve independently.
-const (
-	sensKeyOAuthClientSecret  = "oauth_client_secret"  // #nosec G101 -- field name, not a credential
-	sensKeyOAuth2ClientSecret = "oauth2_client_secret" // #nosec G101 -- field name, not a credential
-	sensKeySecretKey          = "secret_key"           // #nosec G101 -- field name, not a credential
-	sensKeyAccessToken        = "access_token"         // #nosec G101 -- field name, not a credential
-	sensKeyRefreshToken       = "refresh_token"        // #nosec G101 -- field name, not a credential
-	sensKeyMTLSClientKeyPEM   = "mtls_client_key_pem"  // #nosec G101 -- field name, not a credential
-	sensKeyJWTClientSecret    = "jwt_client_secret"    // #nosec G101 -- field name, not a credential
-	sensKeyJWTPrivateKeyPEM   = "jwt_private_key_pem"  // #nosec G101 -- field name, not a credential
-	sensKeyPathSecret         = "path_secret"          // #nosec G101 -- field name, not a credential
-	sensKeySessionLoginSecret = "session_login_secret" // #nosec G101 -- field name, not a credential
-	// sensKeyGoogleServiceAccountJSON is a Google service account's whole
-	// key file (#2061).
-	sensKeyGoogleServiceAccountJSON = "google_service_account_json" // #nosec G101 -- field name, not a credential
-)
-
-// cfgKeyGoogleIdentity is the non-secret identity read out of a Google key
-// file and returned beside the redacted file: which account and which key the
-// connection uses, without the key (#2061). Derived on every read, never
-// stored.
-const cfgKeyGoogleIdentity = "google_service_account_identity"
-
-// connectionSensitiveKeys lists config keys that contain secrets and must be
-// redacted when returning connection instances via the API. It is the
-// encryption layer's own set, so a key encrypted at rest is always redacted on
-// read (#2359).
-var connectionSensitiveKeys = fieldcrypt.SensitiveConfigKeyList()
-
-// nestedMapSensitiveKeys lists config keys whose value is itself a
-// map of strings; the inner values must be redacted while the inner
-// names remain visible. It is the encryption layer's nested-map set.
-var nestedMapSensitiveKeys = fieldcrypt.SensitiveNestedMapKeyList()
-
-// platformInternalKeys lists config keys injected by the platform at runtime
-// (e.g., elicitation, progress) that should not be exposed in admin API
-// responses. mtls_cert_not_after is also here because it is a server-derived
-// view of the leaf certificate's NotAfter, not operator config: a PUT must
-// never store it and a GET must always recompute it.
-var platformInternalKeys = []string{
-	"elicitation", "progress_enabled", "mtls_cert_not_after", cfgKeyGoogleIdentity,
-	"self_dispatch", // the platform-admin connection's own; no stored connection may claim it (#2086)
-}
-
-// redactConnectionConfig returns a copy of config with sensitive fields replaced
-// by "[REDACTED]" and platform-internal keys removed. Non-sensitive fields are
-// copied as-is. Derived metadata that the portal benefits from (the
-// mTLS leaf certificate's NotAfter, surfaced as mtls_cert_not_after) is
-// computed from the public cert PEM and added to the response so the
-// portal can render an expiry badge without re-parsing the cert client-side.
-func redactConnectionConfig(config map[string]any) map[string]any {
-	if config == nil {
-		return nil
-	}
-	result := make(map[string]any, len(config))
-	maps.Copy(result, config)
-	for _, key := range connectionSensitiveKeys {
-		// An empty value hides nothing and is read as it is, so a field saved
-		// before its value is known reads "Not set" (#3016).
-		if v, ok := result[key]; ok && v != "" && !connsecretref.NamesStoredSecret(v) {
-			result[key] = redactedValue
-		}
-	}
-	for _, key := range nestedMapSensitiveKeys {
-		if raw, ok := result[key]; ok {
-			result[key] = redactNestedMapValues(raw)
-		}
-	}
-	// platformInternalKeys is applied BEFORE recomputing
-	// mtls_cert_not_after so a stale persisted value (left over from
-	// a pre-fix deployment that round-tripped the field through PUT)
-	// is dropped, and only the fresh server-computed value survives
-	// to the response. Without this ordering, removing the cert from
-	// a connection would leave the stale expiry in place and the
-	// portal would falsely report the connection still had a valid
-	// cert.
-	for _, key := range platformInternalKeys {
-		delete(result, key)
-	}
-	if expiry := mtlsCertNotAfter(config); !expiry.IsZero() {
-		result["mtls_cert_not_after"] = expiry.UTC().Format(time.RFC3339)
-	}
-	if id, ok := googlekey.IdentityOf(config); ok {
-		result[cfgKeyGoogleIdentity] = id
-	}
-	return result
-}
-
-// mtlsCertNotAfter parses the apigateway connection's leaf
-// certificate (when present) and returns its NotAfter timestamp.
-// Returns the zero time when no cert is configured or the PEM is
-// unparseable; callers MUST treat a zero return as "expiry unknown"
-// rather than "expires at the Unix epoch". Kept here (not pulled
-// from pkg/toolkits/apigateway) so the admin handler does not take
-// a transitive import on the full apigateway toolkit; the parse
-// logic is five lines and the duplication is intentional.
-func mtlsCertNotAfter(config map[string]any) time.Time {
-	raw, ok := config["mtls_client_cert_pem"].(string)
-	if !ok || raw == "" {
-		return time.Time{}
-	}
-	block, _ := pem.Decode([]byte(raw))
-	if block == nil || block.Type != "CERTIFICATE" {
-		return time.Time{}
-	}
-	leaf, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return time.Time{}
-	}
-	return leaf.NotAfter
-}
-
-// redactNestedMapValues returns a copy of a map[string]any whose inner
-// string values are replaced with redactedValue. Inner names are
-// preserved so the admin client can see WHICH headers are configured
-// without seeing the secret values. Non-map inputs round-trip unchanged.
-func redactNestedMapValues(raw any) any {
-	switch v := raw.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, val := range v {
-			if _, isStr := val.(string); isStr && !connsecretref.NamesStoredSecret(val) {
-				out[k] = redactedValue
-			} else {
-				out[k] = val
-			}
-		}
-		return out
-	case map[string]string:
-		out := make(map[string]any, len(v))
-		for k, val := range v {
-			if connsecretref.NamesStoredSecret(val) {
-				out[k] = val
-			} else {
-				out[k] = redactedValue
-			}
-		}
-		return out
-	}
-	return raw
 }
 
 // activateConnection hot-adds the connection to its toolkit. Extracted to

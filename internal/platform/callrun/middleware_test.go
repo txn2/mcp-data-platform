@@ -3,7 +3,9 @@ package callrun
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -26,6 +28,11 @@ type fixture struct {
 	body   map[string]any
 	// kept marks every call as one whose arguments are not kept.
 	kept *callargs.Call
+	// made are the calls the tool was given, and seen what the layer left on
+	// each call it was sent.
+	mu   sync.Mutex
+	made []string
+	seen []*middleware.PlatformContext
 }
 
 type echoIn struct {
@@ -43,11 +50,14 @@ type echoOut struct {
 	Body   map[string]any `json:"body"`
 }
 
-func (f *fixture) connect(t *testing.T, opts *mcp.ClientOptions, version string) *mcp.ClientSession {
-	t.Helper()
+// server is the platform the fixture stands for.
+func (f *fixture) server() *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "fixture", Version: "1"}, nil)
-	mcp.AddTool(server, &mcp.Tool{Name: "api_invoke_endpoint"}, func(context.Context, *mcp.CallToolRequest, echoIn) (*mcp.CallToolResult, echoOut, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "api_invoke_endpoint"}, func(_ context.Context, req *mcp.CallToolRequest, _ echoIn) (*mcp.CallToolResult, echoOut, error) {
 		f.called.Add(1)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.made = append(f.made, string(req.Params.Arguments))
 		return nil, echoOut{Status: f.status, Body: f.body}, nil
 	})
 	server.AddReceivingMiddleware(f.e.Middleware())
@@ -55,12 +65,20 @@ func (f *fixture) connect(t *testing.T, opts *mcp.ClientOptions, version string)
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			pc := middleware.NewPlatformContext("r1")
 			pc.Connection, pc.UserEmail, pc.PersonaName, pc.ToolkitKind = "billing-api", "jo@example.com", "marketing", apiKind
-			pc.EventID = "evt-1"
+			f.mu.Lock()
+			f.seen = append(f.seen, pc)
+			pc.EventID = fmt.Sprintf("evt-%d", len(f.seen))
+			f.mu.Unlock()
 			return next(middleware.WithPlatformContext(callargs.With(ctx, f.kept), pc), method, req)
 		}
 	})
+	return server
+}
+
+func (f *fixture) connect(t *testing.T, opts *mcp.ClientOptions, version string) *mcp.ClientSession {
+	t.Helper()
 	ct, st := mcp.NewInMemoryTransports()
-	_, err := server.Connect(context.Background(), st, nil)
+	_, err := f.server().Connect(context.Background(), st, nil)
 	require.NoError(t, err)
 	client := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "1"}, opts)
 	var copts *mcp.ClientSessionOptions
@@ -316,7 +334,10 @@ func TestTest(t *testing.T) {
 
 type shapes struct{}
 
-func (shapes) CallShape(context.Context, string, map[string]any) Shape {
+func (shapes) CallShape(_ context.Context, _ string, args map[string]any) Shape {
+	if args["method"] == "GET" {
+		return Shape{Operation: "getLists", Method: "GET", Path: "/lists"}
+	}
 	return Shape{Operation: "addSubscribers", Method: "POST", Path: "/lists/7", Params: map[string]string{"id": "7"}}
 }
 

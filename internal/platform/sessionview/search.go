@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
 // A session is found by what its caller said they were doing. The purposes the
@@ -117,7 +119,7 @@ rolled AS (
            MIN(a.timestamp) AS started_at,
            MAX(a.timestamp) AS last_active_at,
            COUNT(*) AS call_count,
-           COUNT(*) FILTER (WHERE NOT a.success) AS failure_count,
+           COUNT(*) FILTER (WHERE ` + audit.SQLFailed + `) AS failure_count,
            -- The purposes in the order the session first stated them, which is
            -- the order the work happened in and so the order it reads back in.
            -- array_agg(DISTINCT ...) can only be ordered by the value itself,

@@ -16,7 +16,7 @@ internal/platform/promptlayer	22
 internal/platform/scriptdraft	19
 internal/platform/scriptexec	45
 internal/platform/scripthandler	19
-internal/platform/scriptlayer	63
+internal/platform/scriptlayer	62
 internal/platform/scriptrun	45
 internal/platform/scriptsession	17
 internal/platform/scripttest	21

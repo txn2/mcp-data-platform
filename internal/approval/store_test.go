@@ -31,11 +31,11 @@ var columns = []string{
 	"decision_comment", "self_approved", "created_at", "site_release_id", "target", "site_name", "site_id",
 	"decided_roles", "call_tool", "call_connection", "call_operation", "call_arguments", "call_rendering", "call_handlers",
 	"approvers", "calls_asked", "calls_approved", "calls_used", "allowance_until",
-	"application_id", "application_name",
+	"application_id", "application_name", "run_id", "plan", "expires_at", "file", "decided_as_admin",
 }
 
 // noCall is the call columns of a request that is not a call.
-var noCall = []driver.Value{"{}", "", "", "", nil, "", []byte(`[]`), "{}", 0, 0, 0, nil, "", ""}
+var noCall = []driver.Value{"{}", "", "", "", nil, "", []byte(`[]`), "{}", 0, 0, 0, nil, "", "", "", nil, nil, nil, false}
 
 func row(id, status string, decided any) *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(append([]driver.Value{
@@ -75,7 +75,7 @@ func TestStoreGetAndList(t *testing.T) {
 	_, err = s.Get(ctx, "none")
 	require.ErrorIs(t, err, ErrNotFound)
 
-	mock.ExpectQuery(regexp.QuoteMeta("WHERE r.status = $1 AND r.requester_email = $2 AND r.script_id::text = $3")).
+	mock.ExpectQuery(regexp.QuoteMeta("WHERE r.status = $1 AND r.requester_email = $2 AND (r.script_id::text = $3")).
 		WithArgs(StatusPending, "jane@example.com", "s1").WillReturnRows(row("apr_2", StatusPending, nil))
 	rs, err := s.List(ctx, Filter{Status: StatusPending, Requester: "jane@example.com", ScriptID: "s1", Limit: 10})
 	require.NoError(t, err)
@@ -110,7 +110,7 @@ func TestStoreGetAndList(t *testing.T) {
 func TestStoreDecide(t *testing.T) {
 	s, mock := mockStore(t)
 	ctx := context.Background()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE approval_requests")).WithArgs("apr_1", StatusApproved, "admin@example.com", "ok", true, at, sqlmock.AnyArg(), 0, sqlmock.AnyArg()).
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE approval_requests")).WithArgs("apr_1", StatusApproved, "admin@example.com", "ok", true, at, sqlmock.AnyArg(), 0, sqlmock.AnyArg(), false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE r.id = $1")).WillReturnRows(row("apr_1", StatusApproved, at))
 	r, err := s.Decide(ctx, "apr_1", Decision{Status: StatusApproved, By: "admin@example.com", Comment: "ok", SelfApproved: true, At: at})
@@ -159,7 +159,7 @@ func TestStoreInsertCarriesTheRelease(t *testing.T) {
 	}
 	mock.ExpectQuery(regexp.QuoteMeta("NULLIF($11, '')")).
 		WithArgs("apr_1", SubjectSiteRelease, PurposeSitePromote, "", 3, "digest", "jane@example.com", "", "", sqlmock.AnyArg(), "srel_1", "prod", "",
-			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "").
+			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "", "", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"status", "created_at"}).AddRow(StatusPending, at))
 	require.NoError(t, s.Insert(context.Background(), r))
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -218,7 +218,7 @@ func TestStoreSiteEnvironmentRequest(t *testing.T) {
 	}
 	mock.ExpectQuery(regexp.QuoteMeta("NULLIF($13, '')")).
 		WithArgs("apr_2", SubjectSiteEnvironment, PurposeSitePublic, "", 0, "public:t0", "jane@example.com", "", "", sqlmock.AnyArg(), "", "prod", "site_1",
-			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "").
+			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "", "", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"status", "created_at"}).AddRow(StatusPending, at))
 	require.NoError(t, s.Insert(context.Background(), r))
 

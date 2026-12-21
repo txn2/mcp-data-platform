@@ -183,10 +183,10 @@ const lockResourceQuery = `SELECT id FROM resources WHERE id = $1 FOR UPDATE`
 const insertRevisionQuery = `
 	INSERT INTO resource_versions
 	(resource_id, version, mime_type, size_bytes, s3_key,
-	 uploader_sub, uploader_email, restored_from, change_summary, content_sha256, metadata, by_agent, created_at)
+	 uploader_sub, uploader_email, restored_from, change_summary, content_sha256, metadata, by_agent, written_by_run, created_at)
 	SELECT $1,
 	       COALESCE((SELECT MAX(version) FROM resource_versions WHERE resource_id = $1), 0) + 1,
-	       $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11, now()
+	       $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11, $12, now()
 	RETURNING ` + versionColumns
 
 // updateHeadQuery points the resource at the revision's blob. Both search-index
@@ -233,7 +233,7 @@ func (s *postgresStore) AddRevision(ctx context.Context, rev Revision) (*Version
 
 	v, err := scanVersion(tx.QueryRowContext(ctx, insertRevisionQuery,
 		rev.ResourceID, rev.MIMEType, rev.SizeBytes, rev.S3Key,
-		rev.UploaderSub, rev.UploaderEmail, restoredFrom, rev.ChangeSummary, rev.ContentSHA256, metadata, producedby.ByAgent(ctx)))
+		rev.UploaderSub, rev.UploaderEmail, restoredFrom, rev.ChangeSummary, rev.ContentSHA256, metadata, producedby.ByAgent(ctx), producedby.RunID(ctx)))
 	if err != nil {
 		return nil, fmt.Errorf("recording resource revision: %w", err)
 	}
@@ -259,6 +259,8 @@ func (s *postgresStore) AddRevision(ctx context.Context, rev Revision) (*Version
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("committing resource revision: %w", err)
 	}
+	producedby.RunOf(ctx).Wrote(producedby.TargetResource, v.ResourceID,
+		producedby.HeldVersion{Version: v.Version, SizeBytes: v.SizeBytes, ContentType: v.MIMEType, Key: v.S3Key})
 	// The revision replaced the resource's blob, so both the extracted content
 	// text and the vector are gone (updateHeadQuery): the row owes a fresh
 	// content extract plus embed, not just a re-embed.
@@ -281,6 +283,9 @@ func (s *postgresStore) ListVersions(ctx context.Context, resourceID string) ([]
 		if err != nil {
 			return nil, err
 		}
+		if !producedby.RunOf(ctx).Reads(producedby.TargetResource, resourceID, v.Version) {
+			continue // newer than the one the run was approved to read (#2439)
+		}
 		versions = append(versions, *v)
 	}
 	if err := rows.Err(); err != nil {
@@ -290,6 +295,9 @@ func (s *postgresStore) ListVersions(ctx context.Context, resourceID string) ([]
 }
 
 func (s *postgresStore) GetVersion(ctx context.Context, resourceID string, version int) (*Version, error) { //nolint:revive // interface impl
+	if !producedby.RunOf(ctx).Reads(producedby.TargetResource, resourceID, version) {
+		return nil, fmt.Errorf("version %d is newer than the one this run was approved to read: %w", version, sql.ErrNoRows)
+	}
 	row := s.db.QueryRowContext(ctx,
 		`SELECT `+versionColumns+` FROM resource_versions
 		  WHERE resource_id = $1 AND version = $2`, resourceID, version)
@@ -309,7 +317,8 @@ func (s *postgresStore) PruneVersions(ctx context.Context, resourceID string, ke
 	// A version a managed script loads with load("res:...") is kept past the
 	// cap while a script version pins it (#2113): every run of that version
 	// reads it, and pruning it would break the script without its source
-	// changing.
+	// changing. So is one a run was started for, waits on or was approved to
+	// read, until that run ends (#2439).
 	//
 	// Every returned column is table-qualified: joining `resources` puts
 	// mime_type, size_bytes, s3_key, uploader_sub, uploader_email and created_at
@@ -327,6 +336,10 @@ func (s *postgresStore) PruneVersions(ctx context.Context, resourceID string, ke
 		   AND NOT EXISTS (
 		       SELECT 1 FROM script_resource_pins p
 		        WHERE p.resource_id = v.resource_id AND p.resource_version = v.version
+		   )
+		   AND NOT EXISTS (
+		       SELECT 1 FROM held_file_versions h
+		        WHERE h.kind = 'resource' AND h.file_id = v.resource_id AND h.version = v.version
 		   )
 		RETURNING `+versionColumnsQualified, resourceID, keep)
 	if err != nil {

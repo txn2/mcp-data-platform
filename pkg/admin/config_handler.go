@@ -11,8 +11,10 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/txn2/mcp-data-platform/internal/agentinstructions"
+	"github.com/txn2/mcp-data-platform/internal/connredacted"
 	"github.com/txn2/mcp-data-platform/pkg/configstore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
+	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 	"github.com/txn2/mcp-data-platform/pkg/platform/instructions"
 )
 
@@ -103,30 +105,45 @@ func (h *Handler) isConfigKeyAllowed(key string) bool {
 
 // Sensitive config-key name constants. These match exact keys (lower-cased)
 // inside YAML/JSON config maps that should be redacted when serialized for
-// admin clients. Some are reused by connection_handler.go's redaction list.
+// admin clients.
 //
 // The full set must match (or be a superset of) the at-rest encryption
 // list in pkg/platform/fieldcrypt.go::sensitiveConfigKeys — any key
 // the encryption layer treats as a secret must also be redacted by the
 // admin endpoints, or a misconfigured deployment (e.g. ENCRYPTION_KEY
 // unset, plaintext at rest) leaks through /api/admin/config.
-// Names declared in connection_handler.go (sensKeySecretKey,
-// sensKeyAccessToken, sensKeyRefreshToken, sensKeyOAuthClientSecret)
-// are package-scoped and re-used by sensitiveKeys below — admin
-// API redaction must cover the same fields the at-rest encryption
-// layer protects.
 const (
-	sensKeyKey             = "key"
-	sensKeySecret          = "secret"
-	sensKeyPassword        = "password"
-	sensKeyToken           = "token"
-	sensKeySigningKey      = "signing_key"
-	sensKeyPrevSigningKeys = "previous_signing_keys"
-	sensKeyDSN             = "dsn"
-	sensKeySecretAccessKey = "secret_access_key"
-	sensKeyClientSecret    = "client_secret"
-	sensKeyAPIKey          = "api_key"
-	sensKeyCredential      = "credential"
+	sensKeyKey                = "key"
+	sensKeySecret             = "secret"
+	sensKeyPassword           = "password"
+	sensKeyToken              = "token"
+	sensKeySigningKey         = "signing_key"
+	sensKeyPrevSigningKeys    = "previous_signing_keys"
+	sensKeyDSN                = "dsn"
+	sensKeySecretAccessKey    = "secret_access_key"
+	sensKeyClientSecret       = "client_secret"
+	sensKeyAPIKey             = "api_key"
+	sensKeyCredential         = "credential"
+	sensKeyOAuthClientSecret  = "oauth_client_secret"  // #nosec G101 -- field name, not a credential
+	sensKeyOAuth2ClientSecret = "oauth2_client_secret" // #nosec G101 -- field name, not a credential
+	sensKeySecretKey          = "secret_key"           // #nosec G101 -- field name, not a credential
+	sensKeyAccessToken        = "access_token"         // #nosec G101 -- field name, not a credential
+	sensKeyRefreshToken       = "refresh_token"        // #nosec G101 -- field name, not a credential
+	sensKeyMTLSClientKeyPEM   = "mtls_client_key_pem"  // #nosec G101 -- field name, not a credential
+	sensKeyJWTClientSecret    = "jwt_client_secret"    // #nosec G101 -- field name, not a credential
+	sensKeyJWTPrivateKeyPEM   = "jwt_private_key_pem"  // #nosec G101 -- field name, not a credential
+	sensKeyPathSecret         = "path_secret"          // #nosec G101 -- field name, not a credential
+	sensKeySessionLoginSecret = "session_login_secret" // #nosec G101 -- field name, not a credential
+	// sensKeyGoogleServiceAccountJSON is a Google service account's whole
+	// key file (#2061).
+	sensKeyGoogleServiceAccountJSON = "google_service_account_json" // #nosec G101 -- field name, not a credential
+)
+
+// connectionSensitiveKeys and nestedMapSensitiveKeys are the encryption
+// layer's own sets, so a key encrypted at rest is always redacted here (#2359).
+var (
+	connectionSensitiveKeys = fieldcrypt.SensitiveConfigKeyList()
+	nestedMapSensitiveKeys  = fieldcrypt.SensitiveNestedMapKeyList()
 )
 
 // sensitiveKeys contains key name patterns that should be redacted.
@@ -150,10 +167,8 @@ var sensitiveKeys = []string{
 	sensKeyClientSecret,
 	sensKeyAPIKey,
 	sensKeyCredential,
-	// From connection_handler.go's parallel set: these also need
-	// redaction in the global config endpoint, not just the
-	// connection endpoint, because Config.Toolkits map serialization
-	// flows through redactMap.
+	// A connection's own fields: Config.Toolkits is serialized through
+	// redactMap too.
 	sensKeySecretKey,
 	sensKeyAccessToken,
 	sensKeyRefreshToken,
@@ -618,7 +633,7 @@ func redactMap(m map[string]any) {
 			continue
 		}
 		if isSensitiveNestedMapKey(k) {
-			m[k] = redactNestedMapValues(v)
+			m[k] = connredacted.RedactMap(v)
 			continue
 		}
 		switch val := v.(type) {
@@ -638,12 +653,12 @@ func redactSensitiveValue(m map[string]any, key string, v any) {
 	switch val := v.(type) {
 	case string:
 		if val != "" {
-			m[key] = redactedValue
+			m[key] = connredacted.Placeholder
 		}
 	case []any:
 		for i, item := range val {
 			if s, ok := item.(string); ok && s != "" {
-				val[i] = redactedValue
+				val[i] = connredacted.Placeholder
 			}
 		}
 	}

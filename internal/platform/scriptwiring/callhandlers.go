@@ -2,18 +2,28 @@ package scriptwiring
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptexec"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptgate"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptplan"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptplan/planstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/sqlprotect"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -42,6 +52,72 @@ func wireCallHandlers(deps Deps, endpoints *epwire.Endpoints, layer *scriptlayer
 	// handlers there (#2436).
 	scriptsession.InstallAppDBHandlers(e)
 	return rt
+}
+
+// gateOver is what holds a run to the file versions approved for it (#2439)
+// and to its planned writes (#2438), nil on a deployment with no approvals
+// queue to file either in. A decided request moves its runs on.
+func gateOver(deps Deps, endpoints *epwire.Endpoints) *scriptgate.Manager {
+	if deps.DB == nil || endpoints == nil || endpoints.Approvals == nil {
+		return nil
+	}
+	sealer, _ := deps.Encryptor.(planstore.Sealer)
+	kept := planstore.New(deps.DB, endpoints.Approvals, sealer)
+	endpoints.Approvals.Runs, endpoints.Approvals.Plans = kept, kept
+	if deps.Files != nil {
+		endpoints.Approvals.Opens = opens(deps.Files)
+	}
+	gate := scriptgate.New(scriptgate.Config{
+		Plans: scriptplan.New(kept, deps.Files), Approvals: endpoints.Approvals, Files: deps.Files,
+		Store: scriptgate.NewStore(deps.DB), Caller: sessionUser(deps.Authority), Classifier: classifier(deps),
+	})
+	if gate != nil {
+		scriptsession.InstallFileGate(gate)
+	}
+	return gate
+}
+
+// opens is whether a caller may read a file at a version, by the one reader
+// of stored files.
+func opens(files storedfile.Finder) func(ctx context.Context, reference string, version int) (string, error) {
+	return func(ctx context.Context, reference string, version int) (string, error) {
+		f, err := files.Find(ctx, reference, storedfile.Want{Version: version})
+		if errors.Is(err, storedfile.ErrNotFound) || errors.Is(err, storedfile.ErrVersionGone) {
+			return "", approval.ErrNotFound
+		}
+		if err != nil {
+			return "", err
+		}
+		return f.Reference, nil
+	}
+}
+
+// dataEvents starts a run for each new version of a file a data event handler
+// watches (#2439), and does nothing on a deployment with no database.
+func dataEvents(db *sql.DB) *scriptevents.DataEvents {
+	return scriptevents.NewDataEvents(db, scriptstore.New(db), environments(db))
+}
+
+// sessionUser is who a script's session was opened for, as the tool calls it
+// makes are made: the user its own context carries, and nobody else's, though
+// a caller's be on the context too (a draft, an endpoint asked from a tool).
+func sessionUser(authority scriptexec.Authority) func(ctx context.Context) *middleware.PlatformContext {
+	if authority == nil {
+		return nil
+	}
+	personas := func(roles []string) []string {
+		if name, _ := authority(roles); name != "" {
+			return []string{name}
+		}
+		return nil
+	}
+	admin := func(roles []string) bool { _, ok := authority(roles); return ok }
+	return func(ctx context.Context) *middleware.PlatformContext {
+		if middleware.GetPreAuthenticatedUser(ctx) == nil {
+			return nil
+		}
+		return middleware.ResolvePlatformContext(middleware.WithPlatformContext(ctx, nil), nil, nil, personas, admin)
+	}
 }
 
 // evaluatorOver is the evaluator over the deployment's stores and live

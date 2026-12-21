@@ -24,14 +24,15 @@ func Cap(limit int) int {
 
 // Row is one script as list answers it. brief leaves out the description and
 // library, so the answer grows with the number of scripts and not with what
-// each describes. Tags are [] for a script with none.
+// each describes. id is what a list of runs names each run's script by
+// (#3226). Tags are [] for a script with none.
 func Row(sc *script.Script, brief bool) map[string]any {
 	tags := sc.Tags
 	if tags == nil {
 		tags = []string{}
 	}
 	row := map[string]any{
-		"name": sc.Name, "display_name": sc.DisplayName, "owner_email": sc.OwnerEmail,
+		"id": sc.ID, "name": sc.Name, "display_name": sc.DisplayName, "owner_email": sc.OwnerEmail,
 		"status": sc.Status, "version": sc.Version, "category": sc.Category, "tags": tags,
 	}
 	if !brief {

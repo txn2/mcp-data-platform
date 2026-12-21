@@ -160,7 +160,7 @@ func (h *Handler) testGatewayConnection(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, testGatewayConnectionResponse{
 			Healthy: false,
-			Error:   err.Error(),
+			Error:   gatewayTestProblem(err),
 		})
 		return
 	}
@@ -201,7 +201,7 @@ func (h *Handler) tryTestLiveConnection(w http.ResponseWriter, r *http.Request, 
 		}
 		writeJSON(w, http.StatusServiceUnavailable, testGatewayConnectionResponse{
 			Healthy: false,
-			Error:   err.Error(),
+			Error:   gatewayTestProblem(err),
 		})
 		return true
 	}

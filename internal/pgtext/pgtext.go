@@ -5,6 +5,9 @@
 // it writes back in these forms for the server to parse by the parameter's
 // own type.
 //
+// It also writes the scalars JSON has no form for or would change: a numeric,
+// a time, a uuid and a number beyond what a reader holds exactly.
+//
 // It knows only the syntax. What a range's bounds or a row's fields mean is
 // their element types', which the caller maps.
 package pgtext

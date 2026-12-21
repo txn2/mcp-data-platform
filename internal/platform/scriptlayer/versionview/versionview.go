@@ -68,6 +68,12 @@ func Fields(v *script.Version, withRoles bool) map[string]any {
 		fields["change_summary"], fields["change_agreed_by"] = v.ChangeSummary, v.ChangeAgreedBy
 		fields["change_agreed_at"] = v.ChangeAgreedAt
 	}
+	if v.ByAgent {
+		fields["by_agent"] = true
+	}
+	if v.SavedTogether != nil {
+		fields["saved_together"] = v.SavedTogether
+	}
 	return fields
 }
 

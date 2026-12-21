@@ -71,6 +71,29 @@ func (m *Memory) UpdateGroup(_ context.Context, g *attribute.Group) error {
 	return m.Err
 }
 
+// DeleteGroup deletes a group nothing uses, and answers what does.
+func (m *Memory) DeleteGroup(_ context.Context, id string) (attribute.Usage, error) {
+	used := attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}
+	seen := map[[2]string]bool{}
+	for item, groups := range m.added {
+		if slices.Contains(groups, id) {
+			used.Added[item[0]]++
+			seen[item] = true
+		}
+	}
+	for _, e := range m.held {
+		item := [2]string{e.Kind, e.ItemID}
+		if m.attribute(e.AttributeID).GroupID == id && !seen[item] {
+			used.Holding[e.Kind]++
+			seen[item] = true
+		}
+	}
+	if m.Err == nil && len(seen) == 0 {
+		m.groups = slices.DeleteFunc(m.groups, func(g attribute.Group) bool { return g.ID == id })
+	}
+	return used, m.Err
+}
+
 // InsertAttribute adds an attribute.
 func (m *Memory) InsertAttribute(_ context.Context, a *attribute.Attribute, _ string) error {
 	if m.Err == nil {

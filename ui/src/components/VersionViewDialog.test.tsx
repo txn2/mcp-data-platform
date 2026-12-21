@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { renderWithQuery } from "@/test/applicationHarness";
 import type { AssetVersion } from "@/api/portal/types";
 import { VersionHistoryPanel } from "./VersionHistoryPanel";
+import { VersionViewDialog } from "./VersionViewDialog";
 
 // Opening a version of an asset from its version history (#3161).
 
@@ -100,5 +101,38 @@ describe("viewing a version", () => {
   it("is not offered for an asset that is not text", () => {
     panel([version(5), version(2)], "application/pdf");
     expect(screen.queryByRole("button", { name: "View v2" })).toBeNull();
+  });
+});
+
+// The versions an approver opens (#2439) are a resource's as often as an asset's.
+describe("viewing a resource's version", () => {
+  const of = (content_type: string, name: string) => {
+    const onClose = vi.fn();
+    renderWithQuery(
+      <VersionViewDialog
+        file={{ kind: "resource", id: "r1", name }}
+        version={{ version: 7, content_type, size_bytes: 2048, created_by: "lee@example.com", created_at: "2026-12-20T08:39:00Z" }}
+        onClose={onClose}
+      />,
+    );
+    return onClose;
+  };
+
+  it("reads the text from the resource's own route", async () => {
+    const onClose = of("text/csv", "locations.csv");
+    const dialog = await screen.findByRole("dialog", { name: "locations.csv, version 7" });
+    expect(await within(dialog).findByTestId("version-source")).toHaveTextContent("body of 7");
+    expect(asked).toEqual(["/api/v1/resources/r1/versions/7/content"]);
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]!);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("draws one that is not text as the file's page does, with its download", async () => {
+    of("image/png", "store.png");
+    const preview = await screen.findByTestId("version-preview");
+    await waitFor(() => expect(preview.querySelector("img")).toHaveAttribute("src", "/api/v1/resources/r1/versions/7/content"));
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/v1/resources/r1/versions/7/content");
+    expect(screen.queryByTestId("version-source")).toBeNull();
+    expect(asked).toEqual([]);
   });
 });

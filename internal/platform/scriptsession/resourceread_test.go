@@ -6,12 +6,15 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 )
 
@@ -29,7 +32,14 @@ func readServer(t *testing.T, body []byte) *SessionCaller {
 		})
 	server.AddResource(&mcp.Resource{URI: "mcp://user/jane/note.txt", Name: "note.txt", MIMEType: "text/plain"},
 		func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: "hello"}}}, nil
+			text := "hello"
+			if v, asked := req.Params.Meta[scriptcallsite.VersionKey]; asked {
+				text = fmt.Sprintf("version %v", v)
+			}
+			if text == "version 9" {
+				return nil, errors.New("no version 9 of the resource is kept")
+			}
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: text}}}, nil
 		})
 	server.AddTool(&mcp.Tool{Name: "manage_resource", InputSchema: json.RawMessage(`{"type":"object"}`)},
 		func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -65,6 +75,47 @@ func TestSessionCaller_ReadsAResource(t *testing.T) {
 	out, err := caller.CallTool(context.Background(), ResourceRead, map[string]any{"resource": "mcp://user/jane/note.txt"})
 	require.NoError(t, err)
 	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("hello")), out["content"], "text arrives as its bytes")
+
+	out, err = caller.CallTool(context.Background(), ResourceRead, map[string]any{"resource": "mcp://user/jane/note.txt", KeyVersion: 6})
+	require.NoError(t, err)
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("version 6")), out["content"], "the version asked for is asked of the read (#2439)")
+	_, err = caller.CallTool(context.Background(), ResourceRead, map[string]any{"resource": "mcp://user/jane/note.txt", KeyVersion: 9})
+	require.ErrorContains(t, err, "the run cannot read version 9 of mcp://user/jane/note.txt: ")
+	require.ErrorContains(t, err, "no version 9 of the resource is kept")
+}
+
+// fileGate answers with the arguments it was given and the run it was asked in.
+type fileGate struct{}
+
+func (fileGate) Require(ctx context.Context, args map[string]any) (map[string]any, error) {
+	if args[KeyFile] == "" {
+		return nil, errors.New("names no file")
+	}
+	return map[string]any{KeyVersion: 7, "asked": args[KeyFile], "run": producedby.RunID(ctx)}, nil
+}
+
+// TestSessionCaller_RequiresAnApproval puts platform.require_approved to what
+// the platform installed, in the context of the run that asks (#2439).
+func TestSessionCaller_RequiresAnApproval(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
+	caller, closeFn, err := Connect(producedby.InRun(context.Background(), &producedby.Run{ID: "sr_1"}), server, "test")
+	require.NoError(t, err)
+	t.Cleanup(closeFn)
+	ask := func(file string) (map[string]any, error) {
+		return caller.CallTool(context.Background(), ApprovalRequire, map[string]any{KeyFile: file})
+	}
+
+	InstallFileGate(nil)
+	_, err = ask("mcp:resource:r1")
+	require.ErrorContains(t, err, "this deployment keeps no approvals")
+
+	InstallFileGate(fileGate{})
+	t.Cleanup(func() { InstallFileGate(nil) })
+	out, err := ask("mcp:resource:r1")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{KeyVersion: 7, "asked": "mcp:resource:r1", "run": "sr_1"}, out)
+	_, err = ask("")
+	require.ErrorContains(t, err, "names no file")
 }
 
 // TestSessionCaller_RefusesAReadItCannotMake: an address the run cannot

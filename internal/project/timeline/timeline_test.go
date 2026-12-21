@@ -269,7 +269,7 @@ func TestWords(t *testing.T) {
 		{row{action: projectevent.Reopened}, "Reopened the project", details, "Details"},
 		{row{action: projectevent.GroupAdded, note: "Rates"}, "Added Rates", details, "Details"},
 		{row{action: projectevent.GroupRemoved, note: "Rates"}, "Removed Rates", details, "Details"},
-		{row{action: projectevent.AttributeSet}, "Changed an attribute", details, "Details"},
+		{row{action: projectevent.AttributeSet}, "Changed an attribute since deleted", details, "Details"},
 		{row{action: projectevent.Moved, item: "prj_b"}, "Moved under Acme booking app", "/portal/projects/prj_b", "project"},
 		{row{action: projectevent.Moved, item: "prj_hidden"}, "Moved under another project", "", ""},
 		{row{action: projectevent.Moved}, "Moved to the top level", "", ""},

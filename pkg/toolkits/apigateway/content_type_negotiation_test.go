@@ -487,30 +487,6 @@ func encodeBodyParts(method string, body any, declared []string, headers map[str
 	return enc.data, enc.contentType, err
 }
 
-func TestCallerContentType_CaseInsensitive(t *testing.T) {
-	cases := []map[string]string{
-		{"Content-Type": "application/json"},
-		{"content-type": "application/json"},
-		{"CONTENT-TYPE": "application/json"},
-	}
-	for _, h := range cases {
-		got, ok := callerContentType(h)
-		if !ok {
-			t.Errorf("callerContentType(%v) reported no Content-Type; want one", h)
-			continue
-		}
-		if got != "application/json" {
-			t.Errorf("callerContentType(%v) = %q; want application/json", h, got)
-		}
-	}
-	if _, ok := callerContentType(map[string]string{"Accept-Language": "en"}); ok {
-		t.Error("callerContentType found a non-existent Content-Type")
-	}
-	if _, ok := callerContentType(nil); ok {
-		t.Error("callerContentType(nil) reported a Content-Type; want none")
-	}
-}
-
 // invokeWithSpecsHarness is a small helper that wires up a real
 // httptest.Server, a *conn with parsed specs, and runs invoke()
 // against the assembled pipeline. The returned record reflects what

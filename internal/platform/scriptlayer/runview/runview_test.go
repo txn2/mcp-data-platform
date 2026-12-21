@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -80,4 +81,28 @@ func TestResult_OtherEndings(t *testing.T) {
 
 	skipped := Summary(sc, &script.Run{Status: script.RunStatusSkippedOverlap, Error: "run r0 is open"})
 	assert.Equal(t, "run r0 is open", skipped["reason"])
+}
+
+// TestResult_ARunThatWaits says what it waits on, by the request, the file
+// version it needs and the version it was started for, and the run that goes on
+// names the one it continues (#2439).
+func TestResult_ARunThatWaits(t *testing.T) {
+	sc := &script.Script{Name: "sync-locations"}
+	files := []runwait.File{{Reference: "mcp:resource:r1", Name: "locations.csv", Version: 7}}
+	data := map[string]any{"reference": "mcp:resource:r1", "version": 7}
+	waiting := Result(sc, &script.Run{
+		Status: runwait.StatusWaiting, Trigger: runstate.TriggerData, RequestID: "apr_1", Data: data, Metrics: script.RunMetrics{Files: files},
+	})
+	assert.Equal(t, "apr_1", waiting["request_id"])
+	assert.Equal(t, files, waiting["files"])
+	assert.Equal(t, data, waiting["data"])
+	assert.Equal(t, "The run needs version 7 of locations.csv approved, and is waiting for it. It wrote nothing.", waiting["message"])
+	assert.NotContains(t, waiting, "error")
+
+	on := Summary(sc, &script.Run{Status: script.RunStatusSucceeded, ContinuesRunID: "sr_1", Metrics: script.RunMetrics{Plan: &runwait.Counts{Sent: 5}}})
+	assert.Equal(t, "sr_1", on["continues_run_id"])
+	assert.Equal(t, &runwait.Counts{Sent: 5}, on["plan"])
+	assert.NotContains(t, on, "request_id")
+	assert.NotContains(t, on, "files")
+	assert.NotContains(t, on, "data")
 }

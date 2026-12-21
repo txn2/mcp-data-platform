@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/formdata"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 )
 
 // multipartOpSpec declares an operation whose only requestBody media
@@ -109,6 +110,34 @@ func findPart(t *testing.T, parts []decodedPart, name string) decodedPart {
 	return decodedPart{}
 }
 
+// encoded is a body as the gateway encodes it, read out for a test.
+type encoded struct {
+	data          []byte
+	contentType   string
+	authoritative bool
+}
+
+func readOut(b requestbody.Body) encoded {
+	return encoded{data: b.Data(), contentType: b.ContentType, authoritative: b.Authoritative}
+}
+
+// encodeBody encodes a body for an operation the catalog declares these media
+// types on.
+func encodeBody(method string, body any, declared []string, headers map[string]string) (encoded, error) {
+	enc, err := requestbody.Encode(context.Background(), requestbody.Input{
+		Method: method, Value: body, Headers: headers, Declared: preferredContentType(declared),
+	})
+	return readOut(enc), err
+}
+
+// encodeCall is encodeFor over a call's input.
+func encodeCall(sop *soapOperation, in InvokeInput, declared []string) (encoded, map[string]string, error) {
+	enc, headers, err := encodeFor(context.Background(), sop, requestbody.Input{
+		Method: http.MethodPost, Value: in.Body, Ref: in.BodyRef, Headers: in.Headers, Declared: preferredContentType(declared),
+	})
+	return readOut(enc), headers, err
+}
+
 // TestEncodeBody_CatalogMultipart_ObjectBody proves the catalog drives
 // selection: the operation declares multipart/form-data, so an object
 // body is assembled by the multipart encoder rather than JSON-marshaled.
@@ -201,13 +230,13 @@ func TestEncodeBody_CatalogMultipartAndJSON_PrefersJSON(t *testing.T) {
 // builder honors the flag: without it the caller's header would stand
 // and the boundary would not match the bytes.
 func TestBuildRequest_AuthoritativeContentTypeOverrides(t *testing.T) {
+	gw := requestbody.Bytes([]byte("--gw--\r\n"), formdata.MediaType+"; boundary=gw")
+	gw.Authoritative = true
 	req, err := buildRequest(context.Background(), requestSpec{
-		method:        http.MethodPost,
-		url:           "http://example.invalid/x",
-		body:          []byte("--gw--\r\n"),
-		contentType:   formdata.MediaType + "; boundary=gw",
-		authoritative: true,
-		headers:       map[string]string{"Content-Type": formdata.MediaType + "; boundary=caller"},
+		method:  http.MethodPost,
+		url:     "http://example.invalid/x",
+		body:    gw,
+		headers: map[string]string{"Content-Type": formdata.MediaType + "; boundary=caller"},
 	})
 	if err != nil {
 		t.Fatalf("buildRequest: %v", err)

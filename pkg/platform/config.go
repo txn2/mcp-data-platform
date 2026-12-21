@@ -213,6 +213,14 @@ func (c *Config) DeclaresConnection(kind, name string) bool {
 	return c.declared.Has(kind, name)
 }
 
+// ServedConfig is the configuration a stored connection runs on: the file's when the file declares it.
+func (c *Config) ServedConfig(inst *ConnectionInstance) map[string]any {
+	if !c.DeclaresConnection(inst.Kind, inst.Name) {
+		return inst.Config
+	}
+	return toolkitcfg.InstanceConfig(c.Toolkits, inst.Kind, inst.Name)
+}
+
 // ConfigMeta holds meta-configuration controlling how the config file itself is
 // parsed. It is read from the top-level `config:` block.
 type ConfigMeta struct {

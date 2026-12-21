@@ -59,6 +59,8 @@ func (h *Handle) handleHelp(ctx context.Context, _ manageScriptInput) (*mcp.Call
 		"overlap":         scriptcontract.Overlap,
 		"looked_at":       scriptcontract.LookedAt,
 		"handler_call":    scriptcontract.EndpointCall,
+		"planned_runs":    scriptcontract.Planned,
+		"file_approvals":  scriptcontract.FileApprovals,
 		"examples":        names,
 		"read_an_example": "Call get with name=" + scriptexamples.All[0].Name + " to read one.",
 		"see_also":        scriptcontract.KnowledgePages,

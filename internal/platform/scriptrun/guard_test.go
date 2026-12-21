@@ -13,6 +13,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
 	"github.com/txn2/mcp-data-platform/internal/upstreamretry"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -53,6 +55,30 @@ func TestRun_WaitsOutAnUpstream429(t *testing.T) {
 	assert.Contains(t, result.Log, "(2 of 3)")
 	assert.Contains(t, result.Log, "status 200")
 	assert.NotContains(t, result.Log, "still answered", "the upstream let the call through")
+}
+
+// sendingCaller answers as throttlingCaller does, saying it sent version 3 of
+// a file, and keeps the versions each attempt named.
+type sendingCaller struct {
+	throttlingCaller
+	named []map[string]int
+}
+
+func (c *sendingCaller) CallTool(ctx context.Context, tool string, args map[string]any) (map[string]any, error) {
+	c.named = append(c.named, storedfile.Versions(scriptcallsite.Meta(ctx)))
+	scriptcallsite.Answered(ctx, map[string]any{storedfile.MetaVersions: map[string]int{"mcp:asset:a": 3}})
+	return c.throttlingCaller.CallTool(ctx, tool, args)
+}
+
+// TestRun_AReissueNamesTheVersionsSent holds #3201: a call issued again after
+// a 429 names the version of the file its first attempt sent, and the script's
+// next call names none.
+func TestRun_AReissueNamesTheVersionsSent(t *testing.T) {
+	caller := &sendingCaller{throttled: 1, after: 0.001}
+	_, err := execute(t, exportSource+exportSource, caller, nil)
+	require.NoError(t, err)
+	sent := map[string]int{"mcp:asset:a": 3}
+	assert.Equal(t, []map[string]int{nil, sent, nil}, caller.named)
 }
 
 // TestRun_HandsTheScriptTheLast429 holds the bound: after three retries the

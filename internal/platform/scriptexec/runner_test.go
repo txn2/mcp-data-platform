@@ -458,3 +458,23 @@ func TestRetentionDays(t *testing.T) {
 	assert.Equal(t, DefaultRunRetention, RetentionDays(0))
 	assert.Equal(t, DefaultRunRetention, RetentionDays(-3))
 }
+
+// countedLoop counts how often it is started and stopped.
+type countedLoop struct{ started, stopped int }
+
+func (c *countedLoop) Start(context.Context) { c.started++ }
+func (c *countedLoop) Stop()                 { c.stopped++ }
+
+// TestDataEventsRunWithTheWorker: the replica that executes runs is the one
+// that starts them for new versions of files, and one that does not, does
+// neither (#2439).
+func TestDataEventsRunWithTheWorker(t *testing.T) {
+	for off, want := range map[bool]countedLoop{false: {started: 1, stopped: 1}, true: {}} {
+		sc, v, _ := executableState()
+		loop := &countedLoop{}
+		h := New(Config{Runs: &fakeRuns{}, Scripts: &fakeScripts{script: sc}, Versions: &fakeVersions{version: v}, DataEvents: loop, WorkerDisabled: off})
+		require.NoError(t, h.Start(context.Background()))
+		require.NoError(t, h.Stop(context.Background()))
+		assert.Equal(t, want, *loop, "worker disabled: %v", off)
+	}
+}

@@ -85,7 +85,7 @@ type Exported struct {
 // LinkMinter mints the download link an export answers
 // (resourcedownload.Service).
 type LinkMinter interface {
-	Mint(res *resource.Resource, expires string) (resourcedownload.Link, error)
+	Mint(ctx context.Context, res *resource.Resource, expires string) (resourcedownload.Link, error)
 }
 
 // ServedCounter counts the sites serving the folder a resource is in (the
@@ -416,7 +416,7 @@ func (e *Exports) finish(ctx context.Context, out *Exported) {
 	if links == nil {
 		return
 	}
-	link, err := links.Mint(&resource.Resource{ID: out.Resource.ResourceID, Filename: out.Resource.Filename}, resourcedownload.SingleDownload)
+	link, err := links.Mint(ctx, &resource.Resource{ID: out.Resource.ResourceID, Filename: out.Resource.Filename}, resourcedownload.SingleDownload)
 	if err != nil {
 		out.Message += " No download link: " + err.Error()
 		return

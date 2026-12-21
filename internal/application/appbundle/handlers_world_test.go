@@ -24,7 +24,7 @@ var errDown = errors.New("db down")
 
 // handlerFaults fail one handler store method each.
 type handlerFaults struct {
-	byScript, listSchedules, handlers, addHandler, enable, view error
+	byScript, listSchedules, handlers, addHandler, enable error
 }
 
 func (w *world) nextID(prefix string) string {
@@ -105,9 +105,6 @@ func (v hview) rows() []scripthandler.Handler {
 }
 
 func (v hview) List(_ context.Context, f scripthandler.Filter) ([]scripthandler.Handler, int, error) {
-	if v.w.faults.view != nil {
-		return nil, 0, v.w.faults.view
-	}
 	out := []scripthandler.Handler{}
 	for _, h := range v.rows() {
 		if (f.ScriptIDs == nil || slices.Contains(f.ScriptIDs, h.ScriptID)) && (len(f.Types) == 0 || slices.Contains(f.Types, h.Type)) {

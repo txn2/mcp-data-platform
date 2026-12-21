@@ -1,3 +1,4 @@
+import { isHeld } from "@/lib/heldCall";
 import { resourceLinkHandlers } from "./handlers/resourceLinks";
 import type {
   APIRouteRule,
@@ -51,7 +52,8 @@ import { callHandlers } from "./handlers/calls";
 import { assetRefHandlers, rewriteRefs } from "./handlers/assetRefs";
 import { producerHandlers } from "./handlers/producers";
 import { oauthClientHandlers } from "./handlers/oauthClients";
-import { secretHandlers } from "./handlers/secrets";
+import { mockShippingConnections } from "./data/secrets";
+import { secretHandlers, waitingSecrets } from "./handlers/secrets";
 import { platformFeedbackHandlers } from "./handlers/platformFeedback";
 import { personaAccessHandlers } from "./handlers/personaAccess";
 import { libraryHandlers } from "./handlers/library";
@@ -324,15 +326,9 @@ function percentile(sorted: number[], p: number): number {
   return sorted[Math.max(0, idx)]!;
 }
 
-// isHold is a call that waited for an approval or an answer (#2819): neither
-// a success nor a failure, left out of both sides of a success rate.
-function isHold(e: AuditEvent): boolean {
-  return e.error_category === "input_required";
-}
-
 // successRate leaves holds out of both sides, as the server does (#2819).
 function successRate(events: AuditEvent[]): number {
-  const finished = events.filter((e) => !isHold(e));
+  const finished = events.filter((e) => !isHeld(e));
   return finished.length > 0 ? finished.filter((e) => e.success).length / finished.length : 0;
 }
 
@@ -347,7 +343,7 @@ const mockOtherEventKinds: BreakdownEntry[] = [
 
 function computeOverview(events: AuditEvent[]): Overview {
   const total = events.length;
-  const holds = events.filter(isHold).length;
+  const holds = events.filter(isHeld).length;
   const successes = events.filter((e) => e.success).length;
   const enriched = events.filter((e) => e.enrichment_applied).length;
   return {
@@ -373,7 +369,7 @@ function computeBreakdown(
       count: events.length,
       success_rate: successRate(events),
       avg_duration_ms: avg(events.map((e) => e.duration_ms)),
-      hold_count: events.filter(isHold).length,
+      hold_count: events.filter(isHeld).length,
     };
     return [calls, ...mockOtherEventKinds].sort((a, b) => b.count - a.count).slice(0, limit);
   }
@@ -389,7 +385,7 @@ function computeBreakdown(
       count: evts.length,
       success_rate: successRate(evts),
       avg_duration_ms: avg(evts.map((e) => e.duration_ms)),
-      hold_count: evts.filter(isHold).length,
+      hold_count: evts.filter(isHeld).length,
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, limit);
@@ -443,7 +439,7 @@ function computeTimeseries(
   for (let i = 0; i < totalBuckets; i++) {
     const inBucket = bucketMap.get(i) ?? [];
     const successes = inBucket.filter((e) => e.success).length;
-    const holds = inBucket.filter(isHold).length;
+    const holds = inBucket.filter(isHeld).length;
     buckets.push({
       bucket: new Date(start + i * bucketMs).toISOString(),
       count: inBucket.length,
@@ -1752,7 +1748,7 @@ export const handlers = [
     if (connection) filtered = filtered.filter((e) => e.connection === connection);
     if (sourceParam) filtered = filtered.filter((e) => e.source === sourceParam);
     if (success !== null && success !== undefined && success !== "")
-      filtered = filtered.filter((e) => String(e.success) === success);
+      filtered = filtered.filter((e) => String(e.success) === success && !isHeld(e));
     if (search) {
       filtered = filtered.filter(
         (e) =>
@@ -1810,7 +1806,7 @@ export const handlers = [
     const groupBy = url.searchParams.get("group_by") ?? "tool_name";
     const limit = parseInt(url.searchParams.get("limit") ?? "10", 10);
     const success = url.searchParams.get("success");
-    const scoped = success === null ? filtered : filtered.filter((e) => String(e.success) === success);
+    const scoped = success === null ? filtered : filtered.filter((e) => String(e.success) === success && !isHeld(e));
     return HttpResponse.json(computeBreakdown(scoped, groupBy, limit));
   }),
 
@@ -1842,6 +1838,8 @@ export const handlers = [
 
   http.get(`${ADMIN_BASE}/connection-instances/effective`, () => {
     return HttpResponse.json([
+      // One that sends a secret with no value yet, and one that does not (#3199).
+      ...mockShippingConnections(waitingSecrets()),
       {
         // An application database (#2404, #2528): its Migrations, Drift and
         // Health cards read the appdb mocks.
@@ -1965,6 +1963,8 @@ export const handlers = [
           jwt_audience: "https://login.ledger.example.com",
           jwt_token_lifetime: "180s",
           jwt_issued_at_skew: "30s",
+          call_timeout: "2m",
+          max_file_mb: 250,
           keep_call_arguments: false,
         },
         // It stopped keeping what callers send (#3183).

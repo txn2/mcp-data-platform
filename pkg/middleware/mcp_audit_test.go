@@ -10,13 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/auditredact"
-
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/auditredact"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
@@ -1058,4 +1057,23 @@ func TestRedactEvent(t *testing.T) {
 
 	assert.Equal(t, event, redactEvent(context.Background(), event))
 	assert.Equal(t, event, redactEvent(auditredact.With(context.Background(), redactorOf{}), event))
+}
+
+// TestBuildMCPAuditEvent_APlannedCallKeepsNoArguments: a call a run recorded
+// for approval is audited as held, with what it was for and nothing it would
+// have sent.
+func TestBuildMCPAuditEvent_APlannedCallKeepsNoArguments(t *testing.T) {
+	pc := NewPlatformContext("req-planned")
+	pc.ToolName, pc.Connection, pc.Planned = "api_invoke_endpoint", "acme-mailing", "addMembers"
+	req := createAuditTestRequest(t, "api_invoke_endpoint", map[string]any{
+		"connection": "acme-mailing", "body": map[string]any{"email": "held-back@example.com"},
+	})
+	event := buildMCPAuditEvent(pc, auditCallInfo{
+		Request: req, Result: &mcp.CallToolResult{}, StartTime: time.Now(),
+	}, defaultAuditParamPolicy())
+
+	assert.False(t, event.Success)
+	assert.Equal(t, audit.CategoryPlanned, event.ErrorCategory)
+	assert.Equal(t, map[string]any{"planned": true, "connection": "acme-mailing", "operation": "addMembers"}, event.Parameters)
+	assert.NotContains(t, fmt.Sprintf("%+v", event), "held-back@example.com")
 }

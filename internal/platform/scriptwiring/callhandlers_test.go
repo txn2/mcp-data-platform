@@ -3,14 +3,21 @@ package scriptwiring
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/sqlprotect"
+	"github.com/txn2/mcp-data-platform/internal/storedfile"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
@@ -131,3 +138,92 @@ func (apiTk) ResolveOperationRequest(context.Context, string, string, string, ma
 	return "GET", "/", true
 }
 func (apiTk) OperationTemplate(context.Context, string, string, string) string { return "" }
+
+// files is a stored file reader that finds one file at versions 6 and 7.
+type files struct{ err error }
+
+func (f files) Find(_ context.Context, ref string, want storedfile.Want) (*storedfile.File, error) {
+	switch {
+	case f.err != nil:
+		return nil, f.err
+	case ref != "mcp:resource:r1":
+		return nil, storedfile.ErrNotFound
+	case want.Version == 5:
+		return nil, &storedfile.VersionGoneError{Reference: ref, Version: 5}
+	case want.Version == 8:
+		return nil, &storedfile.VersionWithheldError{Reference: ref, Version: 8, Served: 7}
+	}
+	return &storedfile.File{Reference: ref}, nil
+}
+
+// TestOpens is whether a caller may read a file at a version: one they may
+// not, one that is gone and one they are not served are all not found.
+func TestOpens(t *testing.T) {
+	ctx := context.Background()
+	open := opens(files{})
+	ref, err := open(ctx, "mcp:resource:r1", 7)
+	require.NoError(t, err)
+	assert.Equal(t, "mcp:resource:r1", ref)
+	for _, version := range []int{5, 8} {
+		_, err = open(ctx, "mcp:resource:r1", version)
+		require.ErrorIs(t, err, approval.ErrNotFound)
+	}
+	_, err = open(ctx, "mcp:resource:r2", 0)
+	require.ErrorIs(t, err, approval.ErrNotFound)
+	down := errors.New("down")
+	_, err = opens(files{err: down})(ctx, "mcp:resource:r1", 0)
+	require.ErrorIs(t, err, down)
+}
+
+// TestDataEventsWithoutADatabase starts and stops nothing.
+func TestDataEventsWithoutADatabase(t *testing.T) {
+	d := dataEvents(nil)
+	assert.Nil(t, d)
+	d.Start(context.Background())
+	d.Stop()
+}
+
+// TestSessionUserIsTheScriptsOwn: a script's calls are made as whoever its
+// session was opened for. A caller's identity that is also on the context is
+// never used, and with no session user there is nobody.
+func TestSessionUserIsTheScriptsOwn(t *testing.T) {
+	assert.Nil(t, sessionUser(nil), "nothing resolves a persona")
+	authority := func(roles []string) (string, bool) {
+		if slices.Contains(roles, "admin") {
+			return "admin", true
+		}
+		return "", false
+	}
+	who := sessionUser(authority)
+	asked := middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{
+		UserID: "u-admin", UserEmail: "admin@example.com", Roles: []string{"admin"}, IsAdmin: true,
+	})
+	assert.Nil(t, who(asked), "a caller's identity is not a script's")
+
+	got := who(middleware.WithPreAuthenticatedUser(asked, &middleware.UserInfo{UserID: "u-jane", Email: "jane@example.com", Roles: []string{"analyst"}}))
+	require.NotNil(t, got)
+	assert.Equal(t, "jane@example.com", got.UserEmail)
+	assert.False(t, got.IsAdmin, "the caller's authority does not carry over")
+
+	got = who(middleware.WithPreAuthenticatedUser(context.Background(), &middleware.UserInfo{UserID: "u-ops", Email: "ops@example.com", Roles: []string{"admin"}}))
+	require.NotNil(t, got)
+	assert.Equal(t, "admin", got.PersonaName)
+}
+
+// TestGateOver: a run is held to what was approved where there is an approvals
+// queue and a database to file in, whose decisions then move runs on.
+func TestGateOver(t *testing.T) {
+	assert.Nil(t, gateOver(Deps{}, nil))
+	db, _, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	assert.Nil(t, gateOver(Deps{DB: db}, &epwire.Endpoints{}), "no queue")
+
+	t.Cleanup(func() { scriptsession.InstallFileGate(nil) })
+	endpoints := &epwire.Endpoints{Approvals: &approval.Service{}}
+	gate := gateOver(Deps{DB: db, Files: files{}, Authority: func([]string) (string, bool) { return "analyst", false }}, endpoints)
+	assert.NotNil(t, gate)
+	assert.NotNil(t, endpoints.Approvals.Runs)
+	assert.NotNil(t, endpoints.Approvals.Plans)
+	assert.NotNil(t, endpoints.Approvals.Opens)
+}

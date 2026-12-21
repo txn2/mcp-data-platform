@@ -404,3 +404,39 @@ func TestReconciler_IdenticalConfigurationIsLeftAlone(t *testing.T) {
 		}
 	}
 }
+
+// waitingToolkit is a recordingToolkit that holds a connection it has no
+// client for, because a secret it names has no value yet.
+type waitingToolkit struct {
+	recordingToolkit
+	waits error
+}
+
+func (t *waitingToolkit) WaitingConnection(string) error { return t.waits }
+
+// A connection that waits for a secret's value is deleted like one that is
+// served, or its toolkit would go on refusing calls to it by the secret's
+// name; putting it into service adds it (#3199).
+func TestReconciler_AWaitingConnection(t *testing.T) {
+	const kind, name = "trino", "warehouse"
+	held := &waitingToolkit{kind: kind, name: "held", waits: errors.New("has no value yet")}
+	other := &waitingToolkit{kind: kind, name: "other"}
+	r := New(mustRegister(t, held, other))
+
+	if failures := r.Remove(kind, name); len(failures) != 0 {
+		t.Fatalf("Remove = %v", failures)
+	}
+	if got := held.events; len(got) != 1 || got[0] != "remove:warehouse" {
+		t.Errorf("the toolkit it waits on saw %v, want [remove:warehouse]", got)
+	}
+	if len(other.events) != 0 {
+		t.Errorf("a toolkit that never held it saw %v", other.events)
+	}
+	held.events = nil
+	if failures := r.Upsert(kind, name, map[string]any{}); len(failures) != 0 {
+		t.Fatalf("Upsert = %v", failures)
+	}
+	if got := held.events; len(got) != 1 || got[0] != "add:warehouse" {
+		t.Errorf("the toolkit it waits on saw %v, want [add:warehouse]", got)
+	}
+}

@@ -111,7 +111,7 @@ const loadersQuery = `
 
 		UNION ALL
 		SELECT r.script_id, v.version, 'run', '' FROM script_runs r JOIN script_versions v ON v.id = r.script_version_id
-		 WHERE r.status IN ('pending', 'running') AND r.script_id <> $2::uuid
+		 WHERE r.status IN ('pending', 'running', 'waiting') AND r.script_id <> $2::uuid
 	)
 	SELECT DISTINCT x.id::text, s.name, s.owner_email, x.version, x.why, x.app, v.source_code
 	  FROM runnable x

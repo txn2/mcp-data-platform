@@ -178,7 +178,7 @@ func (h *KnowledgeHandler) UpdateInsightStatus(w http.ResponseWriter, r *http.Re
 	}
 
 	insight, err := h.insightStore.Get(r.Context(), id)
-	if err != nil {
+	if err != nil || insight.Withdrawn {
 		writeError(w, http.StatusNotFound, "insight not found")
 		return
 	}

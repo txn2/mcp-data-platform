@@ -136,3 +136,23 @@ func TestDraw_AFailAfterAFailedCallNamesThatCallsCard(t *testing.T) {
 	o = Draw(g, calls, RunFacts{Status: script.RunStatusFailed, Error: backtrace})
 	assert.Empty(t, o.FailedNode)
 }
+
+// TestDraw_APlannedWriteDidNotFail draws a run whose writes a policy recorded
+// (#2438): each is on its card and in the timeline as planned, and none is a
+// failure.
+func TestDraw_APlannedWriteDidNotFail(t *testing.T) {
+	g := deriveGraph(overlaySrc)
+	api := siteOf(t, g, "API crm")
+	o := Draw(g, []Call{
+		{CallSite: api, Tool: "api_invoke_endpoint", DurationMS: 2, Planned: true},
+		{CallSite: api, Tool: "api_invoke_endpoint", DurationMS: 3, Planned: true},
+		{Tool: "s3_object", Planned: true},
+	}, RunFacts{Status: "waiting"})
+	card := o.Nodes[nodeByTitle(t, g, "API crm").ID]
+	assert.Equal(t, NodeRun{Calls: 2, PlannedCalls: 2, DurationMS: 5, Reached: true}, card)
+	assert.Empty(t, o.FailedNode)
+	require.Len(t, o.Timeline, 3)
+	assert.True(t, o.Timeline[0].Planned)
+	require.Len(t, o.Other, 1)
+	assert.True(t, o.Other[0].Planned)
+}

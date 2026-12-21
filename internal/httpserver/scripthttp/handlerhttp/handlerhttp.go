@@ -73,7 +73,7 @@ func (h *Handler) RegisterAdmin(mux *http.ServeMux, prefix string, wrap func(htt
 // SetRequest is a handler added or changed: its kind, and that kind's
 // settings, named as manage_script names them.
 type SetRequest struct {
-	// Kind is endpoint, schedule or webhook; a change reads it from the
+	// Kind is endpoint, schedule, webhook or data; a change reads it from the
 	// handler and may leave it out.
 	Kind string `json:"kind,omitempty" example:"schedule"`
 	epcmd.Input
@@ -85,9 +85,15 @@ type SetRequest struct {
 	Args     map[string]any `json:"args,omitempty"`
 	// EventSource is a webhook handler's source.
 	EventSource string `json:"event_source,omitempty" example:"form-contact"`
-	// Environment is the application environment a schedule's or webhook
-	// handler's runs execute in (#2696); left out, a new one runs in the
-	// last and a changed one keeps its own.
+	// File is the file a data event handler watches, by its reference or a
+	// resource's mcp:// address, and Approvers the people and personas a
+	// version of it is put to when the script needs it approved (#2439): left
+	// out keeps a changed handler's, and none is the administrators.
+	File      string    `json:"file,omitempty" example:"mcp:resource:8c1f0b7ad1e24b6c9a53e2f7c6d4b8a1"`
+	Approvers *[]string `json:"approvers,omitempty"`
+	// Environment is the application environment a schedule's, webhook or
+	// data event handler's runs execute in (#2696); left out, a new one runs
+	// in the last and a changed one keeps its own.
 	Environment string `json:"environment,omitempty" example:"dev"`
 	// The tool-call kinds' settings (policy, transform, watch; #2436): each
 	// left out keeps its value on a change. Connection is the connection
@@ -105,6 +111,10 @@ type SetRequest struct {
 	Writes     *map[string]bool         `json:"writes,omitempty"`
 	Protected  *[]string                `json:"protected,omitempty"`
 	Order      *int                     `json:"order,omitempty"`
+	// Plan has a policy hold a whole automation run to one approval, and
+	// PlanMargin is how far, in percent, one that runs again may go over.
+	Plan       *bool `json:"plan,omitempty"`
+	PlanMargin *int  `json:"plan_margin,omitempty" example:"10"`
 	// Approve approves the script's latest version for handlers as the
 	// administrator setting the handler.
 	Approve bool `json:"approve,omitempty"`
@@ -126,8 +136,8 @@ type ScriptHandlers struct {
 	// MaxPerKind is how many handlers of one kind a script may hold.
 	MaxPerKind int `json:"max_per_kind" example:"20"`
 	// Environments are the environments of the application holding the
-	// script, in promotion order, that a schedule or webhook handler may
-	// run in (#2696); empty for a script no application holds.
+	// script, in promotion order, that a schedule, webhook or data handler
+	// may run in (#2696); empty for a script no application holds.
 	Environments []string `json:"environments"`
 }
 
@@ -183,7 +193,7 @@ func (h *Handler) script(w http.ResponseWriter, r *http.Request) (*script.Script
 // list returns a script's handlers.
 //
 // @Summary      List a script's handlers
-// @Description  Returns what starts the script: each of its handlers (an endpoint, a form, a schedule or a webhook source) as its kind describes it, with its id, kind, type, settings and whether it is on; an endpoint's recent failed requests and, for a form, where its submissions are stored; a schedule's next fire and missed fires. add says, for each kind, whether the caller may add one and why not; endpoint says where a page would answer and, on a form, the connections its submissions could be stored on; sources are the webhook sources the caller may run the script for. Restricted to the script's owner and to administrators.
+// @Description  Returns what starts the script: each of its handlers (an endpoint, a form, a schedule, a webhook source or a data event) as its kind describes it, with its id, kind, type, settings and whether it is on; an endpoint's recent failed requests and, for a form, where its submissions are stored; a schedule's next fire and missed fires. add says, for each kind, whether the caller may add one and why not; endpoint says where a page would answer and, on a form, the connections its submissions could be stored on; sources are the webhook sources the caller may run the script for. Restricted to the script's owner and to administrators.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id  path  string  true  "Script ID"
@@ -247,11 +257,11 @@ func setRequest(c scripthandler.Caller, sc *script.Script, body SetRequest) scri
 	req := scripthandler.SetRequest{
 		Caller: c, Script: sc, Kind: body.Kind, Endpoint: body.Input, TimeoutSeconds: body.TimeoutSeconds,
 		Cron: body.Cron, Timezone: body.Timezone, Args: body.Args, EventSource: body.EventSource, Approve: body.Approve,
-		Environment: body.Environment,
+		Environment: body.Environment, File: body.File, Approvers: body.Approvers,
 		Call: callhandler.Patch{
 			Operations: body.Operations, Personas: body.Personas, Users: body.Users, Everyone: body.Everyone, Conditions: body.Conditions,
 			TimeoutMS: body.TimeoutMS, OnFailure: body.OnFailure, ItemsPath: body.ItemsPath, Writes: body.Writes,
-			Protected: body.Protected, Order: body.Order,
+			Protected: body.Protected, Order: body.Order, Plan: body.Plan, PlanMargin: body.PlanMargin,
 		},
 	}
 	if body.Connection != "" {
@@ -264,7 +274,7 @@ func setRequest(c scripthandler.Caller, sc *script.Script, body SetRequest) scri
 // add adds a handler to a script.
 //
 // @Summary      Add a handler to a script
-// @Description  Adds what starts the script: kind endpoint (the endpoint settings manage_script's handler_set takes: endpoint, methods, path, auth_mode, callers, bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas), schedule (cron, timezone, args) or webhook (event_source). An endpoint named like one the script already has changes that one; a name another script holds is refused, naming its handler. A schedule with the cadence and args of one the script already has is refused, naming it. A script holds at most max_per_kind handlers of a kind. The script's owner adds schedules and webhook handlers (a webhook only for the source of a form they own) and the endpoint of their own form; an administrator adds any. Answers the handler as GET /portal/handlers/{id} does.
+// @Description  Adds what starts the script: kind endpoint (the endpoint settings manage_script's handler_set takes: endpoint, methods, path, auth_mode, callers, bot_check, limits, origins, response_mode; a form adds connection and decrypt_personas), schedule (cron, timezone, args), webhook (event_source) or data (file, approvers): a data event handler starts one run for each new version of the file. An endpoint named like one the script already has changes that one; a name another script holds is refused, naming its handler. A schedule with the cadence and args of one the script already has is refused, naming it. A script holds at most max_per_kind handlers of a kind. The script's owner adds schedules, webhook handlers (only for the source of a form they own), data event handlers (only for a file they own; the refusal is 403 whether the file is another person's or does not exist) and the endpoint of their own form; an administrator adds any. Answers the handler as GET /portal/handlers/{id} does.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
@@ -295,7 +305,7 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request) {
 // get returns one handler.
 //
 // @Summary      Get a handler
-// @Description  Returns one handler as its kind describes it: an endpoint's settings, address, recent failed requests and, for a form, where its submissions are stored; a schedule's cadence, args, next fire and missed fires; a webhook handler's source. Restricted to the script's owner and to administrators.
+// @Description  Returns one handler as its kind describes it: an endpoint's settings, address, recent failed requests and, for a form, where its submissions are stored; a schedule's cadence, args, next fire and missed fires; a webhook handler's source; a data event handler's file, approvers and the last version it ran. Restricted to the script's owner and to administrators.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id  path  string  true  "Handler ID"
@@ -319,7 +329,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 // change changes one handler's settings.
 //
 // @Summary      Change a handler
-// @Description  Changes one handler's settings, by the rules adding one follows. An endpoint's field left out keeps its value; a schedule takes its whole cadence (cron, timezone, args); a webhook handler's source does not change, and saving one leaves it on or off as it was (enable turns it on). Answers the handler as GET /portal/handlers/{id} does.
+// @Description  Changes one handler's settings, by the rules adding one follows. An endpoint's field left out keeps its value; a schedule takes its whole cadence (cron, timezone, args); a webhook handler's source and a data event handler's file do not change, and saving one leaves it on or off as it was (enable turns it on). Answers the handler as GET /portal/handlers/{id} does.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
@@ -384,7 +394,7 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 // enable turns one handler on.
 //
 // @Summary      Turn a handler on
-// @Description  Turns one handler on. A schedule turned on is due for the fire it was parked on. A form served to callers with no session needs an approved version before anyone but an administrator turns it on. Answers the handler as GET /portal/handlers/{id} does.
+// @Description  Turns one handler on. A schedule turned on is due for the fire it was parked on. A data event handler turned on begins with the next version of its file. A form served to callers with no session needs an approved version before anyone but an administrator turns it on. Answers the handler as GET /portal/handlers/{id} does.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id  path  string  true  "Handler ID"
@@ -401,7 +411,7 @@ func (h *Handler) enable(w http.ResponseWriter, r *http.Request) { h.setEnabled(
 // disable turns one handler off.
 //
 // @Summary      Turn a handler off
-// @Description  Turns one handler off: an endpoint answers nothing, a schedule fires nothing, a webhook source's events start no run. Answers the handler as GET /portal/handlers/{id} does.
+// @Description  Turns one handler off: an endpoint answers nothing, a schedule fires nothing, a webhook source's events start no run, and a new version of a data event handler's file starts none either. Answers the handler as GET /portal/handlers/{id} does.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id  path  string  true  "Handler ID"
@@ -427,7 +437,7 @@ func (h *Handler) setEnabled(w http.ResponseWriter, r *http.Request, enabled boo
 // adminList returns every handler of every script.
 //
 // @Summary      List every handler
-// @Description  Returns one page of every script's handlers (Admin > Handlers): each one's id, kind, type (endpoint, form, schedule or webhook), script, owner, target (an endpoint's name, a schedule's cadence, a webhook handler's source), whether it is on, who created it and when. type narrows to handlers of any of the types named and may be repeated; search narrows to handlers whose script name or target contains it; owner to one person's scripts; enabled to handlers that are on or off. total counts every match.
+// @Description  Returns one page of every script's handlers (Admin > Handlers): each one's id, kind, type (endpoint, form, schedule, webhook or data), script, owner, target (an endpoint's name, a schedule's cadence, a webhook handler's source, a data event handler's file), whether it is on, who created it and when. type narrows to handlers of any of the types named and may be repeated; search narrows to handlers whose script name or target contains it; owner to one person's scripts; enabled to handlers that are on or off. total counts every match.
 // @Tags         Scripts
 // @Produce      json
 // @Param        type     query  []string  false  "Narrow to these handler types"  collectionFormat(multi)

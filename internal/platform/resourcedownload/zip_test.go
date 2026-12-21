@@ -231,7 +231,7 @@ func TestZip_Refusals(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, get(mux, ZipRoutePrefix+token[:len(token)-2]+swap+"/x.zip").Code, "altered")
 	assert.Equal(t, http.StatusForbidden, get(mux, ZipRoutePrefix+"nodot/x.zip").Code)
 	assert.Equal(t, http.StatusNotFound, get(mux, ZipRoutePrefix+token+"/y.zip").Code)
-	single, err := s.Mint(&resource.Resource{ID: "r2", Filename: "orders.csv"}, SixHours)
+	single, err := s.Mint(t.Context(), &resource.Resource{ID: "r2", Filename: "orders.csv"}, SixHours)
 	require.NoError(t, err)
 	singleToken, _, _ := strings.Cut(strings.TrimPrefix(single.URL, "https://data.example.com"+RoutePrefix), "/")
 	assert.Equal(t, http.StatusForbidden, get(mux, ZipRoutePrefix+singleToken+"/x.zip").Code, "a single file's link is not a zip link")
@@ -316,7 +316,7 @@ func TestZipNameAndToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, big.URL, len(small.URL), "the URL does not grow with the files")
 	assert.Less(t, len(big.URL), 512)
-	single, err := s.Mint(&resource.Resource{ID: hexA, Filename: "x.zip"}, "")
+	single, err := s.Mint(t.Context(), &resource.Resource{ID: hexA, Filename: "x.zip"}, "")
 	require.NoError(t, err)
 	assert.Len(t, strings.TrimPrefix(big.URL, "https://data.example.com"+ZipRoutePrefix),
 		len(strings.TrimPrefix(single.URL, "https://data.example.com"+RoutePrefix)), "a zip token is as long as a single file's")

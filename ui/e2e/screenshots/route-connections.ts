@@ -183,4 +183,10 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
       }
     },
   },
+  {
+    // A connection whose secret has no value yet (#3199).
+    slug: "admin-connection-waiting",
+    path: "/portal/admin/connections?kind=api&name=acme-shipping",
+    category: "admin",
+  },
 ];

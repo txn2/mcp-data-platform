@@ -10,6 +10,7 @@ import {
   useDeleteHandler,
   useSaveHandler,
   useScriptHandlers,
+  type DataHandlerDetail,
   type HandlerDetail,
   type HandlerKind,
   type HandlerOffer,
@@ -35,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { DataHandler, DataHandlerForm, VersionsNotRunAlert, dataTarget } from "./DataHandler";
 import { EventsNotRunAlert } from "./EventsNotRun";
 import { EndpointEditor, EndpointHandler, SaveWarning } from "./EndpointHandler";
 import { FormPublish } from "./endpoints/FormPublish";
@@ -53,6 +55,7 @@ const KIND_LABELS: Record<HandlerKind, string> = {
   endpoint: "Endpoint",
   schedule: "Schedule",
   webhook: "Webhook",
+  data: "Data event",
   policy: "Policy",
   transform: "Transform",
   watch: "Watch",
@@ -126,7 +129,7 @@ function HandlerList({
     return (
       <EmptyState icon={Zap}>
         Nothing starts this script but someone running it. Add a handler to run it on a schedule, answer an endpoint,
-        or run for each event a webhook source stores.
+        or run for each event a webhook source stores or each new version of a file.
       </EmptyState>
     );
   }
@@ -183,6 +186,8 @@ function kindHint(kind: HandlerKind, isForm: boolean): string {
       return "Run on a cadence";
     case "webhook":
       return "Run for each event a webhook source stores";
+    case "data":
+      return "Run for each new version of a file";
     case "policy":
       return "Decide whether calls on a connection run";
     case "transform":
@@ -226,6 +231,7 @@ function AddHandler({
           onDone={() => onDone()}
         />
       )}
+      {kind === "data" && <DataHandlerForm scriptId={scriptId} onDone={onDone} />}
       {isCallHandlerKind(kind) && (
         <CallHandlerForm
           scriptId={scriptId}
@@ -280,6 +286,11 @@ function HandlerItem({
           <EventsNotRunAlert notRun={handler.events_not_run} />
         </div>
       )}
+      {handler.versions_not_run && !handler.file_deleted && (
+        <div className="px-3 pb-3">
+          <VersionsNotRunAlert notRun={handler.versions_not_run} />
+        </div>
+      )}
       {open && (
         <div className="space-y-4 border-t px-3 py-3">
           {handler.enabled && handler.runs_version !== undefined && (
@@ -308,10 +319,12 @@ function HandlerEnvironmentTag({ handler }: { handler: HandlerDetail }) {
 
 /**
  * cannotRun is why a handler that is on starts nothing (#2936), "" when it
- * runs, and "" for a webhook handler whose events already say so (#3193).
+ * runs, and "" for a webhook handler whose events, or a data event handler
+ * whose versions, already say so (#3193). A deleted file has nothing to start.
  */
 function cannotRun(h: HandlerDetail): string {
-  return h.enabled && !h.events_not_run ? String(h.cannot_run ?? "") : "";
+  const said = h.events_not_run ?? h.versions_not_run;
+  return h.enabled && (!said || h.file_deleted) ? String(h.cannot_run ?? "") : "";
 }
 
 function HandlerState({ handler }: { handler: HandlerDetail }) {
@@ -328,7 +341,7 @@ function CannotRun({ handler }: { handler: HandlerDetail }) {
   return (
     <div className="px-3 pb-3">
       <Alert variant="destructive" data-testid="handler-cannot-run">
-        <AlertTitle>The {HANDLER_TYPE_LABELS[handler.type].toLowerCase()} cannot run.</AlertTitle>
+        <AlertTitle>{handler.file_deleted ? "Nothing starts this" : `The ${HANDLER_TYPE_LABELS[handler.type].toLowerCase()} cannot run.`}</AlertTitle>
         <AlertDescription>
           <p>
             <CodeText text={asSentence(why)} />
@@ -351,6 +364,7 @@ const TARGETS: Partial<Record<HandlerDetail["kind"], (h: HandlerDetail) => strin
   endpoint: (h) => `/endpoints/${String(h.endpoint ?? "")}${String(h.path ?? "")}`,
   schedule: (h) => scheduleHeadline(scheduleOf(h)).replace(/^(Runs|Paused): /, ""),
   webhook: (h) => `Each event of ${String(h.event_source ?? "")}`,
+  data: dataTarget,
   integration: (h) => INTEGRATION_LABELS[String(h.operation ?? "")] ?? String(h.operation ?? ""),
 };
 
@@ -387,6 +401,8 @@ function HandlerPanel({
       return <ScheduleHandler scriptId={scriptId} contract={contract} schedule={scheduleOf(handler)} />;
     case "webhook":
       return <WebhookHandler scriptId={scriptId} handler={handler} />;
+    case "data":
+      return <DataHandler scriptId={scriptId} handler={handler as DataHandlerDetail} />;
     case "policy":
     case "transform":
     case "watch":
@@ -423,7 +439,7 @@ function DeleteHandler({ handler }: { handler: HandlerDetail }) {
           if (!open) setFailure(null);
         }}
         title={`Delete this ${label}?`}
-        description={whatGoes(handler)}
+        description={WHAT_GOES[handler.kind]?.(handler) ?? ""}
         confirmLabel={`Delete ${label}`}
         destructive
         loading={remove.isPending}
@@ -434,26 +450,21 @@ function DeleteHandler({ handler }: { handler: HandlerDetail }) {
   );
 }
 
-// CALL_WHAT_GOES is what deleting a tool-call handler of each kind ends.
-const CALL_WHAT_GOES: Record<string, string> = {
-  policy: "are no longer decided by this script. Its failures go with it.",
-  transform: "return what the tool answers, unchanged by this script. Its failures go with it.",
-  watch: "stop starting runs of this script. The runs they already started stay.",
-};
+const STARTED_STAY = "stop starting runs of this script. The runs they already started stay.";
 
-function whatGoes(h: HandlerDetail): string {
-  const call = CALL_WHAT_GOES[h.kind];
-  if (call) return `Calls on ${String(h.connection ?? "")} ${call}`;
-  switch (h.kind) {
-    case "endpoint":
-      return `/endpoints/${String(h.endpoint ?? "")} answers nothing from then on, and its failed requests go with it. A form's submissions stay stored.`;
-    case "schedule":
-      return "The schedule stops firing. A schedule that already produced runs is kept, because its runs name it: pause it instead.";
-    case "webhook":
-      return `Events of ${String(h.event_source ?? "")} stop starting runs of this script. The runs they already started stay.`;
-  }
-  return "";
-}
+const onCalls = (h: HandlerDetail) => `Calls on ${String(h.connection ?? "")}`;
+
+// WHAT_GOES is what deleting a handler of each kind ends.
+const WHAT_GOES: Partial<Record<HandlerDetail["kind"], (h: HandlerDetail) => string>> = {
+  endpoint: (h) =>
+    `/endpoints/${String(h.endpoint ?? "")} answers nothing from then on, and its failed requests go with it. A form's submissions stay stored.`,
+  schedule: () => "The schedule stops firing. A schedule that already produced runs is kept, because its runs name it: pause it instead.",
+  webhook: (h) => `Events of ${String(h.event_source ?? "")} ${STARTED_STAY}`,
+  data: (h) => (h.file_deleted ? "The runs it already started stay." : `New versions of ${String(h.file_name ?? "")} ${STARTED_STAY}`),
+  policy: (h) => `${onCalls(h)} are no longer decided by this script. Its failures go with it.`,
+  transform: (h) => `${onCalls(h)} return what the tool answers, unchanged by this script. Its failures go with it.`,
+  watch: (h) => `${onCalls(h)} ${STARTED_STAY}`,
+};
 
 // runningVersion is the version a script's tool-call handlers run, 0 when
 // none is approved.
@@ -511,8 +522,8 @@ function HandlerVersionBanner({
   );
 }
 
-// environmentsOf is the environments a schedule or webhook handler of the
-// script may run in (#2696).
+// environmentsOf is the environments a schedule, webhook or data event handler
+// of the script may run in (#2696).
 function environmentsOf(data: Handlers | undefined): string[] {
   return data?.environments ?? [];
 }

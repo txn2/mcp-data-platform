@@ -40,7 +40,7 @@ const (
 	// Test asks what every tool-call handler on a connection would make of
 	// a call, without sending it (#2436).
 	Test = "handler_test"
-	// Environment points a schedule or webhook handler at the application
+	// Environment points a schedule, webhook or data handler at the application
 	// environment its runs execute in (#2696).
 	Environment = "handler_environment"
 )
@@ -75,14 +75,33 @@ type Target struct {
 	Handler string `json:"handler,omitempty"`
 }
 
-// Properties is the schema fragment for Target and CallSettings.
+// DataSettings is a data event handler's settings (#2439). Approvers is a
+// pointer, so handler_set naming a handler keeps them when it sends none.
+type DataSettings struct {
+	File      string    `json:"file,omitempty"`
+	Approvers *[]string `json:"approvers,omitempty"`
+}
+
+// dataProperties is the schema fragment for DataSettings.
+func dataProperties() map[string]any {
+	return map[string]any{
+		"file": map[string]any{keyType: valString, keyDescription: "For handler_set kind=data: the resource or asset the script runs " +
+			"for, by its reference (mcp:resource:<id>, mcp:asset:<id>) or its mcp:// address. Its owner or an administrator names it. " +
+			"A version one of the handler's own runs saved starts nothing."},
+		"approvers": withDescription(stringList, "For handler_set kind=data: who approves a version when the script calls "+
+			"platform.require_approved and names nobody: email addresses and personas. Empty is the administrators."),
+	}
+}
+
+// Properties is the schema fragment for Target, DataSettings and CallSettings.
 func Properties() map[string]any {
 	props := map[string]any{
 		"kind": map[string]any{
 			keyType: valString, keyEnum: scripthandler.Kinds(),
 			keyDescription: "For handler_set: what starts the script. endpoint answers HTTP requests at /endpoints/<endpoint> " +
 				"with handle(req) (a form, defining form_spec and form_submit, is an endpoint); schedule runs main() on cron; " +
-				"webhook runs main() for each event event_source stores, reading run.event. An administrator binds the three " +
+				"webhook runs main() for each event event_source stores, reading run.event; data runs main() once for each new " +
+				"version of file, reading run.data. An administrator binds the three " +
 				"that act on other people's tool calls on a connection: policy (decide(call) allows, denies or holds a call " +
 				"before it runs), transform (transform(call, result) changes what it returns) and watch (main() runs after a " +
 				"matched call succeeds, reading run.call). A script may hold several of each, " +
@@ -92,10 +111,11 @@ func Properties() map[string]any {
 			keyType: valString,
 			keyDescription: "The id of a handler, as handler_set and handler_list report it: the one handler_get, handler_enable, " +
 				"handler_disable and handler_delete act on, and, with handler_set, the one it changes. handler_set with no handler " +
-				"adds a schedule or a webhook handler, and changes the script's endpoint handler named by endpoint (or its only one) " +
+				"adds a schedule, a webhook or a data handler, and changes the script's endpoint handler named by endpoint (or its only one) " +
 				"or adds it.",
 		},
 	}
+	maps.Copy(props, dataProperties())
 	maps.Copy(props, callProperties())
 	maps.Copy(props, epcall.Properties())
 	return props
@@ -117,6 +137,8 @@ type CallSettings struct {
 	Writes     *map[string]bool         `json:"writes,omitempty"`
 	Protected  *[]string                `json:"protected,omitempty"`
 	Order      *int                     `json:"order,omitempty"`
+	Plan       *bool                    `json:"plan,omitempty"`
+	PlanMargin *int                     `json:"plan_margin,omitempty"`
 	// Approve approves the script's latest version for handlers as the
 	// administrator setting the handler.
 	Approve bool `json:"approve,omitempty"`
@@ -138,7 +160,7 @@ func (s CallSettings) Patch(connection string) callhandler.Patch {
 	p := callhandler.Patch{
 		Operations: s.Operations, Personas: s.Personas, Users: s.Users, Everyone: s.Everyone, Conditions: s.Conditions,
 		TimeoutMS: s.TimeoutMS, OnFailure: s.OnFailure, ItemsPath: s.ItemsPath, Writes: s.Writes,
-		Protected: s.Protected, Order: s.Order,
+		Protected: s.Protected, Order: s.Order, Plan: s.Plan, PlanMargin: s.PlanMargin,
 	}
 	if connection != "" {
 		p.Connection = &connection
@@ -201,6 +223,13 @@ func callProperties() map[string]any {
 			keyType: valObject, "additionalProperties": map[string]any{keyType: valBoolean},
 			keyDescription: "For a policy: which operations count as writes, overriding POST, PUT, PATCH and DELETE (call.write).",
 		},
+		"plan": map[string]any{keyType: valBoolean, keyDescription: "For a policy: true plans a whole automation run before it " +
+			"sends. The first call it matches in a scheduled or triggered run is held back with every write after it, each asked " +
+			"about in order, and the run files one approval for all of them; approving sends exactly what was recorded. A call an " +
+			"agent makes itself is decided as before."},
+		"plan_margin": map[string]any{keyType: valInteger, "minimum": 0, "maximum": callhandler.MaxPlanMargin, keyDescription: "For a " +
+			"policy with plan: how far past its approved calls and items, in percent, a script that has to run again to send " +
+			"(NEEDS_ANSWERS, or a connection that does not keep what callers send) may go before it stops and asks again (default 0)."},
 		"protected": withDescription(stringList, "For a transform: the columns (catalog.schema.table.column) or JSON paths "+
 			"(body.card.number) it protects. A covered caller may select a protected column as it is; any other use is refused."),
 		"order": map[string]any{keyType: valInteger, keyDescription: "For a transform: where it runs among the connection's transforms, lowest first."},

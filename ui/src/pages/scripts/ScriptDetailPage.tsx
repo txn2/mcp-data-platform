@@ -177,7 +177,7 @@ function ScriptDetail({
 
       <ScriptDocumentation scriptId={scriptId} contract={contract} owned={owned} />
 
-      <ScriptCode scriptId={scriptId} data={data} />
+      <ScriptCode scriptId={scriptId} data={data} onOpenScript={(id) => onNavigate(`${basePath}/${id}`)} />
 
       {/* Which scripts load this library, for every reader: a library is
           loadable by anyone, so who depends on it is not the owner's alone. */}
@@ -268,13 +268,15 @@ function RefusalNotice({ contract }: { contract: ScriptContract }) {
 function ScriptCode({
   scriptId,
   data,
+  onOpenScript,
 }: {
   scriptId: string;
   data: { contract: ScriptContract; owned: boolean; source?: string; draft_params?: ScriptParam[] };
+  onOpenScript: (scriptId: string) => void;
 }) {
   const { contract, owned, source } = data;
   if (!owned) {
-    return <ScriptSourceReadOnly scriptId={scriptId} contract={contract} source={source} />;
+    return <ScriptSourceReadOnly scriptId={scriptId} contract={contract} source={source} onOpenScript={onOpenScript} />;
   }
   return (
     // Keyed on the script for the same reason the schedule editor is: this
@@ -287,6 +289,7 @@ function ScriptCode({
       contract={contract}
       source={source ?? ""}
       draftParams={draftParamsOf(data)}
+      onOpenScript={onOpenScript}
     />
   );
 }
@@ -299,10 +302,12 @@ function ScriptSourceReadOnly({
   scriptId,
   contract,
   source,
+  onOpenScript,
 }: {
   scriptId: string;
   contract: ScriptContract;
   source?: string;
+  onOpenScript: (scriptId: string) => void;
 }) {
   return (
     <ScriptCodeCard
@@ -336,7 +341,7 @@ function ScriptSourceReadOnly({
             markedLines={link.markedLines}
             onSelectLines={link.onSelectLines}
           />
-          <ScriptVersionHistory scriptId={scriptId} contract={contract} owned={false} />
+          <ScriptVersionHistory scriptId={scriptId} contract={contract} owned={false} onOpenScript={onOpenScript} />
         </div>
       )}
     />

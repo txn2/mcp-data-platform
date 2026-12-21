@@ -1266,7 +1266,7 @@ Returns the aggregate audit statistics for a time range: how many calls, how man
 
 Per-tool, per-person and per-connection counts are `GET /api/v1/admin/audit/metrics/breakdown`, counts over time are `GET /api/v1/admin/audit/metrics/timeseries`, and durations by percentile are `GET /api/v1/admin/audit/metrics/performance`.
 
-A call held for a person (`error_category` `input_required`) is counted in `hold_count` on the overview, on each `GET /api/v1/admin/audit/metrics/breakdown` entry and on each `GET /api/v1/admin/audit/metrics/timeseries` bucket, and is left out of `success_rate` on both sides and out of `error_count` (#2819). The breakdown also takes `group_by=event_kind`. See [Calls held for a person](audit.md#calls-held-for-a-person).
+A call held for a person (`error_category` `input_required`), or a write a planned run recorded and did not send (`planned`, #2438), is counted in `hold_count` on the overview, on each `GET /api/v1/admin/audit/metrics/breakdown` entry and on each `GET /api/v1/admin/audit/metrics/timeseries` bucket, and is left out of `success_rate` on both sides and out of `error_count` (#2819). A `success` filter, on the breakdown and on the event list, answers it with neither value. The breakdown also takes `group_by=event_kind`. See [Calls held for a person](audit.md#calls-held-for-a-person).
 
 The breakdown takes `group_by=error_category` and `group_by=source`, and a `success` filter (`true` or `false`): with `success=false` it counts the failed calls of the window by the category each was refused with, by where it came from, or by persona, exactly and never capped (#2795). See [Failures by category, source and persona](audit.md#failures-by-category-source-and-persona).
 
@@ -1597,9 +1597,12 @@ Returns a single connection instance by toolkit kind and instance name.
   "config": {"host": "trino.example.com", "port": 8080, "catalog": "hive"},
   "description": "Production Trino cluster",
   "created_by": "admin@example.com",
-  "updated_at": "2026-01-15T14:30:00Z"
+  "updated_at": "2026-01-15T14:30:00Z",
+  "waiting_for": []
 }
 ```
+
+`waiting_for` names the stored secrets the connection sends that have [no value yet](api-gateway.md#a-secret-whose-value-comes-later) (#3199). Its calls are refused until an administrator enters them. The effective list and the answer to a save carry it too.
 
 ### Create or Update Connection Instance
 
@@ -1716,6 +1719,10 @@ a secret or the response body.
   "error": "invalid DSN: parse \"https://user:pass@trino.example.com:443/hive/public\": net/url: invalid userinfo"
 }
 ```
+
+A connection that sends a stored secret with no value yet is not opened. The
+answer is `503` with `"error": "Not tested: acme-shipping-key has no value yet"`
+(#3199).
 
 `detail` says what answered on a success and what was attempted on a failure;
 `error` carries the upstream's own words. A success is deliberately specific,

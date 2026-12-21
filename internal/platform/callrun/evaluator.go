@@ -353,11 +353,16 @@ func (e *Evaluator) Decide(ctx context.Context, c *callhandler.Call, callID stri
 		}
 	}
 	if v.Outcome != VerdictRuns && !dry && callID != "" {
-		if err := e.Store.Release(ctx, callID); err != nil {
-			slog.WarnContext(ctx, "call handlers: releasing a refused call's counts failed", "error", logsan.SanitizeForLog(err.Error()))
-		}
+		e.forget(ctx, callID)
 	}
 	return v
+}
+
+// forget drops what callID counted: the call was not made.
+func (e *Evaluator) forget(ctx context.Context, callID string) {
+	if err := e.Store.Release(ctx, callID); err != nil {
+		slog.WarnContext(ctx, "call handlers: releasing a refused call's counts failed", "error", logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // combine runs each policy and folds what they decided: a deny beats a hold
@@ -375,7 +380,7 @@ func (e *Evaluator) combine(ctx context.Context, policies []callhandler.Handler,
 			}
 		case scriptdecide.DecisionApprove:
 			held = true
-			v.Approvers = mergeApprovers(v.Approvers, d.approvers)
+			v.Approvers = addApprovers(v.Approvers, d.approvers)
 			v.Asks = append(v.Asks, approval.HandlerAsk{ID: h.ID, Script: r.Script, Summary: d.summary})
 		}
 	}
@@ -482,9 +487,9 @@ func typeName(v starlark.Value) string {
 	return v.Type()
 }
 
-// mergeApprovers adds the approvers one policy named, once each; none named
+// addApprovers adds the approvers one policy named, once each; none named
 // is an administrator.
-func mergeApprovers(have, add []string) []string {
+func addApprovers(have, add []string) []string {
 	if len(add) == 0 {
 		add = []string{approval.Administrators}
 	}

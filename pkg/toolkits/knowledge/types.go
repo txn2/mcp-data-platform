@@ -290,6 +290,11 @@ type Insight struct {
 	// insight or a knowledge page, as its mcp: reference. Empty when none was
 	// named, or the insight is not superseded.
 	SupersededBy string `json:"superseded_by,omitempty" example:"mcp:knowledge_page:orders-export"`
+
+	// Withdrawn reports that the author forgot the record the insight is. Its
+	// Status is still what a review last gave it, so a reader deciding on it
+	// asks this first.
+	Withdrawn bool `json:"-"`
 }
 
 // Insight status constants.

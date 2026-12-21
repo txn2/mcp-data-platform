@@ -317,9 +317,19 @@ func (h *handler) getAuditStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Counted, not subtracted: a call held for a person is neither.
+	failed := false
+	failureFilter := baseFilter
+	failureFilter.Success = &failed
+	failureCount, err := h.cfg.Events.Count(r.Context(), failureFilter)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to count failed events")
+		return
+	}
+
 	httpjson.WriteJSON(w, http.StatusOK, auditStatsResponse{
 		Total:    total,
 		Success:  successCount,
-		Failures: total - successCount,
+		Failures: failureCount,
 	})
 }

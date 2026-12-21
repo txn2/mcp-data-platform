@@ -46,10 +46,10 @@ func TestWatchQueue_WritesABatch(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM script_runs WHERE call_handler_id")).WithArgs("h1").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO script_runs")).
-		WithArgs(sqlmock.AnyArg(), "s1", "v1", 2, script.RunStatusPending, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), "h1", "").
+		WithArgs(sqlmock.AnyArg(), "s1", "v1", 2, script.RunStatusPending, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), "h1", "", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO script_runs")).
-		WithArgs(sqlmock.AnyArg(), "s1", "v1", 2, runstate.StatusSkippedBacklog, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), "h1", sqlmock.AnyArg()).
+		WithArgs(sqlmock.AnyArg(), "s1", "v1", 2, runstate.StatusSkippedBacklog, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), "h1", sqlmock.AnyArg(), "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).WillReturnResult(sqlmock.NewResult(0, 0))

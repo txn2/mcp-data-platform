@@ -8,7 +8,7 @@ import type {
   ItemAttributeChange,
 } from "@/api/portal/hooks/attributes";
 import type { AlikeName, AttributeInput, GroupInput } from "@/api/portal/hooks/attributeAdmin";
-import { cardOf, catalog, changeItem, definition, groupViews, groups, holding, moveOption, refOf, valueID, valueText } from "../data/attributeStore";
+import { cardOf, catalog, changeItem, definition, deleteGroup, groupViews, groups, holding, moveOption, refOf, valueID, valueText } from "../data/attributeStore";
 import { itemNamed, projectNamed, projectsWithin } from "./projects";
 
 // Attributes (#3156, #3157): the portal routes every kind's page and list
@@ -16,7 +16,7 @@ import { itemNamed, projectNamed, projectsWithin } from "./projects";
 // internal/httpserver/attributewire and internal/project/attributehttp.
 //   GET /portal/attribute-groups, GET/PATCH /portal/item-attributes, POST /portal/attribute-values
 //   GET /portal/attribute-matches, GET /portal/attribute-work, POST /portal/attribute-value-id
-//   GET/POST /admin/attribute-groups, PUT /admin/attribute-groups/:group, PUT /admin/attribute-groups-order
+//   GET/POST /admin/attribute-groups, PUT/DELETE /admin/attribute-groups/:group, PUT /admin/attribute-groups-order
 //   POST/PUT .../attributes, PUT .../attribute-order, POST .../attributes/:attribute/merge
 
 const PORTAL = "/api/v1/portal";
@@ -171,6 +171,12 @@ export const attributeHandlers = [
     if (!g) return bad("no such group", 404);
     const { new: _new, ...input } = (await request.json()) as GroupInput;
     return HttpResponse.json(Object.assign(g, input));
+  }),
+  http.delete(`${ADMIN}/attribute-groups/:group`, ({ params }) => {
+    const g = group(params.group);
+    if (!g) return bad("no such item", 404);
+    const said = deleteGroup(g);
+    return said ? bad(said, 409) : HttpResponse.json({ groups: catalog() });
   }),
   http.put(`${ADMIN}/attribute-groups/:group/attribute-order`, async ({ params, request }) => {
     const g = group(params.group);

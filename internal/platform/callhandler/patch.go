@@ -18,6 +18,10 @@ type Patch struct {
 	Writes     *map[string]bool
 	Protected  *[]string
 	Order      *int
+	// Plan and PlanMargin are a policy's plan settings (#2438). Turning plan
+	// off clears the margin, which means nothing without it.
+	Plan       *bool
+	PlanMargin *int
 }
 
 // Apply writes p's fields onto h.
@@ -36,6 +40,11 @@ func (p Patch) Apply(h *Handler) {
 	setIf(&h.Writes, p.Writes)
 	setIf(&h.Protected, p.Protected)
 	setIf(&h.Order, p.Order)
+	setIf(&h.Plan, p.Plan)
+	if p.Plan != nil && !*p.Plan {
+		h.PlanMargin = 0
+	}
+	setIf(&h.PlanMargin, p.PlanMargin)
 	if p.Args != nil {
 		h.Args = p.Args
 	}

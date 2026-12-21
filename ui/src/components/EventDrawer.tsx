@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { DrawerShell } from "@/components/patterns/DrawerShell";
 import { ArgumentsNotKept } from "@/components/ArgumentsNotKept";
 import { formatDuration } from "@/lib/formatDuration";
+import { isHeld } from "@/lib/heldCall";
+import { CallOutcomeBadge } from "@/components/cards/CallOutcomeBadge";
 import { PrincipalLabel } from "@/components/PrincipalLabel";
 import { Play } from "lucide-react";
 
@@ -136,9 +138,7 @@ export function EventDrawer({
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Status</p>
-          <StatusBadge variant={event.success ? "success" : "error"}>
-            {event.success ? "Success" : "Error"}
-          </StatusBadge>
+          <CallOutcomeBadge success={event.success} held={isHeld(event)} long />
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Enriched</p>

@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/gqlschema"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/sqltables"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
@@ -168,9 +169,9 @@ func (r *Recorder) catalog(ctx context.Context, rec Record) {
 // not asked of an automated system's traffic.
 func (r *Recorder) recordFrom(ctx context.Context, ev audit.Event) (Record, bool) {
 	kind := KindForTool(ev.ToolName)
-	// A call answered with input requests ran nothing (#2586): it is not a
-	// call anyone could re-run or cite.
-	if kind == "" || ev.ID == "" || ev.ErrorCategory == audit.CategoryInputRequired || r.excluded.Excludes(ev.Persona, ev.Source) {
+	// A call answered with input requests (#2586) or recorded by a planned
+	// run (#2438) ran nothing: it is not a call anyone could re-run or cite.
+	if kind == "" || ev.ID == "" || ev.RanNothing() || r.excluded.Excludes(ev.Persona, ev.Source) {
 		return Record{}, false
 	}
 	rec := Record{
@@ -290,11 +291,28 @@ func describeAPI(rec *Record, params map[string]any) {
 		}
 		return
 	}
+	rec.FilesSent = filesSent(params)
 	target := APITarget(rec.Connection, rec.Method, rec.Path, rec.OperationID,
 		stringMapParam(params, "path_params"))
 	if target != "" {
 		rec.Targets = []string{target}
 	}
+}
+
+// auditResult is where an audit event's parameters hold what the tool reported
+// of its result.
+const auditResult = "result"
+
+// filesSent is the stored files the gateway reported the call sent (#3201).
+// The event may have been through the audit spool, so the value is read as
+// JSON whatever it is held as.
+func filesSent(params map[string]any) []requestbody.Sent {
+	facts, _ := params[auditResult].(map[string]any)
+	raw, err := json.Marshal(facts[requestbody.AuditKey])
+	if err != nil {
+		return nil
+	}
+	return decodeFilesSent(raw)
 }
 
 // addOperationRef adds the catalog dataset of the operation an api call

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -24,6 +25,9 @@ func TestRunDescribe(t *testing.T) {
 		{Run{ID: "r3", Trigger: script.TriggerPortal, StartedAt: &at}, "run r3 (started by the portal, running since 2026-10-04T09:30:00Z)"},
 		{Run{ID: "r4", Trigger: "webhook", CreatedAt: at}, "run r4 (started by webhook, queued since 2026-10-04T09:30:00Z)"},
 		{Run{ID: "r5", Trigger: runstate.TriggerEvent, CreatedAt: at}, "run r5 (started by a webhook event, queued since 2026-10-04T09:30:00Z)"},
+		{Run{ID: "r6", Trigger: runstate.TriggerData, CreatedAt: at}, "run r6 (started by a new version of a file, queued since 2026-10-04T09:30:00Z)"},
+		{Run{ID: "r7", Trigger: runstate.TriggerData, Status: runwait.StatusWaiting, StartedAt: &at}, "run r7 (started by a new version of a file, waiting for approval since 2026-10-04T09:30:00Z)"},
+		{Run{ID: "r8", Trigger: runwait.TriggerApproval, Status: runwait.StatusWaiting, CreatedAt: at}, "run r8 (started by an approval, waiting for approval since 2026-10-04T09:30:00Z)"},
 	} {
 		assert.Equal(t, tc.want, tc.open.Describe())
 	}

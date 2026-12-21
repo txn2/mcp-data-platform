@@ -654,8 +654,9 @@ func (im *importer) endpoint(ctx context.Context, sc *script.Script, caller scri
 	return im.setEnabled(ctx, out, e.Enabled, caller)
 }
 
-// schedule gives the script one of the bundle's schedules: the one it holds
-// in the same environment with the same cadence and arguments, or a new one.
+// schedule gives the script one of the bundle's schedules: in place of the one
+// it holds that fires with it, however that one's cadence is written (#3223),
+// or as a new one.
 // A schedule in an environment the application here does not have is
 // imported pinned to none, as every schedule was before bundles carried the
 // environment (#3030).
@@ -665,16 +666,11 @@ func (im *importer) schedule(ctx context.Context, sc *script.Script, caller scri
 		Caller: caller, Script: sc, Kind: scripthandler.KindSchedule,
 		Cron: s.CronSpec, Timezone: s.Timezone, Args: maps.Clone(s.Params), Environment: env,
 	}
-	held, _, err := im.Handlers.List(ctx, scripthandler.Filter{ScriptIDs: []string{sc.ID}, Types: []string{scripthandler.KindSchedule}}, caller)
+	held, err := im.Handlers.MatchingSchedule(ctx, sc.ID, scripthandler.ScheduleMatch{Environment: env, Cron: s.CronSpec, Timezone: s.Timezone, Args: s.Params})
 	if err != nil {
 		return fmt.Errorf("reading the schedules of script %s: %w", sc.Name, err)
 	}
-	match := scripthandler.ScheduleMatch{Environment: env, Cron: s.CronSpec, Timezone: s.Timezone, Args: s.Params}
-	for _, h := range held {
-		if same, err := im.Handlers.SameSchedule(ctx, h.ID, match); err == nil && same {
-			req.Handler = h.ID
-		}
-	}
+	req.Handler = held
 	out, err := im.Handlers.Set(ctx, req)
 	if err != nil {
 		return refused("the schedule of script %s: %v", sc.Name, err)

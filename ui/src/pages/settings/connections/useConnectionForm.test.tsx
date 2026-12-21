@@ -49,6 +49,10 @@ describe("useConnectionForm — create mode", () => {
     act(() => result.current.updateConfig({ base_url: "https://api.example.com" }));
     expect(result.current.isConfigValid).toBe(true);
 
+    // A largest file out of range is not saved (#3201).
+    act(() => result.current.updateConfig({ base_url: "https://api.example.com", max_file_mb: 9000 }));
+    expect(result.current.isConfigValid).toBe(false);
+
     act(() => result.current.setKind("mcp"));
     // kind change resets config in create mode → endpoint missing again.
     expect(result.current.isConfigValid).toBe(false);

@@ -161,6 +161,11 @@ What platform execution DOES add, and what this document does not minimize:
   it produced that the caller can open, with a count of the ones they cannot,
   and its current source.
 
+  A `patch` of several scripts (#3200) gives no right a patch of one does not:
+  each script is resolved and checked as its own patch would be, and one the
+  caller may not change refuses the whole call before anything is saved. A
+  script somebody else is still writing answers as a name nobody has.
+
   A script's definition is readable by everyone signed in (#1866): its source,
   its parameters and its version history, with `manage_script` `get`,
   `get_content`, `outline`, `stats`, `locate`, `diff` and `versions` naming the
@@ -758,7 +763,8 @@ write: an author keeps the newest handful of accounts per script.
 
 `platform.read_resource(ref)` reads a managed resource, named by its `mcp://`
 address or its `mcp:resource:<id>` reference, and hands the script its bytes,
-their sha256, its content type, size, filename and address (#2616). It is the
+its text, their sha256, its content type, size, filename and address (#2616;
+[each field's type](text.md#a-stored-files-text-and-bytes)). It is the
 supported way for a script to read a stored file's raw bytes or hash: the S3
 tools refuse the platform's own buckets, so a script can no longer read
 `resources/<scope>/<scope_id>/...` keys from the bucket, which coupled it to
@@ -776,6 +782,18 @@ belong to. Who started the run changes nothing. A reference is resolved to its a
 script at most 8 MiB: the bytes cross the in-process session base64-encoded
 inside its 16 MiB frame. Like any host call, the read and its answer are kept
 in the run's recording (below), so a test replays the bytes the run read.
+
+`version` reads an older version, from the history the same check opens. A run
+that asked `platform.require_approved(ref)` (#2439) is held to the version it
+asked about: the resource and asset stores answer that version to every read the
+run makes (`internal/producedby`, `internal/platform/scriptgate`), so a version
+uploaded after the approval is in none of its answers, and naming a newer one is
+refused. The approval opens nothing. The script asks as its own run, so a file
+the run may not read fails as one that does not exist and nobody is asked; the
+request holds the file's name, version, size and SHA-256 and none of its
+contents; and an approver reads the contents only with access of their own. A
+script's owner cannot approve for it by naming themselves, on the call or on a
+data event handler, unless they are an administrator.
 
 `platform.scan(resource=ref)` finds the file by the same check, and then streams
 it from object storage to the scanner without the bytes entering the run

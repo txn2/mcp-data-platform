@@ -89,7 +89,7 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	if input.Verbose {
 		out["formatted_source"] = gated.Lint.Source
 	}
-	addTestNotes(out, gated)
+	drafted.TestNotes(out, gated)
 	if report.OK && gated.Refused() {
 		out["save_refusal"] = gated.Refusal
 	}

@@ -15,9 +15,9 @@ import { LAYOUT_WIDTHS, useListingLayout, type ListingLayout } from "./useListin
 // pushed the name to four lines while blank Schedule and Endpoint cells got the
 // widest columns on the page.
 const COLUMN_WIDTHS: Record<Exclude<ListingLayout, "list">, { author: string; schedule: string; lastRun: string }> = {
-  wide: { author: "w-[190px]", schedule: "w-[240px]", lastRun: "w-[140px]" },
-  medium: { author: "w-[170px]", schedule: "w-[210px]", lastRun: "w-[116px]" },
-  narrow: { author: "w-[150px]", schedule: "w-[190px]", lastRun: "w-[108px]" },
+  wide: { author: "w-[190px]", schedule: "w-[240px]", lastRun: "w-[146px]" },
+  medium: { author: "w-[170px]", schedule: "w-[210px]", lastRun: "w-[146px]" },
+  narrow: { author: "w-[150px]", schedule: "w-[190px]", lastRun: "w-[146px]" },
 };
 
 /** The width each attribute column takes from the Automation column. */

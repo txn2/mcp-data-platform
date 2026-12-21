@@ -189,7 +189,7 @@ func withholdArguments(ctx context.Context, result mcp.Result, event AuditEvent)
 			event.Parameters[auditResultKey] = facts
 		}
 	}
-	if !event.Success && event.ErrorCategory != audit.CategoryInputRequired {
+	if !event.Success && !audit.Held(event.ErrorCategory) {
 		callResult, _ := result.(*mcp.CallToolResult)
 		event.ErrorMessage = call.Failure(callargs.UpstreamStatus(callResult))
 	}
@@ -223,18 +223,13 @@ type auditCallInfo struct {
 	Duration  time.Duration
 }
 
-// buildMCPAuditEvent builds an audit event from the MCP request and response.
-// The parameter policy governs whether and how the request arguments are
-// captured on the event.
-func buildMCPAuditEvent(pc *PlatformContext, info auditCallInfo, policy auditParamPolicy) AuditEvent {
-	// Determine success and error category
-	success := info.Err == nil
-	errorMsg := ""
-	errorCategory := ""
-	callResult, _ := info.Result.(*mcp.CallToolResult)
-	if info.Err != nil {
-		errorMsg = info.Err.Error()
-		errorCategory = ErrorCategory(info.Err)
+// auditOutcome is what a call came to, as its audit event records it: whether
+// it succeeded, and the category and message of one that did not.
+func auditOutcome(err error, callResult *mcp.CallToolResult) (success bool, errorCategory, errorMsg string) {
+	success = err == nil
+	if err != nil {
+		errorMsg = err.Error()
+		errorCategory = ErrorCategory(err)
 	} else if callResult != nil && callResult.IsError {
 		success = false
 		// Prefer the structured error's bare message (no code/hint suffix) so
@@ -282,6 +277,15 @@ func buildMCPAuditEvent(pc *PlatformContext, info auditCallInfo, policy auditPar
 			errorMsg = message
 		}
 	}
+	return success, errorCategory, errorMsg
+}
+
+// buildMCPAuditEvent builds an audit event from the MCP request and response.
+// The parameter policy governs whether and how the request arguments are
+// captured on the event.
+func buildMCPAuditEvent(pc *PlatformContext, info auditCallInfo, policy auditParamPolicy) AuditEvent {
+	callResult, _ := info.Result.(*mcp.CallToolResult)
+	success, errorCategory, errorMsg := auditOutcome(info.Err, callResult)
 
 	// Extract parameters from request, then apply the capture policy
 	// (drop-all or per-key redaction) before the values reach the event.
@@ -294,6 +298,12 @@ func buildMCPAuditEvent(pc *PlatformContext, info auditCallInfo, policy auditPar
 			params = map[string]any{}
 		}
 		params[auditResultKey] = facts
+	}
+
+	if pc.Planned != "" {
+		success, errorCategory = false, audit.CategoryPlanned
+		errorMsg = "not made: the run recorded it for one approval"
+		params = map[string]any{"planned": true, "connection": pc.Connection, "operation": pc.Planned}
 	}
 
 	chars, blocks := calculateResponseSize(info.Result, info.Err)

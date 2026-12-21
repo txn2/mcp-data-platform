@@ -76,11 +76,11 @@ func TestAllowed(t *testing.T) {
 
 var metaCols = []string{
 	"name", "description", "allow_connections", "allow_personas", "created_by", "updated_by", "created_at", "updated_at",
-	"kind", "totp_algorithm", "totp_digits", "totp_period",
+	"kind", "totp_algorithm", "totp_digits", "totp_period", "waiting", "created_by_agent",
 }
 
 func metaRow(now time.Time) *sqlmock.Rows {
-	return sqlmock.NewRows(metaCols).AddRow("pw", "portal login", "{grid}", "{}", "admin@example.com", "admin@example.com", now, now, "value", "", 0, 0)
+	return sqlmock.NewRows(metaCols).AddRow("pw", "portal login", "{grid}", "{}", "admin@example.com", "admin@example.com", now, now, "value", "", 0, 0, false, false)
 }
 
 func newMock(t *testing.T, enc Encryptor) (*Store, sqlmock.Sqlmock) {
@@ -136,12 +136,12 @@ func TestPutCreatesEncryptedAndUpdatesKeepingValue(t *testing.T) {
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("pw", "portal login", "enc:hunter22", `{"grid"}`, "{}", "admin@example.com", "value", "", 0, 0).
+		WithArgs("pw", "portal login", "enc:hunter22", `{"grid"}`, "{}", "admin@example.com", "value", "", 0, 0, false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	sec, created, err := s.Put(ctx, Write{Name: "pw", Description: "portal login", Value: new("hunter22"), AllowConnections: []string{"grid"}, Actor: "admin@example.com"})
 	require.NoError(t, err)
-	assert.True(t, created)
+	assert.Equal(t, Outcome{Created: true}, created)
 	assert.Equal(t, "pw", sec.Name)
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
@@ -151,7 +151,7 @@ func TestPutCreatesEncryptedAndUpdatesKeepingValue(t *testing.T) {
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	_, created, err = s.Put(ctx, Write{Name: "pw", Description: "rescoped", AllowConnections: []string{"grid", "vendor"}, AllowPersonas: []string{"admin"}, Actor: "other@example.com"})
 	require.NoError(t, err)
-	assert.False(t, created)
+	assert.Equal(t, Outcome{}, created, "a rescope neither creates nor fills")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -172,7 +172,7 @@ func TestPutRefusals(t *testing.T) {
 
 	sealed, mock3 := newMock(t, prefixEncryptor{})
 	mock3.ExpectQuery(`FROM gateway_secrets WHERE name`).WillReturnError(sql.ErrNoRows)
-	mock3.ExpectExec(`INSERT INTO gateway_secrets`).WithArgs("pw", "", "enc:hunter22", `{"g"}`, "{}", "", "value", "", 0, 0).WillReturnError(errors.New("down"))
+	mock3.ExpectExec(`INSERT INTO gateway_secrets`).WithArgs("pw", "", "enc:hunter22", `{"g"}`, "{}", "", "value", "", 0, 0, false).WillReturnError(errors.New("down"))
 	_, _, err = sealed.Put(ctx, Write{Name: "pw", Value: new("hunter22"), AllowConnections: []string{"g"}})
 	require.ErrorContains(t, err, "writing secret")
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -210,7 +210,7 @@ func TestPutSealsAValueThatLooksEncrypted(t *testing.T) {
 	s, mock := newMock(t, prefixEncryptor{})
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("pw", "", "enc:enc:abc", `{"g"}`, "{}", "", "value", "", 0, 0).
+		WithArgs("pw", "", "enc:enc:abc", `{"g"}`, "{}", "", "value", "", 0, 0, false).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	_, _, err := s.Put(ctx, Write{Name: "pw", Value: new("enc:abc"), AllowConnections: []string{"g"}})
@@ -263,7 +263,7 @@ func TestDelete(t *testing.T) {
 
 func valueRow(now time.Time, value, personas string) *sqlmock.Rows {
 	return sqlmock.NewRows(append(append([]string(nil), metaCols...), "value")).
-		AddRow("pw", "", "{grid}", personas, "", "", now, now, "value", "", 0, 0, value)
+		AddRow("pw", "", "{grid}", personas, "", "", now, now, "value", "", 0, 0, false, false, value)
 }
 
 func TestLookup(t *testing.T) {
@@ -360,7 +360,7 @@ func TestConnectionValue(t *testing.T) {
 // useRow is a secret allowed on "script_token" for personas, of kind.
 func useRow(now time.Time, kind, personas string) *sqlmock.Rows {
 	return sqlmock.NewRows(append(append([]string(nil), metaCols...), "value")).
-		AddRow("key", "", "{script_token}", personas, "", "", now, now, kind, "", 0, 0, "enc:signing")
+		AddRow("key", "", "{script_token}", personas, "", "", now, now, kind, "", 0, 0, false, false, "enc:signing")
 }
 
 // A key the platform uses itself (#2175): its allow_connections lists the

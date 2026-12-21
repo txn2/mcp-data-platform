@@ -233,10 +233,9 @@ type Options struct {
 	FireTime time.Time
 	Params   map[string]any
 
-	// State is the script's state as it stood when the run was created,
-	// handed to the script as run.state (#1537). Nil reads as {}: a script
-	// that has never saved any. It is an input of the run exactly as Params
-	// are, pinned by the caller and never read here.
+	// State is the script's state as it stood when the run was created, handed
+	// to the script as run.state (#1537). Nil reads as {}: a script that has
+	// never saved any. The caller pins it, as it does Params.
 	State map[string]any
 
 	// Environment and Variables are the run's application environment and
@@ -246,12 +245,12 @@ type Options struct {
 	EnvSet      *scriptenv.Override
 
 	// Event is the webhook event an event run was enqueued for (#2332),
-	// handed to the script as run.event; nil, run.event is None.
-	Event map[string]any
+	// handed to the script as run.event; nil, run.event is None. Data is the
+	// file version a data event run was started for (#2439), as run.data.
+	Event, Data map[string]any
 
-	// Caller issues the script's platform tool calls. A nil Caller leaves the
-	// platform module predeclared but every call on it fails, which is what a
-	// syntax-only execution wants.
+	// Caller issues the script's platform tool calls. With none every call
+	// fails, which is what a syntax-only execution wants.
 	Caller Caller
 
 	// RunURL is this run's own page, the link a platform.notify post carries
@@ -831,6 +830,7 @@ func predeclared(host *hostState) starlark.StringDict {
 				"notify":           starlark.NewBuiltin(CapabilityNotify, host.guarded(host.notify)),
 				"publish":          starlark.NewBuiltin(CapabilityPublish, host.guarded(host.publish)),
 				"read_resource":    starlark.NewBuiltin(scriptres.CapabilityRead, host.guarded(scriptres.Read(host.invokeRaw))),
+				"require_approved": starlark.NewBuiltin(scriptres.CapabilityRequireApproved, host.guarded(scriptres.RequireApproved(host.invokeRaw, host.log.Print))),
 				"scan":             starlark.NewBuiltin(scriptscan.Capability, host.guarded(scans.Scan)),
 				"allow":            starlark.NewBuiltin(scriptdecide.CapabilityAllow, scriptdecide.Allow),
 				"deny":             starlark.NewBuiltin(scriptdecide.CapabilityDeny, scriptdecide.Deny),

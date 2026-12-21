@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 )
 
@@ -26,7 +27,7 @@ const maxBodyBytes = secretstore.MaxValueBytes + 16<<10
 type Store interface {
 	List(ctx context.Context) ([]secretstore.Secret, error)
 	Get(ctx context.Context, name string) (secretstore.Secret, error)
-	Put(ctx context.Context, w secretstore.Write) (secretstore.Secret, bool, error)
+	Put(ctx context.Context, w secretstore.Write) (secretstore.Secret, secretstore.Outcome, error)
 	Delete(ctx context.Context, name string) error
 	Code(ctx context.Context, name string) (secretstore.CurrentCode, error)
 }
@@ -37,6 +38,10 @@ type Config struct {
 	Store Store
 	// Author resolves the acting admin.
 	Author func(*http.Request) string
+	// Filled is told a waiting secret now has its value, before the write is
+	// answered, so the connections that name it are in service when the
+	// administrator reads that it was saved (#3199). nil tells nobody.
+	Filled func(ctx context.Context, name string)
 }
 
 // SecretList is the list response.
@@ -45,14 +50,16 @@ type SecretList struct {
 }
 
 // SecretInput is a create or a change. Value is omitted on a change that
-// keeps the stored value.
+// keeps the stored value, and on a create that says the secret waits for one.
 type SecretInput struct {
 	Description string `json:"description"`
 	// Kind is "value" (the default on a create) or "totp", an authenticator
 	// seed given as its otpauth://totp URI or bare base32 seed. Omitted on a
 	// change, the stored kind is kept.
-	Kind             string   `json:"kind,omitempty" enums:"value,totp"`
-	Value            *string  `json:"value,omitempty"`
+	Kind  string  `json:"kind,omitempty" enums:"value,totp"`
+	Value *string `json:"value,omitempty"`
+	// Waiting creates the secret with no value, for an administrator to enter later. Sent with a value, or for a secret that already has one, it is refused.
+	Waiting          bool     `json:"waiting,omitempty"`
 	AllowConnections []string `json:"allow_connections"`
 	AllowPersonas    []string `json:"allow_personas"`
 }
@@ -76,7 +83,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // list handles GET /api/v1/admin/secrets.
 //
 // @Summary      List stored secrets
-// @Description  Returns every stored secret: its name, description, the connections it may be sent through, the personas that may use it, and who wrote it when. A value is never returned.
+// @Description  Returns every stored secret: its name, description, the connections it may be sent through, the personas that may use it, who wrote it when, and whether it is waiting for its value. A value is never returned.
 // @Tags         Secrets
 // @Produce      json
 // @Success      200  {object}  SecretList
@@ -117,7 +124,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 // put handles PUT /api/v1/admin/secrets/{name}.
 //
 // @Summary      Create or change a stored secret
-// @Description  Creates the secret, or changes it. A value secret (kind value, the default) is referenced as {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers, and in an api, graphql or mcp connection's credential fields; the platform fills in the value as it sends the request and redacts it from the response. An authenticator seed (kind totp) is given as value in the otpauth://totp URI form a provider's QR code encodes, or as the bare base32 seed, and a request references its current one-time code as {{totp:<name>}}; the seed is never sent. allow_connections is required and names the connections it may be used by; allow_personas, when not empty, names the personas that may use it besides the administrator persona. value is required to create and may be omitted to change the rest and keep the stored value; a value must be at least 6 characters. It is encrypted at rest and never returned.
+// @Description  Creates the secret, or changes it. A value secret (kind value, the default) is referenced as {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers, and in an api, graphql or mcp connection's credential fields; the platform fills in the value as it sends the request and redacts it from the response. An authenticator seed (kind totp) is given as value in the otpauth://totp URI form a provider's QR code encodes, or as the bare base32 seed, and a request references its current one-time code as {{totp:<name>}}; the seed is never sent. allow_connections is required and names the connections it may be used by; allow_personas, when not empty, names the personas that may use it besides the administrator persona. value is required to create, unless waiting is true, and may be omitted to change the rest and keep the stored value; a value must be at least 6 characters. It is encrypted at rest and never returned. A secret created with waiting true has no value yet: connections may name it and save, every use of it is refused before anything is sent, and an administrator enters the value later in the portal or here, by sending value; the connections that name it then work with no other change.
 // @Tags         Secrets
 // @Accept       json
 // @Produce      json
@@ -142,8 +149,8 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body holds more than one JSON value")
 		return
 	}
-	sec, created, err := h.cfg.Store.Put(r.Context(), secretstore.Write{
-		Name: r.PathValue("name"), Description: in.Description, Kind: in.Kind, Value: in.Value,
+	sec, outcome, err := h.cfg.Store.Put(r.Context(), secretstore.Write{
+		Name: r.PathValue("name"), Description: in.Description, Kind: in.Kind, Value: in.Value, Waiting: in.Waiting,
 		AllowConnections: in.AllowConnections, AllowPersonas: in.AllowPersonas,
 		Actor: h.cfg.Author(r),
 	})
@@ -151,8 +158,12 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	if outcome.Filled && h.cfg.Filled != nil {
+		// The value is stored whether or not the caller waits for the rest.
+		h.cfg.Filled(context.WithoutCancel(r.Context()), sec.Name)
+	}
 	status := http.StatusOK
-	if created {
+	if outcome.Created {
 		status = http.StatusCreated
 	}
 	httpjson.WriteJSON(w, status, sec)
@@ -180,7 +191,7 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
 // code handles GET /api/v1/admin/secrets/{name}/code.
 //
 // @Summary      Get an authenticator seed's current code
-// @Description  Returns a totp secret's one-time code for this moment, the seconds left in its period, and its parameters, for an administrator to compare with the authenticator app before an automation depends on it. Showing it does not count as issuing a code: the next request that fills {{totp:<name>}} may send the same one. A value secret has no code and is answered 409.
+// @Description  Returns a totp secret's one-time code for this moment, the seconds left in its period, and its parameters, for an administrator to compare with the authenticator app before an automation depends on it. Showing it does not count as issuing a code: the next request that fills {{totp:<name>}} may send the same one. A value secret, and a seed not entered yet, has no code and is answered 409.
 // @Tags         Secrets
 // @Produce      json
 // @Param        name  path  string  true  "Secret name"
@@ -194,6 +205,10 @@ func (h *handler) code(w http.ResponseWriter, r *http.Request) {
 	current, err := h.cfg.Store.Code(r.Context(), r.PathValue("name"))
 	if errors.Is(err, secretstore.ErrNotTOTP) {
 		httpjson.WriteError(w, http.StatusConflict, "this secret holds a value, not an authenticator seed, so it has no code")
+		return
+	}
+	if waiting := secretref.Waiting(err); waiting != nil {
+		httpjson.WriteError(w, http.StatusConflict, waiting.Error())
 		return
 	}
 	if err != nil {

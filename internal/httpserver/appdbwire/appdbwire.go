@@ -51,8 +51,7 @@ func Mount(ctx context.Context, mux *http.ServeMux, p *platform.Platform, notify
 	}
 	// A connection another replica saved is taken on from the store, as the
 	// admin connection test takes it on (#1888).
-	catchUp := callcatchup.New(p.ToolkitRegistry(), callcatchup.Reader(p.ConnectionStore(), platform.ErrConnectionNotFound,
-		func(inst *platform.ConnectionInstance) map[string]any { return inst.Config }))
+	catchUp := callcatchup.New(p.ToolkitRegistry(), callcatchup.Reader(p.ConnectionStore(), platform.ErrConnectionNotFound, p.Config().ServedConfig))
 	start(ctx, mux, deps{
 		db: p.DB(), sender: storagewire.AlertSender(notify), base: p.Config().Portal.PublicBaseURL,
 		all: p.ToolkitRegistry().All, audit: p.Audit().Logger(), gauges: p.Metrics().RegisterAppDBHealth, wrap: wrap,

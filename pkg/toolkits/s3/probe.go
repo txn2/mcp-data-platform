@@ -20,7 +20,7 @@ func (t *Toolkit) ProbeConnection(ctx context.Context, name string) connprobe.Re
 	if t.s3Toolkit == nil {
 		return connprobe.Failure("no S3 client is configured", nil)
 	}
-	client, err := t.s3Toolkit.GetClient(name)
+	client, err := t.clientFor(name)
 	if err != nil {
 		return connprobe.Failure(fmt.Sprintf("connection %q could not be opened", name), err)
 	}

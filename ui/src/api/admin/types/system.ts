@@ -108,6 +108,9 @@ export interface EffectiveConnection {
   // Whether the records of calls here keep what callers send (#3183). Absent
   // for every kind but api.
   call_arguments?: CallArguments;
+  // The stored secrets this connection sends that have no value yet (#3199).
+  // Its calls are refused until they are entered.
+  waiting_for?: string[];
 }
 
 // ---------------------------------------------------------------------------

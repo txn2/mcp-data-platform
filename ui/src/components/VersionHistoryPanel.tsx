@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { History, ChevronDown, ChevronUp } from "lucide-react";
+import type { FileApprovalState } from "@/api/portal/hooks/approvals";
 import type { AssetVersion } from "@/api/portal/types";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import { truncationLabel, truncationOf } from "@/lib/truncation";
+import { FileApproval } from "./FileApproval";
 import { type ComparePair, VersionCompareDialog, comparable, completeVersion } from "./VersionCompareDialog";
 import { VersionViewDialog } from "./VersionViewDialog";
 
@@ -22,6 +24,9 @@ interface VersionHistoryPanelProps {
   compare?: CompareTarget;
   /** The version readers are served (#2510), marked for the owner and editors; left out for a reader. */
   publishedVersion?: number;
+  /** Where each version an automation asked to have approved stands (#2439), by its number. */
+  approvals?: Map<number, FileApprovalState>;
+  onNavigate?: (path: string) => void;
 }
 
 export function VersionHistoryPanel({
@@ -30,6 +35,8 @@ export function VersionHistoryPanel({
   isLoading,
   compare,
   publishedVersion,
+  approvals,
+  onNavigate,
 }: VersionHistoryPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [pair, setPair] = useState<ComparePair | null>(null);
@@ -71,6 +78,7 @@ export function VersionHistoryPanel({
       <div className="space-y-1.5">
         {preview.map((v) => (
           <VersionRow key={v.id} version={v} currentVersion={currentVersion} published={!!publishedVersion && v.version === publishedVersion}>
+            <FileApproval state={approvals?.get(v.version)} onNavigate={onNavigate} />
             {cmp.canCompare && (
               <VersionActions version={v} currentVersion={currentVersion} previous={cmp.previous} currentComplete={cmp.currentComplete} onCompare={setPair} onView={setViewed} />
             )}
@@ -142,8 +150,7 @@ function Viewed({
   const comparison = version.version !== currentVersion && currentComplete && completeVersion(version);
   return (
     <VersionViewDialog
-      assetId={compare.assetId}
-      assetName={compare.assetName}
+      file={{ kind: "asset", id: compare.assetId, name: compare.assetName }}
       version={version}
       onCompare={comparison ? () => onCompare({ from: version.version, to: currentVersion }) : undefined}
       onClose={onClose}
@@ -228,7 +235,7 @@ function compareState(versions: AssetVersion[], currentVersion: number, compare?
   const complete = versions.filter(completeVersion).map((v) => v.version).sort((a, b) => a - b);
   const previous = complete.filter((n) => n < currentVersion).pop() ?? 0;
   return {
-    canCompare: Boolean(compare && comparable(compare.contentType)),
+    canCompare: Boolean(compare && comparable(compare.contentType, compare.assetName)),
     previous,
     currentComplete: complete.includes(currentVersion),
     twoVersions: complete.length >= 2 ? { from: complete[complete.length - 2] ?? previous, to: currentVersion } : null,
@@ -261,8 +268,7 @@ function CompareFooter({
       )}
       {pair && (
         <VersionCompareDialog
-          assetId={compare.assetId}
-          assetName={compare.assetName}
+          file={{ kind: "asset", id: compare.assetId, name: compare.assetName }}
           contentType={compare.contentType}
           versions={versions}
           currentVersion={currentVersion}

@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
@@ -30,6 +31,10 @@ type watchRun struct {
 	handler callhandler.Handler
 	t       target
 	call    map[string]any
+	// by is the run that made the call, "" for a person's or an agent's:
+	// what it saves does not start the data event handlers behind that run
+	// again (#2439).
+	by string
 }
 
 // WatchQueue writes the runs watches are owed off the request path (#2635):
@@ -136,11 +141,12 @@ const pendingWatchSQL = `SELECT COUNT(*) FROM script_runs WHERE call_handler_id 
 const insertWatchSQL = `
 	INSERT INTO script_runs (id, script_id, script_version_id, version, trigger_kind, status, params,
 	                         requested_by, fire_time, scheduled_for, state_revision, state_read, exclusive, queued,
-	                         call, run_as, call_handler_id, error, finished_at)
+	                         call, run_as, call_handler_id, error, finished_at, data_handlers)
 	VALUES ($1, $2, $3, $4, 'watch', $5, $6, $7, NOW(), NOW(),
 	        ` + scriptstore.StateAtCreation + `, FALSE,
 	        COALESCE((SELECT exclusive_mode <> 'off' FROM scripts WHERE id = $2), FALSE),
-	        $8, $9, $10, $11, CASE WHEN $5 = 'skipped_backlog' THEN NOW() END)`
+	        $8, $9, $10, $11, CASE WHEN $5 = 'skipped_backlog' THEN NOW() END,
+	        COALESCE((SELECT data_handlers FROM script_runs WHERE id = $12), '{}'))`
 
 // writeBatch stores a batch of runs in one transaction: each watch's backlog
 // is counted once, every run past the bound is stored skipped, and each
@@ -199,7 +205,7 @@ func (q *WatchQueue) insert(ctx context.Context, tx *sql.Tx, w watchRun, pending
 		return "", fmt.Errorf("naming the run: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, insertWatchSQL, id, w.t.script.ID, w.t.version.ID, w.t.version.Version, status,
-		paramsJSON, w.t.runAs.Approver, callJSON, runAs, w.handler.ID, reason); err != nil {
+		paramsJSON, w.t.runAs.Approver, callJSON, runAs, w.handler.ID, reason, w.by); err != nil {
 		return "", fmt.Errorf("storing the watch's run: %w", err)
 	}
 	return status, nil
@@ -232,7 +238,7 @@ func (e *Evaluator) Watch(ctx context.Context, c *callhandler.Call) []string {
 		if err != nil {
 			continue
 		}
-		e.Watches.add(watchRun{handler: h, t: t, call: storedMap(ctx, c, &h)})
+		e.Watches.add(watchRun{handler: h, t: t, call: storedMap(ctx, c, &h), by: producedby.RunID(ctx)})
 		queued = append(queued, h.ID)
 	}
 	return queued

@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorText } from "@/pages/projects/projectFormat";
 import { SettingsCard } from "../panels";
 import { AttributeDialog } from "./AttributeDialog";
+import { GroupDeleted, useGroupDelete } from "./DeleteGroup";
 import { GroupDialog } from "./GroupDialog";
 import { SortableList, useSortableRow } from "./Sortable";
 import { appliesWords, counted, optionWords, typeWords } from "./catalogWords";
@@ -33,9 +34,14 @@ export function AttributesSettingsCard({ isReadOnly }: { isReadOnly: boolean }) 
   const { data, isLoading, error } = useAttributeCatalog();
   const order = useOrderGroups();
   const [open, setOpen] = useState<Open>(null);
+  const [deleted, setDeleted] = useState("");
   const groups = data ?? [];
+  const show = (o: Open) => {
+    setDeleted("");
+    setOpen(o);
+  };
   const add = isReadOnly ? null : (
-    <Button size="sm" onClick={() => setOpen({ what: "group" })}>
+    <Button size="sm" onClick={() => show({ what: "group" })}>
       <Plus />
       New group
     </Button>
@@ -45,10 +51,11 @@ export function AttributesSettingsCard({ isReadOnly }: { isReadOnly: boolean }) 
       <div className="space-y-4">
         {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
         <Failure error={error ?? order.error} />
+        {deleted && <GroupDeleted label={deleted} />}
         {data && groups.length === 0 && <p className="text-sm text-muted-foreground">No groups yet. Add one to give projects details your team can search and filter by.</p>}
         <SortableList keys={groups.map((g) => g.key)} onOrder={(keys) => order.mutate(keys)}>
           {groups.map((g) => (
-            <GroupSection key={g.key} group={g} isReadOnly={isReadOnly} onOpen={setOpen} />
+            <GroupSection key={g.key} group={g} isReadOnly={isReadOnly} onOpen={show} onDeleted={setDeleted} />
           ))}
         </SortableList>
       </div>
@@ -75,8 +82,16 @@ function Failure({ error }: { error: Error | null }) {
   );
 }
 
-function GroupSection({ group: g, isReadOnly, onOpen }: { group: AttributeGroup; isReadOnly: boolean; onOpen: (o: Open) => void }) {
+interface GroupSectionProps {
+  group: AttributeGroup;
+  isReadOnly: boolean;
+  onOpen: (o: Open) => void;
+  onDeleted: (label: string) => void;
+}
+
+function GroupSection({ group: g, isReadOnly, onOpen, onDeleted }: GroupSectionProps) {
   const row = useSortableRow(g.key, g.label);
+  const remove = useGroupDelete(g, onDeleted);
   return (
     <section ref={row.ref} style={row.style} aria-labelledby={`group-${g.key}`} className="space-y-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +101,7 @@ function GroupSection({ group: g, isReadOnly, onOpen }: { group: AttributeGroup;
         </h3>
         {g.on_every_project && <Badge variant="info">On every project</Badge>}
         {!isReadOnly && (
-          <span className="ml-auto flex gap-1">
+          <span className="flex flex-wrap gap-1 sm:ml-auto">
             <Button size="sm" variant="outline" onClick={() => onOpen({ what: "attribute", group: g })}>
               <Plus />
               Add attribute
@@ -94,11 +109,14 @@ function GroupSection({ group: g, isReadOnly, onOpen }: { group: AttributeGroup;
             <Button size="sm" variant="ghost" aria-label={`Edit group ${g.label}`} onClick={() => onOpen({ what: "group", group: g })}>
               Edit group
             </Button>
+            {remove.button}
           </span>
         )}
       </div>
       <p className="text-sm text-muted-foreground">{[g.description, appliesWords(g)].filter(Boolean).join(" · ")}</p>
       {g.attributes.length > 0 && <AttributesTable group={g} isReadOnly={isReadOnly} onEdit={(attribute) => onOpen({ what: "attribute", group: g, attribute })} />}
+      {remove.refusal}
+      {remove.confirm}
     </section>
   );
 }

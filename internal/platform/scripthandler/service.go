@@ -103,6 +103,8 @@ type Service struct {
 	Endpoints *epcmd.Handler
 	Schedules ScheduleStore
 	Webhooks  Webhooks
+	// Data keeps the data event handlers; nil on a deployment without them.
+	Data DataEvents
 	// Sources decides which webhook source a caller may name; nil refuses
 	// every source. SourceList lists them for a picker.
 	Sources    SourceRule
@@ -162,7 +164,7 @@ func New(db *sql.DB, endpoints *epcmd.Handler, scripts Scripts, kits interface{ 
 	}
 	s := &Service{
 		View: View{DB: db}, Scripts: scripts, Endpoints: endpoints,
-		Schedules: scriptstore.New(db), Webhooks: scriptevents.NewStore(db), Now: time.Now,
+		Schedules: scriptstore.New(db), Webhooks: scriptevents.NewStore(db), Data: scriptevents.NewStore(db), Now: time.Now,
 		Calls: callhandler.NewStore(db), CallNames: CallNamesOver(kits),
 		Environments: appstore.New(db), Saved: scriptstore.New(db),
 	}
@@ -189,9 +191,14 @@ type SetRequest struct {
 	Args     map[string]any
 	// EventSource is a webhook handler's.
 	EventSource string
-	// Environment is the application environment a schedule's or webhook
-	// handler's runs execute in (#2696): empty keeps a handler's, and a new
-	// one runs in the last.
+	// File is the file a data event handler watches, by its reference or a
+	// resource's address, and Approvers who a version is put to when the
+	// script needs it approved: nil keeps a handler's.
+	File      string
+	Approvers *[]string
+	// Environment is the application environment a schedule's, webhook or data
+	// event handler's runs execute in (#2696): empty keeps a handler's, and a
+	// new one runs in the last.
 	Environment string
 	// Call is a tool-call handler's match and settings (Args are its
 	// script's parameters); Approve approves the script's latest version
@@ -226,6 +233,8 @@ func (s *Service) Set(ctx context.Context, req SetRequest) (map[string]any, erro
 	case KindPolicy, KindTransform, KindWatch:
 		req.Call.Args = req.Args
 		return s.setCall(ctx, req)
+	case KindData:
+		return s.setData(ctx, req)
 	}
 	return s.setWebhook(ctx, req)
 }
@@ -246,8 +255,8 @@ func (s *Service) checkSet(ctx context.Context, req SetRequest) (Kind, error) {
 	if req.Script.Library {
 		return Kind{}, libraryRefusal(req.Script)
 	}
-	if req.Environment != "" && k.Name != KindSchedule && k.Name != KindWebhook {
-		return Kind{}, fmt.Errorf("a %s handler takes no environment; only a schedule or webhook handler runs in one: %w", k.Name, ErrInvalid)
+	if req.Environment != "" && k.Name != KindSchedule && k.Name != KindWebhook && k.Name != KindData {
+		return Kind{}, fmt.Errorf("a %s handler takes no environment; only a schedule, webhook or data handler runs in one: %w", k.Name, ErrInvalid)
 	}
 	return k, s.holds(ctx, req, k)
 }
@@ -326,27 +335,42 @@ func (s *Service) Enable(ctx context.Context, id string, enabled bool, c Caller)
 	case KindIntegration:
 		return nil, errIntegration("turned off by clearing it")
 	case KindEndpoint:
-		if err := s.enableEndpoint(ctx, h, sc, enabled, c); err != nil {
-			return nil, err
-		}
+		err = s.enableEndpoint(ctx, h, sc, enabled, c)
 	case KindSchedule:
-		if err := s.Schedules.EnableSchedule(ctx, h.ID, enabled, c.Email); err != nil {
-			return nil, storeOr(err)
-		}
+		err = s.enableSchedule(ctx, h, enabled, c)
 	case KindPolicy, KindTransform, KindWatch:
 		if err := s.enableCall(ctx, h, enabled, c); err != nil {
 			return nil, err
 		}
 		return s.describeCall(ctx, h, sc, c)
+	case KindData:
+		err = s.enableData(ctx, h, enabled, c)
 	default:
-		if err := s.mayRunFor(ctx, h, enabled, c); err != nil {
-			return nil, err
-		}
-		if err := s.Webhooks.EnableHandler(ctx, h.ID, enabled, c.Email); err != nil {
-			return nil, storeOr(err)
-		}
+		err = s.enableWebhook(ctx, h, enabled, c)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return s.describe(ctx, h, sc)
+}
+
+// enableSchedule turns a schedule handler on or off.
+func (s *Service) enableSchedule(ctx context.Context, h Handler, enabled bool, c Caller) error {
+	if err := s.Schedules.EnableSchedule(ctx, h.ID, enabled, c.Email); err != nil {
+		return storeOr(err)
+	}
+	return nil
+}
+
+// enableWebhook turns a webhook handler on or off.
+func (s *Service) enableWebhook(ctx context.Context, h Handler, enabled bool, c Caller) error {
+	if err := s.mayRunFor(ctx, h, enabled, c); err != nil {
+		return err
+	}
+	if err := s.Webhooks.EnableHandler(ctx, h.ID, enabled, c.Email); err != nil {
+		return storeOr(err)
+	}
+	return nil
 }
 
 // mayRunFor holds turning a webhook handler on to the rule adding one is held
@@ -384,6 +408,8 @@ func (s *Service) Delete(ctx context.Context, id string, c Caller) (map[string]a
 		}
 	case KindPolicy, KindTransform, KindWatch:
 		err = s.deleteCall(ctx, h, c)
+	case KindData:
+		err = s.Data.DeleteDataHandler(ctx, h.ID)
 	default:
 		err = s.Webhooks.DeleteHandler(ctx, h.ID)
 	}
@@ -485,6 +511,8 @@ func (s *Service) describe(ctx context.Context, h Handler, sc *script.Script) (m
 			return nil, storeOr(err)
 		}
 		return s.withFire(ctx, scheduleFields(sc, sched), sc, sched), nil
+	case KindData:
+		return s.describeData(ctx, h, sc)
 	}
 	w, err := s.Webhooks.HandlerByID(ctx, h.ID)
 	if err != nil {
@@ -534,15 +562,26 @@ func (s *Service) offerRefusal(sc *script.Script, c Caller, kind string) string 
 		return "Only the script's owner or an administrator adds its handlers."
 	case sc.Library:
 		return "A library is loaded by other scripts and never runs."
+	case callhandler.IsKind(kind):
+		return s.callOffer(c, kind)
 	case kind == KindEndpoint && s.Endpoints == nil:
 		return "This deployment cannot bind scripts to endpoints."
 	case kind == KindEndpoint && !c.Admin && !sc.IsForm:
 		return "An administrator adds an endpoint to a script that is not a form."
 	case kind == KindWebhook && s.Sources == nil:
 		return "This deployment has no webhook sources."
-	case callhandler.IsKind(kind) && !c.Admin:
+	case kind == KindData && s.Data == nil:
+		return "This deployment keeps no files."
+	}
+	return ""
+}
+
+// callOffer is offerRefusal for a tool-call kind.
+func (s *Service) callOffer(c Caller, kind string) string {
+	switch {
+	case !c.Admin:
 		return "An administrator adds a " + kind + ": it runs with an administrator's authority on other people's calls."
-	case callhandler.IsKind(kind) && s.Calls == nil:
+	case s.Calls == nil:
 		return "This deployment cannot keep tool-call handlers."
 	}
 	return ""
@@ -586,7 +625,7 @@ type environmentLister interface {
 	EnvironmentNames(ctx context.Context, scriptID string) ([]string, error)
 }
 
-// EnvironmentNames is the environments a schedule or webhook handler of the
+// EnvironmentNames is the environments a schedule, webhook or data handler of the
 // script may run in, in promotion order; empty for a script no application
 // holds (#2696).
 func (s *Service) EnvironmentNames(ctx context.Context, scriptID string) ([]string, error) {
@@ -600,7 +639,7 @@ func (s *Service) EnvironmentNames(ctx context.Context, scriptID string) ([]stri
 	return []string{}, nil
 }
 
-// SetEnvironment points a schedule or webhook handler at the application
+// SetEnvironment points a schedule, webhook or data handler at the application
 // environment its runs execute in (#2696) and returns it as Get does.
 func (s *Service) SetEnvironment(ctx context.Context, id, env string, c Caller) (map[string]any, error) {
 	h, sc, err := s.Resolve(ctx, id, c)
@@ -613,21 +652,26 @@ func (s *Service) SetEnvironment(ctx context.Context, id, env string, c Caller) 
 	if err := s.checkEnvironment(ctx, sc, env); err != nil {
 		return nil, err
 	}
-	switch h.Kind {
-	case KindSchedule:
-		if err := s.moveSchedule(ctx, sc, h.ID, env, c.Email); err != nil {
-			return nil, err
-		}
-	case KindWebhook:
-		if err := s.checkEventRun(ctx, sc, env); err != nil {
-			return nil, err
-		}
-		w := scriptevents.Handler{ID: h.ID}
-		if err := s.setWebhookEnvironment(ctx, &w, SetRequest{Caller: c, Environment: env}); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, fmt.Errorf("handler %s is a %s handler; only a schedule or webhook handler runs in an environment: %w", id, h.Kind, ErrInvalid)
+	if err := s.move(ctx, h, sc, env, c); err != nil {
+		return nil, err
 	}
 	return s.Get(ctx, id, c)
+}
+
+// move points one handler at an environment its runs may execute in.
+func (s *Service) move(ctx context.Context, h Handler, sc *script.Script, env string, c Caller) error {
+	if h.Kind == KindSchedule {
+		return s.moveSchedule(ctx, sc, h.ID, env, c.Email)
+	}
+	if h.Kind != KindWebhook && h.Kind != KindData {
+		return fmt.Errorf("handler %s is a %s handler; only a schedule, webhook or data handler runs in an environment: %w", h.ID, h.Kind, ErrInvalid)
+	}
+	if err := s.checkEventRun(ctx, sc, env); err != nil {
+		return err
+	}
+	if h.Kind == KindData {
+		return s.moveData(ctx, h.ID, env, c.Email)
+	}
+	w := scriptevents.Handler{ID: h.ID}
+	return s.setWebhookEnvironment(ctx, &w, SetRequest{Caller: c, Environment: env})
 }

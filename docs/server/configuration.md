@@ -240,10 +240,11 @@ server:
 - **Managed scripts stay canonical (#2788).** A script is stored code written against
   the `mcp:` form, so its own session receives tool results canonical: a script that
   compares a reference with a literal `mcp:resource:` prefix keeps working when the
-  key is set. `manage_script`'s code fields (`source`, `edits`, `find`, `pattern`,
-  `replace`, `text`, `before`, `after`, `diff`, `lines`) are never rewritten in either
-  direction, so a script may hold `acme://` as a literal and its source reads back as
-  saved. What a script reports through `manage_script` and `run_script` (`log`,
+  key is set. `manage_script`'s code arguments (`source`, `find`, `pattern`, and
+  `edits` with all it holds) are left as sent, and the code its results hold
+  (`source`, `content`, `context`, `edits`, `find`, `pattern`, `replace`, `text`,
+  `before`, `after`, `diff`, `lines`) is never rewritten, so a script may hold `acme://` as a
+  literal and its source reads back as saved. What a script reports through `manage_script` and `run_script` (`log`,
   `result`, `state`, `checkpoint`, `state_discarded`, `error`, `failure`, `tests`) is
   shown as the script produced it, in the `mcp:` form, so a test written from a
   draft's output expects what the script returns. The scheme is applied where a script's output leaves for a person: an
@@ -252,6 +253,12 @@ server:
   `/environments/<env>/endpoints/`) are read canonical, the way the API's are, so a
   reference a response handed to a browser reaches the next script as `mcp:`. A file
   a script exports is data and is written as the script wrote it.
+- **A script's own arguments are data (#3222).** Whatever a parameter is called,
+  `source` or `result` included, the script reads a reference given to it as
+  `mcp:`, in a draft, in `run_script`, on a schedule and from the portal. A
+  parameter's `pattern` is tried against the value in the `mcp:` form and in the
+  deployment's, and either is enough, so `acme:collection:.+` and
+  `mcp:collection:.+` accept the same values.
 - **Resource URIs follow it.** With `resources.managed.uri_scheme` unset, resource URIs
   are written out as `acme://global/...` and stored as `mcp://`; a scheme set there is
   stored and written as it is. `mcp://` is read either way.

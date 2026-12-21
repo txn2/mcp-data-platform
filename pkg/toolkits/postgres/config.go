@@ -231,22 +231,26 @@ var SecretKeys = []string{cfgKeyPassword}
 type MultiConfig struct {
 	DefaultName string
 	Instances   map[string]Config
+	// Unread are the instances whose stored secret could not be read, each
+	// with why: one waiting for its value is served once it has one.
+	Unread map[string]error
 }
 
 // ParseMultiConfig parses every instance. An instance that does not parse is
 // logged and skipped, so one misconfigured connection cannot block startup.
 func ParseMultiConfig(defaultName string, raw map[string]map[string]any) (MultiConfig, error) {
-	parsed := make(map[string]Config, len(raw))
+	parsed, unread := make(map[string]Config, len(raw)), map[string]error{}
 	for name, r := range raw {
 		c, err := parseFilled(name, r)
 		if err != nil {
+			unread[name] = err
 			slog.Warn("skipping invalid connection instance", "kind", Kind, "instance", name, "error", err)
 			continue
 		}
 		c.ConnectionName = name
 		parsed[name] = c
 	}
-	return MultiConfig{DefaultName: defaultName, Instances: parsed}, nil
+	return MultiConfig{DefaultName: defaultName, Instances: parsed, Unread: unread}, nil
 }
 
 // parseFilled fills the connection's stored-secret references, then parses it.

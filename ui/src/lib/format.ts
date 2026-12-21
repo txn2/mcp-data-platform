@@ -14,6 +14,11 @@ export function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
+/** A digest as it is compared by eye: its two ends. */
+export function shortDigest(sha256: string): string {
+  return sha256.length > 12 ? `${sha256.slice(0, 6)}…${sha256.slice(-4)}` : sha256;
+}
+
 export function formatOwner(asset: { owner_email: string; owner_id: string }): string {
   return asset.owner_email || asset.owner_id;
 }

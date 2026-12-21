@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/totp"
 )
@@ -48,13 +49,13 @@ func (m *memStore) Get(_ context.Context, name string) (secretstore.Secret, erro
 	return s, nil
 }
 
-func (m *memStore) Put(_ context.Context, w secretstore.Write) (secretstore.Secret, bool, error) {
+func (m *memStore) Put(_ context.Context, w secretstore.Write) (secretstore.Secret, secretstore.Outcome, error) {
 	if m.fail {
-		return secretstore.Secret{}, false, errors.New("down")
+		return secretstore.Secret{}, secretstore.Outcome{}, errors.New("down")
 	}
-	_, exists := m.secrets[w.Name]
+	stored, exists := m.secrets[w.Name]
 	if err := secretstore.Validate(w, !exists); err != nil {
-		return secretstore.Secret{}, false, fmt.Errorf("put: %w", err)
+		return secretstore.Secret{}, secretstore.Outcome{}, fmt.Errorf("put: %w", err)
 	}
 	if w.Value != nil {
 		m.values[w.Name] = *w.Value
@@ -64,12 +65,13 @@ func (m *memStore) Put(_ context.Context, w secretstore.Write) (secretstore.Secr
 		kind = secretstore.KindValue
 	}
 	s := secretstore.Secret{Name: w.Name, Description: w.Description, Kind: kind, AllowConnections: w.AllowConnections, AllowPersonas: w.AllowPersonas, UpdatedBy: w.Actor}
-	if kind == secretstore.KindTOTP {
+	s.Waiting = w.Value == nil && (w.Waiting || stored.Waiting)
+	if kind == secretstore.KindTOTP && !s.Waiting {
 		p := totp.Defaults()
 		s.TOTP = &p
 	}
 	m.secrets[w.Name] = s
-	return s, !exists, nil
+	return s, secretstore.Outcome{Created: !exists, Filled: stored.Waiting && w.Value != nil}, nil
 }
 
 func (m *memStore) Delete(_ context.Context, name string) error {
@@ -87,6 +89,8 @@ func (m *memStore) Code(_ context.Context, name string) (secretstore.CurrentCode
 		return secretstore.CurrentCode{}, secretstore.ErrNotFound
 	case s.Kind != secretstore.KindTOTP:
 		return secretstore.CurrentCode{}, secretstore.ErrNotTOTP
+	case s.Waiting:
+		return secretstore.CurrentCode{}, &secretref.WaitingError{Secret: name}
 	}
 	return secretstore.CurrentCode{Code: "287082", SecondsLeft: 12, Params: *s.TOTP}, nil
 }
@@ -195,4 +199,54 @@ func TestAuthenticatorSeedRoutes(t *testing.T) {
 	require.Equal(t, http.StatusCreated, do(t, h, http.MethodPut, "/api/v1/admin/secrets/pw", `{"value":"hunter22","allow_connections":["g"]}`).Code)
 	assert.Equal(t, http.StatusConflict, do(t, h, http.MethodGet, "/api/v1/admin/secrets/pw/code", "").Code)
 	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodGet, "/api/v1/admin/secrets/none/code", "").Code)
+}
+
+// TestAWaitingSecretIsCreatedAndFilled: an administrator creates a secret with
+// no value, for a value or an authenticator seed, and enters it later (#3199).
+// The connections naming it are told once, when it is entered and stored, and
+// no response holds it.
+func TestAWaitingSecretIsCreatedAndFilled(t *testing.T) {
+	const seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+	store := newMem()
+	var filled []string
+	mux := http.NewServeMux()
+	Register(mux, func(h http.Handler) http.Handler { return h }, Config{
+		Store: store, Author: func(*http.Request) string { return "admin@example.com" },
+		Filled: func(ctx context.Context, name string) {
+			assert.NoError(t, ctx.Err(), "the caller going away does not stop it")
+			assert.NotEmpty(t, store.values[name], "told once the value is stored")
+			filled = append(filled, name)
+		},
+	})
+	for name, tc := range map[string]struct{ kind, value string }{"ship-key": {"value", "hunter22"}, "ship-mfa": {"totp", seed}} {
+		filled = nil
+		path := "/api/v1/admin/secrets/" + name
+		rec := do(t, mux, http.MethodPut, path, `{"kind":"`+tc.kind+`","waiting":true,"allow_connections":["shipping"]}`)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"waiting":true`)
+		assert.NotContains(t, rec.Body.String(), `"value":`)
+		rec = do(t, mux, http.MethodPut, path, `{"kind":"`+tc.kind+`","description":"rescoped","allow_connections":["shipping"]}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"waiting":true`)
+		assert.Empty(t, filled, "nothing is told while there is no value")
+
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, path,
+			strings.NewReader(`{"kind":"`+tc.kind+`","value":"`+tc.value+`","allow_connections":["shipping"]}`))
+		ctx, cancel := context.WithCancel(req.Context())
+		cancel()
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, req.WithContext(ctx))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"waiting":false`)
+		assert.NotContains(t, rec.Body.String(), tc.value)
+		assert.Equal(t, []string{name}, filled)
+	}
+
+	rec := do(t, mux, http.MethodPut, "/api/v1/admin/secrets/both", `{"waiting":true,"value":"hunter22","allow_connections":["g"]}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "hunter22", "a refusal repeats nothing it was sent")
+	require.Equal(t, http.StatusCreated, do(t, mux, http.MethodPut, "/api/v1/admin/secrets/mfa", `{"kind":"totp","waiting":true,"allow_connections":["g"]}`).Code)
+	rec = do(t, mux, http.MethodGet, "/api/v1/admin/secrets/mfa/code", "")
+	assert.Equal(t, http.StatusConflict, rec.Code, "a seed not entered yet has no code")
+	assert.Contains(t, rec.Body.String(), "secret mfa has no value yet")
 }

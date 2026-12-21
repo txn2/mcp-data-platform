@@ -2,7 +2,6 @@ package knowledge
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	sq "github.com/Masterminds/squirrel"
@@ -71,7 +70,7 @@ type noopStore struct{}
 func (*noopStore) Insert(_ context.Context, _ Insight) error { return nil } //nolint:revive // interface impl
 
 func (*noopStore) Get(_ context.Context, _ string) (*Insight, error) { //nolint:revive // interface impl
-	return nil, errors.New("insight not found")
+	return nil, ErrInsightNotFound
 }
 
 func (*noopStore) List(_ context.Context, _ InsightFilter) ([]Insight, int, error) { //nolint:revive // interface impl

@@ -87,8 +87,8 @@ func (h *hostState) callToolWith(tool string, args map[string]any, opts callOpts
 
 // pacedCall issues one call, waiting and issuing it again as callTool says.
 func (h *hostState) pacedCall(tool string, args map[string]any, opts callOpts) (map[string]any, error) {
-	for retry, failed := 0, 0; ; {
-		out, err := h.opts.Caller.CallTool(h.callCtx(), tool, args)
+	for ctx, retry, failed := h.callCtx(), 0, 0; ; {
+		out, err := h.opts.Caller.CallTool(ctx, tool, args)
 		if err != nil {
 			again, refusedErr := h.onRefusal(tool, args, err, opts, failed)
 			if !again {

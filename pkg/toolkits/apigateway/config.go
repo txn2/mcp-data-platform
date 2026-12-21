@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
 	"github.com/txn2/mcp-data-platform/internal/hostlist"
+	"github.com/txn2/mcp-data-platform/internal/requestbody"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
 )
 
@@ -186,6 +187,9 @@ type Config struct {
 	// MaxResponseBytes is the upstream read cap: the most the gateway
 	// reads of any one response. Defaults to DefaultMaxResponseBytes.
 	MaxResponseBytes int64
+	// MaxFileMB is the largest stored file a call sends, in megabytes
+	// (#3201). Zero is requestbody.DefaultMaxFileMB.
+	MaxFileMB int64
 	// CatalogID names the api_catalogs row whose component specs
 	// describe this connection's upstream API. Empty = no spec
 	// surface. The catalog is global and may back many connections;
@@ -384,6 +388,9 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 	c.FillSecrets = cfgmap.BoolDefault(cfg, cfgKeyFillSecrets, true)
 	c.KeepCallArguments = callargs.Keeps(cfg)
 	c.AdditionalHosts = hostlist.Normalize(cfgmap.Strings(cfg, cfgKeyAdditionalHosts))
+	if c.MaxFileMB, err = requestbody.MaxFileMB(cfg); err != nil {
+		return Config{}, err
+	}
 	if c.Handler == HandlerInternal && c.BaseURL == "" {
 		c.BaseURL = internalBaseURL
 	}

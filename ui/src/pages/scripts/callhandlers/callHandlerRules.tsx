@@ -29,6 +29,10 @@ export interface FormState {
   operations: string[];
   conditions: CallCondition[];
   itemsPath: string;
+  /** plan and planMargin are a policy's: plan the whole run first, and how
+   * far over it a second run may go (#2438). */
+  plan: boolean;
+  planMargin: string;
   timeoutMS: string;
   onFailure: string;
   protectedCols: string[];

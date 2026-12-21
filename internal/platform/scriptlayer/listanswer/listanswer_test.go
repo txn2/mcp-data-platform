@@ -15,7 +15,7 @@ func TestCap(t *testing.T) {
 }
 
 func TestRow(t *testing.T) {
-	sc := &script.Script{Name: "n", Description: "long", Library: true}
+	sc := &script.Script{ID: "script_1", Name: "n", Description: "long", Library: true}
 	full := Row(sc, false)
 	assert.Equal(t, "long", full["description"])
 	assert.Equal(t, true, full["library"])
@@ -23,6 +23,7 @@ func TestRow(t *testing.T) {
 	brief := Row(sc, true)
 	assert.NotContains(t, brief, "description")
 	assert.NotContains(t, brief, "library")
+	assert.Equal(t, "script_1", brief["id"], "a brief list joins to a list of runs on the id")
 }
 
 func TestAddTotal(t *testing.T) {

@@ -2,7 +2,9 @@ package scripttest
 
 import (
 	"context"
+	"encoding/base64"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/toolanswer"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
@@ -98,4 +101,50 @@ func TestTheSecretsPageExamplePasses(t *testing.T) {
 	}
 	assert.Empty(t, report.Unread)
 	assert.InDelta(t, 100, report.Coverage.Percent, 0.001)
+}
+
+// storedFiles answers a read with a settings file, a question about a version
+// with an approval (#2439), and any other call with nothing.
+type storedFiles struct{ read *int }
+
+func (s storedFiles) CallTool(_ context.Context, name string, _ map[string]any) (map[string]any, error) {
+	switch name {
+	case scriptsession.ApprovalRequire:
+		return map[string]any{scriptsession.KeyVersion: 3}, nil
+	case scriptsession.ResourceRead:
+	default:
+		return map[string]any{}, nil
+	}
+	*s.read++
+	return map[string]any{
+		"uri": "mcp://user/jane/settings.json", "content_type": "application/json", "sha256": "abc",
+		"content": base64.StdEncoding.EncodeToString([]byte(`{"rate": 4.25}`)),
+	}, nil
+}
+
+// Every Python example of the script pages that reads a stored file runs to its
+// end as it is written, so one that cannot run fails the build (#3225).
+func TestTheDocumentedReadsOfAStoredFileRun(t *testing.T) {
+	pages, err := filepath.Glob("../../../docs/scripts/*.md")
+	require.NoError(t, err)
+	ran := 0
+	for _, page := range pages {
+		raw, err := os.ReadFile(page) // #nosec G304 -- a page of this repository
+		require.NoError(t, err)
+		for _, block := range strings.Split(string(raw), "```python\n")[1:] {
+			source, _, _ := strings.Cut(block, "```")
+			if !strings.Contains(source, "platform.read_resource(") {
+				continue
+			}
+			ran++
+			reads := 0
+			_, err := scriptrun.Run(context.Background(), scriptrun.Options{
+				Source: source, Name: "example", RunID: "r", FireTime: time.Date(2026, 9, 21, 7, 0, 0, 0, time.UTC),
+				Caller: storedFiles{&reads}, Writes: scriptrun.WritesMade,
+			})
+			require.NoError(t, err, "%s:\n%s", filepath.Base(page), source)
+			assert.Positive(t, reads, "%s:\n%s", filepath.Base(page), source)
+		}
+	}
+	assert.GreaterOrEqual(t, ran, 2, "the pages show a file sent on and a file parsed")
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	s3kit "github.com/txn2/mcp-data-platform/pkg/toolkits/s3"
@@ -78,4 +79,23 @@ func TestFromToolkits_ReadsTheS3ToolkitsOwnToolNames(t *testing.T) {
 	for _, tool := range readTools {
 		assert.Contains(t, tk.Tools(), tool)
 	}
+}
+
+// A connection whose secret has no value yet is refused naming the secret,
+// not as a connection that does not exist (#3199).
+func TestFromToolkits_AWaitingConnection(t *testing.T) {
+	prev := secretref.SetConnectionSource(func(_ context.Context, name, connection string) (string, error) {
+		return "", &secretref.WaitingError{Secret: name, Connection: connection}
+	})
+	t.Cleanup(func() { secretref.SetConnectionSource(prev) })
+	mc, err := s3kit.ParseMultiConfig("", map[string]map[string]any{"assets": {
+		"region": "us-east-1", "endpoint": "http://127.0.0.1:1", "access_key_id": "a", "secret_access_key": "{{secret:assets-key}}",
+	}})
+	require.NoError(t, err)
+	tk, err := s3kit.NewMulti(mc)
+	require.NoError(t, err)
+	reg := registry.NewRegistry()
+	require.NoError(t, reg.Register(tk))
+	_, err = registryClients{reg: reg}.ReadClient("assets", "web-site")
+	require.EqualError(t, err, "assets was not called: its secret assets-key has no value yet. An administrator enters it under Admin, Secrets.")
 }

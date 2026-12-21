@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { EffectiveConnection } from "@/api/admin/types";
@@ -17,7 +17,7 @@ function connection(over: Partial<EffectiveConnection> = {}): EffectiveConnectio
   };
 }
 
-function renderViewer(conn: EffectiveConnection) {
+function renderViewer(conn: EffectiveConnection, onNavigate: (path: string) => void = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -26,7 +26,7 @@ function renderViewer(conn: EffectiveConnection) {
         isReadOnly={false}
         onEdit={vi.fn()}
         onDeleted={vi.fn()}
-        onNavigate={vi.fn()}
+        onNavigate={onNavigate}
       />
     </QueryClientProvider>,
   );
@@ -236,5 +236,36 @@ describe("ConnectionViewer — a client not registered yet", () => {
     );
     expect(screen.getByText("Not set")).toBeInTheDocument();
     expect(screen.getByText("{{secret:crm-client-secret}}")).toBeInTheDocument();
+  });
+});
+
+describe("ConnectionViewer for a connection waiting for a secret's value (#3199)", () => {
+  const shipping = { kind: "api", name: "acme-shipping", config: { credential: "{{secret:acme-shipping-key}}" } };
+
+  it("names the secret and opens where its value is entered", () => {
+    const nav = vi.fn();
+    renderViewer(connection({ ...shipping, waiting_for: ["acme-shipping-key"] }), nav);
+    expect(screen.getByText("Waiting for a value")).toBeInTheDocument();
+    const notice = screen.getByRole("region", { name: "Waiting for a value" });
+    expect(notice).toHaveTextContent(
+      "Waiting for acme-shipping-keyThis connection sends a secret that has no value yet. Calls are refused until an administrator enters it. Enter the value",
+    );
+    for (const name of ["acme-shipping-key", "Enter the value"]) {
+      fireEvent.click(within(notice).getByRole("button", { name }));
+    }
+    expect(nav.mock.calls).toEqual([["/admin/secrets/acme-shipping-key"], ["/admin/secrets/acme-shipping-key"]]);
+  });
+
+  it("names each of several", () => {
+    renderViewer(connection({ ...shipping, waiting_for: ["a-key", "b-key", "c-key"] }));
+    const notice = screen.getByRole("region", { name: "Waiting for a value" });
+    expect(notice).toHaveTextContent("Waiting for a-key, b-key and c-keyThis connection sends secrets that have no value yet.");
+    expect(within(notice).queryByRole("button", { name: "Enter the value" })).toBeNull();
+  });
+
+  it("shows nothing of it once the value was entered", () => {
+    renderViewer(connection({ ...shipping, waiting_for: [] }));
+    expect(screen.queryByText("Waiting for a value")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Waiting for a value" })).toBeNull();
   });
 });

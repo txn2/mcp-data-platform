@@ -1,16 +1,21 @@
 import { http, HttpResponse } from "msw";
 import type { ApprovalKind, ApprovalRequest, RecentCall } from "@/api/portal/hooks/approvals";
+import { fileApprovalStates, mockFileRequests } from "../data/fileVersions";
+import { mockPlanCall, mockPlanRequests } from "../data/plans";
 
 // The Approvals queue (#2437, #2494) and a form's preview: module state, so a
 // request filed or decided within one mock session is what the page reads.
 //   GET  /portal/approvals, POST /portal/approvals
+//   GET  /portal/approvals/files?reference=
 //   GET  /portal/approvals/:id, POST /portal/approvals/:id/decide
-//   GET  /portal/approvals/:id/calls
+//   GET  /portal/approvals/:id/calls, GET /portal/approvals/:id/plan/:n
 //   POST /portal/scripts/:id/form-preview
 
 const BASE = "/api/v1/portal/approvals";
 
 const requests: ApprovalRequest[] = [
+  ...mockPlanRequests,
+  ...mockFileRequests,
   {
     id: "apr_intake2",
     subject_kind: "script_version",
@@ -192,7 +197,8 @@ const recentCalls: Record<string, RecentCall[]> = {
 
 // kindOf is the type a request is listed under, as the server reads it.
 function kindOf(r: ApprovalRequest): ApprovalKind {
-  if (r.subject_kind === "call") return "call";
+  if (r.subject_kind === "call" || r.subject_kind === "plan") return r.subject_kind;
+  if (r.subject_kind === "file_version") return "file";
   if (r.purpose === "call_handler") return "handler_version";
   if (r.purpose === "form_public") return "form";
   return "site";
@@ -242,6 +248,12 @@ export const approvalHandlers = [
     return HttpResponse.json(r);
   }),
 
+  // Where each version of a file stands (#2439).
+  http.get(`${BASE}/files`, ({ request }) => {
+    const reference = new URL(request.url).searchParams.get("reference") ?? "";
+    return HttpResponse.json({ versions: fileApprovalStates(requests, reference) });
+  }),
+
   http.get(`${BASE}/:id`, ({ params }) => {
     const r = requests.find((x) => x.id === params.id);
     return r ? HttpResponse.json(r) : problem(404, "no such request");
@@ -261,11 +273,19 @@ export const approvalHandlers = [
       r.until = body.until ?? new Date(Date.now() + 24 * 3600 * 1000).toISOString();
       r.arguments = undefined;
     }
-    r.status = body.decision === "approve" ? "approved" : "denied";
-    r.decided_by = "admin@example.com";
+    r.status = body.decision === "approve" ? "approved" : body.decision === "withdraw" ? "withdrawn" : "denied";
+    r.decided_by = body.decision === "withdraw" ? r.requester_email : "admin@example.com";
     r.decided_at = new Date().toISOString();
     r.decision_comment = body.comment;
     return HttpResponse.json(r);
+  }),
+
+  http.get(`${BASE}/:id/plan/:n`, ({ params }) => {
+    const r = requests.find((x) => x.id === params.id);
+    if (!r) return problem(404, "no such request");
+    if (r.status !== "pending" || !r.plan?.kept) return problem(410, "the plan's recorded calls are not kept");
+    const call = mockPlanCall(r, Number(params.n));
+    return call ? HttpResponse.json(call) : problem(404, "the plan records no such call");
   }),
 
   http.get(`${BASE}/:id/calls`, ({ params }) => {

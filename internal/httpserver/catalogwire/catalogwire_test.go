@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/apigwwiring"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogscan"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regcatalog"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
@@ -289,4 +290,27 @@ func TestSpecDocuments(t *testing.T) {
 	docs, err = specDocuments(ctx, store, "")
 	require.NoError(t, err)
 	assert.Empty(t, docs)
+}
+
+// A scan of a connection whose password has no value yet is told which secret
+// it waits for, and opens nothing (#3199).
+func TestTrinoReaderAWaitingConnection(t *testing.T) {
+	prev := secretref.SetConnectionSource(func(_ context.Context, name, connection string) (string, error) {
+		return "", &secretref.WaitingError{Secret: name, Connection: connection}
+	})
+	t.Cleanup(func() { secretref.SetConnectionSource(prev) })
+	mc, err := trinokit.ParseMultiConfig("", map[string]map[string]any{
+		"warehouse": {"host": "trino.example.com", "user": "u", "password": "{{secret:wh-key}}", "ssl": true},
+	})
+	require.NoError(t, err)
+	multi, err := trinokit.NewMulti(mc)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = multi.Close() })
+	reg := registry.NewRegistry()
+	require.NoError(t, reg.Register(multi))
+	r := trinoReader{reg: reg}
+
+	assert.Empty(t, r.Connections())
+	_, err = r.Catalogs(context.Background(), "warehouse")
+	require.EqualError(t, err, "warehouse was not called: its secret wh-key has no value yet. An administrator enters it under Admin, Secrets.")
 }

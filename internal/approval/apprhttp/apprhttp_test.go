@@ -241,3 +241,106 @@ func TestListDecidedSince(t *testing.T) {
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", Prefix+"?decided_since=last-week", http.NoBody))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
+
+// planReader reads the calls of the plan apr_1 while it is kept.
+type planReader struct{ err error }
+
+func (p planReader) Call(_ context.Context, _ string, n int) (*approval.PlanCall, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	if n > 5 {
+		return nil, approval.ErrNoPlanCall
+	}
+	return &approval.PlanCall{Number: n, Of: 5, Operation: "addMembers", Items: 500, Arguments: "{}"}, nil
+}
+
+// TestPlanCallRoute reads one recorded call for whoever may read the request
+// (#2438).
+func TestPlanCallRoute(t *testing.T) {
+	for name, tt := range map[string]struct {
+		email, path string
+		err         error
+		code        int
+	}{
+		"an approver":   {"lead@example.com", "/apr_1/plan/2", nil, http.StatusOK},
+		"the requester": {"jane@example.com", "/apr_1/plan/2", nil, http.StatusOK},
+		"a stranger":    {"sam@example.com", "/apr_1/plan/2", nil, http.StatusNotFound},
+		"past the last": {"lead@example.com", "/apr_1/plan/6", nil, http.StatusNotFound},
+		"not a number":  {"lead@example.com", "/apr_1/plan/two", nil, http.StatusNotFound},
+		"another":       {"lead@example.com", "/apr_2/plan/1", nil, http.StatusNotFound},
+		"ended":         {"lead@example.com", "/apr_1/plan/1", approval.ErrPlanNotKept, http.StatusGone},
+		"not a plan":    {"jane@example.com", "/apr_form/plan/1", nil, http.StatusGone},
+		"nobody at all": {"", "/apr_1/plan/1", nil, http.StatusUnauthorized},
+		"store is away": {"lead@example.com", "/apr_1/plan/1", errors.New("sealed text here"), http.StatusInternalServerError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &approval.Service{Store: &store{rows: map[string]*approval.Request{
+				"apr_form": {ID: "apr_form", SubjectKind: approval.SubjectScriptVersion, RequesterEmail: "jane@example.com"},
+			}}, Scripts: scripts{}, Plans: planReader{err: tt.err}}
+			_, err := svc.SubmitPlan(context.Background(), approval.SubmitPlan{ID: "apr_1", Approvers: []string{"lead@example.com"}, RequesterEmail: "jane@example.com"})
+			require.NoError(t, err)
+			mux := http.NewServeMux()
+			Register(mux, func(h http.Handler) http.Handler { return h }, Config{Service: svc, Actor: func(*http.Request) *approval.Actor {
+				if tt.email == "" {
+					return nil
+				}
+				return &approval.Actor{Email: tt.email}
+			}})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, Prefix+tt.path, http.NoBody))
+			assert.Equal(t, tt.code, rec.Code, rec.Body.String())
+			assert.NotContains(t, rec.Body.String(), "sealed text")
+		})
+	}
+}
+
+// FileRequests implements the approvals of a file over the memory store.
+func (s *store) FileRequests(_ context.Context, kind, id string, version int) ([]approval.Request, error) {
+	out := []approval.Request{}
+	for _, r := range s.rows {
+		if r.File != nil && r.File.Kind == kind && r.File.ID == id && (version == 0 || r.Version == version) {
+			out = append(out, *r)
+		}
+	}
+	return out, nil
+}
+
+type callerKey struct{}
+
+// TestFileApprovalsRoute is where a file's versions stand for somebody who may
+// read the file, asked as the caller, and nothing for anybody else (#2439).
+func TestFileApprovalsRoute(t *testing.T) {
+	kept := &store{rows: map[string]*approval.Request{}}
+	svc := &approval.Service{Store: kept, Scripts: scripts{}, Opens: func(ctx context.Context, ref string, _ int) (string, error) {
+		if ctx.Value(callerKey{}) != "jane" || ref != "mcp:resource:r1" {
+			return "", approval.ErrNotFound
+		}
+		return ref, nil
+	}}
+	_, err := svc.SubmitFile(context.Background(), approval.SubmitFile{
+		Script: "sync", Owner: "jane@example.com", Approvers: []string{"dana@example.com"},
+		File: approval.File{Kind: approval.FileResource, ID: "r1", Reference: "mcp:resource:r1", Name: "locations.csv", Version: 7},
+	})
+	require.NoError(t, err)
+	var who *approval.Actor
+	mux := http.NewServeMux()
+	register := func(as func(*http.Request) context.Context) func(ref string) *httptest.ResponseRecorder {
+		mux = http.NewServeMux()
+		Register(mux, func(h http.Handler) http.Handler { return h }, Config{Service: svc, Actor: func(*http.Request) *approval.Actor { return who }, As: as})
+		return func(ref string) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, Prefix+"/files?reference="+ref, http.NoBody))
+			return w
+		}
+	}
+	get := register(func(r *http.Request) context.Context { return context.WithValue(r.Context(), callerKey{}, "jane") })
+	assert.Equal(t, http.StatusUnauthorized, get("mcp:resource:r1").Code)
+	who = &approval.Actor{Email: "jane@example.com"}
+	w := get("mcp:resource:r1")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"versions":[{"version":7,"status":"pending","request_id":"`)
+	assert.Equal(t, http.StatusNotFound, get("mcp:resource:r2").Code)
+	assert.Equal(t, http.StatusNotFound, get("").Code)
+	assert.Equal(t, http.StatusNotFound, register(nil)("mcp:resource:r1").Code, "a request that says nobody asked opens nothing")
+}

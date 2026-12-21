@@ -60,6 +60,14 @@ a loop: a save is immediately the version `run_script` executes and a schedule
 fires, so sending the edit is how you try a change without making it live.
 `command=patch dry_run=true` says what a save would: the tests, and what the
 new version does differently. A draft shows the first 2 KB of each text export.
+
+One change that reaches several scripts, a renamed table for instance, is two
+calls. `command=locate application=<name> find=<text>` (or `names=[...]`) says
+which scripts hold the text, and `command=patch names=[...]` with one list of
+`edits` and one `change_summary` changes up to 20 of them. Each passes its own
+gates; if any is refused, none is saved. `scripts=[{"name": ..., "edits": [...]}]`
+gives each script its own edits.
+
 4. Once saved, `run_script` executes the latest saved version — on demand, or
    started by one of the script's handlers — as the script's own principal,
    presenting the roles you held at the save. A script that belongs to a
@@ -244,6 +252,12 @@ platform.call("manage_asset", {
 })
 ```
 
+`run.fire_time` is an instant in UTC, and `date.of(run.fire_time)` its date there.
+For the day in the zone a schedule or a report is read in, name the zone:
+`date.of(run.fire_time, zone="Europe/Berlin")`. The same goes for a timestamp a
+query returns, or a month's orders are cut at midnight UTC.
+`date.in_zone(t, zone)` gives the local `date`, `time` and `offset`.
+
 **A statement passed to `trino_execute` is not parameter-bound.**
 `platform.query` renders `:name` values as typed SQL literals;
 `platform.call("trino_execute", ...)` has no such argument, so there is no safe
@@ -277,13 +291,20 @@ answers with plain text rather than a structured object arrives as
 `{"text": "..."}`.
 
 `base64.encode(bytes)` and `base64.decode(text)` carry a file's bytes to a tool that
-takes them as text, such as `manage_resource`'s `content_base64`.
+takes them as text, such as `manage_resource`'s `content_base64`. An API takes a
+stored file by reference instead, whatever its size: `api_invoke_endpoint` with
+`body_ref: "mcp:resource:<id>"` for the whole body, or a multipart part written
+`{"content_ref": "mcp:resource:<id>"}`. The answer's `files_sent` says which version went.
 
-A stored file's bytes come from `platform.read_resource(ref)`, named by its
+A stored file's content comes from `platform.read_resource(ref)`, named by its
 reference (`mcp:resource:<id>`) or its address (`mcp://...`): it answers with
-`bytes`, `sha256`, `content_type`, `size`, `filename` and `uri`, read as the run,
-so it reaches what `manage_resource get` finds for you, a file the run just
-created included, and nothing else. One read is at most 8 MiB.
+`text`, `bytes`, `sha256`, `content_type`, `size`, `filename` and `uri`, read as
+the run, so it reaches what `manage_resource get` finds for you, a file the run
+just created included, and nothing else. One read is at most 8 MiB. `.text` is a
+string, what `json.decode` takes (`json.decode(platform.read_resource(ref).text)`),
+without a leading byte order mark; reading it of a file that is not UTF-8 fails
+the run, naming the file. `version = 3` reads an older version. `.bytes` is the content as stored, of the type `bytes`,
+which `json.decode` and the string methods refuse.
 Never read the resource bucket with `s3_object`: every S3 tool refuses the
 platform's own buckets.
 
@@ -414,6 +435,12 @@ A script's handlers are what start it besides someone running it, and
   leaves events unable to start a run, `handler_get` says so in
   `events_not_run`: how many, the latest one's id and time, and the reason. The
   events are still in the source, and the next run started clears it.
+- `data` runs `main()` once for each new version of a resource or an asset you
+  own (`file`, its reference). The run reads what started it as `run.data`:
+  `reference`, `kind`, `name`, `version`, `approvers`, `handler`. `approvers`
+  (email addresses and personas) is who a version is put to when the script asks
+  for one to be approved. A version a run of the handler saved does not start it
+  again. `versions_not_run` on `handler_get` says when versions started no run.
 
 An administrator can also bind a script to a connection so it runs for other
 people's calls on it (`connection`, `operations`, `conditions`, and who:
@@ -429,11 +456,45 @@ every caller by omission. `connection` is the name calls use, the same name
   `{{secret:<name>}}` placeholder), item count, caller, persona and time.
   `platform.count(key, window)` counts calls over a window (`"1h"`, `"7d"`, at
   most 31 days), and `platform.notify` queues a message sent after the call.
+  With `plan=true` the policy plans a whole automation run before any of its
+  writes is sent, and one approval covers them all (below).
 - `transform` runs `transform(call, result)` after each matched call and returns
   what the caller gets; `protected` columns may be selected as they are and are
   refused anywhere else.
 - `watch` queues one run of `main()` after each matched call that succeeded,
   reading the call as `run.call` (None in a draft or a test).
+
+A run a policy plans sends nothing until it has said everything it would send.
+Its reads go out as usual. Each write (a call that writes, a statement on an
+application database, a file, a message, saved state) is recorded and answered
+with an empty success carrying `planned: true`. When the script ends:
+
+- under every policy's limit, what was recorded is sent in the same run;
+- over one, the run ends `waiting` with a `request_id`. Once a person approves,
+  another run sends exactly what was recorded, in order. Declined, withdrawn or
+  expired, nothing is sent.
+
+A script that builds a later call from what an earlier write answered (the id of
+a record it created) cannot be recorded that way. Set `NEEDS_ANSWERS = True` at
+the top level of the script: the run is then measured with nothing written, and
+runs again for real once approved, up to the number of calls and items approved.
+Do not start a waiting script again to get past its request.
+
+A script that must read only what a person has approved asks first:
+
+```python
+version = platform.require_approved(ref, approvers = ["dana@example.com"])
+rows = platform.read_resource(ref).text
+```
+
+Without an approval of the file's version the run ends `waiting`, one request is
+filed for the version however many runs wait, and approving it runs the script
+again from its start. That run reads the approved version by every means, even
+if a newer one was uploaded since; a newer one needs its own approval. With no
+`approvers`, the data event handler's are asked, else the administrators. The
+script's owner approves only as an administrator. Ask before the first write: a
+run that has written anything is refused. For a table, ask about the file it was
+made from. A draft goes on, and says in its log that a saved run would wait.
 
 One more kind, `integration`, is the script an administrator chooses for an
 operation only the deployment knows how to do, in Admin > Settings >
@@ -463,7 +524,10 @@ limits and bot check. An endpoint whose `auth_mode` is `application` is refused,
 since its callers are the application's own users.
 
 A script may hold several handlers of each kind, at most 20 of a kind: two
-schedules fire on two cadences, and one script may run for several sources.
+schedules fire on two cadences, and one script may run for several sources. A
+schedule that would fire with one the script holds (the same minutes, timezone,
+environment and `args`, however the cron expression is written) is refused,
+naming it.
 `handler_set` answers the handler with its id (`handler`); `handler_list`
 lists a script's handlers (`name`), `handler_get`, `handler_enable`,
 `handler_disable` and `handler_delete` act on one by `handler`, and
