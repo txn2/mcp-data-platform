@@ -13,7 +13,7 @@ require (
 	github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423
 	github.com/coder/websocket v1.8.15
 	github.com/dop251/goja v0.0.0-20261122185237-35fdc4b88e39
-	github.com/emersion/go-imap/v2 v2.0.0-beta.9
+	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-msgauth v0.7.1
 	github.com/evanw/esbuild v0.28.2
