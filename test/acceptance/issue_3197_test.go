@@ -329,7 +329,6 @@ func TestIssue3197_TenScansAtOnceHoldNoFile(t *testing.T) {
 	scanner3032(t, c, map[string]any{"address": clamd.addr, "timeout_seconds": 60, "max_bytes": limit3197})
 	source := "def main():\n    \"\"\"Scans a file.\"\"\"\n    platform.result(platform.scan(resource=" + text3032(f.uri) + "))\n"
 
-	before := issue3147Heap(t)
 	watch := issue3147Watch(t)
 	var wg sync.WaitGroup
 	answers := make([]string, scans)
@@ -342,7 +341,7 @@ func TestIssue3197_TenScansAtOnceHoldNoFile(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	peak := watch()
+	grew := watch()
 	for i, a := range answers {
 		if !strings.Contains(strings.ReplaceAll(a, " ", ""), `"verdict":"clean"`) {
 			t.Errorf("scan %d: %s", i, firstRunes(a, 600))
@@ -360,10 +359,10 @@ func TestIssue3197_TenScansAtOnceHoldNoFile(t *testing.T) {
 	if allowed := 2 * len(metricsURLs()); most > allowed {
 		t.Errorf("%d scans were under way at once, want at most %d", most, allowed)
 	}
-	if grew := peak - before; grew > scans*size/2 {
-		t.Errorf("the heap grew by %.0f MB over %d scans of %d MB", grew/1e6, scans, size/1_000_000)
+	if grew > scans*size/2 {
+		t.Errorf("the live heap grew by %.0f MB over %d scans of %d MB", grew/1e6, scans, size/1_000_000)
 	}
-	t.Logf("heap before %.0f MB, at most %.0f MB; %d scans at once", before/1e6, peak/1e6, most)
+	t.Logf("the live heap grew by at most %.0f MB; %d scans at once", grew/1e6, most)
 }
 
 // TestIssue3197_TheSettingTakesUpTo2GiB: the File scanner settings hold 2 GiB,

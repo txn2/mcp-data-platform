@@ -154,9 +154,11 @@ func TestWhatAPlanAllows(t *testing.T) {
 	assert.False(t, counts.Admits(done, add(1001)))
 	done = done.Add(add(999))
 	assert.True(t, counts.Admits(done, add(1)))
+	assert.False(t, counts.Admits(done, add(2)), "the items of the calls before count")
 	assert.False(t, counts.Admits(done.Add(add(1)), add(0)), "two calls were approved")
 	assert.False(t, counts.Admits(done, &Effect{Kind: KindCall, Operation: "deleteMembers", Connection: "acme-mailing"}))
 	assert.Equal(t, []approval.PlanGroup{{Kind: KindCall, Operation: "addMembers", Connection: "acme-mailing", Calls: 2, Items: 1100}}, []approval.PlanGroup(counts.Raised(10)[:1]))
+	assert.Equal(t, 3, counts.Raised(50)[0].Calls)
 
 	a, err := Digest("exact", Limits{Groups: counts}, []byte("x"))
 	require.NoError(t, err)

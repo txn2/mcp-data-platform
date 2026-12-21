@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/runwait"
+	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 	"github.com/txn2/mcp-data-platform/internal/storedfile"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -45,12 +46,17 @@ type world struct {
 	limit  int
 	kept   bool
 	deny   string
+	// margins is the margin of the policies on one connection, where it is not
+	// margin.
+	margins map[string]int
 	// policy names the policy that holds, and counted what it has counted.
 	policy  string
 	counted map[string]int
 	calls   int
 	// made are the calls the upstream took, as they arrived.
 	made []string
+	// versions are the file versions each of those was sent with.
+	versions []map[string]int
 	// fail is the call, counted among those made, the upstream refuses.
 	fail int
 	// statements are the application database's.
@@ -112,12 +118,16 @@ func (w *world) CallTool(ctx context.Context, name string, args map[string]any) 
 	body, _ := parsed["body"].(map[string]any)
 	items, _ := body["members"].([]any)
 	connection, _ := parsed["connection"].(string)
+	margin, ok := w.margins[connection]
+	if !ok {
+		margin = w.margin
+	}
 	write := &callrun.Write{
 		Call: &callhandler.Call{
 			Tool: name, Connection: connection, Operation: "addMembers", Method: "POST", Path: "/lists/7/members",
 			Arguments: parsed, Persona: "analyst",
 		},
-		Raw: raw, ID: id, Items: max(len(items), 1), Plans: w.plans && connection != "", Margin: w.margin, Kept: w.kept, Known: !strings.HasPrefix(name, "vendor__"),
+		Raw: raw, ID: id, Items: max(len(items), 1), Plans: w.plans && connection != "", Margin: margin, Kept: w.kept, Known: !strings.HasPrefix(name, "vendor__"),
 		Decide: func(context.Context, bool) callrun.Verdict { return w.decide(id, connection, len(items)) },
 		Forget: func(context.Context) { delete(w.counted, id) },
 	}
@@ -126,6 +136,7 @@ func (w *world) CallTool(ctx context.Context, name string, args map[string]any) 
 		return answered(r.Answer)
 	}
 	w.made = append(w.made, string(raw))
+	w.versions = append(w.versions, storedfile.Versions(scriptcallsite.Meta(ctx)))
 	if len(w.made) == w.fail {
 		return map[string]any{"status": float64(422), "body": map[string]any{"error": "bad member"}}, nil
 	}
@@ -377,6 +388,30 @@ func TestNeedsAnswers(t *testing.T) {
 	assert.False(t, w.store.Plans[next.ID].Ended)
 }
 
+// TestTheSmallestMargin gives a run two policies plan no more room than the
+// stricter one does, whichever is asked first.
+func TestTheSmallestMargin(t *testing.T) {
+	const source = `NEEDS_ANSWERS = True
+
+def main():
+    for connection in ["acme-mailing", "acme-events"]:
+        platform.call("api_invoke_endpoint", {"connection": connection, "body": {"members": list(range(1000))}})
+`
+	for name, margins := range map[string]map[string]int{
+		"the stricter asked last":  {"acme-mailing": 50, "acme-events": 10},
+		"the stricter asked first": {"acme-mailing": 10, "acme-events": 50},
+		"one allows none":          {"acme-mailing": 50, "acme-events": 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.margins = margins
+			require.Equal(t, runwait.StatusWaiting, w.run(first(), source).Status)
+			room := min(margins["acme-mailing"], margins["acme-events"])
+			assert.Equal(t, 2000+20*room, w.queue.Filed[0].Plan.MaxItems)
+		})
+	}
+}
+
 // TestNeedsAnswersUnderTheLimit runs again for real in the same run.
 func TestNeedsAnswersUnderTheLimit(t *testing.T) {
 	w := newWorld(t)
@@ -538,6 +573,15 @@ func TestTheStateMovedOn(t *testing.T) {
 	w.store.Revision, w.made = 4, nil
 	res := w.run(approvedRun(), withFiles)
 	assert.Equal(t, script.RunStatusFailed, res.Status)
+	assert.Contains(t, res.Error, "saved state changed while the plan waited")
+	assert.Empty(t, w.made)
+
+	// A script that only makes a checkpoint has state to move on from too.
+	source := addMembers(1500) + "    platform.checkpoint({\"through\": \"09:00\"})\n"
+	w = newWorld(t)
+	require.Equal(t, runwait.StatusWaiting, w.run(first(), source).Status)
+	w.store.Revision = 4
+	res = w.run(approvedRun(), source)
 	assert.Contains(t, res.Error, "saved state changed while the plan waited")
 	assert.Empty(t, w.made)
 }
@@ -794,6 +838,12 @@ func TestSecrets(t *testing.T) {
 
 	w = newWorld(t)
 	w.tokens = &tokenCalls{}
+	res = w.run(first(), addMembers(1500)+"    platform.secret_delete(\"session\")\n")
+	assert.Contains(t, res.Error, "a planned run cannot change a stored secret")
+	assert.Empty(t, w.tokens.calls, "a planned run deletes none either")
+
+	w = newWorld(t)
+	w.tokens = &tokenCalls{}
 	source := "NEEDS_ANSWERS = True\n" + addMembers(1500) + store
 	require.Equal(t, runwait.StatusWaiting, w.run(first(), source).Status)
 	assert.Equal(t, []string{"platform.secret_exists"}, w.tokens.calls, "a measured run stores nothing")
@@ -842,6 +892,11 @@ func TestStoredFiles(t *testing.T) {
 	require.ErrorIs(t, err, approval.ErrNoPlanCall)
 	_, err = w.keeper.Call(context.Background(), "apr_other", 1)
 	require.ErrorIs(t, err, approval.ErrPlanNotKept)
+
+	// Both files are saved again while the plan waits, and it is sent as it was.
+	w.m.files = files{"mcp:asset:a1": 4, "mcp:resource:r1": 9}
+	require.Equal(t, script.RunStatusSucceeded, w.run(approvedRun(), source).Status)
+	assert.Equal(t, []map[string]int{{"mcp:asset:a1": 3}, {"mcp:resource:r1": 8}}, w.versions)
 
 	w = newWorld(t)
 	w.m.files = files{}
