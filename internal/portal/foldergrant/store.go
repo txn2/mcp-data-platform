@@ -47,7 +47,7 @@ const active = `revoked = FALSE AND (expires_at IS NULL OR expires_at > NOW())`
 // grantColumns are the columns a Grant is read from.
 const grantColumns = `id, folder_path, COALESCE(shared_with_email, ''), shared_with_persona, created_by, created_at`
 
-//nolint:gochecknoglobals // built once from resource.UnderSQL, the one copy of the segment rule.
+// Built once from resource.UnderSQL, the one copy of the segment rule.
 var (
 	// listQuery is the grants covering a folder: on it, and on every folder
 	// above it.

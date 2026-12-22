@@ -473,7 +473,7 @@ func (h *Handler) handleGetVersionContent(w http.ResponseWriter, r *http.Request
 
 	body, contentType, err := h.deps.S3Client.GetObject(r.Context(), h.deps.S3Bucket, v.S3Key)
 	if err != nil {
-		slog.Error("resource version content: s3 get failed", msgError, err) //nolint:gosec // structured slog
+		slog.Error("resource version content: s3 get failed", msgError, err)
 		if IsObjectNotFound(err) {
 			writeError(w, http.StatusNotFound, msgContentMissing)
 			return
@@ -541,7 +541,7 @@ func (h *Handler) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 
 	body, _, err := h.deps.S3Client.GetObject(r.Context(), h.deps.S3Bucket, v.S3Key)
 	if err != nil {
-		slog.Error("resource restore: s3 get failed", msgError, err) //nolint:gosec // structured slog
+		slog.Error("resource restore: s3 get failed", msgError, err)
 		writeError(w, http.StatusInternalServerError, "retrieving version content")
 		return
 	}

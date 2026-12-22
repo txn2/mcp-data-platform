@@ -472,7 +472,7 @@ type runAnd struct {
 
 // Scan reads the run columns into dest and the trailing columns into more.
 func (f runAnd) Scan(dest ...any) error {
-	return f.row.Scan(append(dest, f.more...)...) //nolint:wrapcheck // scanRun wraps it
+	return f.row.Scan(append(dest, f.more...)...)
 }
 
 // abandonedLimit bounds how many abandoned runs one sweep fails, so a backlog

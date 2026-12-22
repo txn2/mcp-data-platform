@@ -70,7 +70,7 @@ func New(db *sql.DB, metrics func() *observability.Metrics) *Limiter {
 	return &Limiter{db: db, local: map[string]chan struct{}{}, metrics: metrics}
 }
 
-//nolint:gochecknoglobals // the one process-wide limiter, installed once the database is open, as outbound's recorder is
+// The one process-wide limiter, installed once the database is open, as outbound's recorder is.
 var installed atomic.Pointer[Limiter]
 
 // Install makes l the limiter every limited transport takes its slots from.

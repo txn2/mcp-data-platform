@@ -1,0 +1,368 @@
+//go:build integration
+
+package upgrade
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/test/toolsurface"
+)
+
+// from and candidate are what `make upgrade-test` names: the last final
+// release, and the Linux build of this tree.
+func from(t *testing.T) (tag, candidate string) {
+	t.Helper()
+	tag, candidate = os.Getenv("UPGRADE_FROM"), os.Getenv("UPGRADE_BINARY")
+	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(tag) || candidate == "" {
+		t.Fatalf("UPGRADE_FROM=%q UPGRADE_BINARY=%q: run `make upgrade-test`, in a checkout that has the tags", tag, candidate)
+	}
+	if _, err := os.Stat(candidate); err != nil {
+		t.Fatal(err)
+	}
+	return tag, candidate
+}
+
+// written is what one release wrote, named so that another can be asked for it.
+type written struct {
+	mark                                      string
+	asset, page, memory, script, conn, person string
+}
+
+// write makes one of each thing a deployment keeps, through the tools and
+// routes a person's client uses.
+func write(c *client, mark string) written {
+	t := c.p.stack.t
+	t.Helper()
+	w := written{mark: mark, script: "upgrade-" + mark, conn: "crm-" + mark, person: "analyst-" + mark}
+	w.asset = text(c.call("save_asset", map[string]any{
+		"name": "Report " + mark, "content": "# Report\n\nasset " + mark + "\n", "content_type": "text/markdown", "description": "Upgrade test.",
+	}), "asset_id")
+	w.page = text(c.rest(http.MethodPost, "/api/v1/portal/knowledge-pages", map[string]any{
+		"slug": "upgrade-" + mark, "title": "Page " + mark, "body": "page " + mark, "force_new": true,
+	}), "id")
+	w.memory = text(c.call("memory_capture", map[string]any{"type": "personal_preference", "content": "memory " + mark}), "id")
+	c.rest(http.MethodPost, "/api/v1/admin/personas", map[string]any{
+		"name": w.person, "display_name": "Persona " + mark, "roles": []string{"role_" + mark}, "allow_tools": []string{"search"}, "allow_connections": []string{"*"},
+	})
+	c.rest(http.MethodPut, "/api/v1/admin/connection-instances/api/"+w.conn, map[string]any{
+		"description": "connection " + mark,
+		"config": map[string]any{
+			"base_url": c.p.stack.upstream.url(), "auth_mode": "bearer", "credential": c.p.stack.secret, "connection_name": w.conn,
+		},
+	})
+	w.saveScript(c)
+	c.call("manage_script", map[string]any{"command": "handler_set", "name": w.script, "kind": "schedule", "cron": "* * * * *", "timezone": "UTC"})
+	for what, id := range map[string]string{"asset": w.asset, "page": w.page, "memory": w.memory} {
+		if id == "" {
+			t.Fatalf("%s: the %s it wrote has no id", c.p.container, what)
+		}
+	}
+	return w
+}
+
+// saveScript saves the script with the test a save needs, which replays a
+// draft of it, as an author's client does.
+func (w written) saveScript(c *client) {
+	t := c.p.stack.t
+	t.Helper()
+	source := "def main():\n    \"\"\"Answers its mark.\"\"\"\n    platform.result({\"mark\": \"script " + w.mark + "\"})\n"
+	recording := text(c.call("manage_script", map[string]any{"command": "run_draft", "name": w.script, "source": source}), "recording")
+	source += "\ndef test_mark():\n    \"\"\"The draft replays to its mark.\"\"\"\n    testing.replay(\"" + recording + "\")\n" +
+		"    main()\n    assert.eq(testing.outputs().result[\"mark\"], \"script " + w.mark + "\")\n"
+	saved := c.call("manage_script", map[string]any{"command": "create", "name": w.script, "description": "Upgrade test.", "source": source})
+	if text(saved, "status") != "created" {
+		t.Fatalf("%s did not save the script: %v", c.p.container, saved)
+	}
+}
+
+// readBack asks c for each thing another release wrote.
+func (w written) readBack(c *client) {
+	t := c.p.stack.t
+	t.Helper()
+	for what, answer := range map[string]map[string]any{
+		"asset " + w.mark:      c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": w.asset}),
+		"page " + w.mark:       c.rest(http.MethodGet, "/api/v1/portal/knowledge-pages/"+w.page, nil),
+		"memory " + w.mark:     c.call("memory_manage", map[string]any{"command": "list", "limit": 50}),
+		"Persona " + w.mark:    c.rest(http.MethodGet, "/api/v1/admin/personas/"+w.person, nil),
+		"connection " + w.mark: c.rest(http.MethodGet, "/api/v1/admin/connection-instances/api/"+w.conn, nil),
+		"script " + w.mark:     c.call("manage_script", map[string]any{"command": "get", "name": w.script}),
+	} {
+		if !strings.Contains(fmt.Sprint(answer), what) {
+			t.Errorf("%s does not read back %q", c.p.container, what)
+		}
+	}
+	w.callConnection(c)
+}
+
+// callConnection calls the upstream through the stored connection. The
+// upstream answers whether the secret arrived, which is how it is known to
+// decrypt.
+func (w written) callConnection(c *client) {
+	t := c.p.stack.t
+	t.Helper()
+	before := c.p.stack.upstream.good.Load()
+	c.call("api_invoke_endpoint", map[string]any{"connection": w.conn, "method": "GET", "path": "/whoami"})
+	if c.p.stack.upstream.good.Load() == before {
+		t.Errorf("%s: the upstream was not called with the stored secret", c.p.container)
+	}
+}
+
+// awaitScheduledRun waits for the schedule to run the script after since.
+func (w written) awaitScheduledRun(c *client, since time.Time) {
+	c.p.stack.t.Helper()
+	c.p.stack.eventually("a scheduled run of "+w.script+" on "+c.p.container, 150*time.Second, func() error {
+		out, err := c.try(c.p.stack.t.Context(), "manage_script", map[string]any{"command": "runs", "name": w.script, "limit": 20})
+		if err != nil {
+			return err
+		}
+		runs, _ := out["runs"].([]any)
+		for _, r := range runs {
+			run, _ := r.(map[string]any)
+			at, err := time.Parse(time.RFC3339Nano, text(run, "started_at"))
+			if err == nil && at.After(since) && text(run, "status") == "succeeded" {
+				return nil
+			}
+		}
+		return fmt.Errorf("%d runs, none that succeeded since %s: %.600s", len(runs), since.UTC().Format(time.RFC3339), fmt.Sprint(runs))
+	})
+}
+
+// surface is a release's tools, every one the platform has: a toolkit the
+// configuration left off would hide what it lost.
+func surface(c *client) toolsurface.Surface {
+	t := c.p.stack.t
+	t.Helper()
+	res, err := c.session.ListTools(t.Context(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("%s: tools/list: %v", c.p.container, err)
+	}
+	s, err := toolsurface.OfTools(res.Tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// TestUpgrade stops the last release and starts this tree's build on its
+// database and configuration (#2715): everything the old one stored reads
+// back, its schedule still fires, its stored secret still works and is
+// nowhere to be read, and no tool lost anything the removed list does not name.
+func TestUpgrade(t *testing.T) {
+	t.Parallel()
+	tag, candidate := from(t)
+	s := newStack(t)
+	old := s.start("old", tag, "")
+	c := old.connect()
+	w := write(c, "before")
+	w.readBack(c)
+	was := surface(c)
+	old.stop()
+
+	restarted := time.Now()
+	next := s.start("new", tag, candidate)
+	c = next.connect()
+	w.readBack(c)
+	write(c, "after").readBack(c)
+
+	is := surface(c)
+	for name := range toolsurface.Annotations {
+		if _, ok := is[name]; !ok {
+			t.Errorf("the configuration of this test lists no %s, so what it lost would not be seen: turn its toolkit on in testdata/platform.yaml", name)
+		}
+	}
+	text, err := os.ReadFile("../toolsurface/removed-surface.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := toolsurface.ParseList(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range toolsurface.Unlisted(toolsurface.ToolRemovals(was, is), list, tag, toolsurface.ToolKinds) {
+		t.Error(wrong)
+	}
+	if strings.Contains(next.logs(), "unrecognized_keys") {
+		t.Errorf("a configuration %s accepted holds keys this build does not (docs/library/stability.md): %s", tag, next.lastLines())
+	}
+	w.awaitScheduledRun(c, restarted)
+	s.searchForSecret()
+}
+
+// TestRollingUpgrade starts this tree's build beside the last release, on one
+// database (#2715). Its migrations apply while the last release serves, and
+// that release's calls, reads and writes, succeed throughout and after: a
+// schema stays usable by the release before it, which is the rule in
+// docs/library/stability.md.
+func TestRollingUpgrade(t *testing.T) {
+	t.Parallel()
+	tag, candidate := from(t)
+	s := newStack(t)
+	old := s.start("old", tag, "")
+	c := old.connect()
+	w := write(c, "before")
+	before := s.schemaVersion()
+
+	load := startLoad(t, old, w)
+	load.await(len(load.calls) * 2)
+	next := s.start("new", tag, candidate)
+	after := s.schemaVersion()
+
+	// The old release goes on for as long again, over the new schema, each
+	// reading what the other writes.
+	n := next.connect()
+	w.readBack(n)
+	write(n, "by-new").readBack(c)
+	write(c, "by-old").readBack(n)
+	load.await(load.done() + len(load.calls)*5)
+	calls, failures := load.stop()
+	for _, f := range failures[:min(len(failures), 10)] {
+		t.Error(f)
+	}
+	if len(failures) > 0 {
+		t.Errorf("%d of %d calls of %s failed while the schema moved from %s to %s", len(failures), calls, tag, before, after)
+	}
+	t.Logf("%s answered %d calls while the schema moved from %s to %s", tag, calls, before, after)
+
+	old.stop()
+	w.readBack(n)
+	s.searchForSecret()
+}
+
+// load is people using a release without pause.
+type load struct {
+	calls    []step
+	mu       sync.Mutex
+	n        int
+	failures []string
+	cancel   context.CancelFunc
+	wait     sync.WaitGroup
+	t        *testing.T
+}
+
+type step struct {
+	name string
+	do   func(ctx context.Context, c *client, i int) error
+}
+
+// steps is the load's calls: a read and a write of every store a release
+// keeps, so a migration that breaks the last release's SQL is met.
+func steps(w written) []step {
+	var out []step
+	for tool, args := range map[string][]map[string]any{
+		"search":              {{"intent": "report"}},
+		"list_connections":    {{}},
+		"manage_asset":        {{"action": "list"}, {"action": "get_content", "asset_id": w.asset}, {"action": "update", "asset_id": w.asset, "description": "Under load."}},
+		"manage_script":       {{"command": "list"}, {"command": "get", "name": w.script}, {"command": "runs", "name": w.script}, {"command": "handler_list", "name": w.script}},
+		"memory_manage":       {{"command": "list"}},
+		"manage_prompt":       {{"command": "list"}},
+		"manage_resource":     {{"action": "list"}},
+		"manage_project":      {{"command": "list"}},
+		"manage_site":         {{"command": "list"}},
+		"manage_application":  {{"command": "list"}},
+		"manage_table":        {{"action": "list", "reference": "mcp:asset:" + w.asset}},
+		"manage_feedback":     {{"action": "list"}},
+		"run_script":          {{"name": w.script}},
+		"api_invoke_endpoint": {{"connection": w.conn, "method": "GET", "path": "/whoami"}},
+	} {
+		for _, a := range args {
+			name := tool
+			if v := text(a, "action") + text(a, "command"); v != "" {
+				name += " " + v
+			}
+			out = append(out, step{name, func(ctx context.Context, c *client, _ int) error {
+				_, err := c.try(ctx, tool, a)
+				return err
+			}})
+		}
+	}
+	for name, tool := range map[string]string{"save": "save_asset", "capture": "memory_capture"} {
+		out = append(out, step{tool, func(ctx context.Context, c *client, i int) error {
+			args := map[string]any{"name": fmt.Sprintf("Load %d", i), "content": fmt.Sprintf("load %d", i), "content_type": "text/plain", "description": "Load."}
+			if name == "capture" {
+				args = map[string]any{"type": "personal_preference", "content": fmt.Sprintf("a memory kept under load %d", i)}
+			}
+			_, err := c.try(ctx, tool, args)
+			return err
+		}})
+	}
+	for _, path := range []string{
+		"/api/v1/portal/assets", "/api/v1/portal/knowledge-pages", "/api/v1/portal/projects", "/api/v1/portal/sites", "/api/v1/portal/knowledge-pages/" + w.page,
+		"/api/v1/admin/personas", "/api/v1/admin/connection-instances", "/api/v1/admin/audit/events",
+	} {
+		out = append(out, step{"GET " + path, func(ctx context.Context, c *client, _ int) error {
+			_, err := c.tryREST(ctx, http.MethodGet, path, nil)
+			return err
+		}})
+	}
+	slices.SortFunc(out, func(a, b step) int { return strings.Compare(a.name, b.name) })
+	return out
+}
+
+// loadWorkers is how many sessions call at once.
+const loadWorkers = 4
+
+func startLoad(t *testing.T, p *platform, w written) *load {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	l := &load{calls: steps(w), cancel: cancel, t: t}
+	t.Cleanup(cancel)
+	for worker := range loadWorkers {
+		c := p.connect()
+		l.wait.Go(func() {
+			for i := worker; ctx.Err() == nil; i += loadWorkers {
+				s := l.calls[i%len(l.calls)]
+				err := s.do(ctx, c, i)
+				if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+					return
+				}
+				l.record(s.name, err)
+			}
+		})
+	}
+	return l
+}
+
+func (l *load) record(name string, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.n++
+	if err != nil {
+		l.failures = append(l.failures, name+": "+err.Error())
+	}
+}
+
+func (l *load) done() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.n
+}
+
+// await waits until n calls have been answered.
+func (l *load) await(n int) {
+	l.t.Helper()
+	deadline := time.Now().Add(2 * time.Minute)
+	for l.done() < n {
+		if time.Now().After(deadline) {
+			l.t.Fatalf("%d calls answered of %d", l.done(), n)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func (l *load) stop() (calls int, failures []string) {
+	l.cancel()
+	l.wait.Wait()
+	return l.n, l.failures
+}

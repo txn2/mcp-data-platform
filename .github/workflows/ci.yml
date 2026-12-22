@@ -252,6 +252,13 @@ jobs:
         if: github.event_name == 'pull_request'
         run: make ratchet-check
 
+      # The routes and configuration keys of the last final release, each
+      # still there or named in test/toolsurface/removed-surface.txt (#2715),
+      # the same target `make verify` runs. The tools are compared by the
+      # upgrade test, in the E2E Nightly.
+      - name: Nothing is removed unlisted
+        run: make surface-check
+
       # Every Go package the pull request changed, at -race -cpu=1,2 -count=5,
       # the same target `make verify` runs (#1711). A test whose assertion
       # depends on goroutine ordering passes the single run above and fails
@@ -381,10 +388,10 @@ jobs:
     needs: delta
     if: ${{ !cancelled() && needs.delta.outputs.skip_frontend_e2e != 'true' && (needs.delta.outputs.mode != 'delta' || needs.delta.outputs.ui == 'true') }}
     runs-on: ubuntu-latest
-    # The suite takes about ten minutes. A step that hangs (a browser install
-    # that never finishes unpacking, #1976) fails here instead of holding the
-    # runner for the six-hour default.
-    timeout-minutes: 30
+    # The job takes 16 to 30 minutes, by the runner it gets. A step that hangs
+    # (a browser install that never finishes unpacking, #1976) fails here
+    # instead of holding the runner for the six-hour default.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:

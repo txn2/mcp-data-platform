@@ -14,8 +14,6 @@ import (
 
 // discoverSchema is the JSON Schema for the graphql_discover tool
 // input.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var discoverSchema = json.RawMessage(`{
   "type": "object",
   "required": ["connection"],
@@ -99,8 +97,6 @@ const variablesSchemaProperty = `
     }`
 
 // querySchema is the JSON Schema for the graphql_query tool input.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var querySchema = json.RawMessage(`{
   "type": "object",
   "required": ["connection", "query"],
@@ -128,8 +124,6 @@ var querySchema = json.RawMessage(`{
 }`)
 
 // exportSchema is the JSON Schema for the graphql_export tool input.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var exportSchema = json.RawMessage(`{
   "type": "object",
   "required": ["connection", "query", "name"],

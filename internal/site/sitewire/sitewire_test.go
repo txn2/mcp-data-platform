@@ -62,7 +62,7 @@ func expectNoSettings(mock sqlmock.Sqlmock) {
 }
 
 func expectSettings(mock sqlmock.Sqlmock, s siteconfig.Settings) {
-	raw, _ := json.Marshal(s) //nolint:errchkjson // a struct of plain fields
+	raw, _ := json.Marshal(s) // a struct of plain fields
 	mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WithArgs(siteconfig.SettingsSection).
 		WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow(raw, "admin@example.com", time.Now()))
 }

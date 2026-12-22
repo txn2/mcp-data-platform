@@ -38,7 +38,7 @@ func (h *handler) registerAPIGatewayOAuthRoutes(mux, publicMux *http.ServeMux) {
 // startAPIGatewayOAuth handles POST .../api-gateway/connections/{name}/oauth-start.
 //
 // @Summary      Begin OAuth authorization-code flow for an API gateway connection
-// @Description  Generates a PKCE verifier, derives the SHA256 challenge, registers a state token, and returns the authorization URL the operator should open in their browser. The upstream IdP redirects back to /api/v1/admin/api-gateway/oauth/callback after the user authenticates.
+// @Description  Generates a PKCE verifier and its SHA256 challenge (unless the connection sets oauth_pkce to false), registers a state token, and returns the authorization URL the operator should open in their browser. The upstream IdP redirects back to /api/v1/admin/api-gateway/oauth/callback after the user authenticates.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
@@ -64,7 +64,7 @@ func (h *handler) startAPIGatewayOAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	verifier, state, ok := generatePKCEPair(w)
+	verifier, state, ok := signInSecrets(w, cfg.OAuth2.PKCEOff)
 	if !ok {
 		return
 	}
@@ -80,6 +80,7 @@ func (h *handler) startAPIGatewayOAuth(w http.ResponseWriter, r *http.Request) {
 	if err := store.Put(r.Context(), state, &pkcestore.State{
 		Connection:   name,
 		CodeVerifier: verifier,
+		WithoutPKCE:  cfg.OAuth2.PKCEOff,
 		StartedBy:    startedBy,
 		CreatedAt:    time.Now(),
 		ReturnURL:    body.ReturnURL,
@@ -209,7 +210,7 @@ func (h *handler) completeAPIGatewayCallback(w http.ResponseWriter, r *http.Requ
 		writeOAuthError(w, "connection config invalid")
 		return false
 	}
-	tok, err := exchangeAPIGatewayCode(r.Context(), cfg.OAuth2, code, pending.CodeVerifier, pending.RedirectURI)
+	tok, err := exchangeAPIGatewayCode(r.Context(), cfg.OAuth2, code, pending)
 	if err != nil {
 		slog.Warn("api-gateway oauth-callback: token exchange failed",
 			logKeyName, pending.Connection, logKeyError, err)
@@ -270,17 +271,19 @@ func (h *handler) loadAPIGatewayAuthCodeConfig(w http.ResponseWriter, r *http.Re
 }
 
 // buildAPIGatewayAuthorizationURL composes the IdP's authorization
-// URL with the PKCE challenge attached. SHA-256 challenge per RFC
+// URL with the PKCE challenge attached, unless the connection turns PKCE
+// off. SHA-256 challenge per RFC
 // 7636 §4.2 — the only method OAuth 2.1 mandates.
 func buildAPIGatewayAuthorizationURL(cfg apigatewaykit.OAuth2Config, state, verifier, redirectURI string) string {
-	challenge := pkceS256Challenge(verifier)
 	v := url.Values{}
 	v.Set("response_type", "code")
 	v.Set("client_id", cfg.ClientID)
 	v.Set("redirect_uri", redirectURI)
 	v.Set("state", state)
-	v.Set("code_challenge", challenge)
-	v.Set("code_challenge_method", "S256")
+	if !cfg.PKCEOff {
+		v.Set("code_challenge", pkceS256Challenge(verifier))
+		v.Set("code_challenge_method", "S256")
+	}
 	if len(cfg.Scopes) > 0 {
 		v.Set("scope", joinScopes(cfg.Scopes))
 	}
@@ -329,8 +332,8 @@ func joinScopes(scopes []string) string {
 //     attacker-controlled fields into the freshly-stored token row).
 //   - The decode struct includes refresh_expires_in (Keycloak-style)
 //     so RefreshExpiresAt is populated when the IdP discloses it.
-func exchangeAPIGatewayCode(ctx context.Context, cfg apigatewaykit.OAuth2Config, code, verifier, redirectURI string) (*apiGatewayExchangeResult, error) {
-	req, err := buildAPIGatewayTokenRequest(ctx, cfg, code, verifier, redirectURI)
+func exchangeAPIGatewayCode(ctx context.Context, cfg apigatewaykit.OAuth2Config, code string, pending *pkcestore.State) (*apiGatewayExchangeResult, error) {
+	req, err := buildAPIGatewayTokenRequest(ctx, cfg, code, pending)
 	if err != nil {
 		return nil, err
 	}
@@ -360,13 +363,19 @@ func exchangeAPIGatewayCode(ctx context.Context, cfg apigatewaykit.OAuth2Config,
 // authorization code (or, in callers that reuse it, any other grant
 // fragment in `form`) for tokens. Split out so exchangeAPIGatewayCode
 // stays under the cyclomatic complexity ceiling.
-func buildAPIGatewayTokenRequest(ctx context.Context, cfg apigatewaykit.OAuth2Config, code, verifier, redirectURI string) (*http.Request, error) {
+func buildAPIGatewayTokenRequest(ctx context.Context, cfg apigatewaykit.OAuth2Config, code string, pending *pkcestore.State) (*http.Request, error) {
 	form := url.Values{}
 	form.Set(formKeyGrantType, grantTypeAuthorizationCode)
 	form.Set(formKeyCode, code)
-	form.Set("redirect_uri", redirectURI)
+	form.Set("redirect_uri", pending.RedirectURI)
 	form.Set("client_id", cfg.ClientID)
-	form.Set("code_verifier", verifier)
+	switch {
+	case pending.WithoutPKCE:
+	case pending.CodeVerifier == "":
+		return nil, errors.New("the pending sign-in used PKCE and holds no verifier")
+	default:
+		form.Set("code_verifier", pending.CodeVerifier)
+	}
 	if cfg.EndpointAuthStyle == apigatewaykit.OAuth2AuthStyleParams {
 		form.Set("client_secret", cfg.ClientSecret)
 	}

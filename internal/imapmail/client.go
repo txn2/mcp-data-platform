@@ -60,7 +60,7 @@ type Session struct {
 	uidValidity uint32
 	// ctx and account are what the session was opened with, kept so a
 	// connection the client closed can be opened again (#2459).
-	ctx     context.Context //nolint:containedctx // the session's lifetime, which a reconnect is bounded by
+	ctx     context.Context // the session's lifetime, which a reconnect is bounded by
 	account Account
 	stop    func() bool
 }
@@ -271,7 +271,7 @@ type Envelope struct {
 }
 
 // headerSection is BODY.PEEK[HEADER]: the header block, without setting \Seen.
-var headerSection = &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true} //nolint:gochecknoglobals // fixed fetch item
+var headerSection = &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true} // fixed fetch item
 
 // Unreadable is a message the client could not read the server's answer
 // about, even fetched alone and without its structure (#2459). Reason is the
@@ -410,7 +410,7 @@ func (s *Session) fetchHeaders(uids []uint32, withStructure bool) ([]Envelope, e
 }
 
 // wholeSection is BODY.PEEK[]: the whole message, without setting \Seen.
-var wholeSection = &imap.FetchItemBodySection{Peek: true} //nolint:gochecknoglobals // fixed fetch item
+var wholeSection = &imap.FetchItemBodySection{Peek: true} // fixed fetch item
 
 // ErrNoSuchMessage is the refusal of a UID the folder does not hold.
 var ErrNoSuchMessage = errors.New("imapmail: no message with that uid in the folder")

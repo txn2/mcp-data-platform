@@ -60,7 +60,7 @@ type Spec struct {
 
 // specs is every operation, in the order the settings page lists them.
 //
-//nolint:gochecknoglobals // a read-only registry.
+// A read-only registry.
 var specs = []Spec{
 	{
 		Name: OpSiteRouting, Label: "Site routing", Function: scriptdialect.RouteName, ItemsField: "hosts", KeyField: "hostname",

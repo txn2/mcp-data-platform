@@ -41,7 +41,7 @@ type Writer struct {
 	Runs script.RunStore
 	// Stopping is done when the worker is stopped, and Grace is how long after
 	// that the write may still be tried.
-	Stopping context.Context //nolint:containedctx // the worker's lifetime, observed rather than passed on
+	Stopping context.Context // the worker's lifetime, observed rather than passed on
 	Grace    time.Duration
 }
 

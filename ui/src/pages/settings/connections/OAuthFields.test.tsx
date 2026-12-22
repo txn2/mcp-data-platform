@@ -113,3 +113,39 @@ describe("OAuthFields — the client under authorization_code", () => {
     expect(screen.getByLabelText(/client id/i)).toHaveAttribute("placeholder", "platform-client");
   });
 });
+
+// #3238: PKCE has a switch where the kind may turn it off, and none on mcp,
+// whose server refuses the key.
+describe("OAuthFields — Use PKCE", () => {
+  const signIn = { auth_mode: "oauth", oauth_grant: "authorization_code" };
+  const pkce = () => screen.queryByRole("switch", { name: "Use PKCE" });
+
+  it("is on when the connection says nothing, and turning it off writes false", () => {
+    const onChange = vi.fn();
+    render(<OAuthFields config={signIn} onChange={onChange} endpointAuthStyle jwtBearer />);
+    expect(pkce()).toBeChecked();
+    expect(screen.getByText("Turn it off only when the provider refuses PKCE from a web app.")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /grant type/i })).toHaveTextContent("authorization_code (browser sign-in)");
+    fireEvent.click(pkce()!);
+    expect(onChange).toHaveBeenCalledWith({ ...signIn, oauth_pkce: false });
+  });
+
+  it("shows a stored false as off, and turning it on writes true", () => {
+    const onChange = vi.fn();
+    render(<OAuthFields config={{ ...signIn, oauth_pkce: false }} onChange={onChange} endpointAuthStyle jwtBearer />);
+    expect(pkce()).not.toBeChecked();
+    fireEvent.click(pkce()!);
+    expect(onChange).toHaveBeenCalledWith({ ...signIn, oauth_pkce: true });
+  });
+
+  it("is absent under another grant and in the mcp editor, whose grant names PKCE", () => {
+    const { unmount } = render(
+      <OAuthFields config={{ auth_mode: "oauth", oauth_grant: "client_credentials" }} onChange={vi.fn()} endpointAuthStyle jwtBearer />,
+    );
+    expect(pkce()).not.toBeInTheDocument();
+    unmount();
+    render(<OAuthFields config={signIn} onChange={vi.fn()} />);
+    expect(pkce()).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /grant type/i })).toHaveTextContent("authorization_code + PKCE (browser sign-in)");
+  });
+});

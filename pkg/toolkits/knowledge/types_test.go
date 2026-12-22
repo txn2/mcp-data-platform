@@ -315,11 +315,11 @@ func TestInsightFilterEffectiveLimit(t *testing.T) {
 		{name: "zero uses default", limit: 0, expected: DefaultLimit},
 		{name: "negative uses default", limit: -1, expected: DefaultLimit},
 		{name: "one is valid", limit: 1, expected: 1},
-		{name: "custom within range", limit: 50, expected: 50}, //nolint:revive // test value
+		{name: "custom within range", limit: 50, expected: 50},
 		{name: "at default boundary", limit: DefaultLimit, expected: DefaultLimit},
 		{name: "at max boundary", limit: MaxLimit, expected: MaxLimit},
 		{name: "over max capped", limit: MaxLimit + 1, expected: MaxLimit},
-		{name: "way over max capped", limit: 10000, expected: MaxLimit}, //nolint:revive // test value
+		{name: "way over max capped", limit: 10000, expected: MaxLimit},
 	}
 
 	for _, tc := range tests {
@@ -339,11 +339,11 @@ func TestChangesetFilterEffectiveLimit(t *testing.T) {
 		{name: "zero uses default", limit: 0, expected: DefaultLimit},
 		{name: "negative uses default", limit: -1, expected: DefaultLimit},
 		{name: "one is valid", limit: 1, expected: 1},
-		{name: "custom within range", limit: 50, expected: 50}, //nolint:revive // test value
+		{name: "custom within range", limit: 50, expected: 50},
 		{name: "at default boundary", limit: DefaultLimit, expected: DefaultLimit},
 		{name: "at max boundary", limit: MaxLimit, expected: MaxLimit},
 		{name: "over max capped", limit: MaxLimit + 1, expected: MaxLimit},
-		{name: "way over max capped", limit: 10000, expected: MaxLimit}, //nolint:revive // test value
+		{name: "way over max capped", limit: 10000, expected: MaxLimit},
 	}
 
 	for _, tc := range tests {
@@ -365,7 +365,7 @@ func TestValidateApplyChanges(t *testing.T) {
 	}{
 		{name: "nil is invalid", input: nil, wantErr: true, errMsg: "required and must not be empty"},
 		{name: "empty slice is invalid", input: []ApplyChange{}, wantErr: true, errMsg: "required and must not be empty"},
-		{name: "valid update_description", input: []ApplyChange{{ChangeType: "update_description", Target: testTarget, Detail: testDetail}}, wantErr: false}, //nolint:revive // test value
+		{name: "valid update_description", input: []ApplyChange{{ChangeType: "update_description", Target: testTarget, Detail: testDetail}}, wantErr: false},
 		{name: "valid add_tag", input: []ApplyChange{{ChangeType: "add_tag", Target: testTarget, Detail: testDetail}}, wantErr: false},
 		{name: "valid add_glossary_term", input: []ApplyChange{{ChangeType: "add_glossary_term", Target: testTarget, Detail: testDetail}}, wantErr: false},
 		{name: "valid flag_quality_issue", input: []ApplyChange{{ChangeType: "flag_quality_issue", Target: testTarget, Detail: testDetail}}, wantErr: false},
@@ -445,16 +445,16 @@ func TestStatusConstants(t *testing.T) {
 }
 
 func TestLimitConstants(t *testing.T) {
-	assert.Equal(t, 20, DefaultLimit)    //nolint:revive // verifying constant value
-	assert.Equal(t, 100, MaxLimit)       //nolint:revive // verifying constant value
-	assert.Equal(t, 20, MaxApplyChanges) //nolint:revive // verifying constant value
-	assert.Equal(t, 50, MaxInsightIDs)   //nolint:revive // verifying constant value
+	assert.Equal(t, 20, DefaultLimit)
+	assert.Equal(t, 100, MaxLimit)
+	assert.Equal(t, 20, MaxApplyChanges)
+	assert.Equal(t, 50, MaxInsightIDs)
 }
 
 func TestEntityInsightSummaryJSONTags(t *testing.T) {
 	s := EntityInsightSummary{
 		EntityURN:  "mcp:dataset:(trino,warehouse,c.s.test)",
-		Count:      3, //nolint:revive // test value
+		Count:      3,
 		Categories: []string{"correction", "enhancement"},
 		LatestAt:   "2025-01-01T00:00:00Z",
 	}
@@ -467,7 +467,7 @@ func TestEntityInsightSummaryJSONTags(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "mcp:dataset:(trino,warehouse,c.s.test)", m["entity_urn"])
-	assert.InDelta(t, 3, m["count"], 0.01) //nolint:revive // test value
+	assert.InDelta(t, 3, m["count"], 0.01)
 	assert.Equal(t, "2025-01-01T00:00:00Z", m["latest_at"])
 	cats, ok := m["categories"].([]any)
 	require.True(t, ok)
@@ -525,7 +525,7 @@ func TestChangesetJSONTags(t *testing.T) {
 	assert.NotNil(t, m["previous_value"])
 	assert.NotNil(t, m["new_value"])
 	assert.Equal(t, "admin", m["approved_by"])
-	assert.Equal(t, "admin", m["applied_by"]) //nolint:revive // test value
+	assert.Equal(t, "admin", m["applied_by"])
 	assert.Equal(t, false, m["rolled_back"])
 
 	// Omitempty fields should not be present when zero-valued
@@ -545,7 +545,7 @@ func TestInsightJSONTags(t *testing.T) {
 		Category:    "correction",
 		InsightText: "test insight text that is long enough",
 		Confidence:  testMedium,
-		EntityURNs:  []string{"mcp:dataset:(trino,warehouse,c.s.foo)"}, //nolint:revive // test value
+		EntityURNs:  []string{"mcp:dataset:(trino,warehouse,c.s.foo)"},
 		Status:      StatusPending,
 	}
 
@@ -561,7 +561,7 @@ func TestInsightJSONTags(t *testing.T) {
 	assert.Equal(t, "user", m["captured_by"])
 	assert.Equal(t, "analyst", m["persona"])
 	assert.Equal(t, "agent_discovery", m["source"])
-	assert.Equal(t, "correction", m["category"]) //nolint:revive // test value
+	assert.Equal(t, "correction", m["category"])
 	assert.Equal(t, "test insight text that is long enough", m["insight_text"])
 	assert.Equal(t, testMedium, m["confidence"])
 	assert.Equal(t, StatusPending, m["status"])
@@ -583,7 +583,7 @@ func TestInsightJSONTags(t *testing.T) {
 
 func TestApplyChangeJSONTags(t *testing.T) {
 	ac := ApplyChange{
-		ChangeType: "add_tag", //nolint:revive // test value
+		ChangeType: "add_tag",
 		Target:     "col_name",
 		Detail:     "pii",
 	}
@@ -626,7 +626,7 @@ func TestInsightUpdateJSONTags(t *testing.T) {
 	u := InsightUpdate{
 		InsightText: "updated text",
 		Category:    "correction",
-		Confidence:  "high", //nolint:revive // test value
+		Confidence:  "high",
 	}
 
 	data, err := json.Marshal(u)
@@ -659,13 +659,13 @@ func TestInsightUpdateJSONTags(t *testing.T) {
 
 func TestInsightStatsJSONTags(t *testing.T) {
 	s := InsightStats{
-		TotalPending: 5, //nolint:revive // test value
+		TotalPending: 5,
 		ByEntity: []EntityInsightSummary{
 			{EntityURN: "mcp:dataset:(trino,warehouse,c.s.foo)", Count: 2, Categories: []string{"correction"}, LatestAt: "2025-01-01"},
 		},
-		ByCategory:   map[string]int{"correction": 2, "enhancement": 3}, //nolint:revive // test values
-		ByConfidence: map[string]int{"high": 1, "medium": 4},            //nolint:revive // test values
-		ByStatus:     map[string]int{StatusPending: 5},                  //nolint:revive // test value
+		ByCategory:   map[string]int{"correction": 2, "enhancement": 3},
+		ByConfidence: map[string]int{"high": 1, "medium": 4},
+		ByStatus:     map[string]int{StatusPending: 5},
 	}
 
 	data, err := json.Marshal(s)
@@ -680,7 +680,7 @@ func TestInsightStatsJSONTags(t *testing.T) {
 	assert.Equal(t, "by_category", findJSONKey(data, "by_category"))
 	assert.Equal(t, "by_confidence", findJSONKey(data, "by_confidence"))
 	assert.Equal(t, "by_status", findJSONKey(data, "by_status"))
-	assert.InDelta(t, 5, m["total_pending"], 0.01) //nolint:revive // test value
+	assert.InDelta(t, 5, m["total_pending"], 0.01)
 }
 
 func TestValidateAddPromptFields(t *testing.T) {

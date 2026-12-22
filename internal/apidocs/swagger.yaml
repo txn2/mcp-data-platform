@@ -9117,6 +9117,9 @@ definitions:
           operator interaction. The admin UI surfaces a Connect button
           when this is true.
         type: boolean
+      pkce_off:
+        description: PKCEOff is true when the connection signs in without PKCE.
+        type: boolean
       refresh_expires_at:
         description: |-
           RefreshExpiresAt is the IdP-disclosed refresh-token deadline.
@@ -30350,10 +30353,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Generates a PKCE verifier, derives the SHA256 challenge, registers
-        a state token, and returns the authorization URL the operator should open
-        in their browser. The upstream IdP redirects back to /api/v1/admin/api-gateway/oauth/callback
-        after the user authenticates.
+      description: Generates a PKCE verifier and its SHA256 challenge (unless the
+        connection sets oauth_pkce to false), registers a state token, and returns
+        the authorization URL the operator should open in their browser. The upstream
+        IdP redirects back to /api/v1/admin/api-gateway/oauth/callback after the user
+        authenticates.
       parameters:
       - description: API gateway connection name
         in: path
@@ -33918,9 +33922,10 @@ paths:
       consumes:
       - application/json
       description: Validates the connection is configured for authorization_code OAuth,
-        generates a PKCE verifier, registers a state token (with kind), and returns
-        the authorization URL the operator should open in their browser. Works for
-        any connection kind registered in OAuthKinds.
+        generates a PKCE verifier (unless the connection sets oauth_pkce to false),
+        registers a state token (with kind), and returns the authorization URL the
+        operator should open in their browser. Works for any connection kind registered
+        in OAuthKinds.
       parameters:
       - description: Connection kind (mcp, api)
         in: path
@@ -48174,10 +48179,10 @@ paths:
   /portal/feedback/activity:
     get:
       description: Lists feedback threads across every asset, collection, and prompt
-        the caller can view (owned or shared) and every knowledge page, most recent
-        activity first. Each row carries the target's display label so the client
-        can link back to it. Scoped server-side to the caller's accessible items,
-        so it never discloses feedback on items the caller cannot see.
+        the caller can view (owned or shared) and every knowledge page the caller
+        reads, most recent activity first. Each row carries the target's display label
+        so the client can link back to it. Scoped server-side to the caller's accessible
+        items, so it never discloses feedback on items the caller cannot see.
       parameters:
       - description: Page size
         in: query

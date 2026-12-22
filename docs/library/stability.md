@@ -1,5 +1,5 @@
 ---
-description: What the Go module promises across minor releases. The supported import surface, the change policy for everything else under pkg/, and the config-file compatibility policy.
+description: What the Go module promises across minor releases. The supported import surface, the change policy for everything else under pkg/, how long a renamed configuration key keeps working, and what an upgrade from the last release is held to.
 ---
 
 # API Stability
@@ -93,24 +93,31 @@ equivalent for your use case.
 
 ## Configuration-file compatibility
 
-Configuration keys follow a separate, more conservative policy because a running
-deployment depends on its config file across upgrades. Config changes are
-handled as follows:
+A running deployment depends on its config file across upgrades, so a file the last release accepted starts this one.
 
-- **Additive changes** (new optional keys, new default-on behavior behind a
-  `*bool`) ship in minor releases and require no action.
-- **Breaking renames or removals** are called out in the release notes for the
-  version that introduces them, with an admonition describing the old key, the
-  new key, and the runtime effect of upgrading without changing the file.
+- **Additive changes** (new optional keys, new default-on behavior behind a `*bool`) ship in minor releases and require no action.
+- **A renamed or removed key is accepted for at least one more minor release.** The release that renames it still starts with the old key, uses its value where the new key has the same meaning, and logs a warning with `code=deprecated_key` naming the key and what to write instead. The same warning is counted in `config_validation_warnings_total{code="deprecated_key"}`, so a fleet can see which deployments still have it.
+- **After that, a later minor release treats it as any unknown key**: ignored with an `unrecognized_keys` warning, or refused at startup under `config.strict: true`.
 
-!!! note "Precedent"
-    `workflow.require_search` replaced the former
-    `workflow.require_discovery_before_query` as a hard, non-aliased rename, and
-    the release notes documented the behavior change (a deployment that never
-    configured workflow gating begins refusing `trino_query`/`trino_execute`
-    until `search` is called once per session). That is the pattern every
-    breaking configuration change follows.
+The release notes for the version that renames a key name the old key, the new key and what an unchanged file does.
 
-Setting `config.strict: true` turns an unknown or stale key into a hard startup
-error instead of a silent no-op, which surfaces a rename you have not yet
-accounted for at the earliest possible point.
+`pkg/platform/testdata/config-keys.txt` lists every key the file accepts. `TestConfigKeys` fails when one disappears without a `retired` line, loads a file using each retired key and checks that it starts and says `deprecated_key`, and fails a key refused in the same minor release that retired it. The list covers the typed keys; what a connection's own settings under `toolkits` accept is checked by each toolkit.
+
+## Upgrading from the last release
+
+Every release is upgraded to from the final release before it, before it is published. `make upgrade-test` starts that release's image on an empty database, stores assets, a knowledge page, a memory, a persona, a script with a schedule and a connection with a secret, and then runs this version on the same database and config file. Everything stored has to read back, the schedule has to run, and the stored secret has to work without appearing in an answer, a log or, unencrypted, the database. The release workflow builds nothing when it fails.
+
+### The database schema works for the release before it
+
+A rolling upgrade runs both versions at once: the new one applies its migrations while replicas of the old one are still serving. So **a migration leaves the schema usable by the previous release**.
+
+- **Expand first.** A release adds tables and columns. A new column is nullable or has a default, since the previous release does not write it.
+- **Contract one release later.** A column, table or constraint the previous release reads or writes is dropped, renamed or made stricter only in a release after the one that stopped using it.
+
+`make upgrade-test` checks it by running both versions on one database: the previous release answers reads and writes without pause before, during and after the new one's migrations, and no call may fail. It covers the calls it makes; a migration that touches something else is held to the rule in review.
+
+Going back to the previous release needs the backup taken before the upgrade, once the new version has removed something.
+
+### What a release removes
+
+Tools, their parameters and enumerated values, REST routes and configuration keys are compared with the last final release's. One that is gone, or a parameter that is newly required, fails the build unless `test/toolsurface/removed-surface.txt` names it with what replaces it. The "Removed" section of the release notes is written from that file. `make surface-check` compares the routes and configuration keys, and `make upgrade-test` the tools.

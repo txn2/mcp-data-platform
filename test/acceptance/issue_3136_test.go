@@ -183,7 +183,7 @@ func TestIssue3136_PlainTextReadsAsWrittenAndNoneMeansNoPrompt(t *testing.T) {
 	_, body, _ := owner.callRaw("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": "n-" + host})
 	_, fill := rest2559(t, keyEngineer2559, http.MethodGet, s.path("/dns-instructions?hostname=x.example.test"), nil)
 	_, one := rest2559(t, keyEngineer2559, http.MethodGet, s.path(""), nil)
-	for where, raw := range map[string]string{"add_domain": body, "the fill route": fill["_raw"].(string), "the portal's site": one["_raw"].(string)} { //nolint:errcheck,forcetypeassert // always the raw body
+	for where, raw := range map[string]string{"add_domain": body, "the fill route": fill["_raw"].(string), "the portal's site": one["_raw"].(string)} { //nolint:errcheck // always the raw body
 		if strings.Contains(raw, "dns_prompt") || strings.Contains(raw, field3045) || strings.Contains(raw, "domain_dns") {
 			t.Errorf("%s, with none saved, carries instructions or a prompt: %s", where, raw)
 		}

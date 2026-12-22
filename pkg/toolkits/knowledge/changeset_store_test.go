@@ -173,15 +173,15 @@ func TestPostgresChangesetStore_GetChangeset(t *testing.T) {
 		"cs-1", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "update_description",
 		`{"description":"old"}`, `{"description":"new"}`,
 		`["ins-1","ins-2"]`,
-		"reviewer", "admin", false, //nolint:revive // test values
+		"reviewer", "admin", false,
 		"", sql.NullTime{},
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets WHERE id").
-		WithArgs("cs-1"). //nolint:revive // test value
+		WithArgs("cs-1").
 		WillReturnRows(rows)
 
-	cs, err := store.GetChangeset(context.Background(), "cs-1") //nolint:revive // test value
+	cs, err := store.GetChangeset(context.Background(), "cs-1")
 	require.NoError(t, err)
 	require.NotNil(t, cs)
 
@@ -191,8 +191,8 @@ func TestPostgresChangesetStore_GetChangeset(t *testing.T) {
 	assert.Equal(t, "old", cs.PreviousValue["description"])
 	assert.Equal(t, "new", cs.NewValue["description"])
 	assert.Equal(t, []string{"ins-1", "ins-2"}, cs.SourceInsightIDs)
-	assert.Equal(t, "reviewer", cs.ApprovedBy) //nolint:revive // test value
-	assert.Equal(t, "admin", cs.AppliedBy)     //nolint:revive // test value
+	assert.Equal(t, "reviewer", cs.ApprovedBy)
+	assert.Equal(t, "admin", cs.AppliedBy)
 	assert.False(t, cs.RolledBack)
 	assert.Nil(t, cs.RolledBackAt)
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -256,7 +256,7 @@ func TestPostgresChangesetStore_GetChangeset_InvalidJSON(t *testing.T) {
 	now := time.Now()
 
 	rows := sqlmock.NewRows(changesetSelectColumns).AddRow(
-		"cs-bad", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "add_tag", //nolint:revive // test values
+		"cs-bad", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "add_tag",
 		`invalid-json`, `{}`, `[]`,
 		"reviewer", "admin", false,
 		"", sql.NullTime{},
@@ -287,7 +287,7 @@ func TestPostgresChangesetStore_ListChangesets_NoFilter(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	rows := sqlmock.NewRows(changesetSelectColumns).AddRow(
-		"cs-1", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "update_description", //nolint:revive // test values
+		"cs-1", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "update_description",
 		`{"description":"old"}`, `{"description":"new"}`,
 		`["ins-1"]`,
 		"reviewer", "admin", false,
@@ -344,7 +344,7 @@ func TestPostgresChangesetStore_ListChangesets_MultipleFilters(t *testing.T) {
 		Since:      &since,
 		Until:      &until,
 		RolledBack: &rolledBack,
-		Limit:      10, //nolint:revive // test value
+		Limit:      10,
 	}
 
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM knowledge_changesets WHERE").
@@ -388,7 +388,7 @@ func TestPostgresChangesetStore_ListChangesets_QueryError(t *testing.T) {
 	store := NewPostgresChangesetStore(db)
 
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM knowledge_changesets").
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(5)) //nolint:revive // test value
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(5))
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets").
 		WillReturnError(errors.New("query failed"))
@@ -472,8 +472,8 @@ func TestPostgresChangesetStore_ListChangesets_MultipleRows(t *testing.T) {
 			"", sql.NullTime{},
 		).
 		AddRow(
-			"cs-2", now, "mcp:dataset:(trino,warehouse,c.s.bar)", "add_tag", //nolint:revive // test values
-			`{}`, `{"tag":"x"}`, `["ins-2"]`, //nolint:revive // test values
+			"cs-2", now, "mcp:dataset:(trino,warehouse,c.s.bar)", "add_tag",
+			`{}`, `{"tag":"x"}`, `["ins-2"]`,
 			"reviewer2", "admin2", true,
 			"rollback-user", rolledBackAt,
 		)
@@ -565,8 +565,8 @@ func TestPostgresChangesetStore_RollbackChangeset_RowsAffectedError(t *testing.T
 // --- applyChangesetFilter tests ---
 
 func TestApplyChangesetFilter(t *testing.T) {
-	since := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)      //nolint:revive // test value
-	until := time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC) //nolint:revive // test value
+	since := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC)
 	rolledBackTrue := true
 	rolledBackFalse := false
 
@@ -626,7 +626,7 @@ func TestApplyChangesetFilter(t *testing.T) {
 				Until:      &until,
 				RolledBack: &rolledBackFalse,
 			},
-			wantArgCount: 5, //nolint:revive // 5 filters
+			wantArgCount: 5,
 			wantContains: []string{
 				"WHERE",
 				"target_urn = $1",

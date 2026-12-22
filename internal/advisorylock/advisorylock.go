@@ -85,16 +85,16 @@ func New(db *sql.DB) *Session {
 	return &Session{db: db, held: map[Key]struct{}{}}
 }
 
-//nolint:gochecknoglobals // one lock session per database handle in the process, which is the point
+// One lock session per database handle in the process, which is the point.
 var sessions sync.Map
 
 // For is the process's lock session over db.
 func For(db *sql.DB) *Session {
 	if s, ok := sessions.Load(db); ok {
-		return s.(*Session) //nolint:forcetypeassert,errcheck // only *Session is stored
+		return s.(*Session) //nolint:errcheck // only *Session is stored
 	}
 	s, _ := sessions.LoadOrStore(db, New(db))
-	return s.(*Session) //nolint:forcetypeassert,errcheck // only *Session is stored
+	return s.(*Session) //nolint:errcheck // only *Session is stored
 }
 
 // Try takes key on db's lock session; see Session.Try.

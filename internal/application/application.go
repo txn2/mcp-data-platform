@@ -211,6 +211,12 @@ type EnvironmentRules struct {
 	OwnSchema     *bool   `json:"own_schema,omitempty"`
 }
 
+// Loosens reports whether r takes off a rule e has.
+func (e *Environment) Loosens(r EnvironmentRules) bool {
+	return (r.WhoMayRelease != nil && *r.WhoMayRelease == releasepolicy.Anyone && e.WhoMayRelease != releasepolicy.Anyone) ||
+		(r.ReleasedOnly != nil && !*r.ReleasedOnly && e.ReleasedOnly)
+}
+
 // EnvironmentStore keeps an application's environments and variables
 // (#2696).
 type EnvironmentStore interface {

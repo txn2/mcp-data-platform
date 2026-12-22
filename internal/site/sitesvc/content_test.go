@@ -636,3 +636,26 @@ func TestLocateTree_PagesWithAnOffset(t *testing.T) {
 	_, err = svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "<"}, sitetree.Page{Offset: 0, Release: 999})
 	require.Error(t, err, "a release the environment never had is not read in its place")
 }
+
+// A file with more matches than a page holds is answered over several pages,
+// each match once (#3239).
+func TestLocateTree_PagesThroughOneFile(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := seeded(t)
+	all, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "[a-z]", Limit: 5000}, sitetree.Page{})
+	require.NoError(t, err)
+	require.False(t, all.Truncated)
+	require.Greater(t, all.Files[0].Count, 5, "the first file alone fills several pages")
+	seen, offset := 0, 0
+	for range all.Count {
+		page, err := svc.LocateTree(ctx, owner, treeRef, textpatch.LocateQuery{Pattern: "[a-z]", Limit: 2}, sitetree.Page{Offset: offset, Release: all.Release})
+		require.NoError(t, err)
+		for _, f := range page.Files {
+			seen += len(f.Matches)
+		}
+		if offset = page.NextOffset; offset == 0 {
+			break
+		}
+	}
+	assert.Equal(t, all.Count, seen)
+}

@@ -51,7 +51,7 @@ type Caller interface {
 // Host is the member as a run binds it.
 type Host struct {
 	// Ctx is the run's context.
-	Ctx context.Context //nolint:containedctx // the run's lifetime, which the member reads
+	Ctx context.Context // the run's lifetime, which the member reads
 	// Testing is a test or a replay: the answer is Calls'.
 	Testing bool
 	// Calls answers a test's scan, and finds a resource as the run in a run.
@@ -164,7 +164,7 @@ func answerOf(r filescan.Result) map[string]any {
 }
 
 // verdicts is every verdict a scan answers.
-var verdicts = []string{filescan.VerdictClean, filescan.VerdictInfected, filescan.VerdictError} //nolint:gochecknoglobals // a closed set
+var verdicts = []string{filescan.VerdictClean, filescan.VerdictInfected, filescan.VerdictError} // a closed set
 
 // declared is the answer a test gave, with the keys it left out empty. One no
 // scan gives is refused, so a test cannot pass on it.

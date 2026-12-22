@@ -251,7 +251,7 @@ func TestPackageImportRatchet(t *testing.T) {
 		return
 	}
 
-	raw, err := os.ReadFile(allowedImportsPath(t)) //nolint:gosec // test reads project testdata
+	raw, err := os.ReadFile(allowedImportsPath(t))
 	require.NoError(t, err, "read import allowlist (regenerate with -args -update-imports)")
 
 	allowed := parseEdgeSet(string(raw))

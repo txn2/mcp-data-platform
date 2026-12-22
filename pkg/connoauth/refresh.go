@@ -80,6 +80,7 @@ func Refresh(ctx context.Context, in RefreshInput) (*RefreshResult, error) {
 		return nil, err
 	}
 	in.Config = cfg
+	secretref.FromContext(ctx).AddCredential("refresh_token", in.RefreshToken)
 	res, err := refreshFilled(ctx, in)
 	return res, redacted(ctx, err)
 }
@@ -183,7 +184,7 @@ func postRefresh(ctx context.Context, client *http.Client, req *http.Request, to
 	}
 	if resp.StatusCode != http.StatusOK {
 		// An identity provider may echo the client id or secret in its
-		// refusal; a value filled from a stored secret is replaced before
+		// refusal; every credential the request carried is replaced before
 		// the body reaches the log, the error or anything reading it (#3016).
 		body = secretref.FromContext(ctx).Bytes(body)
 		slog.WarnContext(ctx, "connoauth: refresh: non-200 from token endpoint",

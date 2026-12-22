@@ -188,3 +188,198 @@ func TestInUse(t *testing.T) {
 	err := inUse(errors.New("plain"))
 	assert.EqualError(t, err, "plain")
 }
+
+// TestAgentRollback_PastAPrunedRelease: with the release just before the
+// current one removed by the release limit, the question names the release the
+// rollback goes to, and nothing moves until it is answered (#2714).
+func TestAgentRollback_PastAPrunedRelease(t *testing.T) {
+	ops, store, _ := fixture(t)
+	for n := 1; n <= 3; n++ {
+		released(store, n, "stage")
+	}
+	store.releases[siteID][1].Pruned = true
+	ctx := context.Background()
+	agent := owner
+	agent.Agent = true
+
+	_, err := ops.Rollback(ctx, agent, "marketing", "stage", 0)
+	wait, ok := IsPersonDecision(err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, 1, wait.Move.Release)
+	assert.Equal(t, 3, store.sites[siteID].Environment("stage").Release)
+
+	agent.Decided = wait.Move.Key()
+	got, err := ops.Rollback(ctx, agent, "marketing", "stage", 0)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Release)
+	assert.Equal(t, site.DecidedByElicitation, got.DecidedBy)
+
+	_, err = ops.Rollback(ctx, agent, "marketing", "stage", 2)
+	require.ErrorContains(t, err, "release limit", "a pruned release named outright is refused in the service's words")
+}
+
+// failsOnce is a store whose named read fails the first time it is made and
+// answers after that, which is what a dropped connection looks like.
+type failsOnce struct {
+	*memStore
+	read string
+}
+
+var errDropped = errors.New("connection dropped")
+
+func (f *failsOnce) drop(read string) error {
+	if f.read != read {
+		return nil
+	}
+	f.read = ""
+	return errDropped
+}
+
+func (f *failsOnce) GetByName(ctx context.Context, name string) (*site.Site, error) {
+	if err := f.drop("site"); err != nil {
+		return nil, err
+	}
+	return f.memStore.GetByName(ctx, name)
+}
+
+func (f *failsOnce) Get(ctx context.Context, id string) (*site.Site, error) {
+	if err := f.drop("site by id"); err != nil {
+		return nil, err
+	}
+	return f.memStore.Get(ctx, id)
+}
+
+func (f *failsOnce) Release(ctx context.Context, siteID string, n int) (*site.Release, error) {
+	if err := f.drop("release"); err != nil {
+		return nil, err
+	}
+	return f.memStore.Release(ctx, siteID, n)
+}
+
+func (f *failsOnce) Deployments(ctx context.Context, siteID, env string, n int) ([]site.Deployment, error) {
+	if err := f.drop("deployments"); err != nil {
+		return nil, err
+	}
+	return f.memStore.Deployments(ctx, siteID, env, n)
+}
+
+func (f *failsOnce) Domain(ctx context.Context, host string) (*site.Domain, error) {
+	if err := f.drop("domain"); err != nil {
+		return nil, err
+	}
+	return f.memStore.Domain(ctx, host)
+}
+
+// TestAgentMoves_AFailedReadMovesNothing: a read that fails while the platform
+// works out whether a person has to decide stops the move. The next read
+// succeeds, so going on would make the move with nobody asked (#2714).
+func TestAgentMoves_AFailedReadMovesNothing(t *testing.T) {
+	const host = "www.client.example"
+	promote := func(ops Ops, a sitesvc.Actor) error {
+		_, err := ops.Promote(context.Background(), a, sitesvc.PromoteRequest{Site: "marketing", To: "stage"})
+		return err
+	}
+	rollback := func(ops Ops, a sitesvc.Actor) error {
+		_, err := ops.Rollback(context.Background(), a, "marketing", "stage", 0)
+		return err
+	}
+	open := func(ops Ops, a sitesvc.Actor) error {
+		_, err := ops.SetDomainAccess(context.Background(), a, host, true, "")
+		return err
+	}
+	for _, tc := range []struct {
+		name, read string
+		move       func(Ops, sitesvc.Actor) error
+	}{
+		{"promote", "site", promote},
+		{"promote", "release", promote},
+		{"rollback", "site", rollback},
+		{"rollback", "deployments", rollback},
+		{"rollback", "release", rollback},
+		{"public domain", "domain", open},
+		{"public domain", "site by id", open},
+	} {
+		t.Run(tc.name+" "+tc.read, func(t *testing.T) {
+			ops, store, _ := fixture(t)
+			released(store, 1, "stage")
+			released(store, 2, "stage")
+			released(store, 3, site.EnvDev)
+			store.domains[host] = &site.Domain{Hostname: host, SiteID: siteID, Environment: "stage"}
+			ops.Store = &failsOnce{memStore: store, read: tc.read}
+			agent := owner
+			agent.Agent = true
+
+			require.ErrorIs(t, tc.move(ops, agent), errDropped)
+			assert.Equal(t, 2, store.sites[siteID].Environment("stage").Release)
+			assert.False(t, store.domains[host].Public)
+
+			_, ok := IsPersonDecision(tc.move(ops, agent))
+			assert.True(t, ok, "asked again, the person is asked")
+		})
+	}
+}
+
+// TestAgentMoves_TheServiceRefusesAnUndecidedOne: the service makes no agent's
+// move outside dev that carries no decision, whoever calls it (#2714).
+func TestAgentMoves_TheServiceRefusesAnUndecidedOne(t *testing.T) {
+	const host = "www.client.example"
+	ops, store, _ := fixture(t)
+	released(store, 1, "stage")
+	released(store, 2, "stage")
+	released(store, 3, site.EnvDev)
+	store.domains[host] = &site.Domain{Hostname: host, SiteID: siteID, Environment: "stage"}
+	ctx := context.Background()
+	agent := owner
+	agent.Agent = true
+
+	_, err := ops.Service.Promote(ctx, agent, sitesvc.PromoteRequest{Site: "marketing", To: "stage"})
+	require.ErrorContains(t, err, "nobody has decided")
+	_, err = ops.Service.Rollback(ctx, agent, "marketing", "stage", 0)
+	require.ErrorContains(t, err, "nobody has decided")
+	_, err = ops.Service.SetDomainAccess(ctx, agent, host, true, "")
+	require.ErrorContains(t, err, "nobody has decided")
+	assert.Equal(t, 2, store.sites[siteID].Environment("stage").Release)
+	assert.False(t, store.domains[host].Public)
+
+	_, err = ops.Service.SetDomainAccess(ctx, owner, host, true, "")
+	require.NoError(t, err, "a person's own move needs none")
+}
+
+// TestAgentPromote_WhatNobodyIsAskedAbout: a promote the service would refuse
+// is refused with no person asked, and moves nothing.
+func TestAgentPromote_WhatNobodyIsAskedAbout(t *testing.T) {
+	toStage := sitesvc.PromoteRequest{Site: "marketing", To: "stage"}
+	for name, tc := range map[string]struct {
+		actor sitesvc.Actor
+		req   sitesvc.PromoteRequest
+		setup func(*Ops, *memStore)
+	}{
+		"someone who may not change the site": {actor: sitesvc.Actor{Email: "none@example.com"}, req: toStage},
+		"an environment there is not":         {actor: owner, req: sitesvc.PromoteRequest{Site: "marketing", To: "nowhere"}},
+		"a pruned release": {actor: owner, req: toStage, setup: func(_ *Ops, s *memStore) {
+			for i := range s.releases[siteID] {
+				s.releases[siteID][i].Pruned = true
+			}
+		}},
+		"a release the environment's application refuses": {actor: owner, req: toStage, setup: func(o *Ops, _ *memStore) {
+			o.CheckPromote = func(context.Context, *site.Site, string, *site.Release) error { return errDropped }
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ops, store, _ := fixture(t)
+			released(store, 1, "stage")
+			released(store, 3, site.EnvDev)
+			if tc.setup != nil {
+				tc.setup(&ops, store)
+			}
+			agent := tc.actor
+			agent.Agent = true
+
+			_, err := ops.Promote(context.Background(), agent, tc.req)
+			require.Error(t, err)
+			_, asked := IsPersonDecision(err)
+			assert.False(t, asked, "asked a person about %v", err)
+			assert.Equal(t, 1, store.sites[siteID].Environment("stage").Release)
+		})
+	}
+}

@@ -1,12 +1,15 @@
 package threads
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 // TestApplyThreadFilterConditions checks the SQL conditions for the #618 filter
@@ -143,4 +146,33 @@ func TestApplyThreadFilterActivityAfter_AbsentWithoutAnInstant(t *testing.T) {
 	sql, _, err := applyThreadFilter(psq.Select("t.id").From("portal_threads t"), ThreadFilter{}).ToSql()
 	require.NoError(t, err)
 	assert.NotContains(t, sql, "portal_thread_events ea", "sql: %s", sql)
+}
+
+// A list and its count leave out the threads on pages the caller may not read,
+// and ask nothing more of a caller who reads every page.
+func TestOnReadablePages(t *testing.T) {
+	render := func() (string, []any) {
+		sql, args, err := onReadablePages(context.Background(), psq.Select("t.id").From("portal_threads t").Where("t.status = ?", "open")).ToSql()
+		require.NoError(t, err)
+		return sql, args
+	}
+	sql, _ := render()
+	assert.NotContains(t, sql, "portal_knowledge_pages")
+
+	knowledgepage.SetProjectScope(func(context.Context) knowledgepage.ProjectAccess {
+		return knowledgepage.ProjectAccess{Projects: []string{"prj_1"}}
+	})
+	t.Cleanup(func() { knowledgepage.SetProjectScope(nil) })
+	sql, args := render()
+	assert.Contains(t, sql, "t.knowledge_page_id IS NULL OR EXISTS (SELECT 1 FROM portal_knowledge_pages WHERE portal_knowledge_pages.id = t.knowledge_page_id AND (project_id IS NULL OR project_id = ANY($2)))")
+	assert.Len(t, args, 2)
+
+	knowledgepage.SetVendorScope(func(context.Context) knowledgepage.VendorAccess {
+		return knowledgepage.VendorAccess{Catalogs: []string{"vectorline"}}
+	})
+	t.Cleanup(func() { knowledgepage.SetVendorScope(nil) })
+	sql, args = render()
+	assert.Contains(t, sql, "vendor_catalog = ANY($2)")
+	assert.Contains(t, sql, "project_id = ANY($3)")
+	assert.Len(t, args, 3)
 }

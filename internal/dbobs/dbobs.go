@@ -55,8 +55,6 @@ const (
 
 // vectorOperators are pgvector's distance operators: cosine, L2, inner
 // product, L1. A statement holding one ranks by a vector.
-//
-//nolint:gochecknoglobals // a read-only lookup list.
 var vectorOperators = []string{"<=>", "<->", "<#>", "<+>"}
 
 // Open opens the pool on dsn with every statement observed, recording through

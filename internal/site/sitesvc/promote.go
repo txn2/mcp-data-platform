@@ -189,25 +189,46 @@ func (s *Service) Rollback(ctx context.Context, actor Actor, ref, environment st
 	if env == nil {
 		return nil, noEnvironment(environment)
 	}
-	history, err := s.Store.Deployments(ctx, st.ID, env.Name, 0)
+	target, err := s.RollbackRelease(ctx, st, env, to)
 	if err != nil {
 		return nil, err
-	}
-	gone, err := s.prunedNumbers(ctx, st.ID)
-	if err != nil {
-		return nil, err
-	}
-	target, err := site.RollbackTarget(env, history, to, gone)
-	if errors.Is(err, site.ErrPruned) {
-		return nil, prunedRefusal(st, to)
-	}
-	if err != nil {
-		return nil, refusedBy(err)
 	}
 	if err := s.move(ctx, actor, repoint{st: st, env: env, to: target, action: site.ActionRollback}); err != nil {
 		return nil, err
 	}
 	return &Promoted{Environment: env.Name, Release: target, URL: s.Address(ctx, st, env.Name), Status: site.ActionRollback, DecidedBy: actor.DecidedBy}, nil
+}
+
+// RollbackRelease is the release a rollback of env to to moves it to, or why
+// it is refused. The question put to a person about an agent's rollback names
+// this same release (siteenv).
+func (s *Service) RollbackRelease(ctx context.Context, st *site.Site, env *site.Environment, to int) (int, error) {
+	history, err := s.Store.Deployments(ctx, st.ID, env.Name, 0)
+	if err != nil {
+		return 0, err
+	}
+	gone, err := s.prunedNumbers(ctx, st.ID)
+	if err != nil {
+		return 0, err
+	}
+	target, err := site.RollbackTarget(env, history, to, gone)
+	if errors.Is(err, site.ErrPruned) {
+		return 0, prunedRefusal(st, to)
+	}
+	if err != nil {
+		return 0, refusedBy(err)
+	}
+	return target, nil
+}
+
+// undecided refuses an agent's move of an environment outside dev that no
+// decision was recorded for. siteenv asks for the decision; this is checked
+// where the move is made, so a path that did not ask cannot make it (#2714).
+func undecided(actor Actor, environment string) error {
+	if !actor.Agent || environment == site.EnvDev || actor.DecidedBy != "" {
+		return nil
+	}
+	return refused("a person decides what an agent changes in %q, and nobody has decided this. Ask again, or ask the person to do it in the portal", environment)
 }
 
 // prunedNumbers is every release of the site a sweep pruned.

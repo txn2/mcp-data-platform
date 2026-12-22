@@ -145,7 +145,7 @@ func New(broadcaster session.Broadcaster, announcer Announcer, logger *slog.Logg
 func (b *Bridge) Middleware(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		if (method == methodPromptsChanged || method == methodResourcesChanged) && b.listening(req.GetSession()) {
-			return nil, nil //nolint:nilnil // a notification has no result, as with the SDK's own sending handler
+			return nil, nil
 		}
 		res, err := next(ctx, method, req)
 		if err == nil && method == methodAcknowledged {

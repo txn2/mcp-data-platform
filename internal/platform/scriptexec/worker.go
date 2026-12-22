@@ -188,7 +188,7 @@ type worker struct {
 	stopCh chan struct{}
 	// runCtx is canceled by Stop, which is what keeps shutdown from waiting
 	// out a run that may have ten minutes left on its clock.
-	runCtx    context.Context //nolint:containedctx // the lifetime of the worker's execution, canceled by Stop
+	runCtx    context.Context // the lifetime of the worker's execution, canceled by Stop
 	cancelRun context.CancelFunc
 	stopOnce  sync.Once
 	wg        sync.WaitGroup

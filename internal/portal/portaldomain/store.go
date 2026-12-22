@@ -166,7 +166,7 @@ func ShowPublished(ctx context.Context, versions VersionReader, assets []Asset, 
 	}
 	for i := range assets {
 		if a := &assets[i]; a.NewerThanPublished() && !edits(a) {
-			_ = ShowAt(ctx, versions, a, a.PublishedVersion) //nolint:errcheck // a row's record stays as read, see above
+			_ = ShowAt(ctx, versions, a, a.PublishedVersion)
 		}
 	}
 }

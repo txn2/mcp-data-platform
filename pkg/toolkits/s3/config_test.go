@@ -69,7 +69,7 @@ func assertS3ConfigAllFields(t *testing.T, result Config) {
 	if result.PublicEndpoint != "https://s3.example.com" {
 		t.Errorf("expected public_endpoint 'https://s3.example.com', got %q", result.PublicEndpoint)
 	}
-	if result.AccessKeyID != "AKIAIOSFODNN7EXAMPLE" { //nolint:gosec // G101: test fixture, not a real credential
+	if result.AccessKeyID != "AKIAIOSFODNN7EXAMPLE" {
 		t.Errorf("expected AccessKeyID, got %q", result.AccessKeyID)
 	}
 	if result.SecretAccessKey != "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" {

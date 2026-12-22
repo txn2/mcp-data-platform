@@ -36,7 +36,7 @@ const (
 // the caller cannot open the project.
 type Source func(ctx context.Context, projectID, kind string, sub bool) ([]string, error)
 
-//nolint:gochecknoglobals // one process-wide source, installed at startup
+// One process-wide source, installed at startup.
 var source atomic.Pointer[Source]
 
 // Install sets where linked items are read from; nil removes it.
@@ -53,7 +53,7 @@ func Install(s Source) {
 // error, worded for the caller, when the filter is refused.
 type ByAttributes func(ctx context.Context, kind string, filter json.RawMessage) ([]string, error)
 
-//nolint:gochecknoglobals // one process-wide source, installed at startup
+// One process-wide source, installed at startup.
 var byAttributes atomic.Pointer[ByAttributes]
 
 // InstallAttributes sets where items are found by their attributes; nil

@@ -28,6 +28,9 @@ final tag: a fix is another candidate.
   previous <tag>  print the last FINAL release before <tag>: what the changelog
                   and the release gates measure from, so neither a final tag's
                   notes nor its checks shrink to what changed since a candidate.
+  last            print the last FINAL release this commit comes after: what an
+                  upgrade to this tree starts from (#2715). When this tree is
+                  a final release's own, the one before it.
 """
 
 from __future__ import annotations
@@ -218,13 +221,29 @@ def previous(tag: str) -> int:
     return 0
 
 
+def last() -> int:
+    # A tree with changes on top of a release comes after it.
+    itself = "" if git("status", "--porcelain", "--untracked-files=no") else git("rev-parse", "HEAD")
+    reachable = [t for t in git("tag", "--list", "v*", "--merged", "HEAD").split() if parse(t)]
+    finals = [t for t in reachable if parse(t)[3] is None and commit_of(t) != itself]  # type: ignore[index]
+    if not finals:
+        print("FAIL release tag: no final release is reachable from this commit. Fetch the tags: "
+              "git fetch --tags --unshallow", file=sys.stderr)
+        return 1
+    print(max(finals, key=lambda t: parse(t)[:3]))  # type: ignore[index]
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("check", "previous"):
         p = sub.add_parser(name)
         p.add_argument("tag")
+    sub.add_parser("last")
     args = parser.parse_args()
+    if args.command == "last":
+        return last()
     return check(args.tag) if args.command == "check" else previous(args.tag)
 
 

@@ -73,7 +73,7 @@ func New(cfg Config) *Writer {
 		cfg.Now = time.Now
 	}
 	w := &Writer{cfg: cfg}
-	w.seq.Store(uint64(cfg.Now().UnixNano())) //nolint:gosec // a clock reading seeds a counter
+	w.seq.Store(uint64(cfg.Now().UnixNano()))
 	return w
 }
 

@@ -210,15 +210,19 @@ func (o Ops) moveOf(ctx context.Context, mv moving) AgentMove {
 	return m
 }
 
-// managed is the site, for someone who manages it; nil when the service's own
-// refusal should answer, so nothing about the site reaches someone who cannot
-// change it.
-func (o Ops) managed(ctx context.Context, actor sitesvc.Actor, ref string) *site.Site {
+// managed is the site, for someone who manages it. Its error is the service's
+// own, so nothing about the site reaches someone who cannot change it, and a
+// read that failed stops the move: it does not say whether a person has to
+// decide it, and the service's own read may succeed a moment later (#2714).
+func (o Ops) managed(ctx context.Context, actor sitesvc.Actor, ref string) (*site.Site, error) {
 	st, err := o.Find(ctx, ref)
-	if err != nil || o.MayEdit(ctx, actor, st) != nil {
-		return nil
+	if err != nil {
+		return nil, err
 	}
-	return st
+	if err := o.MayEdit(ctx, actor, st); err != nil {
+		return nil, err
+	}
+	return st, nil
 }
 
 // Promote is the service's promote, an agent's waiting on a person (#2643).
@@ -229,29 +233,40 @@ func (o Ops) Promote(ctx context.Context, actor sitesvc.Actor, req sitesvc.Promo
 		return nil, err
 	}
 	if actor.Agent {
-		decided, err := o.promoteDecision(ctx, actor, req)
+		decided, release, err := o.promoteDecision(ctx, actor, req)
 		if err != nil {
 			return nil, err
 		}
-		actor.DecidedBy = decided
+		actor.DecidedBy, req.Release = decided, release
 	}
 	return o.Service.Promote(ctx, actor, req)
 }
 
-func (o Ops) promoteDecision(ctx context.Context, actor sitesvc.Actor, req sitesvc.PromoteRequest) (string, error) {
-	st := o.managed(ctx, actor, req.Site)
-	if st == nil {
-		return "", nil
+// promoteDecision is whose decision promotes, and the release it was made
+// about, which is the only one the service may then promote.
+func (o Ops) promoteDecision(ctx context.Context, actor sitesvc.Actor, req sitesvc.PromoteRequest) (decided string, release int, err error) {
+	st, err := o.managed(ctx, actor, req.Site)
+	if err != nil {
+		return "", 0, err
 	}
 	target, prev := promotion(st, req)
 	if target == nil {
-		return "", nil
+		return "", req.Release, nil
 	}
 	rel, err := o.Store.Release(ctx, st.ID, prev.Release)
-	if err != nil || rel.Pruned || (o.CheckPromote != nil && o.CheckPromote(ctx, st, target.Name, rel) != nil) {
-		return "", nil //nolint:nilerr // the service reports it, a release the contract refuses included (#2679)
+	if err != nil {
+		return "", 0, err
 	}
-	return o.decision(ctx, actor, target, o.moveOf(ctx, moving{st: st, env: target, kind: MovePromote, rel: rel, reason: req.Reason}))
+	if rel.Pruned {
+		return "", rel.Number, nil
+	}
+	if o.CheckPromote != nil {
+		if err := o.CheckPromote(ctx, st, target.Name, rel); err != nil {
+			return "", 0, refusedBy(err) // as the service words it (#2679)
+		}
+	}
+	decided, err = o.decision(ctx, actor, target, o.moveOf(ctx, moving{st: st, env: target, kind: MovePromote, rel: rel, reason: req.Reason}))
+	return decided, rel.Number, err
 }
 
 // promotion is the target and source environments of a promote the service
@@ -275,38 +290,37 @@ func (o Ops) Rollback(ctx context.Context, actor sitesvc.Actor, ref, environment
 		return nil, err
 	}
 	if actor.Agent {
-		decided, err := o.rollbackDecision(ctx, actor, ref, environment, to)
+		decided, release, err := o.rollbackDecision(ctx, actor, ref, environment, to)
 		if err != nil {
 			return nil, err
 		}
-		actor.DecidedBy = decided
+		actor.DecidedBy, to = decided, release
 	}
 	return o.Service.Rollback(ctx, actor, ref, environment, to)
 }
 
-func (o Ops) rollbackDecision(ctx context.Context, actor sitesvc.Actor, ref, environment string, to int) (string, error) {
-	st := o.managed(ctx, actor, ref)
-	if st == nil {
-		return "", nil
+// rollbackDecision is whose decision rolls back, and the release it was made
+// about, chosen by the service's own rule.
+func (o Ops) rollbackDecision(ctx context.Context, actor sitesvc.Actor, ref, environment string, to int) (decided string, release int, err error) {
+	st, err := o.managed(ctx, actor, ref)
+	if err != nil {
+		return "", 0, err
 	}
 	name, _ := site.CanonicalEnvironment(environment)
 	env := st.Environment(name)
 	if env == nil {
-		return "", nil
+		return "", to, nil
 	}
-	history, err := o.Store.Deployments(ctx, st.ID, env.Name, 0)
+	target, err := o.RollbackRelease(ctx, st, env, to)
 	if err != nil {
-		return "", nil //nolint:nilerr // the service reports it
-	}
-	target, err := site.RollbackTarget(env, history, to, nil)
-	if err != nil {
-		return "", nil //nolint:nilerr // the service reports it
+		return "", 0, err
 	}
 	rel, err := o.Store.Release(ctx, st.ID, target)
-	if err != nil || rel.Pruned {
-		return "", nil //nolint:nilerr // the service reports it
+	if err != nil {
+		return "", 0, err
 	}
-	return o.decision(ctx, actor, env, o.moveOf(ctx, moving{st: st, env: env, kind: MoveRollback, rel: rel}))
+	decided, err = o.decision(ctx, actor, env, o.moveOf(ctx, moving{st: st, env: env, kind: MoveRollback, rel: rel}))
+	return decided, target, err
 }
 
 // DomainResult is a domain change with whose decision made an agent's domain
@@ -327,7 +341,11 @@ func (o Ops) AddDomain(ctx context.Context, actor sitesvc.Actor, req sitesvc.Dom
 	}
 	host := site.NormalizeHost(req.Hostname)
 	if d, err := o.Store.Domain(ctx, host); err == nil && actor.Decided != "" {
-		if st := o.managed(ctx, actor, req.Site); st != nil && d.SiteID == st.ID {
+		st, err := o.managed(ctx, actor, req.Site)
+		if err != nil {
+			return nil, err
+		}
+		if d.SiteID == st.ID {
 			return o.openAdded(ctx, actor, host, req.Reason)
 		}
 	}
@@ -358,6 +376,7 @@ func (o Ops) SetDomainAccess(ctx context.Context, actor sitesvc.Actor, hostname 
 		if decided, err = o.publicDecision(ctx, actor, hostname, reason); err != nil {
 			return nil, err
 		}
+		actor.DecidedBy = decided
 	}
 	res, err := o.Service.SetDomainAccess(ctx, actor, hostname, public, reason)
 	return wrapDomain(res, decided), err
@@ -365,12 +384,15 @@ func (o Ops) SetDomainAccess(ctx context.Context, actor sitesvc.Actor, hostname 
 
 func (o Ops) publicDecision(ctx context.Context, actor sitesvc.Actor, hostname, reason string) (string, error) {
 	d, err := o.Store.Domain(ctx, site.NormalizeHost(hostname))
-	if err != nil || d.SiteID == "" || d.Public {
-		return "", nil //nolint:nilerr // the service reports it
+	if err != nil {
+		return "", err
 	}
-	st := o.managed(ctx, actor, d.SiteID)
-	if st == nil {
-		return "", nil
+	if d.SiteID == "" || d.Public {
+		return "", nil // the service refuses it, or has nothing to do
+	}
+	st, err := o.managed(ctx, actor, d.SiteID)
+	if err != nil {
+		return "", err
 	}
 	env := st.Environment(d.Environment)
 	if env == nil {
@@ -392,9 +414,9 @@ func (o Ops) checkRelease(ctx context.Context, actor sitesvc.Actor, ref, name st
 	if c.WhoMayRelease == nil && c.RequiresApproval == nil {
 		return nil
 	}
-	st := o.managed(ctx, actor, ref)
-	if st == nil {
-		return nil // the service refuses it in its own words
+	st, err := o.managed(ctx, actor, ref)
+	if err != nil {
+		return err
 	}
 	canonical, _ := site.CanonicalEnvironment(name)
 	env := st.Environment(canonical)

@@ -73,6 +73,8 @@ type Deps struct {
 // Reach is the subset of internal/portal/threadreach the picker reads.
 type Reach interface {
 	Filter(ctx context.Context, targetType, targetID string, emails []string) []string
+	// CallerOpens decides for the signed-in caller on ctx.
+	CallerOpens(ctx context.Context, targetType, targetID string) (bool, error)
 }
 
 // Handler serves the people and mention routes.
@@ -230,12 +232,41 @@ func (h *Handler) listMentionCandidates(w http.ResponseWriter, r *http.Request) 
 		Exclude: caller.Email,
 		Limit:   intParam(r, paramLimit, 0),
 	}
-	people, err := h.deps.Audience.List(r.Context(), target, opts)
+	people, err := h.audience(r.Context(), target, opts)
 	if err != nil {
 		writeAudienceError(w, err, "failed to list mention candidates")
 		return
 	}
 	writeJSON(w, http.StatusOK, mentionCandidatesResponse{Candidates: h.withReached(r.Context(), target, opts, people)})
+}
+
+// audience is the people a target's picker offers. A knowledge page's audience
+// is the directory's people who can open that page, so the directory's matches
+// are judged a page at a time until the picker is full.
+func (h *Handler) audience(ctx context.Context, t mention.Target, opts mention.ListOptions) ([]mention.Person, error) {
+	if t.Type != mention.TargetKnowledgePage || h.deps.Reach == nil {
+		people, err := h.deps.Audience.List(ctx, t, opts)
+		if err != nil {
+			return nil, fmt.Errorf("listing the audience: %w", err)
+		}
+		return people, nil
+	}
+	limit := candidatePage(opts.Limit)
+	opts.Limit = reachScan
+	scanned, err := h.deps.Audience.List(ctx, t, opts)
+	if err != nil {
+		return nil, fmt.Errorf("listing the audience: %w", err)
+	}
+	out := make([]mention.Person, 0, limit)
+	for _, p := range scanned {
+		if len(out) == limit {
+			break
+		}
+		if len(h.deps.Reach.Filter(ctx, t.Type, t.ID, []string{p.Email})) == 1 {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // reachScan bounds how many directory matches the picker checks against the
@@ -322,17 +353,20 @@ func writeAudienceError(w http.ResponseWriter, err error, detail string) {
 // callerMaySeeAudience reports whether the caller may read a target's audience.
 // Listing who can see an item is as sensitive as its share list, so for an
 // owned item the caller must belong to the audience themselves; an administrator
-// always may. Knowledge pages and the standalone channel are open to any
-// authenticated user, so their audience -- the known-users directory, already
-// readable at /api/v1/portal/users -- needs no membership test, and a caller
-// whose own directory row has not been written yet is not refused their own
-// picker.
+// always may. A knowledge page's audience is for whoever can open the page. The
+// standalone channel is open to any authenticated user, so its audience -- the
+// known-users directory, already readable at /api/v1/portal/users -- needs no
+// membership test. Neither refuses a caller whose own directory row has not
+// been written yet.
 //
 // A lookup failure is returned as an error rather than folded into a denial:
 // the two have different causes and different answers.
 func (h *Handler) callerMaySeeAudience(r *http.Request, caller *Identity, target mention.Target) (bool, error) {
-	if caller.IsAdmin || target.Type == mention.TargetKnowledgePage || target.Type == mention.TargetStandalone {
+	if caller.IsAdmin || target.Type == mention.TargetStandalone {
 		return true, nil
+	}
+	if target.Type == mention.TargetKnowledgePage {
+		return h.callerOpensPage(r.Context(), target)
 	}
 	member, err := h.deps.Audience.Eligible(r.Context(), target, []string{caller.Email})
 	if err != nil {
@@ -344,6 +378,18 @@ func (h *Handler) callerMaySeeAudience(r *http.Request, caller *Identity, target
 	// A caller the audience SQL does not list may still open the target by
 	// a persona share, which the reach decides (#2512).
 	return h.deps.Reach != nil && len(h.deps.Reach.Filter(r.Context(), target.Type, target.ID, []string{caller.Email})) == 1, nil
+}
+
+// callerOpensPage reports whether the caller can open a knowledge page.
+func (h *Handler) callerOpensPage(ctx context.Context, target mention.Target) (bool, error) {
+	if h.deps.Reach == nil {
+		return true, nil
+	}
+	opens, err := h.deps.Reach.CallerOpens(ctx, target.Type, target.ID)
+	if err != nil {
+		return false, fmt.Errorf("checking the page: %w", err)
+	}
+	return opens, nil
 }
 
 // paginatedResponse mirrors the portal's list envelope so these routes page

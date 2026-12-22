@@ -37,7 +37,7 @@ func TestStoredConnections_ReadsTheRowsThatSayWhatExists(t *testing.T) {
 			{
 				Kind: "api", Name: "billing", Description: "Billing API",
 				Config: map[string]any{"base_url": "https://example.test", "catalog_id": "cat-1"},
-				//nolint:exhaustruct // the remaining fields do not reach the inventory
+				// The remaining fields do not reach the inventory.
 				UpdatedAt: time.Now(),
 			},
 			{Kind: "trino", Name: "warehouse", Description: "The warehouse"},

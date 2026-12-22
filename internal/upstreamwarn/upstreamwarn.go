@@ -24,7 +24,7 @@ type Observer interface {
 
 type box struct{ o Observer }
 
-//nolint:gochecknoglobals // the one process-wide recorder, installed like outbound's default metrics
+// The one process-wide recorder, installed like outbound's default metrics.
 var installed atomic.Pointer[box]
 
 // SetObserver installs the recorder every answer is handed to; nil removes it.

@@ -107,7 +107,7 @@ func nearestChunks(columns string, limit int) string {
 // q.Embedding selects hybrid (semantic + lexical) ranking; a nil embedding
 // selects the lexical-only fallback. Body content is indexed, so a query matches
 // page CONTENT, not just the title.
-func (s *postgresStore) Search(ctx context.Context, q SearchQuery) ([]ScoredPage, error) { //nolint:revive // interface impl
+func (s *postgresStore) Search(ctx context.Context, q SearchQuery) ([]ScoredPage, error) {
 	if len(q.Embedding) > 0 {
 		return s.searchPagesHybrid(ctx, q)
 	}
@@ -200,7 +200,7 @@ func (s *postgresStore) scored(ctx context.Context, kind, query string, args []a
 // a near-duplicate paraphrase with no shared keywords caps below the threshold
 // while two distinct pages sharing common words can exceed it.
 // A nil/empty embedding returns no results (the gate then proceeds unguarded).
-func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32, limit int) ([]ScoredPage, error) { //nolint:revive // interface impl
+func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32, limit int) ([]ScoredPage, error) {
 	if len(embedding) == 0 {
 		return nil, nil
 	}

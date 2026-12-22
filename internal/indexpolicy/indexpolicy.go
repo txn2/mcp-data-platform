@@ -56,7 +56,7 @@ const (
 func (p Policy) rank() int {
 	switch p {
 	case Full:
-		return 2 //nolint:mnd // the order of three values
+		return 2 // the order of three values
 	case Metadata:
 		return 1
 	default:
@@ -399,7 +399,7 @@ func matchSegments(pat, segs []string) bool {
 // sizeUnits are the suffixes a size may carry, longest first so "MiB" is
 // matched before "B".
 //
-//nolint:gochecknoglobals // a read-only table.
+// A read-only table.
 var sizeUnits = []struct {
 	suffix string
 	mult   int64

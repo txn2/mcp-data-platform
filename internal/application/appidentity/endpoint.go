@@ -42,7 +42,7 @@ func (e EndpointIdentity) Caller(r *http.Request, appID, env string, audiences [
 	p, err = e.Service.Session(r, appID, env)
 	switch {
 	case errors.Is(err, ErrNoSession):
-		return nil, nil //nolint:nilnil // nobody
+		return nil, nil //nolint:nilnil // a nil caller is somebody not signed in, which is no failure
 	case err != nil:
 		slog.WarnContext(r.Context(), "application sign-in: reading a session failed", "error", logsan.SanitizeForLog(err.Error()))
 		return nil, nil //nolint:nilnil // read as nobody, never as someone

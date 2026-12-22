@@ -309,4 +309,4 @@ type Was struct {
 // read with it, which a graph depends on alone: a hit is exact and nothing
 // invalidates an entry. A graph is a few kilobytes; 256 hold the latest
 // version of each script someone has open.
-var cache = graphcache.New[Graph](256) //nolint:gochecknoglobals // a process-wide memo
+var cache = graphcache.New[Graph](256) // a process-wide memo

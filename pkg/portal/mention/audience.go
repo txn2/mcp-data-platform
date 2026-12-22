@@ -74,8 +74,10 @@ type ListOptions struct {
 //   - prompt: everyone for a persona- or global-scoped prompt, since those are
 //     visible platform-wide; the owner and share recipients for a personal one
 //     (portal.userCanViewPrompt)
-//   - knowledge page and the standalone channel: everyone, since both are open
-//     to any authenticated user (portal.threadKnowledgePageAccess)
+//   - the standalone channel: everyone, since it is open to any authenticated
+//     user
+//   - knowledge page: everyone here; the picker and the mention gate keep the
+//     people who can open the page (internal/portal/threadreach)
 //
 // "Everyone" means the known-users directory rather than any address that
 // parses: a comment must not be able to send mail to an arbitrary recipient.

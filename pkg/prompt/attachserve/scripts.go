@@ -117,7 +117,7 @@ func (r *ScriptResolver) resolveOne(ctx context.Context, ref, email string, admi
 		// A failed read is not a deleted script. Reporting it as missing would
 		// tell the agent the automation is gone when it may be fine.
 		slog.Warn("prompt script references: contract read failed",
-			"script_id", id, "error", err) //nolint:gosec // structured slog of a store error
+			"script_id", id, "error", err)
 		return ResolvedScript{Reference: ref, Availability: UnavailableUnreadable}
 	case c == nil:
 		// A deleted script is the expected case here, not an anomaly: the

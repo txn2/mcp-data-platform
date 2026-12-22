@@ -22,7 +22,7 @@ type CatalogCopies struct {
 // catalogCopies is installed once at startup, like vendorScope: every store
 // instance the platform builds serves the same catalog.
 //
-//nolint:gochecknoglobals // one process-wide decision, like vendorScope
+// One process-wide decision, like vendorScope.
 var catalogCopies atomic.Pointer[CatalogCopies]
 
 // SetCatalogCopies installs it. Until then a citation names exactly the entry

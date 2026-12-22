@@ -165,7 +165,7 @@ func captureSchema(props map[string]any) {
 	sitecapture.LookSchema(props, "capture: ")
 	props["allow_writes"] = map[string]any{keyType: typBool, keyDesc: "capture on dev only: the page's writes to its own application endpoints run as you (a form's save writes its row), and those to /endpoints/<name> at the platform's address as a visitor's, where the endpoint's allowed_origins lists the dev address; each is listed in writes with its status, every other write is still refused. A submission made this way is stored as a real one, so fill values the person can find and remove. The answer's drawn_at is the address the page was drawn at, and settled is false for a page still busy at the deadline, drawn as it stood."}
 	var resource map[string]any
-	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module
+	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource)
 	resource[keyDesc] = "capture: also file the picture as a managed resource, to hand to a person; you must be able to write to the folder."
 	props["resource"] = resource
 }

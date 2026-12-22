@@ -1,4 +1,4 @@
-package apigateway //nolint:revive // adapter types for cross-package wiring
+package apigateway
 
 import (
 	"context"

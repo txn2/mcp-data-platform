@@ -82,7 +82,7 @@ type AdvisoryLocker interface {
 	// (nil, false, nil) when contended (some other replica owns it),
 	// (nil, false, err) on operational failure (DB unreachable).
 	//
-	//nolint:revive // named returns are intentional on this contract
+	// Named returns are intentional on this contract
 	TryLock(ctx context.Context, k Key) (release func(), ok bool, err error)
 }
 
@@ -141,7 +141,7 @@ func advisoryLockKey(k Key) int64 {
 	// #nosec G115 -- intentional reinterpret cast: pg_try_advisory_lock
 	// takes int8 (bigint), and we want the full 64-bit hash space; the
 	// wraparound on the high bit is the desired behavior.
-	return int64(h.Sum64()) //nolint:gosec // see comment
+	return int64(h.Sum64())
 }
 
 // RefresherConfig governs the refresher's cadence and lead times.

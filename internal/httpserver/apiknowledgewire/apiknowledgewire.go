@@ -71,7 +71,7 @@ type Feature struct {
 	enqueue  *notification.Enqueuer
 }
 
-//nolint:gochecknoglobals // one feature per platform: the server and the portal mount reach the same one
+// One feature per platform: the server and the portal mount reach the same one.
 var built sync.Map
 
 // For is the platform's feature, built and installed on the first call. The

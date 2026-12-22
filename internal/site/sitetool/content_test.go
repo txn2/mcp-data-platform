@@ -208,7 +208,7 @@ func TestContent_PatchesSeveralFiles(t *testing.T) {
 
 	done := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{PathPattern: "*.html", Edits: editsOf(t, "<h1>", "<h1 class=top>")}))
 	assert.EqualValues(t, 2, done["files_changed"])
-	first := int(done[fieldVersion].(float64)) //nolint:forcetypeassert,errcheck // the fixture's answer
+	first := int(done[fieldVersion].(float64)) //nolint:errcheck // the fixture's answer
 	assert.NotNil(t, release)
 
 	both := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{BaseVersion: first, Files: []sitepatch.FileEdits{

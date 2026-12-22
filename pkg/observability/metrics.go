@@ -188,7 +188,7 @@ func UpstreamStatus(err error) string {
 // the long-tail (large Trino queries, slow upstream
 // APIs) without wasting series on sub-millisecond buckets.
 //
-//nolint:gochecknoglobals // OTel histogram bounds are config, not state.
+// OTel histogram bounds are config, not state.
 var defaultDurationBuckets = []float64{
 	0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60,
 }
@@ -197,7 +197,7 @@ var defaultDurationBuckets = []float64{
 // edges at 1.5, 2 and 3 seconds around the timeouts senders give up at, so a
 // crossing of a 2 second give-up is visible (#2651).
 //
-//nolint:gochecknoglobals // OTel histogram bounds are config, not state.
+// OTel histogram bounds are config, not state.
 var webhookAckBuckets = []float64{
 	0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 2.5, 3, 5, 10, 30, 60,
 }
@@ -422,7 +422,7 @@ type Metrics struct {
 // available on the same /metrics endpoint without extra wiring.
 func New(cfg Config) (*Metrics, error) {
 	if !cfg.Enabled {
-		// nolint:nilnil // intentional disabled-no-op return; see Record* methods.
+		//nolint:nilnil // intentional disabled-no-op return; see Record* methods.
 		return nil, nil
 	}
 

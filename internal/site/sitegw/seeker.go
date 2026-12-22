@@ -49,7 +49,7 @@ func (g *Gateway) open(ctx context.Context, siteID, cacheKey, objectKey string, 
 // objectSeeker reads an object through ranged GETs, for a file too large to
 // cache: a media file played from the middle costs only the part played.
 type objectSeeker struct {
-	ctx     context.Context //nolint:containedctx // scoped to one request's ServeContent call
+	ctx     context.Context // scoped to one request's ServeContent call
 	objects rangeReader
 	bucket  string
 	key     string

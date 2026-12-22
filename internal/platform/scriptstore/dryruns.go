@@ -93,7 +93,7 @@ func (s *Store) LatestDryRun(ctx context.Context, scriptID string, sourceSHA256 
 		LIMIT 1`, scriptID, sourceSHA256)
 	d, err := scanDryRun(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil //nolint:nilnil // see above
+		return nil, nil //nolint:nilnil // no recorded dry run is an answer the caller words
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read script dry run: %w", err)

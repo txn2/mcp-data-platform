@@ -23,7 +23,7 @@ type Source interface {
 	Plan(ctx context.Context, kind, id string, in attribute.Edit) (Write, error)
 }
 
-//nolint:gochecknoglobals // one process-wide source, installed at startup
+// One process-wide source, installed at startup.
 var source atomic.Pointer[Source]
 
 // Install sets where attributes are read from and written to; nil removes it.

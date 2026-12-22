@@ -392,7 +392,7 @@ func (s *Service) newOutputSink(ctx context.Context, p publication, whole []site
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallelUploads)
 	return &outputSink{
-		s: s, ctx: gctx, siteID: p.st.ID, base: p.base, source: pathIndex(whole), before: pathIndex(p.base.output),
+		s: s, ctx: gctx, siteID: p.st.ID, base: p.base, source: sitetree.Index(whole), before: sitetree.Index(p.base.output),
 		limits: s.cfg().Limits(), dryRun: dryRun, g: g,
 	}
 }
@@ -471,7 +471,7 @@ func (s *Service) treeFS(ctx context.Context, siteID string, files []site.File, 
 		bodies[in.Path] = in.Body
 	}
 	entries := make([]sitefs.Entry, 0, len(files))
-	byPath := pathIndex(files)
+	byPath := sitetree.Index(files)
 	for _, f := range files {
 		entries = append(entries, sitefs.Entry{Path: f.Path, Size: f.Size})
 	}

@@ -69,7 +69,7 @@ func Detect(headers http.Header, body any) *PaginationInfo {
 // between `<` and `>`; everything after the closing `>` up to the
 // next entry's `<` is the relation+parameters.
 //
-//nolint:gochecknoglobals // compiled regex, initialized once
+// Compiled regex, initialized once.
 var paginationLinkRe = regexp.MustCompile(`<([^>]+)>\s*;\s*([^,]+)`)
 
 // paginationFromLinkHeader parses an RFC 5988 Link header looking

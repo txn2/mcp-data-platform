@@ -193,6 +193,9 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 		TracePropagation: true,
 	}
 
+	if err := refusePKCEKey(cfg); err != nil {
+		return Config{}, err
+	}
 	c.Endpoint = getString(cfg, cfgKeyEndpoint)
 	c.AuthMode = getStringDefault(cfg, cfgKeyAuthMode, c.AuthMode)
 	c.Credential = getString(cfg, cfgKeyCredential)
@@ -211,6 +214,23 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+// refusePKCEKey refuses oauth_pkce, at the top level or in the nested oauth
+// block, whatever its value: MCP authorization requires PKCE, so there is
+// nothing for the key to choose (#3238).
+func refusePKCEKey(cfg map[string]any) error {
+	_, set := cfg[connoauth.ConfigKeyPKCE]
+	if nested, ok := cfg["oauth"].(map[string]any); ok && !set {
+		_, short := nested["pkce"]
+		_, long := nested[connoauth.ConfigKeyPKCE]
+		set = short || long
+	}
+	if set {
+		return fmt.Errorf("gateway: %s is not available on an mcp connection: MCP authorization requires PKCE. Remove the key",
+			connoauth.ConfigKeyPKCE)
+	}
+	return nil
 }
 
 // Validate returns an error if the configuration is missing required fields

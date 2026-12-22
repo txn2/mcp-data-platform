@@ -53,6 +53,17 @@ function findInstance(kind: string, name: string): ConnectionInstance | undefine
   return mockConnectionInstances.find((c) => c.kind === kind && c.name === name);
 }
 
+// What the page has saved since it loaded, so a save reads back as the server's
+// does: in the effective list the editor opens from, and in the OAuth status.
+const savedConfigs = new Map<string, Record<string, unknown>>();
+
+export function withSavedConfigs<T extends { kind: string; name: string }>(list: T[]): T[] {
+  return list.map((c) => {
+    const config = savedConfigs.get(`${c.kind}/${c.name}`);
+    return config ? { ...c, config } : c;
+  });
+}
+
 export const connectionInstanceHandlers = [
   // --- Connection instances (DB-managed) ---
   http.get(`${ADMIN_BASE}/connection-instances`, () =>
@@ -85,6 +96,7 @@ export const connectionInstanceHandlers = [
         created_by: existing?.created_by ?? "admin@acme.example.com",
         updated_at: new Date().toISOString(),
       };
+      savedConfigs.set(`${kind}/${name}`, saved.config);
       return HttpResponse.json(saved);
     },
   ),
@@ -189,7 +201,10 @@ export const connectionInstanceHandlers = [
       const kind = String(params["kind"]);
       const name = decodeURIComponent(String(params["name"]));
       const status = mockConnectionOAuthStatus[`${kind}/${name}`];
-      if (status) return HttpResponse.json(status);
+      if (status) {
+        const off = savedConfigs.get(`${kind}/${name}`)?.["oauth_pkce"] === false;
+        return HttpResponse.json(off ? { ...status, pkce_off: true } : status);
+      }
       // Not an OAuth connection: report unconfigured so the card hides itself.
       return HttpResponse.json({
         configured: false,

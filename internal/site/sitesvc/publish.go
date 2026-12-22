@@ -24,12 +24,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
-// redirectsFile and headersFile are data files (site.IsDataFile).
-const (
-	redirectsFile = site.RedirectsFile
-	headersFile   = site.HeadersFile
-)
-
 // Publishing's bounds.
 const (
 	parallelUploads = 8

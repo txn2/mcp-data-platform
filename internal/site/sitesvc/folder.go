@@ -8,6 +8,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefolder"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 )
 
 // folderHold is how long after an environment moved on someone who does not
@@ -37,7 +38,7 @@ func (s *Service) OpenFolder(ctx context.Context, actor Actor, ref site.Ref, rel
 	}
 	return &Folder{
 		Environment: tree.env.Name, Release: tree.rel.Number,
-		Files: under(tree, ref.Path),
+		Files: sitetree.Files(tree.rel, tree.files, ref.Path),
 		Text: func(ctx context.Context, name string) (string, string, error) {
 			return s.textOf(ctx, tree.st.ID, tree.rel, tree.byPath, name)
 		},
@@ -84,7 +85,7 @@ func (s *Service) treeAt(ctx context.Context, current *sourceTree, release int, 
 	if err != nil {
 		return nil, err
 	}
-	return &sourceTree{st: current.st, env: current.env, rel: rel, files: files, byPath: pathIndex(files)}, nil
+	return &sourceTree{st: current.st, env: current.env, rel: rel, files: files, byPath: sitetree.Index(files)}, nil
 }
 
 // servedLately reports whether the environment moved off release within

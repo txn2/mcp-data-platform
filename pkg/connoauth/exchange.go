@@ -41,8 +41,12 @@ type ExchangeInput struct {
 	// `code` query parameter.
 	Code string
 	// CodeVerifier is the PKCE verifier the admin handler stored at
-	// oauth-start time. Required by RFC 7636 §4.5.
+	// oauth-start time. Required by RFC 7636 §4.5 unless WithoutPKCE.
 	CodeVerifier string
+	// WithoutPKCE says the sign-in was started without a challenge, so no
+	// code_verifier is sent. It comes from the pending sign-in, never from
+	// Config: the setting may have changed since the sign-in started.
+	WithoutPKCE bool
 	// RedirectURI must exactly match the redirect_uri used at
 	// oauth-start AND registered with the IdP. Required by RFC 6749
 	// §4.1.3.
@@ -85,6 +89,9 @@ func Exchange(ctx context.Context, in ExchangeInput) (*ExchangeResult, error) {
 		return nil, err
 	}
 	in.Config = cfg
+	sent := secretref.FromContext(ctx)
+	sent.AddCredential("code", in.Code)
+	sent.AddCredential("code_verifier", in.CodeVerifier)
 	res, err := exchangeFilled(ctx, in)
 	return res, redacted(ctx, err)
 }
@@ -120,7 +127,7 @@ func validateExchangeInput(in ExchangeInput) error {
 	if in.Code == "" {
 		return errors.New("connoauth: exchange: authorization code is required")
 	}
-	if in.CodeVerifier == "" {
+	if in.CodeVerifier == "" && !in.WithoutPKCE {
 		return errors.New("connoauth: exchange: PKCE code_verifier is required")
 	}
 	if in.RedirectURI == "" {
@@ -139,7 +146,9 @@ func buildExchangeRequest(ctx context.Context, in ExchangeInput) (*http.Request,
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", in.Code)
 	form.Set("redirect_uri", in.RedirectURI)
-	form.Set("code_verifier", in.CodeVerifier)
+	if !in.WithoutPKCE {
+		form.Set("code_verifier", in.CodeVerifier)
+	}
 	form.Set("client_id", in.Config.ClientID)
 	if in.Config.EndpointAuthStyle == oauth2.AuthStyleInParams {
 		form.Set("client_secret", in.Config.ClientSecret)
@@ -196,7 +205,7 @@ func postExchange(ctx context.Context, client *http.Client, req *http.Request, t
 	}
 	if resp.StatusCode != http.StatusOK {
 		// An identity provider may echo the client id or secret in its
-		// refusal; a value filled from a stored secret is replaced before
+		// refusal; every credential the request carried is replaced before
 		// the body reaches the log, the error or anything reading it (#3016).
 		body = secretref.FromContext(ctx).Bytes(body)
 		slog.WarnContext(ctx, "connoauth: exchange: non-200 from token endpoint",

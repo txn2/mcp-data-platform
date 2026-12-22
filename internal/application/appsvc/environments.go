@@ -384,7 +384,7 @@ func (s *Service) SetEnvironmentRules(ctx context.Context, actor application.Act
 	}
 	// A rule an agent may not loosen is refused before a move, so a call is
 	// done whole or not at all.
-	if loosens(e, r) {
+	if e.Loosens(r) {
 		if err := approved(actor, a, e); err != nil {
 			return nil, err
 		}
@@ -429,12 +429,6 @@ func checkRules(r application.EnvironmentRules) error {
 		}
 	}
 	return nil
-}
-
-// loosens reports whether r takes off a rule e has.
-func loosens(e *application.Environment, r application.EnvironmentRules) bool {
-	return (r.WhoMayRelease != nil && *r.WhoMayRelease == releasepolicy.Anyone && e.WhoMayRelease != releasepolicy.Anyone) ||
-		(r.ReleasedOnly != nil && !*r.ReleasedOnly && e.ReleasedOnly)
 }
 
 // errVarsNotAllowed refuses reading or changing variables to anyone but the

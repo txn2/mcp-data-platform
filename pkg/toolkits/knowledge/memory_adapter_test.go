@@ -73,7 +73,7 @@ func (m *mockMemoryStore) List(_ context.Context, filter memory.Filter) ([]memor
 }
 
 func (*mockMemoryStore) VectorSearch(_ context.Context, _ memory.VectorQuery) ([]memory.ScoredRecord, error) {
-	return nil, nil //nolint:nilnil // mock returns nil for both
+	return nil, nil
 }
 
 func (m *mockMemoryStore) HybridSearch(_ context.Context, q memory.HybridQuery) ([]memory.ScoredRecord, error) {
@@ -87,7 +87,7 @@ func (m *mockMemoryStore) LexicalSearch(_ context.Context, q memory.LexicalQuery
 }
 
 func (*mockMemoryStore) EntityLookup(_ context.Context, _, _, _ string) ([]memory.Record, error) {
-	return nil, nil //nolint:nilnil // mock returns nil for both
+	return nil, nil
 }
 
 func (*mockMemoryStore) MarkStale(_ context.Context, _ []string, _ string) error { return nil }

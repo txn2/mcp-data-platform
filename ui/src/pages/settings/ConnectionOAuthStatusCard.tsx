@@ -128,6 +128,11 @@ function Inner({ kind, name }: { kind: string; name: string }) {
           <Badge variant="muted" className="rounded font-mono text-[11px]">
             authorization_code
           </Badge>
+          {status?.pkce_off && (
+            <Badge variant="warning" className="rounded text-[11px]">
+              PKCE off
+            </Badge>
+          )}
         </div>
         <div className="flex gap-1">
           <Button

@@ -194,7 +194,7 @@ func (q *Queue) claim(ctx context.Context) (*Check, error) {
 		RETURNING `+checkColumns, fmt.Sprintf("%d seconds", int((q.timeout+5*time.Minute).Seconds())))
 	c, err := scanCheck(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil //nolint:nilnil // nothing queued
+		return nil, nil //nolint:nilnil // an empty queue is an answer, not a failure
 	}
 	if err != nil {
 		return nil, fmt.Errorf("claiming a type check: %w", err)

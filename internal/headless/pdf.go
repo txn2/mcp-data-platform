@@ -47,7 +47,7 @@ func (rs *render) printPDF(ctx context.Context, session string) ([]byte, error) 
 	// The stream belongs to the page's session, and only that session can
 	// read or close it.
 	defer func() {
-		_ = rs.c.call(context.WithoutCancel(ctx), session, "IO.close", map[string]any{"handle": res.Stream}, nil) //nolint:errcheck // the context's disposal releases it too
+		_ = rs.c.call(context.WithoutCancel(ctx), session, "IO.close", map[string]any{"handle": res.Stream}, nil)
 	}()
 	return rs.readStream(ctx, session, res.Stream)
 }

@@ -340,7 +340,7 @@ func redirectOrigin(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-//nolint:gochecknoglobals // parsed once; the template is constant.
+// Parsed once; the template is constant.
 var consentTemplate = template.Must(template.New("consent").Parse(consentHTML))
 
 // consentHTML is the consent page and the ended page, per the approved

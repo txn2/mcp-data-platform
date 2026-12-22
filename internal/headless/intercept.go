@@ -162,7 +162,7 @@ func (rs *render) refuseWrite(ctx context.Context, at pausedAt, method string, u
 	reason := WriteRefused(method)
 	if !strings.EqualFold(u.Host, rs.host) {
 		rs.drawn.answered(at.session, at.requestID, 0, reason)
-		_ = rs.c.call(ctx, at.session, "Fetch.failRequest", map[string]any{keyRequestID: at.requestID, keyErrorReason: "BlockedByClient"}, nil) //nolint:errcheck // see fulfill
+		_ = rs.c.call(ctx, at.session, "Fetch.failRequest", map[string]any{keyRequestID: at.requestID, keyErrorReason: "BlockedByClient"}, nil) // a request whose page is gone has nobody to answer
 		return
 	}
 	rs.fulfill(ctx, nil, at.session, at.requestID, reply{
@@ -466,7 +466,7 @@ func (rs *render) fulfill(ctx context.Context, b *budget, session, requestID str
 		dst = base64.StdEncoding.AppendEncode(dst, r.body)
 		return append(dst, `"}`...)
 	}}
-	_ = rs.c.callWith(ctx, session, "Fetch.fulfillRequest", params, nil) //nolint:errcheck // a request whose page is gone has nobody to answer
+	_ = rs.c.callWith(ctx, session, "Fetch.fulfillRequest", params, nil)
 }
 
 // header is one response header of Fetch.fulfillRequest.
@@ -486,11 +486,11 @@ type fulfillParams struct {
 // refuse fails a request the page is not allowed to make.
 func (rs *render) refuse(ctx context.Context, session, requestID string) {
 	rs.drawn.answered(session, requestID, 0, "refused")
-	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "BlockedByClient"}, nil) //nolint:errcheck // see fulfill
+	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "BlockedByClient"}, nil) // a request whose page is gone has nobody to answer
 }
 
 // fail fails a request the platform tried and could not complete.
 func (rs *render) fail(ctx context.Context, session, requestID string) {
 	rs.drawn.answered(session, requestID, 0, "could not be fetched")
-	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "Failed"}, nil) //nolint:errcheck // see fulfill
+	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "Failed"}, nil) // a request whose page is gone has nobody to answer
 }

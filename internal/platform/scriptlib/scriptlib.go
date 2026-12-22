@@ -83,7 +83,7 @@ type Namespaced interface {
 	Admit(ctx context.Context, name string) string
 }
 
-//nolint:gochecknoglobals // one process-wide store, installed at startup like the outbound recorder
+// One process-wide store, installed at startup like the outbound recorder.
 var namespaced atomic.Pointer[Namespaced]
 
 // SetNamespaced installs where vendor libraries are read from. Until one is
@@ -433,7 +433,7 @@ func (l *loader) resource(module string) (starlark.StringDict, error) {
 // resourceLoadErr is what a res: load gets wrong: a module naming no file,
 // or a name other than text taken from it.
 func resourceLoadErr(ld *syntax.LoadStmt, module string) error {
-	if strings.Count(strings.TrimPrefix(module, ResourcePrefix), "/") < 2 { //nolint:mnd // library, folder, file
+	if strings.Count(strings.TrimPrefix(module, ResourcePrefix), "/") < 2 { // library, folder, file
 		return fmt.Errorf("load(%q) names no file: a resource is loaded as \"res:<library>/<path>/<file>\", "+
 			"its mcp:// address after the scheme, as load(\"res:global/flows/sync/page.js\", PAGE_JS = \"text\")", module)
 	}

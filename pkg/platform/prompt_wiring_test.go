@@ -33,7 +33,7 @@ func (m *wiringPromptStore) Create(_ context.Context, p *prompt.Prompt) error {
 }
 
 func (m *wiringPromptStore) Get(_ context.Context, name string) (*prompt.Prompt, error) {
-	return m.prompts[name], nil //nolint:nilnil // interface contract
+	return m.prompts[name], nil
 }
 
 func (m *wiringPromptStore) GetPersonal(_ context.Context, ownerEmail, name string) (*prompt.Prompt, error) {
@@ -83,7 +83,7 @@ func (m *wiringPromptStore) DeleteByID(_ context.Context, id string) error {
 	return nil
 }
 
-func (m *wiringPromptStore) List(_ context.Context, f prompt.ListFilter) ([]prompt.Prompt, error) { //nolint:revive // interface impl
+func (m *wiringPromptStore) List(_ context.Context, f prompt.ListFilter) ([]prompt.Prompt, error) {
 	var out []prompt.Prompt
 	for _, p := range m.prompts {
 		if f.Scope != "" && p.Scope != f.Scope {

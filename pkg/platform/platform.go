@@ -161,7 +161,7 @@ const logKeyError = "error"
 // Source constants for personas and other config resources.
 const (
 	SourceFile     = "file"
-	SourceDatabase = "database" //nolint:goconst // same value as SessionStoreDatabase but different semantic domain
+	SourceDatabase = "database"
 	SourceBoth     = "both"
 )
 

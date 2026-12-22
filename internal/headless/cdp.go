@@ -199,7 +199,7 @@ func (c *conn) shut() {
 
 // close ends the connection. It is safe to call more than once.
 func (c *conn) close() {
-	_ = c.ws.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // best-effort close
+	_ = c.ws.Close(websocket.StatusNormalClosure, "")
 	c.end()
 	c.shut()
 }

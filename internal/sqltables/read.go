@@ -6,7 +6,7 @@ import "strings"
 // (SELECT, WITH, VALUES, TABLE), SHOW and DESCRIBE. EXPLAIN reads too, unless
 // it is EXPLAIN ANALYZE, which runs the statement it explains (IsRead).
 //
-//nolint:gochecknoglobals // a read-only lookup set.
+// A read-only lookup set.
 var readKinds = map[string]bool{
 	wordSelect: true, wordWith: true, wordValues: true, wordTable: true,
 	wordShow: true, wordDescribe: true,

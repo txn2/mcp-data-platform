@@ -474,6 +474,10 @@ func TestIssue3201_AFileTheCallerCannotOpenIsRefusedLikeOneThatIsNotThere(t *tes
 	} {
 		one := s.refused(owner, "api_invoke_endpoint", "a file of someone else's", args("mcp:asset:"+theirs))
 		none := s.refused(owner, "api_invoke_endpoint", "no file", args("mcp:asset:"+absent))
+		// With platform feedback on, a session's second refusal also says how to
+		// report a block (#2885), whichever file it is about.
+		one, _, _ = strings.Cut(one, " "+issue2885Refusal)
+		none, _, _ = strings.Cut(none, " "+issue2885Refusal)
 		if !strings.Contains(one, unread3201) || strings.ReplaceAll(one, theirs, absent) != none {
 			t.Errorf("a file the caller cannot open answers\n%s\nand none at all\n%s", one, none)
 		}

@@ -37,6 +37,7 @@ TestIssue1714_TheOtherReplicaServesEveryGraphQLToolAtOnce deadline unchanged, as
 TestIssue1714_TheOtherReplicaTakesAReReadAtOnce deadline unchanged, as above
 TestIssue1715_ACreatedKeyIsListedAndAuthenticatesOnTheOtherReplica deadline unchanged: the next request on the other replica
 TestIssue1745_ListConnectionsReportsTheCatalogAndItsSurface deadline unchanged: the next request on the other replica
+TestIssue3013_TheBasePathChangesAlone deadline polls each spec change to 10s: the other replica serves it once the reload announcement arrives (#3230)
 TestIssue1746_TheOtherReplicaBrowsesAConnectionAtOnce deadline unchanged: the next request on the other replica
 TestIssue1746_TheOtherReplicaDiscoversAConnectionAtOnce deadline unchanged: the next request on the other replica
 TestIssue1746_TheOtherReplicaInvokesAConnectionAtOnce deadline unchanged: the next request on the other replica

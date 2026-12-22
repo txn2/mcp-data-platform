@@ -8,7 +8,45 @@ on:
 permissions: {}  # Restrict default token permissions
 
 jobs:
+  # The last final release's image and this tag's build on one database, one
+  # after the other and side by side (#2715). A failure means nothing is
+  # released: what a deployment stored would not survive the upgrade.
+  upgrade:
+    name: Upgrade from the last release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Nothing is removed unlisted
+        run: make surface-check
+
+      - name: Upgrade the last release's database
+        run: make upgrade-test
+
+      - name: Keep the releases' logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-logs
+          path: build/upgrade/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
   release:
+    needs: [upgrade]
     runs-on: ubuntu-latest
     permissions:
       contents: write

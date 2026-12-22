@@ -74,7 +74,7 @@ func (c Checker) Decide(ctx context.Context, actor approval.Actor, ch Change) (*
 		return nil, err
 	}
 	if !held(actor, name, env) {
-		return nil, nil //nolint:nilnil // goes ahead
+		return nil, nil //nolint:nilnil // a nil request means the change goes ahead
 	}
 	return c.request(ctx, actor, st, name, idp)
 }

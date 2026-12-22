@@ -148,7 +148,7 @@ func IsGzipName(name string) bool {
 // blockReader reads an object front to back, fetching streamBlock bytes at a
 // time by ranged read and answering reads of any size from the block it holds.
 type blockReader struct {
-	ctx    context.Context //nolint:containedctx // an io.Reader carries no context of its own
+	ctx    context.Context // an io.Reader carries no context of its own
 	store  RangeGetter
 	bucket string
 	key    string

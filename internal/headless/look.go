@@ -84,7 +84,7 @@ func shownSelector(sel string) string {
 // jsString is s as a JavaScript string literal. JSON's encoding is one, with
 // the characters that would end a script escaped.
 func jsString(s string) string {
-	b, _ := json.Marshal(s) //nolint:errcheck,errchkjson // a string always encodes
+	b, _ := json.Marshal(s)
 	return string(b)
 }
 

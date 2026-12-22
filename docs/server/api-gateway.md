@@ -602,6 +602,8 @@ On a connection name a replica does not hold, it now reads the connection store 
 
 Nothing about a connection is derived per replica, so there is nothing to reconcile beyond the read: a connection's specs and operation embeddings are keyed on its catalog, not on the connection, and every replica reads the same catalog rows. This is the same resolution the `graphql` kind has had since #1714, in one shared implementation rather than two. Each replica holds those embeddings in memory, read when it builds the connection, and an embed pass runs on one replica: when it finishes, that replica reloads the catalog's connections and announces it over the reload bus, so every replica ranks semantically from then on rather than only the one that ran the pass (#2276).
 
+A change to something a replica already holds is different. When a catalog's spec or a connection is edited, the replica that served the save uses the new version before it answers. The others go on using the version they hold until the reload announcement reaches them, normally within milliseconds and later when a replica is busy (#3230). A call made straight after a save can therefore still be served by the previous version. A script or test that edits a spec and then calls it should repeat the call until it sees the change, up to a limit.
+
 ### Auth modes
 
 | `auth_mode` | What it sends |
@@ -617,6 +619,10 @@ Nothing about a connection is derived per replica, so there is nothing to reconc
 | `mtls` | No header. Authentication happens at the TLS handshake (RFC 5246 / 8446) via the configured client certificate. Used by upstreams that map the cert's subject DN to an internal user identity (service mesh peers, PKI-fronted internal APIs, healthcare integration engines, financial messaging endpoints, FedRAMP services, etc.). |
 
 The OAuth config keys (`oauth_grant`, `oauth_token_url`, `oauth_authorization_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_scope`, `oauth_prompt`, `oauth_endpoint_auth_style`) are shared with every other toolkit kind, so an OAuth connection is configured the same way regardless of kind. `oauth_scope` is a single space-delimited string (the OAuth 2.0 wire form).
+
+`oauth_pkce` (boolean, default `true`) is for the `authorization_code` grant on `api` and `graphql` connections (#3238). Some providers document PKCE only for native apps and refuse a web app's token request that carries a `code_verifier`, often as `invalid_client` although the id and secret are right. With `oauth_pkce: false` the authorization URL carries no `code_challenge` and the token request no `code_verifier`; the callback is still accepted only with the state token Connect issued, once and within 10 minutes, and the client still authenticates as `oauth_endpoint_auth_style` says. That is weaker than PKCE, so turn it off only for a provider that refuses it: `oauth-status` then reports `pkce_off`, and the connection's page shows **PKCE off**. A sign-in already under way finishes as it started when the setting changes. A value that is not a boolean is refused, the other grants ignore the key, and an `mcp` connection refuses it, because MCP authorization requires PKCE.
+
+A credential a token request sends (the client secret, the code, the verifier, the refresh token) that the provider repeats in its refusal is replaced with `[REDACTED:<name>]` before the refusal reaches a log, an error or the callback page.
 
 The OAuth 2.1 authorization-code grant completes via the platform's shared `/api/v1/admin/oauth/callback` endpoint, the same path the MCP gateway uses. Register that exact callback URL with the upstream IdP.
 

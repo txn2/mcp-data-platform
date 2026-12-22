@@ -173,7 +173,7 @@ func writeEntry(ctx context.Context, zw *zip.Writer, name string, e Entry) error
 
 // ctxReader stops a copy when its context ends.
 type ctxReader struct {
-	ctx context.Context //nolint:containedctx // bounds one io.Copy
+	ctx context.Context // bounds one io.Copy
 	r   io.Reader
 }
 

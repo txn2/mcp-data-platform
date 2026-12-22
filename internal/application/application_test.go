@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 func TestValidate(t *testing.T) {
@@ -58,4 +60,18 @@ func TestSchemaPartID(t *testing.T) {
 	assert.Equal(t, [2]string{"", "shop"}, [2]string{conn, schema})
 	assert.True(t, ValidKind(KindSchema))
 	assert.Contains(t, Kinds, KindSchema)
+}
+
+// TestLoosens: a change loosens an environment when it takes off a rule the
+// environment has, and only then.
+func TestLoosens(t *testing.T) {
+	anyone := EnvironmentRules{WhoMayRelease: new(releasepolicy.Anyone)}
+	held := &Environment{Name: "prod", WhoMayRelease: releasepolicy.People, ReleasedOnly: true}
+	assert.True(t, held.Loosens(anyone))
+	assert.True(t, held.Loosens(EnvironmentRules{ReleasedOnly: new(false)}))
+	assert.False(t, held.Loosens(EnvironmentRules{ReleasedOnly: new(true)}))
+	assert.False(t, held.Loosens(EnvironmentRules{WhoMayRelease: new(releasepolicy.People)}))
+	open := &Environment{Name: "prod", WhoMayRelease: releasepolicy.Anyone}
+	assert.False(t, open.Loosens(anyone))
+	assert.False(t, open.Loosens(EnvironmentRules{ReleasedOnly: new(false)}))
 }

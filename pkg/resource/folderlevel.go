@@ -30,7 +30,7 @@ func buildFolderLevel(filter Filter, parent string) (query string, args []any) {
 		// position is an int.
 		stored += fmt.Sprintf(" AND (path = $%d OR path LIKE $%d)", next, next+1)
 		args = append(args, parent, likePrefix(parent)+"/%")
-		rest = fmt.Sprintf("substr(path, %d)", len(parent)+2) //nolint:mnd // past the parent and its slash
+		rest = fmt.Sprintf("substr(path, %d)", len(parent)+2) // past the parent and its slash
 	}
 	// #nosec G202 -- the only interpolations are the scope predicates, whose
 	// values are bound as parameters, and an int position.
@@ -60,7 +60,7 @@ func buildFolderLevel(filter Filter, parent string) (query string, args []any) {
 // FolderLevel returns the folders directly inside parent, and, when parent is
 // a folder, the parent itself first with its own totals, so a view standing
 // in it reads its count from the same answer.
-func (s *postgresStore) FolderLevel(ctx context.Context, filter Filter, parent string) ([]Folder, error) { //nolint:revive // interface impl
+func (s *postgresStore) FolderLevel(ctx context.Context, filter Filter, parent string) ([]Folder, error) {
 	if len(filter.Scopes) == 0 && !filter.AllScopes {
 		return nil, nil
 	}

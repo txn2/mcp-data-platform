@@ -30,6 +30,7 @@ import (
 var allowlistedIntegrationDirs = map[string]string{
 	"test/e2e":        "manual e2e suite against an assembled server and its upstreams; a nightly is #880 finding 3.4",
 	"test/smoke":      "manual post-deploy smoke against a running MCP server (requires MCP_API_KEY)",
+	"test/upgrade":    "the last release upgraded to this tree in containers: run by `make upgrade-test`, in the release workflow before the build and in the E2E Nightly (#2715)",
 	"test/acceptance": "per-ticket acceptance suite against a running platform (make dev): run by `make acceptance` and nightly through `make acceptance-release`, each changed ticket's run required by `make verify-release`; a test here fails, never skips, when no server answers",
 }
 
@@ -37,6 +38,7 @@ var allowlistedIntegrationDirs = map[string]string{
 // single integration-tagged test that cannot run under `make test-realdb`.
 var allowlistedIntegrationFuncs = map[string]string{
 	"pkg/platform/integration_embedjobs_realollama_test.go::TestEmbedJobs_RealOllama_BatchedPathCompletes": "requires a live Ollama container + model pull; too heavy for the per-commit RealDB gate",
+	"test/toolsurface/lastrelease_integration_test.go::TestNothingIsRemovedUnlisted":                       "needs a checkout of the last final release: run by `make surface-check`, in the local gate and CI (#2715)",
 }
 
 // TestIntegrationTestsAreExecuted walks the module for integration-tagged test

@@ -421,7 +421,7 @@ type reply struct {
 // connections idle, the test server closes them when it shuts down and no
 // client port is held.
 //
-//nolint:gochecknoglobals // one client for every test in the package, so their connections are pooled the same way.
+// One client for every test in the package, so their connections are pooled the same way.
 var testClient = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 1024}}
 
 // send sends req and closes the response body before returning its status

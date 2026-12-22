@@ -71,8 +71,10 @@ func TestWaitError_NamesTheLimitAndTheWait(t *testing.T) {
 	if !errors.As(err, &we) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v", err)
 	}
-	if waited < 30*time.Millisecond {
-		t.Errorf("waited %v", waited)
+	// The deadline's clock starts before Acquire's, so the wait it reports can
+	// be shorter than the timeout; it is what the error carries.
+	if waited <= 0 || waited != we.Waited {
+		t.Errorf("waited %v, and the error says %v", waited, we.Waited)
 	}
 	for _, want := range []string{`connection "billing"'s 1 call slots (max_concurrent_calls)`, "the call's time ran out first", "waited "} {
 		if !strings.Contains(err.Error(), want) {

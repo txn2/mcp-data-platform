@@ -349,7 +349,7 @@ func property(item any, key string) any {
 
 // noTarget is where's target left out: the one-argument form keeps items whose
 // value at key holds.
-var noTarget = &struct{}{} //nolint:gochecknoglobals // a sentinel
+var noTarget = &struct{}{} // a sentinel
 
 // where is the stock filter, its key and target matched through marks.
 func where(list []any, key string, target func(any) any) []any {

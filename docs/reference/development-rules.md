@@ -75,3 +75,15 @@ maintainability gates") describes each one and what to do when it fails.
 The tests hold each table equal to the tree. `make ratchet-check`, a step of
 `make verify` and of CI, compares the tables with the merge base, so a change
 that edits a table together with the code still fails.
+
+## Upgrades
+
+[API Stability](../library/stability.md#upgrading-from-the-last-release) states
+these to operators.
+
+| Rule | Gate | What the gate checks |
+|---|---|---|
+| A database the last release wrote works in this one | `make upgrade-test` | The last final release's image writes one of each thing a deployment stores; this tree's build reads it all back, runs the schedule and uses the stored secret, which is then searched for in every answer, both logs and a dump of the database. In the release workflow before anything is built, and in the E2E Nightly. |
+| A migration leaves the schema usable by the previous release | `make upgrade-test` | The previous release answers reads and writes while this one's migrations apply beside it, and after, with no call failing. |
+| A release removes nothing unlisted | `make surface-check` `make upgrade-test` | Routes, configuration keys and tools against the last final release, less what `test/toolsurface/removed-surface.txt` names. |
+| A configuration key is accepted for one more minor release after it is renamed | `TestConfigKeys` | Every key the file accepts is in `pkg/platform/testdata/config-keys.txt`; one that goes needs a `retired` line, and a file using it has to start and say `deprecated_key`. |

@@ -1,0 +1,90 @@
+# The configuration both releases run on in the upgrade test (#2715): one a
+# deployment would write, with every toolkit on, so tools/list carries every
+# tool there is to compare. It is written for the release being upgraded FROM,
+# and the candidate starts on it unchanged.
+#
+# toolkits.trino and toolkits.appdb name servers that do not run: a tool is
+# listed whether or not its server answers.
+apiVersion: v1
+server:
+  name: upgrade-test
+  transport: http
+  address: ":8080"
+auth:
+  api_keys:
+    enabled: true
+    keys:
+      - key: "${UPGRADE_API_KEY}"
+        name: admin
+        email: admin@example.com
+        roles: [admin]
+sessions:
+  store: database
+database:
+  dsn: "postgres://platform:platform@postgres:5432/platform?sslmode=disable"
+personas:
+  admin:
+    display_name: Administrator
+    roles: [admin]
+    tools: {allow: ["*"]}
+    connections: {allow: ["*"]}
+admin:
+  enabled: true
+  persona: admin
+toolkits:
+  trino:
+    enabled: true
+    instances:
+      warehouse: {host: trino.invalid, port: 8080, user: upgrade, catalog: memory, schema: default}
+      scratch:
+        host: trino.invalid
+        port: 8080
+        user: upgrade
+        catalog: memory
+        schema: default
+        read_only: false
+        scratch: {catalog: memory, schema: default}
+    default: warehouse
+    config: {read_only: false}
+  s3:
+    enabled: true
+    instances:
+      store: &store
+        endpoint: "http://objects:8333"
+        region: us-east-1
+        access_key_id: admin
+        secret_access_key: admin_secret
+        use_path_style: true
+    default: store
+  mcp:
+    enabled: true
+  appdb:
+    enabled: true
+    instances:
+      orders: {host: appdb.invalid, port: 5432, database: orders, user: orders, password: orders, sslmode: disable}
+    default: orders
+portal:
+  enabled: true
+  public_base_url: "http://localhost:8080"
+  s3_connection: store
+  s3_bucket: portal-assets
+resources:
+  managed:
+    enabled: true
+    s3_connection: store
+    s3_bucket: managed-resources
+memory:
+  embedding: {provider: noop}
+knowledge:
+  enabled: true
+  apply: {enabled: true}
+audit:
+  enabled: true
+  log_tool_calls: true
+scripts:
+  worker: {enabled: true}
+sites:
+  pages_domain: pages.localhost
+rate_limit:
+  requests_per_minute: 60000
+  burst: 5000

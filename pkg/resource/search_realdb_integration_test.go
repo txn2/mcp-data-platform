@@ -195,7 +195,7 @@ func TestResourceSearch_RealDB_HybridArm(t *testing.T) {
 	}
 
 	scored, err := store.(Searcher).Search(ctx, SearchQuery{
-		Embedding: unitQueryVector(768), //nolint:mnd // the schema's vector dimensionality
+		Embedding: unitQueryVector(768), // the schema's vector dimensionality
 		QueryText: "margin definitions",
 		Scopes:    []ScopeFilter{{Scope: ScopeGlobal}},
 	})
@@ -316,7 +316,7 @@ func TestResourceSearch_RealDB_AFileIsFoundByTheWordsOfItsName(t *testing.T) {
 
 	for _, query := range []string{"acceptance 1627 1792487495133911000", name, "q3 2024 report", "q3-2024-report.csv"} {
 		got, err := store.(Searcher).Search(ctx, SearchQuery{
-			Embedding: unitQueryVector(768), //nolint:mnd // the schema's vector dimensionality
+			Embedding: unitQueryVector(768), // the schema's vector dimensionality
 			QueryText: query, Scopes: scopes, Limit: 25,
 		})
 		require.NoError(t, err)

@@ -249,7 +249,7 @@ func TestFilter_EffectiveLimit(t *testing.T) {
 		{"zero defaults", 0, DefaultLimit},
 		{"negative defaults", -5, DefaultLimit},
 		{"over max caps", MaxLimit + 50, MaxLimit},
-		{"valid passthrough", 42, 42}, //nolint:revive // test value
+		{"valid passthrough", 42, 42},
 		{"exact max", MaxLimit, MaxLimit},
 		{"exact default", DefaultLimit, DefaultLimit},
 	}

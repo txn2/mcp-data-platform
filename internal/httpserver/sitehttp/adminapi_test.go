@@ -99,7 +99,7 @@ func (f *adminFixture) expectSites(names ...string) {
 }
 
 func (f *adminFixture) expectSavedSettings(s siteconfig.Settings) {
-	raw, _ := json.Marshal(s) //nolint:errchkjson // a struct of plain fields
+	raw, _ := json.Marshal(s) // a struct of plain fields
 	f.mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).
 		WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow(raw, adminEmail, stamp))
 }

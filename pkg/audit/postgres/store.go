@@ -31,7 +31,7 @@ import (
 var auditMaintenanceLockKey = func() int64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte("mcp-data-platform:audit_logs:maintenance"))
-	return int64(h.Sum64()) //nolint:gosec // G115: postgres advisory lock keys are bigint; bit pattern preserved
+	return int64(h.Sum64())
 }()
 
 const (

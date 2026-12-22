@@ -129,7 +129,7 @@ func (s *Source) resolveContentText(ctx context.Context, id string, row Row) str
 		return ""
 	default:
 		slog.WarnContext(ctx, "resource index: blob read failed; leaving the content pass owed for the next sweep",
-			logKeyResourceID, id, "error", err) //nolint:gosec // structured slog of a store error
+			logKeyResourceID, id, "error", err)
 		return row.ContentText
 	}
 
@@ -163,7 +163,7 @@ func (s *Source) settleContent(ctx context.Context, id string, row Row, next str
 	}
 	if err := s.store.SetContentText(ctx, id, next); err != nil {
 		slog.WarnContext(ctx, "resource index: persisting extracted content failed",
-			logKeyResourceID, id, "error", err) //nolint:gosec // structured slog of a store error
+			logKeyResourceID, id, "error", err)
 	}
 }
 

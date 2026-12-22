@@ -30,7 +30,7 @@ func staticBlog(t *testing.T) (*Service, *fakeContent, map[string]site.File) {
 	require.NoError(t, err)
 	served, err := store.Files(context.Background(), store.releases[siteID][0].ID)
 	require.NoError(t, err)
-	return svc, content, pathIndex(served)
+	return svc, content, sitetree.Index(served)
 }
 
 func toPost(svc *Service) (*Published, error) {

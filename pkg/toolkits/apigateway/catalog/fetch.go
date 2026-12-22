@@ -201,7 +201,7 @@ func ParseSpec(raw string) (*openapi3.T, error) {
 // larger than the budget is parsed alone.
 const parseBudget = 16 << 20
 
-//nolint:gochecknoglobals // one budget per process
+// One budget per process.
 var parseSlots = semaphore.NewWeighted(parseBudget)
 
 // acquireParse waits for n bytes of the parse budget and returns its release.
@@ -563,7 +563,7 @@ func FetchFromURL(ctx context.Context, urlStr string, opts FetchOptions) (*Fetch
 // options name none applies: the admin API's spec creation and the refresh
 // alike (#2483).
 //
-//nolint:gochecknoglobals // one process-wide operator setting, like outbound's default recorder
+// One process-wide operator setting, like outbound's default recorder.
 var defaultPrivateCIDRs atomic.Pointer[[]netip.Prefix]
 
 // SetAllowPrivateCIDRs installs the operator's private prefixes as every

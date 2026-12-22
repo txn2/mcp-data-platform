@@ -196,7 +196,7 @@ func TestPublish_RedirectsAreReadAndNotServed(t *testing.T) {
 	assert.Equal(t, 1, got.Release.FileCount, "the map is not a file of the release")
 	assert.NotContains(t, strings.Join(objects.keys(), ","), "_redirects")
 	for _, f := range store.releases[siteID][0].Files {
-		assert.NotEqual(t, redirectsFile, f.Path)
+		assert.NotEqual(t, site.RedirectsFile, f.Path)
 	}
 
 	noMap, err := svc.Publish(context.Background(), owner, publishReq(page("index.html")))

@@ -166,7 +166,7 @@ func withCapture(props map[string]any) {
 		schemaDescription: "capture: the picture's format, png (the default), jpeg or webp. export (required): pdf, printed by the platform with scripts run and declared references inlined (an HTML asset), or html, one self-contained file with every declared reference inlined that opens from disk (an HTML or JSX asset).",
 	}
 	var resource map[string]any
-	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module
+	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource)
 	resource[schemaDescription] = "export: the managed resource the file is filed as; you must be able to write to the folder. Default: your own library, in exports/, named after the asset with .pdf or .html. capture: also file the one picture there (named after the asset with its format's extension by default); the same address again writes its next version."
 	props["resource"] = resource
 }

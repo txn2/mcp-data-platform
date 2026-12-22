@@ -484,9 +484,9 @@ func requestPostLogoutRedirect(r *http.Request, fallback string) string {
 // tokenResponse holds the token endpoint response.
 type tokenResponse struct {
 	AccessToken  string `json:"access_token"`  // #nosec G117 -- token from OIDC provider
-	IDToken      string `json:"id_token"`      //nolint:tagliatelle // OIDC standard field name
-	TokenType    string `json:"token_type"`    //nolint:tagliatelle // OIDC standard field name
-	ExpiresIn    int    `json:"expires_in"`    //nolint:tagliatelle // OIDC standard field name
+	IDToken      string `json:"id_token"`      // OIDC standard field name
+	TokenType    string `json:"token_type"`    // OIDC standard field name
+	ExpiresIn    int    `json:"expires_in"`    // OIDC standard field name
 	RefreshToken string `json:"refresh_token"` // #nosec G117 -- token from OIDC provider
 }
 

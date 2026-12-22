@@ -16,7 +16,7 @@ import (
 // each with what it holds instead. A column named *_key that is neither here
 // nor read by a reference query fails TestEveryObjectKeyColumnIsAReference.
 //
-//nolint:gochecknoglobals // a read-only table.
+// A read-only table.
 var notObjectKeys = map[string]string{
 	"idempotency_key": "a caller's retry token",
 	"item_key":        "an integration item's identity within its operation",

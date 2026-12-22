@@ -124,7 +124,7 @@ func (*mockExportSemanticProvider) GetGlossaryTerm(_ context.Context, _ string) 
 }
 
 func (*mockExportSemanticProvider) SearchTables(_ context.Context, _ semantic.SearchFilter) ([]semantic.TableSearchResult, error) {
-	return nil, nil //nolint:nilnil // mock
+	return nil, nil
 }
 
 func (*mockExportSemanticProvider) Close() error { return nil }
@@ -159,7 +159,7 @@ func newTestExportToolkit(assetStore ExportAssetStore, versionStore ExportVersio
 }
 
 func buildExportRequest(args map[string]any) *mcp.CallToolRequest {
-	rawArgs, _ := json.Marshal(args) //nolint:errcheck // test helper
+	rawArgs, _ := json.Marshal(args)
 	return &mcp.CallToolRequest{
 		Params: &mcp.CallToolParamsRaw{
 			Name:      "trino_export",

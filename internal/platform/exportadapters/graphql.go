@@ -41,7 +41,7 @@ func NewGraphQLExporter(assets portal.AssetStore, versions portal.VersionStore, 
 	return &GraphQLExporter{assetStore: assets, versionStore: versions, shareStore: shares, baseURL: baseURL, capture: capture}
 }
 
-func (e *GraphQLExporter) InsertExportAsset(ctx context.Context, asset graphqlkit.ExportAsset) error { //nolint:dupl,revive // implements graphql.ExportAssetStore; mirrors APIExporter over a distinct field-identical DTO (see package doc)
+func (e *GraphQLExporter) InsertExportAsset(ctx context.Context, asset graphqlkit.ExportAsset) error { //nolint:revive // implements graphql.ExportAssetStore; mirrors APIExporter over a distinct field-identical DTO (see package doc)
 	if err := e.assetStore.Insert(ctx, portal.Asset{
 		ID:          asset.ID,
 		OwnerID:     asset.OwnerID,

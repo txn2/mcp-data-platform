@@ -75,7 +75,7 @@ type handler struct {
 	cfg Config
 	// run is the background context a reclassification outlives its request
 	// on.
-	run context.Context //nolint:containedctx // the lifetime of a reclassification started by a request
+	run context.Context // the lifetime of a reclassification started by a request
 }
 
 // Mount registers the routes over the platform's database: the counts read
@@ -180,13 +180,13 @@ func (h *handler) finish(res resourcereclass.ReclassifyResult, err error) {
 	if err != nil {
 		failure = err.Error()
 		if !errors.Is(err, resourcereclass.ErrReclassifyRunning) {
-			slog.Error("resource index: reclassification failed", "error", err) //nolint:gosec // structured slog of a store error
+			slog.Error("resource index: reclassification failed", "error", err)
 		}
 	} else {
 		slog.Info("resource index: reclassification finished",
 			"examined", res.Examined, "changed", res.Changed, "cleared", res.Cleared)
 	}
 	if err := h.cfg.Runs.Finish(h.run, res, failure); err != nil {
-		slog.Error("resource index: recording the reclassification's end failed", "error", err) //nolint:gosec // structured slog of a store error
+		slog.Error("resource index: recording the reclassification's end failed", "error", err)
 	}
 }

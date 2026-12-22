@@ -100,11 +100,10 @@ var Annotations = map[string]Expectation{
 	// change them and named them as already correct; the rows are here so
 	// that claim is asserted rather than assumed, and so an upstream upgrade
 	// that drops one is caught where a user would feel it.
-	"trino_query":            {ReadOnly: true},
-	"trino_browse":           {ReadOnly: true},
-	"trino_describe_table":   {ReadOnly: true},
-	"trino_list_connections": {ReadOnly: true},
-	"trino_execute":          {Destructive: true},
+	"trino_query":          {ReadOnly: true},
+	"trino_browse":         {ReadOnly: true},
+	"trino_describe_table": {ReadOnly: true},
+	"trino_execute":        {Destructive: true},
 }
 
 // ActionEnums are the verbs each action tool's schema advertises (#1827),

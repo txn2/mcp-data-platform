@@ -117,16 +117,16 @@ func (s *PostgresStore) List(ctx context.Context, f Filter) ([]Event, error) {
 	// in args. gosec's pattern match can't see that distinction.
 	if f.Kind != "" {
 		args = append(args, f.Kind)
-		q += fmt.Sprintf(" AND connection_kind = $%d", len(args)) //nolint:gosec // see G202 note
+		q += fmt.Sprintf(" AND connection_kind = $%d", len(args))
 	}
 	if f.Name != "" {
 		args = append(args, f.Name)
-		q += fmt.Sprintf(" AND connection_name = $%d", len(args)) //nolint:gosec // see G202 note
+		q += fmt.Sprintf(" AND connection_name = $%d", len(args))
 	}
 	if !f.Since.IsZero() {
 		args = append(args, f.Since)
 		// #nosec G202 -- only a $N placeholder is formatted; user input goes to args
-		q += fmt.Sprintf(" AND occurred_at >= $%d", len(args)) //nolint:gosec // see G202 note
+		q += fmt.Sprintf(" AND occurred_at >= $%d", len(args))
 	}
 	q += " ORDER BY occurred_at DESC LIMIT $1"
 	rows, err := s.db.QueryContext(ctx, q, args...)

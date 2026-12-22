@@ -23,7 +23,7 @@ import (
 const ComparedFilter = "__compared"
 
 // ComparisonFilters names the filter each comparison is handed to.
-var ComparisonFilters = map[string]string{ //nolint:gochecknoglobals // a fixed set
+var ComparisonFilters = map[string]string{ // a fixed set
 	"==":       "__same",
 	"!=":       "__differs",
 	"<":        "__before",

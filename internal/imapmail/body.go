@@ -112,7 +112,7 @@ func (w *textWriter) newline(n int) {
 }
 
 // blocks are the elements that start and end a paragraph.
-var blocks = map[atom.Atom]bool{ //nolint:gochecknoglobals // fixed table
+var blocks = map[atom.Atom]bool{ // fixed table
 	atom.P: true, atom.Div: true, atom.Table: true, atom.Ul: true, atom.Ol: true, atom.Blockquote: true,
 	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true, atom.Pre: true,
 }
@@ -175,7 +175,7 @@ func attr(tok html.Token, name string) string {
 }
 
 // dropped are the elements whose content is never text a reader sees.
-var dropped = map[atom.Atom]bool{ //nolint:gochecknoglobals // fixed table
+var dropped = map[atom.Atom]bool{ // fixed table
 	atom.Script: true, atom.Style: true, atom.Head: true, atom.Title: true, atom.Template: true,
 	atom.Noscript: true, atom.Object: true, atom.Embed: true, atom.Iframe: true, atom.Svg: true, atom.Math: true,
 }

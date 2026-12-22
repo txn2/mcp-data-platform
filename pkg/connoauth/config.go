@@ -51,6 +51,11 @@ type Config struct {
 	// recognize it should leave this empty so the IdP doesn't reject
 	// the authorize request with invalid_request.
 	Prompt string
+	// PKCEOff signs in without PKCE: no code_challenge on the authorization
+	// request and no code_verifier on the exchange. Only for a provider that
+	// refuses PKCE from a web app (#3238). It is named for the exception so
+	// the zero Config keeps PKCE.
+	PKCEOff bool
 	// CABundlePEM is an optional PEM bundle of root CAs added to the
 	// trust store used for credential-bearing POSTs to the IdP's
 	// token endpoint (both initial exchange and refresh). Required

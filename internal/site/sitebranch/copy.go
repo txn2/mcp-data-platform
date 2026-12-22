@@ -29,7 +29,7 @@ var storedForms = []string{"", "gz", "br"}
 // the very files the source's does.
 type copier struct {
 	// ctx carries the target's hold, which recording the release checks.
-	ctx    context.Context //nolint:containedctx // one copy, as long as the call
+	ctx    context.Context // one copy, as long as the call
 	svc    *sitesvc.Service
 	from   *site.Site
 	to     *site.Site

@@ -104,7 +104,7 @@ type ReadTracker interface {
 // TouchRead records that a resource's content was served at at. A read of a
 // resource that no longer exists is not an error: the row can be deleted
 // between the content read and the stamp.
-func (s *postgresStore) TouchRead(ctx context.Context, id string, at time.Time) error { //nolint:revive // interface impl
+func (s *postgresStore) TouchRead(ctx context.Context, id string, at time.Time) error {
 	if _, err := s.db.ExecContext(ctx,
 		`UPDATE resources SET last_read_at = $1 WHERE id = $2`, at.UTC(), id); err != nil {
 		return fmt.Errorf("stamping resource last read: %w", err)

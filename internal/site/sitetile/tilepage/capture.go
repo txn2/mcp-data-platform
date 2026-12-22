@@ -44,7 +44,7 @@ type Writes struct {
 	// Ctx is what a write to the environment's own endpoints runs under: the
 	// capture's, without its refusal of writes, ending when the capture does.
 	// One at the platform's address runs under none of it.
-	Ctx context.Context //nolint:containedctx // a write is bounded by the capture that makes it
+	Ctx context.Context // a write is bounded by the capture that makes it
 
 	mu   sync.Mutex
 	made []Write

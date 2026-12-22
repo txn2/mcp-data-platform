@@ -37,7 +37,7 @@ import (
 // mappedTypes are the scalar types the mapping turns into JSON of their own.
 // Any other scalar type is returned as the text PostgreSQL wrote.
 //
-//nolint:gochecknoglobals // a read-only lookup set
+// A read-only lookup set.
 var mappedTypes = map[string]bool{
 	"int2": true, "int4": true, "int8": true, "oid": true, "float4": true, "float8": true,
 	"numeric": true, "bool": true, "json": true, "jsonb": true, "uuid": true, "bytea": true,
@@ -108,7 +108,7 @@ func arrayValue(elems []any, typeName string) []any {
 // bound, a row's field) by the scalar's own type. Its codecs are read, never
 // registered into, so one map serves every connection.
 //
-//nolint:gochecknoglobals // a read-only codec registry
+// A read-only codec registry.
 var textTypes = pgtype.NewMap()
 
 // structuredKind reports whether ti's values are mapped from their text into

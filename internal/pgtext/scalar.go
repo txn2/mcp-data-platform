@@ -59,7 +59,7 @@ const UUIDLen = 16
 // UUID writes a uuid in its canonical 8-4-4-4-12 form.
 func UUID(b [UUIDLen]byte) string {
 	h := hex.EncodeToString(b[:])
-	return strings.Join([]string{h[:8], h[8:12], h[12:16], h[16:20], h[20:]}, "-") //nolint:revive // the canonical form's group boundaries
+	return strings.Join([]string{h[:8], h[8:12], h[12:16], h[16:20], h[20:]}, "-")
 }
 
 // maxSafeInteger is the largest integer a JSON reader that decodes numbers

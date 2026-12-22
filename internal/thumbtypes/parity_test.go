@@ -61,7 +61,7 @@ const browserRel = "ui/src/lib/thumbnailSupport.ts"
 // browserSource is the TypeScript definition's text.
 func browserSource(t *testing.T) string {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(browserRel))) //nolint:gosec // test reads project sources
+	body, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(browserRel)))
 	if err != nil {
 		t.Fatalf("reading %s: %v", browserRel, err)
 	}

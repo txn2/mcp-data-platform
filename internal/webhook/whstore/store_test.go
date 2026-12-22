@@ -121,19 +121,20 @@ func TestRetentionReads(t *testing.T) {
 	_, err = st.ExpiryDeletable(ctx, "esp", 90*time.Second)
 	require.NoError(t, err)
 
-	mock.ExpectQuery(`FROM webhook_windows`).WillReturnRows(windowRows().AddRow("esp", start, 3600, 1, "", "", 0))
-	got, err = st.Expirable(ctx, "esp", start)
+	mock.ExpectQuery(`raw_unregistered_at <= NOW\(\) - make_interval`).WithArgs("esp", start.UTC(), 90.0).
+		WillReturnRows(windowRows().AddRow("esp", start, 3600, 1, "", "", 0))
+	got, err = st.Expirable(ctx, "esp", start, 90*time.Second)
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 
 	mock.ExpectQuery(`FROM webhook_windows`).WillReturnError(errDown)
-	_, err = st.Expirable(ctx, "esp", start)
+	_, err = st.Expirable(ctx, "esp", start, 90*time.Second)
 	assert.Error(t, err)
 	mock.ExpectQuery(`FROM webhook_windows`).WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
-	_, err = st.Expirable(ctx, "esp", start)
+	_, err = st.Expirable(ctx, "esp", start, 90*time.Second)
 	assert.Error(t, err)
 	mock.ExpectQuery(`FROM webhook_windows`).WillReturnRows(windowRows().AddRow("esp", start, 3600, 1, "", "", 0).RowError(0, errDown))
-	_, err = st.Expirable(ctx, "esp", start)
+	_, err = st.Expirable(ctx, "esp", start, 90*time.Second)
 	assert.Error(t, err)
 }
 

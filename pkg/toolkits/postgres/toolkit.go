@@ -440,7 +440,7 @@ func (t *Toolkit) ValidateConnection(name string, config map[string]any) error {
 	}
 	c, err := pgx.ConnectConfig(ctx, pc.ConnConfig)
 	if err != nil {
-		return nil //nolint:nilerr // an unreachable database is refused by the connect checks when it first answers
+		return nil
 	}
 	defer func() { _ = c.Close(context.Background()) }()
 	return t.afterConnect(ctx, c)

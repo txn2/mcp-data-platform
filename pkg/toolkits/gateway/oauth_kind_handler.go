@@ -70,7 +70,7 @@ func (*OAuthKindHandler) ParseOAuthConfig(connConfig map[string]any) (connoauth.
 // logged and returned so the admin layer can surface them — but the
 // admin handler treats the error as non-fatal (token is already
 // persisted; the toolkit's next reconciliation will retry).
-func (h *OAuthKindHandler) AfterConnect(_ context.Context, name string, connConfig map[string]any) error { //nolint:revive // receiver h carries the toolkit reference; the kind-handler interface mandates this method
+func (h *OAuthKindHandler) AfterConnect(_ context.Context, name string, connConfig map[string]any) error {
 	// If the connection placeholder doesn't exist yet, seed it (the
 	// platform startup adds known connections at boot; portal-created
 	// connections arrive via AddConnection at edit time).

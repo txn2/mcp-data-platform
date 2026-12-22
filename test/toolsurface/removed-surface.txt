@@ -1,0 +1,18 @@
+# What a release takes away on purpose (#2715): the tools, parameters, enumerated
+# values, routes and configuration keys the release before it had. The release
+# notes' "Removed" section is written from the lines of the release being cut.
+#
+# One removal a line:
+#
+#   <release that removes it> | <removal> | <what replaces it>
+#
+# The gates print a removal in the form this file takes, so an intended one is
+# copied from the failure. A line for the coming release that names something
+# still there fails too. Lines of past releases stay: they are the history.
+#
+#   v1.195.0 | tool old_name | new_name takes the same parameters
+#   v1.195.0 | tool-parameter manage_asset folder | folder_path
+#   v1.195.0 | tool-required manage_asset asset_id | the asset was guessed from its name before
+#   v1.195.0 | tool-value manage_asset action=archive | action=delete
+#   v1.195.0 | route GET /api/v1/portal/old/{} | GET /api/v1/portal/new/{}
+#   v1.195.0 | config-key workflow.old_key | workflow.new_key

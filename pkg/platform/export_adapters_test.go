@@ -131,7 +131,7 @@ func (*noopS3Client) PutObjectStream(_ context.Context, _, _ string, _ io.Reader
 	return 0, nil
 }
 
-func (*noopS3Client) GetObject(_ context.Context, _, _ string) (data []byte, contentType string, err error) { //nolint:gocritic // named for clarity
+func (*noopS3Client) GetObject(_ context.Context, _, _ string) (data []byte, contentType string, err error) {
 	return nil, "", nil
 }
 func (*noopS3Client) DeleteObject(_ context.Context, _, _ string) error { return nil }
@@ -140,7 +140,7 @@ func (*noopS3Client) Close() error                                      { return
 // newTestRegistry creates a registry with a single toolkit.
 func newTestRegistry(tk *trinokit.Toolkit) *registry.Registry {
 	r := registry.NewRegistry()
-	_ = r.Register(tk) //nolint:errcheck // test setup
+	_ = r.Register(tk)
 	return r
 }
 

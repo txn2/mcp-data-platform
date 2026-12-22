@@ -329,3 +329,19 @@ describe("ConnectionOAuthStatusCard — which connections it renders for", () =>
     },
   );
 });
+
+// #3238: a sign-in without PKCE is weaker, so the card says when it is off.
+describe("ConnectionOAuthStatusCard — PKCE", () => {
+  it.each([
+    [true, 1],
+    [undefined, 0],
+  ])("with pkce_off %s shows %i badge", (pkceOff, count) => {
+    mockStatus.mockReturnValue({
+      data: { configured: true, token_acquired: true, has_refresh_token: true, pkce_off: pkceOff },
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof useConnectionOAuthStatus>);
+    render(<ConnectionOAuthStatusCard kind="api" name="x" authMode="oauth" grant="authorization_code" />, { wrapper });
+    expect(screen.queryAllByText("PKCE off")).toHaveLength(count);
+  });
+});

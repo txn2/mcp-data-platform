@@ -114,7 +114,7 @@ const SiteRouting = "site_routing"
 // Integrations is each integration a script may declare, and the function
 // it calls.
 //
-//nolint:gochecknoglobals // a read-only registry.
+// A read-only registry.
 var Integrations = map[string]string{SiteRouting: RouteName}
 
 // DeclaredIntegration is the integration file declares with a top-level

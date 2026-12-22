@@ -115,7 +115,7 @@ const PropertiesJSON = `{
     "type": "integer",
     "minimum": 0,
     "maximum": 10,
-    "description": "Locate action: report each match as its whole line, with its line number, plus this many whole lines before and after (0 to 10), in place of the context_bytes window. A whole line is copied verbatim into a patch 'find' anchor."
+    "description": "Locate action: report whole numbered lines, each match's own and this many before and after (0 to 10), in place of the context_bytes window. Matches whose lines overlap or touch are one block, a matching line listing the offsets of its matches; limit counts blocks, count every match. A whole line is copied verbatim into a patch 'find' anchor."
   },
   "from_version": {
     "type": "integer",

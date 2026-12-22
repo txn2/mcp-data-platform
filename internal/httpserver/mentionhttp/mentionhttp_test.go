@@ -388,6 +388,13 @@ func TestListMentionCandidates_UnknownTargetTypeOnTheAccessCheck(t *testing.T) {
 type fakeReach struct {
 	open map[string][]string
 	got  []string
+	// callerOpens and callerErr answer CallerOpens.
+	callerOpens bool
+	callerErr   error
+}
+
+func (f *fakeReach) CallerOpens(context.Context, string, string) (bool, error) {
+	return f.callerOpens, f.callerErr
 }
 
 func (f *fakeReach) Filter(_ context.Context, _, targetID string, emails []string) []string {
@@ -482,4 +489,26 @@ func TestCandidatePage(t *testing.T) {
 	assert.Equal(t, 20, candidatePage(0))
 	assert.Equal(t, 7, candidatePage(7))
 	assert.Equal(t, reachScan, candidatePage(500))
+}
+
+// A knowledge page's picker offers the people who can open the page, stopping
+// at the page size, to a caller who can open it.
+func TestListMentionCandidates_AKnowledgePageOffersItsReaders(t *testing.T) {
+	const path = "/api/v1/portal/mention-candidates?target_type=knowledge_page&target_id=kp_1&limit=2"
+	audience := &fakeAudience{people: []mention.Person{
+		{Email: "off@example.com"}, {Email: "a@example.com"}, {Email: "b@example.com"}, {Email: "c@example.com"},
+	}}
+	reach := &fakeReach{callerOpens: true, open: map[string][]string{"kp_1": {"a@example.com", "b@example.com", "c@example.com"}}}
+	deps := Deps{Audience: audience, Reach: reach, Caller: callerIs(member)}
+
+	assert.Equal(t, []mention.Person{{Email: "a@example.com"}, {Email: "b@example.com"}}, decodeCandidates(t, serve(t, deps, path)))
+	assert.Equal(t, reachScan, audience.gotList.Limit, "the directory is read past the page size")
+	assert.NotContains(t, reach.got, "c@example.com", "nobody is judged once the picker is full")
+
+	audience.listErr = assert.AnError
+	assert.Equal(t, http.StatusInternalServerError, serve(t, deps, path).Code)
+	reach.callerOpens = false
+	assert.Equal(t, http.StatusForbidden, serve(t, deps, path).Code)
+	reach.callerErr = assert.AnError
+	assert.Equal(t, http.StatusInternalServerError, serve(t, deps, path).Code)
 }

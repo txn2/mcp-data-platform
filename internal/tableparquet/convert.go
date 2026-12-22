@@ -298,7 +298,7 @@ func twosComplement(n *big.Int, size int) []byte {
 		return out
 	}
 	// -n = (2^(8*size)) - |n|
-	mod := new(big.Int).Lsh(big.NewInt(1), uint(bitsPerByte*size)) //nolint:gosec // size is at most 16
+	mod := new(big.Int).Lsh(big.NewInt(1), uint(bitsPerByte*size))
 	new(big.Int).Add(mod, n).FillBytes(out)
 	return out
 }

@@ -156,9 +156,21 @@ func (w *Worker) deleteReleased(ctx context.Context, tg whtable.Target, src whso
 	return w.eachWindow(ctx, tg, src, raw, w.deleteCompactedRaw)
 }
 
-// expireBefore unregisters every window of src that ended before cutoff.
+// expireBefore unregisters every window of src that ended before cutoff. A
+// compacted window's raw partition goes in one pass and its compacted one in a
+// pass at least DeleteDelay later, by which time every query planned while the
+// raw one was listed has finished. Taken together, a query running across both
+// counted the window twice: from the compacted partition it had listed, and from
+// the raw one, once the view no longer found the window compacted.
 func (w *Worker) expireBefore(ctx context.Context, tg whtable.Target, src whsource.Source, cutoff time.Time) error {
-	expired, err := w.deps.Windows.Expirable(ctx, src.Name, cutoff)
+	raw, err := w.deps.Windows.ExpiryRawReleasable(ctx, src.Name, cutoff)
+	if err != nil {
+		return fmt.Errorf("reading the windows whose raw partition goes first: %w", err)
+	}
+	if err := w.eachWindow(ctx, tg, src, raw, w.unregisterRaw); err != nil {
+		return err
+	}
+	expired, err := w.deps.Windows.Expirable(ctx, src.Name, cutoff, w.tuning.DeleteDelay)
 	if err != nil {
 		return fmt.Errorf("reading the windows to expire: %w", err)
 	}
@@ -182,6 +194,11 @@ func (w *Worker) releaseRaw(ctx context.Context, tg whtable.Target, src whsource
 	if _, ok, err := w.compactedKeys(ctx, src, h); err != nil || !ok {
 		return err
 	}
+	return w.unregisterRaw(ctx, tg, src, h)
+}
+
+// unregisterRaw unregisters a window's raw partition and records when.
+func (w *Worker) unregisterRaw(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
 	if err := w.deps.Tables.UnregisterRawWindow(ctx, tg, src, h.Start); err != nil {
 		return fmt.Errorf("unregistering the raw window: %w", err)
 	}
@@ -245,10 +262,9 @@ func (w *Worker) compactedKeys(ctx context.Context, src whsource.Source, h whsto
 	return nil, false, nil
 }
 
-// unregister takes a window out of the source's table. The raw partition goes
-// first: while the compacted one is there the view does not read the raw side,
-// so a compacted window leaves the table in one step, and never through its raw
-// segments, which may be only some of its events.
+// unregister takes a window out of the source's table. A compacted window's raw
+// partition is already gone (expireBefore), so it leaves the table in one step,
+// and never through its raw segments, which may be only some of its events.
 func (w *Worker) unregister(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
 	if err := w.dropPartitions(ctx, tg, src, h); err != nil {
 		return err

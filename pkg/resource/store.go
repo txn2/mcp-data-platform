@@ -262,7 +262,7 @@ func (s *postgresStore) GetByIDs(ctx context.Context, ids []string) (map[string]
 // alias from shadowing whichever resource occupies that address now -- a person
 // who moves a file out of their library and uploads another under the same name
 // must reach the new one by its own URI.
-func (s *postgresStore) GetByURI(ctx context.Context, uri string) (*Resource, error) { //nolint:revive // interface impl
+func (s *postgresStore) GetByURI(ctx context.Context, uri string) (*Resource, error) {
 	query := selectResource + `
 		FROM resources WHERE uri = $1
 	`
@@ -457,7 +457,7 @@ func clearThumbnailQuery(variant string) string {
 }
 
 // SetThumbnail records a capture against the resource.
-func (s *postgresStore) SetThumbnail(ctx context.Context, id string, t ThumbnailCapture) error { //nolint:revive // interface impl
+func (s *postgresStore) SetThumbnail(ctx context.Context, id string, t ThumbnailCapture) error {
 	res, err := s.db.ExecContext(ctx, setThumbnailQuery(t.Variant), t.S3Key, t.CapturedAt, t.Renderer, id)
 	if err != nil {
 		return fmt.Errorf("recording thumbnail: %w", err)
@@ -469,7 +469,7 @@ func (s *postgresStore) SetThumbnail(ctx context.Context, id string, t Thumbnail
 }
 
 // ClearThumbnail forgets a capture, leaving the resource pending again.
-func (s *postgresStore) ClearThumbnail(ctx context.Context, id, variant string) error { //nolint:revive // interface impl
+func (s *postgresStore) ClearThumbnail(ctx context.Context, id, variant string) error {
 	res, err := s.db.ExecContext(ctx, clearThumbnailQuery(variant), id)
 	if err != nil {
 		return fmt.Errorf("clearing thumbnail: %w", err)
@@ -546,7 +546,7 @@ func storedFolderVisibility(filter Filter, start int) (where string, args []any,
 
 // Folders returns every folder the filter admits, with the exact number of
 // resources filed under each at every depth.
-func (s *postgresStore) Folders(ctx context.Context, filter Filter) ([]Folder, error) { //nolint:revive // interface impl
+func (s *postgresStore) Folders(ctx context.Context, filter Filter) ([]Folder, error) {
 	// The same guard List applies: no scopes and no unrestricted listing is a
 	// caller who named a library they may not read, which has no folders.
 	if len(filter.Scopes) == 0 && !filter.AllScopes {
@@ -612,7 +612,7 @@ func (s *postgresStore) Update(ctx context.Context, id string, u Update) error {
 // Nothing happens for an empty batch; the caller checks first whether the
 // destination is where the resource already is, and this is the second door on
 // it.
-func (s *postgresStore) Move(ctx context.Context, moves []Move) error { //nolint:revive // interface impl
+func (s *postgresStore) Move(ctx context.Context, moves []Move) error {
 	if len(moves) == 0 {
 		return nil
 	}
@@ -857,7 +857,7 @@ func servedAt(ctx context.Context, r *Resource) {
 	}
 }
 
-func (*postgresStore) scanOne(ctx context.Context, row *sql.Row) (*Resource, error) { //nolint:revive // interface-adjacent helper
+func (*postgresStore) scanOne(ctx context.Context, row *sql.Row) (*Resource, error) {
 	var r Resource
 	var sc resourceScan
 	if err := row.Scan(sc.dest(&r)...); err != nil {
@@ -868,7 +868,7 @@ func (*postgresStore) scanOne(ctx context.Context, row *sql.Row) (*Resource, err
 	return &r, nil
 }
 
-func (*postgresStore) scanRow(ctx context.Context, rows *sql.Rows) (*Resource, error) { //nolint:revive // interface-adjacent helper
+func (*postgresStore) scanRow(ctx context.Context, rows *sql.Rows) (*Resource, error) {
 	var r Resource
 	var sc resourceScan
 	if err := rows.Scan(sc.dest(&r)...); err != nil {
@@ -990,7 +990,7 @@ func buildTags(filter Filter) (query string, args []any) {
 }
 
 // Tags returns the distinct tags carried by the resources the filter admits.
-func (s *postgresStore) Tags(ctx context.Context, filter Filter) ([]string, error) { //nolint:revive // interface impl
+func (s *postgresStore) Tags(ctx context.Context, filter Filter) ([]string, error) {
 	if len(filter.Scopes) == 0 && !filter.AllScopes {
 		return nil, nil
 	}

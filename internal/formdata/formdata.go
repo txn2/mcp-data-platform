@@ -81,7 +81,7 @@ func Fields(body any) (map[string]any, bool) {
 // built through CreatePart instead because a part may also need an
 // explicit Content-Type.
 //
-//nolint:gochecknoglobals // compiled once; used on every part header
+// Compiled once; used on every part header.
 var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 
 // Is reports whether contentType names multipart/form-data,
@@ -226,8 +226,6 @@ func (w *writer) text(name, value string) error {
 }
 
 // partKeys is the closed set of attributes a part descriptor may carry.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
 var partKeys = []string{partKeyFilename, partKeyContentType, partKeyContent, partKeyContentBase64, partKeyContentRef}
 
 // isPartDescriptor reports whether an object value describes one part

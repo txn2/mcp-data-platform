@@ -194,7 +194,7 @@ func qualifyColumns(list, alias string) string {
 }
 
 // ListEntityRefs returns all references of a page, oldest first.
-func (s *postgresStore) ListEntityRefs(ctx context.Context, pageID string) ([]EntityRef, error) { //nolint:revive // interface impl
+func (s *postgresStore) ListEntityRefs(ctx context.Context, pageID string) ([]EntityRef, error) {
 	query := `SELECT ` + entityRefColumns + ` FROM knowledge_page_entity_refs WHERE page_id = $1 ORDER BY created_at, id`
 	rows, err := s.db.QueryContext(ctx, query, pageID)
 	if err != nil {
@@ -222,7 +222,7 @@ func (s *postgresStore) ListEntityRefs(ctx context.Context, pageID string) ([]En
 // foreign key would otherwise leave a partially written page behind. A catalog
 // reference is checked against the catalog.
 // Returns ErrRefTargetNotFound (wrapped with the ref identity) on the first miss.
-func (s *postgresStore) ValidateRefTargets(ctx context.Context, refs []EntityRef) error { //nolint:revive // interface impl
+func (s *postgresStore) ValidateRefTargets(ctx context.Context, refs []EntityRef) error {
 	for i := range refs {
 		ok, err := s.attachable(ctx, refs[i])
 		if err != nil {
@@ -240,7 +240,7 @@ func (s *postgresStore) ValidateRefTargets(ctx context.Context, refs []EntityRef
 // for references carried from a source insight (#690): a stale reference the
 // caller cannot fix is skipped so the promotion still succeeds, rather than
 // rejecting the whole apply.
-func (s *postgresStore) FilterExistingRefTargets(ctx context.Context, refs []EntityRef) ([]EntityRef, error) { //nolint:revive // interface impl
+func (s *postgresStore) FilterExistingRefTargets(ctx context.Context, refs []EntityRef) ([]EntityRef, error) {
 	kept := make([]EntityRef, 0, len(refs))
 	for i := range refs {
 		ok, err := s.attachable(ctx, refs[i])
@@ -324,7 +324,7 @@ func catalogEntityArgs(reference string) []any {
 // ON CONFLICT DO NOTHING against the per-type unique index, so the union is
 // idempotent and race-safe (a concurrent duplicate is a no-op, not an error) and
 // re-running a failed promotion is safe.
-func (s *postgresStore) AddEntityRefs(ctx context.Context, pageID string, refs []EntityRef) error { //nolint:revive // interface impl
+func (s *postgresStore) AddEntityRefs(ctx context.Context, pageID string, refs []EntityRef) error {
 	refs, err := liveCitations(ctx, s.db, refs)
 	if err != nil {
 		return err
@@ -367,14 +367,14 @@ func refConflictTarget(targetType string) string {
 
 // ReplaceEntityRefs sets a page's references to exactly the given set (clearing
 // the rest), used to restore the prior references when a promotion is rolled back.
-func (s *postgresStore) ReplaceEntityRefs(ctx context.Context, pageID string, refs []EntityRef) error { //nolint:revive // interface impl
+func (s *postgresStore) ReplaceEntityRefs(ctx context.Context, pageID string, refs []EntityRef) error {
 	return s.replaceRefs(ctx, pageID, "", refs)
 }
 
 // ReplaceEntityRefsBySource sets the page's references of one source (for example
 // the "manual" ones authored through the picker) to exactly the given set, while
 // references of other sources (promoted, inline) are left untouched.
-func (s *postgresStore) ReplaceEntityRefsBySource(ctx context.Context, pageID, source string, refs []EntityRef) error { //nolint:revive // interface impl
+func (s *postgresStore) ReplaceEntityRefsBySource(ctx context.Context, pageID, source string, refs []EntityRef) error {
 	return s.replaceRefs(ctx, pageID, source, refs)
 }
 

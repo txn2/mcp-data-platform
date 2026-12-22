@@ -47,7 +47,7 @@ func WorkbookArg(v starlark.Value) (*tablexlsx.Workbook, error) {
 func SheetsValue(shapes []tablexlsx.SheetShape) *starlark.List {
 	out := make([]starlark.Value, 0, len(shapes))
 	for _, shape := range shapes {
-		d := starlark.NewDict(2) //nolint:mnd // name and rows
+		d := starlark.NewDict(2) // name and rows
 		_ = d.SetKey(starlark.String("name"), starlark.String(shape.Name))
 		_ = d.SetKey(starlark.String("rows"), starlark.MakeInt(shape.Rows))
 		out = append(out, d)

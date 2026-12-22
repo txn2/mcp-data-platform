@@ -80,7 +80,7 @@ func (c *Client) Execute(ctx context.Context, query string, variables map[string
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
-	resp, err := c.http.Do(req) //nolint:gosec // G704: the address is the operator's DataHub, from configuration or an administrator
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
 	}

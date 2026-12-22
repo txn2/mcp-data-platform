@@ -3,8 +3,6 @@ package memory
 import "encoding/json"
 
 // memoryManageSchema is the JSON Schema for the memory_manage tool input.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var memoryManageSchema = json.RawMessage(`{
   "type": "object",
   "additionalProperties": false,

@@ -136,7 +136,7 @@ func (s *postgresStore) countUnder(ctx context.Context, table string, lib ScopeF
 }
 
 // CreateFolder records a new folder and the ancestors it lacks.
-func (s *postgresStore) CreateFolder(ctx context.Context, lib ScopeFilter, path, createdBy string) error { //nolint:revive // interface impl
+func (s *postgresStore) CreateFolder(ctx context.Context, lib ScopeFilter, path, createdBy string) error {
 	for _, table := range []string{"resources", "resource_folders"} {
 		n, err := s.countUnder(ctx, table, lib, path)
 		if err != nil {
@@ -150,7 +150,7 @@ func (s *postgresStore) CreateFolder(ctx context.Context, lib ScopeFilter, path,
 }
 
 // FolderExists reports whether a folder is stored at the path.
-func (s *postgresStore) FolderExists(ctx context.Context, lib ScopeFilter, path string) (bool, error) { //nolint:revive // interface impl
+func (s *postgresStore) FolderExists(ctx context.Context, lib ScopeFilter, path string) (bool, error) {
 	n, err := s.countUnder(ctx, "resource_folders", lib, path)
 	return n > 0, err
 }
@@ -167,7 +167,7 @@ func buildDeleteFolders(lib ScopeFilter, path string) (query string, args []any)
 }
 
 // DeleteFolder removes an empty folder and the folders beneath it.
-func (s *postgresStore) DeleteFolder(ctx context.Context, lib ScopeFilter, path string) error { //nolint:revive // interface impl
+func (s *postgresStore) DeleteFolder(ctx context.Context, lib ScopeFilter, path string) error {
 	held, err := s.countUnder(ctx, "resources", lib, path)
 	if err != nil {
 		return err
@@ -223,7 +223,7 @@ func buildSelectFolders(lib ScopeFilter, path string) (query string, args []any)
 
 // MoveFolderTree relocates the resources and the stored folders of a folder
 // move in one transaction.
-func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, moves []Move) error { //nolint:revive // interface impl
+func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, moves []Move) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("beginning folder move: %w", err)
@@ -368,7 +368,7 @@ const selectPeople = `
 	ORDER BY scope_id`
 
 // People lists every person's library that holds anything.
-func (s *postgresStore) People(ctx context.Context) ([]Person, error) { //nolint:revive // interface impl
+func (s *postgresStore) People(ctx context.Context) ([]Person, error) {
 	rows, err := s.db.QueryContext(ctx, selectPeople)
 	if err != nil {
 		return nil, fmt.Errorf("listing people: %w", err)

@@ -214,7 +214,7 @@ func (pa *PlatformAuthenticator) authenticateViaCookie(r *http.Request) (*User, 
 func (pa *PlatformAuthenticator) authenticateViaToken(r *http.Request) (*User, error) {
 	token := extractToken(r)
 	if token == "" {
-		return nil, nil //nolint:nilnil // no credentials
+		return nil, nil //nolint:nilnil // a request with no credentials is no caller, not a failure
 	}
 
 	ctx := middleware.WithToken(r.Context(), token)

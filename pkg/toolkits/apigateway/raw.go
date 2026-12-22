@@ -84,8 +84,6 @@ func rawPassthroughFromContext(ctx context.Context) *RawPassthrough {
 // upstream names both. copyRawHeaders derives them through
 // blobserve.Headers instead, the same contract every other byte-serving
 // surface in the platform answers under.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
 var rawForwardedHeaders = map[string]bool{
 	"Content-Length":   true,
 	"Content-Encoding": true,
@@ -244,7 +242,7 @@ func rawContentHeaders(h http.Header) http.Header {
 // that grammar also allows: a boundary needing quotes is dropped rather than
 // quoted, which keeps the emitted parameter a bare token.
 //
-//nolint:gochecknoglobals // compiled once, immutable
+// Compiled once, immutable.
 var boundaryRe = regexp.MustCompile(`^[0-9A-Za-z'()+_,./:=?-]{1,70}$`)
 
 // rawContentOptions describes the upstream response to blobserve: its

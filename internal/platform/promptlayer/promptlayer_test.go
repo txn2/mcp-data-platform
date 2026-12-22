@@ -132,7 +132,7 @@ func (m *mockPromptStore) DeleteByID(_ context.Context, id string) error {
 	return nil
 }
 
-func (m *mockPromptStore) List(_ context.Context, f prompt.ListFilter) ([]prompt.Prompt, error) { //nolint:revive // interface impl
+func (m *mockPromptStore) List(_ context.Context, f prompt.ListFilter) ([]prompt.Prompt, error) {
 	if m.listErr != nil {
 		return nil, m.listErr
 	}

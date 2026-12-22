@@ -301,7 +301,7 @@ func TestExchangeAPIGatewayCode_NonOKReturnsError(t *testing.T) {
 		ClientSecret:      "sec",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleHeader,
 	}
-	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", "verifier", "https://cb")
+	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", &pkcestore.State{CodeVerifier: "verifier", RedirectURI: "https://cb"})
 	require.Error(t, err)
 	// Body content must not bleed through — only the status-derived
 	// message. (Bodies on error responses can include sensitive
@@ -323,7 +323,7 @@ func TestExchangeAPIGatewayCode_MalformedJSONReturnsError(t *testing.T) {
 		ClientSecret:      "sec",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleHeader,
 	}
-	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", "verifier", "https://cb")
+	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", &pkcestore.State{CodeVerifier: "verifier", RedirectURI: "https://cb"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "malformed JSON")
 }
@@ -344,7 +344,7 @@ func TestExchangeAPIGatewayCode_MissingAccessTokenReturnsError(t *testing.T) {
 		ClientSecret:      "sec",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleHeader,
 	}
-	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", "verifier", "https://cb")
+	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", &pkcestore.State{CodeVerifier: "verifier", RedirectURI: "https://cb"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no access_token")
 }
@@ -371,7 +371,7 @@ func TestExchangeAPIGatewayCode_OversizeBodyDetected(t *testing.T) {
 		ClientSecret:      "sec",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleHeader,
 	}
-	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", "verifier", "https://cb")
+	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", &pkcestore.State{CodeVerifier: "verifier", RedirectURI: "https://cb"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exceeds",
 		"oversize body must surface as an explicit cap-exceeded error — "+
@@ -410,7 +410,7 @@ func TestExchangeAPIGatewayCode_DoesNotFollowRedirects(t *testing.T) {
 		ClientSecret:      "sec",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleHeader,
 	}
-	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code-x", "verifier-x", "https://cb")
+	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code-x", &pkcestore.State{CodeVerifier: "verifier-x", RedirectURI: "https://cb"})
 	require.Error(t, err,
 		"a 3xx response must surface as an error — the redirect target must not be hit")
 	assert.Equal(t, int32(0), attackerHits.Load(),
@@ -438,7 +438,7 @@ func TestExchangeAPIGatewayCode_CapturesRefreshExpiresIn(t *testing.T) {
 		ClientSecret:      "sec",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleHeader,
 	}
-	got, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", "verifier", "https://cb")
+	got, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", &pkcestore.State{CodeVerifier: "verifier", RedirectURI: "https://cb"})
 	require.NoError(t, err)
 	if got.RefreshExpiresAt.IsZero() {
 		t.Fatal("RefreshExpiresAt is zero — refresh_expires_in dropped during decode")
@@ -518,8 +518,45 @@ func TestExchangeAPIGatewayCode_AuthStyleParams(t *testing.T) {
 		ClientSecret:      "in-body-secret",
 		EndpointAuthStyle: apigatewaykit.OAuth2AuthStyleParams,
 	}
-	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", "verifier", "https://cb")
+	_, err := exchangeAPIGatewayCode(context.Background(), cfg, "code", &pkcestore.State{CodeVerifier: "verifier", RedirectURI: "https://cb"})
 	require.NoError(t, err)
 	assert.False(t, sawAuthHeader, "Authorization header must not be sent in params style")
 	assert.Equal(t, "in-body-secret", sawClientSecret)
+}
+
+// TestStartAPIGatewayOAuth_PKCEOff: the older start route sends no challenge
+// for a connection with oauth_pkce false, and its callback no verifier; a
+// pending sign-in that used PKCE and lost its verifier asks nothing.
+func TestStartAPIGatewayOAuth_PKCEOff(t *testing.T) {
+	var form url.Values
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		form = r.PostForm
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"access_token":"at","expires_in":3600}`)
+	}))
+	t.Cleanup(idp.Close)
+	config := apiAuthCodeConfig("https://idp.example.com/authorize", idp.URL)
+	config["oauth_pkce"] = false
+	h, _ := apiGatewayOAuthHandlerWithToolkit(t, &mockConnectionStore{
+		getResult: &platform.ConnectionInstance{Kind: apigatewaykit.Kind, Name: "vendor", Config: config},
+	})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(),
+		http.MethodPost, "/api/v1/admin/api-gateway/connections/vendor/oauth-start", http.NoBody))
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp startGatewayOAuthResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.NotContains(t, resp.AuthorizationURL, "code_challenge")
+
+	config["oauth_pkce"] = true // changed mid sign-in: the pending row decides
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(),
+		http.MethodGet, "/api/v1/admin/api-gateway/oauth/callback?code=c&state="+url.QueryEscape(resp.State), http.NoBody))
+	require.Equal(t, http.StatusFound, w.Code)
+	assert.Equal(t, "c", form.Get("code"))
+	assert.False(t, form.Has("code_verifier"))
+
+	_, err := buildAPIGatewayTokenRequest(context.Background(), apigatewaykit.OAuth2Config{TokenURL: idp.URL}, "c", &pkcestore.State{})
+	require.ErrorContains(t, err, "holds no verifier")
 }

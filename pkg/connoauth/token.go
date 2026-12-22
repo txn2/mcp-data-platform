@@ -115,6 +115,8 @@ type OAuthStatus struct {
 	// authorization_code; client_credentials has no human-in-the-loop
 	// step). Empty for non-OAuth connections.
 	Grant string `json:"grant,omitempty"`
+	// PKCEOff is true when the connection signs in without PKCE.
+	PKCEOff bool `json:"pkce_off,omitempty"`
 	// LastRevocation, when present, describes the most recent IdP-
 	// driven revocation (refresh_failed_revoked /
 	// token_deleted_revoked) for the connection. Populated by the

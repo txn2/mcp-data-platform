@@ -13,7 +13,7 @@ const KindOther = "other"
 // query_kind, db_client_operation_duration_seconds' operation), and a
 // statement's first word is the caller's to choose.
 //
-//nolint:gochecknoglobals // a read-only lookup set.
+// A read-only lookup set.
 var statementKinds = map[string]bool{
 	"select": true, "with": true, "values": true, "table": true,
 	"insert": true, "update": true, "delete": true, "merge": true, "upsert": true,

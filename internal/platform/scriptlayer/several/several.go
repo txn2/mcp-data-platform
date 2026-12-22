@@ -181,9 +181,9 @@ func (l Layer) Locate(ctx context.Context, c Call, q textpatch.LocateQuery) (map
 		if found.Count == 0 {
 			continue
 		}
+		cut := found.Truncated || len(found.Matches) > left
 		found.Matches = found.Matches[:min(left, len(found.Matches))]
 		left, total = left-len(found.Matches), total+found.Count
-		cut := len(found.Matches) < found.Count || found.Truncated
 		truncated = truncated || cut
 		row := identity(t.script)
 		maps.Copy(row, map[string]any{fieldCount: found.Count, "matches": found.Matches, "truncated": cut})

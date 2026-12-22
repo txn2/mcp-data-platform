@@ -24,7 +24,7 @@ var _ GraphReader = (*postgresStore)(nil)
 // first within the whole set. An empty pageIDs returns no references without
 // querying. References of a soft-deleted page are excluded, so a graph built from
 // a live page listing never grows an edge out of a page the listing omitted.
-func (s *postgresStore) ListEntityRefsForPages(ctx context.Context, pageIDs []string) ([]EntityRef, error) { //nolint:revive // interface impl
+func (s *postgresStore) ListEntityRefsForPages(ctx context.Context, pageIDs []string) ([]EntityRef, error) {
 	if len(pageIDs) == 0 {
 		return nil, nil
 	}

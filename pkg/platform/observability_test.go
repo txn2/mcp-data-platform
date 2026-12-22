@@ -101,7 +101,7 @@ func TestObservability_EnabledStartsListener(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
-	resp, err := http.DefaultClient.Do(req) //nolint:gosec,bodyclose // test code; URL is a literal ephemeral http://127.0.0.1, body closed below
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET /metrics: %v", err)
 	}

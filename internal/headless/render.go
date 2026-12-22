@@ -548,7 +548,7 @@ const stopFrames = `(()=>{const none=function(){return 0};try{window.requestAnim
 // stopFrames evaluates stopFrames in the page; a page it cannot reach is
 // drawn as it runs.
 func (rs *render) stopFrames(ctx context.Context, session string) {
-	_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: stopFrames}, nil) //nolint:errcheck // best effort, as snap
+	_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: stopFrames}, nil) // a page whose frames keep running is still drawn
 }
 
 // awaitQuiet returns once no request has been outstanding for Quiet, after
@@ -708,7 +708,7 @@ func (rs *render) snap(ctx context.Context) {
 			if rs.c.call(ctx, session, "Page.createIsolatedWorld", map[string]any{"frameId": id, "worldName": snapWorld}, &world) != nil {
 				continue
 			}
-			_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{ //nolint:errcheck // a frame not snapped is drawn frozen
+			_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{
 				keyExpression: snapAnimations, "contextId": world.ExecutionContextID,
 			}, nil)
 		}
@@ -862,11 +862,11 @@ func (rs *render) arm(m message) {
 		// A frame in its own process has its own timeline. One that cannot
 		// be frozen is drawn as it runs, which is a picture, not a breach.
 		for _, s := range freezeAnimations {
-			_ = rs.c.call(ctx, p.SessionID, s.method, s.params, nil) //nolint:errcheck // best effort, as above
+			_ = rs.c.call(ctx, p.SessionID, s.method, s.params, nil)
 		}
 		rs.addFrame(p.SessionID)
 	}
-	_ = rs.c.call(ctx, p.SessionID, "Runtime.runIfWaitingForDebugger", nil, nil) //nolint:errcheck // a child that is not waiting has nothing to release
+	_ = rs.c.call(ctx, p.SessionID, "Runtime.runIfWaitingForDebugger", nil, nil)
 }
 
 // IsPageOrigin reports whether origin is the origin a drawn page is loaded

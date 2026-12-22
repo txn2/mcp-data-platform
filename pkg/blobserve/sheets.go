@@ -23,7 +23,7 @@ type SheetsServer func(w http.ResponseWriter, r *http.Request, opts Options)
 
 // sheetsServer is the installed SheetsServer; with none, a workbook is served
 // as its bytes.
-var sheetsServer atomic.Pointer[SheetsServer] //nolint:gochecknoglobals // the installed reader, set once at startup
+var sheetsServer atomic.Pointer[SheetsServer] // the installed reader, set once at startup
 
 // InstallSheets sets what answers a SheetsParam request. The reader lives
 // outside this package (internal/blobsheets), which stays free of the

@@ -229,7 +229,7 @@ func (r *run) fetch(ctx context.Context, p string) error {
 	res, err := r.get(ctx, r.root.ResolveReference(&url.URL{Path: p}))
 	if err != nil {
 		r.skip(p, err.Error())
-		return nil //nolint:nilerr // an address that does not answer is reported, not fatal
+		return nil
 	}
 	defer func() { _ = res.Body.Close() }()
 	switch {

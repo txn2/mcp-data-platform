@@ -164,7 +164,7 @@ func NewAPIExporter(assets portal.AssetStore, versions portal.VersionStore, shar
 	return &APIExporter{assetStore: assets, versionStore: versions, shareStore: shares, baseURL: baseURL, capture: capture}
 }
 
-func (e *APIExporter) InsertExportAsset(ctx context.Context, asset apigatewaykit.ExportAsset) error { //nolint:dupl,revive // implements apigateway.ExportAssetStore; mirrors TrinoExporter over a distinct field-identical DTO (see package doc)
+func (e *APIExporter) InsertExportAsset(ctx context.Context, asset apigatewaykit.ExportAsset) error { //nolint:revive // implements apigateway.ExportAssetStore; mirrors TrinoExporter over a distinct field-identical DTO (see package doc)
 	if err := e.assetStore.Insert(ctx, portal.Asset{
 		ID:          asset.ID,
 		OwnerID:     asset.OwnerID,

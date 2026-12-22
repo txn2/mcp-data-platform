@@ -141,7 +141,7 @@ const (
 // embedding selects the lexical-only fallback. It fails closed on an empty scope
 // set: with no visible scopes there is nothing the caller may see, and searching
 // unscoped would leak every resource on the platform.
-func (s *postgresStore) Search(ctx context.Context, q SearchQuery) ([]ScoredResource, error) { //nolint:revive // interface impl
+func (s *postgresStore) Search(ctx context.Context, q SearchQuery) ([]ScoredResource, error) {
 	if len(q.Scopes) == 0 {
 		return nil, nil
 	}

@@ -184,11 +184,19 @@ func (f *fakeWindows) RawDeletable(_ context.Context, source string, delay time.
 	return out, err
 }
 
-func (f *fakeWindows) Expirable(_ context.Context, source string, cutoff time.Time) ([]whstore.Window, error) {
+func (f *fakeWindows) ExpiryRawReleasable(_ context.Context, source string, cutoff time.Time) ([]whstore.Window, error) {
+	return f.pick("expiryraw", source, func(r *windowRow) bool {
+		return !r.Start.Add(r.Length).After(cutoff) && r.expired.IsZero() && r.unregistered.IsZero() &&
+			r.compacted && r.rawUnregistered.Before(r.last())
+	})
+}
+
+func (f *fakeWindows) Expirable(_ context.Context, source string, cutoff time.Time, delay time.Duration) ([]whstore.Window, error) {
 	return f.pick("expirable", source, func(r *windowRow) bool {
 		begun := !r.unregistered.IsZero() && r.expired.IsZero()
 		return (begun || !r.Start.Add(r.Length).After(cutoff)) &&
-			r.expired.Before(r.last()) && r.unregistered.Before(r.last())
+			r.expired.Before(r.last()) && r.unregistered.Before(r.last()) &&
+			(!r.compacted || begun || (!r.rawUnregistered.Before(r.last()) && !r.rawUnregistered.After(f.now().Add(-delay))))
 	})
 }
 
@@ -557,6 +565,15 @@ func (r *rig) retain(t *testing.T) {
 	require.NoError(t, r.w.Retention(ctx))
 }
 
+// expire runs the pass that unregisters an old compacted window's raw
+// partition and waits out the delay its compacted one is kept for, so the next
+// pass takes the window out of the table.
+func (r *rig) expire(t *testing.T) {
+	t.Helper()
+	require.NoError(t, r.w.Retention(ctx))
+	r.clock = r.clock.Add(DefaultDeleteDelay)
+}
+
 // rawKeys is the raw segments a window of esp holds.
 func (r *rig) rawKeys(h time.Time) []string {
 	keys, _ := r.objects.ListKeys(ctx, "", whlayout.WindowPrefix("esp", h))
@@ -655,6 +672,7 @@ func TestRetentionLeavesAttachments(t *testing.T) {
 	r.resources.keys["attachment-1"] = "resources/attachment-1/minutes.pdf"
 	r.clock = now
 
+	r.expire(t)
 	r.retain(t)
 	assert.False(t, row.expired.IsZero())
 	assert.Equal(t, map[string]string{"attachment-1": "resources/attachment-1/minutes.pdf"}, r.resources.keys,
@@ -824,10 +842,18 @@ func TestRetentionUnregistersBeforeItDeletes(t *testing.T) {
 		r := newRig(t)
 		row := r.compactedWindow(t, 500*24*time.Hour, "a")
 
+		at := "esp" + row.Start.String()
 		require.NoError(t, r.w.Retention(ctx))
 		assert.Empty(t, r.tables.raw)
+		assert.Contains(t, r.tables.registered, at, "a query that listed the raw partition must not find the window uncompacted (#3240)")
+
+		r.clock = r.clock.Add(DefaultDeleteDelay - time.Second)
+		require.NoError(t, r.w.Retention(ctx))
+		assert.Contains(t, r.tables.registered, at, "until every such query has finished")
+
+		r.clock = r.clock.Add(time.Second)
+		require.NoError(t, r.w.Retention(ctx))
 		assert.Empty(t, r.tables.registered, "the whole window leaves the table")
-		assert.Len(t, r.rawKeys(row.Start), 1)
 		assert.Contains(t, r.resources.keys, row.ResourceID, "a query already running still finds its file")
 
 		r.clock = r.clock.Add(DefaultDeleteDelay - time.Second)
@@ -847,6 +873,7 @@ func TestRetentionUnregistersBeforeItDeletes(t *testing.T) {
 func TestExpiryFinishesWhenRetentionIsLengthened(t *testing.T) {
 	r := newRig(t)
 	row := r.compactedWindow(t, 500*24*time.Hour, "a")
+	r.expire(t)
 	require.NoError(t, r.w.Retention(ctx))
 
 	longer, src := 5000, esp
@@ -979,9 +1006,11 @@ func TestRetentionLeavesAWindowThatChanged(t *testing.T) {
 	r := newRig(t)
 	row := r.compactedWindow(t, 500*24*time.Hour, "a")
 	r.tables.afterUnregister = func() { row.segmentRecorded(r.clock) }
+	r.expire(t)
 	require.NoError(t, r.w.Retention(ctx))
 	assert.True(t, row.unregistered.IsZero())
 
+	r.expire(t)
 	r.retain(t)
 	assert.False(t, row.expired.IsZero())
 }
@@ -1060,6 +1089,7 @@ func TestExpireUnregistersTheRawWindow(t *testing.T) {
 	assert.True(t, row.unregistered.IsZero())
 
 	delete(r.tables.err, "unregisterraw")
+	r.expire(t)
 	r.retain(t)
 	assert.False(t, row.expired.IsZero())
 	assert.NotContains(t, r.tables.raw, "esp"+old.String())
@@ -1085,6 +1115,7 @@ func TestCompactedRetentionResumes(t *testing.T) {
 
 	// The pass stops between unregistering and deleting.
 	r.resources.err["delete"] = errBoom
+	r.expire(t)
 	require.NoError(t, r.w.Retention(ctx))
 	assert.False(t, row.unregistered.IsZero())
 	assert.Empty(t, r.tables.registered, "the view stops serving the window first")
@@ -1134,6 +1165,7 @@ func TestRetentionFailures(t *testing.T) {
 	cases := map[string]func(*rig){
 		"sources":         func(r *rig) { r.sources.err = errBoom },
 		"target":          func(r *rig) { r.tables.err["target"] = errBoom },
+		"expiryraw":       func(r *rig) { r.windows.err["expiryraw"] = errBoom },
 		"expirable":       func(r *rig) { r.windows.err["expirable"] = errBoom },
 		"expirydeletable": func(r *rig) { r.windows.err["expirydeletable"] = errBoom },
 		"unregister":      func(r *rig) { r.tables.err["unregister"] = errBoom },
@@ -1162,7 +1194,9 @@ func TestRetentionFailures(t *testing.T) {
 			first := r.w.Retention(ctx)
 			r.clock = r.clock.Add(DefaultDeleteDelay)
 			second := r.w.Retention(ctx)
-			require.ErrorIs(t, errors.Join(first, second), errBoom)
+			r.clock = r.clock.Add(DefaultDeleteDelay)
+			third := r.w.Retention(ctx)
+			require.ErrorIs(t, errors.Join(first, second, third), errBoom)
 			if len(r.rawKeys(raw.Start)) > 0 {
 				assert.True(t, raw.rawDeleted.IsZero())
 			}

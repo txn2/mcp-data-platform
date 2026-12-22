@@ -57,7 +57,7 @@ const slotBytes = 16
 // every element, with what each element costs in it: a range is lazy, and
 // list(range(n)) allocates all n in one step.
 //
-//nolint:gochecknoglobals // a read-only lookup table.
+// A read-only lookup table.
 var materializers = map[string]int64{
 	"list": slotBytes, "tuple": slotBytes, "sorted": slotBytes, "reversed": slotBytes,
 	// A set entry is its hash-table share; an enumerate or zip element is a

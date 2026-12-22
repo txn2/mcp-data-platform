@@ -89,7 +89,7 @@ func rewritten(e syntax.Expr) syntax.Expr {
 
 // methods are the methods routed, by name.
 //
-//nolint:gochecknoglobals // a read-only lookup table.
+// A read-only lookup table.
 var methods = map[string]string{
 	"replace": replaceName, "join": joinName, "extend": extendName,
 	"split": splitName, "rsplit": rsplitName, "splitlines": splitlinesName,

@@ -209,6 +209,9 @@ func (s *Service) SetDomainAccess(ctx context.Context, actor Actor, hostname str
 	}
 	out := &DomainResult{Status: StatusDone, Domain: d}
 	if public && !d.Public {
+		if err := undecided(actor, d.Environment); err != nil {
+			return nil, err
+		}
 		if out.Approval, err = s.mayOpen(ctx, actor, st, d, reason); err != nil {
 			return nil, err
 		}

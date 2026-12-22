@@ -16,7 +16,7 @@ import (
 
 // twoWarehouses is a deployment with a Trino and an S3 connection both
 // named warehouse, an application database and an api connection (#2999).
-var twoWarehouses = connLister{ //nolint:gochecknoglobals // a fixed fixture
+var twoWarehouses = connLister{ // a fixed fixture
 	{Name: "warehouse", Kind: "s3"},
 	{Name: "warehouse", Kind: "trino"},
 	{Name: "orders-db", Kind: "appdb"},

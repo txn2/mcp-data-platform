@@ -60,7 +60,7 @@ func (f *fakeClient) ListObjects(_ context.Context, _, prefix, _ string, _ int32
 
 // GetObjectRange answers as the store does: at most length bytes from offset,
 // and a zero-byte object refused as a range no byte can start.
-func (f *fakeClient) GetObjectRange(_ context.Context, _, key string, offset, length int64) (*s3client.ObjectContent, error) { //nolint:revive // argument-limit: the upstream s3client interface fixes the arity
+func (f *fakeClient) GetObjectRange(_ context.Context, _, key string, offset, length int64) (*s3client.ObjectContent, error) {
 	f.lengths = append(f.lengths, length)
 	if f.getErr != nil {
 		return nil, f.getErr

@@ -115,3 +115,23 @@ func TestDryRun_ListsContentPagesApart(t *testing.T) {
 	assert.Equal(t, []string{"blog/old/index.html", "contact.html"}, out.Removed)
 	assert.Equal(t, []string{"blog/old/index.html"}, out.FromContent.Removed)
 }
+
+// TestFiles_ListsTheReleaseRecordsFilesAmongTheStored: a folder lists what is
+// beneath it by path, and the root also lists the files a release keeps as
+// its record.
+func TestFiles_ListsTheReleaseRecordsFilesAmongTheStored(t *testing.T) {
+	rel := &site.Release{Redirects: []site.Redirect{{From: "/a", To: "/b", Status: 301}}}
+	stored := []site.File{{Path: "img/logo.svg"}, {Path: "index.html"}, {Path: "about/index.html"}}
+	paths := func(prefix string) []string {
+		files := Files(rel, stored, prefix)
+		out := make([]string, 0, len(files))
+		for _, f := range files {
+			out = append(out, f.Path)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"_redirects", "about/index.html", "img/logo.svg", "index.html"}, paths(""))
+	assert.Equal(t, []string{"img/logo.svg"}, paths("img/"))
+	assert.Empty(t, paths("none/"))
+	assert.Equal(t, stored[1], Index(stored)["index.html"])
+}

@@ -51,7 +51,7 @@ func allSubmatches(text, pattern string) []string {
 
 func readRepoFile(t *testing.T, parts ...string) string {
 	t.Helper()
-	data, err := os.ReadFile(rootPath(t, parts...)) //nolint:gosec // test reads project files
+	data, err := os.ReadFile(rootPath(t, parts...))
 	if err != nil {
 		t.Fatalf("reading %s: %v", filepath.Join(parts...), err)
 	}

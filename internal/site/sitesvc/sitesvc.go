@@ -544,6 +544,9 @@ type repoint struct {
 }
 
 func (s *Service) move(ctx context.Context, actor Actor, m repoint) error {
+	if err := undecided(actor, m.env.Name); err != nil {
+		return err
+	}
 	rendered, err := s.moveContent(ctx, m)
 	if err != nil {
 		return err

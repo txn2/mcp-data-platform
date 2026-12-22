@@ -39,7 +39,7 @@ func runDeps(run *script.Run, a AuditQuerier, versionErr error) Deps {
 				return nil, versionErr
 			}
 			if n != 1 {
-				return nil, nil //nolint:nilnil // the store contract: nil, nil is not found
+				return nil, nil
 			}
 			return &script.Version{ScriptID: id, Version: 1, Source: runSrc}, nil
 		},

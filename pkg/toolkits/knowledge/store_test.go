@@ -85,9 +85,9 @@ func TestPendingReviewOf(t *testing.T) {
 
 		review, err := PendingReviewOf(context.Background(), store)
 		require.NoError(t, err)
-		assert.Equal(t, 3, review.TotalPending) //nolint:revive // test value
+		assert.Equal(t, 3, review.TotalPending)
 		assert.Equal(t, &oldest, review.OldestPendingAt)
-		assert.Equal(t, 2, review.PendingOver30d) //nolint:revive // test value
+		assert.Equal(t, 2, review.PendingOver30d)
 	})
 
 	t.Run("an empty queue reports nothing pending and no oldest", func(t *testing.T) {

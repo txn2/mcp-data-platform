@@ -61,7 +61,7 @@ func (m Material) prefix() string {
 // the format string rather than passed as an argument so the literal a reader
 // (and the string-format linter) sees is the message itself.
 func errf(prefix, format string, a ...any) error {
-	return fmt.Errorf(prefix+": "+format, a...) //nolint:err113,perfsprint // one formatting helper for the whole package
+	return fmt.Errorf(prefix+": "+format, a...)
 }
 
 // Validate enforces the mTLS and CA-trust rules. Three independent checks:

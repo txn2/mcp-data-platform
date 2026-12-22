@@ -46,8 +46,6 @@ const (
 // (RFC 6598, 100.64.0.0/10). Not covered by netip.Addr.IsPrivate but
 // never a public-internet destination; overlay networks (Tailscale)
 // also squat on it, so a fetch there would reach internal hosts.
-//
-//nolint:gochecknoglobals // immutable parsed constant
 var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
 
 // embeddedIPv4Prefixes are IPv6 ranges that carry an IPv4 destination
@@ -60,8 +58,6 @@ var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
 // endpoint (e.g. http://[64:ff9b::a9fe:a9fe]/). None is a legitimate
 // public destination, so the whole prefix is refused rather than
 // decoded-and-reclassified.
-//
-//nolint:gochecknoglobals // immutable parsed constant set
 var embeddedIPv4Prefixes = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64 well-known (RFC 6052)
 	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local-use (RFC 8215)
@@ -71,8 +67,6 @@ var embeddedIPv4Prefixes = []netip.Prefix{
 
 // sixToFourPrefix is 6to4, which carries its IPv4 address after the prefix and
 // not in its low bits.
-//
-//nolint:gochecknoglobals // immutable parsed constant
 var sixToFourPrefix = netip.MustParsePrefix("2002::/16")
 
 // blockedHostnames and blockedHostnameSuffixes refuse well-known
@@ -81,8 +75,6 @@ var sixToFourPrefix = netip.MustParsePrefix("2002::/16")
 // refusing the names too yields a precise error instead of a
 // resolution-dependent one and covers split-horizon setups where the
 // names resolve publicly.
-//
-//nolint:gochecknoglobals // immutable constant sets
 var (
 	blockedHostnames = map[string]bool{
 		"localhost":                true,

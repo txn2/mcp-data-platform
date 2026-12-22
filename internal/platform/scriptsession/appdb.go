@@ -137,7 +137,7 @@ type AppDB struct {
 	Applications Applications
 }
 
-//nolint:gochecknoglobals // installed once by the platform, read by every script session it opens
+// Installed once by the platform, read by every script session it opens.
 var installed atomic.Pointer[AppDB]
 
 // InstallAppDB sets the application-database runner every script session
