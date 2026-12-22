@@ -172,9 +172,14 @@ func TestIssue2273_AHelperTwoScriptsDefineIsReportedThenExtracted(t *testing.T) 
 		t.Errorf("script B loading the library answered shared_code %v; want []", rows)
 	}
 	report := c.call("manage_script", map[string]any{"command": "validate", "source": loading})
-	libs, _ := json.Marshal(report["libraries"])
-	if !strings.Contains(string(libs), `{"name":"`+lib+`","version":1}`) {
-		t.Errorf("validate does not report %s@1: %s", lib, libs)
+	libs, _ := report["libraries"].([]any)
+	reported := false
+	for _, l := range libs {
+		entry, _ := l.(map[string]any)
+		reported = reported || (entry["name"] == lib && number(t, entry, "version") == 1)
+	}
+	if !reported {
+		t.Errorf("validate does not report %s@1: %v", lib, libs)
 	}
 }
 

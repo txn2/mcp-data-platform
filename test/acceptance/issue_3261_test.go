@@ -293,8 +293,9 @@ func TestIssue3261_LeavingTheTeamEndsWhatTheySee(t *testing.T) {
 // TestIssue3261_MyWorkAnswersInUnderASecondAtScale: with 50 projects and 5,000
 // work items, My work answers in under one second on the development stack.
 func TestIssue3261_MyWorkAnswersInUnderASecondAtScale(t *testing.T) {
-	lead := connectAs(t, keyOwner2892)
-	peer := connectAs(t, keyPeer2892)
+	// Creating 5,000 items takes about two minutes on a CI runner, longer than
+	// a session's default deadline; only the reads below are timed.
+	lead := connectAtFor(t, baseURL(), keyOwner2892, 10*time.Minute)
 	for p := range 50 {
 		id := project2892(t, lead, fmt.Sprintf("Scale %d", p), "")
 		lead.call("manage_project", map[string]any{"command": "set_member", "project": id, "email": emailPeer2892, "role": "member"})
@@ -310,6 +311,7 @@ func TestIssue3261_MyWorkAnswersInUnderASecondAtScale(t *testing.T) {
 			lead.call("manage_project", map[string]any{"command": "work_create", "project": id, "work_items": items})
 		}
 	}
+	peer := connectAs(t, keyPeer2892)
 	took := []time.Duration{}
 	for range 5 {
 		start := time.Now()

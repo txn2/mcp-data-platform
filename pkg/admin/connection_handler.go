@@ -143,7 +143,7 @@ func kindSchemaHint(kind string) string {
 // repeated (#3248), and the route that lists the keys.
 func configRefusal(kind string, config map[string]any, err error) string {
 	msg := err.Error()
-	sent := sentValues(kind, "", config, nil)
+	sent := connkeys.SentValues(kind, config)
 	// The longest first, so a value inside a longer one cannot leave the
 	// longer one's ends behind.
 	slices.SortFunc(sent, func(a, b string) int { return len(b) - len(a) })
@@ -153,30 +153,6 @@ func configRefusal(kind string, config map[string]any, err error) string {
 	}
 	return "invalid connection config: " + msg + ". " + kindSchemaHint(kind)
 }
-
-// sentValues is every string value of v, nested maps and lists included, long
-// enough to take out and not a word the kind's schema lists for its key.
-func sentValues(kind, key string, v any, out []string) []string {
-	switch x := v.(type) {
-	case string:
-		if len(x) >= minScrubbedValue && !connkeys.IsEnumValue(kind, key, x) {
-			out = append(out, x)
-		}
-	case map[string]any:
-		for k, item := range x {
-			out = sentValues(kind, k, item, out)
-		}
-	case []any:
-		for _, item := range x {
-			out = sentValues(kind, key, item, out)
-		}
-	}
-	return out
-}
-
-// minScrubbedValue is the shortest value configRefusal takes out of a
-// refusal: a shorter one (a "1", an "s3") would blank the words around it.
-const minScrubbedValue = 4
 
 // connectionSaveResponse is a saved connection and the warnings its save
 // carries.

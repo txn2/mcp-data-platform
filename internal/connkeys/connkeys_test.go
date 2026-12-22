@@ -26,3 +26,19 @@ func TestNearest(t *testing.T) {
 	assert.Equal(t, "", Nearest("mcp", "zzzzzzzz"))
 	assert.Equal(t, "", Nearest("nosuch", "endpoint"))
 }
+
+// A refusal keeps the words it shares with a sent value of letters alone, a
+// short value or a word of the kind's schema, and takes out every other value,
+// nested ones included (#3248).
+func TestSentValuesLeavesOutWordsARefusalShares(t *testing.T) {
+	got := SentValues("api", map[string]any{
+		"user":       "platform",
+		"short":      "s3",
+		"oauth_pkce": "false",
+		"password":   "platform_secret",
+		"oauth":      map[string]any{"grant": "sk-live-0123"},
+		"scopes":     []any{"read-4567"},
+		"port":       5432,
+	})
+	assert.ElementsMatch(t, []string{"platform_secret", "sk-live-0123", "read-4567"}, got)
+}

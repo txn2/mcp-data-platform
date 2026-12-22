@@ -43,8 +43,10 @@ test("every source is listed and counted once", async ({ page }) => {
   const home = page.getByRole("region", { name: "Waiting on you" });
   await expect(home.getByRole("heading", { name: /Waiting on you/ })).toContainText(count);
   await expect(home.getByRole("listitem")).toHaveCount(Number(count));
-  // The rail's Inbox carries the count; Home's own "Inbox" link does not.
-  await expect(page.getByRole("button", { name: `Inbox ${count}`, exact: true })).toBeVisible();
+  // The rail's Inbox carries the count, read as words (#3261); Home's own
+  // "Inbox" link does not.
+  const needs = count === "1" ? "1 thing needs you" : `${count} things need you`;
+  await expect(page.getByRole("button", { name: `Inbox, ${needs}`, exact: true })).toBeVisible();
 
   const list = await openWaiting(page);
   await expect(page.getByRole("tab", { name: /Waiting on you/ }).getByLabel(`${count} waiting`)).toBeVisible();

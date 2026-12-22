@@ -1620,7 +1620,9 @@ and that route: an `mcp` connection with `auth_mode: oauth` and nothing else nam
 kind does not read is saved and ignored, and the answer's `warnings` names it, with
 the key it was likely meant as (`"end_point" is not a key the mcp kind reads: it is
 stored and ignored. Did you mean "endpoint"?`). A refusal and a warning name keys and
-never the values sent, so a secret sent under the wrong key is not repeated; the
+never the values sent, so a secret sent under the wrong key is not repeated (a
+value of letters alone, such as a user name `platform`, is left where the sentence
+uses the same word); the
 portal's connection form shows the same, with **Keys this kind does not read**. The
 built-in knowledge page `platform-adding-a-connection` walks through each kind.
 

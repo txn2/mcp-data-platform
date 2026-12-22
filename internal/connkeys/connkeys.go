@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -111,3 +112,42 @@ func editDistance(a, b string) int {
 	}
 	return prev[len(b)]
 }
+
+// SentValues is every value of a sent config that a refusal must not repeat
+// (#3248): each string value, nested maps and lists included, except one
+// shorter than minScrubbedValue, one of letters alone, and a word kind's
+// schema lists for its key.
+func SentValues(kind string, config map[string]any) []string {
+	return collectValues(kind, "", config, nil)
+}
+
+// collectValues is every string value of v, nested maps and lists included, long
+// enough to take out, not a word the kind's schema lists for its key, and not
+// a plain word: a value of letters alone ("platform") cannot be told from the
+// refusal's own words, which it would blank, and no validator repeats one.
+func collectValues(kind, key string, v any, out []string) []string {
+	switch x := v.(type) {
+	case string:
+		if len(x) >= minScrubbedValue && !plainWord(x) && !IsEnumValue(kind, key, x) {
+			out = append(out, x)
+		}
+	case map[string]any:
+		for k, item := range x {
+			out = collectValues(kind, k, item, out)
+		}
+	case []any:
+		for _, item := range x {
+			out = collectValues(kind, key, item, out)
+		}
+	}
+	return out
+}
+
+// plainWord is true for a value made of letters alone.
+func plainWord(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return !unicode.IsLetter(r) }) < 0
+}
+
+// minScrubbedValue is the shortest value a refusal has taken out of it: a
+// shorter one (a "1", an "s3") would blank the words around it.
+const minScrubbedValue = 4

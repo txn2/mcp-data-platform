@@ -28,3 +28,14 @@ func TestConfigRefusalTakesOutEveryValueSent(t *testing.T) {
 	assert.Contains(t, got, "[value]")
 	assert.Contains(t, got, "GET /api/v1/admin/connection-kinds/mcp")
 }
+
+// A value of letters alone is the refusal's own word as often as a value: the
+// platform's database sent with the user "platform" keeps its sentence whole
+// (#2400), while the password beside it is still taken out.
+func TestConfigRefusalKeepsAPlainWordWhole(t *testing.T) {
+	config := map[string]any{"user": "platform", "password": "platform_secret"}
+	err := errors.New("postgres: this connection reaches the platform's own database (platform_secret)")
+	got := configRefusal("appdb", config, err)
+	assert.Contains(t, got, "reaches the platform's own database")
+	assert.NotContains(t, got, "platform_secret")
+}
