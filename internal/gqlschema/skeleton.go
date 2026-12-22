@@ -63,7 +63,7 @@ func (r *renderer) skeleton(op Operation, field *ast.FieldDefinition) string {
 // ignored at every call.
 func write(b *strings.Builder, parts ...string) {
 	for _, part := range parts {
-		b.WriteString(part) //nolint:revive // strings.Builder.WriteString never returns an error
+		_, _ = b.WriteString(part)
 	}
 }
 

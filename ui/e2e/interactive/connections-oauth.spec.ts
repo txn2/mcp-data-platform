@@ -80,7 +80,9 @@ test.describe("Connection editor — PKCE", () => {
     page,
   }) => {
     await openConnection(page, "acme-billing-api");
-    await expect(page.getByText("OAuth status")).toBeVisible();
+    await expect(page.getByText("OAuth status", { exact: true })).toBeVisible();
+    // The badge is read from the status, so its absence counts once that is in.
+    await expect(page.getByText("Loading OAuth status…")).toHaveCount(0);
     await expect(page.getByText("PKCE off")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Edit" }).first().click();

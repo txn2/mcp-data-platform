@@ -9,7 +9,7 @@ gocritic	2
 misspell	1
 nilerr	34
 nilnil	156
-revive	183
+revive	182
 staticcheck	2
 unparam	4
 unused	5

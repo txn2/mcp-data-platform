@@ -188,6 +188,10 @@ func TestRedactor_AddCredential(t *testing.T) {
 	r := &Redactor{}
 	r.AddCredential("short", "inval")
 	r.AddCredential("oauth_client_secret", "sec/ret")
+	r.AddCredential("shortest", "abc123") // exactly MinValueLength
+	if got := r.String("code abc123"); got != "code [REDACTED:shortest]" {
+		t.Fatalf("a credential of the shortest length: got %s", got)
+	}
 	if got := r.String(`invalid_client sec/ret sec\/ret sec%2Fret`); got != "invalid_client [REDACTED:oauth_client_secret] [REDACTED:oauth_client_secret] [REDACTED:oauth_client_secret]" {
 		t.Fatalf("got %s", got)
 	}
