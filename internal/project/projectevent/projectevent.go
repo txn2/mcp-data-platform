@@ -30,6 +30,19 @@ const (
 	GroupAdded   = "attribute_group_added"
 	GroupRemoved = "attribute_group_removed"
 	AttributeSet = "attribute_changed"
+	// A project's epics and work items (#3259). From and To hold a state, an
+	// assignee's or owner's address, a due date or an epic's page id: never a
+	// title or text, which are read from the page when the entry is shown.
+	WorkCreated  = "work_created"
+	WorkState    = "work_state"
+	WorkAssigned = "work_assigned"
+	WorkDue      = "work_due"
+	WorkMoved    = "work_moved"
+	EpicCreated  = "epic_created"
+	EpicStatus   = "epic_status"
+	EpicOwner    = "epic_owner"
+	EpicDue      = "epic_due"
+	KeyChanged   = "key_changed"
 )
 
 // The subjects an event names besides a linked item, which is named by its own
@@ -40,6 +53,8 @@ const (
 	SubjectPersona   = "persona"
 	SubjectAttribute = "attribute"
 	SubjectGroup     = "attribute_group"
+	SubjectWorkItem  = "work_item"
+	SubjectEpic      = "epic"
 )
 
 // Event is one change to a project.

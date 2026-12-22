@@ -88,6 +88,10 @@ type Request struct {
 	// the platform's address as a visitor's (#3186). Only on the site's
 	// default environment, dev.
 	AllowWrites bool
+
+	// counted is a page CaptureMany has already counted against the person's
+	// minute (#3245).
+	counted bool
 }
 
 // Result is a captured page.
@@ -278,6 +282,13 @@ func Gated(ctx context.Context, gate *capturegate.Gate, who string) (func(), err
 	if err := gate.Allow(who); errors.As(err, &r) {
 		return nil, refused("%s", r.Msg)
 	}
+	return turn(ctx, gate)
+}
+
+// turn waits for the replica's turn to draw, answering a wait too long as a
+// refusal the caller reads.
+func turn(ctx context.Context, gate *capturegate.Gate) (func(), error) {
+	var r *capturegate.RefusalError
 	done, err := gate.Take(ctx)
 	if errors.As(err, &r) {
 		return nil, refused("%s", r.Msg)
@@ -328,7 +339,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if with == nil || pages == nil {
 		return nil, refused(noRenderer)
 	}
-	done, err := Gated(ctx, s.gate, Who(ctx, actor.Email))
+	done, err := s.gated(ctx, actor, req)
 	if err != nil {
 		return nil, err
 	}

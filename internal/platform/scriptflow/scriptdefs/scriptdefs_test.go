@@ -86,4 +86,15 @@ func TestEntryCalls(t *testing.T) {
 	calls := EntryCalls(parse(t, "def form_spec(req):\n    pass\ndef form_submit(req, values):\n    pass\n"))
 	require.Len(t, calls, 2)
 	assert.Len(t, calls[1].Args, 2)
+
+	// Every function the platform calls is an entry, side by side (#3243).
+	assert.Equal(t, []string{"main", "handle"},
+		names("def handle(req):\n    return {}\n\ndef main():\n    pass\n"))
+	assert.Equal(t, []string{"main", "form_spec", "form_submit"},
+		names("def form_spec(req):\n    return {}\ndef form_submit(req, values):\n    pass\ndef main():\n    pass\n"))
+	assert.Equal(t, []string{"decide", "transform"},
+		names("def decide(call):\n    return None\ndef transform(call, result):\n    return result\n"))
+	assert.Empty(t, names("def decide(a, b):\n    pass\ndef transform(x):\n    pass\n"), "a helper of an entry's name taking other parameters stays a helper")
+	assert.Equal(t, []string{"route"}, names("INTEGRATION = \"site_routing\"\ndef route(req):\n    return {}\n"))
+	assert.Empty(t, names("def route(req):\n    return {}\n"), "route is an entry only in a script declaring its integration")
 }

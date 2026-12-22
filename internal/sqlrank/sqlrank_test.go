@@ -63,3 +63,38 @@ func TestRank(t *testing.T) {
 func TestBlend(t *testing.T) {
 	assert.Equal(t, "0.6 * (sim) + 0.4 * (lex)", Blend("sim", "lex"))
 }
+
+// TestBuildRanked_TypedSearchMatchesWordStarts holds #3251: a search typed in
+// the portal binds the words read as prefixes after the query text, keeps
+// rows holding every word whole or as a start, and credits a start below a
+// whole word.
+func TestBuildRanked_TypedSearchMatchesWordStarts(t *testing.T) {
+	base := Ranking{Candidates: "SELECT id, name, embedding, fts, headline FROM t WHERE owner_id = $1", Args: []any{"u1"}, FTS: "fts", Headline: "headline", QueryText: `revenue "quart"`, Limit: 5, Prefix: true}
+
+	lexical, args := BuildRanked(base)
+	assert.Equal(t, []any{"u1", `revenue "quart"`, "revenue:* & quart:*"}, args)
+	assert.Contains(t, lexical, "WHERE c.fts @@ to_tsquery('english', $3)", "every word, whole or a start")
+	assert.Contains(t, lexical, "THEN 0.5 + ts_rank_cd(c.fts, plainto_tsquery('english', $2), 33) / 2 ELSE ts_rank_cd(c.fts, to_tsquery('english', $3), 33) / 2", "whole words above starts")
+	assert.NotContains(t, lexical, `"quart"`, "no caller text in the statement")
+
+	hybrid := base
+	hybrid.Embedding = []float32{0.1}
+	sql, args := BuildRanked(hybrid)
+	assert.Len(t, args, 4)
+	assert.Contains(t, sql, "embedding <=> $4")
+	assert.Contains(t, sql, "fts @@ to_tsquery('english', $3) AS prefixed, headline @@ to_tsquery('english', $3) AS prefixed_head")
+	assert.Contains(t, sql, "CASE WHEN prefixed_head THEN 0.3 WHEN prefixed THEN 0.25 END) AS lexical")
+	assert.Contains(t, sql, "WHERE c.prefixed OR 0.")
+	assert.Less(t, prefixHeadline, 1.0/headlineWeight, "a start in the title ranks below the whole words in the text")
+
+	none := base
+	none.QueryText = `" : * &`
+	sql, args = BuildRanked(none)
+	assert.Len(t, args, 2, "text with no word binds no prefix query")
+	assert.NotContains(t, sql, "to_tsquery('english', $3)")
+
+	agent := base
+	agent.Prefix = false
+	sql, _ = BuildRanked(agent)
+	assert.NotContains(t, sql, "to_tsquery('english', $3)", "an agent's search is unchanged")
+}

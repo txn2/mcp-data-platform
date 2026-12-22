@@ -59,6 +59,11 @@ const (
 	// DefaultExpiredWindowsKept is how long the record of an expired window
 	// is kept once its partition, file and segments are gone (#1904).
 	DefaultExpiredWindowsKept = 90 * 24 * time.Hour
+	// DefaultViewSettle is how long a compaction waits, after the view begins
+	// to read a window raw, before it moves the window's compacted partition
+	// (#3241): the time a query planned against the view before then takes to
+	// list the partitions it reads.
+	DefaultViewSettle = 10 * time.Second
 	// DefaultTelemetryKept is how long the webhooks page's history is kept:
 	// request counts, acknowledgement latency, the receivers' minutes and
 	// the compaction runs (#2150).
@@ -87,6 +92,10 @@ type Tuning struct {
 	// TelemetryKept is how long the webhooks page's history is kept, per
 	// minute for its first 48 hours and per hour after.
 	TelemetryKept time.Duration
+	// ViewSettle is how long a compaction of a window compacted before waits,
+	// once the view reads the window raw, before it moves the window's
+	// partition (#3241). A negative value does not wait.
+	ViewSettle time.Duration
 }
 
 func (t Tuning) withDefaults() Tuning {
@@ -100,6 +109,9 @@ func (t Tuning) withDefaults() Tuning {
 	t.TelemetryKept = positive(t.TelemetryKept, DefaultTelemetryKept)
 	if t.ExpiredWindowsKept == 0 {
 		t.ExpiredWindowsKept = DefaultExpiredWindowsKept
+	}
+	if t.ViewSettle == 0 {
+		t.ViewSettle = DefaultViewSettle
 	}
 	return t
 }
@@ -131,8 +143,8 @@ type Worker struct {
 	deps   Deps
 
 	lastRetention time.Time
-	// viewed is the sources whose view this process has made current, and
-	// viewsCurrent whether every source listed has been (#2140).
+	// viewed is the sources whose view this process has written (#2140), and
+	// viewsCurrent whether every source listed has been.
 	viewed       map[string]bool
 	viewsCurrent bool
 
@@ -201,8 +213,8 @@ func (w *Worker) run(ctx context.Context) {
 	})
 }
 
-// compactPass compacts one batch of owed windows, applies retention when it is
-// due, and reports whether it found windows to compact (the cue to run again
+// compactPass compacts one batch of owed windows, brings each source's view up
+// to its cutover (#3241), applies retention when it is due, and reports whether it found windows to compact (the cue to run again
 // without waiting), returning a claim that failed so the iteration is counted
 // as one that did. A window that fails to compact is recorded on its
 // row and counted by webhook_compactions_total.
@@ -213,12 +225,16 @@ func (w *Worker) compactPass(ctx context.Context) (bool, error) {
 		w.warn(ctx, "claiming windows", "", err)
 		return false, fmt.Errorf("webhooks: claiming windows: %w", err)
 	}
+	w.settleRecompactions(ctx, windows)
 	for _, h := range windows {
 		_ = bgloop.Unit(ctx, bgloop.NameWebhookCompaction, func(ctx context.Context) error {
 			return w.compactOne(ctx, h)
 		})
 	}
-	if w.viewsOwed() {
+	// A cutover moves only when a window compacts, so an idle pass leaves the
+	// views alone once each was written; retention brings each up to date on
+	// its own interval as well.
+	if len(windows) > 0 || !w.viewsCurrent {
 		_ = bgloop.Unit(ctx, bgloop.NameWebhookViews, w.ReplaceViews)
 	}
 	if now.Sub(w.lastRetention) >= w.tuning.RetentionEvery {

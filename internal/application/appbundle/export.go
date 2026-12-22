@@ -368,7 +368,7 @@ func (b *Bundler) handlersOf(ctx context.Context, scriptID string, names collect
 		}
 		for _, w := range webhooks {
 			names.sources.add(w.Source)
-			h.Webhooks = append(h.Webhooks, Webhook{Source: w.Source, Enabled: w.Enabled})
+			h.Webhooks = append(h.Webhooks, Webhook{Source: w.Source, Environment: w.Environment, Enabled: w.Enabled})
 		}
 	}
 	return h, nil

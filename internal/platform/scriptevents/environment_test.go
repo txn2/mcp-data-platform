@@ -2,29 +2,18 @@ package scriptevents
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"regexp"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
-
-// envStore is a fakeStore whose handlers name an environment.
-type envStore struct {
-	*fakeStore
-	env string
-	err error
-}
-
-func (e envStore) HandlerEnvironment(context.Context, string, string) (string, error) {
-	return e.env, e.err
-}
 
 type pins map[string]int
 
@@ -37,40 +26,40 @@ func (p pins) ForScript(_ context.Context, _, env string) (*appenv.Script, error
 }
 
 // An event run of a handler naming an environment runs that environment's
-// pinned version and records the environment (#2696).
+// pinned version and records the environment (#2696); a script with a handler
+// in two environments runs once in each, each run kept under its own event
+// key (#3255).
 func TestStored_RunsInTheHandlersEnvironment(t *testing.T) {
-	base := &fakeStore{scripts: map[string][]string{"shop": {"s1"}}}
+	base := &fakeStore{bound: map[string][]Bound{"shop": {{ScriptID: "s1", Environment: "dev"}}}}
 	scripts := fakeScripts{scripts: map[string]*script.Script{"s1": liveScript("s1")}, versions: map[string]*script.Version{"s1": {ID: "v1", Version: 1}}}
-	e := &Enqueuer{Store: envStore{fakeStore: base, env: "dev"}, Bindings: &Bindings{Reader: base}, Scripts: scripts, Environments: pins{"dev": 1}}
+	e := &Enqueuer{Store: base, Bindings: &Bindings{Reader: base}, Scripts: scripts, Environments: pins{"dev": 1}}
 	e.Stored(t.Context(), "shop", events("ev1"))
 	require.Len(t, base.enqueued, 1)
-	assert.Equal(t, "dev", base.enqueued[0][0].Environment)
+	run := base.enqueued[0][0]
+	assert.Equal(t, "dev", run.Environment)
+	assert.Equal(t, "ev1@dev", run.EventID, "kept under the dev handler's own key")
+	assert.Equal(t, "ev1", run.Event[KeyID], "run.event carries the event's own id")
 
 	base.enqueued = nil
 	e.Environments = pins{}
 	e.Stored(t.Context(), "shop", events("ev2"))
 	assert.Empty(t, base.enqueued, "an environment the application lacks enqueues nothing")
-	e.Store = envStore{fakeStore: base, err: errors.New("down")}
-	e.Stored(t.Context(), "shop", events("ev3"))
-	assert.Empty(t, base.enqueued)
+	assert.Len(t, base.notRun["s1@dev"], 1, "the reason is kept on the dev handler")
 }
 
-func TestHandlerEnvironmentStore(t *testing.T) {
+func TestStored_OneRunPerHandler(t *testing.T) {
+	base := &fakeStore{bound: map[string][]Bound{"shop": {{ScriptID: "s1", Environment: "dev"}, {ScriptID: "s1"}}}}
+	scripts := fakeScripts{scripts: map[string]*script.Script{"s1": liveScript("s1")}, versions: map[string]*script.Version{"s1": {ID: "v1", Version: 1}}}
+	e := &Enqueuer{Store: base, Bindings: &Bindings{Reader: base}, Scripts: scripts, Environments: pins{"dev": 1, "": 2}}
+	e.Stored(t.Context(), "shop", events("ev1"))
+	require.Len(t, base.enqueued, 2)
+	keys := []string{base.enqueued[0][0].EventID, base.enqueued[1][0].EventID}
+	assert.ElementsMatch(t, []string{"ev1@dev", "ev1"}, keys)
+}
+
+func TestSetHandlerEnvironmentStore(t *testing.T) {
 	s, mock := mockStore(t)
 	ctx := context.Background()
-	read := regexp.QuoteMeta("SELECT environment FROM script_webhook_handlers")
-	mock.ExpectQuery(read).WithArgs("s1", "shop").WillReturnRows(sqlmock.NewRows([]string{"environment"}).AddRow("dev"))
-	env, err := s.HandlerEnvironment(ctx, "s1", "shop")
-	require.NoError(t, err)
-	assert.Equal(t, "dev", env)
-	mock.ExpectQuery(read).WillReturnError(sql.ErrNoRows)
-	env, err = s.HandlerEnvironment(ctx, "s1", "shop")
-	require.NoError(t, err)
-	assert.Empty(t, env)
-	mock.ExpectQuery(read).WillReturnError(errors.New("down"))
-	_, err = s.HandlerEnvironment(ctx, "s1", "shop")
-	require.Error(t, err)
-
 	update := regexp.QuoteMeta("SET environment = $2")
 	mock.ExpectExec(update).WithArgs("wh1", "dev", "admin").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.SetHandlerEnvironment(ctx, "wh1", "dev", "admin"))
@@ -78,5 +67,7 @@ func TestHandlerEnvironmentStore(t *testing.T) {
 	require.ErrorIs(t, s.SetHandlerEnvironment(ctx, "gone", "dev", "admin"), ErrHandlerNotFound)
 	mock.ExpectExec(update).WillReturnError(errors.New("down"))
 	require.Error(t, s.SetHandlerEnvironment(ctx, "wh1", "dev", "admin"))
+	mock.ExpectExec(update).WillReturnError(&pq.Error{Code: "23505"})
+	require.ErrorIs(t, s.SetHandlerEnvironment(ctx, "wh1", "prod", "admin"), ErrHandlerTaken, "an environment with a handler for the source refuses the move")
 	require.NoError(t, mock.ExpectationsWereMet())
 }

@@ -64,8 +64,10 @@ func TestIssue2938_RequiresApprovalIsOnlyTurnedOff(t *testing.T) {
 	}
 }
 
-// The two application settings are apart: people alone releasing leaves the
-// latest version running, and released versions alone lets an agent release.
+// The two application settings are apart: people alone releasing leaves an
+// agent's promote waiting on a person, and released versions alone lets an
+// agent release. A part saved after prod's first pin runs there once a release
+// holds it, whichever setting is on (#3244).
 func TestIssue2938_ReleasedOnlyIsItsOwnSwitch(t *testing.T) {
 	a := newApp2696(t)
 	path := "/api/v1/portal/applications/" + a.name + "/environments/prod"
@@ -78,7 +80,9 @@ func TestIssue2938_ReleasedOnlyIsItsOwnSwitch(t *testing.T) {
 	a.admin.application(map[string]any{"command": "release", "application": a.name})
 
 	set(map[string]any{"who_may_release": "people"})
-	a.wants2696(t, "", `"v":1`) // prod, whose release is none, still runs the latest version
+	if status, body := a.answer2696(t, "", ""); status != http.StatusNotFound {
+		t.Errorf("prod, whose release does not hold the part yet, answered %d %s", status, body)
+	}
 	if refusal := a.admin.applicationRefused(map[string]any{"command": "promote", "application": a.name, "environment": "dev"}); !strings.Contains(refusal, "APPROVAL_REQUIRED") {
 		t.Errorf("an agent's promote into prod: %s", refusal)
 	}

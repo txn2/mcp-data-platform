@@ -40,9 +40,26 @@ func TestRunVersionIn(t *testing.T) {
 	v, err = RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "dev", Version: 4}}, sc, "dev")
 	require.NoError(t, err)
 	assert.Equal(t, 4, v)
-	v, err = RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true}}, sc, "prod")
+	v, err = RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, Single: true}}, sc, "prod")
 	require.NoError(t, err)
-	assert.Equal(t, 3, v, "the last environment named runs what \"\" does, released or not (#2709)")
+	assert.Equal(t, 3, v, "the only environment named runs what \"\" does, released or not (#2709)")
+}
+
+// Once an application has several environments, a save reaches none of them
+// until a release holds it, the last included (#3244).
+func TestRunVersionIn_TheLastOfSeveralRunsItsPin(t *testing.T) {
+	ctx := context.Background()
+	sc := &script.Script{ID: "s1", Name: "api", Version: 9}
+	for _, env := range []string{"", "prod"} {
+		v, err := RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, Version: 8}}, sc, env)
+		require.NoError(t, err)
+		assert.Equal(t, 8, v, "the pinned version, not the newest save")
+		_, err = RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true}}, sc, env)
+		require.ErrorContains(t, err, "runs in prod, the application's last environment, once a release holds it")
+	}
+	v, err := RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, Single: true, Version: 8}}, sc, "")
+	require.NoError(t, err)
+	assert.Equal(t, 9, v, "an application's only environment runs each save at once")
 }
 
 // An environment that requires approval runs what its release pins, however
@@ -58,7 +75,7 @@ func TestRunVersionIn_AnEnvironmentThatRunsReleasedVersionsOnly(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 3, v, "the pinned version, whatever the script row holds")
 	}
-	for _, r := range []Resolver{nil, resolver{res: &Script{}}, resolver{err: ErrNoEnvironment}, resolver{res: &Script{OK: true, Last: true}}} {
+	for _, r := range []Resolver{nil, resolver{res: &Script{}}, resolver{err: ErrNoEnvironment}, resolver{res: &Script{OK: true, Last: true, Single: true}}} {
 		v, err := RunVersionIn(ctx, r, sc, "")
 		require.NoError(t, err)
 		assert.Equal(t, 5, v)

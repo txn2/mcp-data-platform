@@ -189,6 +189,31 @@ The Projects list and a parent's sub-project table show the attributes marked Sh
 
 [Attributes](attributes.md) covers the types, who sees what, filters, search and the routes.
 
+## Work
+
+A project holds its work as epics and work items (#3259). An epic belongs to one project and holds work items; there is no third level, and a checklist in an item's text covers smaller steps.
+
+- **An epic** has a title, a text, an owner and a discussion. It is dated, with a due date, open or closed, or ongoing, active or archived and never closed. A dated epic closes only when no open work is left in it, and it is at risk while it holds an open item due after it. An epic can name the sub-project it led to, whose work does not count in its progress.
+- **A work item** has a title, a text, a state, one assignee, an optional due date and a discussion. The states are Backlog, Todo, Doing, Blocked and Closed in every project. Blocked needs a reason, a line of text or another work item of the project; Closed needs an outcome, done or dropped. Late is worked out from the due date and never set.
+- **Every project starts with "Ongoing work"**, an ongoing epic. Existing projects got one on upgrade, and a project always keeps one active ongoing epic. A new item goes in it when no epic is named. A Member adds more ongoing epics with `ongoing` on the Work tab or `epic_create`; each has no due date and is never closed.
+- **References.** A project has a short key, suggested from its name, that a Lead changes on the Work tab or with `set_key`; each epic and work item has a number in it, as `WEB-42`. Two projects may share a key, since refusing a taken one would tell someone that a project they cannot see exists; a reference that fits items in two projects the reader opens lists both and asks for the project.
+
+Each epic and work item is a knowledge page the project owns, so its text keeps versions and its discussion is the page's threads. State, assignee, owner and dates are values in two built-in attribute groups, Work item and Epic, which no administrator can rename, change, reorder or delete; they change only through the epic or the item. Work pages are left out of the Knowledge lists, of knowledge search and of the pages offered for an insight.
+
+**The board.** Its columns are the states, and a card keeps its place in its column: a new item goes to the end, a card dropped before or after another (`before`, `after`) or given a `rank` stays there, and a card moved to another column goes to its end. Closed shows the items closed in the last 14 days; the board says how many older closed items there are (`closed_hidden`), shown with `closed=all`, and how many of its items the filters leave out (`hidden`).
+
+**Changes made at once.** Every change to an item or epic raises its `version`. A change sent with `base_version` older than the current one is refused, on the route with 409, saying who changed it since and how: "It changed since you opened the board: sam@example.com moved it to Doing." A change sent without `base_version` is not checked.
+
+A change of state, assignee, owner, due date or epic is recorded with its value before and after, who made it and whether an agent did. An item answers its changes as `history`, which its discussion shows between the replies, and each is an entry on the Timeline.
+
+Viewers read the board, the items and their discussion and reply in it; Members and Leads change work. Only a person who can open the project is assigned an item or owns an epic, judged as that person, and the refusal is the same for an address with no account. A title, text or reason holding a credential is refused. An item assigned to someone since taken off the team stays on the board, marked, and the project's standing lists it for its Leads.
+
+**My work** (#3261) lists the open work assigned to the reader across every project they open, under Late, Due this week, Doing, Blocked and Everything else; its state is changed in place. The navigation shows the count of what is late or due today. **Standing** says how a project or one epic stands in one answer: the totals, what is late, blocked and lately closed, each epic with its progress, and the work due after its epic.
+
+**Search.** `search` with `sources: ["work"]` finds epics and work items of the projects the caller is on by title, text, reference and what was said in their discussion, each hit showing its state, assignee and project. A search that does not name the source leaves work out.
+
+Every list, count and search is limited in its query to the projects the reader opens now, and a reference to work the reader cannot open answers the same as one that does not exist.
+
 ## The tool
 
 `manage_project` takes a `command`. Its answers carry `portal_url`, the address on the deployment's portal (`portal.public_base_url`) a person opens the project or page at: `create`, `get` and `update` give the project's, `add_page`, `read_page`, `update_page` and `knowledge` each page's, which opens inside its project (`/portal/projects/<id>/knowledge/<page>`). `fetch` of a knowledge page and a knowledge page's search hit answer the same `portal_url` (#3143). With no `public_base_url` the field is left out.
@@ -209,6 +234,14 @@ The Projects list and a parent's sub-project table show the attributes marked Sh
 | `attributes` | The attribute groups an administrator defined, with their attributes and options |
 | `projects_of` | The projects that link one `kind` and `item` |
 | `timeline` | What happened in the project, newest first, a page at a time: `from` and `to` (days in UTC, or times), `kinds` and `actions` (a list, or the list as a string of JSON), `actor` (a person's email, which also finds what an agent did for them), `include_sub_projects`, `limit` (50, at most 200) and `cursor` (#3159) |
+| `epics` | A project's epics with how their work stands; `open` leaves out closed and archived ones (#3259) |
+| `epic_create`, `epic_update` | `title`, `text`, `owner`, `due`; `epic_create` takes `ongoing` for an epic with no due date that is never closed; `epic_update` takes `ref`, `base_version`, `epic_status` (`open`, `closed`, `active`, `archived`) and `sub_project` |
+| `work_list` | Work items, narrowed by `project`, `epic`, `states` (a list, the list as a string of JSON, or one state), `assignee` (an email, `me` or `none`), `late` and `query` (title, text, discussion or reference) |
+| `work_get` | One epic or work item by `ref` (`WEB-42` or its id), with its `history` |
+| `work_create`, `work_update` | `title`, `text`, `epic`, `state`, `assignee`, `due`, `blocked_reason`, `blocked_by`, `outcome`; `work_update` takes `ref`, `base_version` (a change made since is refused, naming who made it), `rank`, or `before` or `after` another item, and `epic` moves the item to another epic of its project. `work_items` (a list, or the list as a string of JSON, at most 50) creates or changes several in one call and answers each result or its reason |
+| `standing` | How a project, or the epic `ref` or `epic` names, stands (#3261) |
+| `my_work` | The open work assigned to you across your projects, grouped as My work groups it |
+| `set_key` | The project's work key (`key`, 1 to 10 capital letters and digits); Lead |
 
 ## Portal routes
 
@@ -224,6 +257,13 @@ The Projects list and a parent's sub-project table show the attributes marked Sh
 | `GET /api/v1/portal/projects/{id}/timeline/marks` | What the Timeline view draws of a range: how many changes of each kind stand where, each day's runs, and when runs failed |
 | `GET /api/v1/portal/projects/{id}/timeline/runs` | One automation's runs between `from` and `to` (`automation`), at most 500 |
 | `GET /api/v1/portal/projects/{id}/timeline/filters` | The kinds, actions and people of the entries the caller sees |
+| `GET`, `POST /api/v1/portal/projects/{id}/work` | The Work tab's board (`epic`, `state` repeated, `assignee`, `late`, `q`, `closed=all`), polled every 15 seconds, with open work in column order and what closed in the last 14 days, `closed_hidden` and `hidden`; or a new work item (#3259) |
+| `GET`, `PATCH /api/v1/portal/projects/{id}/work/{ref}` | One epic or work item with its history, or a change to it (`rank`, `before`, `after`; a `base_version` that is no longer current answers 409 saying who changed it) |
+| `GET`, `POST /api/v1/portal/projects/{id}/epics` | The project's epics (`open=true` for open ones), or a new epic, dated or `ongoing` |
+| `GET /api/v1/portal/projects/{id}/standing` | How the project, or one `epic`, stands (#3261) |
+| `PUT /api/v1/portal/projects/{id}/work-key` | The project's work key; Lead |
+| `GET /api/v1/portal/work/{ref}` | A reference from the address bar or a discussion, in any project the reader opens; 409 lists the matches when two share it |
+| `GET /api/v1/portal/my-work`, `GET /api/v1/portal/my-work/count` | My work, and the navigation's count (`open`, `late`, `due`) |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages. A `POST` with `parent_page_id` places the page under another of the project's own; any other id is refused (#3048) |
@@ -237,4 +277,4 @@ Every change made in the portal writes an audit row with tool name `manage_proje
 
 ## Tables
 
-Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987). Migration 000303 admits the `webhook_source` and `dataset` link kinds (#2996). Migration 000304 creates `site_project_grants`, a site's grant to a project's team, removed with the site or the project (#2910). Migration 000323 moves `project_fields` and `project_field_values` into `attribute_groups`, `attributes`, `attribute_options`, `item_attribute_groups` and `item_attribute_values` (#3156). Migration 000327 admits the `secret` link kind (#3158). Migration 000325 creates `project_events`, a project's own history, and `application_moves`, an application's releases to each environment, and marks the versions and releases an agent made (#3159).
+Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987). Migration 000303 admits the `webhook_source` and `dataset` link kinds (#2996). Migration 000304 creates `site_project_grants`, a site's grant to a project's team, removed with the site or the project (#2910). Migration 000323 moves `project_fields` and `project_field_values` into `attribute_groups`, `attributes`, `attribute_options`, `item_attribute_groups` and `item_attribute_values` (#3156). Migration 000327 admits the `secret` link kind (#3158). Migration 000325 creates `project_events`, a project's own history, and `application_moves`, an application's releases to each environment, and marks the versions and releases an agent made (#3159). Migration 000335 creates `project_work`, the number, epic and kind of each epic and work item, adds `work_key` and `work_next` to `projects`, `work_kind` to `portal_knowledge_pages` and `builtin` to `attribute_groups`, adds the built-in Work item and Epic groups, and gives every project its key and its Ongoing work epic (#3259).

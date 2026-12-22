@@ -28,13 +28,13 @@ func handlerRow(id, scriptID, source string) []driver.Value {
 // created, and a binding the script already holds answers that handler,
 // turned on, without a second row.
 func TestAddHandler(t *testing.T) {
-	insert := regexp.QuoteMeta("ON CONFLICT (script_id, source) DO UPDATE")
+	insert := regexp.QuoteMeta("ON CONFLICT (script_id, source, environment) DO UPDATE")
 	for _, created := range []bool{true, false} {
 		s, mock := mockStore(t)
-		mock.ExpectQuery(insert).WithArgs("s1", "shop", "jane@example.com").
+		mock.ExpectQuery(insert).WithArgs("s1", "shop", "dev", "jane@example.com").
 			WillReturnRows(sqlmock.NewRows(append(append([]string{}, handlerCols...), "created")).
 				AddRow(append(handlerRow("wh1", "s1", "shop"), created)...))
-		h, got, err := s.AddHandler(t.Context(), "s1", "shop", "jane@example.com")
+		h, got, err := s.AddHandler(t.Context(), "s1", "shop", "dev", "jane@example.com")
 		require.NoError(t, err)
 		assert.Equal(t, created, got)
 		assert.Equal(t, Handler{
@@ -46,7 +46,7 @@ func TestAddHandler(t *testing.T) {
 
 	s, mock := mockStore(t)
 	mock.ExpectQuery(insert).WillReturnError(errDown)
-	_, _, err := s.AddHandler(t.Context(), "s1", "shop", "jane@example.com")
+	_, _, err := s.AddHandler(t.Context(), "s1", "shop", "", "jane@example.com")
 	require.ErrorIs(t, err, errDown)
 	assert.Contains(t, err.Error(), "binding script s1 to webhook source shop")
 }

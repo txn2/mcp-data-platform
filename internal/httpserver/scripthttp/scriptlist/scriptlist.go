@@ -101,6 +101,9 @@ func Filter(owner string, isAdmin bool, query url.Values) script.ListFilter {
 		Tags:     nonEmpty(query["tag"]),
 		Search:   query.Get("search"),
 		Status:   query.Get("status"),
+		// behind_on lists the scripts loading the named library at an older
+		// version than its newest (#3252).
+		BehindOn: query.Get("behind_on"),
 	}
 	// A column the store does not order on leaves Sort EMPTY, which is the
 	// store's "most recently updated first" -- the ordering every caller had

@@ -39,6 +39,20 @@ describe("NavButton", () => {
     expect(screen.getByText("3")).toBeInTheDocument();
   });
 
+  it("names the count for a screen reader on an expanded rail (#3261)", () => {
+    render(
+      <NavButton
+        icon={MessageCircle}
+        label="My work"
+        collapsed={false}
+        badge={{ count: 3, label: "3 late or due today" }}
+        onClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "My work, 3 late or due today" })).toBeInTheDocument();
+  });
+
   it("replaces the count with a named dot on a collapsed rail", () => {
     render(
       <NavButton

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
@@ -41,9 +43,8 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	// The gate, as a save of this source would apply it (#1913): the script
 	// named when it exists and the caller could save into it, otherwise a new
 	// one. The findings' lines are the stored form's (formatted_source, with
-	// verbose), and
-	// the tests' report and the differences from the saved version are what a
-	// save would be told (#1939, #1942).
+	// verbose), and the tests' report and the differences from the saved
+	// version are what a save would be told (#1939, #1942).
 	target := h.target(ctx, input, d)
 	name := input.Name
 	if target != nil {
@@ -66,7 +67,7 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 		"reads_state":             report.Reads,
 		"saves_state":             report.Saves,
 		fieldLibrary:              report.Library,
-		"libraries":               report.Libraries, "resources": report.Resources,
+		"libraries":               scriptlib.PinsForRefs(ctx, h.store, report.Libraries), "resources": report.Resources,
 		// The managed-resource libraries the exports file in (#2080); {} is
 		// the library of the person the run acts for.
 		"resource_libraries": report.ResourceLibraries,
@@ -235,7 +236,7 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 	if pc == nil {
 		return errorResult(scriptdraft.ErrNoIdentity.Error()), nil, nil
 	}
-	limit, background, limited := h.longDrafts.Plan(input.TimeoutSeconds, h.isAdminPersona(ctx))
+	limit, background, limited := h.longDrafts.Plan(ctx, input.TimeoutSeconds, h.isAdminPersona(ctx), pc.PersonaName)
 	app, appConn, err := h.draftApplication(ctx, input.Application)
 	if err != nil {
 		return errorResult(err.Error()), nil, nil

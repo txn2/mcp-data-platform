@@ -842,3 +842,27 @@ describe("ScriptListing: layout", () => {
     expect(screen.getByLabelText("Filter by kind")).toBeInTheDocument();
   });
 });
+
+// A library's Used by section links here with behind_on (#3252): the listing
+// asks the server for the automations behind on it, says so in a chip, and
+// clearing the chip lists everything again.
+describe("ScriptListing behind on a library (#3252)", () => {
+  beforeEach(() => window.history.pushState({}, "", "/automations?behind_on=dates"));
+  afterEach(() => {
+    window.history.pushState({}, "", "/");
+    cleanup();
+  });
+
+  it("narrows to the automations behind on the linked library until cleared", async () => {
+    mockScripts.mockReturnValue(answer([row()]));
+    list();
+
+    expect(filters().some((f) => f.behind_on === "dates")).toBe(true);
+    expect(screen.getByTestId("behind-on-chip")).toHaveTextContent("Behind on library: dates");
+    mockScripts.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the library filter" }));
+    await waitFor(() => expect(filters().length).toBeGreaterThan(0));
+    expect(filters().every((f) => !("behind_on" in f))).toBe(true);
+    expect(screen.queryByTestId("behind-on-chip")).toBeNull();
+  });
+});

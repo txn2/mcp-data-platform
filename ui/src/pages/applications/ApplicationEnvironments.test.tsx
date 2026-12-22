@@ -425,4 +425,41 @@ describe("ApplicationEnvironments move to its own schema", () => {
     expect(alert.textContent).toContain("dev was not moved");
     expect(alert.textContent).toContain("A job of dev is running (nightly-sync, started 2026-12-17 02:00 UTC). Move it when the job finishes.");
   });
+
+  // #3244: the only environment runs each save at once; the last of several
+  // runs what its release holds, and a release the platform pinned says why.
+  it("says what reaches the only environment and the last of several", () => {
+    const one = detail();
+    one.application.environments = [{ name: "prod", release: 0, who_may_release: "anyone", released_only: false, updated_by: "", updated_at: "" }];
+    const { unmount } = render(<ApplicationEnvironments detail={one} isAdmin />);
+    expect(screen.getByTestId("environment-rules-prod")).toHaveTextContent(
+      "Anyone who manages this application may release here. While prod is the only environment, each save runs here at once.",
+    );
+    unmount();
+
+    const two = detail();
+    two.application.environments = [
+      { name: "dev", release: 0, who_may_release: "anyone", released_only: false, updated_by: "", updated_at: "" },
+      { name: "prod", release: 1, who_may_release: "people", released_only: false, updated_by: "platform", updated_at: "" },
+    ];
+    two.releases = [
+      {
+        number: 1, action: "pin", migration_version: 0, changes: { parts: [], applied: [], reverted: [] }, created_by: "platform", created_at: "",
+        note: "Made by the platform when environment dev was added, to keep prod running what it ran.", pins: [],
+      },
+    ];
+    two.script_parts = [
+      { id: "s1", state: "ok", name: "survey-sender", latest_version: 9, pinned: { prod: 8 } },
+      { id: "s2", state: "ok", name: "weekly-sales", latest_version: 3, pinned: { prod: 3 } },
+      { id: "s3", state: "deleted", latest_version: null, pinned: { prod: 2 } },
+    ];
+    render(<ApplicationEnvironments detail={two} isAdmin />);
+    expect(screen.getByTestId("environment-rules-prod")).toHaveTextContent("Only people may release here. A save runs here once a release holds it.");
+    expect(screen.getByTestId("environment-rules-dev")).toHaveTextContent("Scripts run their newest version, released or not.");
+    expect(screen.getByTestId("environment-runs-prod").textContent).toBe("survey-sender v8,weekly-sales v3");
+    expect(screen.queryByTestId("environment-runs-dev")).toBeNull();
+    expect(screen.getByTestId("environment-pinned-prod")).toHaveTextContent(
+      "Release 1: Made by the platform when environment dev was added, to keep prod running what it ran. It holds the versions prod ran at that moment, so nothing it runs changed.",
+    );
+  });
 });

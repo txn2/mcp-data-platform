@@ -85,3 +85,32 @@ func TestEverySearchBuildsItsQueryHere(t *testing.T) {
 		t.Fatalf("these files build a tsquery with plainto_tsquery instead of ftsquery.AllWords/AnyWord/For: %v", offenders)
 	}
 }
+
+// TestPrefixes_ReadsTypedTextAsWords holds #3251: every word becomes a
+// prefix, a one-letter word stays whole, and no character the caller types
+// is tsquery syntax.
+func TestPrefixes_ReadsTypedTextAsWords(t *testing.T) {
+	cases := map[string]string{
+		"quart":                   "quart:*",
+		"Revenue  quart":          "revenue:* & quart:*",
+		`"quart" : * & | margin!`: "quart:* & margin:*",
+		"a quart":                 "a & quart:*",
+		"ACME-2041":               "acme:* & 2041:*",
+		"Café":                    "café:*",
+		`' : * & | ! ( ) <-> \`:   "",
+		"":                        "",
+		"o'brien's":               "o & brien:* & s",
+	}
+	for in, want := range cases {
+		if got := Prefixes(in); got != want {
+			t.Errorf("Prefixes(%q) = %q, want %q", in, got, want)
+		}
+	}
+	long := strings.Repeat("word ", 40)
+	if got := Prefixes(long); len(got) != len("word:*")*32+len(" & ")*31 {
+		t.Errorf("Prefixes read more than %d words: %q", maxPrefixWords, got)
+	}
+	if PrefixQuery("$3") != "to_tsquery('english', $3)" {
+		t.Error(PrefixQuery("$3"))
+	}
+}

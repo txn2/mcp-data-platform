@@ -331,8 +331,10 @@ type ListFilter struct {
 	Tags     []string
 	Search   string // free-text search on name, display_name, description
 	// Library narrows to libraries when true and to the scripts that run
-	// when false (#1941); nil lists both.
-	Library *bool
+	// when false (#1941); nil lists both. BehindOn narrows to the scripts
+	// loading the named library at a version older than its newest (#3252).
+	Library  *bool
+	BehindOn string
 	// HandlerTypes narrows to the scripts holding a handler of any of these
 	// types (endpoint, form, schedule, webhook), and "none" to the scripts
 	// holding none (#2435); empty lists every script.

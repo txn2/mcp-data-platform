@@ -8,20 +8,21 @@ import { ProjectOverview } from "./ProjectOverview";
 import { ProjectResources } from "./ProjectResources";
 import { ProjectTeam, who } from "./ProjectTeam";
 import { ProjectTimeline } from "./timeline/ProjectTimeline";
+import { ProjectWork } from "./work/ProjectWork";
 import { ROLE_LABEL } from "./projectFormat";
 
-export type ProjectTab = "overview" | "timeline" | "knowledge" | "resources" | "team" | "details";
+export type ProjectTab = "overview" | "work" | "timeline" | "knowledge" | "resources" | "team" | "details";
 
 /** readProjectPath reads a project page address: its id, tab and open page. */
 export function readProjectPath(path: string): { id: string; tab: ProjectTab; page: string } {
   const [, , rawId = "", rawTab = "", rawPage = ""] = path.split("?")[0]!.split("/");
-  const tabs: ProjectTab[] = ["timeline", "knowledge", "resources", "team", "details"];
+  const tabs: ProjectTab[] = ["work", "timeline", "knowledge", "resources", "team", "details"];
   const tab = (tabs as string[]).includes(rawTab) ? (rawTab as ProjectTab) : "overview";
-  return { id: decodeURIComponent(rawId), tab, page: tab === "knowledge" ? decodeURIComponent(rawPage) : "" };
+  return { id: decodeURIComponent(rawId), tab, page: tab === "knowledge" || tab === "work" ? decodeURIComponent(rawPage) : "" };
 }
 
 // ProjectPage is one project (#2892): Overview (the brief and the linked
-// work), Timeline (what happened and when, #3159), Knowledge (its pages), Resources (its folder), Team and Details.
+// work), Work (its epics and work items, #3260), Timeline (what happened and when, #3159), Knowledge (its pages), Resources (its folder), Team and Details.
 // The server answers 404 to anyone not on its team, so no other page tells
 // whether a project exists.
 export function ProjectPage({ path, location = path, onNavigate }: { path: string; location?: string; onNavigate: (path: string, opts?: { replace?: boolean }) => void }) {
@@ -42,6 +43,7 @@ export function ProjectPage({ path, location = path, onNavigate }: { path: strin
 
   const tabs: { key: ProjectTab; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
+    { key: "work", label: "Work" },
     { key: "timeline", label: "Timeline" },
     { key: "knowledge", label: "Knowledge" },
     { key: "resources", label: "Resources" },
@@ -88,6 +90,8 @@ function TabPanel({
   onNavigate: (path: string, opts?: { replace?: boolean }) => void;
 }) {
   switch (tab) {
+    case "work":
+      return <ProjectWork view={view} page={page} location={location} onNavigate={onNavigate} />;
     case "timeline":
       return <ProjectTimeline view={view} location={location} onNavigate={onNavigate} />;
     case "knowledge":

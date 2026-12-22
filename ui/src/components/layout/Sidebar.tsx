@@ -99,7 +99,7 @@ export function Sidebar({ currentPath, onNavigate, collapsed, onToggleCollapse, 
   const portal = usePortalAccess();
   const pinnedItems = portalPinnedNavItems.filter((item) => portalSectionVisible(item.path, portal));
   const moreItems = portalMoreNavItems.filter((item) => portalSectionVisible(item.path, portal));
-  const badges = useNavBadges(isAdmin);
+  const badges = useNavBadges(isAdmin, !portal.external);
   const { portalLogo, fallbackLogo, portalTitle, brandURL } = useSidebarBrand();
 
   // On mobile, close the sidebar after navigating.

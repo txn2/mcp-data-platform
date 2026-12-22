@@ -53,7 +53,7 @@ func (h *Handle) handleHelp(ctx context.Context, _ manageScriptInput) (*mcp.Call
 			"max_source_bytes":      script.MaxSourceBytes,
 			"state_bytes":           script.MaxStateBytes,
 			"sleep_max_seconds":     scriptpace.MaxSeconds,
-			"draft_max_seconds":     int(h.longDrafts.Max() / time.Second),
+			"draft_max_seconds":     int(h.longDrafts.Own(ctx, h.isAdminPersona(ctx), h.caller(ctx).Persona) / time.Second),
 			"note":                  scriptcontract.LimitsNote,
 		},
 		"overlap":         scriptcontract.Overlap,

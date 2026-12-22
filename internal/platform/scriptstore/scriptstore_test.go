@@ -283,14 +283,24 @@ func TestLibrarySource(t *testing.T) {
 func TestUsedBy(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("unnest(s.library_loads)")).WithArgs("dates").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "display_name", "owner_email", "version"}).
-			AddRow("s1", "weekly", "Weekly", "jane@example.com", 2))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "display_name", "owner_email", "version", "latest"}).
+			AddRow("s1", "weekly", "Weekly", "jane@example.com", 2, 3).
+			AddRow("s2", "survey", "Survey", "sam@example.com", 3, 3))
 	uses, err := s.UsedBy(context.Background(), "dates")
 	require.NoError(t, err)
-	assert.Equal(t, []libraryuse.Use{{ScriptID: "s1", Name: "weekly", DisplayName: "Weekly", OwnerEmail: "jane@example.com", Version: 2}}, uses)
+	assert.Equal(t, []libraryuse.Use{
+		{ScriptID: "s1", Name: "weekly", DisplayName: "Weekly", OwnerEmail: "jane@example.com", Version: 2, Latest: 3, Behind: true},
+		{ScriptID: "s2", Name: "survey", DisplayName: "Survey", OwnerEmail: "sam@example.com", Version: 3, Latest: 3},
+	}, uses, "a script loading an older version than the newest is behind (#3252)")
+
+	mock.ExpectQuery(regexp.QuoteMeta("FROM unnest($1::text[], $2::int[])")).
+		WillReturnRows(sqlmock.NewRows([]string{"name", "pinned", "latest", "version", "summary", "author", "created_at"}).
+			AddRow("dates", 3, 3, nil, "", nil, nil))
+	assert.Equal(t, []scriptlib.Pin{{Name: "dates", Version: 3, Latest: 3, Changes: []scriptlib.PinChange{}}},
+		s.LibraryPins(context.Background(), []string{"dates@3"}), "the store reads each pin beside its newest version")
 
 	mock.ExpectQuery(regexp.QuoteMeta("unnest(s.library_loads)")).WithArgs("none").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "display_name", "owner_email", "version"}))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "display_name", "owner_email", "version", "latest"}))
 	uses, err = s.UsedBy(context.Background(), "none")
 	require.NoError(t, err)
 	assert.Equal(t, []libraryuse.Use{}, uses, "an empty list is [], never null")

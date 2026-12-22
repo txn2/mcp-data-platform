@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -315,11 +316,15 @@ func TestDeleteGroupRealDB(t *testing.T) {
 	assert.Equal(t, attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}, used)
 	groups, err := store.Groups(ctx)
 	require.NoError(t, err)
+	groups = slices.DeleteFunc(groups, func(g attribute.Group) bool { return g.Builtin }) // the project work groups of 000335
 	require.Len(t, groups, 1)
 	assert.Equal(t, "client-project", groups[0].Key)
 	require.NoError(t, s.DeleteGroup(ctx, admin, "client-project"), "a group with a choice's options")
 	var left int
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM attributes) + (SELECT COUNT(*) FROM attribute_options)`).Scan(&left))
+	require.NoError(t, db.QueryRowContext(ctx, `
+		SELECT (SELECT COUNT(*) FROM attributes a JOIN attribute_groups g ON g.id = a.group_id WHERE NOT g.builtin)
+		     + (SELECT COUNT(*) FROM attribute_options o JOIN attributes a ON a.id = o.attribute_id
+		          JOIN attribute_groups g ON g.id = a.group_id WHERE NOT g.builtin)`).Scan(&left))
 	assert.Zero(t, left)
 
 	_, err = store.DeleteGroup(ctx, g.ID)

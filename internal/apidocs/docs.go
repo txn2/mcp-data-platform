@@ -6841,7 +6841,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates or updates a database-managed connection instance. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.",
+                "description": "Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6851,7 +6851,7 @@ const docTemplate = `{
                 "tags": [
                     "Connections"
                 ],
-                "summary": "Create or update connection instance",
+                "summary": "Add or update a connection: an MCP server, an API, a GraphQL endpoint, a database or a bucket",
                 "parameters": [
                     {
                         "type": "string",
@@ -14234,6 +14234,98 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/settingsapi.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/settings/draft-limits": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns how long people other than administrators may run a draft (#3246): each persona listed may run a draft for up to its seconds, past 60 in the background; everyone else is held to default_seconds. max_seconds is scripts.draft.max_seconds, an administrator's limit and the most any persona's may be.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Get the draft limits",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/scriptbgdraft.LimitsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the personas allowed drafts past 60 seconds and each one's limit (#3246). A limit is more than 60 and at most scripts.draft.max_seconds; a persona is listed once. Only an administrator sets them, in the portal or with a token: a call made by a tool, an agent's through the platform-admin connection among them, is refused with 403, so an agent cannot raise its own limit.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Set the draft limits",
+                "parameters": [
+                    {
+                        "description": "The limits",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/scriptbgdraft.Limits"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/scriptbgdraft.LimitsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -30705,6 +30797,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/my-work": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The work assigned to the caller across every project they open now (#3261): Late, Doing, Blocked, Todo, Backlog and Closed lately (the last 14 days), with the open count and how much is late.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "My work",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.MyWork"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/my-work/count": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The open work assigned to the caller and how much of it is late, across every project they open now (#3261): the number beside My work in the menu.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "How much work is assigned to me",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.Count"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/notification-prefs": {
             "get": {
                 "security": [
@@ -31311,6 +31459,120 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/project.Project"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/epics": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The project's epics, open first, each with its status, owner, due date, whether it is late, how its work stands and the open work due after it (#3259).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "A project's epics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Leave out closed and archived epics",
+                        "name": "open",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.EpicList"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds an epic to the project (#3259): dated, open until it is closed, or ongoing, active with no due date and never closed. Member or Lead. The owner must be able to open the project.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Add an epic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The epic",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.EpicRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.Epic"
                         }
                     },
                     "400": {
@@ -31956,6 +32218,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/standing": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The project's open epics, or one epic's, with the totals, the late and blocked work, the work closed in the last 14 days, the open work due after its epic, and the standing in one sentence (#3261).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "How a project's work stands",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "One epic, by reference or id",
+                        "name": "epic",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.Standing"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/timeline": {
             "get": {
                 "security": [
@@ -32347,6 +32658,359 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/work": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The project's work items, each with its state, assignee, due date, epic and rank (its place in its column, lowest first), and its epics with how their work stands (#3259). Closed items are those closed in the last 14 days unless closed=all; closed_hidden counts the older closed items the filters would show, and hidden the items the filters leave out. Read again every poll_seconds while the board is open. can_write is whether the caller changes work here (Member or Lead); a Viewer reads.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "A project's work board",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this epic's items, by reference or id",
+                        "name": "epic",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "backlog",
+                                "todo",
+                                "doing",
+                                "blocked",
+                                "closed"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only items in these states",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this person's items, by email; me for the caller's, none for unassigned",
+                        "name": "assignee",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only open items past their due date",
+                        "name": "late",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only items whose title, text or discussion holds this, or the item it names by reference",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all"
+                        ],
+                        "type": "string",
+                        "description": "all for every closed item, not only those closed in the last 14 days",
+                        "name": "closed",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.Board"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. A credential in the title, text or reason is refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Add a work item",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The work item",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ItemRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.Item"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/work-key": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The key the project's references start with, as WEB in WEB-42: 1 to 10 capital letters and digits, starting with a letter (#3259). Lead. Two projects may share a key. The numbers stay.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Change a project's work key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The key",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.KeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.KeyRequest"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/work/{ref}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The epic or work item ref names in the project, by reference (WEB-42) or id, with its text (#3259). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "An epic or a work item",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Reference or id",
+                        "name": "ref",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.WorkView"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. Each change of state, assignee, owner, due date or epic is in the project's Timeline.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Change an epic or a work item",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Reference or id",
+                        "name": "ref",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.WorkPatch"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.WorkView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -34246,6 +34910,12 @@ const docTemplate = `{
                         "collectionFormat": "multi",
                         "description": "Narrow to the scripts holding a handler of any of these types, or none",
                         "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Narrow to the scripts loading this library at an older version than its newest (#3252)",
+                        "name": "behind_on",
                         "in": "query"
                     },
                     {
@@ -43224,6 +43894,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/work/{ref}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The epic or work item a reference names among every project the caller opens (#3259), so a reference pasted anywhere opens. A reference two of their projects share answers 409 with both. One in a project the caller does not open answers as one that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Find an epic or a work item by reference",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reference or id",
+                        "name": "ref",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.WorkView"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.Ambiguous"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/worklist/mentions": {
             "get": {
                 "security": [
@@ -47162,7 +47881,7 @@ const docTemplate = `{
                     ]
                 },
                 "warnings": {
-                    "description": "Warnings name what the connection will not do as saved, without\nrefusing it: an api connection with no catalog (#2271).",
+                    "description": "Warnings name what the connection will not do as saved, without\nrefusing it: an api connection with no catalog (#2271), a key the kind\ndoes not read (#3248).",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -50234,6 +50953,10 @@ const docTemplate = `{
             "properties": {
                 "enabled": {
                     "type": "boolean"
+                },
+                "environment": {
+                    "description": "Environment is the application environment the handler runs in,\nempty for the last (#3255): a script may run for one source in each.",
+                    "type": "string"
                 },
                 "source": {
                     "type": "string"
@@ -54365,6 +55088,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/attribute.Attribute"
                     }
+                },
+                "builtin": {
+                    "description": "Builtin is a group the platform defines and keeps (#3259): what an epic\nor a work item holds. Nobody renames, retires, reorders or deletes it or\nits options, and its values are set through the epic or work item alone.",
+                    "type": "boolean"
                 },
                 "description": {
                     "type": "string",
@@ -61777,9 +62504,17 @@ const docTemplate = `{
         "libraryuse.Use": {
             "type": "object",
             "properties": {
+                "behind": {
+                    "type": "boolean"
+                },
                 "display_name": {
                     "type": "string",
                     "example": "Weekly Sales"
+                },
+                "latest": {
+                    "description": "Latest is the library's newest saved version, and Behind whether the\nscript loads an older one (#3252): a pinned version is a choice, never\nan error.",
+                    "type": "integer",
+                    "example": 5
                 },
                 "name": {
                     "type": "string",
@@ -68417,6 +69152,20 @@ const docTemplate = `{
                 }
             }
         },
+        "projecthttp.Ambiguous": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "matches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Match"
+                    }
+                }
+            }
+        },
         "projecthttp.ConnectionList": {
             "type": "object",
             "properties": {
@@ -68452,6 +69201,41 @@ const docTemplate = `{
                 }
             }
         },
+        "projecthttp.EpicList": {
+            "type": "object",
+            "properties": {
+                "epics": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Epic"
+                    }
+                }
+            }
+        },
+        "projecthttp.EpicRequest": {
+            "type": "object",
+            "properties": {
+                "due": {
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "ongoing": {
+                    "description": "Ongoing makes an epic with no due date that is never closed, active or\narchived, as Ongoing work is.",
+                    "type": "boolean"
+                },
+                "owner": {
+                    "description": "Owner is the caller when left out.",
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Survey launch"
+                }
+            }
+        },
         "projecthttp.ItemList": {
             "type": "object",
             "properties": {
@@ -68463,6 +69247,54 @@ const docTemplate = `{
                             "$ref": "#/definitions/project.Item"
                         }
                     }
+                }
+            }
+        },
+        "projecthttp.ItemRequest": {
+            "type": "object",
+            "properties": {
+                "assignee": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "blocked_by": {
+                    "type": "string",
+                    "example": "WEB-41"
+                },
+                "blocked_reason": {
+                    "type": "string"
+                },
+                "due": {
+                    "type": "string",
+                    "example": "2026-12-19"
+                },
+                "epic": {
+                    "description": "Epic is the epic it goes in, by reference or id; the project's ongoing\nepic when left out.",
+                    "type": "string",
+                    "example": "WEB-3"
+                },
+                "outcome": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "example": "todo"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Send the survey text after the sale"
+                }
+            }
+        },
+        "projecthttp.KeyRequest": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "example": "WEB"
                 }
             }
         },
@@ -68590,6 +69422,83 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/project.Item"
                     }
+                }
+            }
+        },
+        "projecthttp.WorkPatch": {
+            "type": "object",
+            "properties": {
+                "after": {
+                    "type": "string"
+                },
+                "assignee": {
+                    "type": "string"
+                },
+                "base_version": {
+                    "description": "BaseVersion is the version the change was made against; one that is\nno longer current is refused with 409. Left out, nothing is checked.",
+                    "type": "integer"
+                },
+                "before": {
+                    "type": "string",
+                    "example": "WEB-40"
+                },
+                "blocked_by": {
+                    "type": "string",
+                    "example": "WEB-41"
+                },
+                "blocked_reason": {
+                    "type": "string",
+                    "example": "Waiting on the vendor's API key"
+                },
+                "due": {
+                    "description": "Both.",
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "epic": {
+                    "description": "Epic moves a work item to another epic of its project.",
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string",
+                    "example": "done"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "rank": {
+                    "description": "Rank places a work item in its column; before and after place it\nbeside another item of its project, by reference.",
+                    "type": "number"
+                },
+                "state": {
+                    "description": "A work item's.",
+                    "type": "string",
+                    "example": "blocked"
+                },
+                "status": {
+                    "description": "An epic's.",
+                    "type": "string",
+                    "example": "closed"
+                },
+                "sub_project": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "projecthttp.WorkView": {
+            "type": "object",
+            "properties": {
+                "epic": {
+                    "$ref": "#/definitions/workitem.Epic"
+                },
+                "work_item": {
+                    "$ref": "#/definitions/workitem.Item"
                 }
             }
         },
@@ -71404,6 +72313,60 @@ const docTemplate = `{
                 }
             }
         },
+        "scriptbgdraft.Limits": {
+            "type": "object",
+            "properties": {
+                "personas": {
+                    "description": "Personas allowed a draft past 60 seconds, each with its own limit.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptbgdraft.PersonaLimit"
+                    }
+                }
+            }
+        },
+        "scriptbgdraft.LimitsResponse": {
+            "type": "object",
+            "properties": {
+                "default_seconds": {
+                    "description": "DefaultSeconds is everyone else's limit.",
+                    "type": "integer",
+                    "example": 60
+                },
+                "max_seconds": {
+                    "description": "MaxSeconds is scripts.draft.max_seconds: an administrator's limit and\nthe most any persona's may be.",
+                    "type": "integer",
+                    "example": 900
+                },
+                "personas": {
+                    "description": "Personas allowed a draft past 60 seconds, each with its own limit.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptbgdraft.PersonaLimit"
+                    }
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                }
+            }
+        },
+        "scriptbgdraft.PersonaLimit": {
+            "type": "object",
+            "properties": {
+                "persona": {
+                    "type": "string",
+                    "example": "analyst"
+                },
+                "seconds": {
+                    "type": "integer",
+                    "example": 300
+                }
+            }
+        },
         "scriptdraft.WriteCount": {
             "type": "object",
             "properties": {
@@ -71823,7 +72786,7 @@ const docTemplate = `{
                     "example": "if"
                 },
                 "label": {
-                    "description": "Label is the if's condition and the fail()'s message, as the source\nwrites them.",
+                    "description": "Label is the if's condition and the fail()'s message, as the source\nwrites them, and a start's entry when a script has more than one\n(#3243).",
                     "type": "string",
                     "example": "len(rows) \u003c 1000"
                 },
@@ -71927,6 +72890,10 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "environment": {
+                    "description": "Environment is the application environment a schedule, webhook or\ndata handler runs in, empty for the last or for a script no\napplication holds (#3255).",
+                    "type": "string"
                 },
                 "events_not_run": {
                     "description": "EventsNotRun is the events a webhook handler could not start a run for\nsince the last run it did start (#3193), nil for none.",
@@ -72327,6 +73294,11 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1840
                 },
+                "environment": {
+                    "description": "Environment is the application environment the run executed in,\nnamed for the last too where the listing knows it (#3255), and absent\nfor a script no application holds.",
+                    "type": "string",
+                    "example": "dev"
+                },
                 "error": {
                     "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
                     "type": "string"
@@ -72462,6 +73434,11 @@ const docTemplate = `{
                 "duration_ms": {
                     "type": "integer",
                     "example": 1840
+                },
+                "environment": {
+                    "description": "Environment is the application environment the run executed in,\nnamed for the last too where the listing knows it (#3255), and absent\nfor a script no application holds.",
+                    "type": "string",
+                    "example": "dev"
                 },
                 "error": {
                     "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
@@ -72665,6 +73642,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/script.Param"
                     }
                 },
+                "libraries": {
+                    "description": "Libraries is each library the script loads: the version it pins, the\nnewest saved, and what each version it has not taken changed (#3252).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptlib.Pin"
+                    }
+                },
                 "owned": {
                     "type": "boolean",
                     "example": true
@@ -72746,6 +73730,11 @@ const docTemplate = `{
                 "duration_ms": {
                     "type": "integer",
                     "example": 1840
+                },
+                "environment": {
+                    "description": "Environment is the application environment the run executed in,\nnamed for the last too where the listing knows it (#3255), and absent\nfor a script no application holds.",
+                    "type": "string",
+                    "example": "dev"
                 },
                 "error": {
                     "description": "Error is why a failed run failed, carried into the listing because a\nhistory whose failures say only \"failed\" sends every reader to the detail\nview to learn the same thing.",
@@ -73123,6 +74112,60 @@ const docTemplate = `{
                     }
                 },
                 "total": {
+                    "type": "integer",
+                    "example": 4
+                }
+            }
+        },
+        "scriptlib.Pin": {
+            "type": "object",
+            "properties": {
+                "behind": {
+                    "type": "boolean"
+                },
+                "changes": {
+                    "description": "Changes are the versions after Version up to Latest, oldest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptlib.PinChange"
+                    }
+                },
+                "latest": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "name": {
+                    "description": "Name is the library as the load names it; a vendor library's holds its\nAPI catalog, as \"\u003ccatalog\u003e/\u003cname\u003e\".",
+                    "type": "string",
+                    "example": "dates"
+                },
+                "vendor": {
+                    "description": "Vendor is a library an API catalog's vendor publishes (#2880).",
+                    "type": "boolean"
+                },
+                "version": {
+                    "description": "Version is the version the script loads, and Latest the newest saved;\n0 when it is not known here (a vendor library, whose newest version the\nportal reads for a caller who sees its catalog, or a library since\ndeleted).",
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
+        "scriptlib.PinChange": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "type": "string",
+                    "example": "priya@example.com"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-10T14:30:00Z"
+                },
+                "summary": {
+                    "type": "string",
+                    "example": "Adds week_start(tz) for weeks that start on Monday."
+                },
+                "version": {
                     "type": "integer",
                     "example": 4
                 }
@@ -82527,6 +83570,474 @@ const docTemplate = `{
                 "text": {
                     "type": "string",
                     "example": "ACME-2041"
+                }
+            }
+        },
+        "workitem.Board": {
+            "type": "object",
+            "properties": {
+                "can_write": {
+                    "description": "CanWrite is whether the reader changes work here: Member or Lead.",
+                    "type": "boolean"
+                },
+                "closed_hidden": {
+                    "description": "ClosedHidden is how many items the filters would show that closed\nbefore the last 14 days; 0 when every closed item is asked for.",
+                    "type": "integer"
+                },
+                "epics": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Epic"
+                    }
+                },
+                "hidden": {
+                    "description": "Hidden is how many of the board's items the filters leave out.",
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "key": {
+                    "type": "string",
+                    "example": "WEB"
+                },
+                "poll_seconds": {
+                    "description": "PollSeconds is how often the board reads again.",
+                    "type": "integer",
+                    "example": 15
+                },
+                "project": {
+                    "type": "string"
+                }
+            }
+        },
+        "workitem.Change": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "example": "work_assigned"
+                },
+                "actor": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "agent": {
+                    "type": "boolean"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "workitem.Count": {
+            "type": "object",
+            "properties": {
+                "due": {
+                    "description": "Due is the open work late or due today: the number the menu shows.",
+                    "type": "integer"
+                },
+                "late": {
+                    "type": "integer"
+                },
+                "open": {
+                    "type": "integer"
+                }
+            }
+        },
+        "workitem.Counts": {
+            "type": "object",
+            "properties": {
+                "blocked": {
+                    "type": "integer"
+                },
+                "closed": {
+                    "type": "integer"
+                },
+                "closed_lately": {
+                    "type": "integer"
+                },
+                "doing": {
+                    "type": "integer"
+                },
+                "late": {
+                    "type": "integer"
+                },
+                "open": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "workitem.Epic": {
+            "type": "object",
+            "properties": {
+                "at_risk": {
+                    "description": "AtRisk lists the open work items due after a dated epic is.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Ref"
+                    }
+                },
+                "counts": {
+                    "$ref": "#/definitions/workitem.Counts"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "due": {
+                    "type": "string",
+                    "example": "2027-01-15"
+                },
+                "history": {
+                    "description": "History is each change of status, owner and due date, oldest first,\nread with one epic and never in a list.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Change"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "kp_51b2..."
+                },
+                "late": {
+                    "description": "Late is a dated epic past its due date and not closed.",
+                    "type": "boolean"
+                },
+                "number": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "owner": {
+                    "type": "string",
+                    "example": "priya@example.com"
+                },
+                "perpetual": {
+                    "description": "Perpetual is an epic with no due date that is never closed.",
+                    "type": "boolean"
+                },
+                "portal_url": {
+                    "description": "PortalURL is where a person opens it, set where the deployment names\nits portal's address.",
+                    "type": "string"
+                },
+                "project": {
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Acme website"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "WEB-3"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "open"
+                },
+                "sub_project": {
+                    "description": "SubProject is the sub-project the epic led to, when the reader opens it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workitem.SubProject"
+                        }
+                    ]
+                },
+                "text": {
+                    "description": "Text is the epic's page body; lists leave it out.",
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Survey launch"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version rises with every change; a change sent with an older one is\nrefused.",
+                    "type": "integer"
+                }
+            }
+        },
+        "workitem.Item": {
+            "type": "object",
+            "properties": {
+                "assignee": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "assignee_off_team": {
+                    "description": "AssigneeOffTeam marks an assignee who can no longer open the project.",
+                    "type": "boolean"
+                },
+                "blocked_by": {
+                    "$ref": "#/definitions/workitem.Ref"
+                },
+                "blocked_reason": {
+                    "description": "BlockedReason is the line a Blocked item gives, and BlockedBy the work\nitem it waits on, when that is the reason.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "due": {
+                    "type": "string",
+                    "example": "2026-12-19"
+                },
+                "epic": {
+                    "type": "string",
+                    "example": "kp_51b2..."
+                },
+                "epic_reference": {
+                    "type": "string",
+                    "example": "WEB-3"
+                },
+                "epic_title": {
+                    "type": "string",
+                    "example": "Survey launch"
+                },
+                "history": {
+                    "description": "History is each change of state, assignee, due date and epic, oldest\nfirst, read with one item and never in a list: what its discussion\nshows between the replies.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Change"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "kp_9a10..."
+                },
+                "late": {
+                    "description": "Late is an item past its due date and not closed.",
+                    "type": "boolean"
+                },
+                "number": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "outcome": {
+                    "type": "string",
+                    "example": "done"
+                },
+                "portal_url": {
+                    "type": "string"
+                },
+                "project": {
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Acme website"
+                },
+                "rank": {
+                    "description": "Rank is where the item stands in its board column, lowest first.",
+                    "type": "number"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "WEB-42"
+                },
+                "state": {
+                    "type": "string",
+                    "example": "doing"
+                },
+                "state_at": {
+                    "type": "string"
+                },
+                "text": {
+                    "description": "Text is the item's page body; lists leave it out.",
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Send the survey text after the sale"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version rises with every change; a change sent with an older one is\nrefused.",
+                    "type": "integer"
+                }
+            }
+        },
+        "workitem.Match": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "project": {
+                    "type": "string"
+                },
+                "project_name": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "workitem.MyWork": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count is the open work assigned to them, Late how much of it is late and\nDue how much is late or due today.",
+                    "type": "integer"
+                },
+                "due": {
+                    "type": "integer"
+                },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.WorkGroup"
+                    }
+                },
+                "late": {
+                    "type": "integer"
+                }
+            }
+        },
+        "workitem.Ref": {
+            "type": "object",
+            "properties": {
+                "due": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "workitem.Standing": {
+            "type": "object",
+            "properties": {
+                "at_risk": {
+                    "description": "AtRisk is the open work due after its epic is.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Ref"
+                    }
+                },
+                "blocked": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "closed_lately": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "epic": {
+                    "description": "Epic is the epic asked about, when one was.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workitem.Epic"
+                        }
+                    ]
+                },
+                "epics": {
+                    "description": "Epics is the project's open epics, or the one asked about.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Epic"
+                    }
+                },
+                "key": {
+                    "type": "string"
+                },
+                "late": {
+                    "description": "Late, Blocked and ClosedLately are the work items in each, the most\npressing first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "off_team": {
+                    "description": "OffTeam is the open work assigned to someone who can no longer open the\nproject, listed for its leads; [] for anyone else.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "project": {
+                    "type": "string"
+                },
+                "project_name": {
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is the standing in one sentence.",
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/workitem.Counts"
+                }
+            }
+        },
+        "workitem.SubProject": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "workitem.WorkGroup": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "key": {
+                    "type": "string",
+                    "example": "late"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "Late"
                 }
             }
         }

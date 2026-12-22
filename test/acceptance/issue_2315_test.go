@@ -63,19 +63,22 @@ func TestIssue2315_AnEndpointScriptsHandlerIsDrawn(t *testing.T) {
 	}
 }
 
-// TestIssue2315_AScriptWithMainAndHandleIsDrawnFromMain.
+// TestIssue2315_AScriptWithMainAndHandleIsDrawnFromMain: since #3243 a
+// script with both is drawn from both, each entry its own start, so the step
+// handle(req) reaches is drawn beside main()'s.
 func TestIssue2315_AScriptWithMainAndHandleIsDrawnFromMain(t *testing.T) {
 	c := connect(t)
 	id, _ := issue2315Seed(t, c, "both", issue2315Both)
 	g := portalGraph1906(t, c, id, 1)
-	query := g.titled(t, "Query trino")
-	if fmt.Sprint(query["detail"]) != "[hive.sales.orders]" {
-		t.Fatalf("the drawn step reads %v, want main()'s hive.sales.orders", query["detail"])
-	}
+	details := map[string]bool{}
 	for _, n := range g.nodes {
-		if fmt.Sprint(n["detail"]) == "[hive.sales.returns]" {
-			t.Fatalf("handle(req)'s step is drawn beside main()'s: %v", n)
-		}
+		details[fmt.Sprint(n["detail"])] = true
+	}
+	if !details["[hive.sales.orders]"] || !details["[hive.sales.returns]"] {
+		t.Fatalf("want main()'s hive.sales.orders and handle(req)'s hive.sales.returns drawn: %v", g.titles())
+	}
+	if kinds := structureKinds(g); kinds["start"] != 2 {
+		t.Fatalf("want one start for each entry: %v", kinds)
 	}
 }
 

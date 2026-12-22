@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"go.starlark.net/syntax"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 )
 
 // Structure is the script drawn in the order it runs (#1972): one Start, the
@@ -59,7 +61,8 @@ type StructNode struct {
 	ID   string `json:"id" example:"s:3"`
 	Kind string `json:"kind" example:"if"`
 	// Label is the if's condition and the fail()'s message, as the source
-	// writes them.
+	// writes them, and a start's entry when a script has more than one
+	// (#3243).
 	Label string `json:"label,omitempty" example:"len(rows) < 1000"`
 	// Step is the value graph's node for a platform call.
 	Step string `json:"step,omitempty" example:"op:3"`
@@ -154,11 +157,54 @@ func (a *analyzer) buildStructure(g *Graph) Structure {
 			w.steps[siteKey(n.CallSite)] = n.ID
 		}
 	}
-	start := w.node(StructNode{Kind: StructStart}, sctx{}, nil)
-	front := w.stmts(a.module, sctx{}, []pending{{from: start}})
-	w.node(StructNode{Kind: StructEnd}, sctx{}, front)
+	if groups := a.entryGroups(); len(groups) > 1 {
+		w.entryStarts(groups)
+	} else {
+		start := w.node(StructNode{Kind: StructStart}, sctx{}, nil)
+		front := w.stmts(a.module, sctx{}, []pending{{from: start}})
+		w.node(StructNode{Kind: StructEnd}, sctx{}, front)
+	}
 	w.foldWrappers()
 	return out
+}
+
+// entryGroups is the platform's calls by the run each starts: one each, except
+// a form's spec and submission, which a person meets one after the other and
+// which are drawn as one chain (#2176).
+func (a *analyzer) entryGroups() [][]*syntax.CallExpr {
+	var groups [][]*syntax.CallExpr
+	for _, c := range a.entryCalls {
+		if id, ok := c.Fn.(*syntax.Ident); ok && id.Name == scriptdialect.FormSubmitName && len(groups) > 0 {
+			last := groups[len(groups)-1]
+			if prev, isIdent := last[0].Fn.(*syntax.Ident); isIdent && prev.Name == scriptdialect.FormSpecName {
+				groups[len(groups)-1] = append(last, c)
+				continue
+			}
+		}
+		groups = append(groups, []*syntax.CallExpr{c})
+	}
+	return groups
+}
+
+// entryStarts draws each run the platform can start as its own start on one
+// page (#3243): a script with handle() and main() runs one or the other, never
+// the second after the first, so one chain through both would say what never
+// happens. Each start is labeled with the entries it calls and runs the
+// module's top level, then those entries, to its own end.
+func (w *structWalk) entryStarts(groups [][]*syntax.CallExpr) {
+	for _, calls := range groups {
+		labels := make([]string, 0, len(calls))
+		stmts := slices.Clone(w.a.file.Stmts)
+		for _, c := range calls {
+			if id, ok := c.Fn.(*syntax.Ident); ok && w.a.funcs[id.Name] != nil {
+				labels = append(labels, w.a.signature(w.a.funcs[id.Name]))
+			}
+			stmts = append(stmts, &syntax.ExprStmt{X: c})
+		}
+		start := w.node(StructNode{Kind: StructStart, Label: strings.Join(labels, ", ")}, sctx{}, nil)
+		front := w.stmts(stmts, sctx{}, []pending{{from: start}})
+		w.node(StructNode{Kind: StructEnd}, sctx{}, front)
+	}
 }
 
 func siteKey(site []string) string { return strings.Join(site, ">") }

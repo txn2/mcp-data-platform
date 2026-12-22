@@ -24,11 +24,11 @@ func TestRealDB_AHandlerKeepsTheLastEventItStartedNoRunFor(t *testing.T) {
 	g := rig{scripts: scriptstore.New(db), events: NewStore(db)}
 	sc, v := g.savedScript(ctx, t, "on-sale")
 	other, _ := g.savedScript(ctx, t, "on-sale-audit")
-	shop, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "jane@example.com")
+	shop, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
 	require.NoError(t, err)
 	assert.Nil(t, shop.NotRun)
 	for _, id := range []string{sc.ID, other.ID} {
-		_, _, err = g.events.AddHandler(ctx, id, "esp", "jane@example.com")
+		_, _, err = g.events.AddHandler(ctx, id, "esp", "", "jane@example.com")
 		require.NoError(t, err)
 	}
 
@@ -38,7 +38,7 @@ func TestRealDB_AHandlerKeepsTheLastEventItStartedNoRunFor(t *testing.T) {
 
 	at := time.Now().UTC().Truncate(time.Millisecond)
 	for i, id := range []string{"ev1", "ev2", "ev3"} {
-		require.NoError(t, g.events.RecordNotRun(ctx, "shop", sc.ID, NotRun{Count: 1, EventID: id, ReceivedAt: at.Add(time.Duration(i) * time.Second), Reason: "the script is disabled"}))
+		require.NoError(t, g.events.RecordNotRun(ctx, "shop", Bound{ScriptID: sc.ID}, NotRun{Count: 1, EventID: id, ReceivedAt: at.Add(time.Duration(i) * time.Second), Reason: "the script is disabled"}))
 	}
 	kept, err := g.events.HandlerByID(ctx, shop.ID)
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func TestRealDB_AHandlerKeepsTheLastEventItStartedNoRunFor(t *testing.T) {
 	assert.True(t, at.Add(2*time.Second).Equal(kept.NotRun.ReceivedAt))
 
 	// Every handler of a source whose scripts could not be read keeps it.
-	require.NoError(t, g.events.RecordNotRun(ctx, "esp", "", NotRun{Count: 2, EventID: "e2", ReceivedAt: at, Reason: reasonNotRead}))
+	require.NoError(t, g.events.RecordNotRun(ctx, "esp", Bound{}, NotRun{Count: 2, EventID: "e2", ReceivedAt: at, Reason: reasonNotRead}))
 	all, err := g.events.Handlers(ctx, HandlerFilter{Source: "esp"})
 	require.NoError(t, err)
 	require.Len(t, all, 2)

@@ -17,7 +17,9 @@ import (
 )
 
 type fakeStore struct {
-	scripts  map[string][]string
+	scripts map[string][]string
+	// bound adds handlers in an environment, by source (#3255).
+	bound    map[string][]Bound
 	listErr  error
 	enqErr   error
 	enqueued [][]*script.Run
@@ -28,20 +30,36 @@ type fakeStore struct {
 	recordErr error
 }
 
-func (f *fakeStore) RecordNotRun(ctx context.Context, _, scriptID string, n NotRun) error {
+func (f *fakeStore) RecordNotRun(ctx context.Context, _ string, b Bound, n NotRun) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("record: %w", err)
 	}
 	if f.notRun == nil {
 		f.notRun = map[string][]NotRun{}
 	}
-	f.notRun[scriptID] = append(f.notRun[scriptID], n)
+	key := b.ScriptID
+	if b.Environment != "" {
+		key += "@" + b.Environment
+	}
+	f.notRun[key] = append(f.notRun[key], n)
 	return f.recordErr
 }
 
-func (f *fakeStore) EventBindings(context.Context) (map[string][]string, error) {
+func (f *fakeStore) EventBindings(context.Context) (map[string][]Bound, error) {
 	f.reads.Add(1)
-	return f.scripts, f.listErr
+	if f.scripts == nil && f.bound == nil {
+		return nil, f.listErr
+	}
+	out := map[string][]Bound{}
+	for source, ids := range f.scripts {
+		for _, id := range ids {
+			out[source] = append(out[source], Bound{ScriptID: id})
+		}
+	}
+	for source, bs := range f.bound {
+		out[source] = append(out[source], bs...)
+	}
+	return out, f.listErr
 }
 
 // enqueuer is an Enqueuer whose bindings are read from store.

@@ -22,7 +22,10 @@ const windowColumns = `source, window_start, window_seconds, generation, resourc
 // events are in the Parquet file, whose last segment was written at or before
 // cutoff, and not released since. A window owed a compaction is never
 // returned, which is what keeps retention from deleting an event that has not
-// been compacted.
+// been compacted. Nor is a window the source's view still reads raw (#3241):
+// one starting at or after the cutover the view was last written with, or one
+// that cutover names, or any window of a source whose view has no stored
+// cutover yet. The stored cutover is never ahead of the view (SyncCutover).
 func (s *Store) RawReleasable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
 	return s.windows(ctx,
 		`SELECT `+windowColumns+`
@@ -35,6 +38,10 @@ func (s *Store) RawReleasable(ctx context.Context, source string, cutoff time.Ti
 		    AND last_segment_at <= $2
 		    AND (raw_deleted_at IS NULL OR raw_deleted_at < last_segment_at)
 		    AND (raw_unregistered_at IS NULL OR raw_unregistered_at < last_segment_at)
+		    AND EXISTS (SELECT 1 FROM webhook_view_cutovers c
+		                 WHERE c.source = webhook_windows.source
+		                   AND webhook_windows.window_start < c.before_start
+		                   AND NOT webhook_windows.window_start = ANY(c.raw_windows))
 		  ORDER BY window_start`,
 		source, cutoff.UTC())
 }
@@ -78,11 +85,13 @@ func (s *Store) RawRegistrable(ctx context.Context, source string, since time.Ti
 
 // ExpiryRawReleasable returns the windows of source that ended at or before
 // cutoff and are served from a compacted partition while their raw one may still
-// be listed. The raw one goes first, a delay before the other: the view reads
-// the compacted partitions twice, once for their rows and once to leave their
-// windows out of the raw side, and a query that made those reads on either side
-// of both steps would count the window from each. A window a compaction holds is
-// left until the claim ends.
+// be listed. The raw one goes first, a delay before the other (#3240): a view
+// written before #3241 read the compacted partitions twice, once for their rows
+// and once to leave their windows out of the raw side, and a query that made
+// those reads on either side of both steps would count the window from each.
+// The cutover view reads a window below its cutover from the compacted side
+// alone, so the order is harmless there. A window a compaction holds is left
+// until the claim ends.
 func (s *Store) ExpiryRawReleasable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
 	return s.windows(ctx,
 		`SELECT `+windowColumns+`

@@ -120,6 +120,7 @@ export const ACTION_LABEL: Record<ApplicationReleaseAction, string> = {
   release: "Release",
   rollback: "Roll back",
   import: "Import",
+  pin: "Pinned",
 };
 
 /** formatWhen renders a timestamp in the reader's locale, or a dash. */

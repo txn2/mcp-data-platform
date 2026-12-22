@@ -62,6 +62,7 @@ const KNOWN_ROUTES: readonly string[] = [
   "/automations",
   "/applications",
   "/projects",
+  "/my-work",
   "/sites",
   "/approvals",
   "/admin",
@@ -344,4 +345,10 @@ export function isResourceLibraryRoute(route: string): boolean {
     route.startsWith("/resources/lib/") ||
     route.startsWith("/admin/resources/lib/")
   );
+}
+
+/** isProjectsRoute reports whether the Projects section answers a path: a
+ * project, the list, or My work, the reader's work across projects (#3261). */
+export function isProjectsRoute(route: string): boolean {
+  return isInSection(route, "/projects") || route === "/my-work";
 }

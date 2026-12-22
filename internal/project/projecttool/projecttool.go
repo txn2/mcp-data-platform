@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrtool"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
+	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -52,6 +53,7 @@ var Commands = []string{
 	CmdList, CmdGet, CmdCreate, CmdUpdate, CmdDelete, CmdSetMember, CmdRemoveMember,
 	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdAttributes, CmdProjectsOf,
 	CmdTimeline,
+	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdStanding, CmdMyWork, CmdSetKey,
 }
 
 // Input is the tool's arguments.
@@ -89,6 +91,7 @@ type Input struct {
 	Scope   string      `json:"scope,omitempty"`
 	ScopeID string      `json:"scope_id,omitempty"`
 	History
+	WorkArgs
 }
 
 // ItemInput is one item of a bulk link or unlink.
@@ -117,6 +120,9 @@ type Tool struct {
 	// PortalBase is the deployment's public portal address; "" answers no
 	// portal_url (#3143).
 	PortalBase string
+	// Work is a project's epics and work items (#3259); nil leaves the work
+	// commands out.
+	Work *workitem.Service
 }
 
 // Register adds manage_project to the server.
@@ -156,6 +162,7 @@ const description = "Projects: a team's place for a piece of work and everything
 	"timeline is what happened and when, newest first: the project's own changes and the releases, versions and runs of the " +
 	"linked work you may open, with next_cursor for the page after. " +
 	"Answers carry portal_url, the address a person opens the project or page at. " +
+	workDescription +
 	"Start with list, then get for the brief and the linked work by kind. " +
 	"The knowledge page mcp:knowledge_page:platform-projects-and-attributes shows how to write and find values."
 
@@ -166,7 +173,12 @@ const (
 	kEnum        = "enum"
 	kItems       = CmdItems
 	kKind        = "kind"
+	kProperties  = "properties"
 	tString      = "string"
+	tInteger     = "integer"
+	tBoolean     = "boolean"
+	tArray       = "array"
+	tObject      = "object"
 )
 
 // editsSchema is update_page's edits: the textpatch grammar manage_asset patch
@@ -185,14 +197,15 @@ func schema() map[string]any {
 	props := attrtool.Properties("create, update", "projects (list)")
 	maps.Copy(props, properties(str))
 	maps.Copy(props, timelineProperties(str))
-	return map[string]any{kType: "object", "required": []string{"command"}, "properties": props}
+	maps.Copy(props, workProperties(str))
+	return map[string]any{kType: tObject, "required": []string{"command"}, kProperties: props}
 }
 
 // properties are the tool's own arguments.
 func properties(str func(string) map[string]any) map[string]any {
 	return map[string]any{
 		"command":    map[string]any{kType: tString, kEnum: Commands, kDescription: "The operation."},
-		"project":    str("The project's id (every command but list, create, attributes and projects_of)."),
+		"project":    str("The project's id (every command but list, create, attributes and projects_of; for work_get, work_update, epic_update and standing with ref, only to choose between two projects that share a key; my_work takes none)."),
 		"name":       str("create, update: the project's name."),
 		kDescription: str("create, update: what the project is for."),
 		"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
@@ -203,12 +216,12 @@ func properties(str func(string) map[string]any) map[string]any {
 		kKind:        map[string]any{kType: tString, kEnum: append([]string{attribute.KindProject}, project.Kinds...), kDescription: "link, unlink, projects_of: the item's kind. items: only this kind. attributes: only the groups this kind carries."},
 		kItem:        str("link, unlink, projects_of: the item. " + itemForms),
 		kItems: map[string]any{
-			kType: "array", "maxItems": project.MaxBulkItems,
+			kType: tArray, "maxItems": project.MaxBulkItems,
 			kDescription: "link, unlink: many items in one call, in place of kind and item; each is checked and applied as its own call " +
 				"would be, and the answer lists applied and skipped, each skipped item with its reason.",
 			kItems: map[string]any{
-				kType: "object", "required": []string{kKind, kItem},
-				"properties": map[string]any{
+				kType: tObject, "required": []string{kKind, kItem},
+				kProperties: map[string]any{
 					kKind:      map[string]any{kType: tString, kEnum: project.Kinds},
 					kItem:      str("The item, in the form its kind takes (see item)."),
 					"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "resource_folder: the library of a plain path."},
@@ -220,17 +233,17 @@ func properties(str func(string) map[string]any) map[string]any {
 		"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
 		"other":              str("relate, unrelate: the other project's id."),
 		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
-		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
+		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list: work items whose title or text holds this."),
 		"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
 		"title":              str("add_page: the page's title."),
 		"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
 		textpatch.FieldEdits: editsSchema(),
 		"base_version": map[string]any{
-			kType: "integer", "minimum": 1,
-			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written.",
+			kType: tInteger, "minimum": 1,
+			kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written. epic_update, work_update: the version work_get answered; a change made since is refused, naming who made it and what.",
 		},
 		"include_sub_projects": map[string]any{
-			kType: "boolean", kDescription: "items, timeline: also those of every sub-project below, each labeled with its project.",
+			kType: tBoolean, kDescription: "items, timeline: also those of every sub-project below, each labeled with its project.",
 		},
 	}
 }
@@ -271,7 +284,7 @@ func (t *Tool) handlers() map[string]handler {
 		}
 		return map[string]any{"ok": true}, nil
 	}
-	return map[string]handler{
+	out := map[string]handler{
 		CmdList: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return listCommand(ctx, s, a, in)
 		},
@@ -337,6 +350,10 @@ func (t *Tool) handlers() map[string]handler {
 			return keyed("projects", list, err)
 		},
 	}
+	if t.Work != nil {
+		maps.Copy(out, t.workHandlers())
+	}
+	return out
 }
 
 // projectView is get's answer: the project and the secrets that relate to it.
@@ -385,6 +402,9 @@ func (t *Tool) external(ctx context.Context) func(string) bool {
 func Message(err error, id string) string {
 	var r *project.RefusedError
 	var of *attribute.RefusedError
+	if msg := workMessage(err); msg != "" {
+		return msg
+	}
 	switch {
 	case errors.As(err, &r):
 		return r.Msg

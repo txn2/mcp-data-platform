@@ -60,25 +60,41 @@ func (c Config) Max() time.Duration {
 // Decide reads run_draft's timeout_seconds for a caller: the draft's time
 // limit, and whether it runs in the background. Zero is the default limit.
 // More than the caller may ask for is the most they may, which note says
-// (#2942). An administrator's draft asking for longer than a draft is waited
-// on runs in the background even when its limit was lowered to that wait
+// (#2942). An administrator may ask for up to Max; anyone else for up to
+// allowed, the limit an administrator set for persona (#3246), and without
+// one for the default. A draft asking for longer than a draft is waited on
+// runs in the background even when its limit was lowered to that wait
 // (#3003): a model client gives up on a call at about the same time, so an
 // inline answer would arrive after the caller had gone, without the run id or
 // the note.
-func (c Config) Decide(seconds int, admin bool) (limit time.Duration, background bool, note string) {
+func (c Config) Decide(seconds int, admin bool, allowed time.Duration, persona string) (limit time.Duration, background bool, note string) {
 	if seconds <= 0 {
 		return scriptrun.DraftTimeout, false, ""
 	}
-	limit = time.Duration(seconds) * time.Second
-	if limit > scriptrun.DraftTimeout && !admin {
-		return scriptrun.DraftTimeout, false, fmt.Sprintf("timeout_seconds %d was lowered to %d: a longer draft is an administrator's to run. "+
-			"Save the script and run it with run_script for longer.", seconds, DefaultSeconds)
+	asked := time.Duration(seconds) * time.Second
+	if asked > scriptrun.DraftTimeout && !admin && allowed <= scriptrun.DraftTimeout {
+		return scriptrun.DraftTimeout, false, fmt.Sprintf("timeout_seconds %d was lowered to %d: a longer draft is an administrator's to run, "+
+			"or a member's of a persona an administrator allows longer drafts. Save the script and run it with run_script for longer.", seconds, DefaultSeconds)
 	}
-	if limit > c.Max() {
-		limit = c.Max()
-		note = fmt.Sprintf("timeout_seconds %d was lowered to %d, the most this deployment allows (%s).", seconds, int(limit/time.Second), MaxSecondsKey)
+	ceiling, why := c.Max(), fmt.Sprintf("the most this deployment allows (%s)", MaxSecondsKey)
+	if !admin {
+		ceiling, why = c.Own(false, allowed), fmt.Sprintf("the limit an administrator set for the %s persona", persona)
 	}
-	return limit, time.Duration(seconds)*time.Second > scriptrun.DraftTimeout, note
+	limit = asked
+	if limit > ceiling {
+		limit = ceiling
+		note = fmt.Sprintf("timeout_seconds %d was lowered to %d, %s.", seconds, int(limit/time.Second), why)
+	}
+	return limit, asked > scriptrun.DraftTimeout, note
+}
+
+// Own is the longest a caller may run a draft for: Max for an administrator,
+// allowed for a member of a persona given longer, the default otherwise.
+func (c Config) Own(admin bool, allowed time.Duration) time.Duration {
+	if admin {
+		return c.Max()
+	}
+	return max(scriptrun.DraftTimeout, min(allowed, c.Max()))
 }
 
 // Status values a background draft has.
@@ -86,6 +102,7 @@ const (
 	StatusRunning   = "running"
 	StatusSucceeded = "succeeded"
 	StatusFailed    = "failed"
+	StatusCanceled  = "canceled"
 )
 
 // Run is one background draft as get_run reads it.
@@ -122,34 +139,90 @@ func NewStore(db *sql.DB) *Store {
 // keep is how long a finished draft is answered for.
 const keep = "7 days"
 
-// start records a draft starting, and drops the ones finished long ago.
-func (s *Store) start(ctx context.Context, r Run) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM script_draft_runs WHERE finished_at < NOW() - $1::interval`, keep); err != nil {
+// start records a draft starting, unless its owner already has most running,
+// and drops the ones finished long ago. The count and the insert are made
+// under a lock on the owner, so two calls at once, on any replicas, cannot
+// both pass the count.
+func (s *Store) start(ctx context.Context, r Run, most int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("scriptbgdraft: starting the draft: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('script_draft_runs:' || $1))`, r.Owner); err != nil {
+		return fmt.Errorf("scriptbgdraft: locking the owner's drafts: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM script_draft_runs WHERE finished_at < NOW() - $1::interval`, keep); err != nil {
 		return fmt.Errorf("scriptbgdraft: dropping old drafts: %w", err)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO script_draft_runs (id, owner_email, script_name, status, deadline)
-		VALUES ($1, $2, $3, $4, $5)`, r.ID, r.Owner, r.Script, StatusRunning, r.Deadline)
+	n, err := running(ctx, tx, r.Owner)
 	if err != nil {
+		return err
+	}
+	if n >= most {
+		return ErrTooMany
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO script_draft_runs (id, owner_email, script_name, status, deadline)
+		VALUES ($1, $2, $3, $4, $5)`, r.ID, r.Owner, r.Script, StatusRunning, r.Deadline); err != nil {
+		return fmt.Errorf("scriptbgdraft: recording the draft: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("scriptbgdraft: recording the draft: %w", err)
 	}
 	return nil
 }
 
-// report writes what the draft has reported so far.
-func (s *Store) report(ctx context.Context, id, log string, progress json.RawMessage) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE script_draft_runs SET log = $2, progress = $3, reported_at = NOW()
+// report writes what the draft has reported so far. running is false once
+// the draft is no longer running in the store: canceled by its owner.
+func (s *Store) report(ctx context.Context, id, log string, progress json.RawMessage) (running bool, err error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE script_draft_runs SET log = $2, progress = $3, reported_at = NOW()
 		WHERE id = $1 AND status = 'running'`, id, log, nullJSON(progress))
 	if err != nil {
-		return fmt.Errorf("scriptbgdraft: recording progress: %w", err)
+		return true, fmt.Errorf("scriptbgdraft: recording progress: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return true, fmt.Errorf("scriptbgdraft: recording progress: %w", err)
+	}
+	return n > 0, nil
+}
+
+// running counts owner's drafts still running: started, not ended, and not
+// past their deadline by more than the grace a stopped replica is given.
+func running(ctx context.Context, tx *sql.Tx, owner string) (int, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM script_draft_runs
+		WHERE owner_email = $1 AND status = 'running' AND deadline > NOW() - $2::interval`, owner, graceInterval).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("scriptbgdraft: counting running drafts: %w", err)
+	}
+	return n, nil
+}
+
+// cancel marks owner's running draft canceled; done is false when owner has
+// no such running draft. The replica running it reads the mark at its next
+// report and stops it.
+func (s *Store) cancel(ctx context.Context, id, owner string) (done bool, err error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE script_draft_runs
+		SET status = 'canceled', error = 'canceled by its owner', finished_at = NOW()
+		WHERE id = $1 AND owner_email = $2 AND status = 'running'`, id, owner)
+	if err != nil {
+		return false, fmt.Errorf("scriptbgdraft: canceling the draft: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("scriptbgdraft: canceling the draft: %w", err)
+	}
+	return n > 0, nil
 }
 
 // finish records how the draft ended.
 func (s *Store) finish(ctx context.Context, r Run) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE script_draft_runs
-		SET status = $2, log = $3, progress = $4, error = $5, draft = $6, finished_at = NOW()
-		WHERE id = $1`, r.ID, r.Status, r.Log, nullJSON(r.Progress), r.Error, nullJSON(r.Draft))
+		SET status = CASE WHEN status = 'canceled' THEN status ELSE $2 END, log = $3, progress = $4,
+			error = CASE WHEN status = 'canceled' THEN error ELSE $5 END, draft = $6,
+			finished_at = COALESCE(finished_at, NOW())
+		WHERE id = $1 AND status IN ('running', 'canceled')`, r.ID, r.Status, r.Log, nullJSON(r.Progress), r.Error, nullJSON(r.Draft))
 	if err != nil {
 		return fmt.Errorf("scriptbgdraft: recording the end: %w", err)
 	}

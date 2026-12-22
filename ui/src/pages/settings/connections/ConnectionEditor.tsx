@@ -1,16 +1,25 @@
 import { useId } from "react";
-import { Save, Check, AlertCircle } from "lucide-react";
+import { Save, Check, AlertCircle, TriangleAlert } from "lucide-react";
+import { useConnectionKindKeys } from "@/api/admin/hooks";
 import type { EffectiveConnection } from "@/api/admin/types";
 import { cn } from "@/lib/utils";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AVAILABLE_KINDS, kindLabel } from "./constants";
 import { ConfigSelect } from "./fields";
 import { useConnectionForm } from "./useConnectionForm";
+import { MissingKeys } from "./fields";
+import {
+  missingKeys,
+  nearestKey,
+  schemaRoute,
+  unknownKeys,
+} from "./configKeys";
 import { TrinoConfigForm } from "./TrinoConfigForm";
 import { S3ConfigForm } from "./S3ConfigForm";
 import { GatewayConfigForm } from "./GatewayConfigForm";
@@ -25,9 +34,22 @@ interface EditorProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-const KIND_OPTIONS = AVAILABLE_KINDS.map((k) => ({ value: k, label: kindLabel(k) }));
+// kindArticle is "an" before a kind read aloud with a vowel sound ("an mcp",
+// "an s3", "an api"), "a" otherwise.
+const kindArticle = (kind: string) =>
+  /^(mcp|s3|api)$/.test(kind) ? "an" : "a";
 
-export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }: EditorProps) {
+const KIND_OPTIONS = AVAILABLE_KINDS.map((k) => ({
+  value: k,
+  label: kindLabel(k),
+}));
+
+export function ConnectionEditor({
+  connection,
+  onSave,
+  onCancel,
+  onDirtyChange,
+}: EditorProps) {
   const {
     isCreate,
     kind,
@@ -42,9 +64,13 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
     isConfigValid,
     saveSuccess,
     saveError,
+    saveWarnings,
     handleSave,
     isPending,
   } = useConnectionForm({ connection, onSave, onDirtyChange });
+  const { data: kindKeys } = useConnectionKindKeys(kind);
+  const ignored = unknownKeys(configObj, kindKeys);
+  const missing = saveError ? missingKeys(saveError) : [];
   const nameID = useId();
   const nameHelpID = `${nameID}-help`;
 
@@ -53,7 +79,9 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
       {/* Header */}
       <div className="flex items-center justify-between border-b bg-muted/10 px-6 py-3">
         <h2 className="text-sm font-semibold">
-          {connection ? `Edit: ${kindLabel(connection.kind)}/${connection.name}` : "New Connection"}
+          {connection
+            ? `Edit: ${kindLabel(connection.kind)}/${connection.name}`
+            : "New Connection"}
         </h2>
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>
@@ -63,10 +91,16 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
             type="button"
             size="sm"
             onClick={handleSave}
-            disabled={isPending || !isConfigValid || (isCreate && (!name.trim() || !nameValid))}
+            disabled={
+              isPending ||
+              !isConfigValid ||
+              (isCreate && (!name.trim() || !nameValid))
+            }
             // Save confirmation is a transient success state on the button
             // itself, so the confirmation lands where the click did.
-            className={cn(saveSuccess && "bg-emerald-600 text-white hover:bg-emerald-600")}
+            className={cn(
+              saveSuccess && "bg-emerald-600 text-white hover:bg-emerald-600",
+            )}
           >
             {saveSuccess ? (
               <>
@@ -86,9 +120,51 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
       </div>
 
       {saveError && (
-        <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
+        <Alert
+          variant="destructive"
+          className="rounded-none border-x-0 border-t-0"
+        >
           <AlertCircle />
-          <AlertDescription>{saveError}</AlertDescription>
+          <AlertDescription>
+            {missing.length > 0 ? (
+              <span>
+                Not saved. Missing:{" "}
+                {missing.map((k, i) => (
+                  <span key={k}>
+                    {i > 0 && ", "}
+                    <code className="font-mono">{k}</code>
+                  </span>
+                ))}
+                . The keys {kindArticle(kind)} {kind} connection takes are
+                listed by <code className="font-mono">{schemaRoute(kind)}</code>
+                .
+              </span>
+            ) : (
+              saveError
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {saveWarnings.length > 0 && ignored.length > 0 && (
+        <Alert variant="warning" className="rounded-none border-x-0 border-t-0">
+          <TriangleAlert />
+          <AlertDescription>
+            {ignored.map((k) => {
+              const meant = nearestKey(k, kindKeys);
+              return (
+                <span key={k} className="block">
+                  Saved. <code className="font-mono">{k}</code> is not a key{" "}
+                  {kind} connections read, so it was stored and ignored.
+                  {meant && (
+                    <>
+                      {" "}
+                      Did you mean <code className="font-mono">{meant}</code>?
+                    </>
+                  )}
+                </span>
+              );
+            })}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -127,13 +203,15 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
               autoCorrect="off"
               spellCheck={false}
               aria-describedby={nameHelpID}
-              aria-invalid={isCreate && name.length > 0 && !nameValid ? true : undefined}
+              aria-invalid={
+                isCreate && name.length > 0 && !nameValid ? true : undefined
+              }
               className="font-mono"
             />
             <p id={nameHelpID} className="text-xs text-muted-foreground">
               Machine identifier used in API routes and persona patterns.
-              Lowercase letters, digits, hyphens, underscores. Must start with
-              a letter. Cannot be changed after creation.
+              Lowercase letters, digits, hyphens, underscores. Must start with a
+              letter. Cannot be changed after creation.
             </p>
             {isCreate && name.length > 0 && !nameValid && (
               <p className="text-xs text-destructive">
@@ -157,39 +235,103 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
 
         {/* Kind-specific configuration form */}
         <SectionCard title="Configuration">
-          <div className="space-y-4">
-            {kind === "trino" && (
-              <TrinoConfigForm config={configObj} onChange={updateConfig} />
-            )}
-            {kind === "s3" && (
-              <S3ConfigForm config={configObj} onChange={updateConfig} />
-            )}
-            {kind === "mcp" && (
-              <GatewayConfigForm config={configObj} onChange={updateConfig} />
-            )}
-            {kind === "api" && (
-              <ApiGatewayConfigForm
+          <MissingKeys.Provider value={missing}>
+            <div className="space-y-4">
+              <KindConfigForm
+                kind={kind}
                 config={configObj}
                 onChange={updateConfig}
-                connectionName={name}
+                name={name}
                 isCreate={isCreate}
-                savedKeepsArguments={connection?.call_arguments?.kept ?? true}
+                keepsArguments={connection?.call_arguments?.kept ?? true}
               />
-            )}
-            {kind === "appdb" && (
-              <PostgresConfigForm config={configObj} onChange={updateConfig} />
-            )}
-            {kind === "graphql" && (
-              <GraphQLConfigForm
-                config={configObj}
-                onChange={updateConfig}
-                connectionName={name}
-                isCreate={isCreate}
-              />
-            )}
-          </div>
+              {ignored.length > 0 && (
+                <div className="space-y-1.5" data-testid="ignored-keys">
+                  <Label className="text-xs">
+                    Keys this kind does not read
+                  </Label>
+                  {ignored.map((k) => {
+                    const meant = nearestKey(k, kindKeys);
+                    return (
+                      <div
+                        key={k}
+                        className="flex flex-wrap items-center gap-2 text-sm"
+                      >
+                        <code className="font-mono">{k}</code>
+                        <Badge variant="warning">Ignored</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          Stored as sent. Remove it
+                          {meant ? (
+                            <>
+                              , or move its value to{" "}
+                              <code className="font-mono">{meant}</code>
+                            </>
+                          ) : null}
+                          .
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </MissingKeys.Provider>
         </SectionCard>
+        <p className="text-xs text-muted-foreground">
+          What each key does:{" "}
+          <code className="font-mono">{schemaRoute(kind)}</code>, and the
+          knowledge page Adding a connection.
+        </p>
       </div>
     </div>
+  );
+}
+
+// KindConfigForm is the configuration form of one connection kind.
+function KindConfigForm({
+  kind,
+  config,
+  onChange,
+  name,
+  isCreate,
+  keepsArguments,
+}: {
+  kind: string;
+  config: Record<string, unknown>;
+  onChange: (config: Record<string, unknown>) => void;
+  name: string;
+  isCreate: boolean;
+  keepsArguments: boolean;
+}) {
+  return (
+    <>
+      {kind === "trino" && (
+        <TrinoConfigForm config={config} onChange={onChange} />
+      )}
+      {kind === "s3" && <S3ConfigForm config={config} onChange={onChange} />}
+      {kind === "mcp" && (
+        <GatewayConfigForm config={config} onChange={onChange} />
+      )}
+      {kind === "api" && (
+        <ApiGatewayConfigForm
+          config={config}
+          onChange={onChange}
+          connectionName={name}
+          isCreate={isCreate}
+          savedKeepsArguments={keepsArguments}
+        />
+      )}
+      {kind === "appdb" && (
+        <PostgresConfigForm config={config} onChange={onChange} />
+      )}
+      {kind === "graphql" && (
+        <GraphQLConfigForm
+          config={config}
+          onChange={onChange}
+          connectionName={name}
+          isCreate={isCreate}
+        />
+      )}
+    </>
   );
 }

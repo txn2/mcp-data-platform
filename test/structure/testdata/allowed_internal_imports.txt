@@ -435,6 +435,7 @@ internal/callargs/argchange -> pkg/audit
 internal/callargs/argchange -> pkg/middleware
 internal/catalogfake -> pkg/catalog
 internal/conncatchup -> internal/logsan
+internal/connkeys -> pkg/registry
 internal/connlimit -> internal/advisorylock
 internal/connlimit -> pkg/observability
 internal/connprobe -> internal/connstate
@@ -686,6 +687,7 @@ internal/httpserver -> internal/platform/resourceaudit
 internal/httpserver -> internal/platform/resourcedownload
 internal/httpserver -> internal/platform/resourceupload
 internal/httpserver -> internal/platform/runlooked
+internal/httpserver -> internal/platform/scriptbgdraft
 internal/httpserver -> internal/platform/scriptgrant
 internal/httpserver -> internal/platform/scriptrec/recstore
 internal/httpserver -> internal/platform/scriptstore
@@ -1169,6 +1171,7 @@ internal/httpserver/projectwire -> internal/project/projecthttp
 internal/httpserver/projectwire -> internal/project/projectstore
 internal/httpserver/projectwire -> internal/project/projecttool
 internal/httpserver/projectwire -> internal/project/timeline
+internal/httpserver/projectwire -> internal/project/workitem
 internal/httpserver/projectwire -> internal/refscheme
 internal/httpserver/projectwire -> internal/secretscan
 internal/httpserver/projectwire -> internal/secretstore
@@ -1182,6 +1185,7 @@ internal/httpserver/projectwire -> internal/webhook/whsource
 internal/httpserver/projectwire -> pkg/audit
 internal/httpserver/projectwire -> pkg/browsersession
 internal/httpserver/projectwire -> pkg/catalog
+internal/httpserver/projectwire -> pkg/knowledge
 internal/httpserver/projectwire -> pkg/middleware
 internal/httpserver/projectwire -> pkg/persona
 internal/httpserver/projectwire -> pkg/platform
@@ -2188,9 +2192,14 @@ internal/platform/scriptbehavior -> internal/platform/scriptrun
 internal/platform/scriptbehavior -> internal/platform/scripttest
 internal/platform/scriptbehavior -> pkg/textpatch
 internal/platform/scriptbgdraft -> internal/bgloop
+internal/platform/scriptbgdraft -> internal/httpjson
+internal/platform/scriptbgdraft -> internal/logsan
 internal/platform/scriptbgdraft -> internal/platform/scriptdraft
 internal/platform/scriptbgdraft -> internal/platform/scriptlive
 internal/platform/scriptbgdraft -> internal/platform/scriptrun
+internal/platform/scriptbgdraft -> internal/platform/settingsjson
+internal/platform/scriptbgdraft -> internal/reqlog
+internal/platform/scriptbgdraft -> internal/selfcall
 internal/platform/scriptbgdraft -> pkg/session
 internal/platform/scriptcontract -> internal/refscheme
 internal/platform/scriptcontract -> pkg/script
@@ -2440,6 +2449,8 @@ internal/platform/scriptlayer/several -> internal/platform/scriptsave
 internal/platform/scriptlayer/several -> pkg/script
 internal/platform/scriptlayer/several -> pkg/textpatch
 internal/platform/scriptlayer/versionview -> pkg/script
+internal/platform/scriptlib -> internal/libraryuse
+internal/platform/scriptlib -> internal/logsan
 internal/platform/scriptlib -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptfmt
@@ -3195,6 +3206,7 @@ internal/project/projecthttp -> internal/project
 internal/project/projecthttp -> internal/project/projectsecret
 internal/project/projecthttp -> internal/project/projecttool
 internal/project/projecthttp -> internal/project/timeline
+internal/project/projecthttp -> internal/project/workitem
 internal/project/projecthttp -> internal/reqlog
 internal/project/projectsecret -> internal/logsan
 internal/project/projectsecret -> internal/namesort
@@ -3208,6 +3220,7 @@ internal/project/projecttool -> internal/attribute/attrtool
 internal/project/projecttool -> internal/project
 internal/project/projecttool -> internal/project/projectsecret
 internal/project/projecttool -> internal/project/timeline
+internal/project/projecttool -> internal/project/workitem
 internal/project/projecttool -> internal/wirejson
 internal/project/projecttool -> pkg/portal/knowledgepage
 internal/project/projecttool -> pkg/resource
@@ -3217,6 +3230,12 @@ internal/project/timeline -> internal/project
 internal/project/timeline -> internal/project/projectevent
 internal/project/work -> internal/attribute
 internal/project/work -> internal/project
+internal/project/workitem -> internal/producedby
+internal/project/workitem -> internal/project
+internal/project/workitem -> internal/project/projectevent
+internal/project/workitem -> internal/secretscan
+internal/project/workitem -> pkg/knowledge
+internal/project/workitem -> pkg/portal/knowledgepage
 internal/reqlog -> internal/logsan
 internal/requestbody -> internal/callargs
 internal/requestbody -> internal/cfgmap
@@ -3652,6 +3671,7 @@ pkg/admin -> internal/apikeyissue
 pkg/admin -> internal/buildinfo
 pkg/admin -> internal/callargs
 pkg/admin -> internal/callargs/argchange
+pkg/admin -> internal/connkeys
 pkg/admin -> internal/connprobe
 pkg/admin -> internal/connredacted
 pkg/admin -> internal/connsecretref

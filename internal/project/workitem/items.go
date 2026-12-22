@@ -1,0 +1,493 @@
+package workitem
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+)
+
+// Limits on what a person writes.
+const (
+	maxTitle  = 200
+	maxText   = 100_000
+	maxReason = 500
+)
+
+// ItemInput is a new work item.
+type ItemInput struct {
+	// Project, Epic or both say where it goes: an epic by reference or id, or a
+	// project's ongoing epic when only the project is named.
+	Project string
+	Epic    string
+	Title   string
+	Text    string
+	// State is backlog when left out.
+	State         string
+	Assignee      string
+	Due           string
+	BlockedReason string
+	BlockedBy     string
+	Outcome       string
+}
+
+// ItemChange is a change to a work item. A nil field is left as it is; an
+// empty string clears it.
+type ItemChange struct {
+	Title *string
+	Text  *string
+	// BaseVersion is the version the change was made against: one that is no
+	// longer current refuses it with ConflictError. 0 checks nothing.
+	BaseVersion   int
+	State         *string
+	BlockedReason *string
+	BlockedBy     *string
+	Outcome       *string
+	Assignee      *string
+	Due           *string
+	// Epic moves the item to another epic of its project.
+	Epic *string
+	// Rank places it in its column; Before and After place it beside another
+	// item of its project, by reference or id.
+	Rank          *float64
+	Before, After string
+}
+
+// textChange reports whether the change edits the text.
+func (c *ItemChange) textChange() bool { return c.Title != nil || c.Text != nil }
+
+// CreateItem adds a work item to an epic. Member or Lead.
+func (s *Service) CreateItem(ctx context.Context, actor project.Actor, in ItemInput) (*Item, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	epic, err := s.placeFor(ctx, r, in.Project, in.Epic)
+	if err != nil {
+		return nil, err
+	}
+	if !r.writes(epic.Project) {
+		return nil, viewerRefusal(epic.ProjectName)
+	}
+	title, text, err := s.checkText(ctx, in.Title, in.Text, true)
+	if err != nil {
+		return nil, err
+	}
+	v := values{state: in.State, assignee: in.Assignee, due: in.Due, reason: in.BlockedReason, blockedBy: in.BlockedBy, outcome: in.Outcome}
+	if v.state == "" {
+		v.state = StateBacklog
+	}
+	if err := s.checkValues(ctx, r, itemAt{project: epic.Project}, &v, values{}); err != nil {
+		return nil, err
+	}
+	id := knowledgepage.NewID()
+	if err := s.addItem(ctx, page{id: id, project: epic.Project, kind: KindItem, title: title, body: text, by: actor.Email, epic: epic.ID}, v); err != nil {
+		return nil, err
+	}
+	return s.item(ctx, r, id, true)
+}
+
+// addItem writes a new work item, its values and its history.
+func (s *Service) addItem(ctx context.Context, p page, v values) error {
+	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		if err := takesWork(ctx, tx, p.epic); err != nil {
+			return nil, err
+		}
+		n, err := next(ctx, tx, p.project)
+		if err != nil {
+			return nil, err
+		}
+		p.number = n
+		if err := insert(ctx, tx, p); err != nil {
+			return nil, err
+		}
+		if err := v.write(ctx, tx, pageWrite{page: p.id, by: p.by}, values{}); err != nil {
+			return nil, err
+		}
+		base := projectevent.Event{Project: p.project, Actor: p.by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: p.id}
+		created := base
+		created.Action, created.To = projectevent.WorkCreated, v.state
+		return append([]projectevent.Event{created}, assignedOnCreate(base, v)...), nil
+	})
+}
+
+// assignedOnCreate is the history of a new item's assignee and due date.
+func assignedOnCreate(base projectevent.Event, v values) []projectevent.Event {
+	out := []projectevent.Event{}
+	if v.assignee != "" {
+		e := base
+		e.Action, e.To = projectevent.WorkAssigned, v.assignee
+		out = append(out, e)
+	}
+	if v.due != "" {
+		e := base
+		e.Action, e.To = projectevent.WorkDue, v.due
+		out = append(out, e)
+	}
+	return out
+}
+
+// placeFor is the epic a new item goes in: the one named, or the project's
+// active ongoing epic.
+func (s *Service) placeFor(ctx context.Context, r *reader, projectID, epicRef string) (*Epic, error) {
+	if epicRef == "" && projectID == "" {
+		return nil, refused("name the project or the epic the work item goes in")
+	}
+	if projectID != "" && !r.opens(projectID) {
+		return nil, project.ErrNotFound
+	}
+	var e *Epic
+	var err error
+	if epicRef != "" {
+		e, err = s.epicAt(ctx, r, refIn{ref: epicRef, in: projectID}, " is a work item; name an epic", false)
+	} else {
+		e, err = s.ongoingOf(ctx, r, projectID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if e.Status == EpicClosed || e.Status == EpicArchived {
+		return nil, refused(e.Title + " is " + e.Status + "; reopen it or name another epic")
+	}
+	return e, nil
+}
+
+// ongoingOf is a project's active ongoing epic.
+func (s *Service) ongoingOf(ctx context.Context, r *reader, projectID string) (*Epic, error) {
+	list, err := s.epicList(ctx, r, EpicFilter{Projects: []string{projectID}, Open: true})
+	if err != nil {
+		return nil, err
+	}
+	if e := ongoing(list); e != nil {
+		return e, nil
+	}
+	return nil, refused("the project has no active ongoing epic; name an epic")
+}
+
+// ongoing is the first active perpetual epic of a list.
+func ongoing(list []Epic) *Epic {
+	for i := range list {
+		if list[i].Perpetual && list[i].Status == EpicActive {
+			return &list[i]
+		}
+	}
+	return nil
+}
+
+// viewerRefusal refuses a change to work by someone who only reads it.
+func viewerRefusal(projectName string) error {
+	return fmt.Errorf("changing work needs Member or Lead on project %s: %w", projectName, ErrNotAllowed)
+}
+
+// checkText checks a title and a text, and refuses a credential in either.
+func (s *Service) checkText(ctx context.Context, title, text string, needTitle bool) (checkedTitle, checkedText string, err error) {
+	title = strings.TrimSpace(title)
+	switch {
+	case needTitle && title == "":
+		return "", "", refused("a title is needed")
+	case utf8.RuneCountInString(title) > maxTitle:
+		return "", "", refused(fmt.Sprintf("a title is at most %d characters", maxTitle))
+	case strings.ContainsAny(title, "\r\n"):
+		return "", "", refused("a title is one line")
+	case len(text) > maxText:
+		return "", "", refused(fmt.Sprintf("the text is at most %d bytes", maxText))
+	}
+	return title, text, s.scan(ctx, secretscan.Field{Name: "title", Value: title}, secretscan.Field{Name: "text", Value: text})
+}
+
+// itemAt is a work item's project and its page id, "" for a new item.
+type itemAt struct{ project, id string }
+
+// checkValues checks a work item's values against the rules, filling in what
+// follows from them: a reason for Blocked, an outcome for Closed, and neither
+// in another state.
+func (s *Service) checkValues(ctx context.Context, r *reader, at itemAt, v *values, was values) error {
+	projectID, self := at.project, at.id
+	v.state = strings.ToLower(strings.TrimSpace(v.state))
+	if !validState(v.state) {
+		return refused("a state is one of " + strings.Join(States, ", "))
+	}
+	if err := s.blocked(ctx, r, projectID, self, v); err != nil {
+		return err
+	}
+	if err := closed(v); err != nil {
+		return err
+	}
+	v.assignee = strings.ToLower(strings.TrimSpace(v.assignee))
+	if v.assignee != was.assignee {
+		if err := s.canHold(ctx, r, projectID, v.assignee); err != nil {
+			return err
+		}
+	}
+	due, err := parseDue(v.due)
+	v.due = due
+	return err
+}
+
+// checkReason checks a Blocked item's reason: one line, no credential, and
+// given unless the item it waits on is.
+func (s *Service) checkReason(ctx context.Context, v *values) error {
+	v.reason = strings.TrimSpace(v.reason)
+	if v.reason == "" && v.blockedBy == "" {
+		return refused("Blocked needs a reason: what it waits on")
+	}
+	if utf8.RuneCountInString(v.reason) > maxReason || strings.ContainsAny(v.reason, "\r\n") {
+		return refused(fmt.Sprintf("a reason is one line of at most %d characters", maxReason))
+	}
+	return s.scan(ctx, secretscan.Field{Name: "reason", Value: v.reason})
+}
+
+// blocked checks a Blocked item's reason and the item it waits on.
+func (s *Service) blocked(ctx context.Context, r *reader, projectID, self string, v *values) error {
+	if v.state != StateBlocked {
+		v.reason, v.blockedBy = "", ""
+		return nil
+	}
+	if err := s.checkReason(ctx, v); err != nil {
+		return err
+	}
+	if v.blockedBy == "" {
+		return nil
+	}
+	f, err := s.locate(ctx, r, v.blockedBy, projectID)
+	if err != nil {
+		return err
+	}
+	if f.kind != KindItem || f.id == self {
+		return refused("an item is blocked by another work item of its project")
+	}
+	v.blockedBy = f.id
+	return nil
+}
+
+// closed checks a Closed item's outcome.
+func closed(v *values) error {
+	v.outcome = strings.ToLower(strings.TrimSpace(v.outcome))
+	if v.state != StateClosed {
+		v.outcome = ""
+		return nil
+	}
+	if v.outcome != OutcomeDone && v.outcome != OutcomeDropped {
+		return refused("Closed needs an outcome: done or dropped")
+	}
+	return nil
+}
+
+// UpdateItem changes a work item. Member or Lead; a Viewer is refused.
+func (s *Service) UpdateItem(ctx context.Context, actor project.Actor, ref, in string, c ItemChange) (*Item, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	f, err := s.locate(ctx, r, ref, in)
+	if err != nil {
+		return nil, err
+	}
+	if f.kind != KindItem {
+		return nil, refused(quoted(ref) + " is an epic; change it with epic_update")
+	}
+	cur, err := s.item(ctx, r, f.id, true)
+	if err != nil {
+		return nil, err
+	}
+	if !r.writes(cur.Project) {
+		return nil, viewerRefusal(cur.ProjectName)
+	}
+	return s.applyItem(ctx, r, cur, c)
+}
+
+func (s *Service) applyItem(ctx context.Context, r *reader, cur *Item, c ItemChange) (*Item, error) {
+	was := values{state: cur.State, assignee: cur.Assignee, due: cur.Due, reason: cur.BlockedReason, outcome: cur.Outcome}
+	if cur.BlockedBy != nil {
+		was.blockedBy = cur.BlockedBy.ID
+	}
+	v := was
+	apply(&v.state, c.State)
+	apply(&v.reason, c.BlockedReason)
+	apply(&v.blockedBy, c.BlockedBy)
+	apply(&v.outcome, c.Outcome)
+	apply(&v.assignee, c.Assignee)
+	apply(&v.due, c.Due)
+	if err := s.checkValues(ctx, r, itemAt{project: cur.Project, id: cur.ID}, &v, was); err != nil {
+		return nil, err
+	}
+	epic, err := s.moveTo(ctx, r, cur, c.Epic)
+	if err != nil {
+		return nil, err
+	}
+	rank, err := s.rankFor(ctx, r, cur, v.state, c)
+	if err != nil {
+		return nil, err
+	}
+	title, text, err := s.changedText(ctx, cur.Title, cur.Text, c.Title, c.Text)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveItem(ctx, cur, c, itemSave{title: title, text: text, by: r.actor.Email, epic: epic, v: v, was: was, rank: rank}); err != nil {
+		return nil, err
+	}
+	return s.item(ctx, r, cur.ID, true)
+}
+
+// itemSave is what a change writes to a work item.
+type itemSave struct {
+	title, text, by, epic string
+	v, was                values
+	rank                  *float64
+}
+
+// events is the history a change to cur records.
+func (e *itemSave) events(cur *Item) []projectevent.Event {
+	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: cur.ID}
+	events := e.v.events(base, e.was)
+	if e.epic != "" && e.epic != cur.Epic {
+		moved := base
+		moved.Action, moved.From, moved.To = projectevent.WorkMoved, cur.Epic, e.epic
+		events = append(events, moved)
+	}
+	return events
+}
+
+// saveItem writes a change to a work item and its history in one
+// transaction, raising its version; a change that changes nothing writes
+// nothing.
+func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemSave) error {
+	events := e.events(cur)
+	last, changed := lastOf(e.by, events, e.rank != nil, c.textChange())
+	if !changed {
+		return nil
+	}
+	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		if err := bump(ctx, tx, cur.ID, c.BaseVersion, last); err != nil {
+			return nil, err
+		}
+		if c.textChange() {
+			if err := retext(ctx, tx, pageWrite{page: cur.ID, by: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
+				return nil, err
+			}
+		}
+		if err := e.v.write(ctx, tx, pageWrite{page: cur.ID, by: e.by}, e.was); err != nil {
+			return nil, err
+		}
+		return events, e.place(ctx, tx, cur)
+	})
+}
+
+// place writes the item's new epic and rank.
+func (e *itemSave) place(ctx context.Context, tx *sql.Tx, cur *Item) error {
+	if e.epic != "" && e.epic != cur.Epic {
+		if err := takesWork(ctx, tx, e.epic); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE project_work SET epic_id = $2 WHERE page_id = $1`, cur.ID, e.epic); err != nil {
+			return fmt.Errorf("move work: %w", err)
+		}
+	}
+	if e.rank != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE project_work SET rank = $2 WHERE page_id = $1`, cur.ID, *e.rank); err != nil {
+			return fmt.Errorf("order work: %w", err)
+		}
+	}
+	return nil
+}
+
+// apply sets *dst to *v when v is given.
+func apply(dst, v *string) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
+// moveTo is the epic an item moves to: one of its own project's, open.
+func (s *Service) moveTo(ctx context.Context, r *reader, cur *Item, to *string) (string, error) {
+	if to == nil || strings.TrimSpace(*to) == "" {
+		return "", nil
+	}
+	f, err := s.locate(ctx, r, *to, "")
+	if err != nil {
+		return "", err
+	}
+	if f.kind != KindEpic {
+		return "", refused(quoted(*to) + " is a work item; name an epic")
+	}
+	if f.project != cur.Project {
+		return "", refused("a work item moves only between epics of its own project")
+	}
+	e, err := s.epic(ctx, r, f.id, false)
+	if err != nil {
+		return "", err
+	}
+	if f.id != cur.Epic && (e.Status == EpicClosed || e.Status == EpicArchived) {
+		return "", refused(e.Title + " is " + e.Status + "; reopen it first")
+	}
+	return f.id, nil
+}
+
+// rankFor is where a change puts an item in its column: the rank it names,
+// beside the item Before or After names, or the end of the column it moves to.
+// nil leaves it where it is.
+func (s *Service) rankFor(ctx context.Context, r *reader, cur *Item, state string, c ItemChange) (*float64, error) {
+	before, after := strings.TrimSpace(c.Before), strings.TrimSpace(c.After)
+	switch {
+	case c.Rank != nil:
+		return c.Rank, nil
+	case before != "" && after != "":
+		return nil, refused("place it before one work item or after one, not both")
+	case before != "":
+		return s.beside(ctx, r, cur, before, true)
+	case after != "":
+		return s.beside(ctx, r, cur, after, false)
+	case state != cur.State:
+		return s.endRank(ctx, cur.Project)
+	}
+	return c.Rank, nil // names no place: nil, and the item stays
+}
+
+// rankStep is the gap a rank placed first or last in a column leaves.
+const rankStep = 1.0
+
+// beside is the rank between the item ref names and its neighbor in its
+// column, on the side asked.
+func (s *Service) beside(ctx context.Context, r *reader, cur *Item, ref string, before bool) (*float64, error) {
+	f, err := s.locate(ctx, r, ref, cur.Project)
+	if err != nil {
+		return nil, err
+	}
+	if f.kind != KindItem || f.id == cur.ID {
+		return nil, refused("place it before or after another work item of its project")
+	}
+	x, err := s.item(ctx, r, f.id, false)
+	if err != nil {
+		return nil, err
+	}
+	near, op, step := "MAX", "<", -rankStep
+	if !before {
+		near, op, step = "MIN", ">", rankStep
+	}
+	var n sql.NullFloat64
+	if err := s.DB.QueryRowContext(ctx, besideSQL(near, op),
+		cur.Project, cur.ID, optionPrefixWork+x.State, x.Rank).Scan(&n); err != nil {
+		return nil, fmt.Errorf("read work order: %w", err)
+	}
+	rank := x.Rank + step
+	if n.Valid {
+		rank = (x.Rank + n.Float64) / 2
+	}
+	return &rank, nil
+}
+
+// endRank is a rank after every item of the project.
+func (s *Service) endRank(ctx context.Context, projectID string) (*float64, error) {
+	var rank float64
+	if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(rank), 0) + 1 FROM project_work WHERE project_id = $1`, projectID).
+		Scan(&rank); err != nil {
+		return nil, fmt.Errorf("read work order: %w", err)
+	}
+	return &rank, nil
+}

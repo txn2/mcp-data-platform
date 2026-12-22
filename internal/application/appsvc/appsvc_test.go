@@ -158,6 +158,9 @@ func (m *memStore) Record(_ context.Context, id string, r application.Recorded) 
 	rel := r.Release
 	rel.Number = len(m.releases[id]) + 1
 	a.CurrentRelease = rel.Number
+	if n := len(a.Environments); n > 0 {
+		a.Environments[n-1].Release = rel.Number
+	}
 	m.releases[id] = append(m.releases[id], rel)
 	for _, p := range rel.Pins {
 		m.held[p.Kind+"/"+p.PartID] = p.Version

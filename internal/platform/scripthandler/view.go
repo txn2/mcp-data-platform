@@ -31,6 +31,10 @@ type Handler struct {
 	Enabled    bool      `json:"enabled"`
 	CreatedBy  string    `json:"created_by"`
 	CreatedAt  time.Time `json:"created_at"`
+	// Environment is the application environment a schedule, webhook or
+	// data handler runs in, empty for the last or for a script no
+	// application holds (#3255).
+	Environment string `json:"environment,omitempty"`
 	// EventsNotRun is the events a webhook handler could not start a run for
 	// since the last run it did start (#3193), nil for none.
 	EventsNotRun *scriptevents.NotRun `json:"events_not_run,omitempty"`
@@ -64,14 +68,17 @@ type View struct{ DB *sql.DB }
 
 const viewColumns = `h.id, h.kind, h.type, h.script_id, s.name, s.owner_email, h.target, h.enabled, h.created_by, h.created_at,
        COALESCE(w.not_run_count, 0), COALESCE(w.not_run_event, ''), w.not_run_received_at, COALESCE(w.not_run_reason, ''),
-       COALESCE(d.not_run_count, 0), COALESCE(d.not_run_version, 0), d.not_run_at, COALESCE(d.not_run_reason, '')`
+       COALESCE(d.not_run_count, 0), COALESCE(d.not_run_version, 0), d.not_run_at, COALESCE(d.not_run_reason, ''),
+       COALESCE(w.environment, d.environment, c.environment, '')`
 
 // viewFrom is the view with each handler's script and, for a webhook and a data
-// event, its own row, which keeps what started no run.
+// event, its own row, which keeps what started no run; a schedule's, webhook's
+// and data event's row also names the environment it runs in (#3255).
 const viewFrom = `
   FROM script_handlers h JOIN scripts s ON s.id = h.script_id
   LEFT JOIN script_webhook_handlers w ON h.kind = 'webhook' AND w.id = h.id
-  LEFT JOIN script_data_handlers d ON h.kind = 'data' AND d.id = h.id`
+  LEFT JOIN script_data_handlers d ON h.kind = 'data' AND d.id = h.id
+  LEFT JOIN script_schedules c ON h.kind = 'schedule' AND c.id = h.id`
 
 // viewList is one page of the handlers a filter matches, and how many it
 // matches in all.
@@ -93,7 +100,7 @@ func scanHandler(row interface{ Scan(...any) error }, extra ...any) (Handler, er
 	)
 	dest := append([]any{
 		&h.ID, &h.Kind, &h.Type, &h.ScriptID, &h.ScriptName, &h.OwnerEmail, &h.Target, &h.Enabled, &h.CreatedBy, &h.CreatedAt,
-		&n.Count, &n.EventID, &at, &n.Reason, &v.Count, &v.Version, &last, &v.Reason,
+		&n.Count, &n.EventID, &at, &n.Reason, &v.Count, &v.Version, &last, &v.Reason, &h.Environment,
 	}, extra...)
 	err := row.Scan(dest...)
 	if n.Count > 0 {

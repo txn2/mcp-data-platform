@@ -1,0 +1,17 @@
+DROP TRIGGER IF EXISTS trg_portal_knowledge_pages_work ON portal_knowledge_pages;
+DROP TRIGGER IF EXISTS trg_projects_work_ongoing ON projects;
+DROP TRIGGER IF EXISTS trg_projects_work_key ON projects;
+DROP FUNCTION IF EXISTS project_work_page_gone();
+DROP FUNCTION IF EXISTS project_work_new_project_epic();
+DROP FUNCTION IF EXISTS project_work_new_project();
+DROP FUNCTION IF EXISTS project_work_ongoing(TEXT, TEXT);
+DROP FUNCTION IF EXISTS project_work_key(TEXT);
+UPDATE portal_knowledge_pages SET deleted_at = NOW() WHERE work_kind IS NOT NULL AND deleted_at IS NULL;
+DELETE FROM attribute_groups WHERE id IN ('agr_project_work_item', 'agr_project_epic');
+DROP INDEX IF EXISTS idx_item_attribute_values_text;
+DROP INDEX IF EXISTS idx_item_attribute_values_item;
+DROP TABLE IF EXISTS project_work;
+ALTER TABLE attribute_groups DROP COLUMN IF EXISTS builtin;
+ALTER TABLE portal_knowledge_pages DROP COLUMN IF EXISTS work_kind;
+ALTER TABLE projects DROP COLUMN IF EXISTS work_next;
+ALTER TABLE projects DROP COLUMN IF EXISTS work_key;

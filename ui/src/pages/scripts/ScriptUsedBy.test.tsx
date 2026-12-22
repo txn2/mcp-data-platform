@@ -80,4 +80,25 @@ describe("ScriptUsedBy", () => {
     // The load line is there either way: it is how the first user loads it.
     expect(screen.getByTestId("library-load-line")).toBeInTheDocument();
   });
+
+  it("marks each script behind on the library and links to them in Automations (#3252)", () => {
+    const behind: ScriptContract = {
+      ...library,
+      used_by: (library.used_by ?? []).map((use) => ({ ...use, latest: 3, behind: use.version < 3 })),
+    };
+    const onNavigate = renderCard(behind);
+
+    expect(within(screen.getByTestId("used-by-script-009")).getByText("Behind")).toBeInTheDocument();
+    expect(within(screen.getByTestId("used-by-script-001")).queryByText("Behind")).toBeNull();
+    expect(screen.getByTestId("used-by-behind")).toHaveTextContent(
+      "1 of 2 load an older version. Being behind is never an error: a pinned version is a choice.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "List them in Automations" }));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/automations?behind_on=date-windows");
+  });
+
+  it("says nothing about being behind when every script loads the newest version", () => {
+    renderCard(library);
+    expect(screen.queryByTestId("used-by-behind")).toBeNull();
+  });
 });

@@ -47,7 +47,7 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	require.NoError(t, scripts.Create(ctx, sc, author))
 	other := &script.Script{Name: "on-sale-audit", Source: "def main():\n    print(2)\n", OwnerEmail: "jane@example.com", Enabled: true}
 	require.NoError(t, scripts.Create(ctx, other, author))
-	ids, err := b.For(ctx, "shop")
+	ids, err := forIDs(ctx, b, "shop")
 	require.NoError(t, err)
 	assert.Empty(t, ids)
 
@@ -61,7 +61,7 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	}
 	add := func(scriptID, source string) Handler {
 		t.Helper()
-		w, created, err := events.AddHandler(ctx, scriptID, source, "jane@example.com")
+		w, created, err := events.AddHandler(ctx, scriptID, source, "", "jane@example.com")
 		require.NoError(t, err)
 		require.True(t, created)
 		heardIt("binding " + source)
@@ -69,27 +69,43 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	}
 
 	shop := add(sc.ID, "shop")
-	ids, err = b.For(ctx, "shop")
+	ids, err = forIDs(ctx, b, "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []string{sc.ID}, ids, "a script bound on any replica is seen without waiting out MaxAge")
 
 	add(other.ID, "shop")
-	ids, _ = b.For(ctx, "shop")
+	ids, _ = forIDs(ctx, b, "shop")
 	assert.ElementsMatch(t, []string{sc.ID, other.ID}, ids, "two scripts run for one source")
 
 	add(sc.ID, "esp")
-	ids, _ = b.For(ctx, "esp")
+	ids, _ = forIDs(ctx, b, "esp")
 	assert.Equal(t, []string{sc.ID}, ids, "one script runs for a second source")
 
-	again, created, err := events.AddHandler(ctx, sc.ID, "shop", "admin@example.com")
+	again, created, err := events.AddHandler(ctx, sc.ID, "shop", "", "admin@example.com")
 	require.NoError(t, err)
 	assert.False(t, created, "binding a source the script holds answers its handler")
 	assert.Equal(t, shop.ID, again.ID)
 	heardIt("binding shop again")
 
+	// A second handler for the same source in another environment is its
+	// own row and its own binding; moving it onto the first's is refused
+	// (#3255).
+	dev, created, err := events.AddHandler(ctx, sc.ID, "shop", "dev", "admin@example.com")
+	require.NoError(t, err)
+	assert.True(t, created, "a handler for shop in dev is a second handler")
+	assert.NotEqual(t, shop.ID, dev.ID)
+	heardIt("binding shop in dev")
+	bs, err := b.For(ctx, "shop")
+	require.NoError(t, err)
+	assert.Contains(t, bs, Bound{ScriptID: sc.ID, Environment: "dev"})
+	assert.Contains(t, bs, Bound{ScriptID: sc.ID})
+	require.ErrorIs(t, events.SetHandlerEnvironment(ctx, dev.ID, "", "admin@example.com"), ErrHandlerTaken)
+	require.NoError(t, events.DeleteHandler(ctx, dev.ID))
+	heardIt("deleting the dev handler")
+
 	require.NoError(t, events.EnableHandler(ctx, shop.ID, false, "admin@example.com"))
 	heardIt("turning a handler off")
-	ids, _ = b.For(ctx, "shop")
+	ids, _ = forIDs(ctx, b, "shop")
 	assert.Equal(t, []string{other.ID}, ids, "a handler turned off runs nothing")
 
 	require.NoError(t, events.DeleteHandler(ctx, shop.ID))
@@ -102,6 +118,6 @@ func TestRealDB_ASourceChangeDropsTheBindings(t *testing.T) {
 	_, err = scripts.Delete(ctx, other.ID)
 	require.NoError(t, err)
 	heardIt("deleting a script, which takes its handlers")
-	ids, _ = b.For(ctx, "shop")
+	ids, _ = forIDs(ctx, b, "shop")
 	assert.Empty(t, ids)
 }

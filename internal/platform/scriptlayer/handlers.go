@@ -25,9 +25,8 @@ func (h *Handle) caller(ctx context.Context) scripthandler.Caller {
 	return c
 }
 
-// handlerResult answers a handler operation's error as a tool error, logging
-// the platform's own failures and telling the caller only that the store
-// failed.
+// handlerResult answers a handler operation's error as a tool error, logging the
+// platform's own failures and telling the caller only that the store failed.
 func handlerResult(ctx context.Context, out map[string]any, err error) (*mcp.CallToolResult, any, error) {
 	if err == nil {
 		return jsonResult(out)
@@ -69,9 +68,8 @@ func (h *Handle) handleHandlerSet(ctx context.Context, input manageScriptInput) 
 	return handlerResult(ctx, out, err)
 }
 
-// handleHandlerList lists handlers: one script's, each described in full,
-// or, naming none, the caller's scripts' (every script's for an
-// administrator).
+// handleHandlerList lists handlers: one script's, each described in full, or,
+// naming none, the caller's scripts' (every script's for an administrator).
 func (h *Handle) handleHandlerList(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
 	if off := h.handlersOff(); off != nil {
 		return off, nil, nil

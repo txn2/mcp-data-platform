@@ -16,6 +16,7 @@ const (
 	linkVersion = "version"
 	linkTeam    = "Team"
 	linkDetails = "Details"
+	linkWork    = "Work"
 )
 
 // said is what an entry says: the line, the name in it, and where it happened.
@@ -104,6 +105,9 @@ func (v *view) ofProject(r *row) said {
 	case projectevent.Moved, projectevent.Related, projectevent.Unrelated:
 		return v.besides(r)
 	}
+	if r.subject == projectevent.SubjectWorkItem || r.subject == projectevent.SubjectEpic {
+		return workChange(r).at(projectPath(r.project, "/work/"+url.PathEscape(r.item)), linkWork)
+	}
 	return v.recordChange(r).at(projectPath(r.project, "/details"), linkDetails)
 }
 
@@ -168,12 +172,66 @@ func (v *view) recordChange(r *row) said {
 		return said{summary: "Archived the project"}
 	case projectevent.Reopened:
 		return said{summary: "Reopened the project"}
+	case projectevent.KeyChanged:
+		return said{summary: "Changed the work key from " + r.from + " to " + r.to}
 	case projectevent.GroupAdded:
 		return ending("Added", r.note, "an attribute group since deleted")
 	case projectevent.GroupRemoved:
 		return ending("Removed", r.note, "an attribute group since deleted")
 	}
 	return ending("Changed", r.note, "an attribute since deleted")
+}
+
+// workChange is a change to an epic or a work item, named by its title as the
+// page reads now. The values beside it are a state, an address or a date.
+func workChange(r *row) said {
+	name := r.note
+	if name == "" {
+		name = "An item since deleted"
+	}
+	switch r.action {
+	case projectevent.WorkCreated, projectevent.EpicCreated:
+		return ending("Created", r.note, "an item since deleted")
+	case projectevent.WorkState, projectevent.EpicStatus:
+		return about(name, " moved from "+stateWords(r.from)+" to "+stateWords(r.to))
+	case projectevent.WorkAssigned, projectevent.EpicOwner:
+		return about(name, personChange(r.action == projectevent.EpicOwner, r.from, r.to))
+	case projectevent.WorkDue, projectevent.EpicDue:
+		return about(name, dueChange(r.from, r.to))
+	}
+	return about(name, " moved to another epic")
+}
+
+// stateWords is a state or an epic's status as the board names it.
+func stateWords(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func personChange(owner bool, from, to string) string {
+	role := "assigned to "
+	if owner {
+		role = "owned by "
+	}
+	switch {
+	case to == "":
+		return " no longer " + role + from
+	case from == "":
+		return " " + role + to
+	}
+	return " " + role + to + " instead of " + from
+}
+
+func dueChange(from, to string) string {
+	switch {
+	case to == "":
+		return " no longer due " + from
+	case from == "":
+		return " due " + to
+	}
+	return " due " + to + " instead of " + from
 }
 
 // kindWords is one item of a kind, as a sentence names it.

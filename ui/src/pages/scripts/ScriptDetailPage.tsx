@@ -34,6 +34,8 @@ import { ScriptTestsView } from "./ScriptTestsView";
 import { ScriptVersionHistory } from "./ScriptVersionHistory";
 import { ScriptChanges } from "./ScriptChanges";
 import { ScriptUsedBy } from "./ScriptUsedBy";
+import { ScriptLibraries } from "./ScriptLibraries";
+import type { LibraryPin } from "@/api/portal/hooks/libraryPins";
 import { ScriptRunHistory } from "./ScriptRunHistory";
 import { ScriptRunSections } from "./ScriptRunSections";
 
@@ -125,7 +127,13 @@ function ScriptDetail({
   basePath,
 }: {
   scriptId: string;
-  data: { contract: ScriptContract; owned: boolean; source?: string; draft_params?: ScriptParam[] };
+  data: {
+    contract: ScriptContract;
+    owned: boolean;
+    source?: string;
+    draft_params?: ScriptParam[];
+    libraries?: LibraryPin[];
+  };
   onBack: () => void;
   onNavigate: (path: string) => void;
   backLabel: string;
@@ -178,6 +186,9 @@ function ScriptDetail({
       <ScriptDocumentation scriptId={scriptId} contract={contract} owned={owned} />
 
       <ScriptCode scriptId={scriptId} data={data} onOpenScript={(id) => onNavigate(`${basePath}/${id}`)} />
+
+      {/* The libraries it loads beside their newest versions (#3252). */}
+      <ScriptLibraries scriptId={scriptId} libraries={data.libraries} />
 
       {/* Which scripts load this library, for every reader: a library is
           loadable by anyone, so who depends on it is not the owner's alone. */}

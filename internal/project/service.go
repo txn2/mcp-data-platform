@@ -218,6 +218,13 @@ func (s *Service) openOnce(ctx context.Context, actor Actor, id string) (*access
 	return a, nil
 }
 
+// Opens reports whether actor can open a project now: the decision every
+// project read makes, for a person who is not the caller (#3259).
+func (s *Service) Opens(ctx context.Context, actor Actor, id string) bool {
+	_, err := s.open(ctx, actor, id)
+	return err == nil
+}
+
 // need opens a project and refuses an actor below role.
 func (s *Service) need(ctx context.Context, actor Actor, id, role, what string) (*access, error) {
 	a, err := s.open(ctx, actor, id)

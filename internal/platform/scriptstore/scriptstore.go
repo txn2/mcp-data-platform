@@ -479,6 +479,9 @@ func (q *listQuery) addEquality(filter script.ListFilter) {
 // three columns, so the placeholder index is repeated rather than passed
 // through add's single-placeholder form.
 func (q *listQuery) addSearch(filter script.ListFilter) {
+	if filter.BehindOn != "" { // loads the library at an older version than its newest (#3252)
+		q.add(scriptlib.BehindOn, filter.BehindOn)
+	}
 	if filter.Search == "" {
 		return
 	}

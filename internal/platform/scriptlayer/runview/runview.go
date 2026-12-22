@@ -146,6 +146,9 @@ func Summary(sc *script.Script, run *script.Run) map[string]any {
 	if run.EventID != "" { // the event an event run was enqueued for (#2332)
 		out["event_source"], out["event_id"] = run.EventSource, run.EventID
 	}
+	if run.Environment != "" { // the environment it ran in, absent for the last (#2696, #3255)
+		out["environment"] = run.Environment
+	}
 	if run.Data != nil { // the file version a data event run was started for (#2439)
 		out["data"] = run.Data
 	}

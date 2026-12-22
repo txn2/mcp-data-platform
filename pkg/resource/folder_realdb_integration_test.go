@@ -153,8 +153,11 @@ func TestFolderAttributes_RealDB(t *testing.T) {
 		return out
 	}
 	const (
-		values = `SELECT item_id || ' ' || attribute_id || '=' || text_value FROM item_attribute_values ORDER BY item_id, attribute_id, position`
-		groups = `SELECT item_id FROM item_attribute_groups ORDER BY item_id`
+		// The knowledge pages are the Ongoing work epics 000335 gives each
+		// project; this test reads folders.
+		values = `SELECT item_id || ' ' || attribute_id || '=' || text_value FROM item_attribute_values
+		           WHERE item_kind <> 'knowledge_page' ORDER BY item_id, attribute_id, position`
+		groups = `SELECT item_id FROM item_attribute_groups WHERE item_kind <> 'knowledge_page' ORDER BY item_id`
 		links  = `SELECT item_id FROM project_links ORDER BY item_id`
 	)
 

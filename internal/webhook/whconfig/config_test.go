@@ -40,6 +40,9 @@ func TestTuningAndValidate(t *testing.T) {
 	c.Compactor.DeleteDelay = 2 * time.Hour
 	assert.Equal(t, 2*time.Hour, c.Tuning().DeleteDelay)
 	assert.ErrorContains(t, Config{Compactor: CompactorConfig{DeleteDelay: -1}}.Validate(), "delete_delay")
+	c.Compactor.ViewSettle = -1
+	assert.Equal(t, time.Duration(-1), c.Tuning().ViewSettle, "a negative view_settle does not wait (#3241)")
+	assert.NoError(t, c.Validate())
 
 	c.Receiver.WriteTimeout = 3 * time.Second
 	assert.Equal(t, 3*time.Second, c.WriteTimeout())

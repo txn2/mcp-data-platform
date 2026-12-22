@@ -566,13 +566,13 @@ func (s *Service) newestPins(ctx context.Context, a *application.Application, na
 	for _, p := range a.Parts {
 		switch {
 		case !moves(p, named):
-		case callsLater(p, land):
+		case application.CallsLater(p, land):
 			later = append(later, p)
 		default:
 			add(p)
 		}
 	}
-	first := pinnedIn(pins, land)
+	first := application.PinnedIn(pins, land)
 	for _, p := range later {
 		name, _, _ := application.ParseSitePartID(p.ID)
 		if v, ok := first[name]; ok {
@@ -582,16 +582,6 @@ func (s *Service) newestPins(ctx context.Context, a *application.Application, na
 		add(p)
 	}
 	return pins, problems
-}
-
-// callsLater reports whether p is a site part calling an environment other
-// than land, the first; "" lists none.
-func callsLater(p application.Part, land string) bool {
-	if p.Kind != application.KindSite || land == "" {
-		return false
-	}
-	_, env, ok := application.ParseSitePartID(p.ID)
-	return ok && env != land
 }
 
 // newestPin is one part pinned at its newest version, or why it cannot be;
@@ -709,7 +699,7 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.afterRecord(ctx, actor, a, o.Contract != nil, pinsCalling(a, pins, env)); err != nil {
+	if err := s.afterRecord(ctx, actor, a, o.Contract != nil, application.PinsCalling(a, pins, env)); err != nil {
 		return nil, err
 	}
 	return recorded, nil
@@ -808,7 +798,7 @@ func (s *Service) rollbackDecided(ctx context.Context, actor application.Actor, 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.applySitePins(ctx, actor, pinsCalling(a, rollbackSitePins(a, prev, target), lastName(a))); err != nil {
+	if err := s.applySitePins(ctx, actor, application.PinsCalling(a, rollbackSitePins(a, prev, target), lastName(a))); err != nil {
 		return nil, err
 	}
 	return recorded, nil

@@ -444,7 +444,7 @@ A release without `_build.json` is published exactly as before.
 
 | Key | What it does |
 |---|---|
-| `entries` | The files compiled. Each, with the local modules it imports, becomes an ES module at the same path ending `.js`: `app.tsx` is served as `/app.js`, so the page loads `<script type="module" src="/app.js">`. A CSS file an entry imports becomes `app.css` beside it (name the imported stylesheet something else, such as `styles.css`, or it collides with that output); its `url()` references are left as written. |
+| `entries` | The files compiled. Each, with the local modules it imports, becomes an ES module at the same path ending `.js`: `app.tsx` is served as `/app.js`, so the page loads `<script type="module" src="/app.js">`. An entry may be TypeScript, JSX or JavaScript (`.ts`, `.tsx`, `.jsx`, `.mts`, `.cts`, `.js`, `.mjs`). An item may instead be an object naming the file it compiles to, `{"entry": "src/app.js", "output": "/app.js"}`; a `.js` entry must name one, since its default output is its own path, and a publish without it is refused, naming the file. Two entries with one output are refused, naming both. A CSS file an entry imports becomes `app.css` beside its output (name the imported stylesheet something else, such as `styles.css`, or it collides with that output); its `url()` references are left as written. |
 | `imports` | Where each library comes from: a package name, or a prefix ending `/`, mapped to an `https` URL at an exact version (`@18.3.1`; `@18` or `@^18` is refused). A path inside a mapped package follows its URL: with `react` mapped, `react/jsx-runtime` is `https://esm.sh/react@18.3.1/jsx-runtime`. A prefix may instead map to a folder of the site, written from its root: `"@/": "/src/"` makes `@/components/Button` the local file `/src/components/Button.tsx`, as `tsconfig` paths do. `"@/": "/../"` and `"@/": "src/"` are refused. An import of a name not mapped refuses the publish, naming it. There is no npm install and no `node_modules`. |
 | `imports_from` | `"package.json"` generates the imports map at every publish from `package.json` and the lockfile (`package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`), as `manage_site imports` proposes it; an entry you write in `imports` wins, and a library written there publishes though the lockfile does not lock it. |
 | `define` | Replaces `import.meta.env.X` or `process.env.X` with a JSON value (a string, number, `true`, `false` or `null`). A read of an `import.meta.env.X` that `define` does not set refuses the publish, naming the file, line and key, rather than compiling into a page that throws. The values are the same in every environment: a release is promoted unchanged, so a value that differs per environment comes from an application endpoint read when the page starts. |
@@ -461,7 +461,7 @@ A release without `_build.json` is published exactly as before.
 Local imports start `./`, `../` or `/` and resolve inside the site, trying the path,
 then `.tsx`, `.ts`, `.jsx`, `.js`, `.mjs`, `.json` and `.css`, then the folder's `index`
 file. A `.js` file may hold JSX. An import that leaves the site is refused. Source is
-never served: the `.ts`, `.tsx`, `.jsx` files, `_build.json`, a project's package and
+never served: the `.ts`, `.tsx`, `.jsx` files, every entry (a `.js` entry too), `_build.json`, a project's package and
 tooling files at the root (`package.json`, the lockfiles, `tsconfig*.json`,
 `*.config.{js,ts,mjs,cjs,mts,cts}`, `.nvmrc`, `.eslintrc*`, `.prettierrc*`) and what
 `exclude` names. They read and patch through `manage_asset` like any source file.
@@ -556,6 +556,31 @@ by TypeScript 7 in the platform:
 
 PostCSS, Sass, Vue and Svelte single-file components need a JavaScript
 toolchain and are not compiled; write the CSS, or import CSS files from an entry.
+
+
+#### JavaScript without types
+
+A site in plain JavaScript bundles its modules the same way: name the first file
+as an entry with the output the page loads, and keep the modules it imports
+unserved with `exclude`.
+
+```json
+{
+  "entries": [{"entry": "src/app.js", "output": "/app.js"}],
+  "exclude": ["src/**"]
+}
+```
+
+```
+index.html      <script type="module" src="/app.js"></script>
+src/app.js      import { list } from "./list.js"; import { fmt } from "./format.js"; ...
+src/list.js
+src/format.js
+```
+
+The publish writes one bundle at `/app.js`; `/src/app.js` answers 404 because it is
+an entry, and `exclude` keeps `/src/list.js` and `/src/format.js` from being served
+as well. Without `exclude`, a `.js` file that is not an entry is served as written.
 
 ### Branches
 

@@ -260,11 +260,16 @@ func TestALongDraftThatCannotBeRecordedIsNotStarted(t *testing.T) {
 	h := New(Config{Store: newMemStore(), DB: db, DraftLimit: scriptbgdraft.Config{MaxSeconds: 600}})
 	createAdmins(t, h)
 
+	mock.ExpectQuery("status = 'running'").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnError(errors.New("down"))
 	res := call(t, h, adminCtx(), manageScriptInput{Command: cmdRunDraft, Name: "shared", TimeoutSeconds: 300})
 	assert.True(t, res.IsError, "a draft that could not be recorded is not started: %s", resultText(res))
 
-	help := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdHelp}))
-	limits, _ := help["limits"].(map[string]any)
-	assert.EqualValues(t, 600, limits["draft_max_seconds"])
+	// help reports the caller's own limit (#3246): the deployment's for an
+	// administrator, 60 for a member no persona setting raised.
+	for ctx, want := range map[context.Context]int{adminCtx(): 600, authorCtx(): 60} {
+		help := resultFields(t, call(t, h, ctx, manageScriptInput{Command: cmdHelp}))
+		limits, _ := help["limits"].(map[string]any)
+		assert.EqualValues(t, want, limits["draft_max_seconds"])
+	}
 }

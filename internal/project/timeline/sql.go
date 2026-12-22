@@ -21,6 +21,8 @@ var Actions = []string{
 	projectevent.Created, projectevent.Renamed, projectevent.Described, projectevent.Archived, projectevent.Reopened, projectevent.Moved,
 	projectevent.Related, projectevent.Unrelated, projectevent.MemberAdded, projectevent.RoleChanged, projectevent.MemberGone,
 	projectevent.Linked, projectevent.Unlinked, projectevent.GroupAdded, projectevent.GroupRemoved, projectevent.AttributeSet,
+	projectevent.KeyChanged, projectevent.EpicCreated, projectevent.EpicStatus, projectevent.EpicOwner, projectevent.EpicDue,
+	projectevent.WorkCreated, projectevent.WorkState, projectevent.WorkAssigned, projectevent.WorkDue, projectevent.WorkMoved,
 	ActionPublished, ActionUnpublished, ActionPromoted, ActionRolledBack, ActionReleased, ActionImported, ActionEnvironment,
 	ActionSaved, ActionRestored, ActionApproved, ActionMarked, ActionVerified, ActionRan,
 }
@@ -81,10 +83,11 @@ func projectSQL(a *args) string {
 	managed, opens := "e.project_id "+among(a.managed()), a.opens()
 	return `
 	SELECT 'p' || e.id, e.created_at, 'project', e.action, e.actor, e.by_agent, e.project_id, e.subject_id, e.subject_kind, 0, 0,
-	       e.from_value, e.to_value, COALESCE(at.label, g.label, '')
+	       e.from_value, e.to_value, COALESCE(at.label, g.label, wp.title, '')
 	  FROM project_events e
 	  LEFT JOIN attributes at ON e.subject_kind = 'attribute' AND at.id = e.subject_id
 	  LEFT JOIN attribute_groups g ON e.subject_kind = 'attribute_group' AND g.id = e.subject_id
+	  LEFT JOIN portal_knowledge_pages wp ON e.subject_kind IN ('work_item', 'epic') AND wp.id = e.subject_id AND wp.project_id = e.project_id AND wp.deleted_at IS NULL
 	 WHERE e.project_id = ANY(` + a.projects() + `)
 	   AND (NOT e.managers_only OR ` + managed + `)
 	   AND (e.subject_kind <> 'attribute' OR at.visibility = 'readers' OR ` + managed + `)
@@ -152,7 +155,7 @@ func pageSQL(a *args) string {
 	UNION ALL
 	SELECT 'kv' || v.id, v.created_at, 'knowledge_page', 'saved', v.created_by, v.by_agent, p.project_id, p.id, 'own', v.version, 0, p.title, '', v.change_summary
 	  FROM portal_knowledge_pages p JOIN portal_knowledge_page_versions v ON v.page_id = p.id
-	 WHERE ` + own + ` AND p.deleted_at IS NULL
+	 WHERE ` + own + ` AND p.deleted_at IS NULL AND p.work_kind IS NULL
 	   AND NOT (v.version = 1 AND EXISTS (SELECT 1 FROM projects b WHERE b.id = p.project_id AND b.brief_page_id = p.id))`
 }
 

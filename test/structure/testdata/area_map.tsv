@@ -277,6 +277,7 @@ internal/capturegate	shared
 internal/catalogfake	shared
 internal/cfgmap	shared
 internal/conncatchup	shared
+internal/connkeys	shared
 internal/connledger	shared
 internal/connlimit	shared
 internal/connprobe	shared

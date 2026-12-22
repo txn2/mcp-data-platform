@@ -23,6 +23,7 @@ var notObjectKeys = map[string]string{
 	"state_key":       "an alert condition's identity",
 	"user_key":        "a person's identifier in a watermark",
 	"site_key":        "a bot-check provider's public site key",
+	"work_key":        "a project's reference prefix, as in WEB-42",
 }
 
 // migrationsDir is where the platform's migrations are kept.

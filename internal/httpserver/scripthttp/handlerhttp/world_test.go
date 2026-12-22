@@ -271,15 +271,15 @@ func (schedules) AdvanceSchedule(context.Context, script.ScheduleAdvance) (bool,
 
 type webhooks struct{ w *world }
 
-func (h webhooks) AddHandler(_ context.Context, scriptID, source, actor string) (scriptevents.Handler, bool, error) {
+func (h webhooks) AddHandler(_ context.Context, scriptID, source, environment, actor string) (scriptevents.Handler, bool, error) {
 	for id, x := range h.w.webhooks {
-		if x.ScriptID == scriptID && x.Source == source {
+		if x.ScriptID == scriptID && x.Source == source && x.Environment == environment {
 			x.Enabled = true
 			h.w.webhooks[id] = x
 			return x, false, nil
 		}
 	}
-	x := scriptevents.Handler{ID: h.w.id("wh"), ScriptID: scriptID, Source: source, Enabled: true, CreatedBy: actor}
+	x := scriptevents.Handler{ID: h.w.id("wh"), ScriptID: scriptID, Source: source, Environment: environment, Enabled: true, CreatedBy: actor}
 	h.w.webhooks[x.ID] = x
 	return x, true, nil
 }

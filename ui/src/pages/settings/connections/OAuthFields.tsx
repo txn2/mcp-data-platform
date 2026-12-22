@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 
-import { ConfigField, ConfigGroup, ConfigSelect, ConfigToggle, update } from "./fields";
+import {
+  ConfigField,
+  ConfigGroup,
+  ConfigSelect,
+  ConfigToggle,
+  update,
+} from "./fields";
 import type { ConfigFormProps } from "./fields";
 import { SignedJWTAuthFields } from "./SignedJWTAuthFields";
 
@@ -65,10 +71,12 @@ const COPY = {
     "Optional. Only for an upstream that also authenticates the client on the token request; the assertion identifies it otherwise.",
   grantHelpPassword:
     "Use password only for an upstream that offers no other grant. The platform posts the API user's username and password to the token endpoint, reuses the token until it expires, renews it with the refresh token, and signs in again with the password when the upstream refuses that. OAuth 2.1 removes this grant.",
-  clientIDPassword: "Optional. Only for an upstream that also identifies the client.",
+  clientIDPassword:
+    "Optional. Only for an upstream that also identifies the client.",
   secretPassword: "Optional, with a client ID. Encrypted at rest.",
   username: "The upstream's API user. May name a stored secret.",
-  password: "Encrypted at rest and never shown again. Leave [REDACTED] to keep it. May name a stored secret.",
+  password:
+    "Encrypted at rest and never shown again. Leave [REDACTED] to keep it. May name a stored secret.",
   clientIDAuthCode:
     "May name a stored secret as {{secret:<name>}}. Can be left empty until the client is registered; Connect asks for it then.",
   secretAuthCode:
@@ -84,7 +92,11 @@ function ClientCredentialFields({
   isJWTBearer,
   isPassword,
   isAuthCode,
-}: ConfigFormProps & { isJWTBearer: boolean; isPassword: boolean; isAuthCode: boolean }) {
+}: ConfigFormProps & {
+  isJWTBearer: boolean;
+  isPassword: boolean;
+  isAuthCode: boolean;
+}) {
   const idHelp = isPassword
     ? COPY.clientIDPassword
     : isJWTBearer
@@ -104,6 +116,7 @@ function ClientCredentialFields({
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ConfigField
+        configKey="oauth_client_id"
         label="Client ID"
         help={idHelp}
         value={stored(config, "oauth_client_id")}
@@ -112,6 +125,7 @@ function ClientCredentialFields({
         mono
       />
       <ConfigField
+        configKey="oauth_client_secret"
         label="Client Secret"
         help={secretHelp}
         value={stored(config, "oauth_client_secret")}
@@ -183,6 +197,7 @@ function ScopeField({
 }: ConfigFormProps & { isAuthCode: boolean }) {
   return (
     <ConfigField
+      configKey="oauth_scope"
       label="Scope"
       help={
         isAuthCode
@@ -202,13 +217,18 @@ function ScopeField({
 // own switch rather than in the grant.
 function grantOptions(jwtBearer?: boolean, pkceSwitch?: boolean) {
   const grants = pkceSwitch
-    ? GRANTS.map((g) => (g.value === "authorization_code" ? { ...g, label: AUTH_CODE_LABEL } : g))
+    ? GRANTS.map((g) =>
+        g.value === "authorization_code" ? { ...g, label: AUTH_CODE_LABEL } : g,
+      )
     : GRANTS;
   return jwtBearer ? [...grants, JWT_BEARER_GRANT, PASSWORD_GRANT] : grants;
 }
 
 // grantHelp is the grant picker's help for the editor and the chosen grant.
-function grantHelp(jwtBearer: boolean | undefined, isPassword: boolean): string {
+function grantHelp(
+  jwtBearer: boolean | undefined,
+  isPassword: boolean,
+): string {
   if (isPassword) return COPY.grantHelpPassword;
   return jwtBearer ? COPY.grantHelpWithJWTBearer : COPY.grantHelp;
 }
@@ -218,6 +238,7 @@ function PasswordUserFields({ config, onChange }: ConfigFormProps) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ConfigField
+        configKey="oauth_username"
         label="Username"
         help={COPY.username}
         value={stored(config, "oauth_username")}
@@ -226,6 +247,7 @@ function PasswordUserFields({ config, onChange }: ConfigFormProps) {
         mono
       />
       <ConfigField
+        configKey="oauth_password"
         label="Password"
         help={COPY.password}
         value={stored(config, "oauth_password")}
@@ -301,6 +323,7 @@ export function OAuthFields({
       />
       {isAuthCode && (
         <ConfigField
+          configKey="oauth_authorization_url"
           label="Authorization URL"
           help="Where the browser is sent to sign in. e.g. https://accounts.google.com/o/oauth2/v2/auth"
           value={stored(config, "oauth_authorization_url")}
@@ -312,6 +335,7 @@ export function OAuthFields({
         />
       )}
       <ConfigField
+        configKey="oauth_token_url"
         label="Token URL"
         help={isJWTBearer ? COPY.tokenURLJWTBearer : COPY.tokenURL}
         value={stored(config, "oauth_token_url")}
@@ -329,7 +353,11 @@ export function OAuthFields({
       />
       <ScopeField config={config} onChange={onChange} isAuthCode={isAuthCode} />
       {endpointAuthStyle && (
-        <HTTPKindFields config={config} onChange={onChange} isAuthCode={isAuthCode} />
+        <HTTPKindFields
+          config={config}
+          onChange={onChange}
+          isAuthCode={isAuthCode}
+        />
       )}
       {isAuthCode && (
         <AuthCodeTail config={config} onChange={onChange} connect={connect} />

@@ -34,6 +34,7 @@ import {
 } from "./runFormat";
 import { RunAttempts, RunHolder } from "./ScriptRunAttempts";
 import { IncompleteBadge } from "@/components/IncompleteBadge";
+import { RunEnvironmentCell, hasEnvironments, runColumns } from "./RunEnvironment";
 import { truncationLabel } from "@/lib/truncation";
 import { RunLooked } from "./ScriptRunLooked";
 import { RunSteps, RunStatus, RunTriggerLine } from "./ScriptRunPlan";
@@ -163,12 +164,14 @@ function RunTable({
   mayChange: boolean;
 }) {
   const phone = useIsMobile();
+  const withEnvironment = hasEnvironments(runs);
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Run</TableHead>
           {!phone && <TableHead>Status</TableHead>}
+          {withEnvironment && <TableHead>Environment</TableHead>}
           <TableHead>Duration</TableHead>
           <TableHead>Produced</TableHead>
         </TableRow>
@@ -183,6 +186,7 @@ function RunTable({
             onToggle={() => onOpenRun(openRun === run.id ? null : run.id)}
             onNavigate={onNavigate}
             mayChange={mayChange}
+            withEnvironment={withEnvironment}
           />
         ))}
       </TableBody>
@@ -197,6 +201,7 @@ function RunRows({
   onToggle,
   onNavigate,
   mayChange,
+  withEnvironment,
 }: {
   run: ScriptRun;
   scriptId: string;
@@ -204,9 +209,10 @@ function RunRows({
   onToggle: () => void;
   onNavigate: (path: string) => void;
   mayChange: boolean;
+  withEnvironment: boolean;
 }) {
   const phone = useIsMobile();
-  const columns = phone ? RUN_COLUMNS - 1 : RUN_COLUMNS;
+  const columns = runColumns(RUN_COLUMNS, phone, withEnvironment);
   return (
     <>
       {/* The row opens the run, as every other expandable row in the portal
@@ -232,6 +238,7 @@ function RunRows({
             </span>
           </TableCell>
         )}
+        {withEnvironment && <RunEnvironmentCell run={run} />}
         <TableCell className="text-xs whitespace-nowrap tabular-nums">
           {run.duration_ms > 0 ? formatDuration(run.duration_ms) : "—"}
         </TableCell>

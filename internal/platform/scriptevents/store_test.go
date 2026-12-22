@@ -36,12 +36,16 @@ func runFor(id string) *script.Run {
 func TestEventBindings(t *testing.T) {
 	s, mock := mockStore(t)
 	mock.ExpectQuery(regexp.QuoteMeta(eventBindingsSQL)).
-		WillReturnRows(sqlmock.NewRows([]string{"source", "script_id"}).AddRow("shop", "s1").AddRow("shop", "s2").AddRow("esp", "s3"))
+		WillReturnRows(sqlmock.NewRows([]string{"source", "script_id", "environment"}).
+			AddRow("shop", "s1", "").AddRow("shop", "s1", "dev").AddRow("shop", "s2", "").AddRow("esp", "s3", ""))
 	got, err := s.EventBindings(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, map[string][]string{"shop": {"s1", "s2"}, "esp": {"s3"}}, got)
+	assert.Equal(t, map[string][]Bound{
+		"shop": {{ScriptID: "s1"}, {ScriptID: "s1", Environment: "dev"}, {ScriptID: "s2"}},
+		"esp":  {{ScriptID: "s3"}},
+	}, got, "one entry per handler: a script in two environments is bound twice (#3255)")
 
-	mock.ExpectQuery(regexp.QuoteMeta(eventBindingsSQL)).WillReturnRows(sqlmock.NewRows([]string{"source", "script_id"}))
+	mock.ExpectQuery(regexp.QuoteMeta(eventBindingsSQL)).WillReturnRows(sqlmock.NewRows([]string{"source", "script_id", "environment"}))
 	got, err = s.EventBindings(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, got)
@@ -51,7 +55,7 @@ func TestEventBindings(t *testing.T) {
 	require.ErrorIs(t, err, errDown)
 
 	mock.ExpectQuery(regexp.QuoteMeta(eventBindingsSQL)).
-		WillReturnRows(sqlmock.NewRows([]string{"source", "script_id"}).AddRow("shop", "s1").RowError(0, errDown))
+		WillReturnRows(sqlmock.NewRows([]string{"source", "script_id", "environment"}).AddRow("shop", "s1", "").RowError(0, errDown))
 	_, err = s.EventBindings(t.Context())
 	require.ErrorIs(t, err, errDown)
 
@@ -71,7 +75,7 @@ func expectEnqueue(mock sqlmock.Sqlmock, pending int) { expectEnqueueAfter(mock,
 func expectEnqueueAfter(mock sqlmock.Sqlmock, pending int, notRun bool) {
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(lockScriptSQL)).WithArgs("s1").WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery(regexp.QuoteMeta(pendingEventRunsSQL)).WithArgs("s1", "shop").
+	mock.ExpectQuery(regexp.QuoteMeta(pendingEventRunsSQL)).WithArgs("s1", "shop", "").
 		WillReturnRows(sqlmock.NewRows([]string{"count", "not_run"}).AddRow(pending, notRun))
 }
 

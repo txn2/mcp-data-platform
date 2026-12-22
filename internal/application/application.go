@@ -51,6 +51,10 @@ const (
 	ActionRelease  = "release"
 	ActionRollback = "rollback"
 	ActionImport   = "import"
+	// ActionPin is a release the platform made to hold an environment at what
+	// it already runs (#3244): pinned when a second environment was added, or
+	// on upgrade.
+	ActionPin = "pin"
 )
 
 // Errors a caller reads by identity.
@@ -128,6 +132,10 @@ type Environment struct {
 	// Held is the run role created for a new environment's schema, stored
 	// with it; never read back or serialized.
 	Held *HeldSchema `json:"-"`
+	// FirstPin is the release that holds the application's only environment
+	// at what it runs, recorded in the transaction that adds this one, so a
+	// failed add leaves no release behind (#3244); never read back.
+	FirstPin *Recorded `json:"-"`
 }
 
 // Last is the environment /endpoints/<name> runs, nil for none.

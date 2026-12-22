@@ -15,6 +15,11 @@ type Use struct {
 	DisplayName string `json:"display_name" example:"Weekly Sales"`
 	OwnerEmail  string `json:"owner_email" example:"jane@example.com"`
 	Version     int    `json:"version" example:"2"`
+	// Latest is the library's newest saved version, and Behind whether the
+	// script loads an older one (#3252): a pinned version is a choice, never
+	// an error.
+	Latest int  `json:"latest" example:"5"`
+	Behind bool `json:"behind"`
 }
 
 // InUseError is a refused delete of a library: Users are the scripts whose

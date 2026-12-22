@@ -150,7 +150,7 @@ func TestMigrationsApplyPerEnvironment(t *testing.T) {
 	_, err = svc.Promote(ctx, admin, "shop", "dev")
 	require.ErrorContains(t, err, "nothing was promoted: migration 3 failed")
 	a, _ := svc.Find(ctx, "shop")
-	assert.Zero(t, a.Last().Release, "prod is unmoved")
+	assert.Equal(t, 1, a.Last().Release, "prod is unmoved: it runs the pin adding dev made (#3244)")
 	schema.failRelease = nil
 
 	schema.calls = nil
@@ -186,9 +186,12 @@ func TestRollbackRevertsOnlyAnOwnSchema(t *testing.T) {
 	a.Environments[0].Schema = ""
 	assert.False(t, exclusive(a, 0), "two environments in the application's schema share it")
 	schema.calls = nil
+	// Release 1 is the pin adding dev made of what prod ran (#3244).
+	_, err = svc.RollbackIn(ctx, admin, "shop", "dev", 0)
+	require.NoError(t, err)
+	assert.Empty(t, schema.calls, "a schema environments share is left alone")
 	_, err = svc.RollbackIn(ctx, admin, "shop", "dev", 0)
 	require.ErrorContains(t, err, "no earlier release")
-	assert.Empty(t, schema.calls)
 }
 
 func mustID(t *testing.T, svc *Service, ref string) string {

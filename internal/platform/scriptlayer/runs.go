@@ -143,6 +143,9 @@ func (h *Handle) handleGetRun(ctx context.Context, input manageScriptInput) (*mc
 // requested that run -- and the same answer covers "no such run" and "not
 // yours".
 func (h *Handle) handleCancelRun(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	if out, ok := h.longDrafts.CancelOwn(ctx, input.RunID, resolveEmail(ctx)); ok { // a background draft, its owner's alone (#3246)
+		return jsonResult(out)
+	}
 	if h.runs == nil {
 		return errorResult("this deployment keeps no script runs"), nil, nil
 	}

@@ -404,7 +404,8 @@ func (*schedules) AdvanceSchedule(context.Context, script.ScheduleAdvance) (bool
 	return true, nil
 }
 
-// webhooks is script_webhook_handlers: one handler per (script, source).
+// webhooks is script_webhook_handlers: one handler per (script, source,
+// environment).
 type webhooks struct {
 	w    *world
 	byID map[string]scriptevents.Handler
@@ -412,19 +413,19 @@ type webhooks struct {
 	listErr, readErr, err error
 }
 
-func (h *webhooks) AddHandler(_ context.Context, scriptID, source, actor string) (scriptevents.Handler, bool, error) {
+func (h *webhooks) AddHandler(_ context.Context, scriptID, source, environment, actor string) (scriptevents.Handler, bool, error) {
 	if h.err != nil {
 		return scriptevents.Handler{}, false, h.err
 	}
 	for id, x := range h.byID {
-		if x.ScriptID == scriptID && x.Source == source {
+		if x.ScriptID == scriptID && x.Source == source && x.Environment == environment {
 			x.Enabled, x.UpdatedBy = true, actor
 			h.byID[id] = x
 			return x, false, nil
 		}
 	}
 	x := scriptevents.Handler{
-		ID: h.w.next("wh"), ScriptID: scriptID, Source: source, Enabled: true,
+		ID: h.w.next("wh"), ScriptID: scriptID, Source: source, Environment: environment, Enabled: true,
 		CreatedBy: actor, UpdatedBy: actor, CreatedAt: h.w.stamp(), UpdatedAt: h.w.stamp(),
 	}
 	h.byID[x.ID] = x

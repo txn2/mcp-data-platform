@@ -226,8 +226,9 @@ type Run struct {
 
 	// EventSource, EventID and Event are the webhook source and the event an
 	// event run was enqueued for (#2332), empty on every other trigger. The
-	// run is unique per (script, source, event id), so an event makes one run
-	// however often it is noticed. Event is handed to the script as run.event.
+	// run is unique per (script, source, event id) as EventKey keeps it, so an
+	// event makes one run per handler however often it is noticed (#3255).
+	// Event is handed to the script as run.event.
 	EventSource string         `json:"event_source,omitempty"`
 	EventID     string         `json:"event_id,omitempty"`
 	Event       map[string]any `json:"event,omitempty"`

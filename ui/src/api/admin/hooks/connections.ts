@@ -22,6 +22,20 @@ export function useConnectionInstance(kind: string, name: string) {
   });
 }
 
+// useConnectionKindKeys is the keys a kind's config takes, from its schema
+// (#3248); undefined until it is read, and for a kind with no schema.
+export function useConnectionKindKeys(kind: string) {
+  return useQuery({
+    queryKey: ["connection-kinds", kind],
+    queryFn: async () => {
+      const doc = await apiFetch<{ config_schema?: { properties?: Record<string, unknown> } }>(`/connection-kinds/${kind}`);
+      return Object.keys(doc.config_schema?.properties ?? {});
+    },
+    enabled: !!kind,
+    staleTime: Infinity,
+  });
+}
+
 export function useSetConnectionInstance() {
   const qc = useQueryClient();
   return useMutation({

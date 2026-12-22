@@ -178,6 +178,11 @@ func (s *Store) AddEnvironment(ctx context.Context, applicationID string, e appl
 		if err != nil {
 			return fmt.Errorf("add environment: %w", err)
 		}
+		if e.FirstPin != nil {
+			if _, err := recordIn(ctx, tx, applicationID, *e.FirstPin); err != nil {
+				return fmt.Errorf("nothing was added: pinning what %s runs: %w", e.FirstPin.Environment, err)
+			}
+		}
 		if e.Held != nil {
 			return putRunRole(ctx, tx, applicationID, *e.Held)
 		}
@@ -229,6 +234,14 @@ func (s *Store) RemoveEnvironment(ctx context.Context, applicationID, name strin
 		if _, err := tx.ExecContext(ctx, `DELETE FROM application_variables
 			 WHERE application_id = $1 AND environment = $2`, applicationID, name); err != nil {
 			return fmt.Errorf("remove environment variables: %w", err)
+		}
+		// The webhook handlers of the application's scripts that run in it go
+		// with it, and only those (#3255).
+		if _, err := tx.ExecContext(ctx, `DELETE FROM script_webhook_handlers w
+			 USING application_parts p
+			 WHERE p.application_id = $1 AND p.kind = 'script' AND p.part_id = w.script_id::text
+			   AND w.environment = $2`, applicationID, name); err != nil {
+			return fmt.Errorf("remove environment webhook handlers: %w", err)
 		}
 		// The run role of a schema no environment runs in any longer goes with
 		// it; the schema itself stays until an administrator drops it (#2709).
@@ -327,7 +340,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	var name sql.NullString
 	var version int
 	var vars []byte
-	var releasedOnly, last bool
+	var releasedOnly, last, single bool
 	first := env == appenv.First
 	if first {
 		env = ""
@@ -336,6 +349,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 		SELECT e.name, COALESCE(e.released_only, false), COALESCE(pin.version, 0),
 		       COALESCE(e.position = (SELECT MAX(position) FROM application_environments
 		                               WHERE application_id = p.application_id), false),
+		       (SELECT COUNT(*) FROM application_environments WHERE application_id = p.application_id) = 1,
 		       COALESCE((SELECT json_object_agg(v.name, v.value) FROM (
 		           SELECT DISTINCT ON (name) name, value FROM application_variables
 		            WHERE application_id = p.application_id AND environment IN ('', e.name)
@@ -348,7 +362,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 		  LEFT JOIN application_release_pins pin
 		    ON pin.application_id = p.application_id AND pin.number = e.release
 		   AND pin.kind = 'script' AND pin.part_id = p.part_id
-		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env, first).Scan(&name, &releasedOnly, &version, &last, &vars)
+		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env, first).Scan(&name, &releasedOnly, &version, &last, &single, &vars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &appenv.Script{}, nil
 	}
@@ -358,7 +372,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	if !name.Valid {
 		return nil, appenv.ErrNoEnvironment
 	}
-	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last, ReleasedOnly: releasedOnly}
+	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last, Single: single, ReleasedOnly: releasedOnly}
 	if err := json.Unmarshal(vars, &out.Variables); err != nil {
 		return nil, fmt.Errorf("read environment variables: %w", err)
 	}
@@ -371,7 +385,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 func (s *Store) EnvironmentsOf(ctx context.Context, scriptID string) ([]appenv.Script, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT e.name, COALESCE(e.released_only, false), COALESCE(pin.version, 0),
-		       e.position = MAX(e.position) OVER ()
+		       e.position = MAX(e.position) OVER (), COUNT(*) OVER () = 1
 		  FROM application_parts p
 		  JOIN application_environments e ON e.application_id = p.application_id
 		  LEFT JOIN application_release_pins pin
@@ -386,7 +400,7 @@ func (s *Store) EnvironmentsOf(ctx context.Context, scriptID string) ([]appenv.S
 	out := []appenv.Script{}
 	for rows.Next() {
 		e := appenv.Script{OK: true}
-		if err := rows.Scan(&e.Environment, &e.ReleasedOnly, &e.Version, &e.Last); err != nil {
+		if err := rows.Scan(&e.Environment, &e.ReleasedOnly, &e.Version, &e.Last, &e.Single); err != nil {
 			return nil, fmt.Errorf("read script environment: %w", err)
 		}
 		out = append(out, e)

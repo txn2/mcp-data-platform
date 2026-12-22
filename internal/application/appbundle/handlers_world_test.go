@@ -304,17 +304,17 @@ func (hschedules) AdvanceSchedule(context.Context, script.ScheduleAdvance) (bool
 // hwebhooks is script_webhook_handlers.
 type hwebhooks struct{ w *world }
 
-func (h hwebhooks) AddHandler(_ context.Context, scriptID, source, actor string) (scriptevents.Handler, bool, error) {
+func (h hwebhooks) AddHandler(_ context.Context, scriptID, source, environment, actor string) (scriptevents.Handler, bool, error) {
 	if h.w.faults.addHandler != nil {
 		return scriptevents.Handler{}, false, h.w.faults.addHandler
 	}
 	for _, x := range h.w.webhooks {
-		if x.ScriptID == scriptID && x.Source == source {
+		if x.ScriptID == scriptID && x.Source == source && x.Environment == environment {
 			x.Enabled = true
 			return *x, false, nil
 		}
 	}
-	x := &scriptevents.Handler{ID: h.w.nextID("wh"), ScriptID: scriptID, Source: source, Enabled: true, CreatedBy: actor}
+	x := &scriptevents.Handler{ID: h.w.nextID("wh"), ScriptID: scriptID, Source: source, Environment: environment, Enabled: true, CreatedBy: actor}
 	h.w.webhooks[x.ID] = x
 	return *x, true, nil
 }

@@ -256,10 +256,11 @@ func TestIntegration_SearchMyAssets_RealStoreEnforcesOwnerScope(t *testing.T) {
 	const callerID = "u1"
 
 	// The reach's mine scope binds the caller's two identifiers first, then
-	// the query text and the vector. If the handler failed to scope by the
+	// the query text, the words a portal search matches as prefixes (#3251)
+	// and the vector. If the handler failed to scope by the
 	// caller, this expectation would not be met.
 	mock.ExpectQuery("WITH c AS MATERIALIZED").
-		WithArgs(callerID, "alice@example.com", "retention", sqlmock.AnyArg()).
+		WithArgs(callerID, "alice@example.com", "retention", sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "score", "total"}).AddRow("a-1", 0.9, 1))
 	// The page's rows are read as the listing reads them, and not counted again.
 	rows := sqlmock.NewRows(rankedAssetCols)

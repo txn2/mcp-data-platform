@@ -83,7 +83,7 @@ func (t *Tool) timelineCommand(ctx context.Context, a project.Actor, in Input) (
 func timelineProperties(str func(string) map[string]any) map[string]any {
 	list := func(desc string, of []string) map[string]any {
 		return map[string]any{
-			kType: []string{"array", tString}, kItems: map[string]any{kType: tString, kEnum: of}, kDescription: desc,
+			kType: []string{tArray, tString}, kItems: map[string]any{kType: tString, kEnum: of}, kDescription: desc,
 		}
 	}
 	return map[string]any{
@@ -92,7 +92,7 @@ func timelineProperties(str func(string) map[string]any) map[string]any {
 		"kinds":   list("timeline: only entries of these kinds; a list, or the list as a string of JSON.", timeline.Kinds),
 		"actions": list("timeline: only these actions; a list, or the list as a string of JSON.", timeline.Actions),
 		"actor":   str("timeline: only what this person, by email, or an agent for them did."),
-		"limit":   map[string]any{kType: "integer", "minimum": 1, "maximum": timeline.MaxLimit, kDescription: "timeline: how many entries (50 when omitted)."},
+		"limit":   map[string]any{kType: tInteger, "minimum": 1, "maximum": timeline.MaxLimit, kDescription: "timeline: how many entries (50 when omitted). work_list: how many work items."},
 		"cursor":  str("timeline: next_cursor of the page before."),
 	}
 }

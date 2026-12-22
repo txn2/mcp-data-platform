@@ -74,6 +74,12 @@ func (g *Gate) now() time.Time {
 // Allow counts one capture against who's minute, refusing the one past the
 // limit.
 func (g *Gate) Allow(who string) error {
+	return g.AllowN(who, 1)
+}
+
+// AllowN counts n pages against who's minute at once (#3245), refusing the
+// call that would take who past the limit and counting none of its pages.
+func (g *Gate) AllowN(who string, n int) error {
 	now := g.now()
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -87,12 +93,30 @@ func (g *Gate) Allow(who string) error {
 		}
 	}
 	mine := g.taken[who]
-	if limit := g.limit(); len(mine) >= limit {
-		wait := int((time.Minute - now.Sub(mine[0]) + time.Second - 1) / time.Second)
+	limit := g.limit()
+	if len(mine)+n > limit {
+		return refusal(now, mine, limit, n)
+	}
+	for range n {
+		mine = append(mine, now)
+	}
+	g.taken[who] = mine
+	return nil
+}
+
+// refusal is the answer to a call of n pages that the limit has no room for:
+// when it can go, or, for one larger than the limit, that it never can.
+func refusal(now time.Time, mine []time.Time, limit, n int) *RefusalError {
+	if n > limit {
+		return &RefusalError{Msg: fmt.Sprintf("This call draws %d pages, and you can capture at most %d in a minute. Ask for fewer pages.", n, limit)}
+	}
+	// The pages the call needs free up as the oldest ones leave the minute.
+	oldest := mine[len(mine)+n-limit-1]
+	wait := int((time.Minute - now.Sub(oldest) + time.Second - 1) / time.Second)
+	if n == 1 {
 		return &RefusalError{Msg: fmt.Sprintf("You have captured %d pages in the last minute. Try again in %d seconds.", limit, wait)}
 	}
-	g.taken[who] = append(mine, now)
-	return nil
+	return &RefusalError{Msg: fmt.Sprintf("This call draws %d pages, and you have captured %d of your %d in the last minute. Try again in %d seconds, or ask for fewer pages.", n, len(mine), limit, wait)}
 }
 
 // Held is how many people the gate counts captures for now.

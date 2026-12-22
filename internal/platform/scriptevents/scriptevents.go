@@ -50,9 +50,9 @@ const (
 // Store enqueues the runs of a source's events (PostgresStore).
 type Store interface {
 	EnqueueEvents(ctx context.Context, runs []*script.Run, maxQueued int) (EventEnqueue, error)
-	// RecordNotRun keeps events that started no run on the script's handler
-	// for source, or on every handler for it when scriptID is empty.
-	RecordNotRun(ctx context.Context, source, scriptID string, n NotRun) error
+	// RecordNotRun keeps events that started no run on handler b of source,
+	// or on every handler of it when b.ScriptID is empty.
+	RecordNotRun(ctx context.Context, source string, b Bound, n NotRun) error
 }
 
 // Scripts reads a script and the version a run of it executes
@@ -79,25 +79,10 @@ type Enqueuer struct {
 	Environments appenv.Resolver
 }
 
-// handlerEnvironments reads the environment a script's handler for a source
-// names (PostgresStore).
-type handlerEnvironments interface {
-	HandlerEnvironment(ctx context.Context, scriptID, source string) (string, error)
-}
-
-// environmentOf is the environment the script's handler for source names,
-// "" for the last.
-func (e *Enqueuer) environmentOf(ctx context.Context, scriptID, source string) (string, error) {
-	he, ok := e.Store.(handlerEnvironments)
-	if !ok {
-		return "", nil
-	}
-	return he.HandlerEnvironment(ctx, scriptID, source)
-}
-
-// Stored enqueues one run of each script that names source for each of
-// events, which the source has made durable. It does not return an error:
-// the events are stored, and why one started no run is kept on the handler
+// Stored enqueues one run of each handler that names source for each of
+// events, which the source has made durable: a script with a handler in two
+// environments runs once in each (#3255). It does not return an error: the
+// events are stored, and why one started no run is kept on the handler
 // (#3193).
 func (e *Enqueuer) Stored(ctx context.Context, source string, events []whevent.Event) {
 	if e == nil || len(events) == 0 {
@@ -105,28 +90,26 @@ func (e *Enqueuer) Stored(ctx context.Context, source string, events []whevent.E
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), e.timeout())
 	defer cancel()
-	ids, err := e.Bindings.For(ctx, source)
+	bound, err := e.Bindings.For(ctx, source)
 	if err != nil {
-		e.notRun(ctx, source, "", events, err)
+		e.notRun(ctx, source, Bound{}, events, err)
 		return
 	}
-	for _, id := range ids {
-		if err := e.enqueue(ctx, source, id, events); err != nil {
-			e.notRun(ctx, source, id, events, err)
+	for _, b := range bound {
+		if err := e.enqueue(ctx, source, b, events); err != nil {
+			e.notRun(ctx, source, b, events, err)
 		}
 	}
 }
 
-// enqueue writes the runs of events for one script.
-func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events []whevent.Event) error {
-	sc, err := e.Scripts.GetByID(ctx, scriptID)
+// enqueue writes the runs of events for one handler: its script, in its
+// environment.
+func (e *Enqueuer) enqueue(ctx context.Context, source string, b Bound, events []whevent.Event) error {
+	sc, err := e.Scripts.GetByID(ctx, b.ScriptID)
 	if err != nil {
 		return fmt.Errorf("reading the script: %w", err)
 	}
-	env, err := e.environmentOf(ctx, scriptID, source)
-	if err != nil {
-		return err
-	}
+	env := b.Environment
 	v, params, err := Reader{Environments: e.Environments, Saved: e.Scripts}.Resolve(ctx, sc, env)
 	if err != nil {
 		return err
@@ -143,7 +126,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events 
 			// Nobody asked for an event run; its owner is who hears about
 			// it, as a schedule's author is for a fire.
 			RequestedBy: sc.OwnerEmail,
-			EventSource: source, EventID: ev.EventID, Event: Value(source, ev),
+			EventSource: source, EventID: runstate.EventKey(ev.EventID, env), Event: Value(source, ev),
 			Environment: env,
 		})
 	}
@@ -152,7 +135,7 @@ func (e *Enqueuer) enqueue(ctx context.Context, source, scriptID string, events 
 		return fmt.Errorf("the events are stored: %w: %w", errNotQueued, err)
 	}
 	slog.InfoContext(ctx, "scripts: event runs enqueued", "source", logsan.SanitizeForLog(source), "script_id", sc.ID,
-		"enqueued", got.Enqueued, "skipped", got.Skipped, "already", got.Already)
+		"environment", logsan.SanitizeForLog(env), "enqueued", got.Enqueued, "skipped", got.Skipped, "already", got.Already)
 	return nil
 }
 

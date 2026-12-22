@@ -14,8 +14,16 @@ func TestParseRefusals(t *testing.T) {
 		`{"entries":[]}`:                       "entries is empty",
 		`{"entries":["../a.tsx"]}`:             "not a path in the site",
 		`{"entries":["/a.tsx"]}`:               "not a path in the site",
-		`{"entries":["a.js"]}`:                 "not TypeScript or JSX",
+		`{"entries":["a.css"]}`:                "not TypeScript, JSX or JavaScript",
+		`{"entries":["a.js"]}`:                 `entry "a.js" would compile to its own path; name its output in _build.json`,
 		`{"entries":["a.tsx","a.ts"]}`:         "both compile to a.js",
+		`{"entries":[{"entry":"src/a.js","output":"/app.js"},{"entry":"src/b.ts","output":"app.js"}]}`: `entries "src/a.js" and "src/b.ts" both compile to app.js`,
+		`{"entries":[{"entry":"src/a.js","output":"/app.css"}]}`:                                       "not a .js path in the site",
+		`{"entries":[{"entry":"src/a.js","output":"/../a.js"}]}`:                                       "not a .js path in the site",
+		`{"entries":[{"entry":"src/a.js","output":"src/a.js"}]}`:                                       "is the entry itself",
+		`{"entries":[{"entry":"a.ts","output":"/b.js"},{"entry":"b.js","output":"/c.js"}]}`:            `compiles to b.js, which is the entry "b.js"`,
+		`{"entries":[{"entry":"a.ts","out":"/b.js"}]}`:                                                 "an entries item is a path",
+		`{"entries":[42]}`: "an entries item is a path",
 		`{"entries":["a.tsx"],"imports":{"./x":"https://esm.sh/x@1.0.0"}}`: "not a package name",
 		`{"entries":["a.tsx"],"imports":{"x":"https://esm.sh/x@1"}}`:       "not an https URL at an exact version",
 		`{"entries":["a.tsx"],"imports":{"x":"http://esm.sh/x@1.0.0"}}`:    "not an https URL at an exact version",
@@ -102,5 +110,24 @@ func TestParse_Typecheck(t *testing.T) {
 	}
 	if (*Typecheck)(nil).TsconfigPath() != DefaultTsconfig {
 		t.Error("nil typecheck has no default")
+	}
+}
+
+func TestParse_JavaScriptEntries(t *testing.T) {
+	cfg := mustParse(t, `{"entries":["app.tsx",{"entry":"src/app.js","output":"/app-bundle.js"},{"entry":"lib/x.mjs"}]}`)
+	want := map[string]string{"app.tsx": "app.js", "src/app.js": "app-bundle.js", "lib/x.mjs": "lib/x.js"}
+	for entry, out := range want {
+		if got := cfg.Output(entry); got != out {
+			t.Errorf("%s compiles to %s, want %s", entry, got, out)
+		}
+		if !cfg.IsEntry(entry) {
+			t.Errorf("%s is not an entry", entry)
+		}
+	}
+	if cfg.IsEntry("src/util.js") {
+		t.Error("an imported module that is no entry counts as one")
+	}
+	if got := strings.Join(cfg.Entries, ","); got != "app.tsx,src/app.js,lib/x.mjs" {
+		t.Errorf("entries %s", got)
 	}
 }

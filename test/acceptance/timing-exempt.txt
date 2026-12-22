@@ -31,3 +31,4 @@ issue_2839_test.go:TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbed
 issue_2853_test.go:TestIssue2853_ABulkImportOfFilesNoTileIsOwedForLeavesTheDueSetInSeconds the claim is a latency: the day level answers within a second after the import
 issue_2112_test.go:TestIssue2112_ATestOfThePollingScriptRunsInstantly the script sleeps 20s in total; 10s is half of that, so the bound separates a test that waited from one that did not on any runner
 issue_2965_test.go:TestIssue2965_APublicPageOutlivesTheDatabase the database is stalled, so a page that waits on it answers only at a query timeout of seconds and one served from memory in milliseconds; the bound tells them apart on any runner
+issue_3246_test.go:TestIssue3246_AnAllowedMembersDraftRunsInTheBackground an upper bound of a minute on a draft held for 240 seconds: a draft run inline answers only after 240 seconds, and load adds seconds, not minutes, to an answer given at once

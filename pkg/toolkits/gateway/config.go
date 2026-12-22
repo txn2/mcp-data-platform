@@ -234,65 +234,74 @@ func refusePKCEKey(cfg map[string]any) error {
 }
 
 // Validate returns an error if the configuration is missing required fields
-// or contains invalid values.
+// or contains invalid values. It names every problem it finds at once, each
+// by its key and never by the value sent under it, so a config is corrected
+// in one try and a secret sent under the wrong key is not repeated (#3248).
 func (c Config) Validate() error {
+	var problems []string
 	if c.Endpoint == "" {
-		return errors.New("gateway: endpoint is required")
+		problems = append(problems, "endpoint is required")
 	}
-	if err := c.validateAuth(); err != nil {
-		return err
-	}
+	problems = append(problems, c.authProblems()...)
 	switch c.TrustLevel {
 	case TrustLevelUntrusted, TrustLevelTrusted:
 	default:
-		return fmt.Errorf("gateway: invalid trust_level %q (want untrusted or trusted)", c.TrustLevel)
+		problems = append(problems, "invalid trust_level (want untrusted or trusted)")
 	}
 	if c.ConnectTimeout <= 0 {
-		return errors.New("gateway: connect_timeout must be positive")
+		problems = append(problems, "connect_timeout must be positive")
 	}
 	if c.CallTimeout <= 0 {
-		return errors.New("gateway: call_timeout must be positive")
+		problems = append(problems, "call_timeout must be positive")
 	}
-	return nil
+	if len(problems) == 0 {
+		return nil
+	}
+	return errors.New("gateway: " + strings.Join(problems, "; "))
 }
 
-// validateAuth checks the credential / OAuth shape based on AuthMode.
-func (c Config) validateAuth() error {
+// authProblems checks the credential / OAuth shape based on AuthMode.
+func (c Config) authProblems() []string {
 	switch c.AuthMode {
 	case AuthModeNone:
 		return nil
 	case AuthModeBearer, AuthModeAPIKey:
 		if c.Credential == "" {
-			return fmt.Errorf("gateway: credential is required when auth_mode is %q", c.AuthMode)
+			return []string{fmt.Sprintf("credential is required when auth_mode is %q", c.AuthMode)}
 		}
 		return nil
 	case AuthModeOAuth:
-		return validateOAuth(c.OAuth)
+		return oauthProblems(c.OAuth)
 	default:
-		return fmt.Errorf("gateway: invalid auth_mode %q (want none, bearer, api_key, or oauth)", c.AuthMode)
+		return []string{"invalid auth_mode (want none, bearer, api_key, or oauth)"}
 	}
 }
 
-func validateOAuth(o OAuthConfig) error {
+// oauthProblems names each OAuth key the grant needs and the config lacks.
+func oauthProblems(o OAuthConfig) []string {
+	var problems []string
 	switch o.Grant {
 	case OAuthGrantClientCredentials, OAuthGrantAuthorizationCode:
 	default:
-		return fmt.Errorf("gateway: oauth.grant %q not supported (want %q or %q)",
-			o.Grant, OAuthGrantClientCredentials, OAuthGrantAuthorizationCode)
+		// connoauth refused any grant it does not know, so this names one of
+		// its grants, never a value the caller made up.
+		problems = append(problems, fmt.Sprintf("oauth.grant %q not supported (want %q or %q)",
+			o.Grant, OAuthGrantClientCredentials, OAuthGrantAuthorizationCode))
 	}
-	if o.TokenURL == "" {
-		return errors.New("gateway: oauth.token_url is required")
+	required := []struct{ key, value string }{
+		{connoauth.ConfigKeyTokenURL, o.TokenURL},
+		{connoauth.ConfigKeyClientID, o.ClientID},
+		{connoauth.ConfigKeyClientSecret, o.ClientSecret},
 	}
-	if o.ClientID == "" {
-		return errors.New("gateway: oauth.client_id is required")
+	if o.Grant == OAuthGrantAuthorizationCode {
+		required = append(required, struct{ key, value string }{connoauth.ConfigKeyAuthorizationURL, o.AuthorizationURL})
 	}
-	if o.ClientSecret == "" {
-		return errors.New("gateway: oauth.client_secret is required")
+	for _, r := range required {
+		if r.value == "" {
+			problems = append(problems, r.key+" is required")
+		}
 	}
-	if o.Grant == OAuthGrantAuthorizationCode && o.AuthorizationURL == "" {
-		return errors.New("gateway: oauth.authorization_url is required for authorization_code grant")
-	}
-	return nil
+	return problems
 }
 
 // parseOAuthConfig extracts the OAuth section from the raw config map.

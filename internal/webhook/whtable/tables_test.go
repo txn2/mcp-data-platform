@@ -75,9 +75,9 @@ func TestCreate(t *testing.T) {
 	assert.Contains(t, f.stmts[2], `"webhook_crm_contacts_compacted"`)
 	assert.Contains(t, f.stmts[2], `format = 'PARQUET'`)
 	assert.Contains(t, f.stmts[3], `CREATE OR REPLACE VIEW "scratch_resources"."uploads"."webhook_crm_contacts" SECURITY INVOKER AS`)
-	assert.Contains(t, f.stmts[3], `FROM "scratch_resources"."uploads"."webhook_crm_contacts_compacted$partitions" p WHERE p."dt" = r."dt" AND p."hour" = r."hour" AND p."minute" = r."minute"`)
-
-	assert.Contains(t, f.stmts[3], `row_number() OVER (PARTITION BY "dt", "hour", "minute", "event_id" ORDER BY "received_at", "landed_at") AS "first" FROM "scratch_resources"."uploads"."webhook_crm_contacts_raw" r`)
+	assert.Equal(t, ViewStatement(tg, src, Cutover{}), f.stmts[3], "a new source reads every window raw")
+	assert.NotContains(t, f.stmts[3], "$partitions", "the view never reads the catalog's partition list (#3241)")
+	assert.Contains(t, f.stmts[3], `row_number() OVER (PARTITION BY "dt", "hour", "minute", "event_id" ORDER BY "received_at", "landed_at") AS "first" FROM "scratch_resources"."uploads"."webhook_crm_contacts_raw" WHERE NOT ("dt" < '0001-01-01'`)
 	assert.True(t, strings.HasSuffix(f.stmts[3], `) WHERE "first" = 1`), f.stmts[3])
 
 	f = &fakeExec{failOn: "VIEW", failWith: errors.New("no")}
@@ -89,14 +89,40 @@ func TestCreate(t *testing.T) {
 // (#2140).
 func TestReplaceView(t *testing.T) {
 	f := &fakeExec{}
-	require.NoError(t, New(f, "managed-resources").ReplaceView(ctx, tg, src))
+	cut := Cutover{Before: time.Date(2026, 9, 24, 10, 5, 0, 0, time.UTC)}
+	require.NoError(t, New(f, "managed-resources").ReplaceView(ctx, tg, src, cut))
 	require.Len(t, f.stmts, 1)
-	assert.Equal(t, ViewStatement(tg, src), f.stmts[0])
+	assert.Equal(t, ViewStatement(tg, src, cut), f.stmts[0])
 
 	f = &fakeExec{failOn: "VIEW", failWith: errors.New("no")}
-	err := New(f, "b").ReplaceView(ctx, tg, src)
+	err := New(f, "b").ReplaceView(ctx, tg, src, cut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "replacing the view of webhook source crm-contacts")
+}
+
+// TestViewStatementCutover: each side reads the windows the cutover gives it
+// and no other, filtered on the partition columns alone so the engine prunes
+// them, and a window the cutover names is read raw though it starts before
+// it (#3241).
+func TestViewStatementCutover(t *testing.T) {
+	before := time.Date(2026, 9, 24, 10, 5, 0, 0, time.UTC)
+	stmt := ViewStatement(tg, src, Cutover{Before: before})
+	beforeIt := `("dt" < '2026-09-24' OR ("dt" = '2026-09-24' AND ("hour" < '10' OR ("hour" = '10' AND "minute" < '05'))))`
+	assert.Contains(t, stmt, `FROM "scratch_resources"."uploads"."webhook_crm_contacts_compacted" WHERE `+beforeIt+` UNION ALL`)
+	assert.Contains(t, stmt, `FROM "scratch_resources"."uploads"."webhook_crm_contacts_raw" WHERE NOT `+beforeIt+`)`)
+	assert.NotContains(t, stmt, "$partitions")
+
+	late := time.Date(2026, 9, 24, 9, 0, 0, 0, time.UTC)
+	other := time.Date(2026, 9, 23, 23, 55, 0, 0, time.UTC)
+	stmt = ViewStatement(tg, src, Cutover{Before: before, Raw: []time.Time{late, other}})
+	named := `(("dt" = '2026-09-24' AND "hour" = '09' AND "minute" = '00') OR ("dt" = '2026-09-23' AND "hour" = '23' AND "minute" = '55'))`
+	assert.Contains(t, stmt, `_compacted" WHERE `+beforeIt+` AND NOT `+named+` UNION ALL`)
+	assert.Contains(t, stmt, `_raw" WHERE (NOT `+beforeIt+` OR `+named+`))`)
+	assert.True(t, strings.HasSuffix(stmt, `) WHERE "first" = 1`), stmt)
+
+	zero := ViewStatement(tg, src, Cutover{})
+	assert.Contains(t, zero, `_compacted" WHERE ("dt" < '0001-01-01'`, "the zero cutover reads nothing compacted")
+	assert.Contains(t, zero, `_raw" WHERE NOT ("dt" < '0001-01-01'`, "and every window raw")
 }
 
 func TestDrop(t *testing.T) {

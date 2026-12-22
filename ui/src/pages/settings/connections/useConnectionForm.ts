@@ -62,6 +62,9 @@ export function useConnectionForm({
   }, [kind, configObj]);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // saveWarnings is what a save that went through said about it, such as a key
+  // the kind does not read (#3248); the editor stays open to show them.
+  const [saveWarnings, setSaveWarnings] = useState<string[]>([]);
 
   // Track dirty state
   useEffect(() => {
@@ -92,6 +95,7 @@ export function useConnectionForm({
 
   const handleSave = useCallback(() => {
     setSaveError(null);
+    setSaveWarnings([]);
     // Read from ref, not state, so a keystroke that just propagated
     // through a child editor's onChange is included even when the
     // Save button is the next click in the same task. The closure-
@@ -107,9 +111,14 @@ export function useConnectionForm({
         description: description || undefined,
       },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           setSaveSuccess(true);
           setTimeout(() => setSaveSuccess(false), 2000);
+          const ignored = (saved?.warnings ?? []).filter((w) => w.includes("is not a key"));
+          if (ignored.length > 0) {
+            setSaveWarnings(ignored);
+            return;
+          }
           onSave(kind, name);
         },
         onError: (err) => {
@@ -133,6 +142,7 @@ export function useConnectionForm({
     isConfigValid,
     saveSuccess,
     saveError,
+    saveWarnings,
     handleSave,
     isPending: setMutation.isPending,
   };

@@ -7,7 +7,9 @@ import type { NavBadge } from "./useNavBadges";
 /**
  * NavCount states the work waiting in a section. A collapsed rail has no room
  * for the figure, so it shows a dot carrying the badge's label instead — the
- * cue survives the collapse even though the number does not.
+ * cue survives the collapse even though the number does not. On an expanded
+ * rail the figure is for the eye and the label for a screen reader, so the row
+ * reads "My work, 3 late or due today" rather than "My work 3".
  */
 function NavCount({ badge, collapsed }: { badge: NavBadge; collapsed: boolean }) {
   if (badge.count <= 0) return null;
@@ -17,7 +19,12 @@ function NavCount({ badge, collapsed }: { badge: NavBadge; collapsed: boolean })
       aria-label={badge.label}
     />
   ) : (
-    <Badge className="bg-primary/15 px-1.5 text-primary">{badge.count}</Badge>
+    <>
+      <Badge aria-hidden="true" className="bg-primary/15 px-1.5 text-primary">
+        {badge.count}
+      </Badge>
+      <span className="sr-only">, {badge.label}</span>
+    </>
   );
 }
 

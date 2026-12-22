@@ -118,6 +118,35 @@ describe("structureModel", () => {
     expect(runState(folded, { ...run, structure_failed: "s:2" }, s)).toBe("failed");
   });
 
+  it("draws one start per entry and reaches only the end of the entry that ran (#3243)", () => {
+    const s: FlowStructure = {
+      nodes: [
+        { id: "s:1", kind: "start", label: "main()", line: 0 },
+        { id: "s:2", kind: "step", step: "op:1", line: 5 },
+        { id: "s:3", kind: "end", line: 0 },
+        { id: "s:4", kind: "start", label: "handle(req)", line: 0 },
+        { id: "s:5", kind: "step", step: "op:2", line: 8 },
+        { id: "s:6", kind: "end", line: 0 },
+      ],
+      edges: [
+        { from: "s:1", to: "s:2" },
+        { from: "s:2", to: "s:3" },
+        { from: "s:4", to: "s:5" },
+        { from: "s:5", to: "s:6" },
+      ],
+      boxes: [],
+      functions: [],
+      truncated: false,
+    };
+    expect(nodeText(s.nodes[0]!)).toBe("Start: main()");
+    expect(nodeText(s.nodes[3]!)).toBe("Start: handle(req)");
+    expect(nodeText({ id: "s:9", kind: "start", line: 0 })).toBe("Start");
+    const reached = { calls: 1, duration_ms: 0, response_chars: 0, outputs: 0, rows: 0, failed_calls: 0, reached: true, failed: false };
+    const run = { nodes: { "op:1": reached }, status: "succeeded", unplaced: false };
+    expect(runState(s.nodes[2]!, run, s)).toBe("ran");
+    expect(runState(s.nodes[5]!, run, s)).toBe("skipped");
+  });
+
   it("says whether a run failed inside a box", () => {
     const s = sampleGraph().structure;
     expect(failedWithin(s, "b:1", "s:2")).toBe(true);

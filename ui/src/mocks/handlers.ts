@@ -41,6 +41,7 @@ import { applicationHandlers } from "./handlers/applications";
 import { projectHandlers } from "./handlers/projects";
 import { projectSecretHandlers } from "./handlers/projectSecrets";
 import { projectTimelineHandlers } from "./handlers/projectTimeline";
+import { projectWorkHandlers } from "./handlers/projectWork";
 import { attributeHandlers, attributeHits, findWork } from "./handlers/attributes";
 import { applicationIdentityHandlers } from "./handlers/applicationIdentity";
 import { siteHandlers } from "./handlers/sites";
@@ -5175,6 +5176,7 @@ export const handlers = [
   ...applicationHandlers,
   ...projectSecretHandlers,
   ...projectTimelineHandlers,
+  ...projectWorkHandlers,
   ...projectHandlers,
   ...attributeHandlers,
   ...siteHandlers,

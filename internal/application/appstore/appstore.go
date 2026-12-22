@@ -575,12 +575,36 @@ func (s *Store) Release(ctx context.Context, applicationID string, number int) (
 // compared with r.After first, so of two releases decided against one
 // release the second fails with ErrStale and changes nothing.
 func (s *Store) Record(ctx context.Context, applicationID string, r application.Recorded) (*application.Release, error) {
+	var rel *application.Release
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		rel, err = recordIn(ctx, tx, applicationID, r)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rel, nil
+}
+
+// recordIn is Record inside tx: the release written and made to run in its
+// environment.
+func recordIn(ctx context.Context, tx *sql.Tx, applicationID string, r application.Recorded) (*application.Release, error) {
 	rel := r.Release
 	normalizeChanges(&rel.Changes)
 	if rel.Pins == nil {
 		rel.Pins = []application.Pin{}
 	}
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	if err := recordTx(ctx, tx, applicationID, r, &rel); err != nil {
+		return nil, err
+	}
+	return &rel, nil
+}
+
+// recordTx numbers rel under the application's lock, refuses it when
+// another release moved the environment first, and writes it.
+func recordTx(ctx context.Context, tx *sql.Tx, applicationID string, r application.Recorded, rel *application.Release) error {
+	{
 		var next int
 		err := tx.QueryRowContext(ctx, `
 			SELECT COALESCE((SELECT MAX(number) FROM application_releases WHERE application_id = a.id), 0) + 1
@@ -599,15 +623,11 @@ func (s *Store) Record(ctx context.Context, applicationID string, r application.
 			return application.ErrStale
 		}
 		rel.Number = next
-		if err := insertRelease(ctx, tx, applicationID, &rel); err != nil {
+		if err := insertRelease(ctx, tx, applicationID, rel); err != nil {
 			return err
 		}
 		return runRelease(ctx, tx, applicationID, application.Move{Environment: env, Number: rel.Number, By: rel.CreatedBy})
-	})
-	if err != nil {
-		return nil, err
 	}
-	return &rel, nil
 }
 
 func insertRelease(ctx context.Context, tx *sql.Tx, applicationID string, rel *application.Release) error {

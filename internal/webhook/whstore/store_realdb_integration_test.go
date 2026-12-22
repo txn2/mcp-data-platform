@@ -93,6 +93,10 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 
 	raw, err := st.RawReleasable(ctx, "esp", time.Now().Add(time.Hour))
 	require.NoError(t, err)
+	assert.Empty(t, raw, "nothing is released before the view has a stored cutover (#3241)")
+	syncCutover(t, st, "esp")
+	raw, err = st.RawReleasable(ctx, "esp", time.Now().Add(time.Hour))
+	require.NoError(t, err)
 	require.Len(t, raw, 1)
 	require.NoError(t, st.MarkRawUnregistered(ctx, raw[0]))
 	raw, err = st.RawDeletable(ctx, "esp", 0)
@@ -595,7 +599,12 @@ func TestRetentionStepsRealDB(t *testing.T) {
 	ctx := context.Background()
 	for name, s := range map[string]step{
 		"raw segments": {
-			begin:  func(st *Store) ([]Window, error) { return st.RawReleasable(ctx, "esp", time.Now().Add(time.Minute)) },
+			begin: func(st *Store) ([]Window, error) {
+				if _, err := st.SyncCutover(ctx, "esp", false, func(ViewCutover) error { return nil }); err != nil {
+					return nil, err
+				}
+				return st.RawReleasable(ctx, "esp", time.Now().Add(time.Minute))
+			},
 			finish: func(st *Store) ([]Window, error) { return st.RawDeletable(ctx, "esp", delay) },
 			first:  func(st *Store, w Window) error { return st.MarkRawUnregistered(ctx, w) },
 			last:   func(st *Store, w Window) error { return st.MarkRawDeleted(ctx, w) },
@@ -778,4 +787,78 @@ func TestExpiryWaitsForACompactionRealDB(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, owed, 1)
 	assert.Equal(t, claimed[0].Generation+1, owed[0].Generation)
+}
+
+// syncCutover stores the cutover source's windows give, as writing its view
+// does.
+func syncCutover(t *testing.T, st *Store, source string) ViewCutover {
+	t.Helper()
+	synced, err := st.SyncCutover(context.Background(), source, false, func(ViewCutover) error { return nil })
+	require.NoError(t, err)
+	return synced.Next
+}
+
+// TestViewCutoverRealDB covers #3241 against a migrated database: the cutover
+// is the start of the earliest window never compacted, it never moves back, a
+// window before it that a late segment reopened is named while its raw segments
+// are all there, and raw retention releases only below it and never a window it
+// names.
+func TestViewCutoverRealDB(t *testing.T) {
+	db := testdb.New(t)
+	st := New(db)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
+	require.NoError(t, err)
+
+	none := syncCutover(t, st, "esp")
+	assert.True(t, none.Before.IsZero(), "a source with no window reads every window raw")
+	assert.Empty(t, none.Raw)
+
+	base := time.Now().UTC().Truncate(time.Hour).Add(-72 * time.Hour)
+	a, b, c := base, base.Add(time.Hour), base.Add(2*time.Hour)
+	for _, w := range []time.Time{a, b, c} {
+		require.NoError(t, st.MarkSegment(ctx, "esp", w, time.Hour, 10))
+	}
+	compact := func(w time.Time) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, `UPDATE webhook_windows SET compacted_generation = generation, compacted_at = NOW(), location = 'l'
+			WHERE source = 'esp' AND window_start = $1`, w)
+		require.NoError(t, err)
+	}
+	compact(a)
+	compact(c)
+	got := syncCutover(t, st, "esp")
+	assert.Equal(t, b, got.Before, "the earliest window never compacted holds the cutover")
+	assert.Empty(t, got.Raw)
+	_, err = db.ExecContext(ctx, `UPDATE webhook_windows SET last_segment_at = NOW() - INTERVAL '10 days'`)
+	require.NoError(t, err)
+	released, err := st.RawReleasable(ctx, "esp", time.Now())
+	require.NoError(t, err)
+	require.Len(t, released, 1, "a compacted window after the cutover is still read raw")
+	assert.Equal(t, a, released[0].Start)
+
+	compact(b)
+	got = syncCutover(t, st, "esp")
+	assert.Equal(t, c.Add(time.Hour), got.Before, "with every window compacted, the end of the latest")
+
+	// A late segment reopens a; its raw segments are all there, so it is named.
+	require.NoError(t, st.MarkSegment(ctx, "esp", a, time.Hour, 10))
+	got = syncCutover(t, st, "esp")
+	assert.Equal(t, []time.Time{a}, got.Raw)
+	assert.Equal(t, c.Add(time.Hour), got.Before, "the cutover never moves back")
+	_, err = db.ExecContext(ctx, `UPDATE webhook_windows SET last_segment_at = NOW() - INTERVAL '10 days'`)
+	require.NoError(t, err)
+	compact(a)
+	released, err = st.RawReleasable(ctx, "esp", time.Now())
+	require.NoError(t, err)
+	for _, w := range released {
+		assert.NotEqual(t, a, w.Start, "a window the stored cutover names is not released")
+	}
+
+	// Released, a window reopened by a late segment stays compacted.
+	_, err = db.ExecContext(ctx, `UPDATE webhook_windows SET raw_unregistered_at = NOW() - INTERVAL '9 days' WHERE window_start = $1`, b)
+	require.NoError(t, err)
+	require.NoError(t, st.MarkSegment(ctx, "esp", b, time.Hour, 10))
+	got = syncCutover(t, st, "esp")
+	assert.NotContains(t, got.Raw, b, "a window whose raw partition was released is read compacted")
 }

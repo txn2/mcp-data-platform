@@ -95,6 +95,7 @@ import {
   isAdminRoute,
   isCollapsingRoute,
   isInSection,
+  isProjectsRoute,
   isKnownRoute,
   isResourceLibraryRoute,
   isResourceViewerRoute,
@@ -548,7 +549,7 @@ export function AppShell() {
           {!adminRoute && (isInSection(route, "/applications") || isInSection(route, "/sites") || isInSection(route, "/approvals")) && (
             <ApplicationRoutes route={route} onNavigate={navigate} />
           )}
-          {!adminRoute && isInSection(route, "/projects") && <ProjectRoutes route={route} location={currentPath} onNavigate={navigate} />}
+          {!adminRoute && isProjectsRoute(route) && <ProjectRoutes route={route} location={currentPath} onNavigate={navigate} />}
           {!adminRoute && isInSection(route, "/attributes") && <AllWorkPage key={route} route={route} onNavigate={navigate} />}
           {!adminRoute && isInSection(route, "/automations") && (
             <PortalScriptRoutes route={route} onNavigate={navigate} />

@@ -119,41 +119,42 @@ func reasonOf(err error) string {
 	return reasonNotRead
 }
 
-// notRun logs why events started no run of the script and records it on its
-// handler for source; an empty scriptID is every script the source names.
-func (e *Enqueuer) notRun(ctx context.Context, source, scriptID string, events []whevent.Event, err error) {
+// notRun logs why events started no run of a handler and records it on the
+// handler; an empty b.ScriptID is every handler the source has.
+func (e *Enqueuer) notRun(ctx context.Context, source string, b Bound, events []whevent.Event, err error) {
+	scriptID := b.ScriptID
 	level := slog.LevelWarn
 	if schedulefire.Refused(err) != nil {
 		level = slog.LevelInfo
 	}
 	slog.Log(ctx, level, "scripts: an event's runs were not enqueued; the event is stored",
-		"source", logsan.SanitizeForLog(source), "script_id", scriptID, "events", len(events), "reason", logsan.SanitizeForLog(err.Error()))
+		"source", logsan.SanitizeForLog(source), "script_id", scriptID, "environment", logsan.SanitizeForLog(b.Environment), "events", len(events), "reason", logsan.SanitizeForLog(err.Error()))
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
 	last := events[len(events)-1]
 	n := NotRun{Count: len(events), EventID: last.EventID, ReceivedAt: last.ReceivedAt, Reason: reasonOf(err)}
-	if err := e.Store.RecordNotRun(ctx, source, scriptID, n); err != nil {
+	if err := e.Store.RecordNotRun(ctx, source, b, n); err != nil {
 		slog.WarnContext(ctx, "scripts: recording why an event started no run failed",
 			"source", logsan.SanitizeForLog(source), "script_id", scriptID, "error", logsan.SanitizeForLog(err.Error()))
 	}
 }
 
 // recordNotRunSQL counts events against the enabled handlers of a source, one
-// script's or every script's, and keeps the last.
+// handler's (a script's, in an environment) or every one's, and keeps the last.
 const recordNotRunSQL = `UPDATE script_webhook_handlers
 	   SET not_run_count = not_run_count + $3, not_run_event = $4, not_run_received_at = $5, not_run_reason = $6
-	 WHERE source = $1 AND enabled AND ($2::uuid IS NULL OR script_id = $2::uuid)`
+	 WHERE source = $1 AND enabled AND ($2::uuid IS NULL OR (script_id = $2::uuid AND environment = $7))`
 
 // clearNotRunSQL is what the next run a handler starts does to its count.
 const clearNotRunSQL = `UPDATE script_webhook_handlers
 	   SET not_run_count = 0, not_run_event = '', not_run_received_at = NULL, not_run_reason = ''
-	 WHERE script_id = $1 AND source = $2`
+	 WHERE script_id = $1 AND source = $2 AND environment = $3`
 
-// RecordNotRun adds n to what the script's handler for source keeps; an empty
-// scriptID records it on every enabled handler for the source.
-func (s *PostgresStore) RecordNotRun(ctx context.Context, source, scriptID string, n NotRun) error {
-	id := sql.NullString{String: scriptID, Valid: scriptID != ""}
-	if _, err := s.db.ExecContext(ctx, recordNotRunSQL, source, id, n.Count, n.EventID, n.ReceivedAt, n.Reason); err != nil {
+// RecordNotRun adds n to what the handler b keeps for source; an empty
+// b.ScriptID records it on every enabled handler for the source.
+func (s *PostgresStore) RecordNotRun(ctx context.Context, source string, b Bound, n NotRun) error {
+	id := sql.NullString{String: b.ScriptID, Valid: b.ScriptID != ""}
+	if _, err := s.db.ExecContext(ctx, recordNotRunSQL, source, id, n.Count, n.EventID, n.ReceivedAt, n.Reason, b.Environment); err != nil {
 		return fmt.Errorf("recording the events webhook source %s started no run for: %w", source, err)
 	}
 	return nil

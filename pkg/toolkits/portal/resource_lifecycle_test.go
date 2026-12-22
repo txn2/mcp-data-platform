@@ -186,6 +186,35 @@ func TestGetByReferenceReportsTheReferenceItResolved(t *testing.T) {
 	assert.Equal(t, "mcp:resource:res1", out.Reference)
 }
 
+// TestEveryFoundGetCarriesTheSameReference: a get by address, by reference and
+// by the file's mcp:// address answer the same top-level fields, and an empty
+// address carries no reference (#3247).
+func TestEveryFoundGetCarriesTheSameReference(t *testing.T) {
+	tk, w, _ := lifecycleToolkit(t)
+	w.located = w.existingOrDefault()
+	byAddress := decodeGet(t, callResource(t, tk, manageResourceInput{
+		Action: resourceActionGet, Path: "datasets", Filename: "weather.csv",
+	}))
+	byReference := decodeGet(t, callResource(t, tk, manageResourceInput{
+		Action: resourceActionGet, Reference: "mcp:resource:res1",
+	}))
+	byURI := decodeGet(t, callResource(t, tk, manageResourceInput{
+		Action: resourceActionGet, Reference: "mcp://user/user1/datasets/weather.csv",
+	}))
+	for name, out := range map[string]resourcebatch.GetAnswer{"address": byAddress, "reference": byReference, "uri": byURI} {
+		assert.True(t, out.Found, name)
+		assert.Equal(t, "mcp:resource:res1", out.Reference, "get by %s answers the reference create gave", name)
+		assert.NotEmpty(t, out.URI, name)
+		assert.NotNil(t, out.Resource, name)
+	}
+	w.located = nil
+	empty := decodeGet(t, callResource(t, tk, manageResourceInput{
+		Action: resourceActionGet, Path: "datasets", Filename: "absent.csv",
+	}))
+	assert.False(t, empty.Found)
+	assert.Empty(t, empty.Reference, "an empty address carries no reference")
+}
+
 // The other half of the contract: absence became an answer and a read that
 // FAILED did not, because creating on a failed read files a second copy of a
 // file that is already there.

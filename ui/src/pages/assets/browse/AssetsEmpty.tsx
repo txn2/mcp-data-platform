@@ -2,6 +2,7 @@ import { File, Search, Star, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import type { Scope } from "@/components/ScopeFilter";
+import { TOO_SHORT } from "@/lib/typedSearch";
 
 /**
  * What an empty Assets list says, which depends on why it is empty: a query
@@ -12,11 +13,14 @@ export function AssetsEmpty({
   scope,
   searching,
   query,
+  tooShort,
   starred,
 }: {
   scope: Scope;
   searching: boolean;
   query: string;
+  /** The search has fewer letters than it waits for (#3251). */
+  tooShort?: boolean;
   /** The Starred filter is on (#3073): how to clear it, and whether other filters are on too. */
   starred?: { onClear: () => void; otherFilters: boolean };
 }) {
@@ -32,6 +36,13 @@ export function AssetsEmpty({
       >
         <p className="font-medium">No starred assets match</p>
         <p className="text-xs">Star an asset to find it here, or clear the filter.</p>
+      </EmptyState>
+    );
+  }
+  if (tooShort) {
+    return (
+      <EmptyState icon={Search}>
+        <p className="font-medium">{TOO_SHORT}</p>
       </EmptyState>
     );
   }

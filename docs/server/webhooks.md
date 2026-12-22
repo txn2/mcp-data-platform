@@ -866,13 +866,30 @@ something a reader chooses between:
 - `webhook_{source}_compacted`: Parquet, one partition per compacted window.
 - `webhook_{source}_raw`: the raw segments.
 
-For each window, the view reads the compacted table once the window's partition
-is registered, and the raw segments until then. An event is queryable once its
-window's raw partition is registered: ahead of the window for a source receiving
-steadily, otherwise moments after the window's first `202` (see
-[How long a sender waits](#how-long-a-sender-waits)). No window is missing or
-served twice. Rows read
-from the raw side have not had duplicates removed yet.
+Which side serves each window is written into the view as a cutover (#3241):
+windows starting before it are read from the compacted table, the rest from the
+raw segments. The compactor moves the cutover past a window by rewriting the
+view once the window's compacted partition is registered, so a query, which
+reads the view once, never counts a window from neither side or from both, even
+while windows are being compacted. A window a late segment lands in after it was
+compacted is named in the view and read raw, with the late events, from the
+next pass until it is compacted again, as long as its raw segments are all still
+there; the compaction waits `compactor.view_settle` (10 seconds) after the view
+begins reading it raw, so a query planned before has listed what it reads,
+then moves its partition. A window whose raw segments retention already released
+stays on the compacted side, and its late events appear when it is compacted
+again. A window that keeps failing to compact holds the cutover back: every
+window after it is read raw, and keeps its raw segments, until it compacts. An
+event is queryable once its window's raw partition is registered: ahead of the
+window for a source receiving steadily, otherwise moments after the window's
+first `202` (see [How long a sender waits](#how-long-a-sender-waits)). A late
+first event in a window older than the cutover is read from the next pass. Rows
+read from the raw side have not had duplicates removed yet.
+
+Before v1.195.0 the view left out of its raw side the windows the compacted
+table's `$partitions` listed: a second read of the catalog in the same query,
+which a registration could fall between, so a count taken while a window was
+compacted could leave it out or count it twice.
 
 | Column | Type |
 |---|---|
@@ -947,7 +964,8 @@ carries `received_at` values earlier than events already read.
 Retention runs in the compactor, per source.
 
 - **Raw segments** of a compacted window are deleted once the window's last
-  segment is older than `raw_retention_days`. A window owed a compaction is never
+  segment is older than `raw_retention_days` and the view reads the window from
+  the compacted table (#3241). A window owed a compaction is never
   touched, so retention never deletes an event that is not yet in a Parquet
   file. The window's raw partition is unregistered first, and its segments are
   deleted `compactor.delete_delay` later. The table answers the same throughout:
@@ -1225,6 +1243,7 @@ webhooks:
     retry_backoff: 1m
     retention_every: 10m
     delete_delay: 1h       # how long a window's files outlive its partition
+    view_settle: 10s       # wait before moving a window compacted again (#3241)
     telemetry_retention_days: 14  # the page's history (#2150); per minute for 48h, per hour after
 ```
 

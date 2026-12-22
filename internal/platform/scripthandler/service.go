@@ -672,6 +672,10 @@ func (s *Service) move(ctx context.Context, h Handler, sc *script.Script, env st
 	if h.Kind == KindData {
 		return s.moveData(ctx, h.ID, env, c.Email)
 	}
-	w := scriptevents.Handler{ID: h.ID}
-	return s.setWebhookEnvironment(ctx, &w, SetRequest{Caller: c, Environment: env})
+	w := scriptevents.Handler{ID: h.ID, Source: h.Target}
+	normal, err := s.normalEnvironment(ctx, sc, env)
+	if err != nil {
+		return err
+	}
+	return s.moveWebhook(ctx, &w, normal, env, c.Email)
 }

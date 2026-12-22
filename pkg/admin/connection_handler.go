@@ -9,8 +9,11 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/connkeys"
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
@@ -111,21 +114,77 @@ const noCatalogWarning = "No catalog is linked: api_discover returns no operatio
 // connectionWarnings are what a save answers with besides the connection,
 // without refusing it.
 func connectionWarnings(kind string, config map[string]any) []string {
+	var warnings []string
+	for _, key := range connkeys.Unknown(kind, config) {
+		meant := ""
+		if near := connkeys.Nearest(kind, key); near != "" {
+			meant = fmt.Sprintf(" Did you mean %q?", near)
+		}
+		warnings = append(warnings, fmt.Sprintf("%q is not a key the %s kind reads: it is stored and ignored.%s %s",
+			key, kind, meant, kindSchemaHint(kind)))
+	}
 	if kind != connectionKindAPI {
-		return nil
+		return warnings
 	}
 	if id, _ := config["catalog_id"].(string); strings.TrimSpace(id) != "" {
-		return nil
+		return warnings
 	}
-	return []string{noCatalogWarning}
+	return append(warnings, noCatalogWarning)
 }
+
+// kindSchemaHint names the route that lists a kind's config keys (#3248).
+func kindSchemaHint(kind string) string {
+	return "GET /api/v1/admin/connection-kinds/" + kind + " lists every key this kind's config takes."
+}
+
+// configRefusal is a refused config's answer: what the kind's checks said,
+// with every string value sent in the config taken out but a word the kind's
+// schema lists for its key, so a secret sent under the wrong key is never
+// repeated (#3248), and the route that lists the keys.
+func configRefusal(kind string, config map[string]any, err error) string {
+	msg := err.Error()
+	sent := sentValues(kind, "", config, nil)
+	// The longest first, so a value inside a longer one cannot leave the
+	// longer one's ends behind.
+	slices.SortFunc(sent, func(a, b string) int { return len(b) - len(a) })
+	for _, text := range sent {
+		msg = strings.ReplaceAll(msg, text, "[value]")
+		msg = strings.ReplaceAll(msg, strings.Trim(strconv.Quote(text), `"`), "[value]")
+	}
+	return "invalid connection config: " + msg + ". " + kindSchemaHint(kind)
+}
+
+// sentValues is every string value of v, nested maps and lists included, long
+// enough to take out and not a word the kind's schema lists for its key.
+func sentValues(kind, key string, v any, out []string) []string {
+	switch x := v.(type) {
+	case string:
+		if len(x) >= minScrubbedValue && !connkeys.IsEnumValue(kind, key, x) {
+			out = append(out, x)
+		}
+	case map[string]any:
+		for k, item := range x {
+			out = sentValues(kind, k, item, out)
+		}
+	case []any:
+		for _, item := range x {
+			out = sentValues(kind, key, item, out)
+		}
+	}
+	return out
+}
+
+// minScrubbedValue is the shortest value configRefusal takes out of a
+// refusal: a shorter one (a "1", an "s3") would blank the words around it.
+const minScrubbedValue = 4
 
 // connectionSaveResponse is a saved connection and the warnings its save
 // carries.
 type connectionSaveResponse struct {
 	connectionDetail
 	// Warnings name what the connection will not do as saved, without
-	// refusing it: an api connection with no catalog (#2271).
+	// refusing it: an api connection with no catalog (#2271), a key the kind
+	// does not read (#3248).
 	Warnings []string `json:"warnings,omitempty"`
 }
 
@@ -230,8 +289,8 @@ type setConnectionInstanceRequest struct {
 
 // setConnectionInstance handles PUT /api/v1/admin/connection-instances/{kind}/{name}.
 //
-// @Summary      Create or update connection instance
-// @Description  Creates or updates a database-managed connection instance. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.
+// @Summary      Add or update a connection: an MCP server, an API, a GraphQL endpoint, a database or a bucket
+// @Description  Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
@@ -343,7 +402,7 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := registry.ValidateConnectionConfig(kind, req.Config); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
+		writeError(w, http.StatusBadRequest, configRefusal(kind, req.Config, err))
 		return
 	}
 	if msg := postgreskit.NameClash(kind, name, func(other string) bool {
@@ -368,7 +427,7 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	// A connection its client refuses to open is refused here, not stored
 	// and then dropped at every start (#2014).
 	if err := connreconcile.New(h.deps.ToolkitRegistry).Validate(kind, name, req.Config); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
+		writeError(w, http.StatusBadRequest, configRefusal(kind, req.Config, err))
 		return
 	}
 

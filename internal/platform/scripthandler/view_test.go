@@ -19,11 +19,11 @@ import (
 var viewCols = []string{
 	"id", "kind", "type", "script_id", "name", "owner_email", "target", "enabled", "created_by", "created_at",
 	"not_run_count", "not_run_event", "not_run_received_at", "not_run_reason",
-	"versions_not_run", "not_run_version", "not_run_at", "versions_not_run_reason",
+	"versions_not_run", "not_run_version", "not_run_at", "versions_not_run_reason", "environment",
 }
 
 func viewRow(id, kind, typ, target string) []driver.Value {
-	return []driver.Value{id, kind, typ, "s1", "daily", "jane@example.com", target, true, "jane@example.com", fakeEpoch, 0, "", nil, "", 0, 0, nil, ""}
+	return []driver.Value{id, kind, typ, "s1", "daily", "jane@example.com", target, true, "jane@example.com", fakeEpoch, 0, "", nil, "", 0, 0, nil, "", ""}
 }
 
 func mockView(t *testing.T) (View, sqlmock.Sqlmock) {
@@ -104,14 +104,15 @@ func TestView_Get(t *testing.T) {
 	assert.Equal(t, "shop", h.Target)
 	assert.Nil(t, h.EventsNotRun)
 
-	refused := slices.Concat(viewRow("wh_1", KindWebhook, KindWebhook, "shop")[:10], []driver.Value{3, "evt_1", fakeEpoch, "the script is disabled", 0, 0, nil, ""})
+	refused := slices.Concat(viewRow("wh_1", KindWebhook, KindWebhook, "shop")[:10], []driver.Value{3, "evt_1", fakeEpoch, "the script is disabled", 0, 0, nil, "", "dev"})
 	mock.ExpectQuery(get).WithArgs("wh_1").WillReturnRows(sqlmock.NewRows(viewCols).AddRow(refused...))
 	h, err = v.Get(context.Background(), "wh_1")
 	require.NoError(t, err)
 	assert.Equal(t, &scriptevents.NotRun{Count: 3, EventID: "evt_1", ReceivedAt: fakeEpoch, Reason: "the script is disabled"}, h.EventsNotRun)
+	assert.Equal(t, "dev", h.Environment, "a webhook handler names the environment it runs in (#3255)")
 	assert.Nil(t, h.VersionsNotRun)
 
-	missed := slices.Concat(viewRow("de_1", KindData, KindData, "locations.csv")[:14], []driver.Value{2, 9, fakeEpoch, "the script is disabled"})
+	missed := slices.Concat(viewRow("de_1", KindData, KindData, "locations.csv")[:14], []driver.Value{2, 9, fakeEpoch, "the script is disabled", ""})
 	mock.ExpectQuery(get).WithArgs("de_1").WillReturnRows(sqlmock.NewRows(viewCols).AddRow(missed...))
 	h, err = v.Get(context.Background(), "de_1")
 	require.NoError(t, err)

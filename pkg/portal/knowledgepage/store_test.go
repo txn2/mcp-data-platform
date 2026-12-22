@@ -147,8 +147,8 @@ func TestStore_Update(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version").
 		WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project"}).
-			AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, ""))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
+			AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, "", false))
 	mock.ExpectExec("UPDATE portal_knowledge_pages").WillReturnResult(sqlmock.NewResult(0, 1))
 	// The content edit drops the page's embedding chunks in the SAME transaction,
 	// so no vector computed from the old text survives the write (#1242).
@@ -193,8 +193,8 @@ func TestStore_SoftDelete(t *testing.T) {
 		WithArgs("kp1", "").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.SoftDelete(context.Background(), "kp1"))
 
-	mock.ExpectQuery("SELECT COALESCE\\(project_id, ''\\) FROM portal_knowledge_pages").
-		WithArgs("missing").WillReturnRows(sqlmock.NewRows([]string{"project_id"}))
+	mock.ExpectQuery("SELECT COALESCE\\(project_id, ''\\), work_kind IS NOT NULL FROM portal_knowledge_pages").
+		WithArgs("missing").WillReturnRows(sqlmock.NewRows([]string{"project_id", "work"}))
 	assert.ErrorIs(t, store.SoftDelete(context.Background(), "missing"), ErrNotFound)
 }
 
@@ -238,8 +238,8 @@ func TestStore_ErrorPaths(t *testing.T) {
 		store := NewPostgresStore(db)
 		mock.ExpectBegin()
 		mock.ExpectQuery("SELECT title, summary, body, tags, current_version").WithArgs("kp1").
-			WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project"}).
-				AddRow("Old", "", "b", []byte(`[]`), 1, false, ""))
+			WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
+				AddRow("Old", "", "b", []byte(`[]`), 1, false, "", false))
 		mock.ExpectExec("UPDATE portal_knowledge_pages").WillReturnError(errBoom)
 		mock.ExpectRollback()
 		title := "New"
@@ -285,6 +285,6 @@ func TestIndexTextAndHelpers(t *testing.T) {
 
 // expectPageProject is SoftDelete's read of the project page kp1 belongs to.
 func expectPageProject(mock sqlmock.Sqlmock, project string) {
-	mock.ExpectQuery("SELECT COALESCE\\(project_id, ''\\) FROM portal_knowledge_pages").
-		WithArgs("kp1").WillReturnRows(sqlmock.NewRows([]string{"project_id"}).AddRow(project))
+	mock.ExpectQuery("SELECT COALESCE\\(project_id, ''\\), work_kind IS NOT NULL FROM portal_knowledge_pages").
+		WithArgs("kp1").WillReturnRows(sqlmock.NewRows([]string{"project_id", "work"}).AddRow(project, false))
 }

@@ -46,9 +46,29 @@ type webhookEnvs struct{ *webhooks }
 
 func (h webhookEnvs) SetHandlerEnvironment(_ context.Context, id, env, _ string) error {
 	x := h.byID[id]
+	for otherID, o := range h.byID {
+		if otherID != id && o.ScriptID == x.ScriptID && o.Source == x.Source && o.Environment == env {
+			return scriptevents.ErrHandlerTaken
+		}
+	}
 	x.Environment = env
 	h.byID[id] = x
 	return nil
+}
+
+// lastEnvs answers like envs, prod being the application's last
+// environment.
+type lastEnvs struct{ envs }
+
+func (e lastEnvs) ForScript(ctx context.Context, scriptID, env string) (*appenv.Script, error) {
+	if scriptID == "s1" && env == "" {
+		env = "prod"
+	}
+	res, err := e.envs.ForScript(ctx, scriptID, env)
+	if res != nil && res.OK {
+		res.Last = res.Environment == "prod"
+	}
+	return res, err
 }
 
 // A schedule or webhook handler of an application's script names the
@@ -102,8 +122,11 @@ func TestHandlerEnvironment(t *testing.T) {
 
 	svc.Environments = envs{}
 	svc.Webhooks = w.webhooks
-	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: app, Kind: KindWebhook, EventSource: "orders", Environment: "dev"})
-	require.ErrorContains(t, err, "run in no environment")
+	orders, err := svc.Set(ctx, SetRequest{Caller: admin, Script: app, Kind: KindWebhook, EventSource: "orders", Environment: "dev"})
+	require.NoError(t, err, "a handler is added in its environment")
+	ordersID, _ := orders[fieldHandler].(string)
+	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: app, Kind: KindWebhook, EventSource: "orders", Handler: ordersID, Environment: "prod"})
+	require.ErrorContains(t, err, "run in no environment", "a store that cannot move a handler refuses the move")
 }
 
 // handler_environment points an existing schedule or webhook handler at an

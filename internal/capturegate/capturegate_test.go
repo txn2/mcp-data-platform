@@ -66,3 +66,23 @@ func TestTake_OneAtATime(t *testing.T) {
 	done()
 	assert.False(t, errors.Is(err, context.Canceled))
 }
+
+// TestAllowN_ACallCountsItsPages: a call of several pages counts each, and is
+// refused whole when the minute has no room for all of them (#3245).
+func TestAllowN_ACallCountsItsPages(t *testing.T) {
+	g := New()
+	now := time.Now()
+	g.Now = func() time.Time { return now }
+	require.NoError(t, g.AllowN("pat", 6))
+	now = now.Add(10 * time.Second)
+	err := g.AllowN("pat", 6)
+	require.Error(t, err)
+	assert.Equal(t, "This call draws 6 pages, and you have captured 6 of your 10 in the last minute. Try again in 50 seconds, or ask for fewer pages.", err.Error())
+	require.NoError(t, g.AllowN("pat", 4), "the refused call counted nothing")
+	assert.Contains(t, g.Allow("pat").Error(), "You have captured 10 pages in the last minute. Try again in 50 seconds.")
+	err = g.AllowN("jo", 11)
+	require.Error(t, err)
+	assert.Equal(t, "This call draws 11 pages, and you can capture at most 10 in a minute. Ask for fewer pages.", err.Error())
+	now = now.Add(time.Minute)
+	require.NoError(t, g.AllowN("pat", 10))
+}

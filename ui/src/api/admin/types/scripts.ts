@@ -39,6 +39,9 @@ export interface LibraryUse {
   display_name: string;
   owner_email: string;
   version: number;
+  /** The library's newest saved version, and whether this script loads an older one (#3252). */
+  latest?: number;
+  behind?: boolean;
 }
 
 // ScriptVersion is one immutable snapshot with its author and the roles they

@@ -136,7 +136,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	linkfilter.Install(listFilter(svc, reg, isAdmin))
 	history := &timeline.Service{Projects: svc, Histories: linkable, DB: p.DB(), RunsKeptDays: int(p.Config().Scripts.RunRetention().Hours() / hoursPerDay)}
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
+	works := work(p, svc, reg, isAdmin)
 	(&projecttool.Tool{
+		Work:       works,
 		Service:    svc,
 		Secrets:    finder,
 		Timeline:   history,
@@ -148,6 +150,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Service:  svc,
 		Secrets:  finder,
 		Timeline: history,
+		Work:     works,
 		Actor:    func(r *http.Request) (project.Actor, bool) { return actorOf(r.Context(), reg, isAdmin) },
 		External: func(r *http.Request, email string) bool {
 			return external(r.Context(), email)

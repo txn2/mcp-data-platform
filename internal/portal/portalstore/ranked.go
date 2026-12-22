@@ -55,7 +55,7 @@ func (s *postgresAssetStore) SearchReach(ctx context.Context, q portaldomain.Ran
 		Reach: q.Reach, ContentType: q.ContentType, Tags: q.Tags, Owners: q.Owners,
 		Status: q.Status, Verified: q.Verified, StarredBy: q.StarredBy, Narrow: q.Narrow,
 	}
-	return s.rank(ctx, filter, rankQuery{text: q.QueryText, emb: q.Embedding, limit: q.Limit, offset: q.Offset})
+	return s.rank(ctx, filter, rankQuery{text: q.QueryText, emb: q.Embedding, limit: q.Limit, offset: q.Offset, typed: true})
 }
 
 // rankedCandidates is the listing's own statement over filter, selecting what
@@ -90,15 +90,17 @@ func (s *postgresAssetStore) rank(ctx context.Context, filter portaldomain.Asset
 	})
 }
 
-// rankQuery is what a search asks a ranking for.
+// rankQuery is what a search asks a ranking for. typed is a search a person
+// types in the portal, which also matches the starts of words (#3251).
 type rankQuery struct {
 	text          string
 	emb           []float32
 	limit, offset int
+	typed         bool
 }
 
 func (q rankQuery) ranking(candidates string, args []any) sqlrank.Ranking {
-	return sqlrank.Ranking{Candidates: candidates, Args: args, QueryText: q.text, Embedding: q.emb, Limit: q.limit, Offset: q.offset}
+	return sqlrank.Ranking{Candidates: candidates, Args: args, QueryText: q.text, Embedding: q.emb, Limit: q.limit, Offset: q.offset, Prefix: q.typed}
 }
 
 // pageRows reads a ranked page's rows and pairs each with its score.
@@ -231,7 +233,7 @@ func (s *postgresCollectionStore) SearchCollectionReach(ctx context.Context, q p
 	if !q.Reach.Identified() || strings.TrimSpace(q.QueryText) == "" {
 		return []portaldomain.ScoredCollection{}, 0, nil
 	}
-	return s.rank(ctx, portaldomain.CollectionFilter{Reach: q.Reach, Owners: q.Owners}, rankQuery{text: q.QueryText, emb: q.Embedding, limit: q.Limit, offset: q.Offset})
+	return s.rank(ctx, portaldomain.CollectionFilter{Reach: q.Reach, Owners: q.Owners}, rankQuery{text: q.QueryText, emb: q.Embedding, limit: q.Limit, offset: q.Offset, typed: true})
 }
 
 // collectionCandidates is the collection listing's own statement over filter,

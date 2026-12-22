@@ -679,6 +679,90 @@ list();
 Publish them at the site's root (`index.html`, `editor.js`). A richer text box is a
 library the page loads; the platform cleans whatever HTML it produces.
 
+## Showing an editor a draft
+
+An editor wants to see a draft before it goes live. There are two ways, and
+they cost different things. This page builds the first one completely; the
+second is described here with what to change.
+
+| | A preview environment | A preview in the editor |
+|---|---|---|
+| What the editor sees | The whole page, exactly as the site renders it: layout, menus, listings, feed | The record alone, drawn beside the form with the site's stylesheet and the record's main template |
+| When it updates | After each save, once the platform renders the preview folder | While the editor types, before any save |
+| What it costs | An environment in the site's promotion line: every release is promoted through `preview` on its way to `prod`, or an environment you use for something else is taken over | No environment. It is not the whole page, and its markup is a copy of the template that can drift from the site |
+| Choose it when | Editors must check the page in its real surroundings, or a few seconds after a save is quick enough | Editors want to see what they write as they write it, and checking the whole page on the live site after publishing is acceptable |
+
+**The cost of a preview environment.** A site's environments form one line,
+`dev` then `preview` then `prod`, and a release reaches `prod` only through each
+one before it. A preview environment therefore adds a promote to every release,
+including releases that change nothing an editor sees. Using an environment that
+already has another purpose (a `stage` for testers) mixes drafts into it. A draft
+also appears there only once it is saved.
+
+**The cost of a preview in the editor.** It draws one record, not the page around
+it, so a listing, a menu or the feed is not shown. Its markup is a copy of the
+record's template, so a release that changes `post.html` needs the same change in
+the editor. Load the stylesheet from the site rather than keeping a copy, so the
+styles at least can never drift.
+
+### A preview in the editor, in place of the preview environment
+
+Change three things in the example above:
+
+1. **Section 1:** create no `preview` folder and no `preview` environment. The site
+   keeps `dev` and `prod`.
+2. **Section 4:** in `save`, remove the line `write("preview", key, record)`. A save
+   only stores the draft.
+3. **Section 5:** add the preview pane to the editor. In `editor/index.html`, after
+   the form, add
+   `<iframe id="preview" title="Preview of the open record" sandbox=""></iframe>`
+   and `<script type="module" src="/preview.js"></script>`, change the body's
+   `grid-template-columns` to `minmax(12rem, 1fr) 2fr 2fr`, change the save message
+   to "Saved. It is not yet published.", and publish this file beside the others:
+
+```javascript editor/preview.js
+// preview.js: draws the open record beside the form while it is typed, with the site's own stylesheet.
+// The stylesheet comes from the site, never from a copy, so the preview cannot drift from the site's styles.
+const SITE = "https://www.example.com";
+const form = document.getElementById("form");
+const frame = document.getElementById("preview");
+
+// Text an editor typed, made safe to put inside HTML.
+function text(value) {
+  return String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// The record's main template, post.html, written out for the preview. Keep it in step with post.html.
+function page(r) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<link rel="stylesheet" href="' + SITE + '/site.css"></head><body><main><article>' +
+    "<h1>" + text(r.title) + "</h1>" +
+    "<p><time>" + text(r.date) + "</time> by " + text(r.author) + " in " + text(r.section) + "</p>" +
+    r.body +
+    "</article></main></body></html>";
+}
+
+function draw() {
+  const record = {};
+  for (const f of ["title", "date", "section", "author", "body"]) record[f] = form[f].value;
+  frame.srcdoc = page(record);
+}
+
+form.addEventListener("input", draw);
+form.addEventListener("reset", () => setTimeout(draw));
+draw();
+```
+
+What an editor types never runs. The title, date, author and section are escaped
+by `text()`. The text is HTML by design, so it is drawn inside an iframe whose
+`sandbox` attribute is empty: no script in it runs, it cannot reach the editor's
+page or its sign-in, and a form in it cannot submit. A record holding
+`<script>alert(1)</script>` shows nothing and runs nothing. The published page is
+cleaned by the platform as before.
+
+To keep the preview environment, do nothing: the example above is complete as
+written.
+
 ## How the environments line up
 
 Four sets of environments meet in a CMS: the editor site's, the application's,

@@ -106,3 +106,15 @@ func TestResult_ARunThatWaits(t *testing.T) {
 	assert.NotContains(t, on, "files")
 	assert.NotContains(t, on, "data")
 }
+
+// An event run names the event it was for by the event's own id and the
+// environment it ran in; one in the last environment names none (#3255).
+func TestSummary_AnEventRunNamesItsEnvironment(t *testing.T) {
+	sc := &script.Script{Name: "orders-sync"}
+	dev := Summary(sc, &script.Run{Status: script.RunStatusSucceeded, Version: 9, EventSource: "orders", EventID: "evt_1", Environment: "dev"})
+	assert.Equal(t, "dev", dev["environment"])
+	assert.Equal(t, "evt_1", dev["event_id"])
+	assert.Equal(t, 9, dev["version"])
+	last := Summary(sc, &script.Run{Status: script.RunStatusSucceeded, Version: 8, EventSource: "orders", EventID: "evt_1"})
+	assert.NotContains(t, last, "environment")
+}

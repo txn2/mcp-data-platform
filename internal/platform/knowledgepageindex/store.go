@@ -34,12 +34,13 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 var errNotIndexable = errors.New("knowledgepageindex: page missing or deleted")
 
 // indexablePage is the predicate for a page the consumer owes a vector set: live,
+// not a project's epic or work item (#3259), which no knowledge search answers,
 // and carrying at least one field the embed text is composed from. A page with no
 // indexable text at all can never produce a chunk, so counting it as owed would
 // make the reconciler re-enqueue it on every sweep forever. Shared by FindGaps and
 // Coverage so the gap query and the coverage report cannot disagree about what
 // "expected" means.
-const indexablePage = `deleted_at IS NULL AND (title <> '' OR body <> '' OR tags <> '[]'::jsonb)`
+const indexablePage = `deleted_at IS NULL AND work_kind IS NULL AND (title <> '' OR body <> '' OR tags <> '[]'::jsonb)`
 
 // itemID names one chunk of a page within the indexjobs framework's flat item
 // namespace: "<page id>:<chunk index>". The framework never parses it; only this
