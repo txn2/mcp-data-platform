@@ -177,6 +177,17 @@ func (s *Store) StartRun(ctx context.Context, op string, r NewRun) error {
 		return fmt.Errorf("starting the %s run: %w", op, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// The binding first, the order Apply and Clear take their locks in: marking
+	// the items first deadlocked with a Clear that held the binding and waited
+	// on the items. A binding cleared meanwhile starts no run.
+	var bound int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM integration_bindings WHERE operation = $1 FOR UPDATE`, op).Scan(&bound)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("starting the %s run: %w", op, ErrNotBound)
+	}
+	if err != nil {
+		return fmt.Errorf("starting the %s run: %w", op, err)
+	}
 	if err := markItems(ctx, tx, op, r); err != nil {
 		return err
 	}

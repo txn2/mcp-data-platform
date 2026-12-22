@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Acceptance for #3259: a project's epics and work items. A person reads and
@@ -46,7 +47,7 @@ func newWork3259(t *testing.T, name string) *work3259 {
 	w.id = project2892(t, w.lead, name, "")
 	// A key of its own, so a reference names this project's item and no other
 	// project the owner leads in the suite.
-	w.key = fmt.Sprintf("A%s", unique1579()[:7])
+	w.key = fmt.Sprintf("A%07d", time.Now().UnixNano()%10_000_000)
 	if got := w.do(t, "set_key", map[string]any{"key": w.key}); got["key"] != w.key {
 		t.Fatalf("set_key answered %v", got)
 	}

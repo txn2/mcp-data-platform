@@ -194,3 +194,53 @@ func TestStore_ApplyAndClearDoNotDeadlock_RealDB(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM integration_items WHERE operation = $1`, OpSiteRouting).Scan(&left))
 	assert.Zero(t, left, "the cleared items stay cleared")
 }
+
+// A Clear holding the binding row while a pass starts a run deletes the items
+// without deadlocking, because StartRun takes the binding first, as Apply and
+// Clear do; the run then finds the binding gone and starts nothing. Before the
+// fix StartRun marked the item rows first and the two waited on each other.
+func TestStore_StartRunAndClearDoNotDeadlock_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	scripts := scriptstore.New(db)
+	sc := &script.Script{Name: "ingress-routes", Source: "INTEGRATION = \"site_routing\"\n\ndef route(req):\n    return {}\n", OwnerEmail: "ops@example.com", Enabled: true}
+	require.NoError(t, scripts.Create(ctx, sc, script.Author{Email: "ops@example.com", Roles: []string{"admin"}}))
+	v, err := scripts.GetVersion(ctx, sc.ID, sc.Version)
+	require.NoError(t, err)
+	s := &Store{DB: db}
+	_, err = s.Bind(ctx, OpSiteRouting, sc.ID, 900, "ops@example.com")
+	require.NoError(t, err)
+	spec, _ := SpecOf(OpSiteRouting)
+	item := Item{Key: "a.example.com", Entry: map[string]any{"hostname": "a.example.com"}}
+	run := func(id string, r NewRun) NewRun {
+		r.ID, r.ScriptID, r.VersionID, r.Version, r.Approver, r.Roles = id, sc.ID, v.ID, v.Version, "ops@example.com", []string{"admin"}
+		r.Call = RunCall(spec, Request{Reason: ReasonChange})
+		r.Reason = ReasonChange
+		return r
+	}
+	require.NoError(t, s.StartRun(ctx, OpSiteRouting, run("run-1", NewRun{Added: []Item{item}})))
+
+	// Clear's first step, held open: the binding is locked.
+	clear, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = clear.Rollback() }()
+	_, err = clear.ExecContext(ctx, `DELETE FROM integration_bindings WHERE operation = $1`, OpSiteRouting)
+	require.NoError(t, err)
+
+	started := make(chan error, 1)
+	go func() { started <- s.StartRun(ctx, OpSiteRouting, run("run-2", NewRun{Removed: []string{item.Key}})) }()
+	require.Eventually(t, func() bool {
+		var waiting int
+		_ = db.QueryRowContext(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted`).Scan(&waiting)
+		return waiting > 0
+	}, 10*time.Second, 20*time.Millisecond, "StartRun never waited on the binding")
+	_, err = clear.ExecContext(ctx, `DELETE FROM integration_items WHERE operation = $1`, OpSiteRouting)
+	require.NoError(t, err, "Clear deadlocked with StartRun")
+	require.NoError(t, clear.Commit())
+	require.ErrorIs(t, <-started, ErrNotBound, "a run for a cleared binding")
+	var left, queued int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM integration_items WHERE operation = $1`, OpSiteRouting).Scan(&left))
+	assert.Zero(t, left, "the cleared items stay cleared")
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM script_runs WHERE id = 'run-2'`).Scan(&queued))
+	assert.Zero(t, queued, "no run is queued for a cleared binding")
+}
