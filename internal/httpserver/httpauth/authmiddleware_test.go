@@ -304,7 +304,7 @@ func TestRequireAuthWithOAuth(t *testing.T) {
 
 		handler.ServeHTTP(rr, req)
 
-		if extractedToken != "my-oauth-token" { //nolint:gosec // G101: test fixture, not a credential
+		if extractedToken != "my-oauth-token" {
 			t.Errorf("expected token 'my-oauth-token', got %q", extractedToken)
 		}
 	})

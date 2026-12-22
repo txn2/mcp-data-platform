@@ -173,12 +173,22 @@ type FileMatches struct {
 }
 
 // Page is which page of a search across a tree to answer (#2979): Offset
-// matches skipped, in path order, and the Release a first page answered, so
+// matches, or blocks of whole lines, skipped, in path order, and the Release a first page answered, so
 // the pages of one search never mix releases; 0 reads the one the
 // environment serves.
 type Page struct {
 	Offset  int
 	Release int
+}
+
+// Reach is how many of one file's matches a page of limit needs: those before
+// it, its own, and one more to say another page follows. A file searched to
+// limit alone gave a page none of its matches past that (#3239).
+func (p Page) Reach(limit int) int {
+	if limit <= 0 {
+		limit = textpatch.DefaultLocateLimit
+	}
+	return p.Offset + limit + 1
 }
 
 // TreeMatches is a search across a tree. FilesSkipped counts what was not
@@ -269,5 +279,32 @@ func ChangedPaths(base, target []site.File) []string {
 	for _, f := range changed {
 		out = append(out, f.Path)
 	}
+	return out
+}
+
+// Index is files by path.
+func Index(files []site.File) map[string]site.File {
+	index := make(map[string]site.File, len(files))
+	for _, f := range files {
+		index[f.Path] = f
+	}
+	return index
+}
+
+// Files is a release's files beneath a folder prefix, the whole tree for "",
+// sorted by path, with the files written from the release's own record.
+func Files(rel *site.Release, files []site.File, prefix string) []site.File {
+	out := make([]site.File, 0, len(files))
+	for _, name := range []string{site.RedirectsFile, site.HeadersFile, site.ApplicationFile} {
+		if text, contentType, present := rel.DataFile(name); present && strings.HasPrefix(name, prefix) {
+			out = append(out, site.File{Path: name, ContentType: contentType, Size: int64(len(text))})
+		}
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, prefix) {
+			out = append(out, f)
+		}
+	}
+	slices.SortFunc(out, func(a, b site.File) int { return strings.Compare(a.Path, b.Path) })
 	return out
 }

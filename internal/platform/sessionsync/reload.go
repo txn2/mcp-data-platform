@@ -18,9 +18,9 @@ import (
 // "notifications/") makes the separation obvious in logs.
 const (
 	reloadMethodConnection = "platform/reload/connection"
-	reloadMethodCatalog    = "platform/reload/catalog" //nolint:gosec // event method name, not a credential
-	reloadMethodPersona    = "platform/reload/persona" //nolint:gosec // event method name, not a credential
-	reloadMethodAPIKey     = "platform/reload/apikey"  //nolint:gosec // event method name, not a credential
+	reloadMethodCatalog    = "platform/reload/catalog"
+	reloadMethodPersona    = "platform/reload/persona"
+	reloadMethodAPIKey     = "platform/reload/apikey"
 	// reloadMethodResync is never published over the channel: the reload
 	// broadcaster raises it locally when its LISTEN connection comes back,
 	// because every event a peer sent while it was down is lost and is not

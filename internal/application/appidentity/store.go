@@ -182,7 +182,7 @@ func (s *PostgresStore) takeSignIn(ctx context.Context, stateHash string, now ti
 		RETURNING state_hash, binder_hash, application_id, environment, host, nonce, verifier, return_to, expires_at`, stateHash).
 		Scan(&p.StateHash, &p.BinderHash, &p.ApplicationID, &p.Environment, &p.Host, &p.Nonce, &p.Verifier, &p.ReturnTo, &p.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil //nolint:nilnil // none waiting
+		return nil, nil //nolint:nilnil // an empty queue is an answer, not a failure
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the sign-in: %w", err)

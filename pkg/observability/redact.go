@@ -23,13 +23,13 @@ const redactedEmail = "[email]"
 // quoted value in an error is the caller's or the data's: the column a query
 // could not resolve, the row value a cast refused, the key a lookup missed.
 //
-//nolint:gochecknoglobals // a compiled pattern is immutable configuration.
+// A compiled pattern is immutable configuration.
 var quotedLiteral = regexp.MustCompile("'[^']*'|\"[^\"]*\"|`[^`]*`")
 
 // emailAddress matches an email address in free text so a person's address
 // never leaves the platform on a span, whatever layer put it in the message.
 //
-//nolint:gochecknoglobals // a compiled pattern is immutable configuration.
+// A compiled pattern is immutable configuration.
 var emailAddress = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
 
 // RedactMessage returns the form of an error message that may leave the

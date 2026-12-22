@@ -35,7 +35,7 @@ import { apiKnowledgeHandlers } from "./handlers/apiKnowledge";
 import { apiBrowseHandlers } from "./handlers/apis";
 import { userHandlers } from "./handlers/users";
 import { peopleHandlers } from "./handlers/people";
-import { connectionInstanceHandlers } from "./handlers/connections";
+import { connectionInstanceHandlers, withSavedConfigs } from "./handlers/connections";
 import { appdbHandlers } from "./handlers/appdb";
 import { applicationHandlers } from "./handlers/applications";
 import { projectHandlers } from "./handlers/projects";
@@ -1837,7 +1837,7 @@ export const handlers = [
   }),
 
   http.get(`${ADMIN_BASE}/connection-instances/effective`, () => {
-    return HttpResponse.json([
+    return HttpResponse.json(withSavedConfigs([
       // One that sends a secret with no value yet, and one that does not (#3199).
       ...mockShippingConnections(waitingSecrets()),
       {
@@ -2106,7 +2106,7 @@ export const handlers = [
         created_by: "admin@example.com",
         updated_at: new Date(Date.now() - 2 * 86400000).toISOString(),
       },
-    ]);
+    ]));
   }),
 
   http.get(`${ADMIN_BASE}/knowledge/insights/stats`, () => {

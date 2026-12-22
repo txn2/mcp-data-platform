@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -341,5 +342,28 @@ func TestParseConfig_RefusesTheJWTBearerGrant(t *testing.T) {
 	const want = `gateway: oauth.grant "jwt_bearer" not supported`
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %q, want it to contain %q", err, want)
+	}
+}
+
+// TestParseConfig_RefusesThePKCEKey: an mcp connection refuses oauth_pkce
+// whatever its value or auth mode, at the top level or in the oauth block.
+func TestParseConfig_RefusesThePKCEKey(t *testing.T) {
+	t.Parallel()
+	for name, extra := range map[string]map[string]any{
+		"false":           {"oauth_pkce": false},
+		"true":            {"oauth_pkce": true},
+		"text":            {"oauth_pkce": "false"},
+		"null":            {"oauth_pkce": nil},
+		"nested":          {"oauth": map[string]any{"pkce": false}},
+		"nested long key": {"oauth": map[string]any{"oauth_pkce": false}},
+	} {
+		for _, mode := range []string{AuthModeNone, AuthModeOAuth} {
+			cfg := map[string]any{"endpoint": "https://mcp.example.com", "auth_mode": mode}
+			maps.Copy(cfg, extra)
+			_, err := ParseConfig(cfg)
+			if err == nil || !strings.Contains(err.Error(), "oauth_pkce is not available on an mcp connection") {
+				t.Errorf("%s with auth_mode %s: %v", name, mode, err)
+			}
+		}
 	}
 }

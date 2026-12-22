@@ -71,7 +71,7 @@ func (s *Store) EnsureMonthlyPartitions(ctx context.Context, monthsAhead int) er
 		// inputs are operator- or model-supplied, so SQL string formatting
 		// is safe here.
 		// #nosec G201 -- inputs are time.Format outputs, not user input
-		stmt := fmt.Sprintf(createPartitionTemplate, //nolint:gosec // G201: inputs are time.Format outputs, not user input
+		stmt := fmt.Sprintf(createPartitionTemplate,
 			name,
 			from.Format(partitionDateSQLLayout),
 			to.Format(partitionDateSQLLayout),

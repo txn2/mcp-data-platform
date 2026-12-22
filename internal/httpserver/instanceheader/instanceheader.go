@@ -41,7 +41,7 @@ func Name(hostname, addr string) string {
 
 // HostName is Name for this process.
 func HostName(addr string) string {
-	hostname, _ := os.Hostname() //nolint:errcheck // Name substitutes a placeholder for an unreported hostname
+	hostname, _ := os.Hostname()
 	return Name(hostname, addr)
 }
 

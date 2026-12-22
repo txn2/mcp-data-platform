@@ -39,5 +39,9 @@ const ConfigSchemaPropertiesJSON = `{
   "oauth_endpoint_auth_style": {
     "type": "string",
     "description": "How the client credentials are presented at the token endpoint."
+  },
+  "oauth_pkce": {
+    "type": "boolean",
+    "description": "Whether an authorization_code sign-in uses PKCE. Defaults to true. Set false only for a provider that refuses PKCE from a web app. An mcp connection refuses the key: MCP authorization requires PKCE."
   }
 }`

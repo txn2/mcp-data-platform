@@ -48,7 +48,7 @@ func (c *fakeCollections) GetCollection(_ context.Context, id string) (*prompt.C
 	if c.getErr != nil {
 		return nil, c.getErr
 	}
-	return c.cols[id], nil //nolint:nilnil // interface contract
+	return c.cols[id], nil
 }
 
 func (c *fakeCollections) ListCollections(context.Context) ([]prompt.Collection, error) {

@@ -64,7 +64,7 @@ func folderDescription(ctx context.Context, deps Deps, claims *Claims, f NewFold
 }
 
 // FolderDescription reads the description stored on a folder's row.
-func (s *postgresStore) FolderDescription(ctx context.Context, lib ScopeFilter, path string) (string, error) { //nolint:revive // interface impl
+func (s *postgresStore) FolderDescription(ctx context.Context, lib ScopeFilter, path string) (string, error) {
 	var desc string
 	err := s.db.QueryRowContext(ctx, `SELECT description FROM resource_folders
 		WHERE scope = $1 AND COALESCE(scope_id, '') = $2 AND path = $3`,
@@ -84,7 +84,7 @@ func (s *postgresStore) FolderDescription(ctx context.Context, lib ScopeFilter, 
 // the folder read the old description, the queue keeps no second job for a
 // folder while one runs, and an empty summary is what the reconciler reads as
 // an entry still owed.
-func (s *postgresStore) DescribeFolder(ctx context.Context, lib ScopeFilter, path, description string) error { //nolint:revive // interface impl
+func (s *postgresStore) DescribeFolder(ctx context.Context, lib ScopeFilter, path, description string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE resource_folders SET description = $4, summary_text = ''
 		WHERE scope = $1 AND COALESCE(scope_id, '') = $2 AND path = $3`,
 		string(lib.Scope), lib.ScopeID, path, description)

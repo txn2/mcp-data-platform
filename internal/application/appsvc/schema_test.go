@@ -265,3 +265,20 @@ def main():
 	_, err = svc.AddPart(ctx, jane, "shop", application.KindScript, scriptA)
 	require.NoError(t, err)
 }
+
+// TestAddScript_RefusedWhenItsSourceCannotBeRead: a script whose source could
+// not be read has not been checked, so it is not added (#2714).
+func TestAddScript_RefusedWhenItsSourceCannotBeRead(t *testing.T) {
+	svc, _, scripts, _, _ := fixture()
+	ctx := context.Background()
+	_, err := svc.Create(ctx, jane, application.Application{Name: "shop", Connection: "orders", Schema: "shop"})
+	require.NoError(t, err)
+
+	scripts.failVersion = errors.New("connection dropped")
+	_, err = svc.AddPart(ctx, jane, "shop", application.KindScript, scriptA)
+	require.ErrorIs(t, err, scripts.failVersion)
+
+	scripts.failVersion = nil
+	_, err = svc.AddPart(ctx, jane, "shop", application.KindScript, scriptA)
+	require.NoError(t, err)
+}

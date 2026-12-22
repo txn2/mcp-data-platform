@@ -77,7 +77,7 @@ func TestDo_ReportsWhichConnectionFailedToAuthenticate(t *testing.T) {
 		Name: "slack-bot", BaseURL: srv.URL, Client: srv.Client(),
 		Auth: fixedAuth{err: errors.New("token endpoint unreachable")},
 	})
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody) //nolint:errcheck // fixed inputs
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody)
 	resp, err := u.Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()
@@ -95,7 +95,7 @@ func TestDo_BoundsARequestCarryingNoDeadline(t *testing.T) {
 		Name: "slow", BaseURL: srv.URL, Client: srv.Client(),
 		Auth: fixedAuth{token: "t"}, CallTimeout: 50 * time.Millisecond,
 	})
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody) //nolint:errcheck // fixed inputs
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody)
 
 	start := time.Now()
 	resp, err := u.Do(req)
@@ -119,7 +119,7 @@ func TestDo_KeepsTheBodyReadableAfterItReturns(t *testing.T) {
 		Name: "ok", BaseURL: srv.URL, Client: srv.Client(),
 		Auth: fixedAuth{token: "t"}, CallTimeout: time.Minute,
 	})
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody) //nolint:errcheck // fixed inputs
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody)
 	resp, err := u.Do(req)
 	if err != nil {
 		t.Fatalf("Do: %v", err)
@@ -144,7 +144,7 @@ func TestDo_LeavesACallersOwnDeadlineAlone(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody) //nolint:errcheck // fixed inputs
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
 	resp, err := u.Do(req)
 	if err != nil {
 		t.Fatalf("Do: %v", err)
@@ -160,7 +160,7 @@ func TestDo_ReportsAnUnreachableUpstream(t *testing.T) {
 		Name: "gone", BaseURL: "http://127.0.0.1:1", Client: http.DefaultClient,
 		Auth: fixedAuth{token: "t"}, CallTimeout: time.Second,
 	})
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://127.0.0.1:1", http.NoBody) //nolint:errcheck // fixed inputs
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://127.0.0.1:1", http.NoBody)
 	resp, err := u.Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()
@@ -200,7 +200,7 @@ func TestDo_UnreachableErrorNamesNoQueryKey(t *testing.T) {
 	client := srv.Client()
 	srv.Close()
 	u := New(Config{Name: "chat", BaseURL: base, Client: client, Auth: queryAuth{key: "k3y-2358-notify"}})
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, base+"/send", http.NoBody) //nolint:errcheck // fixed inputs
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, base+"/send", http.NoBody)
 	resp, err := u.Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()

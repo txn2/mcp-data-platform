@@ -125,7 +125,7 @@ func TestPageReferences_ASlugIsStoredAsTheID(t *testing.T) {
 func TestApplyKnowledgeSchema_TakesPageEdits(t *testing.T) {
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(applyKnowledgeSchema, &schema))
-	props := schema["properties"].(map[string]any)["page"].(map[string]any)["properties"].(map[string]any) //nolint:errcheck,forcetypeassert // a wrong shape fails the test
+	props := schema["properties"].(map[string]any)["page"].(map[string]any)["properties"].(map[string]any) //nolint:errcheck // a wrong shape fails the test
 	for _, name := range []string{"id", "edits", "base_version", "slug"} {
 		assert.Contains(t, props, name)
 	}

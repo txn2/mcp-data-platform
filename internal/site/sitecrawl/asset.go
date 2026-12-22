@@ -70,7 +70,7 @@ func (r *run) fetchAsset(ctx context.Context, p, query string) error {
 	}
 	if err != nil {
 		r.skip(p, err.Error())
-		return nil //nolint:nilerr // a file that cannot be fetched is reported, not fatal
+		return nil
 	}
 	defer func() { _ = res.Body.Close() }()
 	return r.store(p, res)

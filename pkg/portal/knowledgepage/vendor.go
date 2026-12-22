@@ -26,7 +26,7 @@ type VendorAccess struct {
 // one process-wide decision, installed once at startup, because every store
 // instance the platform builds serves the same callers.
 //
-//nolint:gochecknoglobals // one process-wide decision, like the outbound recorder
+// One process-wide decision, like the outbound recorder.
 var vendorScope atomic.Pointer[func(context.Context) VendorAccess]
 
 // SetVendorScope installs the per-request decision every page read applies.
@@ -59,7 +59,7 @@ type ProjectAccess struct {
 // projectScope decides, per request, which projects' pages the caller sees,
 // installed once at startup like vendorScope.
 //
-//nolint:gochecknoglobals // one process-wide decision, like vendorScope
+// One process-wide decision, like vendorScope.
 var projectScope atomic.Pointer[func(context.Context) ProjectAccess]
 
 // SetProjectScope installs the per-request decision every page read applies
@@ -114,6 +114,18 @@ func vendorPredicate(ctx context.Context, n int) (clause string, args []any) {
 		args = append(args, pq.Array(p.Projects))
 	}
 	return clause, args
+}
+
+// ReadableJoined is vendorPredicate for a statement that reads something kept
+// on a page: whether the page idColumn names is one the caller may read, or nil
+// when they read every page. A null idColumn, which names no page, passes.
+// idColumn is a column name the calling store writes, never caller input.
+func ReadableJoined(ctx context.Context, idColumn string) sq.Sqlizer {
+	qb := sq.Select("1").From("portal_knowledge_pages").Where("portal_knowledge_pages.id = " + idColumn)
+	if vendorAccessFor(ctx).All && projectAccessFor(ctx).All {
+		return nil
+	}
+	return sq.Or{sq.Expr(idColumn + " IS NULL"), sq.Expr("EXISTS (?)", vendorFilter(ctx, qb))}
 }
 
 // VendorAuthor is the author a vendor page's versions carry: the catalog it

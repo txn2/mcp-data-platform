@@ -18,7 +18,7 @@ import (
 // current is the platform's one Metrics, installed by the observability layer
 // before any operation runs; nil records nothing.
 //
-//nolint:gochecknoglobals // the one process-wide recorder, like outbound's and the global tracer provider
+// The one process-wide recorder, like outbound's and the global tracer provider.
 var current atomic.Pointer[observability.Metrics]
 
 // SetMetrics installs the recorder. Nil-safe; a nil recorder records nothing.

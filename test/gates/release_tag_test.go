@@ -179,6 +179,42 @@ func TestReleaseTag_PreviousIsTheLastFinalRelease(t *testing.T) {
 	}
 }
 
+// TestReleaseTag_LastIsTheReleaseThisTreeComesAfter: an upgrade to a tree
+// starts from the last final release it contains (#2715). On that release's
+// own commit it is the one before, unless the tree has changes on top.
+func TestReleaseTag_LastIsTheReleaseThisTreeComesAfter(t *testing.T) {
+	root, _ := releaseRepo(t)
+	wantLast := func(when, want string) {
+		t.Helper()
+		out, ok := runScript(t, root, []string{releaseTagScript, "last"}, nil)
+		if !ok || strings.TrimSpace(out) != want {
+			t.Errorf("%s, last = %q, want %s", when, out, want)
+		}
+	}
+	require(t, os.WriteFile(filepath.Join(root, "tracked.txt"), []byte("released\n"), 0o600))
+	runIn(t, root, "git", "add", "tracked.txt")
+	runIn(t, root, "git", "-c", "user.name=gate", "-c", "user.email=gate@example.com", "commit", "-q", "-m", "tracked")
+	wantLast("after the candidates", "v1.138.2")
+	runIn(t, root, "git", "tag", "v1.139.0")
+	wantLast("on the commit of v1.139.0", "v1.138.2")
+	require(t, os.WriteFile(filepath.Join(root, "tracked.txt"), []byte("changed on top\n"), 0o600))
+	wantLast("with changes on top of v1.139.0", "v1.139.0")
+}
+
+// TestUpgradeRunsBeforeEveryRelease: the release job waits on the upgrade
+// from the last release (#2715).
+func TestUpgradeRunsBeforeEveryRelease(t *testing.T) {
+	repo, err := filepath.Abs(filepath.Join("..", ".."))
+	require(t, err)
+	raw, err := os.ReadFile(filepath.Join(repo, ".github", "workflows", "release.yml")) // #nosec G304 -- the repository's own workflow
+	require(t, err)
+	for _, want := range []string{"    needs: [upgrade]\n", "make surface-check", "make upgrade-test"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("release.yml lacks %q", want)
+		}
+	}
+}
+
 // TestAcceptanceReleaseGate_MeasuresFromTheLastFinalRelease is #2012's gate
 // acceptance: with v1.138.2, v1.139.0-rc1 and v1.139.0-rc2 in the history, the
 // release gate measures from v1.138.2, so an acceptance file changed before the

@@ -273,7 +273,7 @@ func (p *ResourcesProvider) content(ctx context.Context, res *resource.Resource,
 	body, _, err := p.blobs.GetObject(ctx, p.bucket, res.S3Key)
 	if err != nil {
 		slog.Warn("resource fetch: content read failed; returning metadata only",
-			"resource_id", res.ID, "error", err) //nolint:gosec // structured slog of a store error
+			"resource_id", res.ID, "error", err)
 		doc.Note = "This file's content could not be read just now. Its record is below; " + readByURI(res)
 		return nil
 	}
@@ -517,7 +517,7 @@ func (p *ResourcesProvider) folderHits(ctx context.Context, q Query) []Hit {
 		Limit:     q.Limit,
 	})
 	if err != nil {
-		slog.WarnContext(ctx, "resource search: folder entries unavailable", "error", err) //nolint:gosec // structured slog of a store error
+		slog.WarnContext(ctx, "resource search: folder entries unavailable", "error", err)
 		return nil
 	}
 	hits := make([]Hit, 0, len(folders))

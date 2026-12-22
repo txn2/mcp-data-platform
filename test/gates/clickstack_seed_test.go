@@ -402,7 +402,7 @@ func TestSeed_DashboardGrid(t *testing.T) {
 		t.Fatalf("%d dashboards, want 8", len(files))
 	}
 	for _, f := range files {
-		b, err := os.ReadFile(filepath.Clean(f)) //nolint:gosec // the repository's own definitions
+		b, err := os.ReadFile(filepath.Clean(f))
 		require(t, err)
 		var d struct {
 			Name  string

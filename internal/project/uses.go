@@ -47,7 +47,7 @@ type Uses struct {
 }
 
 // workKinds are the kinds whose items use other things.
-var workKinds = []string{KindAutomation, KindApplication, KindSite} //nolint:gochecknoglobals // a fixed list
+var workKinds = []string{KindAutomation, KindApplication, KindSite} // a fixed list
 
 // linkedKey marks a context resolving the items linked to a project its
 // reader opens.

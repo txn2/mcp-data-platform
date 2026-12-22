@@ -293,7 +293,7 @@ func New(ctx context.Context, cfg Config) (*Handle, error) {
 		// cancelCleanup escapes via h.stateCleanup: the caller invokes it at
 		// lifecycle stop (StateStoreCleanup), and the error defer invokes it on a
 		// failed construction, so it is never dropped.
-		cleanupCtx, cancelCleanup := context.WithCancel(context.Background()) //nolint:gosec // G118: cancel is retained on the Handle and invoked by the caller / error defer, not leaked.
+		cleanupCtx, cancelCleanup := context.WithCancel(context.Background())
 		server.StartCleanupRoutine(cleanupCtx, time.Minute)
 		h.stateCleanup = cancelCleanup
 		slog.InfoContext(ctx, "OAuth state store: memory (single-replica)")

@@ -38,7 +38,7 @@ type ShareSource interface {
 
 var (
 	mu sync.RWMutex
-	//nolint:gochecknoglobals // installed once at startup, the way the outbound metrics are.
+	// Installed once at startup, the way the outbound metrics are.
 	installed struct {
 		grants Source
 		shares ShareSource

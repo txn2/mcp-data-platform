@@ -54,7 +54,7 @@ type Runner struct {
 	configured *SourceConfig
 
 	mu     sync.Mutex
-	ctx    context.Context //nolint:containedctx // the lifetime of the runs started by requests
+	ctx    context.Context // the lifetime of the runs started by requests
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }

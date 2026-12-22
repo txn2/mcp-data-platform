@@ -25,7 +25,7 @@ type Link struct {
 // first.
 type Source func(ctx context.Context, catalog string) []Link
 
-//nolint:gochecknoglobals // one process-wide source, installed at startup
+// One process-wide source, installed at startup.
 var source atomic.Pointer[Source]
 
 // Set installs where vendor pages are read from; nil removes it.

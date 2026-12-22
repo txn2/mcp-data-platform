@@ -74,3 +74,24 @@ test.describe("Connection viewer — both OAuth vocabularies on one connection",
     ).toBeVisible();
   });
 });
+
+test.describe("Connection editor — PKCE", () => {
+  test("turning it off saves, reloads as off and shows on the status card", async ({
+    page,
+  }) => {
+    await openConnection(page, "acme-billing-api");
+    await expect(page.getByText("OAuth status")).toBeVisible();
+    await expect(page.getByText("PKCE off")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const pkce = page.getByRole("switch", { name: "Use PKCE" });
+    await expect(pkce).toBeChecked();
+    await pkce.click();
+    await expect(pkce).not.toBeChecked();
+    await page.getByRole("button", { name: /^Save/ }).first().click();
+
+    await expect(page.getByText("PKCE off")).toBeVisible();
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    await expect(page.getByRole("switch", { name: "Use PKCE" })).not.toBeChecked();
+  });
+});

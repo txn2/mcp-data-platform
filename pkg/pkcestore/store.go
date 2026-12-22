@@ -51,8 +51,13 @@ type State struct {
 	// Connection is the name of the connection the flow authenticates.
 	Connection string
 	// CodeVerifier is the PKCE verifier paired with the challenge sent
-	// to the provider; encrypted at rest by the Postgres store.
+	// to the provider; encrypted at rest by the Postgres store. Empty when
+	// WithoutPKCE.
 	CodeVerifier string
+	// WithoutPKCE records that the sign-in was started without PKCE, so the
+	// callback finishes it the same way whatever the connection says by then
+	// (#3238). False for a row an older replica wrote.
+	WithoutPKCE bool
 	// StartedBy identifies the admin who initiated the flow (for audit).
 	StartedBy string
 	// CreatedAt is when oauth-start recorded the hold; drives GC expiry.

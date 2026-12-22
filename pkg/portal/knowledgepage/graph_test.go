@@ -34,7 +34,7 @@ func TestStore_ListEntityRefsForPages(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer db.Close()                                    //nolint:errcheck // test cleanup
-		store := NewPostgresStoreSearcher(db).(GraphReader) //nolint:errcheck,forcetypeassert // concrete store implements GraphReader
+		store := NewPostgresStoreSearcher(db).(GraphReader) //nolint:errcheck // concrete store implements GraphReader
 
 		rows := sqlmock.NewRows([]string{
 			"id", "page_id", "target_type", "asset_id", "prompt_id", "collection_id", "ref_page_id",

@@ -42,8 +42,6 @@ const methodReport = "REPORT"
 // accepts. Restricting the set keeps the tool's blast radius bounded and
 // avoids servicing exotic methods (TRACE, CONNECT) that the model has
 // no legitimate reason to call.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
 var supportedMethods = map[string]bool{
 	http.MethodGet:    true,
 	http.MethodPost:   true,

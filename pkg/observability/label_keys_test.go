@@ -21,7 +21,7 @@ import (
 // id, a request id, a URL, a raw error or a caller-chosen name is none of
 // those and belongs on a span or an audit row.
 //
-//nolint:gochecknoglobals // test fixture: the approved set the gate reads.
+// Test fixture: the approved set the gate reads.
 var approvedLabelKeys = map[string]string{
 	"tool":              "the registered tool set, plus one value for a name nothing registers",
 	"toolkit_kind":      "the toolkit kinds the platform ships",
@@ -79,7 +79,7 @@ var approvedLabelKeys = map[string]string{
 // attributeConstructors are the attribute package functions whose first
 // argument is a label key.
 //
-//nolint:gochecknoglobals // test fixture.
+// Test fixture.
 var attributeConstructors = map[string]bool{
 	"String": true, "Int": true, "Int64": true, "Bool": true, "Float64": true,
 	"StringSlice": true, "Key": true,

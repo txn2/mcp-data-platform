@@ -292,7 +292,7 @@ func TestSetCookie_CarriesTheHostPrefixWhenItCan(t *testing.T) {
 	cfg := &CookieConfig{Key: testKey(), Secure: true}
 	rec := httptest.NewRecorder()
 	SetCookie(rec, cfg, "token")
-	c := rec.Result().Cookies()[0] //nolint:bodyclose // a recorder's result has no body to close
+	c := rec.Result().Cookies()[0]
 	if c.Name != hostPrefix+DefaultCookieName {
 		t.Errorf("Name = %q", c.Name)
 	}

@@ -34,7 +34,7 @@ func (b bucketClient) ListObjects(_ context.Context, _, _, _ string, _ int32, _ 
 	return out, nil
 }
 
-func (b bucketClient) GetObjectRange(_ context.Context, _, key string, offset, length int64) (*s3client.ObjectContent, error) { //nolint:revive // argument-limit: the upstream s3client interface fixes the arity
+func (b bucketClient) GetObjectRange(_ context.Context, _, key string, offset, length int64) (*s3client.ObjectContent, error) {
 	if b.getErr != nil {
 		return nil, b.getErr
 	}

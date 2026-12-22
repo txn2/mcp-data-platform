@@ -25,7 +25,7 @@ const InstrumentationScope = "github.com/txn2/mcp-data-platform"
 // start spans unconditionally. The OTel noop span is safe to End, set
 // attributes on, and record errors against — all are no-ops.
 //
-//nolint:gochecknoglobals // a process-wide immutable no-op tracer is the idiomatic OTel fallback.
+// A process-wide immutable no-op tracer is the idiomatic OTel fallback.
 var noopTracer = noop.NewTracerProvider().Tracer(InstrumentationScope)
 
 // Tracer owns the OTel TracerProvider and OTLP exporter for distributed

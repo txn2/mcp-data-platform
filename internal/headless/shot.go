@@ -145,7 +145,7 @@ func (rs *render) pair(ctx context.Context, session, expr, what string) (x, y fl
 	if err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: expr, keyReturnByValue: true}, &res); err != nil {
 		return 0, 0, err
 	}
-	if len(res.Result.Value) != 2 { //nolint:mnd // the two numbers asked for
+	if len(res.Result.Value) != 2 { // the two numbers asked for
 		return 0, 0, errors.New("headless: the page did not report " + what)
 	}
 	return res.Result.Value[0], res.Result.Value[1], nil

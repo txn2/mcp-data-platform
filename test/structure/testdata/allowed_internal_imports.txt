@@ -3138,6 +3138,7 @@ internal/portal/sharelink -> internal/portal/portaldomain
 internal/portal/sharelink -> pkg/prompt
 internal/portal/threadreach -> internal/portal/access
 internal/portal/threadreach -> internal/portal/portaldomain
+internal/portal/threadreach -> pkg/middleware
 internal/portal/threadreach -> pkg/portal/knowledgepage
 internal/portal/threadreach -> pkg/portal/mention
 internal/portal/threadreach -> pkg/prompt
@@ -4082,6 +4083,7 @@ pkg/portal/s3adapter -> internal/objectobs
 pkg/portal/s3adapter -> pkg/observability
 pkg/portal/shareaccess -> internal/personaname
 pkg/portal/shareguest -> internal/wirejson
+pkg/portal/threads -> pkg/portal/knowledgepage
 pkg/portal/threads -> pkg/portal/mention
 pkg/prompt/attachserve -> internal/refscheme
 pkg/prompt/attachserve -> pkg/contenttype

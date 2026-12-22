@@ -326,8 +326,9 @@ func moveDestination(remainder string, e Edit, index int, syntax Syntax) (int, e
 	}
 }
 
-// Match is one hit reported by Locate: enough to copy a verbatim anchor out of
-// the context window without reading the document.
+// Match is one hit reported by Locate, or one block of them when the query asks
+// for whole lines (reportBlocks): enough to copy a verbatim anchor out of the
+// context window without reading the document.
 type Match struct {
 	// Line is the 1-based line the match starts on.
 	Line int `json:"line"`
@@ -340,9 +341,9 @@ type Match struct {
 	// anchor when the match alone would be ambiguous. Empty when the query
 	// asks for whole lines instead.
 	Context string `json:"context,omitempty"`
-	// Lines are the match's whole lines and the lines around them, with
-	// their numbers, when the query sets ContextLines (#3011): a line is
-	// copied whole into a patch "find" anchor.
+	// Lines are the block's whole lines, those of its hits and the ones
+	// around them, with their numbers, when the query sets ContextLines
+	// (#3011): a line is copied whole into a patch "find" anchor.
 	Lines []Line `json:"lines,omitempty"`
 }
 
@@ -351,13 +352,17 @@ type Line struct {
 	// Number is the 1-based line number.
 	Number int    `json:"number"`
 	Text   string `json:"text"`
+	// Offsets are the byte offsets of the hits on the line, empty on a line
+	// that is only context (#3239). A hit that spans lines is on each of them.
+	Offsets []int `json:"offsets,omitempty"`
 }
 
 // LocateResult reports every hit for a search, and how many there were in
 // total, which is the number that tells an agent whether an anchor is safe.
 type LocateResult struct {
-	// Count is the number of matches found, up to the match cap. Truncated
-	// reports whether the scan or the reported list stopped short.
+	// Count is the number of occurrences found, up to the match cap, however
+	// many blocks report them. Truncated reports whether the scan or the
+	// reported list stopped short.
 	Count   int     `json:"count"`
 	Matches []Match `json:"matches"`
 	// Truncated is true when more hits exist than the reported list carries,
@@ -379,11 +384,11 @@ type LocateQuery struct {
 	// ContextBytes is how much text to include around each hit; 0 uses
 	// DefaultContextBytes.
 	ContextBytes int
-	// ContextLines, when set, reports each hit as its whole lines plus this
-	// many whole lines before and after (0 to MaxContextLines), in place of
-	// the byte window (#3011).
+	// ContextLines, when set, reports blocks of whole lines, the hits' own
+	// and this many before and after (0 to MaxContextLines), in place of
+	// each hit's byte window (#3011, #3239).
 	ContextLines *int
-	// Limit caps the reported matches; 0 uses DefaultLocateLimit. Count
+	// Limit caps the reported matches, or blocks; 0 uses DefaultLocateLimit. Count
 	// always reports the true total up to the match cap.
 	Limit int
 }
@@ -439,30 +444,24 @@ func Locate(body string, q LocateQuery, opts Options) (LocateResult, error) {
 	if limit <= 0 {
 		limit = DefaultLocateLimit
 	}
-	return LocateResult{
-		Count:     len(spans),
-		Matches:   reportMatches(body, spans[:min(limit, len(spans))], secs, q),
-		Truncated: capped || len(spans) > limit,
-	}, nil
+	out := LocateResult{Count: len(spans)}
+	total := len(spans)
+	if q.ContextLines != nil {
+		out.Matches, total = reportBlocks(body, spans, secs, *q.ContextLines, limit)
+	} else {
+		out.Matches = reportMatches(body, spans[:min(limit, len(spans))], secs, q.ContextBytes)
+	}
+	out.Truncated = capped || total > limit
+	return out, nil
 }
 
-// reportMatches is each span's line, section, and its context: the byte
-// window, or its whole lines when the query sets ContextLines.
-func reportMatches(body string, spans []span, secs []Section, q LocateQuery) []Match {
-	var lines []string
-	if q.ContextLines != nil {
-		// A final line break ends the last line; it does not start another.
-		lines = strings.Split(strings.TrimSuffix(body, newline), newline)
-	}
+// reportMatches is each span's line and section, and the byte window around it.
+func reportMatches(body string, spans []span, secs []Section, width int) []Match {
 	out := make([]Match, 0, len(spans))
 	for _, s := range spans {
-		m := Match{Line: lineAt(body, s.start), Offset: s.start, Section: sectionAt(secs, s.start)}
-		if lines != nil {
-			m.Lines = matchLines(lines, m.Line, lineAt(body, max(s.start, s.end-1)), *q.ContextLines)
-		} else {
-			m.Context = contextWindow(body, s, q.ContextBytes)
-		}
-		out = append(out, m)
+		out = append(out, Match{
+			Line: lineAt(body, s.start), Offset: s.start, Section: sectionAt(secs, s.start), Context: contextWindow(body, s, width),
+		})
 	}
 	return out
 }
@@ -475,17 +474,6 @@ func validateContextLines(n *int) error {
 	return newError(CodeBadEdit, -1,
 		fmt.Sprintf("Pass context_lines from 0 to %d, or leave it out for a window of context_bytes.", MaxContextLines),
 		"context_lines %d is outside 0 to %d", *n, MaxContextLines)
-}
-
-// matchLines is the whole lines from first to last (1-based) and around
-// lines on each side, within the document.
-func matchLines(lines []string, first, last, around int) []Line {
-	from, to := max(1, first-around), min(len(lines), last+around)
-	out := make([]Line, 0, to-from+1)
-	for n := from; n <= to; n++ {
-		out = append(out, Line{Number: n, Text: lines[n-1]})
-	}
-	return out
 }
 
 // contextWindow returns the text around a match, expanded to rune boundaries

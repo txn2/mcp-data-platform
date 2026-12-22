@@ -84,7 +84,7 @@ type Poller struct {
 	stop   chan struct{}
 	wg     sync.WaitGroup
 	// runCtx bounds the re-reads under way, ended by Stop.
-	runCtx    context.Context //nolint:containedctx // the background re-reads' lifetime
+	runCtx    context.Context // the background re-reads' lifetime
 	runCancel context.CancelFunc
 
 	mu   sync.Mutex

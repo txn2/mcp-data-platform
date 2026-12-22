@@ -248,8 +248,6 @@ func NewNoopChangesetStore() ChangesetStore {
 
 // noopChangesetStore is a no-op implementation of ChangesetStore.
 // All methods are no-ops; GetChangeset returns "changeset not found".
-//
-//nolint:revive // interface implementation methods on unexported type need no doc comments
 type noopChangesetStore struct{}
 
 func (*noopChangesetStore) InsertChangeset(_ context.Context, _ Changeset) error { return nil } //nolint:revive // interface impl

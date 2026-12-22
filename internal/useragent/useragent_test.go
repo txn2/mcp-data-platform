@@ -53,7 +53,7 @@ func echoUserAgent(t *testing.T) *httptest.Server {
 // answered with.
 func fetch(t *testing.T, client *http.Client, req *http.Request) string {
 	t.Helper()
-	resp, err := client.Do(req) //nolint:gosec // test code; the URL is the httptest server the test started
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}

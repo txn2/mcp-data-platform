@@ -202,6 +202,8 @@ export interface ConnectionOAuthStatus {
   authenticated_by?: string;
   authenticated_at?: string;
   needs_reauth?: boolean;
+  // True when the connection signs in without PKCE (oauth_pkce false).
+  pkce_off?: boolean;
   last_revocation?: {
     occurred_at: string;
     reason?: string;

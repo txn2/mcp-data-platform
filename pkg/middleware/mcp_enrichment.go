@@ -89,7 +89,7 @@ func enrichToolResult(ctx context.Context, enricher *semanticEnricher, req mcp.R
 
 	toolName, extractErr := extractToolName(req)
 	if extractErr != nil {
-		return result, nil //nolint:nilerr // enrichment is best-effort; skip if tool name extraction fails
+		return result, nil
 	}
 
 	// Export tools (trino_export, api_export, ...) return asset metadata

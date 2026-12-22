@@ -102,7 +102,7 @@ func buildFolderSearch(q SearchQuery) (query string, args []any) {
 			folderFTS, tsq, scopeWhere, folderFTS, tsq, limit)
 		return "(" + vecArm + ") UNION ALL (" + lexArm + ")", args
 	}
-	scopeWhere, scopeArgs, _ := scopeVisibilityWhere(q.Scopes, 2) //nolint:mnd // after $1 text
+	scopeWhere, scopeArgs, _ := scopeVisibilityWhere(q.Scopes, 2) // after $1 text
 	args = append([]any{q.QueryText}, scopeArgs...)
 	// Any word of the query matches (#2838).
 	tsq := ftsquery.AnyWord("$1")

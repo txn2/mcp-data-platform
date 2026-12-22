@@ -60,8 +60,6 @@ func requireUnmarshalJSON(t *testing.T, text string) map[string]any {
 }
 
 // requireQueryContextEntry extracts query_context[urn] from enriched result content.
-//
-//nolint:unparam // urn varies by test case even if current callers use the same constant
 func requireQueryContextEntry(t *testing.T, result *mcp.CallToolResult, urn string) map[string]any {
 	t.Helper()
 	tc := requireTextContent(t, result)
@@ -424,7 +422,7 @@ func (m *mockSemanticProvider) SearchTables(ctx context.Context, filter semantic
 	if m.searchTablesFunc != nil {
 		return m.searchTablesFunc(ctx, filter)
 	}
-	return nil, nil //nolint:nilnil // test mock returns zero values
+	return nil, nil
 }
 
 func (m *mockSemanticProvider) GetCuratedQueryCount(ctx context.Context, urn string) (int, error) {
@@ -459,7 +457,7 @@ func (m *mockQueryProvider) GetTableAvailability(ctx context.Context, urn string
 }
 
 func (*mockQueryProvider) GetQueryExamples(_ context.Context, _ string) ([]query.Example, error) {
-	return nil, nil //nolint:nilnil // test mock returns zero values
+	return nil, nil
 }
 
 func (*mockQueryProvider) GetExecutionContext(_ context.Context, _ []string) (*query.ExecutionContext, error) {
@@ -2158,7 +2156,7 @@ func TestEnrichTrinoResult_ColumnFiltering(t *testing.T) {
 
 		enriched, err := testEnricher(provider, true).enrichTrinoResult(context.Background(), result, request, nil)
 		requireNoErr(t, err)
-		requireContentLen(t, enriched, 2) //nolint:mnd // original + enrichment
+		requireContentLen(t, enriched, 2) // original + enrichment
 
 		tc := requireTextContent(t, enriched)
 		data := requireUnmarshalJSON(t, tc.Text)
@@ -2193,7 +2191,7 @@ func TestEnrichTrinoResult_ColumnFiltering(t *testing.T) {
 
 		enriched, err := testEnricher(provider, false).enrichTrinoResult(context.Background(), result, request, nil)
 		requireNoErr(t, err)
-		requireContentLen(t, enriched, 2) //nolint:mnd // original + enrichment
+		requireContentLen(t, enriched, 2) // original + enrichment
 
 		tc := requireTextContent(t, enriched)
 		data := requireUnmarshalJSON(t, tc.Text)
@@ -2218,7 +2216,7 @@ func TestEnrichTrinoResult_ColumnFiltering(t *testing.T) {
 
 		enriched, err := testEnricher(provider, true).enrichTrinoResult(context.Background(), result, request, nil)
 		requireNoErr(t, err)
-		requireContentLen(t, enriched, 2) //nolint:mnd // original + enrichment
+		requireContentLen(t, enriched, 2) // original + enrichment
 
 		tc := requireTextContent(t, enriched)
 		data := requireUnmarshalJSON(t, tc.Text)

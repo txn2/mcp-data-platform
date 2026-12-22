@@ -2730,7 +2730,7 @@ func TestInjectToolkitPlatformConfig(t *testing.T) {
 		}}
 		p.injectToolkitPlatformConfig()
 
-		instanceCfg, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any)["primary"].(map[string]any) //nolint:errcheck // test assertion chain
+		instanceCfg, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any)["primary"].(map[string]any)
 		if !ok {
 			t.Fatal("unexpected config structure")
 		}
@@ -2788,12 +2788,12 @@ func TestInjectToolkitPlatformConfig(t *testing.T) {
 		}}
 		p.injectToolkitPlatformConfig()
 
-		instances, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any) //nolint:errcheck // test assertion chain
+		instances, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any)
 		if !ok {
 			t.Fatal("unexpected config structure")
 		}
 		for name, v := range instances {
-			instanceCfg, castOK := v.(map[string]any) //nolint:errcheck // test assertion chain
+			instanceCfg, castOK := v.(map[string]any)
 			if !castOK {
 				t.Fatalf("instance %q: unexpected type", name)
 			}
@@ -2819,18 +2819,18 @@ func TestInjectToolkitPlatformConfig(t *testing.T) {
 		}}
 		p.injectToolkitPlatformConfig()
 
-		instances, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any) //nolint:errcheck // test assertion chain
+		instances, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any)
 		if !ok {
 			t.Fatal("unexpected config structure")
 		}
-		legacyCfg, ok := instances["legacy"].(map[string]any) //nolint:errcheck // test assertion chain
+		legacyCfg, ok := instances["legacy"].(map[string]any)
 		if !ok {
 			t.Fatal("legacy instance config not found")
 		}
 		if got, _ := legacyCfg["progress_enabled"].(bool); got {
 			t.Error("legacy instance's explicit progress_enabled: false was overwritten by the platform default")
 		}
-		defaultCfg, ok := instances["default"].(map[string]any) //nolint:errcheck // test assertion chain
+		defaultCfg, ok := instances["default"].(map[string]any)
 		if !ok {
 			t.Fatal("default instance config not found")
 		}
@@ -2854,7 +2854,7 @@ func TestInjectToolkitPlatformConfig(t *testing.T) {
 		// Should not panic when an instance is not a map.
 		p.injectToolkitPlatformConfig()
 
-		validCfg, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any)["valid"].(map[string]any) //nolint:errcheck // test assertion chain
+		validCfg, ok := p.config.Toolkits["trino"].(map[string]any)["instances"].(map[string]any)["valid"].(map[string]any)
 		if !ok {
 			t.Fatal("unexpected config structure")
 		}

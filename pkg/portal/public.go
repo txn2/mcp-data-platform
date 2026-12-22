@@ -219,7 +219,7 @@ type publicAssetData struct {
 	ServeFromURL bool
 }
 
-func (h *Handler) renderAssetViewer(w http.ResponseWriter, r *http.Request, pad publicAssetData, share *Share, portalURL string) { //nolint:revive // clear param naming
+func (h *Handler) renderAssetViewer(w http.ResponseWriter, r *http.Request, pad publicAssetData, share *Share, portalURL string) {
 	asset := pad.Asset
 
 	// Build download URL for the public viewer.
@@ -645,7 +645,7 @@ func (h *Handler) publicCollectionView(w http.ResponseWriter, r *http.Request, s
 		thumbSize = thumbSizeLarge
 	}
 
-	collJSON, _ := wirejson.Marshal(map[string]any{ //nolint:errcheck // string map marshaling cannot fail
+	collJSON, _ := wirejson.Marshal(map[string]any{
 		"id":            coll.ID,
 		colName:         coll.Name,
 		colDescription:  coll.Description,

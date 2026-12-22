@@ -22,8 +22,6 @@ import (
 // closed schema does not conflict with it.
 
 // Discover is the JSON Schema for the api_discover tool input.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var Discover = json.RawMessage(`{
   "type": "object",
   "required": ["connection"],
@@ -141,8 +139,6 @@ const findSchemaProperties = `
 // query/headers/body and adds the portal-asset metadata fields
 // (name, description, tags, idempotency_key, create_public_link)
 // matched to trino_export's surface.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var Export = json.RawMessage(`{
   "type": "object",
   "required": ["connection", "name"],
@@ -224,8 +220,6 @@ var Export = json.RawMessage(`{
 }`)
 
 // Invoke is the JSON Schema for the api_invoke_endpoint tool input.
-//
-//nolint:gochecknoglobals // MCP tool schema must be a package-level var
 var Invoke = json.RawMessage(`{
   "type": "object",
   "required": ["connection"],

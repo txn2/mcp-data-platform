@@ -81,7 +81,7 @@ const mapUploadsPrefix = "maps/uploads/"
 // out: no row records them one by one (a compaction window records its prefix),
 // so there is nothing to compare a segment with.
 //
-//nolint:gochecknoglobals // a read-only list.
+// A read-only list.
 var reconciled = []string{
 	observability.StoragePurposePortalAssets,
 	observability.StoragePurposeExports,

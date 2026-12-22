@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 )
 
@@ -252,8 +253,8 @@ type ThreadFilter struct {
 	TargetCollectionIDs []string
 	TargetPromptIDs     []string
 	// IncludeKnowledgePages adds the threads on every knowledge page that is
-	// not deleted to the target-id OR group: a page is open to everyone
-	// signed in (#2908).
+	// not deleted to the target-id OR group (#2908). Whatever the filter, a
+	// thread on a page the caller may not read is never listed.
 	IncludeKnowledgePages bool
 	// IncludeStandalone adds standalone-channel threads to the target-id OR group
 	// (used by the agent feedback feed, which spans the caller's artifacts AND the
@@ -429,7 +430,7 @@ func (s *postgresThreadStore) ListThreads(ctx context.Context, filter ThreadFilt
 		return nil, 0, err
 	}
 
-	qb := applyThreadFilter(psq.Select(
+	qb := onReadablePages(ctx, applyThreadFilter(psq.Select(
 		aliasedThreadColumns("t"),
 		"COALESCE(e.event_count, 0)",
 		"COALESCE(e.last_event_at, t.created_at)",
@@ -445,7 +446,7 @@ func (s *postgresThreadStore) ListThreads(ctx context.Context, filter ThreadFilt
 			          WHERE thread_id = t.id AND deleted_at IS NULL AND COALESCE(body, '') <> ''
 			          ORDER BY created_at, id LIMIT 1) AS first_body
 			FROM portal_thread_events WHERE thread_id = t.id
-		) e ON TRUE`), filter).
+		) e ON TRUE`), filter)).
 		Where(sq.Eq{"t.deleted_at": nil}).
 		OrderBy("t.updated_at DESC").
 		Limit(uint64(filter.EffectiveLimit())) // #nosec G115 -- EffectiveLimit is clamped to [defaultThreadLimit, maxThreadLimit], always positive
@@ -480,7 +481,7 @@ func (s *postgresThreadStore) ListThreads(ctx context.Context, filter ThreadFilt
 }
 
 func (s *postgresThreadStore) countThreads(ctx context.Context, filter ThreadFilter) (int, error) {
-	qb := applyThreadFilter(psq.Select("COUNT(*)").From("portal_threads t"), filter).
+	qb := onReadablePages(ctx, applyThreadFilter(psq.Select("COUNT(*)").From("portal_threads t"), filter)).
 		Where(sq.Eq{"t.deleted_at": nil})
 	query, args, err := qb.ToSql()
 	if err != nil {
@@ -783,7 +784,7 @@ type ValidationResponse struct {
 // validation_state to validated/disputed, appends a validation_result event
 // (carrying the result and reason), and — when disputed — re-opens the thread so
 // it returns to the practitioner's worklist. All in one transaction.
-func (s *postgresThreadStore) RespondValidation(ctx context.Context, id string, resp ValidationResponse, actorID, actorEmail string) error { //nolint:revive // interface impl
+func (s *postgresThreadStore) RespondValidation(ctx context.Context, id string, resp ValidationResponse, actorID, actorEmail string) error {
 	// Defense in depth: the column has no DB CHECK, so reject any result other
 	// than the two terminal outcomes before it reaches validation_state.
 	if resp.Result != ValidationStateValidated && resp.Result != ValidationStateDisputed {
@@ -844,13 +845,13 @@ func validationResultMetadata(resp ValidationResponse) json.RawMessage {
 	if resp.Reason != "" {
 		m["reason"] = resp.Reason
 	}
-	b, _ := json.Marshal(m) //nolint:errcheck // map of strings cannot fail
+	b, _ := json.Marshal(m)
 	return b
 }
 
 // insightLinkedMetadata builds the JSON metadata for an insight_linked event.
 func insightLinkedMetadata(insightID string) json.RawMessage {
-	b, _ := json.Marshal(map[string]string{"insight_id": insightID}) //nolint:errcheck // map of strings cannot fail
+	b, _ := json.Marshal(map[string]string{"insight_id": insightID})
 	return b
 }
 
@@ -898,7 +899,7 @@ const maxSigners = 1000
 // Signoffs returns the distinct people who left an approval (signoff) event
 // on any thread targeting the given asset/collection (Phase 3 / #603). The
 // caller counts the ones that are stakeholders: the "N" in "N of M approved".
-func (s *postgresThreadStore) Signoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) ([]Signer, error) { //nolint:revive // interface impl
+func (s *postgresThreadStore) Signoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) ([]Signer, error) {
 	column, err := targetColumn(targetType)
 	if err != nil {
 		return nil, err
@@ -994,6 +995,16 @@ func applyThreadFilter(qb sq.SelectBuilder, f ThreadFilter) sq.SelectBuilder {
 	qb = applyThreadActivityAfterFilter(qb, f)
 	if or := threadTargetIDsCond(f); or != nil {
 		qb = qb.Where(or)
+	}
+	return qb
+}
+
+// onReadablePages leaves out the threads on knowledge pages the caller on ctx
+// may not read, by the rule every page read applies (knowledgepage), so a list
+// and its total agree with what the caller can open.
+func onReadablePages(ctx context.Context, qb sq.SelectBuilder) sq.SelectBuilder {
+	if readable := knowledgepage.ReadableJoined(ctx, "t.knowledge_page_id"); readable != nil {
+		return qb.Where(readable)
 	}
 	return qb
 }
@@ -1243,7 +1254,7 @@ func statusChangeEventType(newStatus string) string {
 }
 
 func statusChangeMetadata(oldStatus, newStatus string) json.RawMessage {
-	b, _ := json.Marshal(map[string]string{"old_status": oldStatus, "new_status": newStatus}) //nolint:errcheck // map of strings cannot fail
+	b, _ := json.Marshal(map[string]string{"old_status": oldStatus, "new_status": newStatus})
 	return b
 }
 

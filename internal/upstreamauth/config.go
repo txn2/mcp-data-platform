@@ -385,6 +385,8 @@ type OAuth2Config struct {
 	// often reject unknown parameters with invalid_request, so
 	// leave empty for those.
 	Prompt string
+	// PKCEOff signs in without PKCE (oauth_pkce false, #3238).
+	PKCEOff bool
 	// UnstatedTokenLifetime is how long an access token whose response
 	// carries no expires_in is reused before another is obtained, from
 	// oauth_token_lifetime; tokenexpiry.DefaultLifetime when the
@@ -756,6 +758,7 @@ func oauth2ConfigFromConnoauth(c connoauth.Config) OAuth2Config {
 		EndpointAuthStyle: style,
 		AuthorizationURL:  c.AuthorizationURL,
 		Prompt:            c.Prompt,
+		PKCEOff:           c.PKCEOff,
 	}
 }
 
@@ -783,6 +786,7 @@ func (c Config) ConnOAuthConfig() connoauth.Config {
 		Scopes:            c.OAuth2.Scopes,
 		EndpointAuthStyle: authStyle,
 		Prompt:            c.OAuth2.Prompt,
+		PKCEOff:           c.OAuth2.PKCEOff,
 		CABundlePEM:       c.TLSCABundlePEM,
 		SecretsFor:        c.ConnectionName,
 	}

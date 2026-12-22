@@ -26,8 +26,6 @@ const extWebDAVMethod = "x-webdav-method"
 // standard method and need no extension), i.e. supportedMethods minus the
 // standard pathItemMethods. TestWebdavVerbs_SubsetOfSupportedMethods fails
 // if this set drifts from that derivation.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
 var webdavVerbs = map[string]bool{
 	"PROPFIND": true,
 	"REPORT":   true,

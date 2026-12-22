@@ -202,7 +202,7 @@ func (h *Handler) notifyCreate(res *Resource) {
 // notifyDelete unregisters a deleted resource from MCP clients.
 func (h *Handler) notifyDelete(uri string) {
 	if h.deps.OnDelete != nil {
-		slog.Debug("resource handler: notifying delete") //nolint:gosec // removed URI from log to satisfy taint analysis
+		slog.Debug("resource handler: notifying delete")
 		h.deps.OnDelete(uri)
 	}
 }

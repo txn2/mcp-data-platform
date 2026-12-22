@@ -657,7 +657,7 @@ const deploymentCapRemedy = "Set limit to export a chosen subset, or split the q
 // Validation of max bounds is already done in validateExportInput; this
 // applies the values or falls back to defaults. The limit says who set it, so a
 // cut can be judged by it (#2057).
-func resolveExportLimits(input exportInput, cfg ExportConfig) (timeout time.Duration, limit exporttrunc.Limit) { //nolint:gocritic // named returns for clarity
+func resolveExportLimits(input exportInput, cfg ExportConfig) (timeout time.Duration, limit exporttrunc.Limit) {
 	timeout = cfg.DefaultTimeout
 	if input.TimeoutSeconds > 0 {
 		timeout = time.Duration(input.TimeoutSeconds) * time.Second
@@ -1037,7 +1037,7 @@ func exportError(msg string) *mcp.CallToolResult {
 	errObj := struct {
 		Error string `json:"error"`
 	}{Error: msg}
-	data, _ := wirejson.Marshal(errObj) //nolint:errcheck // simple struct
+	data, _ := wirejson.Marshal(errObj)
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{
 			&mcp.TextContent{Text: string(data)},
@@ -1049,7 +1049,7 @@ func exportError(msg string) *mcp.CallToolResult {
 // exportSuccess returns a success result to the agent: the output as one JSON
 // text block, and the same value for the SDK to write as the structured result.
 func exportSuccess(out *exportOutput) (*mcp.CallToolResult, any, error) {
-	data, _ := wirejson.Marshal(out) //nolint:errcheck // simple struct
+	data, _ := wirejson.Marshal(out)
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{
 			&mcp.TextContent{Text: string(data)},

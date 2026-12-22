@@ -3,8 +3,6 @@ package sitesvc
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
@@ -111,7 +109,7 @@ func (s *Service) treeOf(ctx context.Context, st *site.Site, environment, tree s
 	if err != nil {
 		return nil, err
 	}
-	return &sourceTree{st: st, env: env, rel: rel, files: files, byPath: pathIndex(files)}, nil
+	return &sourceTree{st: st, env: env, rel: rel, files: files, byPath: sitetree.Index(files)}, nil
 }
 
 // servedFiles is one tree of the release env serves. What it serves is the
@@ -144,14 +142,6 @@ func (s *Service) openTree(ctx context.Context, actor Actor, ref site.Ref) (*sou
 		tree = site.TreeOutput
 	}
 	return s.treeOf(ctx, st, ref.Environment, tree)
-}
-
-func pathIndex(files []site.File) map[string]site.File {
-	index := make(map[string]site.File, len(files))
-	for _, f := range files {
-		index[f.Path] = f
-	}
-	return index
 }
 
 func filePath(ref site.Ref) (string, error) {
@@ -225,7 +215,7 @@ func (s *Service) Tree(ctx context.Context, actor Actor, ref site.Ref, offset, l
 	if err != nil {
 		return nil, err
 	}
-	matched := under(tree, ref.Path)
+	matched := sitetree.Files(tree.rel, tree.files, ref.Path)
 	if limit <= 0 || limit > DefaultTreeLimit {
 		limit = DefaultTreeLimit
 	}
@@ -234,23 +224,6 @@ func (s *Service) Tree(ctx context.Context, actor Actor, ref site.Ref, offset, l
 	return &TreeListing{
 		Environment: tree.env.Name, Release: tree.rel.Number, Files: matched[offset:end], Total: len(matched), Truncated: end < len(matched),
 	}, nil
-}
-
-// under is the tree's files beneath a folder prefix, the whole tree for "".
-func under(tree *sourceTree, prefix string) []site.File {
-	out := make([]site.File, 0, len(tree.files))
-	for _, name := range []string{redirectsFile, headersFile, site.ApplicationFile} {
-		if text, contentType, present := tree.rel.DataFile(name); present && strings.HasPrefix(name, prefix) {
-			out = append(out, site.File{Path: name, ContentType: contentType, Size: int64(len(text))})
-		}
-	}
-	for _, f := range tree.files {
-		if strings.HasPrefix(f.Path, prefix) {
-			out = append(out, f)
-		}
-	}
-	slices.SortFunc(out, func(a, b site.File) int { return strings.Compare(a.Path, b.Path) })
-	return out
 }
 
 // LocateTree searches every text file a tree or folder reference names. It
@@ -271,7 +244,9 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 	if _, err := textpatch.Locate("", q, textpatch.Options{}); err != nil {
 		return nil, err
 	}
-	files := under(tree, ref.Path)
+	files := sitetree.Files(tree.rel, tree.files, ref.Path)
+	limit := q.Limit
+	q.Limit = page.Reach(limit)
 	found := make([]*sitetree.FileMatches, len(files))
 	var scanned, skipped atomic.Int64
 	g, gctx := errgroup.WithContext(ctx)
@@ -295,7 +270,7 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 		return nil, err //nolint:wrapcheck // says which file
 	}
 	out := &sitetree.TreeMatches{Environment: tree.env.Name, Release: tree.rel.Number, FilesScanned: int(scanned.Load()), FilesSkipped: int(skipped.Load())}
-	out.CollectFrom(found, page.Offset, q.Limit)
+	out.CollectFrom(found, page.Offset, limit)
 	return out, nil
 }
 

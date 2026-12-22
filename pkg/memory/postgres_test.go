@@ -470,7 +470,7 @@ func TestPostgresStore_List_Pagination(t *testing.T) {
 
 	mock.ExpectQuery("SELECT COUNT").
 		WithArgs("analyst").
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(50)) //nolint:revive // test value
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(50))
 
 	rows := sqlmock.NewRows(memorySelectColumns).AddRow(
 		"mem-010", now, now, "user-abc", "analyst", DimensionKnowledge, "schema_entity",
@@ -488,7 +488,7 @@ func TestPostgresStore_List_Pagination(t *testing.T) {
 		Offset:  10,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 50, total) //nolint:revive // test value
+	assert.Equal(t, 50, total)
 	assert.Len(t, records, 1)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -911,7 +911,7 @@ func TestApplyFilter(t *testing.T) {
 		assert.Contains(t, query, "entity_urns")
 		assert.Contains(t, query, "created_at")
 		// 7 scalar filters + entity_urns JSON + since + until = 9 args.
-		assert.Len(t, args, 9) //nolint:revive // 9 is the expected count
+		assert.Len(t, args, 9)
 	})
 
 	t.Run("no filters", func(t *testing.T) {

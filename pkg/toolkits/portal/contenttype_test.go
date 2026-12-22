@@ -33,7 +33,7 @@ func saveAndGet(t *testing.T, store *inMemoryAssetStore, input saveAssetInput) *
 	require.False(t, result.IsError, "save_asset failed: %+v", result.Content)
 
 	var out saveAssetOutput
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &out))
 

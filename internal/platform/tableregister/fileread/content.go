@@ -187,7 +187,7 @@ func declaredColumns(cols []tabletype.Column, unsigned []tableparquet.Unsigned) 
 // failure the store returns is kept, so the caller can tell a read that failed
 // from a file the footer parse refused.
 type rangeReader struct {
-	ctx     context.Context //nolint:containedctx // an io.ReaderAt carries no context of its own
+	ctx     context.Context // an io.ReaderAt carries no context of its own
 	objects tablecsv.RangeGetter
 	bucket  string
 	key     string

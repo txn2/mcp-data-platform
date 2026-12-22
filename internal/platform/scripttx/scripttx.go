@@ -65,7 +65,7 @@ var OutsideEffects = map[string]bool{
 // holds whether a transaction's function is running, which Refuse reads.
 type Host struct {
 	// Ctx is the run's context.
-	Ctx context.Context //nolint:containedctx // the run's lifetime, which the retry pause reads
+	Ctx context.Context // the run's lifetime, which the retry pause reads
 	// Invoke issues one call where the run's calls go: the write barrier, the
 	// call, and the record of what it wrote.
 	Invoke func(b *starlark.Builtin, tool string, args map[string]any) (map[string]any, error)

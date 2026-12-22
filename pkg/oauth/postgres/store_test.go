@@ -17,7 +17,7 @@ import (
 
 const (
 	testClientID     = "test-client"
-	testClientSecret = "$2a$10$hashedsecret" //nolint:gosec // Test constant, not a real credential.
+	testClientSecret = "$2a$10$hashedsecret"
 	testClientName   = "Test Client"
 	testUserID       = "user-123"
 	testCodeValue    = "authcode-abc"
@@ -125,7 +125,7 @@ func TestCreateClient_UpsertOnConflict(t *testing.T) {
 
 	// Second insert with same client_id but updated fields succeeds (upsert)
 	updatedClient := testClient()
-	updatedClient.ClientSecret = "$2a$10$newsecret" //nolint:gosec // Test constant, not a real credential.
+	updatedClient.ClientSecret = "$2a$10$newsecret"
 	updatedClient.Name = "Updated Client"
 	updatedClient.RedirectURIs = []string{"http://localhost/callback", "http://localhost/new-callback"}
 

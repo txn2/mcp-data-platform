@@ -21,7 +21,7 @@ const kItem = "item"
 const pathSep = "/"
 
 // folderScopes are the libraries a resource folder's plain path may be in.
-var folderScopes = []string{ //nolint:gochecknoglobals // a fixed list
+var folderScopes = []string{ // a fixed list
 	string(resource.ScopeGlobal), string(resource.ScopePersona), string(resource.ScopeUser), string(resource.ScopeProject),
 }
 

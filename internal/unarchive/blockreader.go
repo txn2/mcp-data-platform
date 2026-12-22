@@ -16,7 +16,7 @@ const blockSize = 8 << 20
 // data and the headers at its start, and a stream read crosses from one block
 // into the next. It is used from one goroutine.
 type blockReader struct {
-	ctx    context.Context //nolint:containedctx // an io.ReaderAt carries no context of its own
+	ctx    context.Context // an io.ReaderAt carries no context of its own
 	src    Source
 	blocks [2]block
 	next   int

@@ -484,7 +484,7 @@ func fetchLogo(logoURL string) (body []byte, mediaType string, err error) {
 		return nil, "", fmt.Errorf("fetch: %w", err)
 	}
 	client := outbound.NewClient(outbound.Options{Kind: outbound.KindBranding, Timeout: logoFetchTimeout, CheckRedirect: outbound.FollowRedirects})
-	resp, err := client.Do(req) //nolint:gosec // URL comes from operator config, not user input
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, "", fmt.Errorf("fetch: %w", err)
 	}

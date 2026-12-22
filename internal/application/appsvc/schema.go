@@ -389,8 +389,11 @@ func (s *Service) staysInside(ctx context.Context, a *application.Application, s
 		return err
 	}
 	v, err := s.Scripts.GetVersion(ctx, sc.ID, sc.Version)
-	if err != nil || v == nil {
-		return nil //nolint:nilerr // a script with no readable version has nothing to check
+	if err != nil {
+		return fmt.Errorf("reading the script to check which schemas it uses: %w", err)
+	}
+	if v == nil {
+		return nil // no version, so no source that names a schema
 	}
 	for _, ref := range scriptflow.DataRefs(v.Source) {
 		if !s.onAppDB(ctx, ref) {

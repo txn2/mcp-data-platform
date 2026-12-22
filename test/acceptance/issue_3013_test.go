@@ -103,6 +103,28 @@ func invoke3013(t *testing.T, c *client, conn string) string {
 	return path
 }
 
+// reload3013 bounds the wait for a spec change to reach every replica. The one
+// that saved it serves it at once; the others when the reload announcement
+// arrives (#3230, docs/server/api-gateway.md), and a call can land on any.
+const reload3013 = 10 * time.Second
+
+// awaitPath3013 calls listOrders until the upstream is sent want.
+func awaitPath3013(t *testing.T, c *client, conn string, up *upstream3013, want string) {
+	t.Helper()
+	before := len(up.sent())
+	for deadline := time.Now().Add(reload3013); ; time.Sleep(100 * time.Millisecond) {
+		invoke3013(t, c, conn)
+		after := up.sent()
+		if len(after) > before && after[len(after)-1] == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("%s after the change the upstream is still sent %v; want %s", reload3013, after[before:], want)
+			return
+		}
+	}
+}
+
 func TestIssue3013_ARootBasePathResolvesOperationsToTheirOwnPaths(t *testing.T) {
 	c := connect(t)
 	_, conn, up := setup3013(t, c, "/")
@@ -123,10 +145,7 @@ func TestIssue3013_TheBasePathChangesAlone(t *testing.T) {
 	if !succeeded(status) {
 		t.Fatalf("PUT base_path alone: HTTP %d %v", status, body)
 	}
-	invoke3013(t, c, conn)
-	if !up.reached("/v2/orders") {
-		t.Errorf("after base_path /v2 the upstream was not sent /v2/orders: %v", up.sent())
-	}
+	awaitPath3013(t, c, conn, up, "/v2/orders")
 
 	// A title alone keeps the base path and the operation.
 	if status := c.restJSON(http.MethodPut, specRoute, map[string]any{"title": "Orders API"}); !succeeded(status) {
@@ -141,11 +160,7 @@ func TestIssue3013_TheBasePathChangesAlone(t *testing.T) {
 	if status := c.restJSON(http.MethodPut, specRoute, map[string]any{"base_path": ""}); !succeeded(status) {
 		t.Fatalf("PUT base_path cleared: HTTP %d", status)
 	}
-	before := len(up.sent())
-	invoke3013(t, c, conn)
-	if after := up.sent(); len(after) <= before || after[before] != "/orders" {
-		t.Errorf("with base_path cleared the upstream was sent %v; want /orders", after[before:])
-	}
+	awaitPath3013(t, c, conn, up, "/orders")
 }
 
 // A change to the metadata of a spec the catalog does not hold is refused,

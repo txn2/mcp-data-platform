@@ -322,10 +322,10 @@ func buildAssetSelect(filter portaldomain.AssetFilter) (query string, args []any
 		Where("deleted_at IS NULL").
 		OrderBy(filter.Order()...)
 	if limit := filter.EffectiveLimit(); limit > 0 {
-		qb = qb.Limit(uint64(limit)) //nolint:gosec // validated positive
+		qb = qb.Limit(uint64(limit))
 	}
 	if filter.Offset > 0 {
-		qb = qb.Offset(uint64(filter.Offset)) //nolint:gosec // validated positive
+		qb = qb.Offset(uint64(filter.Offset))
 	}
 	return qb.ToSql() //nolint:wrapcheck // rendered by the caller, which wraps
 }
@@ -349,7 +349,7 @@ func (s *postgresAssetStore) queryAssets(ctx context.Context, filter portaldomai
 		return nil, fmt.Errorf("building select query: %w", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, selectQuery, selectArgs...) //nolint:gosec // builder-generated query
+	rows, err := s.db.QueryContext(ctx, selectQuery, selectArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("querying assets: %w", err)
 	}
@@ -485,7 +485,7 @@ const appendProvenanceCaptureSQL = `
 // AppendProvenanceCapture records one more capture on an asset without
 // touching the captures already there or the asset's updated_at: what fed a
 // write is recorded by the write, not by a later edit of the row.
-func (s *postgresAssetStore) AppendProvenanceCapture(ctx context.Context, id string, capture portaldomain.ProvenanceCapture) error { //nolint:revive // interface impl
+func (s *postgresAssetStore) AppendProvenanceCapture(ctx context.Context, id string, capture portaldomain.ProvenanceCapture) error {
 	payload, err := json.Marshal([]portaldomain.ProvenanceCapture{capture})
 	if err != nil {
 		return fmt.Errorf("marshaling provenance capture: %w", err)
@@ -535,7 +535,7 @@ const listProvenanceCapturesSQL = `
 
 // ListProvenanceCaptures returns one page of an asset's captures, newest
 // first, and how many the asset holds in total.
-func (s *postgresAssetStore) ListProvenanceCaptures(ctx context.Context, id string, offset, limit int) ([]portaldomain.ProvenanceCapture, int, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) ListProvenanceCaptures(ctx context.Context, id string, offset, limit int) ([]portaldomain.ProvenanceCapture, int, error) {
 	offset, limit = portaldomain.ClampProvenancePage(offset, limit)
 
 	var total int
@@ -854,7 +854,7 @@ func (s *postgresShareStore) ListByPrompt(ctx context.Context, promptID string) 
 // ListSharedPromptsWithUser returns active (non-revoked, unexpired) prompt
 // shares targeting the given user id or email, most recent first. Only share
 // references are returned; the prompt bodies are fetched from the prompt store.
-func (s *postgresShareStore) ListSharedPromptsWithUser(ctx context.Context, userID, email string) ([]portaldomain.SharedPromptRef, error) { //nolint:revive // interface impl
+func (s *postgresShareStore) ListSharedPromptsWithUser(ctx context.Context, userID, email string) ([]portaldomain.SharedPromptRef, error) {
 	query := `
 		SELECT prompt_id, id, created_by, created_at, permission, shared_with_persona
 		FROM portal_shares
@@ -896,7 +896,7 @@ func (s *postgresShareStore) ListSharedPromptsWithUser(ctx context.Context, user
 // owner is the fallback for a legacy row with no recorded creator. The id
 // tiebreaker on the ordering keeps a page stable when two grants land in the
 // same instant.
-func (s *postgresShareStore) ListSharedWithUserSince(ctx context.Context, userID, email string, since time.Time, limit int) ([]portaldomain.SharedTargetRef, error) { //nolint:revive // interface impl
+func (s *postgresShareStore) ListSharedWithUserSince(ctx context.Context, userID, email string, since time.Time, limit int) ([]portaldomain.SharedTargetRef, error) {
 	if limit <= 0 {
 		limit = portaldomain.DefaultLimit
 	}
@@ -972,7 +972,7 @@ func (s *postgresShareStore) GetUserCollectionPermission(ctx context.Context, co
 // listing of collections asked one query per row before (#2740). The same
 // grants count as for one collection: a share to the caller's id, address or
 // persona, not revoked and not expired.
-func (s *postgresShareStore) GetUserCollectionPermissions(ctx context.Context, collectionIDs []string, userID, email string) (map[string]portaldomain.SharePermission, error) { //nolint:revive // interface impl
+func (s *postgresShareStore) GetUserCollectionPermissions(ctx context.Context, collectionIDs []string, userID, email string) (map[string]portaldomain.SharePermission, error) {
 	out := map[string]portaldomain.SharePermission{}
 	if len(collectionIDs) == 0 {
 		return out, nil
@@ -1029,7 +1029,7 @@ func buildActiveShareForTarget(column string) string {
 // whether to derive a viewer share — an existing editor must never be
 // downgraded, so editor shares sort first. targetType must be "asset" or
 // "collection"; any other value yields nil.
-func (s *postgresShareStore) GetActiveShareForTarget(ctx context.Context, targetType, targetID, userID, email string) (*portaldomain.Share, error) { //nolint:revive // interface impl
+func (s *postgresShareStore) GetActiveShareForTarget(ctx context.Context, targetType, targetID, userID, email string) (*portaldomain.Share, error) {
 	var column string
 	switch targetType {
 	case portaldomain.TargetTypeAsset:
@@ -1109,7 +1109,7 @@ func (s *postgresShareStore) ListSharedWithUser(ctx context.Context, userID, ema
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 	`
 	var total int
-	if err := s.db.QueryRowContext(ctx, countQuery, userID, email, portaldomain.CallerPersona(ctx)).Scan(&total); err != nil { //nolint:gosec // query is a constant with parameterized placeholders
+	if err := s.db.QueryRowContext(ctx, countQuery, userID, email, portaldomain.CallerPersona(ctx)).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("counting shared assets: %w", err)
 	}
 
@@ -1120,7 +1120,7 @@ func (s *postgresShareStore) ListSharedWithUser(ctx context.Context, userID, ema
 		limit = portaldomain.MaxLimit
 	}
 
-	rows, err := s.db.QueryContext(ctx, buildSharedWithUserSelect(), userID, email, limit, offset, portaldomain.CallerPersona(ctx)) //nolint:gosec // assembled from constants with parameterized placeholders
+	rows, err := s.db.QueryContext(ctx, buildSharedWithUserSelect(), userID, email, limit, offset, portaldomain.CallerPersona(ctx))
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying shared assets: %w", err)
 	}
@@ -1176,7 +1176,7 @@ func (s *postgresShareStore) ListSharedCollectionsWithUser(ctx context.Context, 
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 	`
 	var total int
-	if err := s.db.QueryRowContext(ctx, countQuery, userID, email, portaldomain.CallerPersona(ctx)).Scan(&total); err != nil { //nolint:gosec // constant query
+	if err := s.db.QueryRowContext(ctx, countQuery, userID, email, portaldomain.CallerPersona(ctx)).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("counting shared collections: %w", err)
 	}
 
@@ -1201,7 +1201,7 @@ func (s *postgresShareStore) ListSharedCollectionsWithUser(ctx context.Context, 
 		LIMIT $3 OFFSET $4
 	`
 
-	rows, err := s.db.QueryContext(ctx, selectQuery, userID, email, limit, offset, portaldomain.CallerPersona(ctx)) //nolint:gosec // constant query
+	rows, err := s.db.QueryContext(ctx, selectQuery, userID, email, limit, offset, portaldomain.CallerPersona(ctx))
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying shared collections: %w", err)
 	}
@@ -1274,7 +1274,7 @@ func (s *postgresShareStore) shareSummariesByTarget(ctx context.Context, targetT
 		column = colCollectionID
 	}
 
-	rows, err := s.db.QueryContext(ctx, buildShareSummaries(column), pq.Array(ids)) //nolint:gosec // column is a package constant; ids are parameterized
+	rows, err := s.db.QueryContext(ctx, buildShareSummaries(column), pq.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("querying %s share summaries: %w", targetType, err)
 	}
@@ -1628,7 +1628,7 @@ const starredPredicate = "EXISTS (SELECT 1 FROM portal_favorites fav WHERE fav.t
 
 // StarredAmong returns the ids among ids the person with this library key
 // starred (#3073): one read of the favorites' primary key for a page.
-func (s *postgresAssetStore) StarredAmong(ctx context.Context, starredBy string, ids []string) ([]string, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) StarredAmong(ctx context.Context, starredBy string, ids []string) ([]string, error) {
 	out := []string{}
 	if starredBy == "" || len(ids) == 0 {
 		return out, nil

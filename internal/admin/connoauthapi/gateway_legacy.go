@@ -227,6 +227,21 @@ func legacyClientFillable(w http.ResponseWriter, id, secret string) bool {
 	return false
 }
 
+// signInSecrets returns the state a sign-in is tied to and, unless PKCE is off
+// for the connection, its verifier. With PKCE off no verifier exists to store
+// or send.
+func signInSecrets(w http.ResponseWriter, pkceOff bool) (verifier, state string, ok bool) {
+	if !pkceOff {
+		return generatePKCEPair(w)
+	}
+	state, err := generatePKCEState()
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to generate state")
+		return "", "", false
+	}
+	return "", state, true
+}
+
 // generatePKCEPair returns (verifier, state) or writes a 500 and
 // returns ok=false on entropy-source failure.
 func generatePKCEPair(w http.ResponseWriter) (verifier, state string, ok bool) {
@@ -454,7 +469,7 @@ const maxCodeExchangeBodyBytes = 1 << 20
 // credential-bearing POST (client_secret, authorization_code,
 // code_verifier) to an attacker URL.
 //
-//nolint:gochecknoglobals // one client for the package's exchanges, built on the outbound chain (#1895)
+// One client for the package's exchanges, built on the outbound chain (#1895).
 var codeExchangeClient = outbound.NewClient(outbound.Options{Kind: outbound.KindOAuth, Timeout: codeExchangeTimeout})
 
 // exchangeAuthorizationCode POSTs the code + PKCE verifier to the
@@ -526,6 +541,12 @@ func exchangeAuthorizationCode(ctx context.Context, oc gatewaykit.OAuthConfig,
 		return nil, fmt.Errorf("token response exceeds %d-byte cap (likely misbehaving IdP)", maxCodeExchangeBodyBytes)
 	}
 	if resp.StatusCode != http.StatusOK {
+		// The provider may echo what the request carried.
+		sent := &secretref.Redactor{}
+		sent.AddCredential("oauth_client_secret", oc.ClientSecret)
+		sent.AddCredential("code", code)
+		sent.AddCredential("code_verifier", pending.CodeVerifier)
+		bodyBytes = sent.Bytes(bodyBytes)
 		slog.WarnContext(ctx, "oauth-exchange: non-200 from token endpoint",
 			gatewaykit.LogKeyTokenURLHost, tokenHost,
 			gatewaykit.LogKeyGrantType, gatewaykit.OAuthGrantAuthorizationCode,

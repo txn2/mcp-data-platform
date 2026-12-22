@@ -28,7 +28,7 @@ type AppDBHandlers interface {
 // hooks is what the platform installs beside the application databases: the
 // tool-call handlers, and what answers platform.require_approved.
 //
-//nolint:gochecknoglobals // installed once by the platform, read by every script session it opens, as the application database is
+// Installed once by the platform, read by every script session it opens, as the application database is.
 var hooks struct {
 	handlers atomic.Pointer[AppDBHandlers]
 	files    atomic.Pointer[FileGate]

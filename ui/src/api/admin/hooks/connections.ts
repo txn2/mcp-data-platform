@@ -33,9 +33,12 @@ export function useSetConnectionInstance() {
         method: "PUT",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => {
+    onSuccess: (_saved, { kind, name }) => {
       void qc.invalidateQueries({ queryKey: ["connection-instances"] });
       void qc.invalidateQueries({ queryKey: ["connections"] });
+      // The status card reports what the save just changed (PKCE, the scope,
+      // the token URL), not what it said before.
+      void qc.invalidateQueries({ queryKey: ["connection-oauth-status", kind, name] });
     },
   });
 }

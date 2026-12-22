@@ -177,7 +177,7 @@ func (h *Handler) createDefinition(w http.ResponseWriter, r *http.Request) {
 	}
 	def, err := h.deps.Store.PutDefinition(ctx, catalog.DefinitionInput{Kind: in.Kind, Name: strings.TrimSpace(in.Name), Parent: in.Parent})
 	if err == nil && strings.TrimSpace(in.Description) != "" {
-		value, _ := wirejson.Marshal(strings.TrimSpace(in.Description)) //nolint:errchkjson // a string always encodes
+		value, _ := wirejson.Marshal(strings.TrimSpace(in.Description)) // a string always encodes
 		ref := catalog.KeyRef(def.Kind, def.ID)
 		if _, err = h.deps.Store.WriteAspect(ctx, ref, catalog.AspectDescription, value, c.user.Email); err == nil {
 			def, err = h.deps.Store.GetDefinition(ctx, ref)

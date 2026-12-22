@@ -40,7 +40,7 @@ func HandOverAddresses(ctx context.Context, db *sql.DB, from, to string) (err er
 	if err != nil {
 		return fmt.Errorf("reading the resources of the address handover: %w", err)
 	}
-	if present != 2 { //nolint:mnd // the two resources the handover names
+	if present != 2 { // the two resources the handover names
 		return fmt.Errorf("handing %s's addresses to %s: %w", from, to, errHandoverMissing)
 	}
 	if _, err = tx.ExecContext(ctx,

@@ -242,7 +242,7 @@ func testVersion() *script.Version {
 
 // csvRequest is one output in the shape the engine hands over, addressed to the
 // portal.
-func csvRequest(name string) scriptrun.ExportRequest { //nolint:unparam // one output name is all these cases need; the parameter names what it is
+func csvRequest(name string) scriptrun.ExportRequest {
 	return scriptrun.ExportRequest{
 		Name: name, Format: "csv", Columns: []string{"region", "total"},
 		Rows: []any{

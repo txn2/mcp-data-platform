@@ -76,14 +76,38 @@ func (s *Store) RawRegistrable(ctx context.Context, source string, since time.Ti
 		source, since.UTC())
 }
 
+// ExpiryRawReleasable returns the windows of source that ended at or before
+// cutoff and are served from a compacted partition while their raw one may still
+// be listed. The raw one goes first, a delay before the other: the view reads
+// the compacted partitions twice, once for their rows and once to leave their
+// windows out of the raw side, and a query that made those reads on either side
+// of both steps would count the window from each. A window a compaction holds is
+// left until the claim ends.
+func (s *Store) ExpiryRawReleasable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
+	return s.windows(ctx,
+		`SELECT `+windowColumns+`
+		   FROM webhook_windows
+		  WHERE source = $1
+		    AND window_start + make_interval(secs => window_seconds) <= $2
+		    AND expired_at IS NULL
+		    AND unregistered_at IS NULL
+		    AND compacted_at IS NOT NULL
+		    AND (raw_unregistered_at IS NULL OR raw_unregistered_at < last_segment_at)
+		    AND (claimed_until IS NULL OR claimed_until < NOW())
+		  ORDER BY window_start`,
+		source, cutoff.UTC())
+}
+
 // Expirable returns the windows of source that ended at or before cutoff and
 // whose partitions are still to be unregistered, and the ones whose expiry has
 // begun and has to begin again: a segment landed since, or RestartReleases was
 // called, so the raw partition may be back and has to go before the view serves
 // it. An expiry that has begun is finished whatever the cutoff is now. A window
 // a compaction holds is left until the claim ends, since that compaction would
-// register its partition again.
-func (s *Store) Expirable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
+// register its partition again. A compacted window is returned once its raw
+// partition has been gone for delay (see ExpiryRawReleasable); one never
+// compacted is served from the raw side alone, so it has nothing to wait for.
+func (s *Store) Expirable(ctx context.Context, source string, cutoff time.Time, delay time.Duration) ([]Window, error) {
 	return s.windows(ctx,
 		`SELECT `+windowColumns+`
 		   FROM webhook_windows
@@ -91,9 +115,11 @@ func (s *Store) Expirable(ctx context.Context, source string, cutoff time.Time) 
 		    AND (window_start + make_interval(secs => window_seconds) <= $2 OR (unregistered_at IS NOT NULL AND expired_at IS NULL))
 		    AND (expired_at IS NULL OR last_segment_at > expired_at)
 		    AND (unregistered_at IS NULL OR unregistered_at < last_segment_at)
+		    AND (compacted_at IS NULL OR unregistered_at IS NOT NULL
+		         OR (raw_unregistered_at >= last_segment_at AND raw_unregistered_at <= NOW() - make_interval(secs => $3)))
 		    AND (claimed_until IS NULL OR claimed_until < NOW())
 		  ORDER BY window_start`,
-		source, cutoff.UTC())
+		source, cutoff.UTC(), delay.Seconds())
 }
 
 // ExpiryDeletable returns the windows of source whose partitions were

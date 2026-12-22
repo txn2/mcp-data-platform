@@ -40,7 +40,7 @@ const remainingKey = "platform.remaining_ms"
 // Clock is a run's time as its script reads it.
 type Clock struct {
 	// Ctx is the run's context, whose deadline is the run's.
-	Ctx context.Context //nolint:containedctx // the run's lifetime, which both members read
+	Ctx context.Context // the run's lifetime, which both members read
 	// Testing is a test or a replay: remaining_ms reads a value back and
 	// sleep returns at once.
 	Testing bool

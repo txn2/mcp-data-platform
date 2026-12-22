@@ -101,7 +101,7 @@ type Options struct {
 // than a handle threaded through fifteen construction sites, some of them
 // package-level clients with no deps at all; nil records nothing.
 //
-//nolint:gochecknoglobals // the one process-wide recorder, like the global tracer provider the span uses
+// The one process-wide recorder, like the global tracer provider the span uses.
 var defaultMetrics atomic.Pointer[observability.Metrics]
 
 // SetDefaultMetrics installs the recorder every chain records through
@@ -225,7 +225,7 @@ func WithoutConnectionState(ctx context.Context) context.Context {
 // connectionKinds are the kinds whose connection is a toolkit connection, so
 // what its upstream answered is that connection's state (#1898).
 //
-//nolint:gochecknoglobals // a read-only lookup set.
+// A read-only lookup set.
 var connectionKinds = map[Kind]bool{KindAPI: true, KindGraphQL: true, KindMCP: true}
 
 // RoundTrip sends the request through the chain and records it. The error

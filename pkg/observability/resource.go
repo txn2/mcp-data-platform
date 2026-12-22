@@ -45,7 +45,7 @@ const (
 // resourceAttributeKeys is every key Resource may set, for the label-keys
 // gate: a resource attribute names the process, it is not a series label.
 //
-//nolint:gochecknoglobals // immutable set read by a test in this package.
+// Immutable set read by a test in this package.
 var resourceAttributeKeys = map[string]bool{
 	attrServiceName: true, attrServiceVersion: true, attrServiceInstanceID: true,
 	attrDeploymentEnvironment: true, attrVCSRevision: true, attrDeploymentID: true,
@@ -55,7 +55,7 @@ var resourceAttributeKeys = map[string]bool{
 // meter provider and the log provider each take it, and the logger is built
 // before the platform, so it is memoized here rather than threaded through.
 //
-//nolint:gochecknoglobals // process-wide memo; see Resource.
+// Process-wide memo; see Resource.
 var (
 	resourceMu    sync.Mutex
 	resourceValue *resource.Resource

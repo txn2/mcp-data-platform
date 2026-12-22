@@ -55,7 +55,7 @@ GOFMT := gofmt
 GOLINT := golangci-lint
 
 .PHONY: all migrate-check-diff build test lint lint-full fmt clean install help docs-serve docs-build docs-images-check verify verify-release alert-rules-test builtin-pages-check \
-	load-endpoint-up load-platform load-test load-lint mutate-diff fuzz bench-allocs bench-allocs-update bench-trend tools-check dead-code mutate patch-coverage patch-coverage-check coverage-summary doc-check acceptance acceptance-release acceptance-check acceptance-release-check release-tag-check schedule-lane schedule-lane-ui realdb-lane state-readers-check e2e-copy-check acceptance-copy-check ratchet-check route-manifest-check posture-check migrate-check-lane swagger swagger-check verify-checks verify-go verify-static verify-docker verify-ui verify-static-ui vet-tags e2e-standalone \
+	load-endpoint-up load-platform load-test load-lint mutate-diff fuzz bench-allocs bench-allocs-update bench-trend tools-check dead-code mutate patch-coverage patch-coverage-check coverage-summary doc-check acceptance acceptance-release acceptance-check acceptance-release-check release-tag-check schedule-lane schedule-lane-ui realdb-lane state-readers-check e2e-copy-check acceptance-copy-check ratchet-check surface-check upgrade-test route-manifest-check posture-check migrate-check-lane swagger swagger-check verify-checks verify-go verify-static verify-docker verify-ui verify-static-ui vet-tags e2e-standalone \
 	semgrep semgrep-diff semgrep-changed codeql sast osv osv-release embed-clean migrate-check \
 	frontend-install frontend-build frontend-build-content-viewer content-viewer-embed \
 	frontend-dev frontend-mock frontend-test frontend-lint frontend-e2e \
@@ -784,6 +784,32 @@ acceptance-copy-check:
 ratchet-check:
 	@python3 scripts/ratchet-check.py
 
+## surface-check: Fail when a route or configuration key of the last release is gone and removed-surface.txt does not name it (#2715)
+## Compares swagger.json and the configuration keys with the last final
+## release's, from git. The tools are compared by upgrade-test, which lists
+## them from the two running releases. A checkout without the tags fails.
+surface-check:
+	@base=$$(python3 scripts/release-tag.py last) || exit 1; \
+	SURFACE_BASE=$$base $(GOTEST) -count=1 -tags=integration -run '^TestNothingIsRemovedUnlisted$$' ./test/toolsurface
+
+## upgrade-test: Upgrade a database the last release wrote to this tree's build, stopped and rolling (#2715)
+## Runs the last final release's image and this tree's binary on one database:
+## one after the other, then side by side. UPGRADE_FROM names another release.
+## The logs are left in build/upgrade, each run writing over the last.
+## DOCKER_DEFAULT_PLATFORM is cleared as for the dev stack: every image runs on
+## the engine's own platform, which the candidate is built for.
+UPGRADE_FROM ?=
+UPGRADE_BINARY := $(CURDIR)/build/upgrade/mcp-data-platform
+upgrade-test: export DOCKER_DEFAULT_PLATFORM :=
+upgrade-test:
+	@set -e; from="$(UPGRADE_FROM)"; [ -n "$$from" ] || from=$$(python3 scripts/release-tag.py last); \
+	arch=$$(docker version -f '{{.Server.Arch}}'); \
+	echo "Upgrading $$from to this tree on linux/$$arch..."; \
+	mkdir -p build/upgrade; \
+	CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -o $(UPGRADE_BINARY) ./cmd/mcp-data-platform; \
+	docker pull -q ghcr.io/txn2/mcp-data-platform:$$from; \
+	UPGRADE_FROM=$$from UPGRADE_BINARY=$(UPGRADE_BINARY) $(GOTEST) -count=1 -tags=integration -timeout 20m -v ./test/upgrade
+
 ## docs-build: Build the documentation site with mkdocs --strict (#2138)
 ## The deploy workflow builds the site only after a merge to main, so a broken
 ## nav entry used to stop the site deploying with every gate green. This builds
@@ -1162,6 +1188,7 @@ verify:
 	@python3 scripts/verify-step.py --keep-going $(MAKE) builtin-pages-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) portal-surface-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) apidocs-openapi3-check
+	@python3 scripts/verify-step.py --keep-going $(MAKE) surface-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) e2e-copy-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) security-diff
 	@python3 scripts/verify-step.py --keep-going $(MAKE) route-conformance-check

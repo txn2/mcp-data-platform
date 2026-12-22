@@ -632,7 +632,7 @@ func TestNewMulti(t *testing.T) {
 		}
 
 		tools := tk.Tools()
-		if len(tools) != 4 { //nolint:mnd // 4 trino tools
+		if len(tools) != 4 { // 4 trino tools
 			t.Errorf("expected 4 tools, got %d", len(tools))
 		}
 	})
@@ -923,7 +923,7 @@ func TestBuildToolkitOptions(t *testing.T) {
 			Annotations:     map[string]AnnotationConfig{"a": {}},
 			ProgressEnabled: true,
 		}, cr, NewConnectionReadOnlyInterceptor("a", map[string]bool{"a": true}))
-		//nolint:mnd // readonly interceptor + its middleware + titles + descs + annots + connRequired + progress
+		// Readonly interceptor + its middleware + titles + descs + annots + connRequired + progress.
 		if len(opts) != baseline+7 {
 			t.Errorf("expected %d options, got %d", baseline+7, len(opts))
 		}

@@ -22,7 +22,7 @@ func pullImages(t *testing.T, failures int) (calls int, ok bool) {
 		t.Fatal(err)
 	}
 	script := `eval "$(sed -n '/^pull_images() {/,/^}/p' "$1")" && pull_images`
-	cmd := exec.CommandContext(t.Context(), "bash", "-c", script, "bash", devStart) //nolint:gosec // fixed script path
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script, "bash", devStart)
 	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "DEV_PULL_RETRY_DELAY=0")
 	err := cmd.Run()
 	b, _ := os.ReadFile(count) //nolint:gosec // the counter file in this test's own directory

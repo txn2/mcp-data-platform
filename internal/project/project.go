@@ -175,7 +175,7 @@ func rank(role string) int {
 }
 
 // roleRank is each role's place, lowest first.
-var roleRank = map[string]int{RoleViewer: 1, RoleMember: 2, RoleLead: 3} //nolint:gochecknoglobals // a fixed table
+var roleRank = map[string]int{RoleViewer: 1, RoleMember: 2, RoleLead: 3} // a fixed table
 
 // AtLeast reports whether role is want or stronger.
 func AtLeast(role, want string) bool { return rank(role) >= rank(want) && rank(want) > 0 }

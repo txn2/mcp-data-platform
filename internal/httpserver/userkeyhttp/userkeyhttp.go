@@ -517,7 +517,7 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (createRequest, bool) 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = wirejson.Encode(w, v) //nolint:errcheck // the response is already committed
+	_ = wirejson.Encode(w, v)
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

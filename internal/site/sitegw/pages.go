@@ -377,7 +377,7 @@ func (p *Pages) cookiePrefix() string {
 func (p *Pages) caller(r *http.Request, appID string) (*eprun.Caller, error) {
 	v, ok := p.openViewer(r, appID)
 	if !ok {
-		return nil, nil //nolint:nilnil // nobody
+		return nil, nil //nolint:nilnil // a nil visitor is somebody not signed in, which is no failure
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
 		return nil, ephttp.ErrForbidden
@@ -696,7 +696,7 @@ func (p *Pages) siteChallenge(w http.ResponseWriter, r *http.Request, route *sit
 // read from the live persona, never from the cookie.
 func siteCaller(r *http.Request, viewer *epform.Viewer, access *Access) (*eprun.Caller, error) {
 	if viewer == nil {
-		return nil, nil //nolint:nilnil // nobody
+		return nil, nil //nolint:nilnil // a nil visitor is somebody not signed in, which is no failure
 	}
 	if !fromThisOrigin(r) {
 		return nil, ephttp.ErrForbidden

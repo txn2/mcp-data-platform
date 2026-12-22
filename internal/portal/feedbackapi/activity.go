@@ -16,8 +16,7 @@ import (
 
 // Feedback activity feed (#617). A single self-scoped, cross-artifact view of
 // every feedback thread on items the caller can view (owned or shared assets,
-// collections, and prompts, and every knowledge page, which is open to everyone
-// signed in, #2908), most recent activity first. It doubles as a
+// collections, and prompts, and every knowledge page the caller reads, #2908), most recent activity first. It doubles as a
 // lightweight notification surface: with no push notifications, this is how a
 // user discovers that something they can access has new feedback. Global-prompt
 // chatter is intentionally excluded so the feed stays personal to the caller.
@@ -33,7 +32,7 @@ type threadActivityItem struct {
 // feedbackActivity handles GET /api/v1/portal/feedback/activity.
 //
 // @Summary      Feedback activity feed
-// @Description  Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.
+// @Description  Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page the caller reads, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.
 // @Tags         Feedback
 // @Produce      json
 // @Param        limit   query  int  false  "Page size"
@@ -71,8 +70,9 @@ func (h *Handler) feedbackActivity(w http.ResponseWriter, r *http.Request) {
 		TargetAssetIDs:      targets.assetIDs,
 		TargetCollectionIDs: targets.collIDs,
 		TargetPromptIDs:     targets.promptIDs,
-		// Every knowledge page is open to a persona that opens knowledge
-		// pages (threadreach), so every page's threads are theirs (#2908).
+		// The pages' threads are theirs too, for a persona that opens
+		// knowledge pages (#2908); the store leaves out the threads on a page
+		// they do not read.
 		IncludeKnowledgePages: pages,
 		Limit:                 intParam(r, paramLimit, threads.DefaultThreadLimit),
 		Offset:                intParam(r, paramOffset, 0),

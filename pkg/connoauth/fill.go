@@ -42,11 +42,15 @@ func FillClient(ctx context.Context, connection, id, secret string) (filledID, f
 // filled is c with its client id and secret filled for one token request,
 // and the context whose Redactor recorded the values.
 func (c Config) filled(ctx context.Context) (context.Context, Config, error) {
-	ctx, _ = redacting(ctx)
+	ctx, r := redacting(ctx)
 	var err error
 	if c.ClientID, c.ClientSecret, err = FillClient(ctx, c.SecretsFor, c.ClientID, c.ClientSecret); err != nil {
 		return ctx, Config{}, err
 	}
+	// A secret written in the connection's own config is recorded as one
+	// filled from a stored secret is, so a provider that echoes it is
+	// redacted before its refusal is logged, returned or shown (#3238).
+	r.AddCredential(ConfigKeyClientSecret, c.ClientSecret)
 	return ctx, c, nil
 }
 

@@ -43,7 +43,7 @@ type keyword struct {
 	matches func(any) bool
 }
 
-var keywords = map[string]keyword{ //nolint:gochecknoglobals // the two fixed keywords
+var keywords = map[string]keyword{ // the two fixed keywords
 	keywordBlank: {matches: isBlank},
 	keywordEmpty: {matches: isEmpty},
 }
@@ -138,7 +138,7 @@ func WithKeywords(vars map[string]any) map[string]any {
 }
 
 // conditionTags are the tags whose arguments are one condition.
-var conditionTags = map[string]bool{"if": true, "elsif": true, "unless": true} //nolint:gochecknoglobals // a fixed set
+var conditionTags = map[string]bool{"if": true, "elsif": true, "unless": true} // a fixed set
 
 // KeywordsFirst is source with every condition that compares something to
 // blank or empty turned around to name the keyword first. Text inside raw and

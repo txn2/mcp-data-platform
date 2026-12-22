@@ -16,7 +16,7 @@ import (
 // an error. The names are the migrations' own, which is what bounds the table
 // label.
 //
-//nolint:gochecknoglobals // a read-only list.
+// A read-only list.
 var Tables = []string{
 	"audit_logs",
 	"call_records",

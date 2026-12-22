@@ -47,6 +47,7 @@ preamble	state-readers-check	0.2	-	-
 preamble	builtin-pages-check	0.2	-	-
 preamble	portal-surface-check	0.4	-	-
 preamble	apidocs-openapi3-check	0.5	-	-
+preamble	surface-check	0.7	-	-
 preamble	e2e-copy-check	0.8	-	-
 preamble	security-diff	0.9	-	-
 preamble	route-conformance-check	1.0	-	ui internal/apidocs

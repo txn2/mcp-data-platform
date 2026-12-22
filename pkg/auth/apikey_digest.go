@@ -35,7 +35,7 @@ type DigestRecorder interface {
 // and a stream of unrecognized tokens must not take every core from the
 // requests that present a real key.
 //
-//nolint:gochecknoglobals // one bound for the process, shared by every authenticator.
+// One bound for the process, shared by every authenticator.
 var legacyCompares = make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2))
 
 // undigested is the keys in keys with no digest: the only ones a token is

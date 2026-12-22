@@ -666,6 +666,10 @@ same linter. After removing one, rewrite the table:
 go test -run TestSuppressionCounts ./test/structure/ -args -update-suppressions
 ```
 
+A `nolint` directive names its linters and gives its reason
+(`//nolint:errcheck // the reason`), and `nolintlint` reports one that no
+longer suppresses anything. Delete it, and lower the count in the same change.
+
 `wrapcheck` is configured to accept an unwrapped error from a first-party
 package, which already says what failed. An error from a third-party or standard
 library package is still wrapped.

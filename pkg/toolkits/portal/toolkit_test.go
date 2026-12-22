@@ -91,7 +91,7 @@ func TestSaveAsset_Success(t *testing.T) {
 	assert.False(t, result.IsError)
 
 	var output saveAssetOutput
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &output))
 	assert.NotEmpty(t, output.AssetID)
@@ -125,7 +125,7 @@ func TestSaveAsset_ValidationErrors(t *testing.T) {
 			result, _, err := tk.handleSaveAsset(context.Background(), nil, tt.input)
 			require.NoError(t, err)
 			assert.True(t, result.IsError)
-			tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+			tc, ok := result.Content[0].(*mcp.TextContent)
 			require.True(t, ok)
 			assert.Contains(t, tc.Text, tt.errIn)
 		})
@@ -171,7 +171,7 @@ func TestSaveAsset_WithProvenance(t *testing.T) {
 	assert.Equal(t, 1, captured.Version)
 
 	var output saveAssetOutput
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &output))
 	assert.True(t, output.ProvenanceCaptured)
@@ -200,7 +200,7 @@ func TestSaveAsset_WithoutCapturer(t *testing.T) {
 	require.False(t, result.IsError)
 
 	var output saveAssetOutput
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &output))
 	assert.False(t, output.ProvenanceCaptured)
@@ -229,7 +229,7 @@ func TestSaveAsset_EmptyCaptureRecordsNothing(t *testing.T) {
 	require.False(t, result.IsError)
 
 	var output saveAssetOutput
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &output))
 	assert.False(t, output.ProvenanceCaptured)
@@ -255,10 +255,10 @@ func TestManageAsset_List(t *testing.T) {
 	assert.False(t, result.IsError)
 
 	var resp map[string]any
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &resp))
-	assets, ok := resp["assets"].([]any) //nolint:errcheck // test assertion
+	assets, ok := resp["assets"].([]any)
 	require.True(t, ok)
 	assert.Len(t, assets, 1) // Only user1's asset
 }
@@ -937,7 +937,7 @@ func TestSaveAsset_S3Error(t *testing.T) {
 	result, _, err := tk.handleSaveAsset(ctx, nil, input)
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "failed to upload content")
 }
@@ -970,7 +970,7 @@ func TestSaveAsset_NilS3Client(t *testing.T) {
 	result, _, err := tk.handleSaveAsset(ctx, nil, input)
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "content storage not configured")
 }
@@ -1043,7 +1043,7 @@ func TestManageAsset_GetDeletedAsset(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "deleted")
 }
@@ -1064,7 +1064,7 @@ func TestManageAsset_ListNoContext(t *testing.T) {
 	result, _, err := tk.handleManageAsset(context.Background(), nil, manageAssetInput{Action: "list"})
 	require.NoError(t, err)
 	require.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "user identity")
 }
@@ -1154,7 +1154,7 @@ func TestSaveAsset_StoreInsertError(t *testing.T) {
 	result, _, err := tk.handleSaveAsset(ctx, nil, input)
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "failed to save asset metadata")
 }
@@ -1169,7 +1169,7 @@ func TestManageAsset_ListError(t *testing.T) {
 	result, _, err := tk.handleManageAsset(ctx, nil, manageAssetInput{Action: "list"})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "failed to list assets")
 }
@@ -1192,7 +1192,7 @@ func TestManageAsset_UpdateStoreError(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "failed to update asset")
 }
@@ -1213,7 +1213,7 @@ func TestManageAsset_UpdateNilS3Client(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "content storage not configured")
 }
@@ -1238,7 +1238,7 @@ func TestManageAsset_UpdateWithContentError(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "failed to upload new content")
 }
@@ -1257,7 +1257,7 @@ func TestSaveAsset_ContentTooLarge(t *testing.T) {
 	result, _, err := tk.handleSaveAsset(ctx, nil, input)
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "exceeds maximum")
 }
@@ -1280,7 +1280,7 @@ func TestManageAsset_UpdateContentTooLarge(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "exceeds maximum")
 }
@@ -1300,7 +1300,7 @@ func TestManageAsset_UpdateNoAuthDenied(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "you hold no editor share on this one")
 }
@@ -1320,7 +1320,7 @@ func TestManageAsset_DeleteNoAuthDenied(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "you can only delete your own assets")
 }
@@ -1358,7 +1358,7 @@ func TestManageAsset_SoftDeleteError(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.Contains(t, tc.Text, "failed to delete asset")
 }
@@ -1716,14 +1716,14 @@ func TestHandleRevertS3PutError(t *testing.T) {
 	assert.True(t, result.IsError)
 }
 
-func TestCleanupOrphanedS3NilClient(t *testing.T) { //nolint:revive // test function signature
+func TestCleanupOrphanedS3NilClient(t *testing.T) {
 	t.Parallel()
 	tk := New(Config{Name: "test", S3Client: nil, S3Bucket: "bucket"})
 	// Should not panic with nil S3 client
 	tk.cleanupOrphanedS3(context.Background(), "bucket", "key")
 }
 
-func TestCleanupOrphanedS3DeleteError(t *testing.T) { //nolint:revive // test function signature
+func TestCleanupOrphanedS3DeleteError(t *testing.T) {
 	t.Parallel()
 	s3 := &mockS3Client{deleteErr: fmt.Errorf("delete error")}
 	tk := New(Config{Name: "test", S3Client: s3, S3Bucket: "bucket"})
@@ -1731,7 +1731,7 @@ func TestCleanupOrphanedS3DeleteError(t *testing.T) { //nolint:revive // test fu
 	tk.cleanupOrphanedS3(context.Background(), "bucket", "key")
 }
 
-func TestCleanupOrphanedS3Success(t *testing.T) { //nolint:revive // test function signature
+func TestCleanupOrphanedS3Success(t *testing.T) {
 	t.Parallel()
 	s3 := &mockS3Client{}
 	tk := New(Config{Name: "test", S3Client: s3, S3Bucket: "bucket"})

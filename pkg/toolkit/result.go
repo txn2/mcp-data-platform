@@ -16,7 +16,7 @@ import (
 func ErrorResult(msg string) *mcp.CallToolResult {
 	// A struct with a single string field cannot fail to marshal, so the error
 	// is intentionally ignored rather than handled with an unreachable branch.
-	b, _ := wirejson.Marshal(struct { //nolint:errcheck // marshaling one string field cannot fail
+	b, _ := wirejson.Marshal(struct {
 		Error string `json:"error"`
 	}{Error: msg})
 	return &mcp.CallToolResult{

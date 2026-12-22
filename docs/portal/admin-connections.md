@@ -136,7 +136,7 @@ all three read the same connection-config keys. Selecting **OAuth 2.1** as the
 auth mode reveals it:
 
 - **Grant type** (`oauth_grant`) — `client_credentials` (machine-to-machine),
-  `authorization_code + PKCE` (browser sign-in), or, on the `api` and `graphql`
+  `authorization_code` (browser sign-in), or, on the `api` and `graphql`
   kinds, `jwt_bearer` (a signed assertion exchanged for an access token, RFC
   7523) and `password (username and password, legacy)` (#2689, for an upstream
   that offers no other grant). The grant is its own field, not part of the mode
@@ -167,6 +167,11 @@ auth mode reveals it:
 - **Endpoint auth style** (`oauth_endpoint_auth_style`) — `header` (the OAuth 2.1
   default) or `params`, which some identity providers require. Shown for the
   HTTP-based kinds.
+- **Use PKCE** (`oauth_pkce`) — `authorization_code` on `api` and `graphql`
+  connections, on by default. Turn it off only when the provider refuses PKCE
+  from a web app; the OAuth status card then shows **PKCE off** (#3238). An
+  `mcp` connection always uses PKCE and has no switch. See
+  [the OAuth keys](../server/api-gateway.md#auth-modes).
 - **OIDC prompt** (`oauth_prompt`) — `authorization_code` only.
 - **Token lifetime** (`oauth_token_lifetime`) — `api` and `graphql`: how long a
   token is reused when the token endpoint's response states no `expires_in`, a

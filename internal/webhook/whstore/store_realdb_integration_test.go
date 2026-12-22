@@ -111,19 +111,19 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"res-1": "esp"}, byRes)
 
-	exp, err := st.Expirable(ctx, "esp", time.Now())
+	exp, err := st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	require.Len(t, exp, 1, "only the window that has ended is expirable")
 	require.NoError(t, st.MarkUnregistered(ctx, exp[0]))
 	require.NoError(t, st.MarkExpired(ctx, exp[0]))
-	exp, err = st.Expirable(ctx, "esp", time.Now())
+	exp, err = st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	assert.Empty(t, exp)
 
 	// A segment landing in an expired window makes it expirable again, so its
 	// raw objects are deleted rather than served by the view.
 	require.NoError(t, st.MarkSegment(ctx, "esp", hour, time.Hour, 0))
-	exp, err = st.Expirable(ctx, "esp", time.Now())
+	exp, err = st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	assert.Len(t, exp, 1)
 	late, err := st.ClaimOwed(ctx, time.Now(), time.Minute, 10)
@@ -175,7 +175,7 @@ func TestWebhookWindowLengthRealDB(t *testing.T) {
 	// Lowering it never shortens a window already recorded.
 	require.NoError(t, st.MarkSegment(ctx, "esp", start.Add(2*time.Hour), time.Hour, 0))
 	require.NoError(t, st.MarkSegment(ctx, "esp", start.Add(2*time.Hour), time.Minute, 0))
-	exp, err := st.Expirable(ctx, "esp", start.Add(2*time.Hour+30*time.Minute))
+	exp, err := st.Expirable(ctx, "esp", start.Add(2*time.Hour+30*time.Minute), 0)
 	require.NoError(t, err)
 	for _, w := range exp {
 		assert.NotEqual(t, start.Add(2*time.Hour), w.Start, "a window is expirable only once its full length has ended")
@@ -602,7 +602,20 @@ func TestRetentionStepsRealDB(t *testing.T) {
 			column: "raw_unregistered_at",
 		},
 		"whole window": {
-			begin:  func(st *Store) ([]Window, error) { return st.Expirable(ctx, "esp", time.Now()) },
+			// The raw partition goes first (#3240); how long before the other
+			// is TestExpiryTakesTheRawPartitionFirstRealDB's.
+			begin: func(st *Store) ([]Window, error) {
+				raw, err := st.ExpiryRawReleasable(ctx, "esp", time.Now())
+				if err != nil {
+					return nil, err
+				}
+				for _, w := range raw {
+					if err := st.MarkRawUnregistered(ctx, w); err != nil {
+						return nil, err
+					}
+				}
+				return st.Expirable(ctx, "esp", time.Now(), 0)
+			},
 			finish: func(st *Store) ([]Window, error) { return st.ExpiryDeletable(ctx, "esp", delay) },
 			first:  func(st *Store, w Window) error { return st.MarkUnregistered(ctx, w) },
 			last:   func(st *Store, w Window) error { return st.MarkExpired(ctx, w) },
@@ -682,6 +695,58 @@ func TestRetentionStepsRealDB(t *testing.T) {
 	}
 }
 
+// TestExpiryTakesTheRawPartitionFirstRealDB covers the double count of #3240: a
+// compacted window's raw partition is unregistered first, and the window is
+// expirable only once that has stood for the delay. One never compacted has no
+// second partition to wait for.
+func TestExpiryTakesTheRawPartitionFirstRealDB(t *testing.T) {
+	const delay = time.Hour
+	db := testdb.New(t)
+	st := New(db)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
+	require.NoError(t, err)
+	start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+	raw := func() []Window {
+		got, err := st.ExpiryRawReleasable(ctx, "esp", time.Now())
+		require.NoError(t, err)
+		return got
+	}
+	expirable := func() []Window {
+		got, err := st.Expirable(ctx, "esp", time.Now(), delay)
+		require.NoError(t, err)
+		return got
+	}
+	age := func() {
+		_, err := db.ExecContext(ctx, `UPDATE webhook_windows SET last_segment_at = last_segment_at - INTERVAL '61 minutes',
+			raw_unregistered_at = raw_unregistered_at - INTERVAL '61 minutes'`)
+		require.NoError(t, err)
+	}
+	assert.Empty(t, raw())
+	assert.Len(t, expirable(), 1, "a window never compacted leaves in one step")
+
+	claimed, err := st.ClaimOwed(ctx, time.Now(), time.Hour, 5)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+	require.NoError(t, st.RecordCompacted(ctx, claimed[0], Compaction{Digest: "d", ResourceID: "r", Location: "l"}))
+	assert.Empty(t, expirable(), "its raw partition goes first")
+	owed := raw()
+	require.Len(t, owed, 1)
+	require.NoError(t, st.MarkRawUnregistered(ctx, owed[0]))
+	assert.Empty(t, raw(), "once")
+	assert.Empty(t, expirable(), "and the compacted one waits for the delay")
+	age()
+	assert.Len(t, expirable(), 1)
+
+	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+	assert.Empty(t, expirable(), "a segment landing since may have put the raw partition back")
+	assert.Len(t, raw(), 1)
+	early, err := st.ExpiryRawReleasable(ctx, "esp", start)
+	require.NoError(t, err)
+	assert.Empty(t, early, "a window not past retention is left")
+}
+
 // TestExpiryWaitsForACompactionRealDB: a window a compaction holds is neither
 // chosen for expiry nor recorded as unregistered, since the compaction would
 // register its partition again; one owed a compaction its last read segments
@@ -694,14 +759,14 @@ func TestExpiryWaitsForACompactionRealDB(t *testing.T) {
 	require.NoError(t, err)
 	start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
 	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
-	before, err := st.Expirable(ctx, "esp", time.Now())
+	before, err := st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	require.Len(t, before, 1)
 
 	claimed, err := st.ClaimOwed(ctx, time.Now(), time.Hour, 5)
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
-	held, err := st.Expirable(ctx, "esp", time.Now())
+	held, err := st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	assert.Empty(t, held)
 	require.ErrorIs(t, st.MarkUnregistered(ctx, before[0]), ErrChanged)

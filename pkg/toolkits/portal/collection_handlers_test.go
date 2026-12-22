@@ -211,7 +211,7 @@ func TestCollectionSections_AddOnlyReadableAssets(t *testing.T) {
 
 func extractJSON(t *testing.T, result *mcp.CallToolResult) map[string]any {
 	t.Helper()
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	var out map[string]any
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &out))
@@ -220,7 +220,7 @@ func extractJSON(t *testing.T, result *mcp.CallToolResult) map[string]any {
 
 func extractError(t *testing.T, result *mcp.CallToolResult) string {
 	t.Helper()
-	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
+	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	return tc.Text
 }

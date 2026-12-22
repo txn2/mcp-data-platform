@@ -36,7 +36,7 @@ const (
 
 // reclaimModes is every mode MCP_PLATFORM_STORAGE_RECLAIM takes.
 //
-//nolint:gochecknoglobals // a read-only list.
+// A read-only list.
 var reclaimModes = []string{ReclaimOff, ReclaimReport, ReclaimDelete}
 
 // Config is the service's cadence and the operator's budgets.
@@ -132,7 +132,7 @@ func ConfigFromEnv() (Config, error) {
 
 // backends is every kind the backend label takes.
 //
-//nolint:gochecknoglobals // a read-only list.
+// A read-only list.
 var backends = []string{
 	observability.StorageBackendSeaweedFS,
 	observability.StorageBackendS3, observability.StorageBackendGCS, observability.StorageBackendOther,
@@ -141,7 +141,7 @@ var backends = []string{
 // byteUnits are the suffixes a budget may carry, longest first so "GiB" is
 // matched before "B".
 //
-//nolint:gochecknoglobals // a read-only table.
+// A read-only table.
 var byteUnits = []struct {
 	suffix string
 	mult   int64

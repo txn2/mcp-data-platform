@@ -212,7 +212,7 @@ func TestCaptureAccount_IsConfirmedWithBothSignIns(t *testing.T) {
 	loc, err := url.Parse(rec.Header().Get(headerLoc))
 	require.NoError(t, err)
 	assert.Equal(t, SiteHandoffPath, loc.Path)
-	state := rec.Result().Cookies()[0] //nolint:bodyclose // a recorder's result has no body to close
+	state := rec.Result().Cookies()[0]
 	back := ah.runHandoff(t, loc)
 	assert.Equal(t, appHost, back.Host)
 
@@ -227,7 +227,7 @@ func TestCaptureAccount_IsConfirmedWithBothSignIns(t *testing.T) {
 	require.Equal(t, http.StatusFound, signedIn.Code, signedIn.Body.String())
 	assert.Equal(t, appidentity.PathCapture, signedIn.Header().Get(headerLoc))
 	var viewer *http.Cookie
-	for _, c := range signedIn.Result().Cookies() { //nolint:bodyclose // a recorder's result has no body to close
+	for _, c := range signedIn.Result().Cookies() {
 		if c.Name == ah.access.cookieName(cookieSiteViewer) {
 			viewer = c
 		}
@@ -241,7 +241,7 @@ func TestCaptureAccount_IsConfirmedWithBothSignIns(t *testing.T) {
 	done := send(http.MethodPost, appidentity.PathCapture, viewer, dana)
 	assert.Equal(t, http.StatusOK, done.Code)
 	assert.Equal(t, []string{"u1 is u-1"}, id.confirmed)
-	set := done.Result().Cookies() //nolint:bodyclose // a recorder's result has no body to close
+	set := done.Result().Cookies()
 	require.Len(t, set, 1)
 	assert.Negative(t, set[0].MaxAge, "the platform sign-in is forgotten")
 

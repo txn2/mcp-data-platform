@@ -65,9 +65,9 @@ go/sql-injection pkg/audit/postgres/store.go:201
 # secret's placeholder in the OAuth client (18 lines above) and dropped the
 # client_id log attribute (one line above), then from 513 to 492 when
 # #3135 replaced the left-most X-Forwarded-For clientIP helper (21 lines
-# above) with the trusted-proxy resolver; same sink, same exchange,
-# unchanged.
-go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:492
+# above) with the trusted-proxy resolver, then from 492 to 507 when #3238
+# added signInSecrets (15 lines above); same sink, same exchange, unchanged.
+go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:507
 
 # weak-sensitive-data-hashing on the OAuth signing-key kid derivation
 # (#897). KeyID hashes the HMAC signing key with SHA-256 and truncates to

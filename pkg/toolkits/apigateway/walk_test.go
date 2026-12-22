@@ -866,7 +866,7 @@ func utilRelayToolkit(t *testing.T) (tk *Toolkit, fetched *[]string) {
 			return
 		}
 		*fetched = append(*fetched, in.URL)
-		resp, err := http.Get(in.URL) //nolint:gosec,noctx // test relay of a test URL
+		resp, err := http.Get(in.URL) //nolint:noctx // test relay of a test URL
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return

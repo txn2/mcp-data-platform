@@ -51,7 +51,7 @@ func Split(p string) []string {
 // both, which is what made such a segment resolve to a parameter named
 // "latitude},{longitude" that no caller could supply (issue #1297).
 //
-//nolint:gochecknoglobals // compiled once; matched on every path resolve
+// Compiled once; matched on every path resolve.
 var Placeholder = regexp.MustCompile(`\{([^{}]+)\}`)
 
 // SegmentMatches reports whether one concrete path segment satisfies one

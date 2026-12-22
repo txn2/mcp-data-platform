@@ -42,7 +42,7 @@ func (e *TooLargeError) Error() string {
 
 // decoded is the media types this package decodes.
 //
-//nolint:gochecknoglobals // a read-only set.
+// A read-only set.
 var decoded = map[string]bool{
 	"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/bmp": true,
 }
@@ -55,7 +55,7 @@ func Decodes(contentType string) bool {
 
 // slot lets one image be decoded at a time in the process, so maxBytes is
 // what the process holds for reductions however many callers reduce at once.
-var slot = make(chan struct{}, 1) //nolint:gochecknoglobals // one decode at a time per process
+var slot = make(chan struct{}, 1) // one decode at a time per process
 
 // Fit returns data as a PNG reduced to fit width x height, proportions and
 // transparency kept, and reduced true. An image already within the box is

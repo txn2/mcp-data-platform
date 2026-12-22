@@ -5,7 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/http/pprof" //nolint:gosec // G108: pprof is mounted only on the private, env-gated mux below; no listener in this binary serves DefaultServeMux (verified: internal/httpserver + observability use explicit muxes), so the package init side effect is inert.
+	"net/http/pprof"
 	"time"
 )
 

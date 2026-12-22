@@ -245,7 +245,7 @@ func (i *Issuer) resolve(ctx context.Context, email string) (*auth.BoundPrincipa
 // the others. Neither is what makes the key work -- it authenticates from the
 // store -- so a failure is not the caller's problem and is not reported.
 func (i *Issuer) settle(ctx context.Context) {
-	_ = i.Manager.SyncHashedKeys(ctx) //nolint:errcheck // the key is live in the store either way
+	_ = i.Manager.SyncHashedKeys(ctx)
 	if i.Announce != nil {
 		i.Announce()
 	}

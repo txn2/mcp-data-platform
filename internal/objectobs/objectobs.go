@@ -130,7 +130,7 @@ type UsageRecorder interface {
 	RecordObject(bucket, key string, objects, bytes int64)
 }
 
-//nolint:gochecknoglobals // the process's one recorder, installed at startup like outbound's metrics.
+// The process's one recorder, installed at startup like outbound's metrics.
 var recorder struct {
 	sync.RWMutex
 	r UsageRecorder
@@ -191,7 +191,7 @@ func Reason(err error) string {
 // class. Ordered: NoSuchBucket is tested before the shorter codes a message
 // could also contain.
 //
-//nolint:gochecknoglobals // a read-only lookup table.
+// A read-only lookup table.
 var codeReasons = []struct{ code, reason string }{
 	{"NoSuchBucket", observability.StorageReasonBucketMissing},
 	{"AccessDenied", observability.StorageReasonAccessDenied},

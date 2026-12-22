@@ -1469,7 +1469,7 @@ func (j *jwksTestServer) handle(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		nB64 := base64.RawURLEncoding.EncodeToString(key.N.Bytes())
 		eB64 := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes())
-		_, _ = fmt.Fprintf(w, `{"keys": [{"kty": "RSA", "kid": "%s", "use": "sig", "n": "%s", "e": "%s"}]}`, kid, nB64, eB64) //nolint:gocritic // JSON template requires literal quotes, not %q
+		_, _ = fmt.Fprintf(w, `{"keys": [{"kty": "RSA", "kid": "%s", "use": "sig", "n": "%s", "e": "%s"}]}`, kid, nB64, eB64)
 	default:
 		http.NotFound(w, r)
 	}

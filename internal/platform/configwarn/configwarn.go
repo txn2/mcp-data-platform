@@ -90,7 +90,7 @@ const logKeyCode = "code"
 
 // pending holds the warnings raised before a recorder was installed.
 //
-//nolint:gochecknoglobals // the boot-time buffer Flush drains; one per process, as the recorder is
+// The boot-time buffer Flush drains; one per process, as the recorder is.
 var pending = struct {
 	sync.Mutex
 	counts map[string]int64

@@ -120,7 +120,7 @@ func TestEveryPullRequestRunsTheNightlyBeforeMerge(t *testing.T) {
 		"  pull_request:\n",
 		"cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
 		"name: E2E Nightly (pre-merge)",
-		"needs: [e2e, acceptance]",
+		"needs: [e2e, upgrade, acceptance]",
 		"if: always() && github.event_name == 'pull_request'",
 	} {
 		if !strings.Contains(body, want) {

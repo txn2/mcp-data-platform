@@ -154,7 +154,7 @@ func (w *Writer) stored(ctx context.Context, res *resource.Resource) (io.Reader,
 // storedReader streams one stored object by range. An object that ends before
 // its recorded size fails the read, so a copy is whole or is not made.
 type storedReader struct {
-	ctx         context.Context //nolint:containedctx // an io.Reader has no other way to carry the call's context
+	ctx         context.Context // an io.Reader has no other way to carry the call's context
 	ranges      RangeReader
 	bucket, key string
 	size, off   int64

@@ -54,6 +54,7 @@ linters:
     - errorlint          # Error wrapping issues
     - wrapcheck          # Ensure errors from external packages are wrapped
     - thelper            # Test helper issues
+    - nolintlint         # Every nolint names a linter that runs, says why, and still suppresses something (#2714)
 
     # ===== Architecture =====
     - depguard           # Import-boundary / layering enforcement (structural gate, #594)
@@ -68,6 +69,13 @@ linters:
     - modernize          # Go modernization suggestions
 
   settings:
+    # A directive naming a linter not enabled above suppresses nothing and is
+    # not reported here: remove it by hand when a linter is dropped (#2714).
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+
     godot:
       exclude:
         - "@"  # Exclude swag annotations
@@ -786,8 +794,9 @@ linters:
 
 
 issues:
-  max-issues-per-linter: 50
-  max-same-issues: 10
+  # Every finding is reported: a cap hides the rest until the first are fixed.
+  max-issues-per-linter: 0
+  max-same-issues: 0
 
 formatters:
   enable:

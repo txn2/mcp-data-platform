@@ -103,8 +103,6 @@ func buildOperationIndex(doc *openapi3.T, specName, basePath string) (ops []Oper
 // pathItemMethods enumerates the (method, *Operation) pairs on a
 // PathItem. Centralized so the iteration order is consistent
 // everywhere we walk PathItems.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
 var pathItemMethods = []struct {
 	method string
 	get    func(*openapi3.PathItem) *openapi3.Operation

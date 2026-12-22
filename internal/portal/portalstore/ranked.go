@@ -37,7 +37,7 @@ var rankedColumns = []string{"id", "name", "embedding", searchFTS, headlineFTS}
 // SearchAssets ranks the assets one owner or one producer reaches (a
 // managed-script run ranks what it produced, #1579). A query scoped by
 // neither reaches nothing.
-func (s *postgresAssetStore) SearchAssets(ctx context.Context, q portaldomain.AssetSearchQuery) ([]portaldomain.ScoredAsset, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) SearchAssets(ctx context.Context, q portaldomain.AssetSearchQuery) ([]portaldomain.ScoredAsset, error) {
 	if !q.Owner.Identified() && !q.ProducedBy.Named() {
 		return nil, nil
 	}
@@ -47,7 +47,7 @@ func (s *postgresAssetStore) SearchAssets(ctx context.Context, q portaldomain.As
 
 // SearchReach ranks the assets a person can open in a scope, filtered, one
 // page at a time, and counts every result.
-func (s *postgresAssetStore) SearchReach(ctx context.Context, q portaldomain.RankedAssetQuery) ([]portaldomain.ScoredAsset, int, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) SearchReach(ctx context.Context, q portaldomain.RankedAssetQuery) ([]portaldomain.ScoredAsset, int, error) {
 	if !q.Reach.Identified() || strings.TrimSpace(q.QueryText) == "" {
 		return []portaldomain.ScoredAsset{}, 0, nil
 	}
@@ -167,7 +167,7 @@ func buildFacets(filter portaldomain.AssetFilter) (facetStatements, error) {
 
 // AssetFacets computes the tag and author facets over a listing filter. A
 // filter with no reach facets nothing: the facets are a person's.
-func (s *postgresAssetStore) AssetFacets(ctx context.Context, filter portaldomain.AssetFilter) (portaldomain.AssetFacets, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) AssetFacets(ctx context.Context, filter portaldomain.AssetFilter) (portaldomain.AssetFacets, error) {
 	out := portaldomain.AssetFacets{Tags: []portaldomain.FacetCount{}, Authors: []portaldomain.FacetCount{}}
 	if !filter.Reach.Identified() {
 		return out, nil
@@ -187,7 +187,7 @@ func (s *postgresAssetStore) AssetFacets(ctx context.Context, filter portaldomai
 
 // AssetGroupCounts counts the assets a filter covers by status and by tag,
 // every filter kept (#2505). A filter with no reach counts nothing.
-func (s *postgresAssetStore) AssetGroupCounts(ctx context.Context, filter portaldomain.AssetFilter) (portaldomain.AssetGroups, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) AssetGroupCounts(ctx context.Context, filter portaldomain.AssetFilter) (portaldomain.AssetGroups, error) {
 	out := portaldomain.AssetGroups{Statuses: []portaldomain.FacetCount{}, Tags: []portaldomain.FacetCount{}}
 	if !filter.Reach.Identified() {
 		return out, nil
@@ -213,12 +213,12 @@ func (s *postgresAssetStore) AssetGroupCounts(ctx context.Context, filter portal
 }
 
 // ReachPermissions reports the share permission the reach holds on each id.
-func (s *postgresAssetStore) ReachPermissions(ctx context.Context, ids []string, r *portaldomain.Reach) (map[string]portaldomain.SharePermission, error) { //nolint:revive // interface impl
+func (s *postgresAssetStore) ReachPermissions(ctx context.Context, ids []string, r *portaldomain.Reach) (map[string]portaldomain.SharePermission, error) {
 	return reachstore.Permissions(ctx, s.db, ids, r)
 }
 
 // SearchCollections ranks one owner's collections.
-func (s *postgresCollectionStore) SearchCollections(ctx context.Context, q portaldomain.CollectionSearchQuery) ([]portaldomain.ScoredCollection, error) { //nolint:revive // interface impl
+func (s *postgresCollectionStore) SearchCollections(ctx context.Context, q portaldomain.CollectionSearchQuery) ([]portaldomain.ScoredCollection, error) {
 	if q.OwnerID == "" {
 		return []portaldomain.ScoredCollection{}, nil
 	}
@@ -227,7 +227,7 @@ func (s *postgresCollectionStore) SearchCollections(ctx context.Context, q porta
 }
 
 // SearchCollectionReach ranks the collections a person can open in a scope.
-func (s *postgresCollectionStore) SearchCollectionReach(ctx context.Context, q portaldomain.RankedCollectionQuery) ([]portaldomain.ScoredCollection, int, error) { //nolint:revive // interface impl
+func (s *postgresCollectionStore) SearchCollectionReach(ctx context.Context, q portaldomain.RankedCollectionQuery) ([]portaldomain.ScoredCollection, int, error) {
 	if !q.Reach.Identified() || strings.TrimSpace(q.QueryText) == "" {
 		return []portaldomain.ScoredCollection{}, 0, nil
 	}
@@ -274,7 +274,7 @@ func buildCollectionAuthors(r *portaldomain.Reach) (query string, args []any, er
 
 // CollectionAuthors lists the owner addresses of the collections the reach
 // covers, with counts.
-func (s *postgresCollectionStore) CollectionAuthors(ctx context.Context, r *portaldomain.Reach) ([]portaldomain.FacetCount, error) { //nolint:revive // interface impl
+func (s *postgresCollectionStore) CollectionAuthors(ctx context.Context, r *portaldomain.Reach) ([]portaldomain.FacetCount, error) {
 	if !r.Identified() {
 		return []portaldomain.FacetCount{}, nil
 	}

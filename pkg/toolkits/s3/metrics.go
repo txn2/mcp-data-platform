@@ -68,8 +68,6 @@ func (t *Toolkit) observe(ctx context.Context, c *s3Call, result *mcp.CallToolRe
 // s3CredentialCodes are the S3 error codes for a credential the store refused:
 // an unknown access key, a signature made with the wrong secret, an expired or
 // malformed session token.
-//
-//nolint:gochecknoglobals // a read-only lookup list.
 var s3CredentialCodes = []string{"InvalidAccessKeyId", "SignatureDoesNotMatch", "ExpiredToken", "InvalidToken"}
 
 // resultText is the text of a tool result's content.

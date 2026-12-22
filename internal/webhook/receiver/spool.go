@@ -405,7 +405,7 @@ func (r *Receiver) spoolState() whstore.SpoolState {
 		out.ConsecutiveFailures, out.FailingSince = n, &since
 	}
 	if v, err := r.volumeOf(out.Dir); err == nil && v.Total <= math.MaxInt64 {
-		total, free := int64(v.Total), int64(min(v.Free, v.Total)) //nolint:gosec // bounded above
+		total, free := int64(v.Total), int64(min(v.Free, v.Total))
 		out.FsTotal, out.FsFree = &total, &free
 	}
 	return out

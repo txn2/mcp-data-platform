@@ -27,7 +27,7 @@ var recordColumns = []string{
 }
 
 func testTime() time.Time {
-	return time.Date(2026, 8, 16, 10, 0, 0, 0, time.UTC) //nolint:revive // test fixture date
+	return time.Date(2026, 8, 16, 10, 0, 0, 0, time.UTC)
 }
 
 // newMock returns a catalog over a mocked database plus the mock controller.

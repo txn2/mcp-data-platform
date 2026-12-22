@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { ConfigField, ConfigGroup, ConfigSelect, update } from "./fields";
+import { ConfigField, ConfigGroup, ConfigSelect, ConfigToggle, update } from "./fields";
 import type { ConfigFormProps } from "./fields";
 import { SignedJWTAuthFields } from "./SignedJWTAuthFields";
 
@@ -26,6 +26,10 @@ const GRANTS = [
     label: "authorization_code + PKCE (browser sign-in)",
   },
 ];
+
+// AUTH_CODE_LABEL is the browser grant's label where PKCE has a switch of its
+// own (#3238). An mcp connection always uses PKCE, so its label says so.
+const AUTH_CODE_LABEL = "authorization_code (browser sign-in)";
 
 // JWT_BEARER_GRANT is offered only by the kinds that sign the assertion: the
 // HTTP-based ones built on internal/upstreamauth. The mcp kind refuses the
@@ -194,9 +198,13 @@ function ScopeField({
 }
 
 // grantOptions are the grants a kind's editor offers: the HTTP-based kinds
-// add jwt_bearer and password, which only they implement.
-function grantOptions(jwtBearer?: boolean) {
-  return jwtBearer ? [...GRANTS, JWT_BEARER_GRANT, PASSWORD_GRANT] : GRANTS;
+// add jwt_bearer and password, which only they implement, and name PKCE in its
+// own switch rather than in the grant.
+function grantOptions(jwtBearer?: boolean, pkceSwitch?: boolean) {
+  const grants = pkceSwitch
+    ? GRANTS.map((g) => (g.value === "authorization_code" ? { ...g, label: AUTH_CODE_LABEL } : g))
+    : GRANTS;
+  return jwtBearer ? [...grants, JWT_BEARER_GRANT, PASSWORD_GRANT] : grants;
 }
 
 // grantHelp is the grant picker's help for the editor and the chosen grant.
@@ -228,11 +236,42 @@ function PasswordUserFields({ config, onChange }: ConfigFormProps) {
   );
 }
 
+// HTTPKindFields edits what only the HTTP-based kinds choose: where the token
+// request carries the client's credentials, and whether a browser sign-in uses
+// PKCE (#3238).
+function HTTPKindFields({
+  config,
+  onChange,
+  isAuthCode,
+}: ConfigFormProps & { isAuthCode: boolean }) {
+  return (
+    <>
+      <ConfigSelect
+        label="Endpoint auth style"
+        value={stored(config, "oauth_endpoint_auth_style", "header")}
+        onChange={(v) =>
+          onChange(update(config, "oauth_endpoint_auth_style", v))
+        }
+        options={ENDPOINT_AUTH_STYLES}
+      />
+      {isAuthCode && (
+        <ConfigToggle
+          label="Use PKCE"
+          help="Turn it off only when the provider refuses PKCE from a web app."
+          checked={config.oauth_pkce !== false}
+          onChange={(on) => onChange(update(config, "oauth_pkce", on))}
+        />
+      )}
+    </>
+  );
+}
+
 // OAuthFields renders the grant picker and the endpoints and credentials the
 // chosen grant needs, on the canonical oauth_* keys.
 //
-// endpointAuthStyle adds the token-endpoint credential placement, which the
-// HTTP-based kinds expose. jwtBearer offers the RFC 7523 grant and its signing
+// endpointAuthStyle adds the token-endpoint credential placement and the PKCE
+// switch, which the HTTP-based kinds expose; mcp requires PKCE and refuses the
+// key. jwtBearer offers the RFC 7523 grant and its signing
 // fields, and the legacy password grant (#2689), which only those kinds
 // implement. connect is the browser sign-in
 // affordance, rendered under the authorization_code fields by the kinds whose
@@ -257,7 +296,7 @@ export function OAuthFields({
         label="Grant type"
         value={stored(config, "oauth_grant", "client_credentials")}
         onChange={(v) => onChange(update(config, "oauth_grant", v))}
-        options={grantOptions(jwtBearer)}
+        options={grantOptions(jwtBearer, endpointAuthStyle)}
         help={grantHelp(jwtBearer, isPassword)}
       />
       {isAuthCode && (
@@ -290,14 +329,7 @@ export function OAuthFields({
       />
       <ScopeField config={config} onChange={onChange} isAuthCode={isAuthCode} />
       {endpointAuthStyle && (
-        <ConfigSelect
-          label="Endpoint auth style"
-          value={stored(config, "oauth_endpoint_auth_style", "header")}
-          onChange={(v) =>
-            onChange(update(config, "oauth_endpoint_auth_style", v))
-          }
-          options={ENDPOINT_AUTH_STYLES}
-        />
+        <HTTPKindFields config={config} onChange={onChange} isAuthCode={isAuthCode} />
       )}
       {isAuthCode && (
         <AuthCodeTail config={config} onChange={onChange} connect={connect} />

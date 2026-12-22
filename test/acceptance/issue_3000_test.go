@@ -33,7 +33,7 @@ import (
 // Each is sent as literal params.
 
 // project3000Links is the shape the ticket measured: 68 links, seven kinds.
-var project3000Links = map[string]int{ //nolint:gochecknoglobals // the fixture's shape
+var project3000Links = map[string]int{ // the fixture's shape
 	"asset": 20, "automation": 10, "collection": 8, "resource": 8, "resource_folder": 10, "prompt": 8, "connection": 4,
 }
 

@@ -60,8 +60,6 @@ func (in fetchRequest) followRedirects() bool {
 // disallowedFetchHeaders are request headers the caller may not
 // override: they are owned by the transport (Host routes the request,
 // Content-Length/Transfer-Encoding frame it, Connection is hop-by-hop).
-//
-//nolint:gochecknoglobals // immutable constant set
 var disallowedFetchHeaders = map[string]bool{
 	"host":              true,
 	"content-length":    true,
@@ -328,5 +326,5 @@ func hostOnly(u *url.URL) string {
 func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set(contentTypeHeader, "application/json")
 	w.WriteHeader(status)
-	_ = wirejson.Encode(w, map[string]string{"error": msg}) //nolint:errcheck // in-process writer
+	_ = wirejson.Encode(w, map[string]string{"error": msg})
 }

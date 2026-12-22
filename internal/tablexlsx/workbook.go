@@ -450,7 +450,7 @@ func (s *Sheet) project(r any) ([]any, error) {
 // when there is one.
 func (s *Sheet) headerRows() int {
 	if s.Title != "" {
-		return 2 //nolint:mnd // a title row and a header row
+		return 2 // a title row and a header row
 	}
 	return 1
 }

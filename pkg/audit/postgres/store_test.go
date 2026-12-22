@@ -53,7 +53,7 @@ const (
 func newTestEvent() audit.Event {
 	return audit.Event{
 		ID:                    "evt-123",
-		Timestamp:             time.Date(testYear, testMonth, 15, 10, 30, 0, 0, time.UTC), //nolint:revive // test fixture date
+		Timestamp:             time.Date(testYear, testMonth, 15, 10, 30, 0, 0, time.UTC),
 		DurationMS:            testDurationMS,
 		RequestID:             "req-456",
 		SessionID:             "sess-789",
@@ -249,7 +249,7 @@ func TestQuery_AllFilters(t *testing.T) {
 	store := New(db, Config{RetentionDays: 90})
 
 	startTime := time.Date(testYear, testMonth, 1, 0, 0, 0, 0, time.UTC)
-	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC) //nolint:revive // test fixture date
+	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC)
 	success := true
 
 	filter := audit.QueryFilter{
@@ -680,7 +680,7 @@ func TestRunMaintenanceTick_LockAcquireError(t *testing.T) {
 
 func TestApplyAuditFilter(t *testing.T) {
 	startTime := time.Date(testYear, testMonth, 1, 0, 0, 0, 0, time.UTC)
-	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC) //nolint:revive // test fixture date
+	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC)
 	success := true
 
 	tests := []struct {
@@ -751,7 +751,7 @@ func TestApplyAuditFilter(t *testing.T) {
 		{
 			name:         "search only",
 			filter:       audit.QueryFilter{Search: "trino"},
-			wantArgCount: 7, //nolint:revive // 7 ILIKE columns
+			wantArgCount: 7,
 			wantContains: []string{"ILIKE"},
 		},
 		{
@@ -767,7 +767,7 @@ func TestApplyAuditFilter(t *testing.T) {
 				Source:      "mcp",
 				Success:     &success,
 			},
-			wantArgCount: 9, //nolint:revive // 9 filters
+			wantArgCount: 9,
 			// Substring assertions: ordering of WHERE clauses is not
 			// part of the contract (it does not affect SQL semantics),
 			// so this verifies that each predicate is present without
@@ -1054,7 +1054,7 @@ func TestDistinct_WithTimeRange(t *testing.T) {
 
 	store := New(db, Config{RetentionDays: 90})
 	startTime := time.Date(testYear, testMonth, 1, 0, 0, 0, 0, time.UTC)
-	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC) //nolint:revive // test fixture date
+	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC)
 
 	rows := sqlmock.NewRows([]string{"tool_name"}).AddRow("trino_query")
 	mock.ExpectQuery("SELECT DISTINCT tool_name FROM audit_logs").
@@ -1173,7 +1173,7 @@ func TestDistinctPairs_WithTimeRange(t *testing.T) {
 
 	store := New(db, Config{RetentionDays: 90})
 	startTime := time.Date(testYear, testMonth, 1, 0, 0, 0, 0, time.UTC)
-	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC) //nolint:revive // test fixture date
+	endTime := time.Date(testYear, testMonth, 30, 23, 59, 59, 0, time.UTC)
 
 	rows := sqlmock.NewRows([]string{"user_id", "user_email"}).
 		AddRow("uid-1", "alice@acme.com")

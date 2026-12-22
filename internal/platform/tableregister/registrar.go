@@ -1071,7 +1071,7 @@ func (r *Registrar) UnregisterAllForSource(ctx context.Context, kind, sourceID s
 // BySource returns every registration over one source.
 func (r *Registrar) BySource(ctx context.Context, kind, sourceID string) ([]Registration, error) {
 	if !r.Available() {
-		return nil, nil //nolint:nilnil // no registrations is an answer, not a failure
+		return nil, nil
 	}
 	return r.deps.Store.BySource(ctx, kind, sourceID)
 }

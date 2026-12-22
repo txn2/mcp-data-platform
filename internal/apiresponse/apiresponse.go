@@ -54,8 +54,6 @@ func Inlineable(contentType string) bool {
 // X-Powered-By, Date, etc.) are noise from the model's perspective;
 // pagination and content-type headers are useful enough to be worth
 // the context cost.
-//
-//nolint:gochecknoglobals // intentionally a package-level constant set
 var passthrough = map[string]bool{
 	"Content-Type":     true,
 	"Content-Length":   true,

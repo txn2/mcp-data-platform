@@ -41,6 +41,10 @@ const (
 	// ConfigKeyEndpointAuthStyle selects how client credentials reach
 	// the token endpoint: AuthStyleHeader (default) or AuthStyleParams.
 	ConfigKeyEndpointAuthStyle = "oauth_endpoint_auth_style" // #nosec G101 -- config-map key, not a credential
+	// ConfigKeyPKCE turns PKCE off for an authorization_code sign-in when
+	// it is false (#3238). The api and graphql kinds read it; mcp refuses
+	// it, since MCP authorization requires PKCE.
+	ConfigKeyPKCE = "oauth_pkce"
 )
 
 // Grant values for ConfigKeyGrant.
@@ -167,6 +171,11 @@ func ParseConfig(kind, name string, cfg map[string]any) (Config, error) {
 		return Config{}, err
 	}
 
+	pkceOff, err := resolvePKCEOff(cfg, grant)
+	if err != nil {
+		return Config{}, err
+	}
+
 	out := Config{
 		Grant:             grant,
 		AuthorizationURL:  pick(ConfigKeyAuthorizationURL, legacyKeyAuthorizationURL),
@@ -176,6 +185,7 @@ func ParseConfig(kind, name string, cfg map[string]any) (Config, error) {
 		Scopes:            scopes,
 		EndpointAuthStyle: authStyle,
 		Prompt:            pick(ConfigKeyPrompt, legacyKeyPrompt),
+		PKCEOff:           pkceOff,
 	}
 	if err := validateEndpoints(kind, name, out); err != nil {
 		return Config{}, err
@@ -213,6 +223,38 @@ func resolveGrant(cfg map[string]any, legacy *bool) (string, error) {
 		return GrantClientCredentials, nil
 	default:
 		return "", fmt.Errorf("cannot derive oauth grant from auth_mode %q: %w", mode, ErrInvalidConfig)
+	}
+}
+
+// resolvePKCEOff reads oauth_pkce, which only an authorization_code sign-in
+// uses. PKCE is on unless the key is the boolean false; any other type is
+// refused rather than coerced, so a value nobody can read as a choice never
+// weakens a sign-in, or leaves one stronger than its operator believes.
+func resolvePKCEOff(cfg map[string]any, grant string) (bool, error) {
+	raw, ok := cfg[ConfigKeyPKCE]
+	if !ok {
+		return false, nil
+	}
+	on, ok := raw.(bool)
+	if !ok {
+		return false, fmt.Errorf("oauth_pkce must be true or false, not %s: %w", describeType(raw), ErrInvalidConfig)
+	}
+	return !on && grant == GrantAuthorizationCode, nil
+}
+
+// describeType names a config value's type as the person who wrote it knows it.
+func describeType(raw any) string {
+	switch raw.(type) {
+	case nil:
+		return "null"
+	case string:
+		return "text"
+	case []any, []string:
+		return "a list"
+	case map[string]any:
+		return "an object"
+	default:
+		return "a number"
 	}
 }
 

@@ -40,7 +40,7 @@ func (c Config) Validate() error {
 // One process-wide value rather than an argument of New, so a feature that
 // builds a guard cannot leave it out.
 //
-//nolint:gochecknoglobals // one process-wide operator setting, like outbound's default recorder
+// One process-wide operator setting, like outbound's default recorder.
 var denied atomic.Pointer[[]netip.Prefix]
 
 // Configure puts c's deny list in force for every guard, those already built

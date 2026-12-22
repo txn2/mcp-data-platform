@@ -1,4 +1,4 @@
-package trino //nolint:revive // adapter types for cross-package wiring
+package trino
 
 import (
 	"bytes"

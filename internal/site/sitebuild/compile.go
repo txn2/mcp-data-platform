@@ -212,7 +212,7 @@ func (c *compile) defines() map[string]string {
 		out[key] = string(raw)
 	}
 	if c.opts.Site != nil {
-		meta, _ := json.Marshal(c.opts.Site) //nolint:errchkjson // three plain fields
+		meta, _ := json.Marshal(c.opts.Site) // three plain fields
 		out["import.meta.site"] = string(meta)
 	}
 	return out

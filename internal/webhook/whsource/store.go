@@ -143,7 +143,7 @@ func (s *Store) encode(src Source) (auth, cfg []byte, err error) {
 	if a.PreviousSecret, err = s.encrypt(a.PreviousSecret); err != nil {
 		return nil, nil, err
 	}
-	//nolint:gosec // G117: both secrets were encrypted above; this is the column they are stored in.
+	// G117: both secrets were encrypted above; this is the column they are stored in.
 	if auth, err = json.Marshal(a); err != nil { // #nosec G117 -- both secrets were encrypted above
 		return nil, nil, fmt.Errorf("encoding webhook auth: %w", err)
 	}

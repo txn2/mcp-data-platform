@@ -227,7 +227,7 @@ var (
 // transaction. The embedding columns are left NULL and the page's index job is
 // enqueued once the transaction commits, so a new page becomes searchable in
 // roughly the time one embed takes.
-func (s *postgresStore) Insert(ctx context.Context, page Page) error { //nolint:revive // interface impl
+func (s *postgresStore) Insert(ctx context.Context, page Page) error {
 	if page.Tags == nil {
 		page.Tags = []string{}
 	}
@@ -276,7 +276,7 @@ func (s *postgresStore) Insert(ctx context.Context, page Page) error { //nolint:
 // Get returns a page by id (including a soft-deleted one, so callers can inspect
 // it); use the DeletedAt field to tell. Returns ErrNotFound when no
 // row exists.
-func (s *postgresStore) Get(ctx context.Context, id string) (*Page, error) { //nolint:revive // interface impl
+func (s *postgresStore) Get(ctx context.Context, id string) (*Page, error) {
 	query, args, err := vendorFilter(ctx, psq.Select(pageColumns).
 		From("portal_knowledge_pages").Where(sq.Eq{"id": id})).ToSql()
 	if err != nil {
@@ -294,7 +294,7 @@ func (s *postgresStore) Get(ctx context.Context, id string) (*Page, error) { //n
 
 // GetBySlug returns the live page for a slug, or ErrNotFound. Used
 // by apply_knowledge promotion to find-or-create by topic.
-func (s *postgresStore) GetBySlug(ctx context.Context, slug string) (*Page, error) { //nolint:revive // interface impl
+func (s *postgresStore) GetBySlug(ctx context.Context, slug string) (*Page, error) {
 	query, args, err := vendorFilter(ctx, psq.Select(pageColumns).
 		From("portal_knowledge_pages").
 		Where(sq.Eq{"slug": slug}).Where("deleted_at IS NULL")).ToSql()
@@ -317,7 +317,7 @@ func (s *postgresStore) GetBySlug(ctx context.Context, slug string) (*Page, erro
 // updated_at timestamp (e.g. a bulk import) keep a stable relative position across
 // separate paginated queries, so an offset/limit sweep neither skips nor
 // double-returns a page.
-func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Page, int, error) { //nolint:revive // interface impl
+func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Page, int, error) {
 	total, err := s.countPages(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -549,7 +549,7 @@ type pageVersionRow struct {
 // SoftDelete marks a page deleted. It stays in the version history but leaves
 // search (deleted_at IS NULL) immediately. Returns ErrNotFound when
 // no live row matches.
-func (s *postgresStore) SoftDelete(ctx context.Context, id string) error { //nolint:revive // interface impl
+func (s *postgresStore) SoftDelete(ctx context.Context, id string) error {
 	var projectID string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(project_id, '') FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&projectID)
@@ -581,7 +581,7 @@ func (s *postgresStore) SoftDelete(ctx context.Context, id string) error { //nol
 }
 
 // ListVersions returns a page's version history (newest first) and the total count.
-func (s *postgresStore) ListVersions(ctx context.Context, pageID string, limit, offset int) ([]Version, int, error) { //nolint:revive // interface impl
+func (s *postgresStore) ListVersions(ctx context.Context, pageID string, limit, offset int) ([]Version, int, error) {
 	var total int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM portal_knowledge_page_versions WHERE page_id = $1`, pageID).Scan(&total); err != nil {
@@ -621,7 +621,7 @@ func (s *postgresStore) ListVersions(ctx context.Context, pageID string, limit, 
 }
 
 // GetVersion returns a single historical version of a page.
-func (s *postgresStore) GetVersion(ctx context.Context, pageID string, version int) (*Version, error) { //nolint:revive // interface impl
+func (s *postgresStore) GetVersion(ctx context.Context, pageID string, version int) (*Version, error) {
 	query, args, err := psq.Select("id, page_id, version, title, summary, body, tags, created_by, change_summary, created_at").
 		From("portal_knowledge_page_versions").
 		Where(sq.Eq{"page_id": pageID, "version": version}).ToSql()

@@ -21,7 +21,8 @@ type WindowStore interface {
 	RawReleasable(ctx context.Context, source string, cutoff time.Time) ([]whstore.Window, error)
 	RawDeletable(ctx context.Context, source string, delay time.Duration) ([]whstore.Window, error)
 	RawRegistrable(ctx context.Context, source string, since time.Time) ([]whstore.Window, error)
-	Expirable(ctx context.Context, source string, cutoff time.Time) ([]whstore.Window, error)
+	ExpiryRawReleasable(ctx context.Context, source string, cutoff time.Time) ([]whstore.Window, error)
+	Expirable(ctx context.Context, source string, cutoff time.Time, delay time.Duration) ([]whstore.Window, error)
 	ExpiryDeletable(ctx context.Context, source string, delay time.Duration) ([]whstore.Window, error)
 	CompactedDigest(ctx context.Context, h whstore.Window) (digest string, current bool, err error)
 	OweCompaction(ctx context.Context, h whstore.Window) error

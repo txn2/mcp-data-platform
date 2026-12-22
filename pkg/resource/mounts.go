@@ -16,7 +16,7 @@ import (
 // CountMounting counts, up to limit, the sites whose mounted folder holds a
 // file: the folder is the file's own or one of its ancestors, in the same
 // library (site_mounted_folders).
-func (s *postgresStore) CountMounting(ctx context.Context, resourceID string, limit int) (int, error) { //nolint:revive // read through an interface
+func (s *postgresStore) CountMounting(ctx context.Context, resourceID string, limit int) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, countMountingQuery(), resourceID, limit).Scan(&n)
 	if err != nil {

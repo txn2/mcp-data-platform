@@ -459,3 +459,12 @@ func TestSetMainEnvironment_TheStoreRefuses(t *testing.T) {
 	_, err = svc.SetMainEnvironment(context.Background(), owner, siteID, "")
 	require.ErrorIs(t, err, site.ErrNotFound)
 }
+
+// TestUndecided: only an agent's move outside dev needs a recorded decision.
+func TestUndecided(t *testing.T) {
+	agent, decided := Actor{Agent: true}, Actor{Agent: true, DecidedBy: "lead@example.com"}
+	require.ErrorContains(t, undecided(agent, site.EnvProd), "nobody has decided")
+	require.NoError(t, undecided(agent, site.EnvDev))
+	require.NoError(t, undecided(decided, site.EnvProd))
+	require.NoError(t, undecided(Actor{}, site.EnvProd))
+}

@@ -74,7 +74,7 @@ func (o Ops) saveFolders(ctx context.Context, actor sitesvc.Actor, plan *folderP
 // it takes; nil when the call changes none.
 func (o Ops) planFolders(ctx context.Context, actor sitesvc.Actor, ref, name string, c sitesvc.EnvironmentChange) (*folderPlan, error) {
 	if len(c.Folders) == 0 {
-		return nil, nil //nolint:nilnil // no change
+		return nil, nil //nolint:nilnil // nothing changes, so no request waits on anyone
 	}
 	if o.MediaFolders == nil || o.MediaStore == nil {
 		return nil, refused("this deployment cannot mount media: it has no managed-resource library")
@@ -209,7 +209,7 @@ func (o Ops) foldersDecision(ctx context.Context, actor sitesvc.Actor, env *site
 		return nil, err
 	}
 	if !env.RequiresApproval || actor.Admin || o.moveApproved(ctx, m) {
-		return nil, nil //nolint:nilnil // goes ahead
+		return nil, nil //nolint:nilnil // a nil request means the change goes ahead
 	}
 	return o.RequestMove(ctx, actor, m)
 }
@@ -237,9 +237,9 @@ func (o Ops) Update(ctx context.Context, actor sitesvc.Actor, ref string, u site
 }
 
 func (o Ops) updateDecision(ctx context.Context, actor sitesvc.Actor, ref string, mounts []site.Mount) error {
-	st := o.managed(ctx, actor, ref)
-	if st == nil {
-		return nil // the service refuses it in its own words
+	st, err := o.managed(ctx, actor, ref)
+	if err != nil {
+		return err
 	}
 	clean, err := site.ValidateMounts(mounts)
 	if err != nil {

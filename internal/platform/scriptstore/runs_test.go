@@ -53,7 +53,7 @@ func listedRow(status, name, owner string) []driver.Value {
 }
 
 // runRow returns one full run row in runColumns order.
-func runRow(status string, attempt int, outputs []byte) []driver.Value { //nolint:unparam // attempt is part of the row shape these cases assert against
+func runRow(status string, attempt int, outputs []byte) []driver.Value {
 	if outputs == nil {
 		outputs = []byte("[]")
 	}

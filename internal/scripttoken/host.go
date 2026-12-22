@@ -38,7 +38,7 @@ type Caller interface {
 // or verifies needs neither the key nor the database.
 type Host struct {
 	// Ctx is the run's context.
-	Ctx context.Context //nolint:containedctx // the run's lifetime, which both members read
+	Ctx context.Context // the run's lifetime, which both members read
 	// Testing is a test or a replay: calls go to Replay.
 	Testing bool
 	// Replay answers a test's calls, from the recording or a declared answer.

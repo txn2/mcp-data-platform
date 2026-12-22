@@ -324,6 +324,7 @@ func (s *Source) Status(ctx context.Context) OAuthStatus {
 				TokenURL:    s.cfg.TokenURL,
 				Scope:       strings.Join(s.cfg.Scopes, scopeSep),
 				Grant:       s.cfg.Grant,
+				PKCEOff:     s.cfg.PKCEOff,
 			}
 		}
 		return OAuthStatus{
@@ -332,6 +333,7 @@ func (s *Source) Status(ctx context.Context) OAuthStatus {
 			TokenURL:   s.cfg.TokenURL,
 			Scope:      strings.Join(s.cfg.Scopes, scopeSep),
 			Grant:      s.cfg.Grant,
+			PKCEOff:    s.cfg.PKCEOff,
 		}
 	}
 	return statusFromPersisted(persisted, s.cfg)
@@ -357,6 +359,7 @@ func statusFromPersisted(p *PersistedToken, cfg Config) OAuthStatus {
 		AuthenticatedBy:  p.AuthenticatedBy,
 		AuthenticatedAt:  p.AuthenticatedAt,
 		Grant:            cfg.Grant,
+		PKCEOff:          cfg.PKCEOff,
 	}
 	// NeedsReauth when the refresh path has nothing to work with OR
 	// when the IdP-disclosed refresh deadline has passed. Surfaced

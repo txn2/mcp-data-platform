@@ -189,7 +189,7 @@ func (r Release) route(ctx context.Context, siteID, environment string, number i
 
 // tile is one page's answers.
 type tile struct {
-	ctx          context.Context //nolint:containedctx // the page's answers are bounded by the render that asks them
+	ctx          context.Context // the page's answers are bounded by the render that asks them
 	server       Server
 	route        *site.Route
 	owner        *epform.Viewer

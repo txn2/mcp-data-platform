@@ -56,7 +56,7 @@ func (u *upstream3195) serve(w http.ResponseWriter, r *http.Request) {
 	case "/chunked":
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(png3195[:100])
-		w.(http.Flusher).Flush() //nolint:forcetypeassert // httptest's writer flushes
+		w.(http.Flusher).Flush() // httptest's writer flushes
 		_, _ = w.Write(png3195[100:])
 	case "/endless":
 		for u.streamed.Load() < endless3195 {

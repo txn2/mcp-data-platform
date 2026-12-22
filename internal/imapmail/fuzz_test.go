@@ -30,7 +30,7 @@ const hiddenCanary = "zq7-hidden-2754"
 
 // hiddenWraps are elements whose content a reader never sees, each with a
 // place for the canary.
-var hiddenWraps = []string{ //nolint:gochecknoglobals // fixed table
+var hiddenWraps = []string{ // fixed table
 	"<script>%s</script>", "<style>%s</style>", "<head><title>%s</title></head>", "<div hidden>%s</div>",
 	`<span aria-hidden="true">%s</span>`, `<p style="display:none">%s</p>`, `<b style="font-size:0">%s</b>`,
 	"<template>%s</template>", "<svg><text>%s</text></svg>",

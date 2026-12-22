@@ -4,7 +4,8 @@
 // the portal's authorization core (internal/portal/access), so the people a
 // mention reaches and a reply notifies are exactly the people the target's
 // read admits -- by ownership, an email share, a persona share or a collection
-// share -- and not a second, hand-kept list. Administration admits no one to an
+// share, or by reading the project a knowledge page belongs to -- and not a
+// second, hand-kept list. Administration admits no one to an
 // asset or a collection (#3100): the portal's asset and collection pages refuse
 // an administrator who holds no grant, so a notify publish gives that person a
 // share as it gives anyone else, and a mention or a reply never tells them about
@@ -27,6 +28,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -262,9 +264,30 @@ func (r *Reach) CanOpen(ctx context.Context, email, targetType, targetID string)
 		return false
 	}
 	p := r.personOf(ctx, email)
-	ctx = portaldomain.WithCallerPersona(ctx, p.Persona)
-	return r.Decide(ctx, p.User, p.Known, targetType, targetID) == Open
+	return r.Decide(asPerson(ctx, p), p.User, p.Known, targetType, targetID) == Open
 }
+
+// asPerson is ctx with p as its caller. A knowledge page's store takes who is
+// reading from the context, and the context a mention or a reply is judged on
+// is its author's, or nobody's when a delivery runs in the background.
+func asPerson(ctx context.Context, p person) context.Context {
+	ctx = middleware.WithPlatformContext(ctx, nil)
+	ctx = access.ContextWithUser(ctx, p.User)
+	return portaldomain.WithCallerPersona(ctx, p.Persona)
+}
+
+// CallerOpens reports whether the signed-in caller on ctx can open the target.
+// They are who they signed in as, so a directory that holds no record of them
+// yet refuses them nothing. The error is a check that could not complete.
+func (r *Reach) CallerOpens(ctx context.Context, targetType, targetID string) (bool, error) {
+	outcome := r.Decide(ctx, access.GetUser(ctx), true, targetType, targetID)
+	if outcome == Failed {
+		return false, errUndecided
+	}
+	return outcome == Open, nil
+}
+
+var errUndecided = errors.New("checking who can open the target did not complete")
 
 // Filter returns the addresses that can open the target, in their order.
 func (r *Reach) Filter(ctx context.Context, targetType, targetID string, emails []string) []string {

@@ -298,8 +298,6 @@ func FromResultText(text string, credential ...string) string {
 
 // networkTexts are the texts Go's net package and its HTTP client put in an
 // error for an upstream that could not be reached.
-//
-//nolint:gochecknoglobals // a read-only lookup list.
 var networkTexts = []string{
 	"connection refused",
 	"no such host",

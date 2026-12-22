@@ -966,9 +966,11 @@ Retention runs in the compactor, per source.
   partitions** action on the source's page) runs the full listing
   (`sync_partition_metadata` FULL) as a repair, for example after a restore.
 - **A whole window** older than `compacted_retention_days` is removed: its
-  partitions are unregistered first, so the table stops serving it, all of it at
-  once, and its resource and any raw segments are deleted `compactor.delete_delay`
-  later. Each step is recorded in the platform database, so a pass that stops
+  raw partition is unregistered first, its compacted partition
+  `compactor.delete_delay` later, which is when the table stops serving it, all
+  of it at once, and its resource and any raw segments are deleted
+  `compactor.delete_delay` after that. The first wait is what keeps a query that
+  runs across the change from counting the window twice (#3240). Each step is recorded in the platform database, so a pass that stops
   part-way is finished by the next.
 
 ### Queries that are running

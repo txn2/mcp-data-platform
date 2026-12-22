@@ -28,7 +28,7 @@ func WriteTextRecord(b *bytes.Buffer, fields []any) {
 	_ = b.WriteByte('\n')
 }
 
-//nolint:gochecknoglobals // a fixed escaper
+// A fixed escaper.
 var textEscaper = strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
 
 // WriteCSVRecord writes one row as COPY's CSV does: null as nothing, an empty

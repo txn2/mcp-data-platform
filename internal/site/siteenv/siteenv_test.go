@@ -32,8 +32,6 @@ var (
 
 // fixture is the operations over one site owned by jane with dev, stage and a
 // prod that requires approval.
-//
-//nolint:revive // a fixture hands back each fake a test drives
 func fixture(t *testing.T) (Ops, *memStore, *fakeApprovals) {
 	t.Helper()
 	store, approvals := newMem(), &fakeApprovals{}

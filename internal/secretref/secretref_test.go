@@ -180,3 +180,15 @@ func TestRedactorEscapedSlash(t *testing.T) {
 		t.Fatalf("not redacted: %s", got)
 	}
 }
+
+// TestRedactor_AddCredential: a credential is redacted as a secret is, and one
+// too short to be a secret rewrites nothing.
+func TestRedactor_AddCredential(t *testing.T) {
+	t.Parallel()
+	r := &Redactor{}
+	r.AddCredential("short", "inval")
+	r.AddCredential("oauth_client_secret", "sec/ret")
+	if got := r.String(`invalid_client sec/ret sec\/ret sec%2Fret`); got != "invalid_client [REDACTED:oauth_client_secret] [REDACTED:oauth_client_secret] [REDACTED:oauth_client_secret]" {
+		t.Fatalf("got %s", got)
+	}
+}

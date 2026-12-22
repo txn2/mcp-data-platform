@@ -87,7 +87,7 @@ func assertAuditEvent(t *testing.T, event, expected middleware.AuditEvent) {
 	if event.Transport != chainTestStdio {
 		t.Errorf("Transport = %q, want %q", event.Transport, chainTestStdio)
 	}
-	if event.Source != "mcp" { //nolint:goconst // test constant
+	if event.Source != "mcp" {
 		t.Errorf("Source = %q, want %q", event.Source, "mcp")
 	}
 	if !event.Authorized {
@@ -558,7 +558,7 @@ func (m *mockQueryProvider) GetTableAvailability(_ context.Context, _ string) (*
 }
 
 func (*mockQueryProvider) GetQueryExamples(_ context.Context, _ string) ([]query.Example, error) {
-	return nil, nil //nolint:nilnil // test mock returns zero values
+	return nil, nil
 }
 
 func (*mockQueryProvider) GetExecutionContext(_ context.Context, _ []string) (*query.ExecutionContext, error) {
@@ -890,7 +890,7 @@ func TestMiddlewareChain_AuditResponseSize(t *testing.T) {
 	events := waitForAuditEvents(t, auditStore)
 	event := events[0]
 	// "hello world response" = 20 chars
-	if event.ResponseChars != 20 { //nolint:revive // expected test value
+	if event.ResponseChars != 20 {
 		t.Errorf("ResponseChars = %d, want 20", event.ResponseChars)
 	}
 	if event.ContentBlocks != 1 {

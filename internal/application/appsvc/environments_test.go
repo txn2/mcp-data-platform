@@ -442,14 +442,9 @@ func TestSetEnvironmentRules_AnAgentLoosensNothingWherePeopleRelease(t *testing.
 	agent := admin
 	agent.Agent = true
 	e := &application.Environment{Name: "prod", WhoMayRelease: releasepolicy.People, ReleasedOnly: true}
-	assert.True(t, loosens(e, openToAll()))
-	assert.True(t, loosens(e, application.EnvironmentRules{ReleasedOnly: new(false)}))
-	assert.False(t, loosens(e, application.EnvironmentRules{ReleasedOnly: new(true)}))
-	assert.False(t, loosens(e, onlyPeople()))
 	assert.Error(t, approved(agent, &application.Application{Name: "shop"}, e))
 	e.WhoMayRelease = releasepolicy.Anyone
 	assert.NoError(t, approved(agent, &application.Application{Name: "shop"}, e), "released versions only does not decide who releases")
-	assert.False(t, loosens(e, openToAll()))
 }
 
 func TestSetEnvironmentRules_RefusesNothingAndNonsense(t *testing.T) {

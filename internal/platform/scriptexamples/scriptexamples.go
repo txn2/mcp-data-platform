@@ -51,7 +51,7 @@ type Vendors interface {
 	Template(ctx context.Context, name string) (Example, bool)
 }
 
-//nolint:gochecknoglobals // one process-wide source, installed at startup like the outbound recorder
+// One process-wide source, installed at startup like the outbound recorder.
 var vendors atomic.Pointer[Vendors]
 
 // SetVendors installs where vendor templates come from.

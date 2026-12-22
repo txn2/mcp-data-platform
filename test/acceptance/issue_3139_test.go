@@ -52,7 +52,7 @@ func TestIssue3139_AGrantSaysWhetherTheAddressHasSignedIn(t *testing.T) {
 	owner := connectAs(t, keyEngineer2559)
 	other := "acc3139b-" + unique1579() + "@example.org"
 	got := owner.call("manage_site", map[string]any{"command": "grant", "site": s.name, "email": other, "level": "view"})
-	if got["account_exists"] != false || !strings.Contains(got["note"].(string), other) { //nolint:forcetypeassert // a missing note fails the assert
+	if got["account_exists"] != false || !strings.Contains(got["note"].(string), other) { // a missing note fails the assert
 		t.Errorf("manage_site grant answered %v", got)
 	}
 

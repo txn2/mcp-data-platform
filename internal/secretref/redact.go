@@ -61,6 +61,16 @@ func (r *Redactor) Add(name, value string) {
 	sort.SliceStable(r.pairs, func(i, j int) bool { return len(r.pairs[i].from) > len(r.pairs[j].from) })
 }
 
+// AddCredential records a credential a request carries that no stored secret
+// fills: one written in a connection's own config, or a token. Unlike a stored
+// secret it has no enforced length, and one shorter than MinValueLength is
+// skipped, since replacing it would rewrite an upstream's ordinary text.
+func (r *Redactor) AddCredential(name, value string) {
+	if len(value) >= MinValueLength {
+		r.Add(name, value)
+	}
+}
+
 // has reports whether form is already recorded. The caller holds mu.
 func (r *Redactor) has(form string) bool {
 	for _, p := range r.pairs {

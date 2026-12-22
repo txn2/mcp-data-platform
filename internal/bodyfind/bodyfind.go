@@ -272,6 +272,6 @@ func childPath(parent, key string) string {
 	if identifier.MatchString(key) {
 		return parent + "." + key
 	}
-	quoted, _ := json.Marshal(key) //nolint:errchkjson // a string always marshals
+	quoted, _ := json.Marshal(key) // a string always marshals
 	return parent + "[" + string(quoted) + "]"
 }

@@ -243,7 +243,7 @@ func (m *mockRoleMapper) MapToRoles(claims map[string]any) ([]string, error) {
 	if m.mapToRolesFunc != nil {
 		return m.mapToRolesFunc(claims)
 	}
-	return nil, nil //nolint:nilnil // test mock: nil means no roles found
+	return nil, nil
 }
 
 func TestAuthorizer_IsAuthorized_MapperError(t *testing.T) {

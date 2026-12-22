@@ -55,7 +55,7 @@ type StatusUndo struct {
 // UndoStatusChange undoes a status change in one transaction: the event and
 // the thread are locked, every condition is checked against what is stored,
 // and the status is restored and the event deleted together.
-func (s *postgresThreadStore) UndoStatusChange(ctx context.Context, u StatusUndo) (string, error) { //nolint:revive // interface impl
+func (s *postgresThreadStore) UndoStatusChange(ctx context.Context, u StatusUndo) (string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", fmt.Errorf(errBeginTx, err)

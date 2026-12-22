@@ -73,7 +73,7 @@ type startConnectionOAuthResponse struct {
 // Replaces both startGatewayOAuth and startAPIGatewayOAuth.
 //
 // @Summary      Begin OAuth authorization-code flow for any connection
-// @Description  Validates the connection is configured for authorization_code OAuth, generates a PKCE verifier, registers a state token (with kind), and returns the authorization URL the operator should open in their browser. Works for any connection kind registered in OAuthKinds.
+// @Description  Validates the connection is configured for authorization_code OAuth, generates a PKCE verifier (unless the connection sets oauth_pkce to false), registers a state token (with kind), and returns the authorization URL the operator should open in their browser. Works for any connection kind registered in OAuthKinds.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
@@ -117,7 +117,7 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	verifier, state, ok := generatePKCEPair(w)
+	verifier, state, ok := signInSecrets(w, cfg.PKCEOff)
 	if !ok {
 		return
 	}
@@ -134,6 +134,7 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		Kind:         kind,
 		Connection:   name,
 		CodeVerifier: verifier,
+		WithoutPKCE:  cfg.PKCEOff,
 		StartedBy:    startedBy,
 		CreatedAt:    time.Now(),
 		ReturnURL:    body.ReturnURL,
@@ -146,7 +147,7 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slog.Info("oauth-start: PKCE state issued",
+	slog.Info("oauth-start: sign-in state issued",
 		logKeyKind, logsan.SanitizeForLog(kind),
 		logKeyName, logsan.SanitizeForLog(name),
 		logKeyStartedBy, logsan.SanitizeForLog(startedBy),
@@ -154,6 +155,7 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		logKeyRedirectURI, logsan.SanitizeForLog(redirectURI),
 		"authorization_url_host", logsan.SanitizeForLog(urlHostForLog(cfg.AuthorizationURL)),
 		"return_url", logsan.SanitizeForLog(body.ReturnURL),
+		"pkce", !cfg.PKCEOff,
 		"ttl", pkcestore.TTL)
 	h.cfg.AuthEvents.ConnectStarted(r.Context(), kind, name, startedBy, cfg.TokenURL, body.ReturnURL)
 
@@ -641,6 +643,7 @@ func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *
 		Config:       cfg,
 		Code:         code,
 		CodeVerifier: pending.CodeVerifier,
+		WithoutPKCE:  pending.WithoutPKCE,
 		RedirectURI:  pending.RedirectURI,
 	})
 	if err != nil {
@@ -804,16 +807,18 @@ func signInConfig(handler OAuthKindHandler, kind, name string, raw map[string]an
 }
 
 // buildConnectionAuthorizationURL composes the IdP's authorize URL
-// with PKCE attached. SHA-256 challenge per RFC 7636 §4.2 — the
-// only method OAuth 2.1 mandates.
+// with PKCE attached, unless the connection turns it off. SHA-256 challenge
+// per RFC 7636 §4.2, the only method OAuth 2.1 mandates.
 func buildConnectionAuthorizationURL(cfg connoauth.Config, state, verifier, redirectURI string) string {
 	v := url.Values{}
 	v.Set("response_type", "code")
 	v.Set("client_id", cfg.ClientID)
 	v.Set("redirect_uri", redirectURI)
 	v.Set("state", state)
-	v.Set("code_challenge", pkceChallenge(verifier))
-	v.Set("code_challenge_method", "S256")
+	if !cfg.PKCEOff {
+		v.Set("code_challenge", pkceChallenge(verifier))
+		v.Set("code_challenge_method", "S256")
+	}
 	if len(cfg.Scopes) > 0 {
 		v.Set("scope", strings.Join(cfg.Scopes, " "))
 	}

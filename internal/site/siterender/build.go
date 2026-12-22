@@ -73,7 +73,7 @@ func (r *run) compileAll(index *Index) error {
 // none.
 func (r *run) stylesheets() (sitebuild.StylesheetCompiler, error) {
 	if r.build.Tailwind == "" {
-		return nil, nil //nolint:nilnil // none asked for
+		return nil, nil //nolint:nilnil // a site that asks for no build has none, which is no failure
 	}
 	if r.opts.Stylesheets == nil {
 		return nil, errors.New("this deployment cannot compile Tailwind CSS at publish; remove tailwind from the build file")

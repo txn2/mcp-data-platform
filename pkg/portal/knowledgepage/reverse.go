@@ -105,7 +105,7 @@ func connArgs(ref EntityRef) []any {
 // ListPagesReferencing returns the live knowledge pages that reference the given
 // target entity, the reverse of ListEntityRefs. The query is indexed per target
 // type (migration 000074).
-func (s *postgresStore) ListPagesReferencing(ctx context.Context, ref EntityRef) ([]PageRef, error) { //nolint:revive // interface impl
+func (s *postgresStore) ListPagesReferencing(ctx context.Context, ref EntityRef) ([]PageRef, error) {
 	where, args := reverseLookupFilter(ref)
 	if where == "" {
 		return nil, nil

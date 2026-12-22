@@ -72,7 +72,7 @@ func Parse(text string) (Curation, error) {
 // curation, in the shape Parse reads. The bench's fake platforms answer fetch
 // with it, so they speak the same wire form the platform does.
 func Render(ref string, c Curation) string {
-	raw, _ := json.Marshal(map[string]any{ //nolint:errchkjson // strings and string maps always encode
+	raw, _ := json.Marshal(map[string]any{ // strings and string maps always encode
 		"found":     true,
 		"reference": ref,
 		"document": map[string]any{

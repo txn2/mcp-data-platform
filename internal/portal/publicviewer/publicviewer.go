@@ -28,7 +28,7 @@ var CollectionTemplate = template.Must(template.ParseFS(templateFS, "templates/p
 // DefaultLogoSVG is the platform logo used in the public viewer header when no
 // brand logo is configured. It matches the platform-info app's default icon.
 //
-//nolint:lll // SVG markup
+// SVG markup.
 const DefaultLogoSVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">` +
 	`<circle cx="20" cy="20" r="4.5" fill="currentColor" opacity=".95"/>` +
 	`<circle cx="6"  cy="11" r="3"   fill="currentColor" opacity=".65"/>` +
@@ -110,7 +110,7 @@ const DefaultLogoSVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w
 // page and the iframe runs the result as a module, so no viewer path
 // evaluates source at runtime.
 //
-//nolint:lll // CSP directives are necessarily long
+// CSP directives are necessarily long.
 func baseCSP(embeds string) string {
 	return "default-src 'none'; " +
 		"script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https:; " +

@@ -23,7 +23,7 @@ const (
 // callHandlersLayerBuckets resolve the layer's sub-millisecond cost, which the
 // platform's duration buckets (5ms and up) cannot.
 //
-//nolint:gochecknoglobals // OTel histogram bounds are config, not state.
+// OTel histogram bounds are config, not state.
 var callHandlersLayerBuckets = []float64{
 	0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1,
 }

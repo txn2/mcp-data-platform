@@ -42,7 +42,7 @@ type ResourceLookup interface {
 	GetByURI(ctx context.Context, uri string) (*resource.Resource, error)
 }
 
-//nolint:gochecknoglobals // installed once by the platform, read by every script session it opens
+// Installed once by the platform, read by every script session it opens.
 var installedStreams atomic.Pointer[ResourceStreams]
 
 // InstallResourceStreams sets what a copy_in from a resource reads with. A

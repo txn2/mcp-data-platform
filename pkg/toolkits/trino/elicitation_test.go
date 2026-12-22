@@ -367,7 +367,7 @@ func (*mockSemanticProvider) GetGlossaryTerm(_ context.Context, _ string) (*sema
 }
 
 func (*mockSemanticProvider) SearchTables(_ context.Context, _ semantic.SearchFilter) ([]semantic.TableSearchResult, error) {
-	return nil, nil //nolint:nilnil // mock returns zero values
+	return nil, nil
 }
 
 func (*mockSemanticProvider) GetCuratedQueryCount(_ context.Context, _ string) (int, error) {
@@ -593,7 +593,7 @@ func (*errSemanticProvider) GetGlossaryTerm(_ context.Context, _ string) (*seman
 }
 
 func (*errSemanticProvider) SearchTables(_ context.Context, _ semantic.SearchFilter) ([]semantic.TableSearchResult, error) {
-	return nil, nil //nolint:nilnil // mock
+	return nil, nil
 }
 
 func (*errSemanticProvider) GetCuratedQueryCount(_ context.Context, _ string) (int, error) {

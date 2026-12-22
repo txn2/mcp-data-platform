@@ -169,10 +169,10 @@ func TestIssue3045_AnAgentReadsThemWhereItsCallerManagesTheSite(t *testing.T) {
 	never("get, for a viewer,", body)
 	status, one := rest2559(t, keyDirector2559, http.MethodGet, s.path(""), nil)
 	want2559(t, "the viewer's portal read", status, http.StatusOK, one)
-	never("the portal's site, for a viewer,", one["_raw"].(string)) //nolint:errcheck,forcetypeassert // always the raw body
+	never("the portal's site, for a viewer,", one["_raw"].(string)) //nolint:errcheck // always the raw body
 	for _, key := range []string{keyDirector2559, keyEngineer2559, keyAdmin2559} {
 		_, list := rest2559(t, key, http.MethodGet, portal2559, nil)
-		never("the Sites list", list["_raw"].(string)) //nolint:errcheck,forcetypeassert // always the raw body
+		never("the Sites list", list["_raw"].(string)) //nolint:errcheck // always the raw body
 	}
 
 	next := text3045("second-" + target)
@@ -187,7 +187,7 @@ func TestIssue3045_AnAgentReadsThemWhereItsCallerManagesTheSite(t *testing.T) {
 	_, body, _ = owner.callRaw("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": "d." + app + ".example.test"})
 	never("add_domain, with none saved,", body)
 	_, one = rest2559(t, keyEngineer2559, http.MethodGet, s.path(""), nil)
-	never("the portal, with none saved,", one["_raw"].(string)) //nolint:errcheck,forcetypeassert // always the raw body
+	never("the portal, with none saved,", one["_raw"].(string)) //nolint:errcheck // always the raw body
 }
 
 // TestIssue3045_TheAgentIsToldToRelayThemAndNeverToInventARecord: the tool's

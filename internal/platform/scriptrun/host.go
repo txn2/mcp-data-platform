@@ -196,7 +196,7 @@ func argErr(b *starlark.Builtin, err error) error {
 // what the run did.
 type hostState struct {
 	opts    Options
-	ctx     context.Context //nolint:containedctx // one run's context, bound for the life of that run and used only by its host bindings
+	ctx     context.Context // one run's context, bound for the life of that run and used only by its host bindings
 	log     *scriptlive.Live
 	queries int
 	// slowest is the statement call that took longest (#2073).

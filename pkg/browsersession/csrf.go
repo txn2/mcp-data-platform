@@ -15,7 +15,7 @@ import (
 // submit, and the browser blocks scripted cross-origin reads of the token,
 // so only same-origin callers that legitimately fetched the token can send a
 // valid value.
-const CSRFHeaderName = "X-CSRF-Token" //nolint:gosec // header name, not a credential
+const CSRFHeaderName = "X-CSRF-Token"
 
 // csrfDomainPrefix domain-separates the CSRF HMAC from the session-signing
 // HMAC so the two can never produce interchangeable values despite sharing

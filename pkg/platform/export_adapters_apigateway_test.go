@@ -93,7 +93,7 @@ func (*apiNoopS3Client) PutObjectStream(_ context.Context, _, _ string, _ io.Rea
 	return 0, nil
 }
 
-func (*apiNoopS3Client) GetObject(_ context.Context, _, _ string) (data []byte, contentType string, err error) { //nolint:gocritic // named for clarity
+func (*apiNoopS3Client) GetObject(_ context.Context, _, _ string) (data []byte, contentType string, err error) {
 	return nil, "", nil
 }
 func (*apiNoopS3Client) DeleteObject(_ context.Context, _, _ string) error { return nil }

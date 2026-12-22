@@ -8,6 +8,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -297,5 +298,60 @@ func TestPersonAndAccess(t *testing.T) {
 	}
 	if r.PersonaName([]string{"analyst"}) != "analyst" || New(Config{}).PersonaName([]string{"analyst"}) != "" {
 		t.Error("PersonaName resolves through the configured resolver, and to nothing without one")
+	}
+}
+
+// scopedPages answers a page to the readers it names, taken from the context
+// as the page store takes them.
+type scopedPages struct {
+	knowledgepage.Store
+	readers map[string]bool
+}
+
+func (s *scopedPages) Get(ctx context.Context, id string) (*knowledgepage.Page, error) {
+	if middleware.GetPlatformContext(ctx) != nil {
+		return nil, errors.New("read as the tool call's caller")
+	}
+	if u := access.GetUser(ctx); u == nil || !s.readers[u.Email] {
+		return nil, knowledgepage.ErrNotFound
+	}
+	return &knowledgepage.Page{ID: id}, nil
+}
+
+// A named person is judged by the pages they read, whoever the context's
+// caller is: the author of a message, a tool call's caller, or nobody.
+func TestCanOpen_JudgesAPagesReaderNotTheContextsCaller(t *testing.T) {
+	r := newReach(&fakeShares{}, nil)
+	r.cfg.KnowledgePages = &scopedPages{readers: map[string]bool{"known@x.io": true}}
+	bg := context.Background()
+	for name, ctx := range map[string]context.Context{
+		"background":            bg,
+		"a reader's request":    access.ContextWithUser(bg, &access.User{Email: "known@x.io"}),
+		"another's request":     access.ContextWithUser(bg, &access.User{Email: "owner@x.io"}),
+		"a tool call's context": middleware.WithPlatformContext(bg, &middleware.PlatformContext{UserEmail: "known@x.io"}),
+	} {
+		if !r.CanOpen(ctx, "known@x.io", targetKnowledgePage, "p1") {
+			t.Errorf("%s: the page's reader is refused", name)
+		}
+		if r.CanOpen(ctx, "owner@x.io", targetKnowledgePage, "p1") {
+			t.Errorf("%s: a person who does not read the page is admitted", name)
+		}
+	}
+}
+
+func TestCallerOpens(t *testing.T) {
+	r := newReach(&fakeShares{}, nil)
+	r.cfg.KnowledgePages = &scopedPages{readers: map[string]bool{"new@x.io": true}}
+	as := func(email string) context.Context {
+		return access.ContextWithUser(context.Background(), &access.User{Email: email})
+	}
+	if ok, err := r.CallerOpens(as("new@x.io"), targetKnowledgePage, "p1"); err != nil || !ok {
+		t.Errorf("a reader the directory does not hold yet = %v, %v; want true", ok, err)
+	}
+	if ok, err := r.CallerOpens(as("known@x.io"), targetKnowledgePage, "p1"); err != nil || ok {
+		t.Errorf("a person who does not read the page = %v, %v; want false", ok, err)
+	}
+	if _, err := r.CallerOpens(context.Background(), targetKnowledgePage, "p1"); err == nil {
+		t.Error("no caller must be an error, not an answer")
 	}
 }

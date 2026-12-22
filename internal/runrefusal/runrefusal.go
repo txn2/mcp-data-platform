@@ -70,7 +70,7 @@ type valueRule struct {
 	reason string
 }
 
-//nolint:gochecknoglobals // a constant table
+// A constant table.
 var rules = map[string]rule{
 	RunScript: {reason: noRun},
 	// A run may read the script surface, because reading changes nothing. It

@@ -225,7 +225,7 @@ func assertGoesToSignIn(t *testing.T, ah *accessHarness, rec *httptest.ResponseR
 	assert.Equal(t, SiteHandoffPath, loc.Path)
 	assert.Equal(t, wantPath, loc.Query().Get(queryPath))
 	var state string
-	for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's result has no body to close
+	for _, c := range rec.Result().Cookies() {
 		if c.Name == ah.access.cookieName(cookieSiteState) {
 			state = c.Value
 		}
@@ -529,7 +529,7 @@ func (ah *accessHarness) startSignIn(t *testing.T, target string) (*http.Cookie,
 	rec := ah.open("/_signin?path=" + url.QueryEscape(target))
 	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
 	var state *http.Cookie
-	for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's result has no body to close
+	for _, c := range rec.Result().Cookies() {
 		if c.Name == ah.access.cookieName(cookieSiteState) {
 			state = c
 		}
@@ -581,7 +581,7 @@ func TestAccess_SignInEndToEnd(t *testing.T) {
 
 	var viewer *http.Cookie
 	cleared := false
-	for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's result has no body to close
+	for _, c := range rec.Result().Cookies() {
 		switch c.Name {
 		case ah.access.cookieName(cookieSiteViewer):
 			viewer = c
@@ -641,7 +641,7 @@ func TestSecure_CookiesCarryTheHostPrefix(t *testing.T) {
 
 	rec := ah.open("/_signin?path=/")
 	require.Equal(t, http.StatusFound, rec.Code)
-	cookies := rec.Result().Cookies() //nolint:bodyclose // a recorder's result has no body to close
+	cookies := rec.Result().Cookies()
 	require.Len(t, cookies, 1)
 	assert.True(t, strings.HasPrefix(cookies[0].Name, securePrefix))
 	assert.True(t, cookies[0].Secure)
@@ -760,7 +760,7 @@ func TestSiteCompleteHandoff_Refusals(t *testing.T) {
 		return flow{ah: ah, state: state, back: ah.runHandoff(t, loc)}
 	}
 	viewerSet := func(rec *httptest.ResponseRecorder, ah *accessHarness) bool {
-		for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's result has no body to close
+		for _, c := range rec.Result().Cookies() {
 			if c.Name == ah.access.cookieName(cookieSiteViewer) && c.MaxAge > 0 {
 				return true
 			}
@@ -851,7 +851,7 @@ func TestSiteSignOut(t *testing.T) {
 		body := rec.Body.String()
 		assert.Contains(t, body, `http-equiv="refresh" content="0;url=`+next+`"`)
 		assert.Contains(t, body, `href="`+next+`"`, "a link for a browser that does not follow the refresh")
-		cookies := rec.Result().Cookies() //nolint:bodyclose // a recorder's result has no body to close
+		cookies := rec.Result().Cookies()
 		require.Len(t, cookies, 1)
 		assert.Equal(t, cookieSiteViewer, cookies[0].Name)
 		assert.Negative(t, cookies[0].MaxAge)
@@ -862,7 +862,7 @@ func TestSiteSignOut(t *testing.T) {
 		rec := ah.send(http.MethodGet, testOwnHost, pathSiteSignOut, ah.cookieFor(viewerOf(ownerMail)))
 		assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
 		assert.Equal(t, http.MethodPost, rec.Header().Get("Allow"))
-		assert.Empty(t, rec.Result().Cookies()) //nolint:bodyclose // a recorder's result has no body to close
+		assert.Empty(t, rec.Result().Cookies())
 	})
 }
 

@@ -109,7 +109,7 @@ func (m *mockSemanticProvider) GetGlossaryTerm(_ context.Context, _ string) (*se
 }
 
 func (*mockSemanticProvider) SearchTables(_ context.Context, _ semantic.SearchFilter) ([]semantic.TableSearchResult, error) {
-	return nil, nil //nolint:nilnil // mock stub: unused method required by interface
+	return nil, nil
 }
 
 func (*mockSemanticProvider) GetCuratedQueryCount(_ context.Context, _ string) (int, error) {
@@ -137,7 +137,7 @@ func (m *mockQueryProvider) GetTableAvailability(_ context.Context, _ string) (*
 }
 
 func (*mockQueryProvider) GetQueryExamples(_ context.Context, _ string) ([]query.Example, error) {
-	return nil, nil //nolint:nilnil // mock stub: unused method required by interface
+	return nil, nil
 }
 
 func (*mockQueryProvider) GetExecutionContext(_ context.Context, _ []string) (*query.ExecutionContext, error) {

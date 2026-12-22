@@ -63,8 +63,6 @@ func NewNoopStore() InsightStore {
 
 // noopStore is a no-op implementation of InsightStore.
 // All methods are no-ops; Get returns "insight not found".
-//
-//nolint:revive // interface implementation methods on unexported type need no doc comments
 type noopStore struct{}
 
 func (*noopStore) Insert(_ context.Context, _ Insight) error { return nil } //nolint:revive // interface impl

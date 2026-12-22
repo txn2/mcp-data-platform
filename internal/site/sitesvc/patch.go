@@ -103,7 +103,7 @@ func (s *Service) OpenSource(ctx context.Context, actor Actor, req PatchRequest)
 	if err != nil {
 		return nil, 0, err
 	}
-	return &sitepatch.Tree{Files: under(tree, req.Ref.Path), Clean: CleanPath, Text: func(ctx context.Context, name string) (string, string, error) {
+	return &sitepatch.Tree{Files: sitetree.Files(tree.rel, tree.files, req.Ref.Path), Clean: CleanPath, Text: func(ctx context.Context, name string) (string, string, error) {
 		return s.textOf(ctx, st.ID, tree.rel, tree.byPath, name)
 	}}, tree.rel.Number, nil
 }
@@ -232,7 +232,7 @@ func (s *Service) textIfPresent(ctx context.Context, siteID string, rel *site.Re
 	if err != nil {
 		return "", false, err
 	}
-	index := pathIndex(files)
+	index := sitetree.Index(files)
 	if _, ok := index[name]; !ok && !site.IsDataFile(name) {
 		return "", false, nil
 	}

@@ -241,6 +241,8 @@ func (m *memStore) RunRoleIn(ctx context.Context, id, env string) (*application.
 type fakeScripts struct {
 	scripts map[string]*script.Script
 	sources map[string]string
+	// failVersion is what reading a version answers with, nil to read it.
+	failVersion error
 }
 
 func (f *fakeScripts) GetByID(_ context.Context, id string) (*script.Script, error) {
@@ -248,6 +250,9 @@ func (f *fakeScripts) GetByID(_ context.Context, id string) (*script.Script, err
 }
 
 func (f *fakeScripts) GetVersion(_ context.Context, id string, v int) (*script.Version, error) {
+	if f.failVersion != nil {
+		return nil, f.failVersion
+	}
 	sc := f.scripts[id]
 	if sc == nil || v > sc.Version {
 		return nil, nil //nolint:nilnil // the version store's contract: nil, nil is no such version

@@ -38,7 +38,7 @@ func (s *fakeStore) GetByID(_ context.Context, id string) (*prompt.Prompt, error
 	if s.getErr != nil {
 		return nil, s.getErr
 	}
-	return s.prompts[id], nil //nolint:nilnil // interface contract
+	return s.prompts[id], nil
 }
 
 func (s *fakeStore) ListPersonalByName(_ context.Context, name string) ([]prompt.Prompt, error) {

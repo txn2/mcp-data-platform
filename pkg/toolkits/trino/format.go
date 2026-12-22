@@ -345,7 +345,7 @@ func (*textFormatter) Format(columns []string, rows [][]any) ([]byte, error) { /
 	return buf.Bytes(), nil
 }
 
-func textMeasure(columns []string, rows [][]any) (widths []int, strRows [][]string) { //nolint:gocritic // named returns for clarity
+func textMeasure(columns []string, rows [][]any) (widths []int, strRows [][]string) {
 	widths = make([]int, len(columns))
 	for i, col := range columns {
 		widths[i] = len(col)
