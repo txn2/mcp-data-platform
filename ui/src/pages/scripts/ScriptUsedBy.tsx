@@ -1,5 +1,6 @@
 import type { ScriptContract } from "@/api/portal/hooks/scripts";
 import { PrincipalLabel } from "@/components/PrincipalLabel";
+import { Badge } from "@/components/ui/badge";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import {
   Table,
@@ -74,12 +75,23 @@ export function ScriptUsedBy({ contract, basePath, onNavigate }: Props) {
                       <span className="text-muted-foreground">nobody</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">version {use.version}</TableCell>
+                  <TableCell className="text-xs whitespace-nowrap">
+                    version {use.version}
+                    {use.behind && (
+                      <Badge variant="warning" className="ml-2">
+                        Behind
+                      </Badge>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
+        <BehindFooter
+          users={users}
+          onShow={() => onNavigate(`${basePath}?behind_on=${encodeURIComponent(contract.name)}`)}
+        />
       </div>
     </SectionCard>
   );
@@ -89,4 +101,23 @@ export function ScriptUsedBy({ contract, basePath, onNavigate }: Props) {
 // with; the names it imports are the loading script's to choose.
 export function loadLine(name: string, version: number): string {
   return `load("lib:${name}@${version}", ...)`;
+}
+
+// behindCount is how many of a library's users load an older version than
+// its newest (#3252).
+export function behindCount(users: { behind?: boolean }[]): number {
+  return users.filter((u) => u.behind).length;
+}
+
+function BehindFooter({ users, onShow }: { users: { behind?: boolean }[]; onShow: () => void }) {
+  const n = behindCount(users);
+  if (n === 0) return null;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="used-by-behind">
+      {n} of {users.length} load an older version. Being behind is never an error: a pinned version is a choice.{" "}
+      <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={onShow}>
+        List them in Automations
+      </button>
+    </p>
+  );
 }

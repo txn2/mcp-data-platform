@@ -367,6 +367,16 @@ replaces the copy, and a function other scripts define, by their names, with how
 move into a library. Nothing is refused for it, and it names only scripts you can already
 read, never their code. A save with no shared function shows no notice.
 
+A script that loads libraries has a **Libraries** section (#3252): each library's
+**Pinned** and **Latest** version with a **Behind** or **Up to date** badge, and under a
+library it is behind on, the newer versions with their author, date and change summary. A
+newer save of a library never moves a script, and being behind is never an error: change
+the version on the `load(...)` line to take one. A vendor library reads its latest version
+from its API catalog; if you cannot see that catalog, its row shows the pinned version
+only and says its change summaries are not shown. A library's **Used by** marks each
+automation that is behind, and **List them in Automations** opens the listing filtered to
+them, shown as a **Behind on library** chip you can clear.
+
 **Run** and **Dry run** sit side by side above the editor, on the Source tab, because they are the same
 question asked of two texts: Run executes the saved version, a dry run executes what is
 on screen. One parameter form below the editor supplies the values for both.

@@ -54,6 +54,7 @@ address, so a link can open it directly:
 | Deployment | Refused addresses | `/portal/admin/settings/refused-addresses` |
 | Access | Personas | `/portal/admin/settings/personas` |
 | Access | Access requests | `/portal/admin/settings/access-requests` |
+| Access | Draft limits | `/portal/admin/settings/draft-limits` |
 
 **Attributes** defines the groups of details that projects and other work
 carry; see [Attributes](attributes.md#defining-groups) (#3156, #3157).
@@ -161,6 +162,8 @@ channels](../server/notifications.md#notification-channels).
 **General feedback** is who is told when someone posts to General feedback in the Inbox (#2603); see [Who hears about a reply](feedback.md#who-hears-about-a-reply). Its **Who is told** names the personas whose people are told (everyone who has signed in with roles that map to one, so someone who only uses an API key is not counted), people told as well such as a team list, and the channels a new post is also sent to (replies are not). The people it reaches also change a General thread's status (#2908). Below it is **Tell the author it was received**, off by default, which emails the poster without naming who was told. A list that reaches no person and no channel is marked with a warning naming a chosen persona that has no people. Until it is saved the section shows **Default**: `portal.feedback.standalone_recipients`, or the administrator persona. It is the `general_feedback` section, at `/api/v1/admin/settings/general-feedback`. The composer for a General post says it "is sent to the people who handle feedback", or, when the list reaches nobody, that nobody is told yet.
 
 **Access requests** sets what a person who cannot open an item is shown when they ask for access ([Requesting access](assets.md#requesting-access)): **Show the item's name on the request page**, off by default, and **Requests expire after**, 14 days by default. It is the `access_requests` section, at `/api/v1/admin/settings/access-requests`.
+
+**Draft limits** lets people other than administrators run longer drafts of a managed script (#3246). Without an entry, only administrators run a draft past 60 seconds, up to `scripts.draft.max_seconds`. **Add persona** lists a persona with its **Limit (seconds)**: more than 60 and at most `scripts.draft.max_seconds`, which the card names when a limit passes it and does not save. A member of a listed persona may run a draft up to that limit, in the background past 60 seconds, as an administrator's runs; a longer ask runs at the limit and says so. One person has at most two background drafts running, and reads and cancels only their own. It is the `draft_limits` section, at `/api/v1/admin/settings/draft-limits`; a write made by a tool call, an agent's through the platform-admin connection among them, is refused, so an agent cannot raise its own limit.
 
 ## Change Log
 

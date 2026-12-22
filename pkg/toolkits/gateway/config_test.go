@@ -187,6 +187,29 @@ func TestParseConfig_Errors(t *testing.T) {
 	}
 }
 
+// TestParseConfig_NamesEveryProblemByKey holds #3248: an oauth connection with
+// nothing else is refused naming endpoint and each missing oauth_* key at
+// once, and an invalid value is named by its key, never repeated.
+func TestParseConfig_NamesEveryProblemByKey(t *testing.T) {
+	_, err := ParseConfig(map[string]any{"auth_mode": AuthModeOAuth})
+	if err == nil {
+		t.Fatal("expected a refusal")
+	}
+	for _, want := range []string{"endpoint is required", "oauth_token_url is required", "oauth_client_id is required", "oauth_client_secret is required"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %q", err.Error(), want)
+		}
+	}
+	_, err = ParseConfig(map[string]any{"endpoint": "https://u.example.com", "auth_mode": "sk-live-SECRET", "trust_level": "tok-SECRET"})
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("error %v repeats a value", err)
+	}
+	_, err = ParseConfig(map[string]any{"endpoint": "https://u.example.com", "auth_mode": AuthModeOAuth, "oauth_grant": "authorization_code", "oauth_token_url": "https://idp.example.com/t", "oauth_client_id": "c", "oauth_client_secret": "s"})
+	if err == nil || !strings.Contains(err.Error(), "oauth_authorization_url is required") {
+		t.Errorf("error %v does not name oauth_authorization_url", err)
+	}
+}
+
 func TestGetStringDefault_EmptyFallsBack(t *testing.T) {
 	// Empty string in config should not overwrite the default.
 	got := getStringDefault(map[string]any{"k": ""}, "k", "fallback")

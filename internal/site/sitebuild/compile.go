@@ -177,7 +177,7 @@ type compile struct {
 
 func (c *compile) options() api.BuildOptions {
 	opts := api.BuildOptions{
-		EntryPointsAdvanced: []api.EntryPoint{{InputPath: c.entry, OutputPath: strings.TrimSuffix(c.entry, path.Ext(c.entry))}},
+		EntryPointsAdvanced: []api.EntryPoint{{InputPath: c.entry, OutputPath: strings.TrimSuffix(c.cfg.Output(c.entry), extJS)}},
 		Bundle:              true,
 		Write:               false,
 		Format:              api.FormatESModule,

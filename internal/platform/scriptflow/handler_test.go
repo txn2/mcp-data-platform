@@ -65,3 +65,72 @@ func parsed(t *testing.T, source string) *syntax.File {
 	require.NoError(t, err)
 	return file
 }
+
+// anEndpointRunByHand answers an endpoint and can also be run by hand (#3243):
+// handle(req) writes the signup, main() counts them.
+const anEndpointRunByHand = `
+DB = "shopdb"
+ADD = "INSERT INTO signups (email) VALUES (:email)"
+
+def handle(req):
+    platform.execute(ADD, connection = DB, params = {"email": req["json"]["email"]})
+    return {"status": 201}
+
+def main():
+    platform.result(platform.query("SELECT count(*) AS n FROM signups", connection = DB)["rows"])
+`
+
+func TestDataRefs_EveryEntryIsRead(t *testing.T) {
+	var reads, writes []string
+	for _, r := range DataRefs(anEndpointRunByHand) {
+		reads = append(reads, r.Reads...)
+		writes = append(writes, r.Writes...)
+	}
+	assert.Contains(t, writes, "signups", "the write handle() makes is read beside main()")
+	assert.Contains(t, reads, "signups", "the read main() makes is still read")
+}
+
+func TestDerive_EachEntryIsItsOwnStart(t *testing.T) {
+	g := deriveGraph(anEndpointRunByHand, nil)
+	require.True(t, g.OK, "%+v", g.Findings)
+	var starts []string
+	ends := 0
+	for _, n := range g.Structure.Nodes {
+		switch n.Kind {
+		case StructStart:
+			starts = append(starts, n.Label)
+		case StructEnd:
+			ends++
+		}
+	}
+	assert.Equal(t, []string{"main()", "handle(req)"}, starts, "each entry starts its own chain, named by it")
+	assert.Equal(t, 2, ends)
+	for _, e := range g.Structure.Edges {
+		from, to := structNode(t, g, e.From), structNode(t, g, e.To)
+		assert.False(t, from.Kind == StructStep && to.Kind == StructStep && from.Line > 9 && to.Line < 9,
+			"no edge runs from main()'s steps into handle()'s")
+	}
+}
+
+func TestDerive_AFormWithAMainKeepsItsTwoCallsInOneChain(t *testing.T) {
+	g := deriveGraph(aForm+"\ndef main():\n    platform.result(platform.query(\"SELECT 1\", connection=\"trino\")[\"rows\"])\n", nil)
+	require.True(t, g.OK, "%+v", g.Findings)
+	var starts []string
+	for _, n := range g.Structure.Nodes {
+		if n.Kind == StructStart {
+			starts = append(starts, n.Label)
+		}
+	}
+	assert.Equal(t, []string{"main()", "form_spec(req), form_submit(req, values)"}, starts)
+}
+
+func structNode(t *testing.T, g Graph, id string) StructNode {
+	t.Helper()
+	for _, n := range g.Structure.Nodes {
+		if n.ID == id {
+			return n
+		}
+	}
+	t.Fatalf("no structure node %s", id)
+	return StructNode{}
+}

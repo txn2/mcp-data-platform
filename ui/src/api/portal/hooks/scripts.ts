@@ -45,6 +45,8 @@ export interface ScriptRun {
   status: string;
   trigger: string;
   version: number;
+  /** environment is the application environment the run executed in (#3255), absent outside an application. */
+  environment?: string;
   fire_time: string;
   started_at?: string;
   finished_at?: string;
@@ -467,6 +469,8 @@ export function useScriptContract(scriptID: string | null) {
         owned: boolean;
         source?: string;
         draft_params?: ScriptParam[];
+        /** Each library the script loads, beside its newest version (#3252). */
+        libraries?: import("./libraryPins").LibraryPin[];
       }>(`/scripts/${scriptID}`),
     enabled: !!scriptID,
   });

@@ -31,7 +31,7 @@ import { facetOptions } from "./facetOptions";
 import { GroupToggle, ListFilters, useGroupByProject, useProjectListing } from "@/components/projects/ProjectListing";
 import { ProjectedScripts } from "./ProjectedScripts";
 import { PhoneFilters } from "./PhoneFilters";
-import { LayoutGrid, List } from "lucide-react";
+import { LayoutGrid, List, X } from "lucide-react";
 import { getStoredViewMode, storeViewMode, type ViewMode } from "@/components/listView";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 
@@ -90,9 +90,16 @@ interface Facets {
   kind: "" | ScriptKind;
   /** type is "" for every script, or the handler type it narrows to (#2435). */
   type: "" | ScriptHandlerFilter;
+  /** behindOn is a library's name, from its Used by section's link (#3252). */
+  behindOn: string;
 }
 
-const NO_FACETS: Facets = { owner: "", category: "", tag: "", status: "", kind: "", type: "" };
+const NO_FACETS: Facets = { owner: "", category: "", tag: "", status: "", kind: "", type: "", behindOn: "" };
+
+/** linkedFacets are the facets a link into the listing names: behind_on, from a library's Used by section. */
+function linkedFacets(): Facets {
+  return { ...NO_FACETS, behindOn: new URLSearchParams(window.location.search).get("behind_on") ?? "" };
+}
 
 // TYPE_OPTIONS answer "what starts it" (#2435): every script, the scripts
 // holding a handler of each type, in the words of the type badges, and the
@@ -201,7 +208,7 @@ function useListingState(audience: Audience) {
   const [scope, setScope] = useState<ScriptScope>(() =>
     audience === "admin" ? "all" : getStoredScriptScope(),
   );
-  const [facets, setFacets] = useState<Facets>(NO_FACETS);
+  const [facets, setFacets] = useState<Facets>(linkedFacets);
   const [typed, setTyped] = useState("");
   const [sort, setSort] = useState<ListSort<ScriptSortKey>>(DEFAULT_SCRIPT_SORT);
   const [onlyFailing, setOnlyFailing] = useState(false);
@@ -295,6 +302,7 @@ function serverFilter(
   if (facets.owner) filter.owner = facets.owner;
   if (facets.kind) filter.kind = facets.kind;
   if (facets.type) filter.type = facets.type;
+  if (facets.behindOn) filter.behind_on = facets.behindOn;
   if (search) filter.search = search;
   return filter;
 }
@@ -319,15 +327,8 @@ function vocabularyFilter(
 // and the ordering, which is what separates "nothing matched" from "there are
 // no scripts".
 function isNarrowed(filter: ScriptListFilter): boolean {
-  return Boolean(
-    filter.category ||
-      filter.tag ||
-      filter.status ||
-      filter.owner ||
-      filter.kind ||
-      filter.type ||
-      filter.search,
-  );
+  const axes = [filter.category, filter.tag, filter.status, filter.owner, filter.kind, filter.type, filter.behind_on];
+  return axes.some(Boolean) || Boolean(filter.search);
 }
 
 // ScriptHealth is the state of the listing in one line.
@@ -481,6 +482,7 @@ function ScriptFilterBar({
             {selects}
           </PhoneFilters>
         </div>
+        <BehindOnChip facets={facets} onFacets={onFacets} />
         {audience !== "admin" && (
           <ScopeFilter value={scope} onChange={onScope} options={SCRIPT_SCOPE_OPTIONS} label="Whose automations" />
         )}
@@ -508,6 +510,7 @@ function ScriptFilterBar({
         className="w-full sm:w-64"
       />
       {selects}
+      <BehindOnChip facets={facets} onFacets={onFacets} />
     </div>
   );
 }
@@ -519,3 +522,25 @@ function activeFacets(facets: Facets): number {
 
 
 
+
+// BehindOnChip is the listing narrowed to the automations behind on one
+// library (#3252), with the control that clears it.
+function BehindOnChip({ facets, onFacets }: { facets: Facets; onFacets: (facets: Facets) => void }) {
+  if (!facets.behindOn) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2.5 py-0.5 text-xs"
+      data-testid="behind-on-chip"
+    >
+      Behind on library: <span className="font-mono">{facets.behindOn}</span>
+      <button
+        type="button"
+        aria-label="Clear the library filter"
+        className="text-muted-foreground hover:text-foreground"
+        onClick={() => onFacets({ ...facets, behindOn: "" })}
+      >
+        <X className="size-3" />
+      </button>
+    </span>
+  );
+}

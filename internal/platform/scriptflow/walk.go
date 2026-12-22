@@ -95,8 +95,8 @@ func (a *analyzer) ifStmt(f *frame, s *syntax.IfStmt) {
 func (a *analyzer) forStmt(f *frame, s *syntax.ForStmt) {
 	it := a.expr(f, s.X)
 	f.loops = append(f.loops, clip("for "+a.text(s.Vars)+" in "+a.text(s.X), maxLoopLabel))
-	changed := assignedNames(s.Body)
-	for _, id := range targetNames(s.Vars) {
+	changed := stmtlookup.AssignedNames(s.Body)
+	for _, id := range stmtlookup.TargetNames(s.Vars) {
 		changed[id] = true
 	}
 	elems := stmtlookup.LoopElements(s.Vars, s.X)
@@ -119,7 +119,7 @@ func (a *analyzer) forStmt(f *frame, s *syntax.ForStmt) {
 // binds is no longer whatever it was assigned before the loop.
 func (a *analyzer) bindLoopVars(f *frame, vars syntax.Expr, elems map[string]syntax.Expr) {
 	sc := a.scopeOf(f)
-	for _, name := range targetNames(vars) {
+	for _, name := range stmtlookup.TargetNames(vars) {
 		delete(f.exprs, name)
 		delete(f.dicts, name)
 		delete(f.args, name)

@@ -10,6 +10,8 @@ import (
 	"maps"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
@@ -383,6 +385,7 @@ func (h *Handle) handleGet(ctx context.Context, input manageScriptInput) (*mcp.C
 	}
 	fields := scriptFields(sc)
 	fields["attributes"] = linkfilter.HeldBy(ctx, linkfilter.KindAutomation, sc.ID)
+	scriptlib.PinFields(ctx, h.store, scriptlib.PinScript{Name: sc.Name, Library: sc.Library, Loads: sc.Loads}, fields) // each library's newest version, and who is behind on a library (#3252)
 	if p := h.change(ctx, sc); p != nil {
 		fields["pending_change"] = map[string]any{"base_version": p.BaseVersion, fieldSource: p.Source, "updated_at": p.UpdatedAt}
 	}
@@ -465,7 +468,7 @@ func (h *Handle) handleList(ctx context.Context, input manageScriptInput) (*mcp.
 	filter := script.ListFilter{
 		OwnerEmail: input.OwnerEmail,
 		Status:     input.Status, Search: input.Search, Limit: input.Limit,
-		Category: derefOr(input.Category), Tags: input.Tags, Library: input.Library,
+		Category: derefOr(input.Category), Tags: input.Tags, Library: input.Library, BehindOn: input.BehindOn,
 	}
 	ids, narrows, err := input.IDs(ctx, linkfilter.KindAutomation)
 	if err != nil {

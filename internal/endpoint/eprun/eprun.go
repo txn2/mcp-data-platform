@@ -223,7 +223,9 @@ func (r *Runner) ResolveIn(ctx context.Context, name, env string) (*Target, erro
 		return t, err
 	}
 	out := t.in(res)
-	if res.Version == t.Version.Version || (!res.ReleasedOnly && (env == "" || res.Last)) {
+	// An application's only environment runs each save at once; once it has
+	// several, every environment, the last included, runs its pin (#3244).
+	if res.Version == t.Version.Version || (!res.ReleasedOnly && res.Last && res.Single) {
 		return out, nil
 	}
 	if res.Version == 0 {

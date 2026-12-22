@@ -439,7 +439,8 @@ func (s *Store) LibrarySource(ctx context.Context, name string, version int) (st
 // usedByStmt is every script whose current source loads the library $1 names,
 // with the version it loads.
 const usedByStmt = `
-	SELECT s.id, s.name, s.display_name, s.owner_email, split_part(l, '@', 2)::int
+	SELECT s.id, s.name, s.display_name, s.owner_email, split_part(l, '@', 2)::int,
+	       COALESCE((SELECT lib.version FROM scripts lib WHERE lib.library AND lib.name = $1 LIMIT 1), 0)
 	  FROM scripts s, unnest(s.library_loads) AS l
 	 WHERE split_part(l, '@', 1) = $1
 	 ORDER BY s.name, s.owner_email`
@@ -454,15 +455,21 @@ func (s *Store) UsedBy(ctx context.Context, library string) ([]libraryuse.Use, e
 	out := []libraryuse.Use{}
 	for rows.Next() {
 		var u libraryuse.Use
-		if err := rows.Scan(&u.ScriptID, &u.Name, &u.DisplayName, &u.OwnerEmail, &u.Version); err != nil {
+		if err := rows.Scan(&u.ScriptID, &u.Name, &u.DisplayName, &u.OwnerEmail, &u.Version, &u.Latest); err != nil {
 			return nil, fmt.Errorf("scan a script loading %s: %w", library, err)
 		}
+		u.Behind = u.Version < u.Latest
 		out = append(out, u)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list the scripts loading %s: %w", library, err)
 	}
 	return out, nil
+}
+
+// LibraryPins is what each library loads names says beside its newest version (#3252).
+func (s *Store) LibraryPins(ctx context.Context, loads []string) []scriptlib.Pin {
+	return scriptlib.Pins(ctx, s.db, loads)
 }
 
 // refuseLibraryInUse refuses deleting a library another script's current

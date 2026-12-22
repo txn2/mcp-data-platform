@@ -14,7 +14,12 @@
 // EachWord.
 package ftsquery
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // AllWords is the tsquery matching rows that hold every word of the text bound
 // at param (a placeholder such as "$2" or "?"): plainto_tsquery, whose
@@ -56,4 +61,40 @@ func For(param string, hybrid bool) string {
 // them.
 func EachWord(param string, limit int) string {
 	return "SELECT lexeme FROM unnest(to_tsvector('english', " + param + "::text)) ORDER BY positions[1], lexeme LIMIT " + strconv.Itoa(limit)
+}
+
+// MinPrefix is how many letters a word a person types must have before it also
+// matches the words that start with it (#3251): one letter would match nearly
+// every row.
+const MinPrefix = 2
+
+// maxPrefixWords is how many words of a typed search Prefixes reads.
+const maxPrefixWords = 32
+
+// Prefixes is the tsquery text, for to_tsquery, that a search typed in the
+// portal matches with (#3251): every word, as a whole word or the start of one
+// (word:*), joined with &. The words are read in Go as runs of letters and
+// digits, so no character of the caller's text reaches tsquery syntax: quotes,
+// :, *, & and | separate words and are never operators. A word shorter than
+// MinPrefix matches only as a whole word. Text with no word gives "".
+func Prefixes(text string) string {
+	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	if len(words) > maxPrefixWords {
+		words = words[:maxPrefixWords]
+	}
+	for i, w := range words {
+		if utf8.RuneCountInString(w) >= MinPrefix {
+			words[i] = w + ":*"
+		}
+	}
+	return strings.Join(words, " & ")
+}
+
+// PrefixQuery is the tsquery of Prefixes' text bound at param, stemmed as the
+// english configuration stems a stored text, so "quarterly:*" matches the
+// lexeme "quarter" a stored "Quarterly" became and "quart:*" matches it too.
+func PrefixQuery(param string) string {
+	return "to_tsquery('english', " + param + ")"
 }

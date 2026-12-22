@@ -127,7 +127,7 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 	limit := q.EffectiveLimit()
 	args := []any{pgvector.NewVector(q.Embedding), q.QueryText}
 	scope, scopeArgs := vendorPredicate(ctx, len(args)+1)
-	live := "deleted_at IS NULL" + scope
+	live := "deleted_at IS NULL AND " + OrdinaryPages + scope
 	words := sqlrank.Words{Param: "$2", FTS: ftsExpr, Headline: headlineFTS}
 
 	// #nosec G201 -- column list, tables and FTS columns are constants; the
@@ -211,7 +211,7 @@ func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32,
 	// a sanitized int. No user input is concatenated.
 	query := fmt.Sprintf(
 		"SELECT %s, %s AS cos "+
-			"FROM portal_knowledge_pages WHERE deleted_at IS NULL%s AND id IN (%s) "+
+			"FROM portal_knowledge_pages WHERE deleted_at IS NULL AND "+OrdinaryPages+"%s AND id IN (%s) "+
 			"ORDER BY cos DESC LIMIT %d",
 		pageColumns, bestChunkScore, scope, nearestChunks("page_id", effective), effective)
 
@@ -229,7 +229,7 @@ func (s *postgresStore) searchPagesLexical(ctx context.Context, q SearchQuery) (
 	// $2; limit and the normalization bitmask are sanitized ints.
 	query := fmt.Sprintf(
 		"SELECT %[1]s, 0.25 * ts_rank_cd(%[2]s, %[4]s, %[5]d) + 0.75 * ts_rank_cd(%[3]s, %[4]s, %[5]d) AS lex_rank "+
-			"FROM %[6]s WHERE deleted_at IS NULL%[7]s AND %[2]s @@ %[4]s ORDER BY lex_rank DESC LIMIT %[8]d",
+			"FROM %[6]s WHERE deleted_at IS NULL AND "+OrdinaryPages+"%[7]s AND %[2]s @@ %[4]s ORDER BY lex_rank DESC LIMIT %[8]d",
 		pageColumns, ftsExpr, headlineWords, ftsQueryLexical, lexRankNormalization, pagesTable, scope, q.EffectiveLimit())
 	return s.scored(ctx, "lexical", query, append([]any{q.QueryText}, scopeArgs...))
 }

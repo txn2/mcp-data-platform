@@ -31,9 +31,10 @@ type EventSummary struct {
 	LastSkippedAt *time.Time `json:"last_skipped_at,omitempty"`
 }
 
-// eventBindingsSQL lists every script with an enabled webhook handler, with
-// the source it names (#2434).
-const eventBindingsSQL = `SELECT source, script_id FROM script_webhook_handlers WHERE enabled ORDER BY source, script_id`
+// eventBindingsSQL lists every enabled webhook handler: the source it names,
+// its script and its environment (#2434, #3255).
+const eventBindingsSQL = `SELECT source, script_id, environment FROM script_webhook_handlers WHERE enabled
+	 ORDER BY source, script_id, environment`
 
 // lockScriptSQL holds a script's row for the transaction, so two replicas
 // enqueuing events for one script count its pending event runs one after the
@@ -41,13 +42,15 @@ const eventBindingsSQL = `SELECT source, script_id FROM script_webhook_handlers 
 const lockScriptSQL = `SELECT id FROM scripts WHERE id = $1 FOR UPDATE`
 
 // pendingEventRunsSQL counts a webhook handler's event runs that wait for a
-// worker: the script's, for the one source (#2434). It reads beside them
-// whether the handler keeps events it started no run for, so a delivery to a
-// handler that keeps none costs no statement more (#3193).
+// worker: the script's, for the one source, in the handler's environment
+// (#2434, #3255). It reads beside them whether the handler keeps events it
+// started no run for, so a delivery to a handler that keeps none costs no
+// statement more (#3193).
 const pendingEventRunsSQL = `SELECT COUNT(*),
-	       EXISTS (SELECT 1 FROM script_webhook_handlers h WHERE h.script_id = $1 AND h.source = $2 AND h.not_run_count > 0)
+	       EXISTS (SELECT 1 FROM script_webhook_handlers h
+	                WHERE h.script_id = $1 AND h.source = $2 AND h.environment = $3 AND h.not_run_count > 0)
 	  FROM script_runs
-	 WHERE script_id = $1 AND trigger_kind = 'event' AND status = 'pending' AND event_source = $2`
+	 WHERE script_id = $1 AND trigger_kind = 'event' AND status = 'pending' AND event_source = $2 AND environment = $3`
 
 // insertEventRunSQL writes one event's run: pending, or, past the bound,
 // skipped_backlog with its reason and finished. A run is queued when its
@@ -83,21 +86,22 @@ type PostgresStore struct{ db *sql.DB }
 // NewStore is the PostgreSQL event run store.
 func NewStore(db *sql.DB) *PostgresStore { return &PostgresStore{db: db} }
 
-// EventBindings returns the ids of the scripts that run for each webhook
-// source a script names; a source none names is absent.
-func (s *PostgresStore) EventBindings(ctx context.Context) (map[string][]string, error) {
+// EventBindings returns the enabled handlers that run for each webhook source
+// a script names, with each one's environment; a source none names is absent.
+func (s *PostgresStore) EventBindings(ctx context.Context) (map[string][]Bound, error) {
 	rows, err := s.db.QueryContext(ctx, eventBindingsSQL)
 	if err != nil {
 		return nil, fmt.Errorf("listing the scripts that run for webhook sources: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[string][]string{}
+	out := map[string][]Bound{}
 	for rows.Next() {
-		var source, id string
-		if err := rows.Scan(&source, &id); err != nil {
+		var source string
+		var b Bound
+		if err := rows.Scan(&source, &b.ScriptID, &b.Environment); err != nil {
 			return nil, fmt.Errorf("scanning a script that runs for a webhook source: %w", err)
 		}
-		out[source] = append(out[source], id)
+		out[source] = append(out[source], b)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("listing the scripts that run for webhook sources: %w", err)
@@ -111,14 +115,14 @@ func (s *PostgresStore) EventBindings(ctx context.Context) (map[string][]string,
 // maxQueued, and recorded as skipped_backlog past it. An event that already
 // has a run makes none. A worker is woken when any run was made pending, and
 // the events the handler started no run for are forgotten (#3193).
-// Every run carries the same script, version and source; its Event and
-// EventID name the event.
+// Every run carries the same script, version, source and environment; its
+// Event and EventID name the event.
 func (s *PostgresStore) EnqueueEvents(ctx context.Context, runs []*script.Run, maxQueued int) (EventEnqueue, error) {
 	var out EventEnqueue
 	if len(runs) == 0 {
 		return out, nil
 	}
-	scriptID, source := runs[0].ScriptID, runs[0].EventSource
+	scriptID, source, env := runs[0].ScriptID, runs[0].EventSource, runs[0].Environment
 	err := withTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, lockScriptSQL, scriptID); err != nil {
 			return fmt.Errorf("locking script %s: %w", scriptID, err)
@@ -128,13 +132,13 @@ func (s *PostgresStore) EnqueueEvents(ctx context.Context, runs []*script.Run, m
 			notRun  bool
 			err     error
 		)
-		if err = tx.QueryRowContext(ctx, pendingEventRunsSQL, scriptID, source).Scan(&pending, &notRun); err != nil {
+		if err = tx.QueryRowContext(ctx, pendingEventRunsSQL, scriptID, source, env).Scan(&pending, &notRun); err != nil {
 			return fmt.Errorf("counting the pending event runs of %s: %w", scriptID, err)
 		}
 		if out, err = insertEventRuns(ctx, tx, runs, pending, maxQueued); err != nil || !notRun || out.Enqueued == 0 {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, clearNotRunSQL, scriptID, source); err != nil {
+		if _, err = tx.ExecContext(ctx, clearNotRunSQL, scriptID, source, env); err != nil {
 			return fmt.Errorf("clearing the events %s started no run for: %w", scriptID, err)
 		}
 		return nil

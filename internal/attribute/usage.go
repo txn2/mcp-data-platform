@@ -37,6 +37,9 @@ func (s *Service) DeleteGroup(ctx context.Context, who Who, key string) error {
 	if g == nil {
 		return ErrNotFound
 	}
+	if err := locked(g); err != nil {
+		return err
+	}
 	used, err := s.Repo.DeleteGroup(ctx, g.ID)
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package sitetool
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -191,5 +192,66 @@ func TestPictureName_TakesTheFormatsExtension(t *testing.T) {
 		{"a.png", "text/html", "a.png"},
 	} {
 		assert.Equal(t, c.want, pictureName(c.name, c.contentType), c.name+" as "+c.contentType)
+	}
+}
+
+// TestCapture_SeveralPaths holds #3245 through the tool: each picture comes
+// after a line naming its path and size, pictures false returns none, and
+// path with paths, resource with paths and pictures false on one path are
+// refused.
+func TestCapture_SeveralPaths(t *testing.T) {
+	capturegate.Shared().SetPerMinute(math.MaxInt)
+	t.Cleanup(func() { capturegate.Shared().SetPerMinute(0) })
+	f := newFixture()
+	createSite(t, f)
+	cam := &camera{contentType: "image/png"}
+	f.tool.Captures = sitecapture.New(f.tool.Service, cam)
+	f.tool.Captures.Bind(cam, func(context.Context, *site.Route, *epform.Viewer, tilepage.View) headless.Page {
+		return headless.Page{}
+	})
+	in := Input{Command: CmdCapture, Site: siteName, Paths: PathList{"/", "/guides/"}, Sizes: []string{sitecapture.SizePhone, sitecapture.SizeDesktop}}
+	res, _, err := f.tool.Handle(admin(), in)
+	require.NoError(t, err)
+	require.Len(t, res.Content, 9, "what was found, then a label and a picture for each path and size")
+	label, ok := res.Content[3].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.Equal(t, "Picture 2: / at desktop", label.Text)
+	label, ok = res.Content[7].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.Equal(t, "Picture 4: /guides/ at desktop", label.Text)
+
+	off := false
+	in.Pictures, in.Look = &off, sitecapture.Look{Accessibility: true}
+	res, _, err = f.tool.Handle(admin(), in)
+	require.NoError(t, err)
+	require.Len(t, res.Content, 1, "no picture")
+	said, ok := res.Content[0].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.Contains(t, said.Text, `"pages":[`)
+	assert.Contains(t, said.Text, `"pictures":false`)
+
+	both := in
+	both.Path = "/"
+	assert.Contains(t, refusal(t, f, admin(), both), "path and paths together")
+	filed := in
+	filed.Resource = &toolkit.ResourceDestination{Path: "pictures", Filename: "x.png"}
+	assert.Contains(t, refusal(t, f, admin(), filed), "resource files the picture of one page")
+	one := Input{Command: CmdCapture, Site: siteName, Path: "/", Pictures: &off}
+	assert.Contains(t, refusal(t, f, admin(), one), "pictures: false is for a capture of paths")
+}
+
+// TestPathList_ReadsAListOrAStringHoldingOne: paths sent as a JSON array and
+// as a string of JSON are one list; anything else says to send a list.
+func TestPathList_ReadsAListOrAStringHoldingOne(t *testing.T) {
+	for _, raw := range []string{`["/","/guides/"]`, `"[\"/\",\"/guides/\"]"`} {
+		var p PathList
+		require.NoError(t, json.Unmarshal([]byte(raw), &p), raw)
+		assert.Equal(t, PathList{"/", "/guides/"}, p, raw)
+	}
+	for _, raw := range []string{`"/guides/"`, `42`, `{"a":1}`} {
+		var p PathList
+		err := json.Unmarshal([]byte(raw), &p)
+		require.Error(t, err, raw)
+		assert.Contains(t, err.Error(), "send it as a list", raw)
 	}
 }

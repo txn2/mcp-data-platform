@@ -317,6 +317,7 @@ func TestBaselinePagesAreShipped(t *testing.T) {
 	baseline := instructions.Build([]string{
 		"search", "fetch", "memory_capture",
 		"apply_knowledge", "manage_prompt", "trino_query", "manage_script", "save_asset", "manage_project",
+		"api_invoke_endpoint",
 	})
 
 	named := knowledgePageRefs(baseline)

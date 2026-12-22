@@ -789,6 +789,26 @@ height; **Also report** asks for the scroll position, the files loaded and the
 accessibility check. The problems are listed beside the picture, a tab for each size,
 their selectors shown as text.
 
+### Several pages in one call
+
+`manage_site capture` takes `paths`, a list of at most 10 pages, in place of `path`
+(#3245): `paths=["/", "/guides/", "/search/"] sizes=["phone", "desktop"]` draws each
+page at each size. `path` and `paths` together are refused, and so is a list longer
+than 10, naming the bound; `paths` is a JSON list, and a string holding one is read as
+that list. The answer has one entry in `pages` for each path and size, with its
+`status` (a 404 is in its own entry and the others are complete), `settled`, and with
+`accessibility: true` the page's totals by impact and the problems found on that path
+alone; a problem found on more than one path is listed once in `repeated_problems`,
+with the paths it is on. Each picture follows a line naming its path and size
+(`Picture 2: / at desktop`). `pictures: false` with `accessibility: true` returns the
+entries with no picture. A page that cannot be drawn says so in its entry's `error`,
+and the others are drawn. Every page counts against the person's captures a minute
+(`sites.captures_per_minute`, 10 by default) before the first is drawn, an
+accessibility check with no picture as much as a capture, since it holds the
+browser as long; a call with no room for all its pages is refused whole, saying when
+to try again. `resource` and `full_page` are for one page and are not taken with
+`paths`.
+
 ## Response headers
 
 A `_redirects` rule with status 200 is a rewrite (#2558): the path is answered
@@ -1087,7 +1107,11 @@ during publish (#2774), with esbuild inside the platform: no Node, npm or
 Each entry is bundled with the local modules it imports (`./`, `../` or `/`,
 resolved inside the tree and refused when they leave it) into one ES module at
 the same path ending `.js`: `app.tsx` is served as `/app.js`, and a CSS file it
-imports as `/app.css` (with the local stylesheets it `@import`s; its `url()`
+imports as `/app.css`. An entry may also be JavaScript (`.js`, `.mjs`, #3250), and
+an `entries` item may be an object naming its output, `{"entry": "src/app.js",
+"output": "/app.js"}`; a `.js` entry must name one (its default output is its own
+path), or the publish is refused naming the file and the key. An entry's source is
+never served, a `.js` entry included (with the local stylesheets it `@import`s; its `url()`
 references and an `@import` of a stylesheet on the web are left as written). A bare import (`react`, `@tanstack/react-query`) is
 resolved only through `imports`: its own key, a key ending `/` that prefixes it,
 or, for a path inside a mapped package, that package's URL with the path added
@@ -1713,7 +1737,7 @@ it.
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists every domain with its [certificate](#certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, `allow_writes` (dev only), and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path` or `paths` (at most 10, #3245), `pictures`, `size` or `sizes`, `full_page`, `resource`, `allow_writes` (dev only), and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `export` | Files a zip of a release in the caller's library and answers its `reference` and `download_link`: `environment` or `release`, `rendered` (default `true`; `false` for the source), `path`, `filename`. Needs edit access. See [Exporting a release](#exporting-a-release) |
 | `get`, `list`, `releases`, `deployments` | Read; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |

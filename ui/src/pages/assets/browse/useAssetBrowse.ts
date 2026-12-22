@@ -1,3 +1,4 @@
+import { searchTooShort } from "@/lib/typedSearch";
 import {
   useAssetFacets,
   useInfiniteAssets,
@@ -52,6 +53,8 @@ export interface AssetBrowse {
   searching: boolean;
   /** The debounced, trimmed query — what the result copy quotes back. */
   query: string;
+  /** The query has fewer letters than a search waits for (#3251), so none runs. */
+  tooShort: boolean;
   canLoadMore: boolean;
   loadingMore: boolean;
   loadMore: () => void;
@@ -80,7 +83,8 @@ export function useAssetBrowse({
 }: AssetBrowseFilters): AssetBrowse {
   const debouncedSearch = useDebounced(search, 300);
   const query = debouncedSearch.trim();
-  const searching = query.length > 0;
+  const tooShort = searchTooShort(query);
+  const searching = query.length > 0 && !tooShort;
 
   const filters = { ...queryFilters(scope, owners, contentType, tag), ...markFilters(status, verified), ...starredFilter(starred) };
   // The listing stays mounted while a search runs, so clearing the box returns
@@ -90,7 +94,8 @@ export function useAssetBrowse({
   const facets = useAssetFacets(filters);
 
   const active = searching ? searchQuery : listQuery;
-  const assets = searching ? rankedRows(searchQuery.data) : (listQuery.data?.data ?? []);
+  // While the box holds one letter, the list waits for another (#3251).
+  const assets = tooShort ? [] : searching ? rankedRows(searchQuery.data) : (listQuery.data?.data ?? []);
   const page = active.data as PaginatedResponse<unknown> | undefined;
   const displayItems = describeRows(assets, page);
 
@@ -109,6 +114,7 @@ export function useAssetBrowse({
     isLoadingList: active.isLoading,
     searching,
     query,
+    tooShort,
     ...loadMoreState([active]),
     filters,
   };

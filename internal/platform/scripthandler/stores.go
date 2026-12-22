@@ -21,7 +21,7 @@ type Reader interface {
 
 // Webhooks keeps webhook handlers (scriptevents.PostgresStore).
 type Webhooks interface {
-	AddHandler(ctx context.Context, scriptID, source, actor string) (scriptevents.Handler, bool, error)
+	AddHandler(ctx context.Context, scriptID, source, environment, actor string) (scriptevents.Handler, bool, error)
 	HandlerByID(ctx context.Context, id string) (scriptevents.Handler, error)
 	Handlers(ctx context.Context, filter scriptevents.HandlerFilter) ([]scriptevents.Handler, error)
 	EnableHandler(ctx context.Context, id string, enabled bool, actor string) error

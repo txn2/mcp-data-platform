@@ -1,0 +1,445 @@
+package workitem
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/secretscan"
+)
+
+// Projects is the projects a person opens and their role on each.
+type Projects interface {
+	List(ctx context.Context, actor project.Actor, f project.ListFilter) ([]project.Summary, error)
+}
+
+// Scanner finds credentials in text.
+type Scanner interface {
+	Scan(ctx context.Context, fields []secretscan.Field) ([]secretscan.Finding, error)
+}
+
+// Service reads and changes a project's epics and work items.
+type Service struct {
+	DB       *sql.DB
+	Projects Projects
+	// Secrets refuses a credential in a title, text or reason; nil checks
+	// nothing.
+	Secrets Scanner
+	// Team reports whether the person with an address can open a project,
+	// judged as that person would be if they signed in now. An assignee and an
+	// owner must; nil admits no one but the caller.
+	Team func(ctx context.Context, projectID, email string) bool
+	Now  func() time.Time
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// found is what a reference names among the projects a reader opens.
+type found struct {
+	id, kind, project string
+}
+
+// locate finds the epic or work item ref names (WEB-42 or its page id) among
+// the projects r opens, within one project when in names it. Nothing there,
+// and something in a project the reader does not open, answer alike.
+func (s *Service) locate(ctx context.Context, r *reader, ref, in string) (*found, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, refused("name the epic or work item, as WEB-42 or by its id")
+	}
+	key, n, isRef := splitRef(ref)
+	if len(r.ids) == 0 || (in != "" && !r.opens(in)) {
+		return nil, &NotFoundError{Ref: ref}
+	}
+	st := &stmt{args: []any{pq.Array(r.ids)}}
+	if isRef {
+		st.where("pr.work_key = ", key, "")
+		st.where("w.number = ", n, "")
+	} else {
+		st.where("w.page_id = ", ref, "")
+	}
+	if in != "" {
+		st.where("w.project_id = ", in, "")
+	}
+	out, matches, err := s.matching(ctx, ref, st)
+	if err != nil {
+		return nil, err
+	}
+	switch len(out) {
+	case 0:
+		return nil, &NotFoundError{Ref: ref}
+	case 1:
+		return &out[0], nil
+	}
+	return nil, &AmbiguousError{Ref: ref, Matches: matches}
+}
+
+// matching is what the statement finds, as found rows and as the matches an
+// ambiguous reference lists.
+func (s *Service) matching(ctx context.Context, ref string, st *stmt) ([]found, []Match, error) {
+	rows, err := s.DB.QueryContext(ctx, matchingSQL(st), st.args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("find %s: %w", quoted(ref), err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []found
+	var matches []Match
+	for rows.Next() {
+		var f found
+		var m Match
+		var k string
+		var num int
+		if err := rows.Scan(&f.id, &f.kind, &f.project, &m.ProjectName, &k, &num, &m.Title); err != nil {
+			return nil, nil, fmt.Errorf("find work: %w", err)
+		}
+		m.ID, m.Project, m.Reference = f.id, f.project, Reference(k, num)
+		out, matches = append(out, f), append(matches, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("find work: %w", err)
+	}
+	return out, matches, nil
+}
+
+// refIn is a reference and the project it is read in, "" for any.
+type refIn struct{ ref, in string }
+
+// epicAt is the epic n names; a work item is refused with wrongKind after
+// the reference.
+func (s *Service) epicAt(ctx context.Context, r *reader, n refIn, wrongKind string, body bool) (*Epic, error) {
+	f, err := s.locate(ctx, r, n.ref, n.in)
+	if err != nil {
+		return nil, err
+	}
+	if f.kind != KindEpic {
+		return nil, refused(quoted(n.ref) + wrongKind)
+	}
+	return s.epic(ctx, r, f.id, body)
+}
+
+// writer is the reader of a project actor changes work in: a project they do
+// not open is not found, and one they only read refuses the change.
+func (s *Service) writer(ctx context.Context, actor project.Actor, projectID string) (*reader, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !r.opens(projectID) {
+		return nil, project.ErrNotFound
+	}
+	if !r.writes(projectID) {
+		return nil, viewerRefusal(r.projects[projectID].Name)
+	}
+	return r, nil
+}
+
+// changedText is a title and a text after a change, checked when the change
+// edits either.
+func (s *Service) changedText(ctx context.Context, title, text string, newTitle, newText *string) (changedTitle, changedText string, err error) {
+	apply(&title, newTitle)
+	apply(&text, newText)
+	if newTitle == nil && newText == nil {
+		return title, text, nil
+	}
+	return s.checkText(ctx, title, text, true)
+}
+
+// KindOf is what a reference names, KindEpic or KindItem, with its page id,
+// among the projects actor opens; a reference nobody opens is ErrNotFound.
+func (s *Service) KindOf(ctx context.Context, actor project.Actor, ref, in string) (kind, id string, err error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return "", "", err
+	}
+	f, err := s.locate(ctx, r, ref, in)
+	if err != nil {
+		return "", "", err
+	}
+	return f.kind, f.id, nil
+}
+
+// Get is the epic or the work item ref names, with its text: one of the two
+// is nil.
+func (s *Service) Get(ctx context.Context, actor project.Actor, ref, in string) (*Epic, *Item, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := s.locate(ctx, r, ref, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	history, err := s.history(ctx, f)
+	if err != nil {
+		return nil, nil, err
+	}
+	if f.kind == KindEpic {
+		e, err := s.epic(ctx, r, f.id, true)
+		if e != nil {
+			e.History = history
+		}
+		return e, nil, err
+	}
+	it, err := s.item(ctx, r, f.id, true)
+	if it != nil {
+		it.History = history
+		one := []Item{*it}
+		s.markOffTeam(ctx, one)
+		*it = one[0]
+	}
+	return nil, it, err
+}
+
+// markOffTeam marks each item whose assignee can no longer open its project:
+// it stays on the board, marked, until someone reassigns it.
+func (s *Service) markOffTeam(ctx context.Context, items []Item) {
+	if s.Team == nil {
+		return
+	}
+	judged := map[[2]string]bool{}
+	for i := range items {
+		it := &items[i]
+		if it.Assignee == "" {
+			continue
+		}
+		k := [2]string{it.Project, it.Assignee}
+		on, seen := judged[k]
+		if !seen {
+			on = s.Team(ctx, it.Project, it.Assignee)
+			judged[k] = on
+		}
+		it.AssigneeOffTeam = !on
+	}
+}
+
+// history is the recorded changes of what f names, in a project its reader
+// opens.
+func (s *Service) history(ctx context.Context, f *found) ([]Change, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT action, actor, by_agent, from_value, to_value, created_at FROM project_events
+		 WHERE project_id = $1 AND subject_id = $2 AND subject_kind IN ('work_item', 'epic')
+		 ORDER BY created_at, id`, f.project, f.id)
+	if err != nil {
+		return nil, fmt.Errorf("read work history: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Change{}
+	for rows.Next() {
+		var c Change
+		if err := rows.Scan(&c.Action, &c.Actor, &c.Agent, &c.From, &c.To, &c.At); err != nil {
+			return nil, fmt.Errorf("read work history: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read work history: %w", err)
+	}
+	return out, nil
+}
+
+// item reads one work item r opens.
+func (s *Service) item(ctx context.Context, r *reader, id string, body bool) (*Item, error) {
+	list, err := s.items(ctx, r, ItemFilter{IDs: []string{id}, Body: body})
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, &NotFoundError{Ref: id}
+	}
+	return &list[0], nil
+}
+
+// epic reads one epic r opens.
+func (s *Service) epic(ctx context.Context, r *reader, id string, body bool) (*Epic, error) {
+	list, err := s.epicList(ctx, r, EpicFilter{IDs: []string{id}, Body: body})
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, &NotFoundError{Ref: id}
+	}
+	return &list[0], nil
+}
+
+// List is the work items f keeps, of the projects actor opens.
+func (s *Service) List(ctx context.Context, actor project.Actor, f ItemFilter) ([]Item, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if f.Epic != "" {
+		e, err := s.locate(ctx, r, f.Epic, "")
+		if err != nil {
+			return nil, err
+		}
+		f.Epic = e.id
+	}
+	f.Assignee = me(actor, f.Assignee)
+	return s.items(ctx, r, f)
+}
+
+// me reads "me" as the caller's address.
+func me(actor project.Actor, who string) string {
+	if strings.EqualFold(strings.TrimSpace(who), "me") {
+		return actor.Email
+	}
+	return who
+}
+
+// Board is one project's work items and its epics, as its Work tab shows them.
+type Board struct {
+	Project string `json:"project"`
+	Key     string `json:"key" example:"WEB"`
+	// CanWrite is whether the reader changes work here: Member or Lead.
+	CanWrite bool   `json:"can_write"`
+	Epics    []Epic `json:"epics"`
+	Items    []Item `json:"items"`
+	// PollSeconds is how often the board reads again.
+	PollSeconds int `json:"poll_seconds" example:"15"`
+	// ClosedHidden is how many items the filters would show that closed
+	// before the last 14 days; 0 when every closed item is asked for.
+	ClosedHidden int `json:"closed_hidden"`
+	// Hidden is how many of the board's items the filters leave out.
+	Hidden int `json:"hidden"`
+}
+
+// PollSeconds is how often an open board reads again (decision 6).
+const PollSeconds = 15
+
+// BoardOf is a project's board: its closed items only those closed lately,
+// unless f asks for every closed one, with how many the filters and the
+// window leave out.
+func (s *Service) BoardOf(ctx context.Context, actor project.Actor, projectID string, f ItemFilter) (*Board, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if f, err = s.boardFilter(ctx, r, actor, projectID, f); err != nil {
+		return nil, err
+	}
+	items, err := s.items(ctx, r, f)
+	if err != nil {
+		return nil, err
+	}
+	s.markOffTeam(ctx, items)
+	b := &Board{Project: projectID, CanWrite: r.writes(projectID), Items: items, PollSeconds: PollSeconds}
+	if err := s.hiddenOf(ctx, r, f, b); err != nil {
+		return nil, err
+	}
+	if b.Epics, err = s.epicList(ctx, r, EpicFilter{Projects: []string{projectID}}); err != nil {
+		return nil, err
+	}
+	if b.Key, err = s.key(ctx, projectID); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// boardFilter is f for one project's board: its epic resolved and, unless
+// every closed item is asked for, only those closed lately.
+func (s *Service) boardFilter(ctx context.Context, r *reader, actor project.Actor, projectID string, f ItemFilter) (ItemFilter, error) {
+	if !r.opens(projectID) {
+		return f, project.ErrNotFound
+	}
+	f.Projects, f.Assignee = []string{projectID}, me(actor, f.Assignee)
+	if f.ClosedSince.IsZero() && !f.AllClosed {
+		f.ClosedSince = s.now().Add(-LatelyDays * 24 * time.Hour)
+	}
+	if f.Epic != "" {
+		e, err := s.locate(ctx, r, f.Epic, projectID)
+		if err != nil {
+			return f, err
+		}
+		f.Epic = e.id
+	}
+	return f, nil
+}
+
+// hiddenOf counts what the board leaves out: the items the filters leave out
+// of its window, and the older closed items the filters would show.
+func (s *Service) hiddenOf(ctx context.Context, r *reader, f ItemFilter, b *Board) error {
+	window, err := s.countItems(ctx, r, ItemFilter{Projects: f.Projects, ClosedSince: f.ClosedSince})
+	if err != nil {
+		return err
+	}
+	b.Hidden = max(window-len(b.Items), 0)
+	if f.ClosedSince.IsZero() {
+		return nil
+	}
+	every := f
+	every.ClosedSince, every.Limit = time.Time{}, 0
+	all, err := s.countItems(ctx, r, every)
+	if err != nil {
+		return err
+	}
+	b.ClosedHidden = max(all-len(b.Items), 0)
+	return nil
+}
+
+// Epics is the epics of a project actor opens, or of every one they open.
+func (s *Service) Epics(ctx context.Context, actor project.Actor, projectID string, open bool) ([]Epic, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	f := EpicFilter{Open: open}
+	if projectID != "" {
+		if !r.opens(projectID) {
+			return nil, project.ErrNotFound
+		}
+		f.Projects = []string{projectID}
+	}
+	return s.epicList(ctx, r, f)
+}
+
+// key is a project's work key.
+func (s *Service) key(ctx context.Context, projectID string) (string, error) {
+	var k string
+	err := s.DB.QueryRowContext(ctx, `SELECT work_key FROM projects WHERE id = $1`, projectID).Scan(&k)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", project.ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("read work key: %w", err)
+	}
+	return k, nil
+}
+
+// scan refuses a credential in any of fields.
+func (s *Service) scan(ctx context.Context, fields ...secretscan.Field) error {
+	if s.Secrets == nil {
+		return nil
+	}
+	found, err := s.Secrets.Scan(ctx, fields)
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		return refused(fmt.Sprintf("the %s holds %s; keep credentials in the project's secrets, never in its work", found[0].Field, found[0].Kind))
+	}
+	return nil
+}
+
+// canHold reports whether a person may be assigned work in, or own an epic of,
+// a project: they can open it, judged as themselves. The refusal does not say
+// whether the address belongs to anyone.
+func (s *Service) canHold(ctx context.Context, r *reader, projectID, email string) error {
+	if email == "" || strings.EqualFold(email, r.actor.Email) && r.opens(projectID) {
+		return nil
+	}
+	if s.Team != nil && s.Team(ctx, projectID, email) {
+		return nil
+	}
+	return refused(email + " is not on this project's team; add them to the team first")
+}

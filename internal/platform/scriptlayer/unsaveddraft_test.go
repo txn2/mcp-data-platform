@@ -22,10 +22,17 @@ func TestALongDraftOnTheDefaultCapRunsInTheBackground(t *testing.T) {
 	h := New(Config{Store: newMemStore(), DB: db})
 	createAdmins(t, h)
 
+	// At most 2 of a person's background drafts at once (#3246).
+	// The count and the insert are made under a lock on the person.
+	mock.ExpectBegin()
+	mock.ExpectExec("pg_advisory_xact_lock").WithArgs("admin@example.com").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery("status = 'running'").WithArgs("admin@example.com", sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 	mock.ExpectExec("INSERT INTO script_draft_runs").
 		WithArgs(sqlmock.AnyArg(), "admin@example.com", "shared", "running", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
 	mock.ExpectExec("UPDATE script_draft_runs\\s+SET status").WillReturnResult(sqlmock.NewResult(0, 1))
 
 	started := time.Now()

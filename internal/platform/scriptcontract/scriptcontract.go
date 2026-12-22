@@ -789,11 +789,10 @@ THE LOOP
   read. An administrator can mark a POST that only reads under "Operations
   that only read" on its connection, and a draft then makes it as it does a
   GET.
-  A draft stops after 60 seconds. An administrator may give run_draft
-  timeout_seconds up to help's draft_max_seconds; more runs at your limit and
-  timeout_note says so. An administrator's ask over 60 runs in the background:
-  run_draft answers its run_id at once, and get_run reads its log, then what
-  run_draft would have returned.
+  A draft stops after 60 seconds, or at help's draft_max_seconds, your
+  limit; more runs at it and timeout_note says so. Over 60 runs in the
+  background: run_draft answers its run_id, get_run reads it, cancel_run
+  stops it; at most 2 at once.
   validate, test and run_draft act on the source you send, else your pending
   change, else the saved version (what run_script and a schedule execute);
   source_used says which. They take patch's edits too, made to your pending

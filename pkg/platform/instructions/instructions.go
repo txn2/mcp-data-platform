@@ -35,6 +35,7 @@ const (
 	toolManageApp      = "manage_application"
 	toolSaveAsset      = "save_asset"
 	toolManageProject  = "manage_project"
+	toolAPIInvoke      = "api_invoke_endpoint"
 )
 
 // Build returns the platform-owned "how to operate this platform" instruction
@@ -183,6 +184,7 @@ const (
 	PageMaps                  = "platform-maps"
 	PageVisualLibraries       = "platform-visual-libraries"
 	PageProjects              = "platform-projects-and-attributes"
+	PageAddingConnection      = "platform-adding-a-connection"
 	PageIndex                 = "platform-index"
 )
 
@@ -249,6 +251,10 @@ var baselinePages = []baselinePage{
 	{
 		toolSaveAsset, PageVisualLibraries,
 		"charts, diagrams, motion: CDN libraries, not hand-drawn SVG",
+	},
+	{
+		toolAPIInvoke, PageAddingConnection,
+		"adding a connection: the keys each kind takes, secrets, sign-in, test",
 	},
 }
 

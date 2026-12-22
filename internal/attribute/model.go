@@ -113,6 +113,10 @@ type Group struct {
 	// Uses is how many items of each kind hold a value for one of the group's
 	// attributes, listed to administrators only.
 	Uses map[string]int `json:"uses,omitempty"`
+	// Builtin is a group the platform defines and keeps (#3259): what an epic
+	// or a work item holds. Nobody renames, retires, reorders or deletes it or
+	// its options, and its values are set through the epic or work item alone.
+	Builtin bool `json:"builtin"`
 }
 
 // Attribute is one definition inside a group.

@@ -173,3 +173,19 @@ func TestACompileThatRunsOutEndsTheRender(t *testing.T) {
 		t.Fatalf("a canceled render: %v", err)
 	}
 }
+
+func TestAJavaScriptEntryIsCompiledToItsOutputAndNotServed(t *testing.T) {
+	c, _ := renderTree(t, map[string]string{
+		sitebuild.ControlFile: `{"entries":[{"entry":"src/app.js","output":"/app.js"}]}`,
+		"src/app.js":          `import { greet } from "./greet.js"; document.body.textContent = greet();`,
+		"src/greet.js":        `export function greet() { return "hello from greet"; }`,
+		"index.html":          "<script type=module src=/app.js></script>",
+	})
+	if !strings.Contains(c.files["app.js"], "hello from greet") {
+		t.Fatalf("app.js is not the bundle: %q (files %v)", c.files["app.js"], c.files)
+	}
+	slices.Sort(c.copies)
+	if want := []string{"index.html", "src/greet.js"}; !slices.Equal(c.copies, want) {
+		t.Errorf("copied %v, want %v: the entry's source is never served, a module that is no entry is (#3250)", c.copies, want)
+	}
+}

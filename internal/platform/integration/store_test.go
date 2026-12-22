@@ -135,7 +135,9 @@ func TestStore_Runs(t *testing.T) {
 		Call: map[string]any{"integration": OpSiteRouting}, Reason: ReasonChange,
 		Added: []Item{host("a.example.com")}, Changed: []Item{host("b.example.com")}, Removed: []string{"c.example.com"},
 	}
+	bound := func() { mock.ExpectQuery("FOR UPDATE").WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1)) }
 	mock.ExpectBegin()
+	bound()
 	mock.ExpectExec("INSERT INTO integration_items").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("SET attrs").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("SET removing = TRUE").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -147,6 +149,7 @@ func TestStore_Runs(t *testing.T) {
 
 	for i, fail := range []string{"INSERT INTO integration_items", "SET attrs", "SET removing = TRUE", "INSERT INTO script_runs", "SET current_run_id"} {
 		mock.ExpectBegin()
+		bound()
 		steps := []string{"INSERT INTO integration_items", "SET attrs", "SET removing = TRUE", "INSERT INTO script_runs", "SET current_run_id"}
 		for _, step := range steps[:i] {
 			mock.ExpectExec(step).WillReturnResult(sqlmock.NewResult(0, 1))
@@ -156,6 +159,16 @@ func TestStore_Runs(t *testing.T) {
 		require.Error(t, s.StartRun(ctx, OpSiteRouting, r), fail)
 	}
 	mock.ExpectBegin().WillReturnError(errors.New("down"))
+	require.Error(t, s.StartRun(ctx, OpSiteRouting, r))
+	// A binding cleared before the run starts starts none; a failed lock is
+	// reported.
+	mock.ExpectBegin()
+	mock.ExpectQuery("FOR UPDATE").WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+	require.ErrorIs(t, s.StartRun(ctx, OpSiteRouting, r), ErrNotBound)
+	mock.ExpectBegin()
+	mock.ExpectQuery("FOR UPDATE").WillReturnError(errors.New("down"))
+	mock.ExpectRollback()
 	require.Error(t, s.StartRun(ctx, OpSiteRouting, r))
 
 	runCols := []string{"status", "error", "result", "call", "finished_at"}

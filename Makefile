@@ -889,8 +889,8 @@ endif
 ## acceptance-check and make verify-release read: a criterion that did not run
 ## leaves no pass event, and no prose can supply one (#1680).
 ## Criteria that need a stack `make dev` does not make are named in
-## test/acceptance/environments.txt (#2219): the whole suite leaves them out
-## and says which, and ACCEPTANCE_ENV=<name> runs one environment's criteria
+## test/acceptance/environments.txt (#2219): the whole suite and ISSUE=<n>
+## leave them out and say which, and ACCEPTANCE_ENV=<name> runs one environment's criteria
 ## instead (scripts/release-acceptance.sh starts the stack it needs).
 ## ACCEPTANCE_SHARD=i/N runs group i of N of the plain stack's criteria, split
 ## by ticket number, which is how the E2E Nightly runs the suite in N jobs at
@@ -906,7 +906,8 @@ acceptance:
 	@# records where it went; the suite follows it unless MCP_BASE_URL is set.
 	@set -a; [ -f dev/.dev-ports.env ] && . ./dev/.dev-ports.env; set +a; \
 	echo "Running acceptance suite against $${MCP_BASE_URL:-http://localhost:$${DEV_PROXY_PORT:-$${DEV_API_PORT:-8080}}}..."; \
-	if [ -n "$(ISSUE)" ]; then run_flag="-run TestIssue$(ISSUE)_"; echo "  limited to #$(ISSUE)"; \
+	if [ -n "$(ISSUE)" ] && [ -n "$(ACCEPTANCE_ENV)" ]; then run_flag="-run TestIssue$(ISSUE)_"; echo "  limited to #$(ISSUE)"; \
+	elif [ -n "$(ISSUE)" ]; then run_flag=$$(python3 scripts/acceptance-env.py flags "" --tickets "$(ISSUE)") || exit 1; echo "  limited to #$(ISSUE)"; \
 	elif [ -n "$(ACCEPTANCE_TICKETS)" ]; then run_flag=$$(python3 scripts/acceptance-env.py flags "$(ACCEPTANCE_ENV)" --tickets "$(ACCEPTANCE_TICKETS)") || exit 1; echo "  limited to tickets $(ACCEPTANCE_TICKETS)"; \
 	elif [ -n "$(ACCEPTANCE_SHARD)" ]; then run_flag=$$(python3 scripts/acceptance-env.py flags "$(ACCEPTANCE_ENV)" --shard "$(ACCEPTANCE_SHARD)") || exit 1; echo "  group $(ACCEPTANCE_SHARD)"; \
 	else run_flag=$$(python3 scripts/acceptance-env.py flags "$(ACCEPTANCE_ENV)") || exit 1; fi; \

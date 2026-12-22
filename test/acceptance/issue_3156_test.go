@@ -653,7 +653,13 @@ func TestIssue3156_FieldsOfAnEarlierReleaseAreCarriedOver(t *testing.T) {
 		t.Errorf("after the upgrade the project holds %v, want %v", got, want)
 	}
 	_, catalog := admin.rest(http.MethodGet, "/api/v1/admin/attribute-groups", nil)
-	groups, _ := catalog["groups"].([]any)
+	all, _ := catalog["groups"].([]any)
+	groups := []any{}
+	for _, g := range all {
+		if group, _ := g.(map[string]any); group["builtin"] != true { // the project work groups of 000335
+			groups = append(groups, g)
+		}
+	}
 	if len(groups) != 1 {
 		t.Fatalf("the groups after the upgrade: %v", catalog)
 	}

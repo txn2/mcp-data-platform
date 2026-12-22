@@ -131,7 +131,7 @@ func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, fro
 	}
 	// The site parts calling the target move with it (#2709), to the site
 	// release the source ran this release with.
-	if err := s.applySitePins(ctx, actor, pinsCalling(a, rel.Pins, dst.Name)); err != nil {
+	if err := s.applySitePins(ctx, actor, application.PinsCalling(a, rel.Pins, dst.Name)); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -253,7 +253,7 @@ func (s *Service) pointAt(ctx context.Context, actor application.Actor, a *appli
 		return nil, err
 	}
 	// Only the site parts calling this environment return with it (#2709).
-	if err := s.applySitePins(ctx, actor, pinsCalling(a, rollbackSitePins(a, current, target), e.Name)); err != nil {
+	if err := s.applySitePins(ctx, actor, application.PinsCalling(a, rollbackSitePins(a, current, target), e.Name)); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -276,7 +276,10 @@ func rollbackIn(a *application.Application, env string, to int) (*application.En
 }
 
 // AddEnvironment adds an environment after the one named after ("" puts it
-// first). It runs no release until one is promoted or released to it.
+// first). It runs no release until one is promoted or released to it. An
+// application's one environment that was never released is first pinned at
+// what it runs (#3244), so a save that now lands in the new environment does
+// not reach it.
 func (s *Service) AddEnvironment(ctx context.Context, actor application.Actor, ref string, e application.Environment, after string) (*application.Application, error) {
 	if !actor.Admin {
 		return nil, errEnvNeedsAdmin
@@ -307,7 +310,11 @@ func (s *Service) AddEnvironment(ctx context.Context, actor application.Actor, r
 		return nil, err
 	}
 	e.UpdatedBy = actor.Email
-	if err := store.AddEnvironment(ctx, a.ID, e, after); err != nil {
+	e.FirstPin, err = s.pinWhatRuns(ctx, a, e.Name)
+	if err == nil {
+		err = store.AddEnvironment(ctx, a.ID, e, after)
+	}
+	if err != nil {
 		if e.Held != nil {
 			s.dropRunRole(ctx, a.Connection, e.Schema)
 			err = fmt.Errorf("schema %s was built and is left for an administrator to drop: %w", e.Schema, err)
@@ -345,7 +352,7 @@ func (s *Service) RemoveEnvironment(ctx context.Context, actor application.Actor
 	if a.Last().Name == env {
 		return nil, refused("%s is application %q's last environment, which /endpoints serves, and cannot be removed", env, a.Name)
 	}
-	if part := callerOf(a, env); part != "" {
+	if part := application.CallerOf(a, env); part != "" {
 		kept := ""
 		if schema := envSchema(a, removed); schema != a.Schema {
 			kept = fmt.Sprintf(". Its schema %s is kept until an administrator drops it", schema)
@@ -523,49 +530,6 @@ func siteCalls(a *application.Application, partID string) error {
 		return nil
 	}
 	return refused("site part %s would call environment %s of application %q, which it does not have (it has %s); add environment %s first", partID, env, a.Name, envNames(a), env)
-}
-
-// callerOf is the site part whose endpoints run in env, "" for none.
-func callerOf(a *application.Application, env string) string {
-	for _, p := range a.Parts {
-		if p.Kind != application.KindSite {
-			continue
-		}
-		if _, e, ok := application.ParseSitePartID(p.ID); ok && e == env {
-			return p.ID
-		}
-	}
-	return ""
-}
-
-// pinsCalling is the pins a move into env applies (#2709): every pin but a
-// site part calling another environment. An application listing no
-// environments moves every site part, as before environments.
-func pinsCalling(a *application.Application, pins []application.Pin, env string) []application.Pin {
-	if len(a.Environments) == 0 {
-		return pins
-	}
-	out := make([]application.Pin, 0, len(pins))
-	for _, p := range pins {
-		if p.Kind == application.KindSite {
-			if _, e, ok := application.ParseSitePartID(p.PartID); !ok || e != env {
-				continue
-			}
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
-// pinnedIn is the version each site's part calling env is pinned at, by site.
-func pinnedIn(pins []application.Pin, env string) map[string]int {
-	out := map[string]int{}
-	for _, p := range pins {
-		if name, e, ok := application.ParseSitePartID(p.PartID); p.Kind == application.KindSite && ok && e == env {
-			out[name] = p.Version
-		}
-	}
-	return out
 }
 
 // lastName is the application's last environment, "" for none.

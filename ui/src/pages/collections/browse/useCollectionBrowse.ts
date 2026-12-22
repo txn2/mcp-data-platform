@@ -1,3 +1,4 @@
+import { searchTooShort } from "@/lib/typedSearch";
 import {
   useCollectionFacets,
   useInfiniteCollections,
@@ -31,6 +32,8 @@ export interface CollectionBrowse {
   searching: boolean;
   /** The debounced, trimmed query — what the result copy quotes back. */
   query: string;
+  /** The query has fewer letters than a search waits for (#3251), so none runs. */
+  tooShort: boolean;
   canLoadMore: boolean;
   loadingMore: boolean;
   loadMore: () => void;
@@ -57,7 +60,8 @@ export function useCollectionBrowse({
 }): CollectionBrowse {
   const debouncedSearch = useDebounced(search, 300);
   const query = debouncedSearch.trim();
-  const searching = query.length > 0;
+  const tooShort = searchTooShort(query);
+  const searching = query.length > 0 && !tooShort;
 
   const filters = { scope, owners: owners.length > 0 ? owners : undefined };
   const listQuery = useInfiniteCollections({ ...filters, sort: sort.key, dir: sort.dir });
@@ -65,7 +69,7 @@ export function useCollectionBrowse({
   const facets = useCollectionFacets(scope);
 
   const active = searching ? searchQuery : listQuery;
-  const collections = searching ? rankedRows(searchQuery.data) : (listQuery.data?.data ?? []);
+  const collections = shownRows(tooShort, searching, searchQuery.data, listQuery.data);
   const page = active.data as PaginatedResponse<unknown> | undefined;
   const displayItems = collections.map((c) => describe(c, page?.permissions));
 
@@ -84,8 +88,20 @@ export function useCollectionBrowse({
     isLoadingList: active.isLoading,
     searching,
     query,
+    tooShort,
     ...loadMoreState([active]),
   };
+}
+
+/** The rows on screen: none while the box holds one letter, which waits for another (#3251). */
+function shownRows(
+  tooShort: boolean,
+  searching: boolean,
+  ranked: PaginatedResponse<ScoredCollection> | undefined,
+  listed: PaginatedResponse<Collection> | undefined,
+): Collection[] {
+  if (tooShort) return [];
+  return searching ? rankedRows(ranked) : (listed?.data ?? []);
 }
 
 function rankedRows(data: PaginatedResponse<ScoredCollection> | undefined): Collection[] {

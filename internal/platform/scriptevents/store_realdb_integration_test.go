@@ -8,6 +8,7 @@ package scriptevents
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -26,12 +27,13 @@ import (
 type rig struct {
 	scripts *scriptstore.Store
 	events  *PostgresStore
+	db      *sql.DB
 }
 
 func newRig(t *testing.T) rig {
 	t.Helper()
 	db := testdb.New(t)
-	return rig{scripts: scriptstore.New(db), events: NewStore(db)}
+	return rig{scripts: scriptstore.New(db), events: NewStore(db), db: db}
 }
 
 // savedScript creates an enabled script and returns it with its version.
@@ -74,12 +76,12 @@ func TestRealDB_AnEventMakesOneRun(t *testing.T) {
 	g := newRig(t)
 	ctx := context.Background()
 	sc, v := g.savedScript(ctx, t, "on-sale")
-	_, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "jane@example.com")
+	_, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
 	require.NoError(t, err)
 
 	bound, err := g.events.EventBindings(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, map[string][]string{"shop": {sc.ID}}, bound)
+	assert.Equal(t, map[string][]Bound{"shop": {{ScriptID: sc.ID}}}, bound)
 
 	got, err := g.events.EnqueueEvents(ctx, eventRuns(sc, v, "shop", "ev1", "ev2"), 100)
 	require.NoError(t, err)
@@ -155,12 +157,12 @@ func TestRealDB_TwoScriptsForOneSourceEachRunOncePerEvent(t *testing.T) {
 	a, va := g.savedScript(ctx, t, "on-sale")
 	b, vb := g.savedScript(ctx, t, "on-sale-audit")
 	for _, sc := range []*script.Script{a, b} {
-		_, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "jane@example.com")
+		_, _, err := g.events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
 		require.NoError(t, err)
 	}
 	bound, err := g.events.EventBindings(ctx)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{a.ID, b.ID}, bound["shop"])
+	assert.ElementsMatch(t, []Bound{{ScriptID: a.ID}, {ScriptID: b.ID}}, bound["shop"])
 
 	for _, delivery := range []string{"first", "redelivered"} {
 		for _, pair := range []struct {
@@ -223,4 +225,46 @@ func TestRealDB_EventRunRefusals(t *testing.T) {
 	bad[0].EventID = ""
 	_, err = g.events.EnqueueEvents(ctx, bad, 100)
 	require.ErrorContains(t, err, "needs a run id and an event id")
+}
+
+// One event makes one run per handler (#3255): the handler in dev keeps its
+// run under the dev key, the last environment's under the event's own id,
+// and a redelivery makes neither again.
+func TestRealDB_AnEventMakesOneRunPerHandler(t *testing.T) {
+	g := newRig(t)
+	ctx := context.Background()
+	sc, v := g.savedScript(ctx, t, "on-sale")
+	for _, env := range []string{"dev", ""} {
+		_, created, err := g.events.AddHandler(ctx, sc.ID, "shop", env, "jane@example.com")
+		require.NoError(t, err)
+		require.True(t, created)
+	}
+	inEnv := func(env, runID string) []*script.Run {
+		runs := eventRuns(sc, v, "shop", "ev1")
+		runs[0].ID, runs[0].Environment, runs[0].EventID = runID, env, runstate.EventKey("ev1", env)
+		return runs
+	}
+	for _, delivery := range []string{"first", "redelivered"} {
+		want := EventEnqueue{Enqueued: 1}
+		if delivery == "redelivered" {
+			want = EventEnqueue{Already: 1}
+		}
+		for _, env := range []string{"dev", ""} {
+			got, err := g.events.EnqueueEvents(ctx, inEnv(env, "dpx_"+delivery+"_"+env), 100)
+			require.NoError(t, err)
+			assert.Equal(t, want, got, "%s delivery in %q", delivery, env)
+		}
+	}
+	var n int
+	require.NoError(t, g.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM script_runs WHERE script_id = $1 AND event_source = 'shop'`, sc.ID).Scan(&n))
+	assert.Equal(t, 2, n, "one run in each environment")
+
+	// An event whose id a sender chose to look like the dev key is its own
+	// event in the last environment, and took no run from dev.
+	chosen := eventRuns(sc, v, "shop", "ev1@dev")
+	chosen[0].ID, chosen[0].EventID = "dpx_chosen", runstate.EventKey("ev1@dev", "")
+	got, err := g.events.EnqueueEvents(ctx, chosen, 100)
+	require.NoError(t, err)
+	assert.Equal(t, EventEnqueue{Enqueued: 1}, got)
 }

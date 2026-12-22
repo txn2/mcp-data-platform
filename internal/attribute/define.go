@@ -82,6 +82,9 @@ func (s *Service) SaveGroup(ctx context.Context, who Who, g Group, isNew bool) (
 	if old == nil {
 		return nil, noGroup(g.Key)
 	}
+	if err := locked(old); err != nil {
+		return nil, err
+	}
 	g.ID, g.Position, g.Attributes = old.ID, old.Position, old.Attributes
 	if err := s.Repo.UpdateGroup(ctx, &g); err != nil {
 		return nil, err
@@ -192,9 +195,9 @@ func (s *Service) SaveAttribute(ctx context.Context, who Who, groupKey string, a
 	if err != nil {
 		return nil, err
 	}
-	g := group(groups, groupKey)
-	if g == nil {
-		return nil, noGroup(groupKey)
+	g, err := changeable(groups, groupKey)
+	if err != nil {
+		return nil, err
 	}
 	if err := normalizeAttribute(&a, g.Visibility); err != nil {
 		return nil, err
@@ -399,6 +402,9 @@ func (s *Service) Merge(ctx context.Context, who Who, of, from, into string) (*A
 	if a == nil {
 		return nil, refused(fmt.Sprintf("there is no attribute %q", of))
 	}
+	if err := locked(g); err != nil {
+		return nil, err
+	}
 	src, dst := a.option(from), a.option(into)
 	if src == nil || dst == nil || src.ID == dst.ID {
 		return nil, refused("name two different options of " + a.Label)
@@ -437,6 +443,26 @@ func byName(groups []Group, named string) (*Group, *Attribute) {
 	return g, a
 }
 
+// changeable is the group key names, refused when there is none or it is
+// built in.
+func changeable(groups []Group, key string) (*Group, error) {
+	g := group(groups, key)
+	if g == nil {
+		return nil, noGroup(key)
+	}
+	return g, locked(g)
+}
+
+// locked refuses a change to a group the platform keeps (#3259): what an epic
+// or a work item holds is the same in every deployment, and a project's board
+// reads it by its fixed keys.
+func locked(g *Group) error {
+	if g != nil && g.Builtin {
+		return refused(fmt.Sprintf("%s is built in: its name, attributes, options and order cannot be changed, and it cannot be deleted", g.Label))
+	}
+	return nil
+}
+
 // noGroup refuses a key no group has.
 func noGroup(key string) error {
 	return refused(fmt.Sprintf("there is no attribute group %s", sent(key)))
@@ -452,14 +478,27 @@ func (s *Service) OrderGroups(ctx context.Context, who Who, keys []string) error
 		return err
 	}
 	ids := make([]string, 0, len(groups))
-	for _, k := range keys {
+	for i, k := range keys {
 		g := group(groups, k)
 		if g == nil {
 			return noGroup(k)
 		}
+		if err := lockedAt(groups, g, i); err != nil {
+			return err
+		}
 		ids = append(ids, g.ID)
 	}
 	return s.Repo.OrderGroups(ctx, ids)
+}
+
+// lockedAt refuses an order that moves a built-in group from where it is:
+// the portal sends every group's key, a built-in one's included, so one left
+// in its place is no change to it.
+func lockedAt(groups []Group, g *Group, at int) error {
+	if at < len(groups) && groups[at].ID == g.ID {
+		return nil
+	}
+	return locked(g)
 }
 
 // OrderAttributes places a group's attributes in the order of keys.
@@ -474,6 +513,9 @@ func (s *Service) OrderAttributes(ctx context.Context, who Who, groupKey string,
 	g := group(groups, groupKey)
 	if g == nil {
 		return noGroup(groupKey)
+	}
+	if err := locked(g); err != nil {
+		return err
 	}
 	ids := make([]string, 0, len(keys))
 	for _, k := range keys {

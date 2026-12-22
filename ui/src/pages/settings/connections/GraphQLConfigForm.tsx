@@ -43,6 +43,7 @@ export function GraphQLConfigForm({
   return (
     <>
       <ConfigField
+        configKey="endpoint_url"
         label="Endpoint URL"
         help="Full URL documents are POSTed to. Unlike an HTTP API's base URL this is the whole address: a GraphQL endpoint has exactly one."
         value={String(config.endpoint_url ?? "")}
@@ -123,6 +124,7 @@ export function GraphQLConfigForm({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ConfigField
+            configKey="max_query_depth"
             label="Max query depth"
             help="Deepest selection a document may have. A deeply nested document is how one small request makes an endpoint do unbounded work. Default 15, which is deeper than any document Discover renders."
             type="number"
@@ -135,6 +137,7 @@ export function GraphQLConfigForm({
             placeholder="15"
           />
           <ConfigField
+            configKey="namespace_depth"
             label="Namespace depth"
             help="How many segments an operation id may have when the schema is walked into operations. A flat schema indexes its root fields whatever this is; a namespaced one (package, entity, verb) needs 3. Default 3."
             type="number"
@@ -160,6 +163,7 @@ export function GraphQLConfigForm({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
+          configKey="connect_timeout"
           label="Connect timeout"
           help="Initial dial timeout (e.g. 10s, 1m)."
           value={String(config.connect_timeout ?? "")}
@@ -168,6 +172,7 @@ export function GraphQLConfigForm({
           mono
         />
         <ConfigField
+          configKey="call_timeout"
           label="Call timeout"
           help="Per-call upstream timeout (e.g. 60s)."
           value={String(config.call_timeout ?? "")}
@@ -178,6 +183,7 @@ export function GraphQLConfigForm({
       </div>
 
       <ConfigField
+        configKey="max_response_bytes"
         label="Max response bytes"
         help="Upstream read cap: the most the platform reads of any one response. A response past it is refused rather than returned cut. What reaches a model is set once for the platform (tools.result_budget), not per connection. Default 10485760 (10 MiB)."
         type="number"
@@ -191,6 +197,7 @@ export function GraphQLConfigForm({
       />
 
       <ConfigField
+        configKey="max_concurrent_calls"
         label="Max concurrent calls"
         help="How many calls the upstream takes at once, across every replica. A call over it waits for a slot, and the wait counts against its own timeout. Empty or 0 is unlimited."
         type="number"

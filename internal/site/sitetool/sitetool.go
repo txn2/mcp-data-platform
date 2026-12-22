@@ -187,6 +187,9 @@ type Input struct {
 	Sizes    []string                     `json:"sizes,omitempty"`
 	FullPage bool                         `json:"full_page,omitempty"`
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
+	// Pictures false returns a capture's accessibility check with no
+	// picture (#3245).
+	Pictures *bool `json:"pictures,omitempty"`
 	// AllowWrites is capture's on dev: the page's writes to its own
 	// application endpoints run as the caller (#3113), and those to an
 	// endpoint at the platform's address as a visitor's (#3186).
@@ -194,8 +197,9 @@ type Input struct {
 	// BranchOf makes create start a branch of that site, from its prod, dev or
 	// empty (#2893).
 	BranchOf string `json:"branch_of,omitempty"`
-	// Paths, AllUnchanged and Replace are what branch_copy copies (#3083).
-	Paths        []string `json:"paths,omitempty"`
+	// Paths, AllUnchanged and Replace are what branch_copy copies (#3083);
+	// Paths is also the pages capture draws (#3245).
+	Paths        PathList `json:"paths,omitempty"`
 	AllUnchanged bool     `json:"all_unchanged,omitempty"`
 	// PathsRef is check_paths' text resource of paths, one per line (#3150).
 	PathsRef string `json:"paths_ref,omitempty"`
@@ -392,8 +396,9 @@ func schema() map[string]any {
 			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it."),
 			"offset":      num("list, releases: how many to skip, newest release first."),
 			"paths": map[string]any{
-				keyType: typArray, keyItems: map[string]any{keyType: typString},
-				keyDesc: "branch_copy: the files branch_check lists to copy from the original into the branch's dev. check_paths: the paths to check (up to 5,000; a URL counts as its path).",
+				keyType: []string{typArray, typString}, keyItems: map[string]any{keyType: typString},
+				keyDesc: "A list of paths; a string holding a JSON list is read as that list. branch_copy: the files branch_check lists to copy from the original into the branch's dev. check_paths: the paths to check (up to 5,000; a URL counts as its path). " +
+					fmt.Sprintf("capture, in place of path: the pages to draw in one call, at most %d ([\"/\", \"/guides/\", \"/search/\"]), each at every size asked for; each page counts against your captures a minute.", sitecapture.MaxPaths),
 			},
 			"paths_ref": str("check_paths: a text resource (mcp:resource:<id>) of the paths to check, one per line, in place of paths."),
 			"all_unchanged": map[string]any{
@@ -587,6 +592,9 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 		}
 		if pictured {
 			return captureResult(shot, v)
+		}
+		if many, ok := v.(*sitecapture.Many); ok {
+			return manyResult(many)
 		}
 		res, _, _ := jsonResult(v)
 		return withFacts(res, named)

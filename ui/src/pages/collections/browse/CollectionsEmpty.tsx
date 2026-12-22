@@ -1,17 +1,28 @@
 import { FolderOpen, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import type { Scope } from "@/components/ScopeFilter";
+import { TOO_SHORT } from "@/lib/typedSearch";
 
 /** What an empty Collections list says, phrased for why it is empty. */
 export function CollectionsEmpty({
   scope,
   searching,
   query,
+  tooShort,
 }: {
   scope: Scope;
   searching: boolean;
   query: string;
+  /** The search has fewer letters than it waits for (#3251). */
+  tooShort?: boolean;
 }) {
+  if (tooShort) {
+    return (
+      <EmptyState icon={Search}>
+        <p className="font-medium">{TOO_SHORT}</p>
+      </EmptyState>
+    );
+  }
   if (searching) {
     return (
       <EmptyState icon={Search}>

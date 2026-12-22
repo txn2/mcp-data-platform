@@ -140,8 +140,7 @@ type Handle struct {
 	// the deployment has no database and so nothing to schedule with.
 	schedules script.ScheduleStore
 	// states is the same store narrowed to its state contract (#1537), nil
-	// where the deployment has no database and so nothing to carry between
-	// runs.
+	// where the deployment has no database and so nothing to carry between runs.
 	states script.StateStore
 	runs   script.RunStore
 	// server is the assembled MCP server, captured at RegisterTool. run_draft
@@ -173,8 +172,7 @@ type Handle struct {
 	recordings scriptrec.Store
 	gate       *scriptsave.Gate
 	endpoints  *epwire.Endpoints
-	// handlers carries out the handler commands (#2441); nil with no
-	// database.
+	// handlers carries out the handler commands (#2441); nil with no database.
 	handlers *scripthandler.Service
 	// looked records failed runs as looked at (#3170); nil with no database.
 	looked *runlooked.Service

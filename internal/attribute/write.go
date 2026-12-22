@@ -214,6 +214,9 @@ func (w *writing) group(in Edit) error {
 // remove checks the group the edit takes off.
 func (w *writing) remove(in Edit) error {
 	g := group(w.groups, in.RemoveGroup)
+	if err := setThroughWork(g); err != nil {
+		return err
+	}
 	if g != nil && g.everywhere(w.kind) {
 		return refused(g.Label + " is on every project")
 	}
@@ -226,10 +229,24 @@ func (w *writing) remove(in Edit) error {
 	return nil
 }
 
+// setThroughWork refuses a write to a built-in group's values or a change of
+// which items carry it (#3259): an epic's and a work item's state, assignee and
+// dates change through the epic or the work item, which keeps their history and
+// their rules (a reason for Blocked, an outcome for Closed).
+func setThroughWork(g *Group) error {
+	if g != nil && g.Builtin {
+		return refused(g.Label + " is set on the epic or work item itself, with manage_project or on the project's Work tab")
+	}
+	return nil
+}
+
 func (w *writing) addable(key string) (*Group, error) {
 	g := group(w.groups, key)
 	if g == nil {
 		return nil, noGroup(key)
+	}
+	if err := setThroughWork(g); err != nil {
+		return nil, err
 	}
 	if !g.appliesTo(w.kind) {
 		return nil, refused(fmt.Sprintf("%s can't be added to %s; it applies to %s", g.Label, KindWord(w.kind), kindWords(g.Kinds)))
@@ -292,6 +309,9 @@ func (w *writing) value(ctx context.Context, groupKey, key string, v any) ([]sec
 func (w *writing) settable(groupKey, key string) (*Attribute, error) {
 	missing := refused(fmt.Sprintf("the item has no attribute %s that you can set", sent(groupKey+"."+key)))
 	g := group(w.groups, groupKey)
+	if err := setThroughWork(g); err != nil {
+		return nil, err
+	}
 	if g == nil || !carries(g, w.kind, w.added) {
 		return nil, missing
 	}

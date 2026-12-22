@@ -25,6 +25,7 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
   return (
     <>
       <ConfigField
+        configKey="endpoint"
         label="Endpoint"
         help="HTTPS URL of the upstream MCP server (Streamable HTTP transport)."
         value={String(config.endpoint ?? "")}
@@ -42,6 +43,7 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
       />
       {(config.auth_mode === "bearer" || config.auth_mode === "api_key") && (
         <ConfigField
+          configKey="credential"
           label="Credential"
           help="Encrypted at rest. Use [REDACTED] when re-saving without changing it. Write {{secret:<name>}} to read it from a stored secret at each request."
           value={String(config.credential ?? "")}
@@ -54,6 +56,7 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
+          configKey="connect_timeout"
           label="Connect timeout"
           help="Initial dial + tool discovery (e.g. 10s, 1m)."
           value={String(config.connect_timeout ?? "")}
@@ -62,6 +65,7 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
           mono
         />
         <ConfigField
+          configKey="call_timeout"
           label="Call timeout"
           help="Per-tool-call upstream timeout (e.g. 60s)."
           value={String(config.call_timeout ?? "")}

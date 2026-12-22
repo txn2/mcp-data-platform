@@ -277,8 +277,12 @@ func TestIssue2015_TheConnectionTestSignsIn(t *testing.T) {
 	gqlCfg["endpoint_url"] = base + "/api/metadata/graphql"
 	gqlCfg["session_login_url"] = base + "/api/3.22/auth/signin"
 	gqlCfg["session_logout_url"] = base + "/api/3.22/auth/signout"
-	gqlConn := issue2015Connection(t, c, "graphql", gqlCfg)
+	// Counted from before the save: adding a graphql connection reads its
+	// schema from the endpoint before serving it (#1714), so each replica
+	// signs in then, and the test reuses that session when it lands on a
+	// replica that already holds one.
 	before, _ := up.counts()
+	gqlConn := issue2015Connection(t, c, "graphql", gqlCfg)
 	status, res = c.rest(http.MethodPost, "/api/v1/admin/connection-instances/graphql/"+gqlConn+"/test", http.NoBody)
 	if status != http.StatusOK || res["ok"] != true {
 		t.Fatalf("the graphql connection test did not pass: HTTP %d %v", status, res)

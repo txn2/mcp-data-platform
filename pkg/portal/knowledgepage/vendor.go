@@ -62,6 +62,11 @@ type ProjectAccess struct {
 // One process-wide decision, like vendorScope.
 var projectScope atomic.Pointer[func(context.Context) ProjectAccess]
 
+// OrdinaryPages keeps out the pages that are a project's epics and work items
+// (#3259): a Knowledge list, a count and every knowledge search leave them out.
+// They are read by id, which is how their own page and editor open them.
+const OrdinaryPages = "work_kind IS NULL"
+
 // SetProjectScope installs the per-request decision every page read applies
 // to project pages. Until one is installed every read sees every page: there
 // are no project pages then, since the projects feature that writes them

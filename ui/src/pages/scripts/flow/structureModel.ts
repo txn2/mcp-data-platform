@@ -111,12 +111,22 @@ const FIXED_TEXT: Partial<Record<ViewNode["kind"], string>> = {
 
 // nodeText is what a node says, in the words agreed for #1972.
 export function nodeText(n: ViewNode, graph?: ScriptFlow): string {
+  const labelled = labelledText(n);
+  if (labelled !== undefined) return labelled;
   const fixed = FIXED_TEXT[n.kind];
   if (fixed) return fixed;
-  if (n.kind === "stop") return n.label ? `Stops: ${n.label}` : "Stops";
-  if (n.kind === "if") return `If ${n.label ?? ""}`;
   if (n.kind === "fn") return n.label;
   return stepCard(n, graph)?.title ?? n.label ?? "platform call";
+}
+
+// labelledText is what a start, stop or if says around its label. A script
+// with several entries draws one start for each, named by the function the
+// platform calls there (#3243).
+function labelledText(n: ViewNode): string | undefined {
+  if (n.kind === "start" && n.label) return `Start: ${n.label}`;
+  if (n.kind === "stop") return n.label ? `Stops: ${n.label}` : "Stops";
+  if (n.kind === "if") return `If ${n.label ?? ""}`;
+  return undefined;
 }
 
 // stepCard is the value graph's card a step node draws.
@@ -185,7 +195,7 @@ function reached(n: ViewNode, run: DrawnRun, s: FlowStructure): RunState {
     case "step":
       return ran(n.step) ? "ran" : "skipped";
     case "end":
-      return run.status === "succeeded" ? "ran" : "skipped";
+      return run.status === "succeeded" && endOfRanEntry(n, run, s) ? "ran" : "skipped";
     case "stop":
       return "skipped";
     case "fn":
@@ -193,6 +203,22 @@ function reached(n: ViewNode, run: DrawnRun, s: FlowStructure): RunState {
     default:
       return "plain";
   }
+}
+
+// endOfRanEntry reports whether an end belongs to the entry the run took. A
+// script with one start has one end, which every run reaches; with several,
+// each entry's nodes run from its start to its end, and only the end of the
+// entry whose calls ran was reached (#3243).
+function endOfRanEntry(n: ViewNode, run: DrawnRun, s: FlowStructure): boolean {
+  const starts = s.nodes.filter((x) => x.kind === "start").length;
+  if (starts < 2) return true;
+  const at = s.nodes.findIndex((x) => x.id === n.id);
+  for (let i = at - 1; i >= 0; i--) {
+    const x = s.nodes[i];
+    if (!x || x.kind === "start") return false;
+    if (x.kind === "step" && x.step && run.nodes[x.step]?.reached) return true;
+  }
+  return false;
 }
 
 // failedWithin reports whether the run failed inside a box, at a node or a

@@ -90,6 +90,7 @@ const (
 	slugAppEnvs       = "platform-application-environments"
 	slugAppSecrets    = "platform-application-secrets"
 	slugProjects      = "platform-projects-and-attributes"
+	slugConnections   = "platform-adding-a-connection"
 	// The PostgreSQL design pages (#2448).
 	slugPGWrites    = "platform-postgres-write-patterns"
 	slugPGIntegrity = "platform-postgres-integrity"
@@ -177,7 +178,14 @@ var pageMetas = []pageMeta{
 		slug:    slugAppSecrets,
 		summary: "Keys and tokens an application's people enter, stored by its script with platform.secret_put (#3116): the app/<application>/<name> name a {{secret:...}} placeholder writes, the connections the application declares they may be sent through, a secret kept for one person or the application's own, secret_exists and secret_delete, the Secrets panel, what never holds the value, and every refusal with its fix.",
 		tags:    []string{tagApplications, "secrets", tagEndpoints, "forms"},
-		related: []string{slugApps, slugAppEnvs, slugWriting},
+		related: []string{slugApps, slugAppEnvs, slugWriting, slugConnections},
+	},
+	{
+		file:    "adding-a-connection.md",
+		slug:    slugConnections,
+		summary: "For administrators, how to add a connection of each kind (trino, s3, mcp, api, graphql, postgres) (#3248): GET /api/v1/admin/connection-kinds/{kind} for the keys its config takes, the PUT that saves it and names every missing key at once, a key the kind does not read reported as a warning, credentials in stored secrets, the one-time sign-in for an OAuth authorization_code connection, the test route, and limiting it to personas.",
+		tags:    []string{"connections", "administration", "secrets", "oauth"},
+		related: []string{slugAppSecrets, slugApps},
 	},
 	{
 		file:    "public-applications.md",
@@ -266,8 +274,8 @@ var pageMetas = []pageMeta{
 	{
 		file:    "projects-and-attributes.md",
 		slug:    slugProjects,
-		summary: "Working inside a project and recording facts about work: starting from the brief, linking what you make, the attribute groups an administrator defines, writing each type of value, adding and removing a group, and finding every project and item with one billing code, client or date.",
-		tags:    []string{"projects", "attributes", "search"},
+		summary: "Working inside a project and recording facts about work: starting from the brief, linking what you make, keeping its epics and work items and saying how it stands, the attribute groups an administrator defines, writing each type of value, adding and removing a group, and finding every project and item with one billing code, client or date.",
+		tags:    []string{"projects", "attributes", "search", "work"},
 		related: []string{slugWhyAssets, slugProvenance, slugApps, slugSites},
 	},
 	{

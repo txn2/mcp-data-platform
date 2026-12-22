@@ -135,7 +135,7 @@ function Results({
   }
 
   if (browse.displayItems.length === 0) {
-    return <CollectionsEmpty scope={scope} searching={browse.searching} query={browse.query} />;
+    return <CollectionsEmpty scope={scope} searching={browse.searching} query={browse.query} tooShort={browse.tooShort} />;
   }
 
   return viewMode === "grid" ? (

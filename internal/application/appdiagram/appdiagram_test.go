@@ -311,6 +311,30 @@ func TestBuild_WritesTheAnalyzerMissed(t *testing.T) {
 	assert.Contains(t, found[0].Message, "written by no part")
 }
 
+// TestBuild_HandleBesideAMainIsRead is #3243: a script that answers an endpoint
+// with handle() and can be run by hand with main() writes from handle(); the
+// table is linked to it as a write and a read, and no unwritten_table finding
+// names it. A table no entry writes is still reported.
+func TestBuild_HandleBesideAMainIsRead(t *testing.T) {
+	f, in := shop()
+	f.filled = []string{"products"}
+	f.sources[api][1] = "DB = \"orders\"\nADD = \"INSERT INTO shop.signups (email) VALUES (:email)\"\n\n" +
+		"def handle(req):\n    \"\"\"Adds a signup.\"\"\"\n    platform.execute(ADD, connection = DB, params = {\"email\": req[\"json\"][\"email\"]})\n    return {\"status\": 201}\n\n" +
+		"def main():\n    \"\"\"Counts them.\"\"\"\n    platform.result(platform.query(\"SELECT count(*) AS n FROM shop.signups\", connection = DB)[\"rows\"])\n"
+	d := Build(context.Background(), f, in)
+	assert.True(t, hasLink(d, "script:"+api, "table:orders/shop.signups", LinkWrites), "handle()'s write is drawn")
+	assert.True(t, hasLink(d, "script:"+api, "table:orders/shop.signups", LinkReads), "main()'s read is drawn")
+	for _, fd := range unwrittenFindings(d) {
+		assert.NotContains(t, fd.Message, "shop.signups", "the table handle() writes is not reported unwritten")
+	}
+
+	f.sources[api][1] = "def handle(req):\n    \"\"\"Answers.\"\"\"\n    return {\"status\": 200}\n\n" +
+		"def main():\n    \"\"\"Reads.\"\"\"\n    platform.result(platform.query(\"SELECT * FROM shop.ledger\", connection = \"orders\")[\"rows\"])\n"
+	d = Build(context.Background(), f, in)
+	found := unwrittenFindings(d)
+	require.NotEmpty(t, found, "a table no entry writes is still reported")
+}
+
 // TestBuild_LookupsAndComprehensionsAreWrites is #2623: a refresh script that
 // picks each cache table's upsert out of a dict of constant lists, and a save
 // that hands tx.batch a comprehension over a constant from the function its

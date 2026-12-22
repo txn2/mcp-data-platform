@@ -7,7 +7,9 @@ import type { NavBadge } from "./useNavBadges";
 /**
  * NavCount states the work waiting in a section. A collapsed rail has no room
  * for the figure, so it shows a dot carrying the badge's label instead — the
- * cue survives the collapse even though the number does not.
+ * cue survives the collapse even though the number does not. On an expanded
+ * rail the figure is for the eye; the row's name carries the label (see
+ * NavButton).
  */
 function NavCount({ badge, collapsed }: { badge: NavBadge; collapsed: boolean }) {
   if (badge.count <= 0) return null;
@@ -17,8 +19,21 @@ function NavCount({ badge, collapsed }: { badge: NavBadge; collapsed: boolean })
       aria-label={badge.label}
     />
   ) : (
-    <Badge className="bg-primary/15 px-1.5 text-primary">{badge.count}</Badge>
+    <Badge aria-hidden="true" className="bg-primary/15 px-1.5 text-primary">
+      {badge.count}
+    </Badge>
   );
+}
+
+/**
+ * rowName is an expanded row's name when it carries a count, in words: "My
+ * work, 3 late or due today" rather than "My work 3" (#3261). It is set whole
+ * because hidden text beside the label is joined with a space by a browser, as
+ * "My work , 3". Otherwise the row is named by its contents.
+ */
+function rowName(label: string, collapsed: boolean, badge?: NavBadge): string | undefined {
+  if (collapsed || !badge || badge.count <= 0) return undefined;
+  return `${label}, ${badge.label}`;
 }
 
 /**
@@ -51,6 +66,7 @@ export function NavButton({
       type="button"
       variant="ghost"
       onClick={onClick}
+      aria-label={rowName(label, collapsed, badge)}
       title={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(

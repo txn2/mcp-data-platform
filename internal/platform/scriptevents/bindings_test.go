@@ -22,7 +22,7 @@ type gatedReader struct {
 	started chan struct{}
 }
 
-func (g *gatedReader) EventBindings(context.Context) (map[string][]string, error) {
+func (g *gatedReader) EventBindings(context.Context) (map[string][]Bound, error) {
 	g.reads.Add(1)
 	if g.started != nil {
 		g.started <- struct{}{}
@@ -32,7 +32,7 @@ func (g *gatedReader) EventBindings(context.Context) (map[string][]string, error
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.answer, g.err
+	return boundOf(g.answer), g.err
 }
 
 func (g *gatedReader) set(answer map[string][]string) {
@@ -59,27 +59,27 @@ func TestBindings_AnswersFromMemoryUntilAChangeOrMaxAge(t *testing.T) {
 	clock := &fakeClock{t: received}
 	b := &Bindings{Reader: r, MaxAge: time.Minute, now: clock.now}
 
-	ids, err := b.For(t.Context(), "shop")
+	ids, err := forIDs(t.Context(), b, "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"s1"}, ids)
-	ids, err = b.For(t.Context(), "esp")
+	ids, err = forIDs(t.Context(), b, "esp")
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, ids, "a source no script names is an empty list, never nil")
 	assert.Equal(t, int32(1), r.reads.Load())
 
 	r.set(map[string][]string{"shop": {"s1", "s2"}})
 	b.Notify()
-	ids, err = b.For(t.Context(), "shop")
+	ids, err = forIDs(t.Context(), b, "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"s1", "s2"}, ids, "a change heard is read at the next lookup")
 	assert.Equal(t, int32(2), r.reads.Load())
 
 	r.set(map[string][]string{})
 	clock.add(59 * time.Second)
-	ids, _ = b.For(t.Context(), "shop")
+	ids, _ = forIDs(t.Context(), b, "shop")
 	assert.Equal(t, []string{"s1", "s2"}, ids, "inside MaxAge with nothing heard, memory answers")
 	clock.add(time.Second)
-	ids, _ = b.For(t.Context(), "shop")
+	ids, _ = forIDs(t.Context(), b, "shop")
 	assert.Equal(t, []string{}, ids, "past MaxAge the map is read again, a lost NOTIFY's backstop")
 	assert.Equal(t, int32(3), r.reads.Load())
 }
@@ -92,7 +92,7 @@ func TestBindings_ConcurrentLookupsShareOneRead(t *testing.T) {
 	results := make(chan []string, callers)
 	for range callers {
 		wg.Go(func() {
-			ids, err := b.For(context.Background(), "shop")
+			ids, err := forIDs(context.Background(), b, "shop")
 			assert.NoError(t, err)
 			results <- ids
 		})
@@ -112,7 +112,7 @@ func TestBindings_AChangeHeardDuringAReadIsNotLost(t *testing.T) {
 	b := &Bindings{Reader: r, MaxAge: time.Hour}
 	done := make(chan struct{})
 	go func() {
-		_, _ = b.For(context.Background(), "shop")
+		_, _ = forIDs(context.Background(), b, "shop")
 		close(done)
 	}()
 	<-r.started
@@ -123,7 +123,7 @@ func TestBindings_AChangeHeardDuringAReadIsNotLost(t *testing.T) {
 
 	r.release = nil
 	r.started = nil
-	ids, err := b.For(t.Context(), "shop")
+	ids, err := forIDs(t.Context(), b, "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"s1"}, ids, "the read that began before the change does not stand for it")
 }
@@ -131,10 +131,10 @@ func TestBindings_AChangeHeardDuringAReadIsNotLost(t *testing.T) {
 func TestBindings_AFailedReadIsReturnedAndRetried(t *testing.T) {
 	r := &gatedReader{err: errDown}
 	b := &Bindings{Reader: r}
-	_, err := b.For(t.Context(), "shop")
+	_, err := forIDs(t.Context(), b, "shop")
 	require.ErrorIs(t, err, errDown)
 	r.set(map[string][]string{"shop": {"s1"}})
-	ids, err := b.For(t.Context(), "shop")
+	ids, err := forIDs(t.Context(), b, "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"s1"}, ids, "a failed read leaves nothing cached")
 }
@@ -145,7 +145,7 @@ func TestBindings_ACallerWhoseContextEndsStopsWaiting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() {
-		_, err := b.For(ctx, "shop")
+		_, err := forIDs(ctx, b, "shop")
 		errc <- err
 	}()
 	<-r.started
@@ -153,4 +153,33 @@ func TestBindings_ACallerWhoseContextEndsStopsWaiting(t *testing.T) {
 	require.True(t, errors.Is(<-errc, context.Canceled))
 	close(r.release)
 	assert.Equal(t, DefaultBindingsMaxAge, (&Bindings{}).maxAge())
+}
+
+// boundOf is a map of script ids by source as handlers in the last
+// environment.
+func boundOf(m map[string][]string) map[string][]Bound {
+	if m == nil {
+		return nil
+	}
+	out := map[string][]Bound{}
+	for source, ids := range m {
+		out[source] = []Bound{}
+		for _, id := range ids {
+			out[source] = append(out[source], Bound{ScriptID: id})
+		}
+	}
+	return out
+}
+
+// forIDs is b.For as the script ids it answers.
+func forIDs(ctx context.Context, b *Bindings, source string) ([]string, error) {
+	bs, err := b.For(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, x := range bs {
+		ids = append(ids, x.ScriptID)
+	}
+	return ids, nil
 }

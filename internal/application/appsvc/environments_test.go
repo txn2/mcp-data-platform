@@ -2,6 +2,8 @@ package appsvc
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -44,7 +46,15 @@ func (m *memStore) runIn(a *application.Application, i, number int) {
 	}
 }
 
-func (m *memStore) AddEnvironment(_ context.Context, id string, e application.Environment, after string) error {
+func (m *memStore) AddEnvironment(ctx context.Context, id string, e application.Environment, after string) error {
+	if e.FirstPin != nil {
+		// The real store records the first pin in the add's transaction: a
+		// pin that fails adds nothing.
+		if _, err := m.Record(ctx, id, *e.FirstPin); err != nil {
+			return fmt.Errorf("nothing was added: pinning what %s runs: %w", e.FirstPin.Environment, err)
+		}
+		e.FirstPin = nil
+	}
 	a := m.apps[id]
 	at := 0
 	if after != "" {
@@ -453,4 +463,72 @@ func TestSetEnvironmentRules_RefusesNothingAndNonsense(t *testing.T) {
 	assert.ErrorContains(t, err, "who_may_release")
 	_, err = svc.SetEnvironmentRules(context.Background(), admin, "shop", "prod", application.EnvironmentRules{WhoMayRelease: new("robots")})
 	assert.ErrorContains(t, err, "robots")
+}
+
+// Adding a second environment to an application whose only environment was
+// never released first pins that environment at what it runs (#3244): the
+// release holds each script's running version and each asset's served one,
+// never a newer one, says why it was made, and is recorded as the platform's.
+func TestAddEnvironmentPinsWhatTheOnlyEnvironmentRuns(t *testing.T) {
+	ctx := context.Background()
+	svc, store, scripts, assets, _ := fixture()
+	svc.Environments = store
+	store.vars = map[string][]application.Variable{}
+	a, err := svc.Create(ctx, jane, application.Application{Name: "shop", Environments: []application.Environment{{Name: "prod"}}})
+	require.NoError(t, err)
+	_, err = svc.AddPart(ctx, jane, a.ID, application.KindScript, scriptA)
+	require.NoError(t, err)
+	_, err = svc.AddPart(ctx, jane, a.ID, application.KindAsset, "as1")
+	require.NoError(t, err)
+	scripts.scripts[scriptA].Version = 8
+	assets.assets["as1"].CurrentVersion = 5
+	assets.assets["as1"].PublishedVersion = 4
+
+	got, err := svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "dev"}, "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"dev", "prod"}, []string{got.Environments[0].Name, got.Environments[1].Name})
+	require.Len(t, store.releases[a.ID], 1, "one release, made by the platform")
+	rel := store.releases[a.ID][0]
+	assert.Equal(t, application.ActionPin, rel.Action)
+	assert.Equal(t, application.PinnedBy, rel.CreatedBy)
+	assert.Contains(t, rel.Note, "when environment dev was added, to keep prod running what it ran")
+	assert.ElementsMatch(t, []application.Pin{
+		{Kind: application.KindScript, PartID: scriptA, Version: 8},
+		{Kind: application.KindAsset, PartID: "as1", Version: 4},
+	}, rel.Pins, "what runs now: the script's newest save, the asset's published version")
+	assert.Equal(t, 8, store.held["script/"+scriptA], "prod is held at the version it ran")
+
+	_, err = svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "stage"}, "dev")
+	require.NoError(t, err)
+	assert.Len(t, store.releases[a.ID], 1, "a third environment pins nothing: the last already runs a release")
+}
+
+// An application with no script or asset part, or whose only environment was
+// released, gets no platform release; a pin that cannot be recorded adds no
+// environment.
+func TestAddEnvironmentPinsOnlyWhatNeedsIt(t *testing.T) {
+	ctx := context.Background()
+	svc, store, scripts, _, _ := fixture()
+	svc.Environments = store
+	store.vars = map[string][]application.Variable{}
+	a, err := svc.Create(ctx, jane, application.Application{Name: "empty", Environments: []application.Environment{{Name: "prod"}}})
+	require.NoError(t, err)
+	_, err = svc.AddEnvironment(ctx, admin, "empty", application.Environment{Name: "dev"}, "")
+	require.NoError(t, err)
+	assert.Empty(t, store.releases[a.ID], "nothing to pin")
+
+	b, err := svc.Create(ctx, jane, application.Application{Name: "failing", Environments: []application.Environment{{Name: "prod"}}})
+	require.NoError(t, err)
+	_, err = svc.AddPart(ctx, jane, b.ID, application.KindScript, scriptA)
+	require.NoError(t, err)
+	store.failRec = errors.New("down")
+	_, err = svc.AddEnvironment(ctx, admin, "failing", application.Environment{Name: "dev"}, "")
+	require.ErrorContains(t, err, "pinning what prod runs")
+	store.failRec = nil
+	again, _ := svc.Find(ctx, "failing")
+	assert.Len(t, again.Environments, 1, "no environment was added")
+
+	delete(scripts.scripts, scriptA)
+	_, err = svc.AddEnvironment(ctx, admin, "failing", application.Environment{Name: "dev"}, "")
+	require.ErrorContains(t, err, "nothing was added")
 }

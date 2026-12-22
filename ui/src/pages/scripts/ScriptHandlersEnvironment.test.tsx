@@ -48,3 +48,24 @@ describe("schedule rows name their environment (#3030)", () => {
     expect(screen.queryByTestId("handler-environment")).toBeNull();
   });
 });
+
+describe("webhook rows name their environment (#3255)", () => {
+  const webhook = (id: string, environment?: string) => ({
+    handler: id,
+    kind: "webhook",
+    type: "webhook",
+    name: "orders-sync",
+    event_source: "orders",
+    enabled: true,
+    ...(environment ? { environment } : {}),
+  });
+
+  it("reads one source in dev and in the last as two rows, the last named", async () => {
+    serve([webhook("w-dev", "dev"), webhook("w-last")], ["dev", "prod"]);
+
+    const rows = await screen.findAllByTestId("handler-row");
+    expect(rows).toHaveLength(2);
+    const tags = screen.getAllByTestId("handler-environment").map((t) => t.textContent);
+    expect(tags).toEqual(["dev", "prod"]);
+  });
+});

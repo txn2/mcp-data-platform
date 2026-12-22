@@ -91,10 +91,8 @@ func (t *Toolkit) handleGetResource(
 		if err != nil {
 			return toolkit.ErrorResult(err.Error()), nil, nil
 		}
-		return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
-			Found: true, URI: res.URI, Reference: refscheme.Resource + res.ID, Resource: openedRecord(ctx, res),
-			Message: "This is the file " + ref + " names. Its content is not here: read it with fetch.",
-		})
+		return toolkit.JSONResultTyped(foundAnswer(ctx, res,
+			"This is the file "+ref+" names. Its content is not here: read it with fetch."))
 	}
 
 	if err := requireAddress(input); err != nil {
@@ -111,11 +109,19 @@ func (t *Toolkit) handleGetResource(
 				"if_exists=replace on a create to write there whether or not a file is already at that address.",
 		})
 	}
-	return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
-		Found: true, URI: res.URI, Resource: openedRecord(ctx, res),
-		Message: "This is the file at that address. Its content is not here: read it with fetch, replace it " +
-			"with action=replace_content, and delete it with action=delete.",
-	})
+	return toolkit.JSONResultTyped(foundAnswer(ctx, res,
+		"This is the file at that address. Its content is not here: read it with fetch, replace it "+
+			"with action=replace_content, and delete it with action=delete."))
+}
+
+// foundAnswer is what every get that finds a file answers, however the file
+// was named (#3247): a caller that looks a file up by its address and creates
+// it when absent reads the same top-level reference in both cases.
+func foundAnswer(ctx context.Context, res *resource.Resource, message string) resourcebatch.GetAnswer {
+	return resourcebatch.GetAnswer{
+		Found: true, URI: res.URI, Reference: refscheme.Resource + res.ID, Resource: openedRecord(ctx, res),
+		Message: message,
+	}
 }
 
 // openedRecord is a file as get reports it, with its attributes (#3157).

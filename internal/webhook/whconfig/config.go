@@ -83,6 +83,12 @@ type CompactorConfig struct {
 	// (#3037). 0 takes an hour. It is at least the longest time a query may
 	// run.
 	DeleteDelay time.Duration `yaml:"delete_delay"`
+	// ViewSettle is how long a compaction of a window compacted before waits,
+	// once the source's view reads that window raw, before it moves the
+	// window's partition (#3241): long enough for a query planned against
+	// the view before then to list the partitions it reads. 0 takes 10s; a
+	// negative value does not wait.
+	ViewSettle time.Duration `yaml:"view_settle"`
 	// ExpiredWindowRetentionDays is how long the record of an expired
 	// window is kept (#1904). 0 takes 90; a negative value keeps them for as
 	// long as their source exists.
@@ -152,6 +158,7 @@ func (c Config) Tuning() compactor.Tuning {
 		Grace: c.Compactor.Grace, RetryBackoff: c.Compactor.RetryBackoff,
 		RetentionEvery:     c.Compactor.RetentionEvery,
 		DeleteDelay:        c.Compactor.DeleteDelay,
+		ViewSettle:         c.Compactor.ViewSettle,
 		ExpiredWindowsKept: time.Duration(c.Compactor.ExpiredWindowRetentionDays) * day,
 		TelemetryKept:      time.Duration(c.Compactor.TelemetryRetentionDays) * day,
 	}

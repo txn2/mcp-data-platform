@@ -20,8 +20,8 @@ func withProjectScope(t *testing.T, access ProjectAccess) {
 func lockedProjectPage(mock sqlmock.Sqlmock, project string) {
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version, builtin").WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project"}).
-			AddRow("Decisions", "", "body", []byte(`[]`), 1, false, project))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
+			AddRow("Decisions", "", "body", []byte(`[]`), 1, false, project, false))
 }
 
 // A project's page is changed by its Leads and Members; a Viewer, who reads
@@ -73,4 +73,31 @@ func TestCanChangeProjectPage(t *testing.T) {
 	assert.False(t, canChangeProjectPage(ctx, "c"), "a project the caller is not on")
 	withProjectScope(t, ProjectAccess{All: true})
 	assert.True(t, canChangeProjectPage(ctx, "c"), "an administrator")
+}
+
+// An epic or a work item is a page its project owns, but its title, text and
+// life change only through the project's work, where its version, checks and
+// history are kept (#3259): a Member's knowledge-page edit or delete of one is
+// refused under the same read, and the refusal is a page they may not change.
+func TestWorkPages_AreChangedOnlyThroughTheirProjectsWork(t *testing.T) {
+	withProjectScope(t, ProjectAccess{Projects: []string{"prj_1"}, Writes: []string{"prj_1"}})
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close() //nolint:errcheck // test cleanup
+	store := NewPostgresStore(db)
+
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT title, summary, body, tags, current_version, builtin").WithArgs("kp1").
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
+			AddRow("Fix login", "", "body", []byte(`[]`), 1, false, "prj_1", true))
+	mock.ExpectRollback()
+	title := "Overwritten"
+	err = store.Update(context.Background(), "kp1", Update{Title: &title, UpdatedBy: "member@example.com"})
+	require.ErrorIs(t, err, ErrWorkPage)
+	require.ErrorIs(t, err, ErrProjectReadOnly, "every surface answers it as a page the caller may not change")
+
+	mock.ExpectQuery("SELECT COALESCE\\(project_id, ''\\), work_kind IS NOT NULL").WithArgs("kp1").
+		WillReturnRows(sqlmock.NewRows([]string{"project_id", "work"}).AddRow("prj_1", true))
+	require.ErrorIs(t, store.SoftDelete(context.Background(), "kp1"), ErrWorkPage)
+	require.NoError(t, mock.ExpectationsWereMet(), "nothing was written")
 }

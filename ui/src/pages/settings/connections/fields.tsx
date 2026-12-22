@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { createContext, useContext, useId } from "react";
 
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,22 @@ export interface ConfigFormProps {
   onChange: (config: Record<string, unknown>) => void;
 }
 
+// MissingKeys is the config keys the last refused save named as required
+// (#3248); a field whose configKey is one of them is marked Required until
+// the next save.
+export const MissingKeys = createContext<readonly string[]>([]);
+
+// useRequiredMark is the error a field shows: its own, else "Required" when
+// the last refused save named its key.
+function useRequiredMark(
+  error: string | null | undefined,
+  configKey: string | undefined,
+) {
+  const missing = useContext(MissingKeys);
+  if (error) return error;
+  return configKey && missing.includes(configKey) ? "Required" : error;
+}
+
 // ConfigField is one labelled config value: an ui/input tied to its ui/label
 // by a generated id, with the help text below. `sensitive` swaps the control
 // to a password input and turns autofill off.
@@ -36,6 +52,7 @@ export function ConfigField({
   sensitive,
   required,
   error,
+  configKey,
 }: {
   label: string;
   help?: string;
@@ -48,7 +65,11 @@ export function ConfigField({
   required?: boolean;
   // error is what is wrong with the value as typed, shown under the field.
   error?: string | null;
+  // configKey is the config key the field edits, so a refusal naming it as
+  // required marks the field.
+  configKey?: string;
 }) {
+  error = useRequiredMark(error, configKey);
   const id = useId();
   const helpID = `${id}-help`;
   const errorID = `${id}-error`;
@@ -79,13 +100,23 @@ export function ConfigField({
 }
 
 /** idsOf joins the ids of the notes a field shows, for aria-describedby. */
-function idsOf(notes: [string, string | null | undefined][]): string | undefined {
+function idsOf(
+  notes: [string, string | null | undefined][],
+): string | undefined {
   const ids = notes.filter(([, text]) => Boolean(text)).map(([id]) => id);
   return ids.length > 0 ? ids.join(" ") : undefined;
 }
 
 /** FieldNote is a line under a field, such as its help or what is wrong with it. */
-function FieldNote({ id, text, className }: { id: string; text?: string | null; className: string }) {
+function FieldNote({
+  id,
+  text,
+  className,
+}: {
+  id: string;
+  text?: string | null;
+  className: string;
+}) {
   if (!text) return null;
   return (
     <p id={id} className={cn("text-xs", className)}>

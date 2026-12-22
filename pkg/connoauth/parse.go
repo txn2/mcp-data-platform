@@ -208,8 +208,8 @@ func resolveGrant(cfg map[string]any, legacy *bool) (string, error) {
 		case GrantAuthorizationCode, GrantClientCredentials, GrantJWTBearer, GrantPassword:
 			return g, nil
 		default:
-			return "", fmt.Errorf("unknown oauth_grant %q (want %s, %s, %s or %s): %w",
-				g, GrantAuthorizationCode, GrantClientCredentials, GrantJWTBearer, GrantPassword, ErrInvalidConfig)
+			return "", fmt.Errorf("unknown oauth_grant (want %s, %s, %s or %s): %w",
+				GrantAuthorizationCode, GrantClientCredentials, GrantJWTBearer, GrantPassword, ErrInvalidConfig)
 		}
 	}
 	switch mode := getStringValue(cfg, ConfigKeyAuthMode); mode {
@@ -318,8 +318,8 @@ func resolveAuthStyle(cfg map[string]any, legacy *bool) (oauth2.AuthStyle, error
 	case AuthStyleParams:
 		return oauth2.AuthStyleInParams, nil
 	default:
-		return oauth2.AuthStyleInHeader, fmt.Errorf("unknown %s %q (want %q or %q): %w",
-			ConfigKeyEndpointAuthStyle, s, AuthStyleHeader, AuthStyleParams, ErrInvalidConfig)
+		return oauth2.AuthStyleInHeader, fmt.Errorf("unknown %s (want %q or %q): %w",
+			ConfigKeyEndpointAuthStyle, AuthStyleHeader, AuthStyleParams, ErrInvalidConfig)
 	}
 }
 

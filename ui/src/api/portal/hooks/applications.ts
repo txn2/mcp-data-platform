@@ -131,7 +131,8 @@ export interface ApplicationChanges {
   decided_by?: "elicitation" | "approval";
 }
 
-export type ApplicationReleaseAction = "release" | "rollback" | "import";
+/** pin is a release the platform made to hold an environment at what it ran (#3244). */
+export type ApplicationReleaseAction = "release" | "rollback" | "import" | "pin";
 
 export interface ApplicationRelease {
   number: number;
@@ -260,6 +261,18 @@ export interface ApplicationDetail {
   prepare?: ApplicationPrepareCounts;
   /** By environment, the endpoints it serves and their URLs (#2822). */
   endpoints?: Record<string, ApplicationEndpoint[]>;
+  /** Each script part and the version each environment's release pins (#2983). */
+  script_parts?: ApplicationScriptPart[];
+}
+
+/** A script part's name and the version each environment's release pins of it. */
+export interface ApplicationScriptPart {
+  id: string;
+  state: string;
+  name?: string;
+  latest_version: number | null;
+  /** By environment name; an environment pinning none of it is absent. */
+  pinned: Record<string, number>;
 }
 
 

@@ -46,7 +46,7 @@ func TestDecide(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			limit, background, note := cfg.Decide(c.seconds, c.admin)
+			limit, background, note := cfg.Decide(c.seconds, c.admin, 0, "")
 			if c.note == "" {
 				assert.Empty(t, note)
 			} else {
@@ -59,13 +59,13 @@ func TestDecide(t *testing.T) {
 	// #3003: an administrator's 300 on a deployment that set no cap is
 	// lowered to 60 and still runs in the background, so the caller gets the
 	// run id and the note at once instead of waiting past their own timeout.
-	limit, background, note := Config{}.Decide(300, true)
+	limit, background, note := Config{}.Decide(300, true, 0, "")
 	assert.Equal(t, 60*time.Second, limit, "a deployment that set no cap allows no draft past 60")
 	assert.True(t, background, "asked for more than the inline wait, so it runs in the background")
 	assert.Contains(t, note, "lowered to 60")
 	assert.Contains(t, note, MaxSecondsKey)
 
-	limit, background, _ = Config{}.Decide(60, true)
+	limit, background, _ = Config{}.Decide(60, true, 0, "")
 	assert.Equal(t, 60*time.Second, limit)
 	assert.False(t, background, "exactly the inline wait stays inline")
 }
@@ -74,7 +74,7 @@ func TestDecide(t *testing.T) {
 // nowhere to keep a background draft answers every draft inline.
 func TestPlanWithoutAStoreRunsInline(t *testing.T) {
 	var none *Launcher
-	limit, background, note := none.Plan(300, true)
+	limit, background, note := none.Plan(context.Background(), 300, true, "")
 	assert.Equal(t, 60*time.Second, limit)
 	assert.False(t, background)
 	assert.Contains(t, note, "lowered to 60")
@@ -82,7 +82,7 @@ func TestPlanWithoutAStoreRunsInline(t *testing.T) {
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	_, background, _ = NewLauncher(NewStore(db), Config{}).Plan(300, true)
+	_, background, _ = NewLauncher(NewStore(db), Config{}).Plan(context.Background(), 300, true, "")
 	assert.True(t, background)
 }
 
@@ -102,10 +102,13 @@ func TestABackgroundDraftRunsUnderItsID(t *testing.T) {
 	launcher := NewLauncher(NewStore(db), Config{})
 	launcher.every = time.Hour
 
+	room(mock)
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnResult(sqlmock.NewResult(0, 0))
+	counted(mock)
 	mock.ExpectExec("INSERT INTO script_draft_runs").
 		WithArgs(sqlmock.AnyArg(), "admin@example.com", "flow", StatusRunning, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
 	mock.ExpectExec("UPDATE script_draft_runs\\s+SET status").
 		WithArgs(sqlmock.AnyArg(), StatusSucceeded, "logged in\n", nil, "", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -140,9 +143,9 @@ func TestAReportWritesTheLogAndProgress(t *testing.T) {
 	live.Print("page 1")
 	mock.ExpectExec("UPDATE script_draft_runs SET log").WithArgs("dpx_1", "page 1\n", nil).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, launcher.report(context.Background(), "dpx_1", live))
+	require.NoError(t, launcher.report(context.Background(), "dpx_1", live, func() {}))
 	mock.ExpectExec("UPDATE script_draft_runs SET log").WillReturnError(errors.New("down"))
-	assert.Error(t, launcher.report(context.Background(), "dpx_1", live))
+	assert.Error(t, launcher.report(context.Background(), "dpx_1", live, func() {}))
 }
 
 func rows(status string, deadline time.Time, finished any) *sqlmock.Rows {
@@ -210,8 +213,11 @@ func TestAFailedDraftIsRecordedAsFailed(t *testing.T) {
 	launcher := NewLauncher(NewStore(db), Config{})
 	launcher.every = time.Hour
 	done := make(chan struct{})
+	room(mock)
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnResult(sqlmock.NewResult(0, 0))
+	counted(mock)
 	mock.ExpectExec("INSERT INTO script_draft_runs").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
 	mock.ExpectExec("UPDATE script_draft_runs\\s+SET status").
 		WithArgs(sqlmock.AnyArg(), StatusFailed, "", nil, "no session", nil).
 		WillReturnResult(driver.RowsAffected(1))
@@ -224,14 +230,16 @@ func TestAFailedDraftIsRecordedAsFailed(t *testing.T) {
 	<-done
 	require.Eventually(t, func() bool { return mock.ExpectationsWereMet() == nil }, time.Second, 5*time.Millisecond)
 
+	room(mock)
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnError(errors.New("down"))
+	mock.ExpectRollback()
 	_, err = launcher.Begin(context.Background(), "o", "s", time.Minute, nil)
 	assert.Error(t, err, "a draft that could not be recorded is not started")
 }
 
 func TestANilLauncherPlansTheDefault(t *testing.T) {
 	var none *Launcher
-	limit, background, note := none.Plan(0, true)
+	limit, background, note := none.Plan(context.Background(), 0, true, "")
 	assert.Empty(t, note)
 	assert.Equal(t, 60*time.Second, limit)
 	assert.False(t, background)
@@ -259,8 +267,11 @@ func TestAnEndThatCannotBeRecordedIsLogged(t *testing.T) {
 	launcher := NewLauncher(NewStore(db), Config{})
 	launcher.every = time.Hour
 	done := make(chan struct{})
+	room(mock)
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnResult(sqlmock.NewResult(0, 0))
+	counted(mock)
 	mock.ExpectExec("INSERT INTO script_draft_runs").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
 	mock.ExpectExec("UPDATE script_draft_runs\\s+SET status").WillReturnError(errors.New("down"))
 	_, err = launcher.Begin(context.Background(), "o", "s", time.Minute,
 		func(context.Context, scriptdraft.Long) (map[string]any, bool, error) {
@@ -295,8 +306,11 @@ func TestAReplicaRunsAtMostMaxBackgroundDrafts(t *testing.T) {
 	launcher.every = time.Hour
 	release := make(chan struct{})
 	for range MaxBackground {
+		room(mock)
 		mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnResult(sqlmock.NewResult(0, 0))
+		counted(mock)
 		mock.ExpectExec("INSERT INTO script_draft_runs").WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectCommit()
 		mock.ExpectExec("UPDATE script_draft_runs\\s+SET status").WillReturnResult(sqlmock.NewResult(0, 1))
 		_, err := launcher.Start(context.Background(), "o", "s", time.Minute,
 			func(context.Context, scriptdraft.Long) (map[string]any, bool, error) {
@@ -365,4 +379,18 @@ func TestByScriptListsTheCallersDraftsOfAName(t *testing.T) {
 	_, ok, err = none.ByScript(context.Background(), "jane@example.com", "nightly-sync", 20)
 	assert.False(t, ok)
 	assert.NoError(t, err)
+}
+
+// room expects the count of the owner's running drafts, with room for one
+// more.
+func room(mock sqlmock.Sqlmock) {
+	mock.ExpectBegin()
+	mock.ExpectExec("SELECT pg_advisory_xact_lock").WithArgs(sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 0))
+}
+
+// counted expects the owner's running drafts counted under the lock, one
+// short of the bound.
+func counted(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery("SELECT COUNT").WithArgs(sqlmock.AnyArg(), graceInterval).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(PerPerson - 1))
 }

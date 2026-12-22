@@ -16,11 +16,24 @@ import { counted, unreleasedScripts } from "./environmentModel";
 // An application environment's two rules (#2938): who may release into it,
 // and whether it runs only the script versions its release holds.
 
-/** ruleSentence is an environment's rules as its card reads them. */
-export function ruleSentence(env: ApplicationEnvironment): string {
+/** EnvironmentPlace is where an environment stands among its application's. */
+export type EnvironmentPlace = "only" | "last" | "other";
+
+/**
+ * ruleSentence is an environment's rules as its card reads them. The last of
+ * several environments runs what its release holds, never a save; the only
+ * one runs each save at once until it is released (#3244).
+ */
+export function ruleSentence(env: ApplicationEnvironment, place: EnvironmentPlace = "other"): string {
   const who = env.who_may_release === "anyone" ? "Anyone who manages this application may release here." : "Only people may release here.";
-  const runs = env.released_only ? "Only the script versions in the release run." : "Scripts run their newest version, released or not.";
-  return `${who} ${runs}`;
+  return `${who} ${runsSentence(env, place)}`;
+}
+
+function runsSentence(env: ApplicationEnvironment, place: EnvironmentPlace): string {
+  if (env.released_only) return "Only the script versions in the release run.";
+  if (place === "only") return `While ${env.name} is the only environment, each save runs here at once.`;
+  if (place === "last") return "A save runs here once a release holds it.";
+  return "Scripts run their newest version, released or not.";
 }
 
 /** ReleasedOnlyField is whether an environment runs released versions alone. */

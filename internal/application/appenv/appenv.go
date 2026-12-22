@@ -31,6 +31,9 @@ type Script struct {
 	// Last is true when Environment is the application's last, which runs
 	// what "" does: the script's released version (#2709).
 	Last bool
+	// Single is true when the application has this one environment, which
+	// runs each save at once until it is released (#3244).
+	Single bool
 	// ReleasedOnly is true when only what the environment's release pins runs
 	// there (#2938).
 	ReleasedOnly bool
@@ -102,12 +105,13 @@ func ForDraft(ctx context.Context, r DraftResolver, scriptID, applicationID stri
 	return res.Environment, res.Variables, nil
 }
 
-// RunVersionIn is the version a run of sc in env executes. The last
-// environment, named "" or by name, runs the script's released version or
-// else its newest, unless it runs released versions alone. That environment, and any
-// other, runs the version its release pins, refused when sc belongs to no
-// application, the application has no such environment, or its release pins
-// no version of sc.
+// RunVersionIn is the version a run of sc in env executes. An application's
+// only environment, named "" or by name, runs the script's released version or
+// else its newest, unless it runs released versions alone. Once an application
+// has several, every environment, the last included, runs the version its
+// release pins (#3244): a save reaches none of them until a release holds it.
+// Refused when sc belongs to no application, the application has no such
+// environment, or its release pins no version of sc.
 func RunVersionIn(ctx context.Context, r Resolver, sc *script.Script, env string) (int, error) {
 	if r == nil {
 		if env == "" {
@@ -136,8 +140,11 @@ func (s *Script) runVersion(sc *script.Script) (int, error) {
 	switch {
 	case s.ReleasedOnly && s.Version == 0:
 		return 0, fmt.Errorf("script %s does not run: %w", sc.Name, s.notReleased())
-	case s.Last && !s.ReleasedOnly:
+	case s.Last && s.Single && !s.ReleasedOnly:
 		return sc.RunVersion(), nil
+	case s.Version == 0 && s.Last:
+		return 0, fmt.Errorf("script %s runs in %s, the application's last environment, once a release holds it; "+
+			"release the application and promote it to %s", sc.Name, s.Environment, s.Environment)
 	case s.Version == 0:
 		return 0, fmt.Errorf("environment %s runs no release that holds script %s; release or promote one to it", s.Environment, sc.Name)
 	}

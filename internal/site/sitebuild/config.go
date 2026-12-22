@@ -56,6 +56,10 @@ const (
 // sourceExts are the files that are compiled rather than served.
 var sourceExts = []string{extTS, extTSX, extJSX, extMTS, extCTS}
 
+// entryExts are the files an entry may be: the compiled source, and JavaScript
+// (#3250), whose entries alone are kept from being served.
+var entryExts = append(slices.Clone(sourceExts), extJS, extMJS)
+
 // IsSource reports whether a release path is compiled source, which a release
 // with a control file never serves: the TypeScript and JSX, the control file,
 // and a project's package and tooling files (#2785).
@@ -63,15 +67,59 @@ func IsSource(name string) bool {
 	return name == ControlFile || slices.Contains(sourceExts, strings.ToLower(path.Ext(name))) || IsProjectFile(name)
 }
 
-// OutputOf is the file an entry compiles to: the same path ending in .js.
+// OutputOf is the file an entry compiles to by default: the same path ending
+// in .js.
 func OutputOf(entry string) string {
 	return strings.TrimSuffix(entry, path.Ext(entry)) + extJS
 }
 
+// Output is the file an entry compiles to: the output its entries item names,
+// or OutputOf (#3250).
+func (c *Config) Output(entry string) string {
+	if out, ok := c.outputs[entry]; ok {
+		return out
+	}
+	return OutputOf(entry)
+}
+
+// IsEntry reports whether a release path is one of the entries, which is
+// compiled and never served, a JavaScript entry included (#3250).
+func (c *Config) IsEntry(name string) bool {
+	return slices.Contains(c.Entries, name)
+}
+
+// EntrySpec is one item of entries: a path, or an object naming the entry and
+// the file it compiles to (#3250).
+type EntrySpec struct {
+	Entry  string `json:"entry"`
+	Output string `json:"output,omitempty"`
+}
+
+// UnmarshalJSON reads an entries item written as a path or as an object.
+func (e *EntrySpec) UnmarshalJSON(data []byte) error {
+	var p string
+	if err := json.Unmarshal(data, &p); err == nil {
+		*e = EntrySpec{Entry: p}
+		return nil
+	}
+	type plain EntrySpec
+	var obj plain
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&obj); err != nil {
+		return fmt.Errorf(`an entries item is a path, such as "app.tsx", or an object, such as {"entry": "src/app.js", "output": "/app.js"}: %w`, err)
+	}
+	*e = EntrySpec(obj)
+	return nil
+}
+
 // Config is what a control file declares.
 type Config struct {
-	// Entries are the files compiled, each to its own output.
-	Entries []string `json:"entries"`
+	// Specs are the entries as written: paths, or objects naming an output.
+	Specs []EntrySpec `json:"entries"`
+	// Entries are the files compiled, each to its own output, in the order
+	// written.
+	Entries []string `json:"-"`
 	// Imports maps a bare specifier, or a prefix of one ending in /, to the
 	// exact-version URL it is loaded from.
 	Imports map[string]string `json:"imports"`
@@ -111,6 +159,8 @@ type Config struct {
 	// localPrefixes are the Imports keys that map to a folder of the site.
 	localPrefixes map[string]string
 	excludeRes    []*regexp.Regexp
+	// outputs are the outputs entries names, by entry.
+	outputs map[string]string
 }
 
 // pinnedURL is an https URL naming an exact version: name@1.2.3, with an
@@ -171,7 +221,7 @@ func Parse(data []byte) (*Config, error) {
 	if cfg.Remote != RemoteExternal && cfg.Remote != RemoteBundle {
 		return nil, fmt.Errorf("remote is %q; it is %q or %q", cfg.Remote, RemoteExternal, RemoteBundle)
 	}
-	if err := checkEntries(cfg.Entries); err != nil {
+	if err := cfg.checkEntries(); err != nil {
 		return nil, err
 	}
 	if err := cfg.checkImports(); err != nil {
@@ -186,28 +236,62 @@ func Parse(data []byte) (*Config, error) {
 	return cfg, nil
 }
 
-func checkEntries(entries []string) error {
+func (c *Config) checkEntries() error {
 	switch {
-	case len(entries) == 0:
+	case len(c.Specs) == 0:
 		return errors.New(`entries is empty; name the files to compile, such as ["app.tsx"]`)
-	case len(entries) > maxEntries:
-		return fmt.Errorf("entries names %d files, more than the %d allowed", len(entries), maxEntries)
+	case len(c.Specs) > maxEntries:
+		return fmt.Errorf("entries names %d files, more than the %d allowed", len(c.Specs), maxEntries)
 	}
-	outputs := make(map[string]string, len(entries))
-	for _, e := range entries {
-		if !fs.ValidPath(e) || e == "." {
-			return fmt.Errorf("entry %q is not a path in the site", e)
+	c.Entries, c.outputs = make([]string, 0, len(c.Specs)), map[string]string{}
+	outputs := make(map[string]string, len(c.Specs))
+	for _, spec := range c.Specs {
+		out, err := checkEntry(spec)
+		if err != nil {
+			return err
 		}
-		if !slices.Contains(sourceExts, strings.ToLower(path.Ext(e))) {
-			return fmt.Errorf("entry %q is not TypeScript or JSX (%s)", e, strings.Join(sourceExts, ", "))
-		}
-		out := OutputOf(e)
 		if other, taken := outputs[out]; taken {
-			return fmt.Errorf("entries %q and %q both compile to %s", other, e, out)
+			return fmt.Errorf("entries %q and %q both compile to %s; name a different output for one of them", other, spec.Entry, out)
 		}
-		outputs[out] = e
+		outputs[out] = spec.Entry
+		c.Entries = append(c.Entries, spec.Entry)
+		if spec.Output != "" {
+			c.outputs[spec.Entry] = out
+		}
+	}
+	for _, e := range c.Entries {
+		if other, taken := outputs[e]; taken && other != e {
+			return fmt.Errorf("entry %q compiles to %s, which is the entry %q", other, e, e)
+		}
 	}
 	return nil
+}
+
+// checkEntry refuses an entries item it cannot compile, and answers the file
+// it compiles to.
+func checkEntry(spec EntrySpec) (string, error) {
+	e := spec.Entry
+	if !fs.ValidPath(e) || e == "." {
+		return "", fmt.Errorf("entry %q is not a path in the site", e)
+	}
+	if !slices.Contains(entryExts, strings.ToLower(path.Ext(e))) {
+		return "", fmt.Errorf("entry %q is not TypeScript, JSX or JavaScript (%s)", e, strings.Join(entryExts, ", "))
+	}
+	if spec.Output == "" {
+		if out := OutputOf(e); out != e {
+			return out, nil
+		}
+		return "", fmt.Errorf(`entry %q would compile to its own path; name its output in %s, as {"entry": %q, "output": "/%s"}`,
+			e, ControlFile, e, path.Base(e))
+	}
+	out := strings.TrimPrefix(spec.Output, sep)
+	switch {
+	case !fs.ValidPath(out) || out == "." || !strings.EqualFold(path.Ext(out), extJS):
+		return "", fmt.Errorf("entry %q: output %q is not a .js path in the site, such as \"/app.js\"", e, spec.Output)
+	case out == e:
+		return "", fmt.Errorf("entry %q: output %q is the entry itself; name another path", e, spec.Output)
+	}
+	return out, nil
 }
 
 func (c *Config) checkImports() error {

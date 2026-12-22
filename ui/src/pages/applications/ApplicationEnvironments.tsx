@@ -9,8 +9,8 @@ import { ActionFailure } from "./ActionFailure";
 import { formatWhen } from "./applicationFormat";
 import { AddEnvironmentDialog, PromoteDialog, RemoveEnvironmentDialog } from "./EnvironmentDialogs";
 import { EnvironmentEndpoints, endpointsOf } from "./EnvironmentEndpoints";
-import { counted, envSchemaOf, prepareTotal, siteLabel, sitePartsCalling } from "./environmentModel";
-import { EnvironmentSettingsDialog, ruleSentence } from "./EnvironmentRules";
+import { counted, envSchemaOf, prepareTotal, runsIn, siteLabel, sitePartsCalling } from "./environmentModel";
+import { EnvironmentSettingsDialog, ruleSentence, type EnvironmentPlace } from "./EnvironmentRules";
 import { MoveSchemaButton } from "./MoveSchemaDialog";
 import { PrepareDialog } from "./PrepareDialog";
 import { EnvironmentSignIn } from "./EnvironmentSignIn";
@@ -151,7 +151,7 @@ function EnvironmentCard({
         <ReleaseBadges env={env} />
       </div>
       <p className="text-sm" data-testid={`environment-rules-${env.name}`}>
-        {ruleSentence(env)}
+        {ruleSentence(env, placeOf(detail, last))}
       </p>
       <dl className="grid grid-cols-[5rem_1fr] gap-y-1.5 text-sm">
         <dt className="text-muted-foreground">Address</dt>
@@ -159,10 +159,11 @@ function EnvironmentCard({
           <EnvironmentEndpoints env={env.name} endpoints={endpointsOf(detail, env.name)} />
         </dd>
         {schema && <SchemaRow detail={detail} env={env.name} schema={schema} isAdmin={isAdmin} last={last} />}
+        <RunsRow detail={detail} env={env} />
         <SitesRow detail={detail} env={env.name} />
         {canEdit && <EnvironmentSignIn detail={detail} env={env.name} />}
       </dl>
-      <ChangedBy env={env} />
+      <PinnedNote detail={detail} env={env} />
       {isAdmin && <EnvironmentActions detail={detail} env={env} next={next} last={last} onFailure={onFailure} />}
     </section>
   );
@@ -227,6 +228,44 @@ function SitesRow({ detail, env }: { detail: ApplicationDetail; env: string }) {
         )}
       </dd>
     </>
+  );
+}
+
+/** placeOf is where an environment stands: the only one, the last of several, or another. */
+function placeOf(detail: ApplicationDetail, last: boolean): EnvironmentPlace {
+  if ((detail.application.environments ?? []).length === 1) return "only";
+  return last ? "last" : "other";
+}
+
+// RunsRow names each script part at the version the environment's release
+// pins, once it runs a release.
+function RunsRow({ detail, env }: { detail: ApplicationDetail; env: ApplicationEnvironment }) {
+  const runs = runsIn(detail, env);
+  if (runs.length === 0) return null;
+  return (
+    <>
+      <dt className="text-muted-foreground">Runs</dt>
+      <dd className="flex min-w-0 flex-wrap gap-x-2" data-testid={`environment-runs-${env.name}`}>
+        {runs.map((r, i) => (
+          <span key={r.name}>
+            <span className="font-mono text-xs">{r.name}</span> v{r.version}
+            {i < runs.length - 1 ? "," : ""}
+          </span>
+        ))}
+      </dd>
+    </>
+  );
+}
+
+// PinnedNote says why the environment runs a release the platform made
+// (#3244); any other release shows who last changed the environment.
+function PinnedNote({ detail, env }: { detail: ApplicationDetail; env: ApplicationEnvironment }) {
+  const release = detail.releases.find((r) => r.number === env.release);
+  if (release?.action !== "pin") return <ChangedBy env={env} />;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid={`environment-pinned-${env.name}`}>
+      Release {release.number}: {release.note} It holds the versions {env.name} ran at that moment, so nothing it runs changed.
+    </p>
   );
 }
 

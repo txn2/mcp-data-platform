@@ -156,6 +156,7 @@ func scanRun(sc rowScanner) (*script.Run, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scanning script run row: %w", err)
 	}
+	r.EventID = runstate.EventIDOf(r.EventID, r.Environment)
 	// call and run_as are NULL on every run but a watch's (#2635), event on
 	// every run but an event run's (#2332), data on all but a data event's (#2439).
 	if err := errors.Join(optionalJSON(callJSON, &r.Call, "call"), optionalJSON(runAsJSON, &r.RunAs, "identity"),

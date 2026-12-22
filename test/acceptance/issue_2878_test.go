@@ -100,8 +100,10 @@ func newApp2878(t *testing.T, prefix string, providers, access []string) *app287
 	for _, env := range []string{"dev", "prod"} {
 		admin.call("manage_application", map[string]any{"command": "add_part", "application": a.name, "kind": "site", "part_id": s.name + "/" + env, "release_mode": "coupled"})
 	}
-	// dev serves the version a release pinned there; prod, the last, the newest.
+	// The release lands in dev and the promote moves it to prod: a part added
+	// after prod's first pin runs there once a release holds it (#3244).
 	admin.call("manage_application", map[string]any{"command": "release", "application": a.name, "note": "acceptance 2878"})
+	admin.call("manage_application", map[string]any{"command": "promote", "application": a.name, "environment": "dev"})
 	for _, env := range providers {
 		a.setProvider(t, env)
 	}

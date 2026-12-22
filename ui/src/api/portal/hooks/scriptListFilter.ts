@@ -45,6 +45,8 @@ export interface ScriptListFilter {
    * holding none ("none", #2435). Absent lists every script.
    */
   type?: ScriptHandlerFilter;
+  /** behind_on narrows to the scripts loading this library at an older version than its newest (#3252). */
+  behind_on?: string;
   /**
    * sort and dir order the listing IN THE STORE. Ordering in the browser
    * would order the page the cap returned, so "A-Z" would silently mean "A-Z
@@ -101,6 +103,7 @@ const LIST_AXES = [
   "scope",
   "kind",
   "type",
+  "behind_on",
   "sort",
   "dir",
 ] as const satisfies readonly (keyof ScriptListFilter)[];

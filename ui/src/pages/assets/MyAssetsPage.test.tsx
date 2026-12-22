@@ -181,6 +181,28 @@ describe("MyAssetsPage: share icons overlay on card thumbnail", () => {
       const calls = mockUseSearchAssets.mock.calls;
       expect(calls[calls.length - 1]).toEqual(["revenue", expect.objectContaining({ scope: "all" })]);
       expect(screen.getByText(/1 match for/)).toBeInTheDocument();
+      expect(screen.getByText(/a whole-word match ranks first/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for two letters before it searches (#3251)", () => {
+    mockUseAssets.mockReturnValue({
+      data: { data: [makeAsset({ name: "Annual Summary" })], total: 1, limit: 50, offset: 0, share_summaries: {} },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useInfiniteAssets>);
+    vi.useFakeTimers();
+    try {
+      render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+      fireEvent.change(screen.getByPlaceholderText("Search assets by meaning..."), { target: { value: "q" } });
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(screen.getByText("Type at least two letters to search.")).toBeInTheDocument();
+      expect(screen.queryByText("Annual Summary")).not.toBeInTheDocument();
+      const calls = mockUseSearchAssets.mock.calls;
+      expect(calls[calls.length - 1]![0]).toBe("");
     } finally {
       vi.useRealTimers();
     }

@@ -150,8 +150,11 @@ type Handlers struct {
 // Webhook is a webhook handler: the source the script runs for, mapped to
 // one of the importing deployment's.
 type Webhook struct {
-	Source  string `json:"source"`
-	Enabled bool   `json:"enabled"`
+	Source string `json:"source"`
+	// Environment is the application environment the handler runs in,
+	// empty for the last (#3255): a script may run for one source in each.
+	Environment string `json:"environment,omitempty"`
+	Enabled     bool   `json:"enabled"`
 }
 
 // handlersOf is a script's handlers whatever the bundle's version: version

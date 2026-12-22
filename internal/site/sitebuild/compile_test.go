@@ -236,3 +236,31 @@ func TestCompile_URLModuleImports(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_JavaScriptEntryToItsOutput(t *testing.T) {
+	cfg := mustParse(t, `{"entries":[{"entry":"src/app.js","output":"/app.js"}]}`)
+	src := tree(map[string]string{
+		"src/app.js":    "import { greet } from \"./greet.js\";\nimport { n } from \"./count.mjs\";\ndocument.body.textContent = greet(n);\n",
+		"src/greet.js":  "export function greet(n) { return \"hello \" + n; }\n",
+		"src/count.mjs": "export const n = 3;\n",
+		ControlFile:     "{}",
+	})
+	res, err := Compile(context.Background(), src, "src/app.js", Options{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := output(t, res, "app.js")
+	for _, want := range []string{"function greet(", "hello "} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js lacks %s:\n%s", want, js)
+		}
+	}
+	for _, o := range res.Outputs {
+		if o.Path == "src/app.js" {
+			t.Errorf("the entry was overwritten by its output")
+		}
+	}
+	if res.Report == nil || res.Report.StartBytes == 0 {
+		t.Errorf("the report did not count the output at app.js: %+v", res.Report)
+	}
+}

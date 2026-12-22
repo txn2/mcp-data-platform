@@ -86,13 +86,23 @@ does with no `handler` depends on the kind:
   produced keep pointing at it; changing one into the cadence of another is
   refused the same way, and it keeps the cadence it had. A script that held two
   such schedules before v1.193.0 keeps both.
-- **webhook**: it runs the script for the source. Adding a source the script
-  already runs for keeps its handler and turns it on. With `handler`, nothing
-  changes: a handler's source does not change, and saving a handler that is
-  off leaves it off (`handler_enable` turns it on). To move a script to another
-  source, add a handler for the new source and delete the old one. A script
-  that needs a value an event does not give, a required parameter with no
-  default, is refused, naming the parameter (#3193).
+- **webhook**: it runs the script for the source. A script an application
+  holds has one handler for each source and environment (#3255): `orders` in
+  `dev` and `orders` in `prod` are two handlers, and one event starts a run in
+  each, each run reading its own environment's version, variables and schema.
+  Adding a source the script already runs for in that environment keeps its
+  handler and turns it on. With no `environment`, the one handler for the
+  source is meant when there is exactly one, else the last environment's. A
+  script no application holds has one handler per source. With `handler`, a
+  handler's source does not change, and saving a handler that is off leaves it
+  off (`handler_enable` turns it on); naming another `environment` moves it
+  there, keeping its id, unless the script already has a handler for that
+  source there: then the handler was not moved, and the answer names the
+  environment and source ("Delete or move that one first"). `handler_environment`
+  is refused the same way. To move a script to another source, add a handler
+  for the new source and delete the old one. A script that needs a value an
+  event does not give, a required parameter with no default, is refused, naming
+  the parameter (#3193).
 - **data**: it runs the script for the file. Adding a file the script already
   runs for keeps its handler, turns it on and takes the `approvers` sent. With
   `handler`, `approvers` replaces who a version is put to, and an empty list
@@ -103,8 +113,9 @@ does with no `handler` depends on the kind:
 `handler_list` with `kind=endpoint` includes forms. Its rows without `name`
 carry each handler's `id`, `kind`, `type`, `script_id`, `script_name`,
 `owner_email`, `target` (an endpoint's name, a schedule's cron and timezone, a
-webhook handler's source, a data event handler's file), `enabled`, `created_by` and `created_at`, with
-`count` and `total`.
+webhook handler's source, a data event handler's file), `enabled`, `created_by` and `created_at`, and
+for a schedule, webhook or data event handler of an application's script the `environment` it runs in
+(absent for the last), with `count` and `total`.
 
 `handler_delete` removes an endpoint handler with its failed and refused
 requests; `/endpoints/<name>` answers nothing from then on, and a form's webhook
@@ -134,7 +145,7 @@ schedule_set was removed: use handler_set with kind=schedule (#2441)
 `handler_set kind=webhook event_source=<source>`. A kind's settings keep the
 parameter names the old commands took.
 
-A schedule, webhook or data event handler of a script an application holds runs in an environment (#2696): `handler_environment` with `handler` and `environment` sets it, and its runs execute the version that environment's release pins and read its variables. A new handler runs in the last environment; an environment the application lacks is refused, and so is moving a schedule into an environment where the script already holds the same one. The portal's schedule and webhook forms show an Environment field for such a script, and `GET /portal/scripts/{id}/handlers` lists the choices as `environments`.
+A schedule, webhook or data event handler of a script an application holds runs in an environment (#2696): `handler_environment` with `handler` and `environment` sets it, and its runs execute the version that environment's release pins and read its variables. A new handler runs in the last environment, which a handler keeps as the empty environment however it is named; an environment the application lacks is refused, and so is moving a schedule into an environment where the script already holds the same one, or a webhook handler into one where the script already has a handler for its source (#3255). Removing an environment from the application removes the webhook handlers of its scripts that run in it, and only those. The portal's schedule and webhook forms show an Environment field for such a script, and `GET /portal/scripts/{id}/handlers` lists the choices as `environments`.
 
 ## What a save checks
 
@@ -203,13 +214,13 @@ and `PUT /api/v1/portal/scripts/{id}/schedule` and `.../schedule/enable|disable`
 
 An application bundle at `format_version` 2 lists each script's handlers under
 `handlers`: `endpoints`, `schedules` and `webhooks` (each source by name, mapped
-on import like every other name). A data event handler names a file of the
+on import like every other name, with the environment it runs in, #3255). A data event handler names a file of the
 deployment it was added on, so a bundle leaves it out: add it again after an
 import. Import reads versions 1 and 2; a version 1
 bundle's one endpoint, one schedule and one `event_source` per script become one
 handler each. An import gives each script its handlers as `handler_set` does,
 with the importing administrator's authority: a handler the script already holds
 (an endpoint by name, a schedule by environment, args and when it fires, however
-its cadence is written, a webhook handler by source) is changed in place, one it holds that the bundle does not name is left,
+its cadence is written, a webhook handler by source and environment) is changed in place, one it holds that the bundle does not name is left,
 and each is turned on or off as the bundle holds it. See
 [Applications](../server/applications.md#export-and-import).

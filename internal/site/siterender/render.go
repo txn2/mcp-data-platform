@@ -258,7 +258,7 @@ func (r *run) noteCollection(dir string) {
 }
 
 func (r *run) scanFile(name string) error {
-	if r.compiling && (sitebuild.IsSource(name) || r.build != nil && r.build.Excluded(name)) {
+	if r.compiling && (sitebuild.IsSource(name) || r.build != nil && (r.build.Excluded(name) || r.build.IsEntry(name))) {
 		return nil
 	}
 	first, _, _ := strings.Cut(name, "/")

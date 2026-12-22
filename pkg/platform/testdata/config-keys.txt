@@ -544,6 +544,7 @@ webhooks.compactor.retry_backoff
 webhooks.compactor.rollup_check_every
 webhooks.compactor.rollup_delete_delay
 webhooks.compactor.telemetry_retention_days
+webhooks.compactor.view_settle
 webhooks.receiver
 webhooks.receiver.address
 webhooks.receiver.enabled

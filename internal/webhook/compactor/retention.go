@@ -17,8 +17,9 @@ import (
 // page reads any more.
 //
 // Retention has two settings. A compacted window's raw segments are deleted once
-// the last of them is older than raw retention; a window owed a compaction is
-// never touched, so no event is deleted before it is in a Parquet file. A
+// the last of them is older than raw retention and the view reads the window
+// compacted (#3241); a window owed a compaction is never touched, so no event
+// is deleted before it is in a Parquet file. A
 // whole window is removed once it is older than compacted retention, and
 // recorded as expired.
 //
@@ -108,6 +109,14 @@ func (w *Worker) retainSource(ctx context.Context, src whsource.Source) error {
 		if err := w.expireBefore(ctx, tg, src, now.Add(-keep)); err != nil {
 			return err
 		}
+	}
+	// Raw segments are released only below the cutover the view was last
+	// written with (#3241); bringing the view up to date first lets this pass
+	// release what the windows compacted since allow. A view that cannot be
+	// written leaves the stored cutover where it was, which is never ahead of
+	// the view.
+	if _, _, err := w.syncView(ctx, src); err != nil {
+		w.warn(ctx, "writing the view ahead of raw retention", src.Name, err)
 	}
 	if err := w.releaseRawBefore(ctx, tg, src, now.Add(-src.Config.RawRetention())); err != nil {
 		return err

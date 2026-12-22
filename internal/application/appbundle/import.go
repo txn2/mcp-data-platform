@@ -598,11 +598,14 @@ func (im *importer) handlers(ctx context.Context, sc *script.Script, h Handlers)
 	return nil
 }
 
-// webhook runs the script for one of the bundle's webhook sources. One no
-// event could start a run for is refused with handler_set's reason (#3193).
+// webhook runs the script for one of the bundle's webhook sources, in the
+// environment it names when the application here has it, else the last
+// (#3255). One no event could start a run for is refused with handler_set's
+// reason (#3193).
 func (im *importer) webhook(ctx context.Context, sc *script.Script, caller scripthandler.Caller, w Webhook) error {
 	out, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
 		Caller: caller, Script: sc, Kind: scripthandler.KindWebhook, EventSource: im.mapped(w.Source),
+		Environment: im.webhookEnvironment(w.Environment),
 	})
 	switch {
 	case err != nil && !scripthandler.Failed(err):
@@ -688,6 +691,18 @@ func (im *importer) environment(env string) string {
 		return env
 	}
 	return ""
+}
+
+// webhookEnvironment is the environment a bundle's webhook handler is set
+// in: env as environment reads it, and the application's last by name when
+// that is empty, so the handler for the last is never taken for another
+// environment's handler of the same source (#3255).
+func (im *importer) webhookEnvironment(env string) string {
+	env = im.environment(env)
+	if env == "" && im.app != nil && len(im.app.Environments) > 0 {
+		return im.app.Environments[len(im.app.Environments)-1].Name
+	}
+	return env
 }
 
 // asset writes one asset: a new version of the part with its name, or a new

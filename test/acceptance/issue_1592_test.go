@@ -120,7 +120,7 @@ func (c *client) restJSON(method, path string, body any) int {
 func fixtureConnectionConfig(name, catalogID string) map[string]any {
 	cfg := map[string]any{
 		"base_url": issue1592FixtureURL, "auth_mode": "api_key", "credential": issue1592FixtureKey,
-		"api_key_placement": "header", "api_key_header": "X-API-Key", "connection_name": name,
+		"api_key_placement": "header", "api_key_header": "X-API-Key",
 		"connect_timeout": "5s", "call_timeout": "10s", "trust_level": "untrusted",
 	}
 	if catalogID != "" {

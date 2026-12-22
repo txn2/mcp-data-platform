@@ -51,7 +51,8 @@ func TestRealDB_Libraries(t *testing.T) {
 	assert.Equal(t, []string{"scaler@1"}, user.Loads)
 	uses, err := s.UsedBy(ctx, "scaler")
 	require.NoError(t, err)
-	assert.Equal(t, []libraryuse.Use{{ScriptID: user.ID, Name: "weekly", OwnerEmail: "bob@example.com", Version: 1}}, uses)
+	// scaler is at version 2, so weekly's load of version 1 is behind (#3252).
+	assert.Equal(t, []libraryuse.Use{{ScriptID: user.ID, Name: "weekly", OwnerEmail: "bob@example.com", Version: 1, Latest: 2, Behind: true}}, uses)
 	got, err := s.GetByID(ctx, user.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"scaler@1"}, got.Loads)

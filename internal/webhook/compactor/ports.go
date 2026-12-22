@@ -35,6 +35,7 @@ type WindowStore interface {
 	RecordCompactionRun(ctx context.Context, run whstore.CompactionRun) error
 	DeleteExpired(ctx context.Context, before time.Time) (int64, error)
 	Live(ctx context.Context, source string) ([]whstore.Window, error)
+	SyncCutover(ctx context.Context, source string, force bool, write func(whstore.ViewCutover) error) (whstore.CutoverSync, error)
 }
 
 // Sources reads source definitions. whsource.Store satisfies it.
@@ -61,5 +62,5 @@ type Tables interface {
 	UnregisterWindow(ctx context.Context, tg whtable.Target, src whsource.Source, window time.Time) error
 	RegisterRawWindow(ctx context.Context, tg whtable.Target, src whsource.Source, window time.Time) error
 	UnregisterRawWindow(ctx context.Context, tg whtable.Target, src whsource.Source, window time.Time) error
-	ReplaceView(ctx context.Context, tg whtable.Target, src whsource.Source) error
+	ReplaceView(ctx context.Context, tg whtable.Target, src whsource.Source, cut whtable.Cutover) error
 }

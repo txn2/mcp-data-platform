@@ -244,6 +244,7 @@ var knownSourceNames = map[string]bool{
 	SourceConnections:    true,
 	SourceTools:          true,
 	SourceAttributes:     true,
+	SourceWork:           true,
 }
 
 // KnownSources returns the valid search-source names (the Source* provenance

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EnvironmentField } from "./HandlerEnvironment";
+import { EnvironmentField, LAST, useHandlerEnvironments, useLastEnvironment } from "./HandlerEnvironment";
 import { useScriptEventSummary } from "@/api/portal/hooks/scripts";
 import type { ScriptEventSummary } from "@/api/portal/hooks/scripts";
 import { useSaveHandler, useSetHandlerEnabled, type HandlerDetail } from "@/api/portal/hooks/scriptHandlers";
@@ -25,6 +25,7 @@ export function WebhookHandler({ scriptId, handler }: { scriptId: string; handle
         run.event.
       </p>
       {summary.data && <EventSummaryFacts summary={summary.data} />}
+      <MoveWebhook scriptId={scriptId} handler={handler} />
       <Button
         size="sm"
         variant="outline"
@@ -42,9 +43,62 @@ export function WebhookHandler({ scriptId, handler }: { scriptId: string; handle
   );
 }
 
+// MoveWebhook points a webhook handler of an application's script at another
+// environment (#3255). The server refuses an environment where the script
+// already has a handler for the source, and the refusal is shown as such.
+function MoveWebhook({ scriptId, handler }: { scriptId: string; handler: HandlerDetail }) {
+  const last = useLastEnvironment();
+  const held = String(handler.environment ?? "") === last ? LAST : String(handler.environment ?? "");
+  const [environment, setEnvironment] = useState(held);
+  const save = useSaveHandler(scriptId, handler.handler);
+  if (!last) return null;
+  return (
+    <div className="space-y-2">
+      <EnvironmentField
+        id={`webhook-move-${handler.handler}`}
+        value={environment}
+        invalid={!!save.error}
+        disabled={save.isPending}
+        onChange={(env) => {
+          save.reset();
+          setEnvironment(env);
+        }}
+      />
+      {save.error && (
+        <Alert variant="destructive">
+          <AlertTitle>The handler was not moved</AlertTitle>
+          <AlertDescription>
+            <p>
+              <CodeText text={asSentence(withoutLead(save.error.message))} />
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+      <Button
+        size="sm"
+        disabled={environment === held || save.isPending}
+        onClick={() =>
+          // The last environment is named: an empty one would change nothing.
+          save.mutate({ kind: "webhook", event_source: handler.event_source, environment: environment || last })
+        }
+      >
+        Save
+      </Button>
+    </div>
+  );
+}
+
+/** withoutLead is a refusal without its "the handler was not moved:" lead, which the alert's title says. */
+function withoutLead(message: string): string {
+  return message.replace(/^the handler was not moved:\s*/i, "");
+}
+
 // AddWebhook adds a webhook handler: the source is chosen from the ones the
 // caller may run the script for. An administrator may name any source; the
-// owner the source of a form they own, which the server enforces.
+// owner the source of a form they own, which the server enforces. A script
+// an application holds has one handler for each source and environment
+// (#3255): every source stays a choice, and an environment that already has
+// a handler for the chosen source says that choosing it changes that one.
 export function AddWebhook({
   scriptId,
   sources,
@@ -53,13 +107,20 @@ export function AddWebhook({
 }: {
   scriptId: string;
   sources: string[];
-  held: string[];
+  /** held is the script's webhook handlers: each source and the environment it runs in. */
+  held: { source: string; environment: string }[];
   onDone: () => void;
 }) {
-  const choices = sources.filter((s) => !held.includes(s));
+  const envs = useHandlerEnvironments();
+  const last = useLastEnvironment();
+  const choices = envs.length > 0 ? sources : sources.filter((s) => !held.some((h) => h.source === s));
   const [source, setSource] = useState(choices[0] ?? "");
   const [environment, setEnvironment] = useState("");
   const save = useSaveHandler(scriptId);
+  const notes: Record<string, string> = {};
+  for (const h of held.filter((x) => x.source === source)) {
+    notes[h.environment === last ? LAST : h.environment] = `has a handler for ${source}; choosing it changes that one`;
+  }
   return (
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
@@ -90,7 +151,12 @@ export function AddWebhook({
         </div>
       )}
       {choices.length > 0 && (
-        <EnvironmentField id={`webhook-environment-${scriptId}`} value={environment} onChange={setEnvironment} />
+        <EnvironmentField
+          id={`webhook-environment-${scriptId}`}
+          value={environment}
+          notes={notes}
+          onChange={setEnvironment}
+        />
       )}
       {save.error && (
         <Alert variant="destructive">
@@ -106,10 +172,14 @@ export function AddWebhook({
         <Button
           size="sm"
           disabled={!source || save.isPending}
-          onClick={() => save.mutate(
-              { kind: "webhook", event_source: source, ...(environment ? { environment } : {}) },
+          onClick={() =>
+            save.mutate(
+              // The last environment is named, so a second handler for the
+              // source is never taken for the one already held elsewhere.
+              { kind: "webhook", event_source: source, ...(environment || last ? { environment: environment || last } : {}) },
               { onSuccess: onDone },
-            )}
+            )
+          }
         >
           Add webhook
         </Button>

@@ -1159,6 +1159,24 @@ its parameters as written and the first sentence of its docstring, and the
 shown. A function whose name begins with an underscore is private to the
 library, and a `test_` function is its test; neither is listed.
 
+A script keeps the library version it pins: a newer save of the library does
+not move it, and being behind is never an error (#3252). `manage_script get`
+and `validate` answer `libraries`, one entry for each library the script loads,
+with the `version` it pins, the `latest` saved, `behind`, and `changes`: each
+version after the pinned one up to the newest, oldest first, with its
+`change_summary`, author and date. `get` of a library marks each script under
+`used_by` with the library's `latest` and whether it is `behind`, and
+`manage_script list behind_on=<library>` lists only the scripts loading it at
+an older version (`GET /api/v1/portal/scripts?behind_on=<library>`, the total
+counted the same way). In the portal a script's page has a **Libraries**
+section: each library's pinned and latest version, a **Behind** or **Up to
+date** badge, and the newer versions with their summaries. A vendor library
+(`lib:<catalog>/<name>`) reads its latest version from its API catalog, and
+when the reader cannot see that catalog its row shows the pinned version only
+and says the change summaries are not shown. A library's **Used by** marks each
+automation that is behind and links to **Automations** filtered to them, where
+a **Behind on library** chip shows the filter and clears it.
+
 ### Loading a file's text
 
 A page script, a SQL file, an HTML template or a GraphQL document is kept as a
@@ -1420,6 +1438,28 @@ replica runs at most four background drafts at once; a fifth is refused until
 one ends. Anyone else asking for more than 60 seconds is held to 60, and the
 answer says so (#2942); `help` reports the cap as
 `draft_max_seconds`.
+
+**Draft limits by persona.** An administrator can let other people run longer
+drafts under **Admin > Settings > Access > Draft limits** (#3246): each persona
+listed there may run a draft for up to its own number of seconds, more than 60
+and at most `scripts.draft.max_seconds`. A member's draft past 60 seconds runs
+in the background exactly as an administrator's does, and an ask past their
+limit is lowered to it, the `timeout_note` naming the persona. Without the
+setting, nothing changes. The limits are kept in the `draft_limits` platform
+setting and set with `GET`/`PUT /api/v1/admin/settings/draft-limits`; a call
+made by a tool, an agent's through the platform-admin connection among them, is
+refused with 403, so an agent cannot raise its own limit. The platform knows a
+call is a tool's when it arrives through a self-dispatch connection or the
+platform-admin connection; an api connection an administrator points at the
+platform's own address without self-dispatch, holding an administrator's
+credential, is not marked, so give no such connection to a persona whose limit
+it should not set. `help` reports the
+caller's own limit as `draft_max_seconds`. One person has at most two
+background drafts running at once, on all replicas together; a third is
+refused naming the bound. A person reads their background drafts with
+`get_run` and stops one with `cancel_run run_id=<id>`, which marks it
+`canceled` (migration 000337 admits the status) and stops it at its next
+report; someone else's draft is not found.
 
 Which calls count is decided by a declared table (`internal/toolwrite`), and it
 is deny-by-default: a tool no rule names is treated as one that persists.
@@ -1723,9 +1763,11 @@ own. `manage_script update` with `event_source` was removed and is refused,
 naming `handler_set kind=webhook`; migration `000247` moved each script's
 `event_source` into a webhook handler.
 
-**One event, one run.** A run is made once per (script, source, event id): a
-retried delivery, or a second replica noticing the same event, makes no second
-run. A run that fails is recorded with its cause like any run, the owner is
+**One event, one run per handler.** A run is made once per handler and event
+id: a retried delivery, or a second replica noticing the same event, makes no
+second run. A script with a handler for the source in two environments runs
+once in each (#3255), each run naming its environment and the version it ran;
+`run.event["id"]` and the run's `event_id` are the event's own id in both. A run that fails is recorded with its cause like any run, the owner is
 mailed as for a failed scheduled run, and the platform does not run it again on
 its own; the next event still runs.
 

@@ -29,7 +29,16 @@ An environment is four things the application holds:
   one environment on. Each environment runs the script and asset versions its
   own release pins, so saving a part's script runs nothing new until a
   release holds it; the save's answer names the version each environment
-  runs.
+  runs. The last environment is no exception once there are two or more: it
+  runs what its release pins, never a save. An application with one
+  environment runs each save there at once, until it is released.
+- **A first release made for you.** Adding a second environment to an
+  application whose only environment was never released first pins that
+  environment at what it runs now: a release made by the platform (Releases
+  list: **Pinned**, "Made by the platform when environment dev was added...").
+  It pins only versions already running, never a newer one, so it moves
+  nothing past **Who may release**. Upgrading to v1.195.0 does the same for an
+  application that already has several environments and an unreleased last one.
 - **Its variables.** `NAME=value` per environment, with an application-wide
   default for the ones that do not differ. A script reads them with
   `platform.env("NAME")`; a change applies to the next run, no release needed.
@@ -145,6 +154,14 @@ release, so a source for an environment not yet released is saved disabled:
 its outbox is not read until it is enabled, and the release that creates the
 table enables a source that is a part of the application. Until then the
 application's page shows it waiting for that release.
+
+A script can run for one source in several environments: `manage_script
+handler_set kind=webhook event_source=orders environment=dev` and again with
+`environment=prod` give it two handlers, and each event starts one run in
+each, the dev run reading dev's version, variables and schema and the prod run
+prod's. Moving a handler with `handler_environment` onto an environment that
+already has one for its source is refused; delete or move that one first.
+Removing an environment removes its webhook handlers.
 
 ## 4. Migrations
 

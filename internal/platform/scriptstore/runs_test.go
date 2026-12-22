@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -142,6 +143,20 @@ func TestGetRun(t *testing.T) {
 		assert.True(t, run.Terminal())
 		assert.Equal(t, map[string]any{"day": "2026-08-12"}, run.Params)
 		assert.Equal(t, uint64(10), run.Metrics.Steps)
+	})
+
+	t.Run("an event run in an environment reads its event's own id", func(t *testing.T) {
+		s, mock := newMock(t)
+		row := runRow(script.RunStatusSucceeded, 1, nil)
+		row[slices.Index(runSelectColumns, "event_source")] = "orders"
+		row[slices.Index(runSelectColumns, "event_id")] = "ev1@dev"
+		row[slices.Index(runSelectColumns, "environment")] = "dev"
+		mock.ExpectQuery(regexp.QuoteMeta("FROM script_runs WHERE id = $1")).
+			WillReturnRows(sqlmock.NewRows(runSelectColumns).AddRow(row...))
+		run, err := s.GetRun(context.Background(), "dpx_1")
+		require.NoError(t, err)
+		assert.Equal(t, "ev1", run.EventID, "the key the run is kept under is never what it reports (#3255)")
+		assert.Equal(t, "dev", run.Environment)
 	})
 
 	t.Run("missing is a typed error", func(t *testing.T) {

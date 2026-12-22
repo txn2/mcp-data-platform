@@ -69,33 +69,65 @@ func (t *Table) Resolve(scope, name string) (string, *syntax.DefStmt) {
 	return "", nil
 }
 
-// EntryCalls are the calls the platform makes after the module runs: main()
-// for a run; in a script with no main(), handle(req) for an endpoint's
-// request (#2172, #2315), or a form's form_spec(req) then form_submit(req,
-// values), in the order a person meets them (#2176). None when it makes none.
+// EntryCalls are the calls the platform can make after the module runs, one
+// for each function it calls (#3243): main() for a run, handle(req) for an
+// endpoint's request (#2172, #2315), a form's form_spec(req) then
+// form_submit(req, values) in the order a person meets them (#2176), a
+// policy's decide(call) and a transform's transform(call, result) (#2852), and
+// a declared integration's function (#2683). A script that answers an endpoint
+// and can also be run by hand defines more than one, and each is read: a
+// statement reached from handle() alone is as much the script's as one main()
+// reaches. None when it makes none.
 func EntryCalls(file *syntax.File) []*syntax.CallExpr {
+	var calls []*syntax.CallExpr
 	if main := scriptdialect.EntryPoint(file); main != nil {
-		return []*syntax.CallExpr{{Fn: main.Name, Lparen: main.Def, Rparen: main.Def}}
+		calls = append(calls, &syntax.CallExpr{Fn: main.Name, Lparen: main.Def, Rparen: main.Def})
 	}
 	if handler := scriptdialect.HandlerOf(file); handler != nil {
-		return []*syntax.CallExpr{call(handler, "req")}
+		calls = append(calls, call(handler, reqArg))
 	}
-	var calls []*syntax.CallExpr
+	calls = append(calls, formCalls(file)...)
+	for _, e := range []struct {
+		name string
+		args []string
+	}{
+		{scriptdialect.DecideName, []string{"call"}},
+		{scriptdialect.TransformName, []string{"call", "result"}},
+	} {
+		if d := scriptdialect.DefOf(file, e.name, len(e.args)); d != nil {
+			calls = append(calls, call(d, e.args...))
+		}
+	}
+	if fn, ok := scriptdialect.Integrations[scriptdialect.DeclaredIntegration(file)]; ok {
+		if d := scriptdialect.DefOf(file, fn, 1); d != nil {
+			calls = append(calls, call(d, reqArg))
+		}
+	}
+	return calls
+}
+
+// formCalls are a form's two calls, spec then submission, or none when the
+// script does not define both.
+func formCalls(file *syntax.File) []*syntax.CallExpr {
+	var spec, submit *syntax.CallExpr
 	for _, s := range file.Stmts {
 		d, ok := s.(*syntax.DefStmt)
 		switch {
 		case !ok:
 		case d.Name.Name == scriptdialect.FormSpecName && len(d.Params) == 1:
-			calls = append([]*syntax.CallExpr{call(d, "req")}, calls...)
+			spec = call(d, reqArg)
 		case d.Name.Name == scriptdialect.FormSubmitName && len(d.Params) == 2:
-			calls = append(calls, call(d, "req", "values"))
+			submit = call(d, reqArg, "values")
 		}
 	}
-	if len(calls) != 2 {
+	if spec == nil || submit == nil {
 		return nil
 	}
-	return calls
+	return []*syntax.CallExpr{spec, submit}
 }
+
+// reqArg is the name an entry's request argument is drawn with.
+const reqArg = "req"
 
 // call is the platform's call of d with arguments of the names given.
 func call(d *syntax.DefStmt, args ...string) *syntax.CallExpr {

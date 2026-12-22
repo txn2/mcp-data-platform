@@ -82,6 +82,7 @@ func TestFilter_Kind(t *testing.T) {
 	require.NotNil(t, scripts.Library)
 	assert.False(t, *scripts.Library)
 	assert.Nil(t, Filter("jane@example.com", false, url.Values{}).Library)
+	assert.Equal(t, "dates", Filter("jane@example.com", false, url.Values{"behind_on": {"dates"}}).BehindOn, "#3252")
 }
 
 // TestParseTypes: type= is read, repeatable, with empty values dropped; any

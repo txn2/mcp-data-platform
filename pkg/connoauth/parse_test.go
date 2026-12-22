@@ -284,8 +284,13 @@ func TestParseConfig_UnknownGrantNamesEveryGrant(t *testing.T) {
 	if !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("err=%v want errors.Is ErrInvalidConfig", err)
 	}
-	const want = `unknown oauth_grant "jwt-bearer" (want authorization_code, client_credentials, jwt_bearer or password)`
+	const want = `unknown oauth_grant (want authorization_code, client_credentials, jwt_bearer or password)`
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("err=%q want it to contain %q", err, want)
+	}
+	// The value sent is never repeated: a secret pasted into the wrong key
+	// must not come back in the refusal (#3248).
+	if strings.Contains(err.Error(), "jwt-bearer") {
+		t.Errorf("err=%q repeats the value sent", err)
 	}
 }

@@ -103,10 +103,10 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 	}
 	out := []attribute.Group{}
 	err := s.each(ctx, "attribute groups", `
-		SELECT id, key, label, description, visibility, kinds, every_project, position, updated_at FROM attribute_groups ORDER BY position, key`,
+		SELECT id, key, label, description, visibility, kinds, every_project, position, updated_at, builtin FROM attribute_groups ORDER BY position, key`,
 		func(scan scanner) error {
 			g := attribute.Group{Attributes: []attribute.Attribute{}}
-			if err := scan(&g.ID, &g.Key, &g.Label, &g.Description, &g.Visibility, pq.Array(&g.Kinds), &g.EveryProject, &g.Position, &g.UpdatedAt); err != nil {
+			if err := scan(&g.ID, &g.Key, &g.Label, &g.Description, &g.Visibility, pq.Array(&g.Kinds), &g.EveryProject, &g.Position, &g.UpdatedAt, &g.Builtin); err != nil {
 				return err
 			}
 			if a := attributes[g.ID]; a != nil {

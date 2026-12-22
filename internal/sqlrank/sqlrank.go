@@ -41,6 +41,11 @@ type Ranking struct {
 	// first, so it breaks ties between equally relevant rows (#2503). Empty
 	// orders by name and id alone.
 	Prefer string
+	// Prefix is a search a person types in the portal (#3251): every word is
+	// matched as a whole word or the start of one, so the results stay while
+	// the last word is being typed. An agent's search, a sentence, leaves it
+	// false.
+	Prefix bool
 }
 
 // lexRankNormalization divides the lexical rank by 1 + log(document length)
@@ -57,37 +62,29 @@ const lexRankNormalization = 1 | 32
 // it returned. Rows come back as (id, score, total).
 //
 // A ranking without an embedding keeps the rows holding any of the words, best
-// covered first (#2838).
+// covered first (#2838). A Prefix ranking (#3251) keeps the rows holding every
+// word as a whole word or the start of one, and ranks a row holding the whole
+// words above one that only starts with them.
 func BuildRanked(r Ranking) (query string, args []any) {
 	limit, offset := portaldomain.RankedPage(r.Limit, r.Offset)
 	text := fmt.Sprintf("$%d", len(r.Args)+1)
 	args = append(append([]any{}, r.Args...), r.QueryText)
+	prefix := ""
+	if words := ftsquery.Prefixes(r.QueryText); r.Prefix && words != "" {
+		args = append(args, words)
+		prefix = ftsquery.PrefixQuery(fmt.Sprintf("$%d", len(args)))
+	}
 
 	prefer, preferred := "", ""
 	if r.Prefer != "" {
 		prefer, preferred = "c."+r.Prefer+" DESC, ", ", "+r.Prefer
 	}
-	candidates, with, from := r.Candidates, "", "c"
-	var score, keep string
+	var p parts
 	if len(r.Embedding) > 0 {
 		args = append(args, pgvector.NewVector(r.Embedding))
-		words := Words{Param: text, FTS: r.FTS, Headline: r.Headline}
-		// Every candidate is read once and what is kept of it is small: its
-		// distance and whether its text holds every word, in place of the
-		// columns they come from, and its headline only where that holds a word.
-		candidates = fmt.Sprintf("SELECT id, name%[1]s, CASE WHEN embedding IS NULL THEN 0.5 ELSE (2 - (embedding <=> $%[2]d)) / 2 END AS semantic, "+
-			"%[3]s AS whole, CASE WHEN %[4]s THEN %[5]s END AS %[5]s FROM (%[6]s) r",
-			preferred, len(args), words.Whole(), words.About(), r.Headline, r.Candidates)
-		with = ", " + words.Asked("c WHERE "+r.Headline+" IS NOT NULL")
-		from = fmt.Sprintf("(SELECT id, name%s, semantic, GREATEST(CASE WHEN %s IS NOT NULL THEN %s END, CASE WHEN whole THEN %s ELSE 0 END) AS lexical FROM c OFFSET 0) c",
-			preferred, r.Headline, words.Part(), words.InText())
-		counts := words.Counts("c.lexical")
-		score = Blend("c.semantic", "CASE WHEN "+counts+" THEN c.lexical ELSE 0 END")
-		keep = fmt.Sprintf("%s OR %g * c.semantic >= %g", counts, opranking.SemanticWeight, opranking.ScoreFloor)
+		p = hybridParts(r, text, prefix, preferred, len(args))
 	} else {
-		tsq := ftsquery.AnyWord(text)
-		score = fmt.Sprintf("ts_rank_cd(c.%s, %s, %d)", r.FTS, tsq, lexRankNormalization)
-		keep = fmt.Sprintf("c.%s @@ %s", r.FTS, tsq)
+		p = lexicalParts(r, text, prefix)
 	}
 	// #nosec G201 -- the candidate statement is builder-rendered with bound
 	// placeholders, FTS, Headline and Prefer are column names the store chooses,
@@ -97,8 +94,74 @@ func BuildRanked(r Ranking) (query string, args []any) {
 		"WITH c AS MATERIALIZED (%s)%s "+
 			"SELECT c.id, %s AS score, COUNT(*) OVER () AS total FROM %s WHERE %s "+
 			"ORDER BY score DESC, %sc.name, c.id LIMIT %d OFFSET %d",
-		candidates, with, score, from, keep, prefer, limit, offset)
+		p.candidates, p.with, p.score, p.from, p.keep, prefer, limit, offset)
 	return query, args
+}
+
+// parts are the pieces of a ranked statement one mode renders.
+type parts struct {
+	candidates, with, from, score, keep string
+}
+
+const (
+	// prefixHeadline and prefixText are what a Prefix ranking credits a row
+	// whose headline, or only whose text, holds every word as the start of a
+	// word (#3251): below a headline (1) or a text (a third) holding the
+	// whole words, so the results a whole-word search finds keep their order
+	// above the ones a prefix adds, and at least namedFloor, so they count.
+	prefixHeadline = 0.3
+	prefixText     = namedFloor
+)
+
+// hybridParts ranks by similarity blended with the words a row holds; vec is
+// the embedding's placeholder number and prefix the Prefix query, or "".
+func hybridParts(r Ranking, text, prefix, preferred string, vec int) parts {
+	words := Words{Param: text, FTS: r.FTS, Headline: r.Headline}
+	prefixed, prefixedCols, prefixedOf := "", "", ""
+	if prefix != "" {
+		prefixedCols = fmt.Sprintf(", %s @@ %s AS prefixed, %s @@ %s AS prefixed_head", r.FTS, prefix, r.Headline, prefix)
+		prefixedOf = fmt.Sprintf(", CASE WHEN prefixed_head THEN %g WHEN prefixed THEN %g END", prefixHeadline, prefixText)
+		prefixed = ", prefixed"
+	}
+	// Every candidate is read once and what is kept of it is small: its
+	// distance and whether its text holds every word, in place of the
+	// columns they come from, and its headline only where that holds a word.
+	p := parts{
+		candidates: fmt.Sprintf("SELECT id, name%[1]s, CASE WHEN embedding IS NULL THEN 0.5 ELSE (2 - (embedding <=> $%[2]d)) / 2 END AS semantic, "+
+			"%[3]s AS whole%[7]s, CASE WHEN %[4]s THEN %[5]s END AS %[5]s FROM (%[6]s) r",
+			preferred, vec, words.Whole(), words.About(), r.Headline, r.Candidates, prefixedCols),
+		with: ", " + words.Asked("c WHERE "+r.Headline+" IS NOT NULL"),
+		from: fmt.Sprintf("(SELECT id, name%s%s, semantic, GREATEST(CASE WHEN %s IS NOT NULL THEN %s END, CASE WHEN whole THEN %s ELSE 0 END%s) AS lexical FROM c OFFSET 0) c",
+			preferred, prefixed, r.Headline, words.Part(), words.InText(), prefixedOf),
+	}
+	counts := words.Counts("c.lexical")
+	if prefix != "" {
+		// Typed in the portal, every word narrows: a row holding only some
+		// of them is listed for its meaning alone.
+		counts = "c.prefixed"
+	}
+	p.score = Blend("c.semantic", "CASE WHEN "+counts+" THEN c.lexical ELSE 0 END")
+	p.keep = fmt.Sprintf("%s OR %g * c.semantic >= %g", counts, opranking.SemanticWeight, opranking.ScoreFloor)
+	return p
+}
+
+// lexicalParts ranks by words alone: any word, best covered first, or for a
+// Prefix ranking every word, whole words above prefixes.
+func lexicalParts(r Ranking, text, prefix string) parts {
+	p := parts{candidates: r.Candidates, from: "c"}
+	if prefix == "" {
+		tsq := ftsquery.AnyWord(text)
+		p.score = fmt.Sprintf("ts_rank_cd(c.%s, %s, %d)", r.FTS, tsq, lexRankNormalization)
+		p.keep = fmt.Sprintf("c.%s @@ %s", r.FTS, tsq)
+		return p
+	}
+	whole := ftsquery.AllWords(text)
+	// Both ranks are in (0,1), so a row holding the whole words scores in
+	// [0.5,1) and one holding only their starts in (0,0.5).
+	p.score = fmt.Sprintf("CASE WHEN c.%[1]s @@ %[2]s THEN 0.5 + ts_rank_cd(c.%[1]s, %[2]s, %[4]d) / 2 ELSE ts_rank_cd(c.%[1]s, %[3]s, %[4]d) / 2 END",
+		r.FTS, whole, prefix, lexRankNormalization)
+	p.keep = fmt.Sprintf("c.%s @@ %s", r.FTS, prefix)
+	return p
 }
 
 // Ranked is one ranked page: ids in rank order, each one's score, and how

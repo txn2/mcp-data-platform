@@ -713,7 +713,8 @@ definitions:
       warnings:
         description: |-
           Warnings name what the connection will not do as saved, without
-          refusing it: an api connection with no catalog (#2271).
+          refusing it: an api connection with no catalog (#2271), a key the kind
+          does not read (#3248).
         items:
           type: string
         type: array
@@ -3057,6 +3058,11 @@ definitions:
     properties:
       enabled:
         type: boolean
+      environment:
+        description: |-
+          Environment is the application environment the handler runs in,
+          empty for the last (#3255): a script may run for one source in each.
+        type: string
       source:
         type: string
     type: object
@@ -6276,6 +6282,12 @@ definitions:
         items:
           $ref: '#/definitions/attribute.Attribute'
         type: array
+      builtin:
+        description: |-
+          Builtin is a group the platform defines and keeps (#3259): what an epic
+          or a work item holds. Nobody renames, retires, reorders or deletes it or
+          its options, and its values are set through the epic or work item alone.
+        type: boolean
       description:
         example: Work done for a client
         type: string
@@ -12099,9 +12111,18 @@ definitions:
     type: object
   libraryuse.Use:
     properties:
+      behind:
+        type: boolean
       display_name:
         example: Weekly Sales
         type: string
+      latest:
+        description: |-
+          Latest is the library's newest saved version, and Behind whether the
+          script loads an older one (#3252): a pinned version is a choice, never
+          an error.
+        example: 5
+        type: integer
       name:
         example: weekly-sales
         type: string
@@ -17334,6 +17355,15 @@ definitions:
           manage_project get carries it; the page reads it from its own route
           (#3000).
     type: object
+  projecthttp.Ambiguous:
+    properties:
+      error:
+        type: string
+      matches:
+        items:
+          $ref: '#/definitions/workitem.Match'
+        type: array
+    type: object
   projecthttp.ConnectionList:
     properties:
       connections:
@@ -17360,6 +17390,32 @@ definitions:
       parent:
         type: string
     type: object
+  projecthttp.EpicList:
+    properties:
+      epics:
+        items:
+          $ref: '#/definitions/workitem.Epic'
+        type: array
+    type: object
+  projecthttp.EpicRequest:
+    properties:
+      due:
+        example: "2027-01-15"
+        type: string
+      ongoing:
+        description: |-
+          Ongoing makes an epic with no due date that is never closed, active or
+          archived, as Ongoing work is.
+        type: boolean
+      owner:
+        description: Owner is the caller when left out.
+        type: string
+      text:
+        type: string
+      title:
+        example: Survey launch
+        type: string
+    type: object
   projecthttp.ItemList:
     properties:
       items:
@@ -17368,6 +17424,42 @@ definitions:
             $ref: '#/definitions/project.Item'
           type: array
         type: object
+    type: object
+  projecthttp.ItemRequest:
+    properties:
+      assignee:
+        example: sam@example.com
+        type: string
+      blocked_by:
+        example: WEB-41
+        type: string
+      blocked_reason:
+        type: string
+      due:
+        example: "2026-12-19"
+        type: string
+      epic:
+        description: |-
+          Epic is the epic it goes in, by reference or id; the project's ongoing
+          epic when left out.
+        example: WEB-3
+        type: string
+      outcome:
+        type: string
+      state:
+        example: todo
+        type: string
+      text:
+        type: string
+      title:
+        example: Send the survey text after the sale
+        type: string
+    type: object
+  projecthttp.KeyRequest:
+    properties:
+      key:
+        example: WEB
+        type: string
     type: object
   projecthttp.LinkRequest:
     properties:
@@ -17452,6 +17544,65 @@ definitions:
         items:
           $ref: '#/definitions/project.Item'
         type: array
+    type: object
+  projecthttp.WorkPatch:
+    properties:
+      after:
+        type: string
+      assignee:
+        type: string
+      base_version:
+        description: |-
+          BaseVersion is the version the change was made against; one that is
+          no longer current is refused with 409. Left out, nothing is checked.
+        type: integer
+      before:
+        example: WEB-40
+        type: string
+      blocked_by:
+        example: WEB-41
+        type: string
+      blocked_reason:
+        example: Waiting on the vendor's API key
+        type: string
+      due:
+        description: Both.
+        example: "2027-01-15"
+        type: string
+      epic:
+        description: Epic moves a work item to another epic of its project.
+        type: string
+      outcome:
+        example: done
+        type: string
+      owner:
+        type: string
+      rank:
+        description: |-
+          Rank places a work item in its column; before and after place it
+          beside another item of its project, by reference.
+        type: number
+      state:
+        description: A work item's.
+        example: blocked
+        type: string
+      status:
+        description: An epic's.
+        example: closed
+        type: string
+      sub_project:
+        type: string
+      text:
+        type: string
+      title:
+        type: string
+    type: object
+  projecthttp.WorkView:
+    properties:
+      epic:
+        $ref: '#/definitions/workitem.Epic'
+      work_item:
+        $ref: '#/definitions/workitem.Item'
     type: object
   projectsecret.Reason:
     properties:
@@ -19861,6 +20012,46 @@ definitions:
         description: 'Subject is what differs: an output''s name, a column, a tool.'
         type: string
     type: object
+  scriptbgdraft.Limits:
+    properties:
+      personas:
+        description: Personas allowed a draft past 60 seconds, each with its own limit.
+        items:
+          $ref: '#/definitions/scriptbgdraft.PersonaLimit'
+        type: array
+    type: object
+  scriptbgdraft.LimitsResponse:
+    properties:
+      default_seconds:
+        description: DefaultSeconds is everyone else's limit.
+        example: 60
+        type: integer
+      max_seconds:
+        description: |-
+          MaxSeconds is scripts.draft.max_seconds: an administrator's limit and
+          the most any persona's may be.
+        example: 900
+        type: integer
+      personas:
+        description: Personas allowed a draft past 60 seconds, each with its own limit.
+        items:
+          $ref: '#/definitions/scriptbgdraft.PersonaLimit'
+        type: array
+      updated_at:
+        type: string
+      updated_by:
+        example: admin@example.com
+        type: string
+    type: object
+  scriptbgdraft.PersonaLimit:
+    properties:
+      persona:
+        example: analyst
+        type: string
+      seconds:
+        example: 300
+        type: integer
+    type: object
   scriptdraft.WriteCount:
     properties:
       call:
@@ -20199,7 +20390,8 @@ definitions:
       label:
         description: |-
           Label is the if's condition and the fail()'s message, as the source
-          writes them.
+          writes them, and a start's entry when a script has more than one
+          (#3243).
         example: len(rows) < 1000
         type: string
       line:
@@ -20275,6 +20467,12 @@ definitions:
         type: string
       enabled:
         type: boolean
+      environment:
+        description: |-
+          Environment is the application environment a schedule, webhook or
+          data handler runs in, empty for the last or for a script no
+          application holds (#3255).
+        type: string
       events_not_run:
         allOf:
         - $ref: '#/definitions/scriptevents.NotRun'
@@ -20611,6 +20809,13 @@ definitions:
       duration_ms:
         example: 1840
         type: integer
+      environment:
+        description: |-
+          Environment is the application environment the run executed in,
+          named for the last too where the listing knows it (#3255), and absent
+          for a script no application holds.
+        example: dev
+        type: string
       error:
         description: |-
           Error is why a failed run failed, carried into the listing because a
@@ -20740,6 +20945,13 @@ definitions:
       duration_ms:
         example: 1840
         type: integer
+      environment:
+        description: |-
+          Environment is the application environment the run executed in,
+          named for the last too where the listing knows it (#3255), and absent
+          for a script no application holds.
+        example: dev
+        type: string
       error:
         description: |-
           Error is why a failed run failed, carried into the listing because a
@@ -20933,6 +21145,13 @@ definitions:
         items:
           $ref: '#/definitions/script.Param'
         type: array
+      libraries:
+        description: |-
+          Libraries is each library the script loads: the version it pins, the
+          newest saved, and what each version it has not taken changed (#3252).
+        items:
+          $ref: '#/definitions/scriptlib.Pin'
+        type: array
       owned:
         example: true
         type: boolean
@@ -21017,6 +21236,13 @@ definitions:
       duration_ms:
         example: 1840
         type: integer
+      environment:
+        description: |-
+          Environment is the application environment the run executed in,
+          named for the last too where the listing knows it (#3255), and absent
+          for a script no application holds.
+        example: dev
+        type: string
       error:
         description: |-
           Error is why a failed run failed, carried into the listing because a
@@ -21344,6 +21570,51 @@ definitions:
           $ref: '#/definitions/script.Version'
         type: array
       total:
+        example: 4
+        type: integer
+    type: object
+  scriptlib.Pin:
+    properties:
+      behind:
+        type: boolean
+      changes:
+        description: Changes are the versions after Version up to Latest, oldest first.
+        items:
+          $ref: '#/definitions/scriptlib.PinChange'
+        type: array
+      latest:
+        example: 5
+        type: integer
+      name:
+        description: |-
+          Name is the library as the load names it; a vendor library's holds its
+          API catalog, as "<catalog>/<name>".
+        example: dates
+        type: string
+      vendor:
+        description: Vendor is a library an API catalog's vendor publishes (#2880).
+        type: boolean
+      version:
+        description: |-
+          Version is the version the script loads, and Latest the newest saved;
+          0 when it is not known here (a vendor library, whose newest version the
+          portal reads for a caller who sees its catalog, or a library since
+          deleted).
+        example: 3
+        type: integer
+    type: object
+  scriptlib.PinChange:
+    properties:
+      author:
+        example: priya@example.com
+        type: string
+      created_at:
+        example: "2026-12-10T14:30:00Z"
+        type: string
+      summary:
+        example: Adds week_start(tz) for weeks that start on Monday.
+        type: string
+      version:
         example: 4
         type: integer
     type: object
@@ -28940,6 +29211,354 @@ definitions:
         example: ACME-2041
         type: string
     type: object
+  workitem.Board:
+    properties:
+      can_write:
+        description: 'CanWrite is whether the reader changes work here: Member or
+          Lead.'
+        type: boolean
+      closed_hidden:
+        description: |-
+          ClosedHidden is how many items the filters would show that closed
+          before the last 14 days; 0 when every closed item is asked for.
+        type: integer
+      epics:
+        items:
+          $ref: '#/definitions/workitem.Epic'
+        type: array
+      hidden:
+        description: Hidden is how many of the board's items the filters leave out.
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      key:
+        example: WEB
+        type: string
+      poll_seconds:
+        description: PollSeconds is how often the board reads again.
+        example: 15
+        type: integer
+      project:
+        type: string
+    type: object
+  workitem.Change:
+    properties:
+      action:
+        example: work_assigned
+        type: string
+      actor:
+        example: dana@example.com
+        type: string
+      agent:
+        type: boolean
+      at:
+        type: string
+      from:
+        type: string
+      to:
+        type: string
+    type: object
+  workitem.Count:
+    properties:
+      due:
+        description: 'Due is the open work late or due today: the number the menu
+          shows.'
+        type: integer
+      late:
+        type: integer
+      open:
+        type: integer
+    type: object
+  workitem.Counts:
+    properties:
+      blocked:
+        type: integer
+      closed:
+        type: integer
+      closed_lately:
+        type: integer
+      doing:
+        type: integer
+      late:
+        type: integer
+      open:
+        type: integer
+      total:
+        type: integer
+    type: object
+  workitem.Epic:
+    properties:
+      at_risk:
+        description: AtRisk lists the open work items due after a dated epic is.
+        items:
+          $ref: '#/definitions/workitem.Ref'
+        type: array
+      counts:
+        $ref: '#/definitions/workitem.Counts'
+      created_at:
+        type: string
+      created_by:
+        type: string
+      due:
+        example: "2027-01-15"
+        type: string
+      history:
+        description: |-
+          History is each change of status, owner and due date, oldest first,
+          read with one epic and never in a list.
+        items:
+          $ref: '#/definitions/workitem.Change'
+        type: array
+      id:
+        example: kp_51b2...
+        type: string
+      late:
+        description: Late is a dated epic past its due date and not closed.
+        type: boolean
+      number:
+        example: 3
+        type: integer
+      owner:
+        example: priya@example.com
+        type: string
+      perpetual:
+        description: Perpetual is an epic with no due date that is never closed.
+        type: boolean
+      portal_url:
+        description: |-
+          PortalURL is where a person opens it, set where the deployment names
+          its portal's address.
+        type: string
+      project:
+        example: prj_7c1f...
+        type: string
+      project_name:
+        example: Acme website
+        type: string
+      reference:
+        example: WEB-3
+        type: string
+      status:
+        example: open
+        type: string
+      sub_project:
+        allOf:
+        - $ref: '#/definitions/workitem.SubProject'
+        description: SubProject is the sub-project the epic led to, when the reader
+          opens it.
+      text:
+        description: Text is the epic's page body; lists leave it out.
+        type: string
+      title:
+        example: Survey launch
+        type: string
+      updated_at:
+        type: string
+      version:
+        description: |-
+          Version rises with every change; a change sent with an older one is
+          refused.
+        type: integer
+    type: object
+  workitem.Item:
+    properties:
+      assignee:
+        example: sam@example.com
+        type: string
+      assignee_off_team:
+        description: AssigneeOffTeam marks an assignee who can no longer open the
+          project.
+        type: boolean
+      blocked_by:
+        $ref: '#/definitions/workitem.Ref'
+      blocked_reason:
+        description: |-
+          BlockedReason is the line a Blocked item gives, and BlockedBy the work
+          item it waits on, when that is the reason.
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      due:
+        example: "2026-12-19"
+        type: string
+      epic:
+        example: kp_51b2...
+        type: string
+      epic_reference:
+        example: WEB-3
+        type: string
+      epic_title:
+        example: Survey launch
+        type: string
+      history:
+        description: |-
+          History is each change of state, assignee, due date and epic, oldest
+          first, read with one item and never in a list: what its discussion
+          shows between the replies.
+        items:
+          $ref: '#/definitions/workitem.Change'
+        type: array
+      id:
+        example: kp_9a10...
+        type: string
+      late:
+        description: Late is an item past its due date and not closed.
+        type: boolean
+      number:
+        example: 42
+        type: integer
+      outcome:
+        example: done
+        type: string
+      portal_url:
+        type: string
+      project:
+        example: prj_7c1f...
+        type: string
+      project_name:
+        example: Acme website
+        type: string
+      rank:
+        description: Rank is where the item stands in its board column, lowest first.
+        type: number
+      reference:
+        example: WEB-42
+        type: string
+      state:
+        example: doing
+        type: string
+      state_at:
+        type: string
+      text:
+        description: Text is the item's page body; lists leave it out.
+        type: string
+      title:
+        example: Send the survey text after the sale
+        type: string
+      updated_at:
+        type: string
+      version:
+        description: |-
+          Version rises with every change; a change sent with an older one is
+          refused.
+        type: integer
+    type: object
+  workitem.Match:
+    properties:
+      id:
+        type: string
+      project:
+        type: string
+      project_name:
+        type: string
+      reference:
+        type: string
+      title:
+        type: string
+    type: object
+  workitem.MyWork:
+    properties:
+      count:
+        description: |-
+          Count is the open work assigned to them, Late how much of it is late and
+          Due how much is late or due today.
+        type: integer
+      due:
+        type: integer
+      groups:
+        items:
+          $ref: '#/definitions/workitem.WorkGroup'
+        type: array
+      late:
+        type: integer
+    type: object
+  workitem.Ref:
+    properties:
+      due:
+        type: string
+      id:
+        type: string
+      reference:
+        type: string
+      title:
+        type: string
+    type: object
+  workitem.Standing:
+    properties:
+      at_risk:
+        description: AtRisk is the open work due after its epic is.
+        items:
+          $ref: '#/definitions/workitem.Ref'
+        type: array
+      blocked:
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      closed_lately:
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      epic:
+        allOf:
+        - $ref: '#/definitions/workitem.Epic'
+        description: Epic is the epic asked about, when one was.
+      epics:
+        description: Epics is the project's open epics, or the one asked about.
+        items:
+          $ref: '#/definitions/workitem.Epic'
+        type: array
+      key:
+        type: string
+      late:
+        description: |-
+          Late, Blocked and ClosedLately are the work items in each, the most
+          pressing first.
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      off_team:
+        description: |-
+          OffTeam is the open work assigned to someone who can no longer open the
+          project, listed for its leads; [] for anyone else.
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      project:
+        type: string
+      project_name:
+        type: string
+      summary:
+        description: Summary is the standing in one sentence.
+        type: string
+      totals:
+        $ref: '#/definitions/workitem.Counts'
+    type: object
+  workitem.SubProject:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+    type: object
+  workitem.WorkGroup:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      key:
+        example: late
+        type: string
+      label:
+        example: Late
+        type: string
+    type: object
 host: localhost:8080
 info:
   contact: {}
@@ -32992,18 +33611,22 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Creates or updates a database-managed connection instance. A connection
-        the platform configuration file declares is refused with 409: the file owns
-        it. An api connection is set up in two steps: a catalog from the vendor''s
-        OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then
-        this connection with config.catalog_id naming it. A credential field may name
-        a stored secret that has no value yet (created with waiting): the connection
-        saves, waiting_for names the secret, and its calls are refused until an administrator
-        enters the value, after which it works with no other change. Saved without
-        a catalog, the connection still works by method and path, and the response
-        carries a warning that api_discover and search find none of its operations;
-        if no spec can be found, say so to the person rather than reporting the setup
-        done.'
+      description: 'Creates or updates a database-managed connection instance. GET
+        /api/v1/admin/connection-kinds/{kind} lists every key config takes for each
+        kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does:
+        read it before writing config. A refused config names every missing or invalid
+        key it can tell at once, and a key the kind does not read is saved with a
+        warning naming it. A connection the platform configuration file declares is
+        refused with 409: the file owns it. An api connection is set up in two steps:
+        a catalog from the vendor''s OpenAPI spec (POST /api/v1/admin/api-catalogs,
+        or an existing catalog), then this connection with config.catalog_id naming
+        it. A credential field may name a stored secret that has no value yet (created
+        with waiting): the connection saves, waiting_for names the secret, and its
+        calls are refused until an administrator enters the value, after which it
+        works with no other change. Saved without a catalog, the connection still
+        works by method and path, and the response carries a warning that api_discover
+        and search find none of its operations; if no spec can be found, say so to
+        the person rather than reporting the setup done.'
       parameters:
       - description: Toolkit kind (trino, s3, mcp, api, graphql, postgres)
         in: path
@@ -33043,7 +33666,8 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Create or update connection instance
+      summary: 'Add or update a connection: an MCP server, an API, a GraphQL endpoint,
+        a database or a bucket'
       tags:
       - Connections
   /admin/connection-instances/{kind}/{name}/test:
@@ -38606,6 +39230,71 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Update connection-revocation alert settings
+      tags:
+      - Settings
+  /admin/settings/draft-limits:
+    get:
+      description: 'Returns how long people other than administrators may run a draft
+        (#3246): each persona listed may run a draft for up to its seconds, past 60
+        in the background; everyone else is held to default_seconds. max_seconds is
+        scripts.draft.max_seconds, an administrator''s limit and the most any persona''s
+        may be.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/scriptbgdraft.LimitsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get the draft limits
+      tags:
+      - Settings
+    put:
+      consumes:
+      - application/json
+      description: 'Replaces the personas allowed drafts past 60 seconds and each
+        one''s limit (#3246). A limit is more than 60 and at most scripts.draft.max_seconds;
+        a persona is listed once. Only an administrator sets them, in the portal or
+        with a token: a call made by a tool, an agent''s through the platform-admin
+        connection among them, is refused with 403, so an agent cannot raise its own
+        limit.'
+      parameters:
+      - description: The limits
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/scriptbgdraft.Limits'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/scriptbgdraft.LimitsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set the draft limits
       tags:
       - Settings
   /admin/settings/embed-hosts:
@@ -49768,6 +50457,42 @@ paths:
       summary: List who can be @-mentioned on a thread target
       tags:
       - Feedback
+  /portal/my-work:
+    get:
+      description: 'The work assigned to the caller across every project they open
+        now (#3261): Late, Doing, Blocked, Todo, Backlog and Closed lately (the last
+        14 days), with the open count and how much is late.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workitem.MyWork'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: My work
+      tags:
+      - Projects
+  /portal/my-work/count:
+    get:
+      description: 'The open work assigned to the caller and how much of it is late,
+        across every project they open now (#3261): the number beside My work in the
+        menu.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workitem.Count'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: How much work is assigned to me
+      tags:
+      - Projects
   /portal/notification-prefs:
     get:
       description: Returns the calling user's email preferences, one of immediate,
@@ -50196,6 +50921,81 @@ paths:
       summary: Change a project
       tags:
       - Projects
+  /portal/projects/{id}/epics:
+    get:
+      description: The project's epics, open first, each with its status, owner, due
+        date, whether it is late, how its work stands and the open work due after
+        it (#3259).
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Leave out closed and archived epics
+        in: query
+        name: open
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.EpicList'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: A project's epics
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: 'Adds an epic to the project (#3259): dated, open until it is closed,
+        or ongoing, active with no due date and never closed. Member or Lead. The
+        owner must be able to open the project.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The epic
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.EpicRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/workitem.Epic'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add an epic
+      tags:
+      - Projects
   /portal/projects/{id}/items:
     get:
       description: The items linked to the project that the caller may open by each
@@ -50606,6 +51406,38 @@ paths:
       summary: The stored secrets a project's work relies on
       tags:
       - Projects
+  /portal/projects/{id}/standing:
+    get:
+      description: The project's open epics, or one epic's, with the totals, the late
+        and blocked work, the work closed in the last 14 days, the open work due after
+        its epic, and the standing in one sentence (#3261).
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: One epic, by reference or id
+        in: query
+        name: epic
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workitem.Standing'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: How a project's work stands
+      tags:
+      - Projects
   /portal/projects/{id}/timeline:
     get:
       description: 'What happened in the project and when, newest first (#3159): its
@@ -50880,6 +51712,257 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: What a project's work uses
+      tags:
+      - Projects
+  /portal/projects/{id}/work:
+    get:
+      description: The project's work items, each with its state, assignee, due date,
+        epic and rank (its place in its column, lowest first), and its epics with
+        how their work stands (#3259). Closed items are those closed in the last 14
+        days unless closed=all; closed_hidden counts the older closed items the filters
+        would show, and hidden the items the filters leave out. Read again every poll_seconds
+        while the board is open. can_write is whether the caller changes work here
+        (Member or Lead); a Viewer reads.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Only this epic's items, by reference or id
+        in: query
+        name: epic
+        type: string
+      - collectionFormat: csv
+        description: Only items in these states
+        in: query
+        items:
+          enum:
+          - backlog
+          - todo
+          - doing
+          - blocked
+          - closed
+          type: string
+        name: state
+        type: array
+      - description: Only this person's items, by email; me for the caller's, none
+          for unassigned
+        in: query
+        name: assignee
+        type: string
+      - description: Only open items past their due date
+        in: query
+        name: late
+        type: boolean
+      - description: Only items whose title, text or discussion holds this, or the
+          item it names by reference
+        in: query
+        name: q
+        type: string
+      - description: all for every closed item, not only those closed in the last
+          14 days
+        enum:
+        - all
+        in: query
+        name: closed
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workitem.Board'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: A project's work board
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: Adds a work item to an epic of the project, numbered after the
+        project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome;
+        the assignee must be able to open the project. A credential in the title,
+        text or reason is refused.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The work item
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.ItemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/workitem.Item'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add a work item
+      tags:
+      - Projects
+  /portal/projects/{id}/work-key:
+    put:
+      consumes:
+      - application/json
+      description: 'The key the project''s references start with, as WEB in WEB-42:
+        1 to 10 capital letters and digits, starting with a letter (#3259). Lead.
+        Two projects may share a key. The numbers stay.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.KeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.KeyRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change a project's work key
+      tags:
+      - Projects
+  /portal/projects/{id}/work/{ref}:
+    get:
+      description: The epic or work item ref names in the project, by reference (WEB-42)
+        or id, with its text (#3259). Its discussion is the knowledge page thread
+        of its id. One in a project the caller does not open answers as one that does
+        not exist.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reference or id
+        in: path
+        name: ref
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.WorkView'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: An epic or a work item
+      tags:
+      - Projects
+    patch:
+      consumes:
+      - application/json
+      description: 'Changes the epic or work item ref names (#3259): a work item''s
+        state, reason, outcome, assignee, due date, epic, place in its column (rank,
+        or before or after another item), title and text; an epic''s status, owner,
+        due date, sub-project, title and text. Member or Lead: a Viewer is refused.
+        Every change raises version; one sent with a base_version that is no longer
+        current is refused with 409, saying who changed it since and what they changed.
+        Blocked needs a reason and Closed an outcome; an ongoing epic is never closed
+        or dated and a project keeps one active; a dated epic closes with no open
+        work in it; an item moves only between epics of its project. Each change of
+        state, assignee, owner, due date or epic is in the project''s Timeline.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reference or id
+        in: path
+        name: ref
+        required: true
+        type: string
+      - description: The change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.WorkPatch'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.WorkView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change an epic or a work item
       tags:
       - Projects
   /portal/prompt-collections:
@@ -52144,6 +53227,11 @@ paths:
           type: string
         name: type
         type: array
+      - description: Narrow to the scripts loading this library at an older version
+          than its newest (#3252)
+        in: query
+        name: behind_on
+        type: string
       - description: Order by this column; an unknown value falls back to updated_at
         enum:
         - name
@@ -58343,6 +59431,39 @@ paths:
       summary: What is waiting on you
       tags:
       - Inbox
+  /portal/work/{ref}:
+    get:
+      description: The epic or work item a reference names among every project the
+        caller opens (#3259), so a reference pasted anywhere opens. A reference two
+        of their projects share answers 409 with both. One in a project the caller
+        does not open answers as one that does not exist.
+      parameters:
+      - description: Reference or id
+        in: path
+        name: ref
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.WorkView'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/projecthttp.Ambiguous'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Find an epic or a work item by reference
+      tags:
+      - Projects
   /portal/worklist/mentions:
     get:
       description: Feedback threads where a comment @-mentioned the caller, most recently

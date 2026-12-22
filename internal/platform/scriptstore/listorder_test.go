@@ -188,3 +188,14 @@ func TestBuildRunListQuery_NarrowsToTheRequester(t *testing.T) {
 	assert.Contains(t, query, "requested_by = $1")
 	assert.Equal(t, "apikey:reporting-app", args[0])
 }
+
+// TestBuildListQuery_BehindOn narrows to the scripts loading a library below
+// its newest version, the name bound (#3252).
+func TestBuildListQuery_BehindOn(t *testing.T) {
+	query, args := buildListQuery(script.ListFilter{BehindOn: "dates", Limit: 10})
+	assert.Contains(t, query, "lib.name = $1")
+	assert.Contains(t, query, "split_part(l, '@', 2)::int < lib.version")
+	assert.Equal(t, "dates", args[0])
+	count, _ := buildCountQuery(script.ListFilter{BehindOn: "dates"})
+	assert.Contains(t, count, "lib.name = $1", "the total counts what the page lists")
+}

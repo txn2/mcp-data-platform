@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 )
 
@@ -43,6 +44,8 @@ type API struct {
 	Secrets Secrets
 	// Timeline reads a project's history (#3159).
 	Timeline Timeline
+	// Work is a project's epics and work items (#3259); nil serves none.
+	Work *workitem.Service
 }
 
 // Secrets is the secrets that relate to projects, each named only to a reader
@@ -84,6 +87,7 @@ func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 	route("GET /api/v1/portal/project-counts", a.counts)
 	route("GET /api/v1/portal/project-connections", a.connections)
 	route("GET /api/v1/portal/project-webhook-sources", a.webhookSources)
+	a.registerWork(route)
 }
 
 // actor reads the caller, answering 401 when there is none.

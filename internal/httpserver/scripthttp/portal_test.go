@@ -384,7 +384,7 @@ func TestPortalRoutesUnmountedWithoutAnIdentityAccessor(t *testing.T) {
 func TestPortalGetScript_ReturnsTheContract(t *testing.T) {
 	contracts := &stubContracts{contract: &script.Contract{
 		ID: "script_1", Name: "daily", OwnerEmail: "jane@example.com",
-		Version: 3,
+		Version: 3, Loads: []string{"dates@2"},
 	}}
 	rec := servePortal(t, portalDeps(portalStore(), nil, contracts, owner), "/api/v1/portal/scripts/script_1")
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -392,6 +392,8 @@ func TestPortalGetScript_ReturnsTheContract(t *testing.T) {
 	var body portalScriptResponse
 	decodeInto(t, rec, &body)
 	assert.Equal(t, "daily", body.Contract.Name)
+	require.Len(t, body.Libraries, 1, "each library the script loads (#3252)")
+	assert.Equal(t, 2, body.Libraries[0].Version)
 	assert.Equal(t, 3, body.Contract.Version)
 	assert.True(t, body.Owned)
 }

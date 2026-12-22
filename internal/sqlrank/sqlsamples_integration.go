@@ -10,5 +10,10 @@ func SQLSamples() map[string]string {
 	args := []any{"u1"}
 	hybrid, _ := BuildRanked(Ranking{Candidates: candidates, Args: args, FTS: "search_fts", Headline: "headline_fts", QueryText: "q", Embedding: make([]float32, 768), Limit: 10})
 	lexical, _ := BuildRanked(Ranking{Candidates: candidates, Args: args, FTS: "search_fts", Headline: "headline_fts", QueryText: "q", Limit: 10})
-	return map[string]string{"BuildRanked/hybrid": hybrid, "BuildRanked/lexical": lexical}
+	typedHybrid, _ := BuildRanked(Ranking{Candidates: candidates, Args: args, FTS: "search_fts", Headline: "headline_fts", QueryText: "quart", Embedding: make([]float32, 768), Limit: 10, Prefix: true})
+	typedLexical, _ := BuildRanked(Ranking{Candidates: candidates, Args: args, FTS: "search_fts", Headline: "headline_fts", QueryText: "revenue quart", Limit: 10, Prefix: true})
+	return map[string]string{
+		"BuildRanked/hybrid": hybrid, "BuildRanked/lexical": lexical,
+		"BuildRanked/typed/hybrid": typedHybrid, "BuildRanked/typed/lexical": typedLexical,
+	}
 }

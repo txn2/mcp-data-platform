@@ -13,6 +13,13 @@ import (
 // ErrHandlerNotFound is a webhook handler that does not exist.
 var ErrHandlerNotFound = errors.New("no such webhook handler")
 
+// ErrHandlerTaken is a webhook handler moved onto an environment where the
+// script already has a handler for its source (#3255).
+var ErrHandlerTaken = errors.New("the script already has a webhook handler for that source in that environment")
+
+// pgUniqueViolation is PostgreSQL's unique_violation.
+const pgUniqueViolation = "23505"
+
 // Handler is one webhook handler (#2434): each event the source stores
 // enqueues one run of the script while it is enabled.
 type Handler struct {
@@ -59,15 +66,16 @@ func scanHandler(row interface{ Scan(...any) error }, extra ...any) (Handler, er
 	return h, err
 }
 
-// AddHandler binds a script to a source, or answers the handler that already
-// binds it, re-enabled when it was off. created reports a new handler.
-func (s *PostgresStore) AddHandler(ctx context.Context, scriptID, source, actor string) (h Handler, created bool, err error) {
+// AddHandler binds a script to a source in an environment ("" for the last,
+// or a script in no application), or answers the handler that already binds
+// it there, re-enabled when it was off (#3255). created reports a new handler.
+func (s *PostgresStore) AddHandler(ctx context.Context, scriptID, source, environment, actor string) (h Handler, created bool, err error) {
 	row := s.db.QueryRowContext(ctx, `
-		INSERT INTO script_webhook_handlers (script_id, source, created_by, updated_by)
-		VALUES ($1, $2, $3, $3)
-		ON CONFLICT (script_id, source) DO UPDATE
+		INSERT INTO script_webhook_handlers (script_id, source, environment, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $4)
+		ON CONFLICT (script_id, source, environment) DO UPDATE
 		   SET enabled = TRUE, updated_by = EXCLUDED.updated_by, updated_at = NOW()
-		RETURNING `+handlerColumns+`, (xmax = 0)`, scriptID, source, actor)
+		RETURNING `+handlerColumns+`, (xmax = 0)`, scriptID, source, environment, actor)
 	h, err = scanHandler(row, &created)
 	if err != nil {
 		return Handler{}, false, fmt.Errorf("binding script %s to webhook source %s: %w", scriptID, source, err)
@@ -141,26 +149,16 @@ func (s *PostgresStore) DeleteHandler(ctx context.Context, id string) error {
 	return nil
 }
 
-// HandlerEnvironment is the environment the script's handler for source
-// names, "" for the last or for no handler.
-func (s *PostgresStore) HandlerEnvironment(ctx context.Context, scriptID, source string) (string, error) {
-	var env string
-	err := s.db.QueryRowContext(ctx, `SELECT environment FROM script_webhook_handlers
-		 WHERE script_id = $1 AND source = $2`, scriptID, source).Scan(&env)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("reading webhook handler environment: %w", err)
-	}
-	return env, nil
-}
-
 // SetHandlerEnvironment changes the environment a webhook handler's runs
-// execute in (#2696).
+// execute in (#2696), refused with ErrHandlerTaken where the script already
+// has a handler for the source (#3255).
 func (s *PostgresStore) SetHandlerEnvironment(ctx context.Context, id, env, actor string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE script_webhook_handlers
 		   SET environment = $2, updated_by = $3, updated_at = NOW() WHERE id = $1`, id, env, actor)
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && string(pqErr.Code) == pgUniqueViolation {
+		return ErrHandlerTaken
+	}
 	if err != nil {
 		return fmt.Errorf("setting webhook handler environment: %w", err)
 	}

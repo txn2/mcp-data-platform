@@ -90,8 +90,10 @@ func TestStored_KeepsWhyAnEventStartedNoRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := enqueuer(tc.store, tc.scripts, 0)
 			e.Environments = tc.envs
+			key := tc.script
 			if tc.env != "" {
-				e.Store = envStore{fakeStore: tc.store, env: tc.env}
+				tc.store.scripts, tc.store.bound = nil, map[string][]Bound{"shop": {{ScriptID: tc.script, Environment: tc.env}}}
+				key += "@" + tc.env
 			}
 			evs := events("ev1", "ev2")
 			evs[1].Payload = []byte(`{"note":"` + secretText + `"}`)
@@ -99,7 +101,7 @@ func TestStored_KeepsWhyAnEventStartedNoRun(t *testing.T) {
 			e.Stored(t.Context(), "shop", evs)
 			assert.Empty(t, tc.store.enqueued)
 			assert.Equal(t, map[string][]NotRun{
-				tc.script: {{Count: 2, EventID: "ev2", ReceivedAt: received.Add(time.Minute), Reason: tc.want}},
+				key: {{Count: 2, EventID: "ev2", ReceivedAt: received.Add(time.Minute), Reason: tc.want}},
 			}, tc.store.notRun)
 		})
 	}
@@ -131,12 +133,14 @@ func TestRecordNotRun(t *testing.T) {
 	s, mock := mockStore(t)
 	record := regexp.QuoteMeta("SET not_run_count = not_run_count + $3")
 	n := NotRun{Count: 2, EventID: "ev2", ReceivedAt: received, Reason: "the script is disabled"}
-	mock.ExpectExec(record).WithArgs("shop", "s1", 2, "ev2", received, "the script is disabled").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.RecordNotRun(t.Context(), "shop", "s1", n))
-	mock.ExpectExec(record).WithArgs("shop", nil, 2, "ev2", received, "the script is disabled").WillReturnResult(sqlmock.NewResult(0, 3))
-	require.NoError(t, s.RecordNotRun(t.Context(), "shop", "", n))
+	mock.ExpectExec(record).WithArgs("shop", "s1", 2, "ev2", received, "the script is disabled", "").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.RecordNotRun(t.Context(), "shop", Bound{ScriptID: "s1"}, n))
+	mock.ExpectExec(record).WithArgs("shop", "s1", 2, "ev2", received, "the script is disabled", "dev").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.RecordNotRun(t.Context(), "shop", Bound{ScriptID: "s1", Environment: "dev"}, n), "kept on the dev handler alone (#3255)")
+	mock.ExpectExec(record).WithArgs("shop", nil, 2, "ev2", received, "the script is disabled", "").WillReturnResult(sqlmock.NewResult(0, 3))
+	require.NoError(t, s.RecordNotRun(t.Context(), "shop", Bound{}, n))
 	mock.ExpectExec(record).WillReturnError(errDown)
-	require.ErrorIs(t, s.RecordNotRun(t.Context(), "shop", "s1", n), errDown)
+	require.ErrorIs(t, s.RecordNotRun(t.Context(), "shop", Bound{ScriptID: "s1"}, n), errDown)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -150,7 +154,7 @@ func TestEnqueueEvents_ClearsWhatStartedNoRun(t *testing.T) {
 	s, mock := mockStore(t)
 	expectEnqueueAfter(mock, 0, true)
 	mock.ExpectExec(insert).WillReturnResult(made)
-	mock.ExpectExec(cleared).WithArgs("s1", "shop").WillReturnResult(made)
+	mock.ExpectExec(cleared).WithArgs("s1", "shop", "").WillReturnResult(made)
 	mock.ExpectCommit()
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).WillReturnResult(sqlmock.NewResult(0, 0))
 	_, err := s.EnqueueEvents(t.Context(), []*script.Run{runFor("a")}, 10)

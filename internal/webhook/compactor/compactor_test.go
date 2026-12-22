@@ -54,6 +54,8 @@ type fakeWindows struct {
 	runs         []whstore.CompactionRun
 	rolledUp     time.Time
 	prunedBefore time.Time
+	// cutovers is each source's stored view cutover (#3241).
+	cutovers map[string]whstore.ViewCutover
 }
 
 type windowRow struct {
@@ -80,7 +82,7 @@ func (r *windowRow) last() time.Time {
 func (r *windowRow) segmentRecorded(at time.Time) { r.Generation, r.lastSegment = r.Generation+1, at }
 
 func newWindows() *fakeWindows {
-	return &fakeWindows{rows: map[string]*windowRow{}, err: map[string]error{}}
+	return &fakeWindows{rows: map[string]*windowRow{}, err: map[string]error{}, cutovers: map[string]whstore.ViewCutover{}}
 }
 
 func (f *fakeWindows) add(source string, h time.Time, gen int64) *windowRow {
@@ -166,9 +168,13 @@ func run(hook *func()) {
 }
 
 func (f *fakeWindows) RawReleasable(_ context.Context, source string, cutoff time.Time) ([]whstore.Window, error) {
+	f.mu.Lock()
+	cut, stored := f.cutovers[source]
+	f.mu.Unlock()
 	out, err := f.pick("rawreleasable", source, func(r *windowRow) bool {
 		return r.expired.IsZero() && r.unregistered.IsZero() && r.compacted && r.Generation == r.compactedGen &&
-			!r.last().After(cutoff) && r.rawDeleted.Before(r.last()) && r.rawUnregistered.Before(r.last())
+			!r.last().After(cutoff) && r.rawDeleted.Before(r.last()) && r.rawUnregistered.Before(r.last()) &&
+			stored && r.Start.Before(cut.Before) && !cut.Names(r.Start)
 	})
 	run(&f.afterReleasable)
 	return out, err
@@ -374,12 +380,15 @@ type fakeTables struct {
 	registered map[string]string
 	// raw is the raw partitions registered, by source and window start.
 	raw map[string]bool
-	// views is the sources whose view was rewritten, in order.
+	// views is the sources whose view was rewritten, in order, and cuts the
+	// cutover each was written with.
 	views []string
+	cuts  []whtable.Cutover
 	// afterUnregister runs once a window's compacted partition is
-	// unregistered, before the step is recorded.
-	afterUnregister func()
-	err             map[string]error
+	// unregistered, before the step is recorded, and beforeRegister once a
+	// window's compacted partition is about to be registered.
+	afterUnregister, beforeRegister func()
+	err                             map[string]error
 }
 
 func newTables() *fakeTables {
@@ -399,6 +408,7 @@ func (f *fakeTables) RegisterWindow(_ context.Context, _ whtable.Target, src whs
 	if err := f.err["register"]; err != nil {
 		return err
 	}
+	run(&f.beforeRegister)
 	f.registered[src.Name+h.String()] = loc
 	return nil
 }
@@ -428,12 +438,13 @@ func (f *fakeTables) UnregisterRawWindow(_ context.Context, _ whtable.Target, sr
 	return nil
 }
 
-// ReplaceView records each source whose view was rewritten.
-func (f *fakeTables) ReplaceView(_ context.Context, _ whtable.Target, src whsource.Source) error {
+// ReplaceView records each source whose view was rewritten, and the cutover.
+func (f *fakeTables) ReplaceView(_ context.Context, _ whtable.Target, src whsource.Source, cut whtable.Cutover) error {
 	if err := f.err["view"]; err != nil {
 		return err
 	}
 	f.views = append(f.views, src.Name)
+	f.cuts = append(f.cuts, cut)
 	return nil
 }
 
@@ -515,7 +526,7 @@ func newRig(t *testing.T) *rig {
 	}
 	r.windows.now = func() time.Time { return r.clock }
 	r.resources = &fakeResources{objects: r.objects, keys: map[string]string{}, err: map[string]error{}}
-	r.w = New(Tuning{RetentionEvery: time.Hour}, Deps{
+	r.w = New(Tuning{RetentionEvery: time.Hour, ViewSettle: -1}, Deps{
 		Windows: r.windows, Sources: r.sources, Objects: r.objects, Bucket: "managed-resources",
 		Tables: r.tables, Resources: r.resources, Metrics: r.metrics,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return r.clock },
@@ -1338,4 +1349,75 @@ func TestHeldBytes(t *testing.T) {
 	ev := whevent.Stored{Event: whevent.Event{EventID: "id", Payload: []byte(`{"a":1}`)}}
 	assert.Equal(t, int64(2+7+128), heldBytes([]whevent.Stored{ev}))
 	assert.Zero(t, heldBytes(nil))
+}
+
+// SyncCutover follows the real store (whstore.SyncCutover): the cutover the
+// live windows give, never below the stored one, written through write and
+// stored only once it succeeds.
+func (f *fakeWindows) SyncCutover(_ context.Context, source string, force bool, write func(whstore.ViewCutover) error) (whstore.CutoverSync, error) {
+	var c whstore.CutoverSync
+	if err := f.err["cutover"]; err != nil {
+		return c, err
+	}
+	f.mu.Lock()
+	c.Prev = f.cutovers[source]
+	c.Next = f.computeCutover(source, c.Prev.Before)
+	f.mu.Unlock()
+	if !force && c.Prev.Same(c.Next) {
+		c.Next.WrittenAt = c.Prev.WrittenAt
+		return c, nil
+	}
+	if err := write(c.Next); err != nil {
+		return c, err
+	}
+	c.Wrote = true
+	c.Next.WrittenAt = f.now()
+	f.mu.Lock()
+	f.cutovers[source] = c.Next
+	f.mu.Unlock()
+	return c, nil
+}
+
+// computeCutover is cutoverQuery over the fake's rows.
+func (f *fakeWindows) computeCutover(source string, floor time.Time) whstore.ViewCutover {
+	live := f.liveRows(source)
+	before := cutoverBefore(live)
+	if floor.After(before) {
+		before = floor
+	}
+	c := whstore.ViewCutover{Before: before, Raw: []time.Time{}}
+	for _, r := range live {
+		if r.Start.Before(before) && r.Generation != r.compactedGen && r.rawUnregistered.IsZero() && r.rawDeleted.IsZero() {
+			c.Raw = append(c.Raw, r.Start)
+		}
+	}
+	return c
+}
+
+// liveRows is a source's windows neither expired nor unregistered, earliest
+// first.
+func (f *fakeWindows) liveRows(source string) []*windowRow {
+	var live []*windowRow
+	for _, r := range f.rows {
+		if r.Source == source && r.expired.IsZero() && r.unregistered.IsZero() {
+			live = append(live, r)
+		}
+	}
+	sort.Slice(live, func(i, j int) bool { return live[i].Start.Before(live[j].Start) })
+	return live
+}
+
+// cutoverBefore is the start of the earliest window never compacted, else the
+// end of the latest.
+func cutoverBefore(live []*windowRow) time.Time {
+	var before time.Time
+	for _, r := range live {
+		if !r.compacted {
+			return r.Start
+		}
+		if end := r.Start.Add(r.Length); end.After(before) {
+			before = end
+		}
+	}
+	return before
 }

@@ -149,6 +149,12 @@ var ErrBuiltinReadOnly = errors.New("knowledge page is built-in platform documen
 // and Members (#2991).
 var ErrProjectReadOnly = errors.New("this page belongs to a project, whose pages are changed by its Leads and Members")
 
+// ErrWorkPage refuses a knowledge-page write to an epic or a work item, whose
+// title, text and life are changed only through the project's work, where its
+// version, its checks and its history are kept (#3259). It wraps
+// ErrProjectReadOnly, so every surface answers it as a page it may not change.
+var ErrWorkPage = fmt.Errorf("this page is an epic or a work item: change it on its project's Work tab or with manage_project work_update: %w", ErrProjectReadOnly)
+
 // IndexText composes the text a page is embedded and lexically
 // indexed on: its title, body, and tags. The indexjobs knowledge-pages consumer
 // and the request-path search MUST agree on this composition so a stored
@@ -324,7 +330,7 @@ func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Page, int, e
 	}
 
 	qb := vendorFilter(ctx, applyFilter(psq.Select(pageColumns).From("portal_knowledge_pages"), filter)).
-		Where("deleted_at IS NULL").
+		Where("deleted_at IS NULL").Where(OrdinaryPages).
 		OrderBy("updated_at DESC", "id ASC").
 		Limit(uint64(clampSearchLimit(filter.Limit))) // #nosec G115 -- clampSearchLimit bounds to [1, MaxHonoredLimit]
 	if filter.Offset > 0 {
@@ -356,7 +362,7 @@ func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Page, int, e
 
 func (s *postgresStore) countPages(ctx context.Context, filter Filter) (int, error) {
 	qb := vendorFilter(ctx, applyFilter(psq.Select("COUNT(*)").From("portal_knowledge_pages"), filter)).
-		Where("deleted_at IS NULL")
+		Where("deleted_at IS NULL").Where(OrdinaryPages)
 	query, args, err := qb.ToSql()
 	if err != nil {
 		return 0, fmt.Errorf("building count query: %w", err)
@@ -390,6 +396,9 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	// reconcile writes builtin rows through its own path (builtin.go).
 	if locked.builtin {
 		return ErrBuiltinReadOnly
+	}
+	if locked.work {
+		return ErrWorkPage
 	}
 	if !canChangeProjectPage(ctx, locked.project) {
 		return ErrProjectReadOnly
@@ -435,17 +444,18 @@ type lockedPage struct {
 	version int
 	builtin bool
 	project string
+	work    bool
 }
 
 // lockPageContent locks the live page row FOR UPDATE and returns its current
 // content, version, and builtin marker. Returns ErrNotFound when the page is
 // missing or already deleted.
 func lockPageContent(ctx context.Context, tx *sql.Tx, id string) (lockedPage, error) {
-	const lockQuery = `SELECT title, summary, body, tags, current_version, builtin, COALESCE(project_id, '')
+	const lockQuery = `SELECT title, summary, body, tags, current_version, builtin, COALESCE(project_id, ''), work_kind IS NOT NULL
 		FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`
 	var lp lockedPage
 	err := tx.QueryRowContext(ctx, lockQuery, id).Scan(
-		&lp.content.title, &lp.content.summary, &lp.content.body, &lp.content.tagsJSON, &lp.version, &lp.builtin, &lp.project)
+		&lp.content.title, &lp.content.summary, &lp.content.body, &lp.content.tagsJSON, &lp.version, &lp.builtin, &lp.project, &lp.work)
 	if errors.Is(err, sql.ErrNoRows) {
 		return lp, ErrNotFound
 	}
@@ -550,9 +560,12 @@ type pageVersionRow struct {
 // search (deleted_at IS NULL) immediately. Returns ErrNotFound when
 // no live row matches.
 func (s *postgresStore) SoftDelete(ctx context.Context, id string) error {
-	var projectID string
+	var (
+		projectID string
+		work      bool
+	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(project_id, '') FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&projectID)
+		`SELECT COALESCE(project_id, ''), work_kind IS NOT NULL FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&projectID, &work)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -561,6 +574,9 @@ func (s *postgresStore) SoftDelete(ctx context.Context, id string) error {
 	}
 	if !canChangeProjectPage(ctx, projectID) {
 		return ErrProjectReadOnly
+	}
+	if work {
+		return ErrWorkPage
 	}
 	// A page's project never changes, so the row read above is the row
 	// deleted here; the predicate holds the two to one project regardless.

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { HandlerEnvironments } from "./HandlerEnvironment";
+import { HandlerEnvironments, useLastEnvironment } from "./HandlerEnvironment";
 import { ChevronRight, Plus, Zap } from "lucide-react";
 import type { ScriptContract } from "@/api/portal/hooks/scripts";
 import {
@@ -227,7 +227,9 @@ function AddHandler({
         <AddWebhook
           scriptId={scriptId}
           sources={data.sources}
-          held={data.handlers.filter((h) => h.kind === "webhook").map((h) => String(h.event_source ?? ""))}
+          held={data.handlers
+            .filter((h) => h.kind === "webhook")
+            .map((h) => ({ source: String(h.event_source ?? ""), environment: String(h.environment ?? "") }))}
           onDone={() => onDone()}
         />
       )}
@@ -304,11 +306,16 @@ function HandlerItem({
   );
 }
 
+/** RUNS_IN_ENVIRONMENT is the kinds of handler that run in an application environment. */
+const RUNS_IN_ENVIRONMENT = new Set<string>(["schedule", "webhook", "data"]);
+
 // HandlerEnvironmentTag names the environment a handler runs in (#3030), so
-// the same schedule in dev and in prod reads as two rows. A handler of a
-// script no application holds has none and shows none.
+// the same schedule in dev and in prod reads as two rows; one in the last
+// environment is named too (#3255). A handler of a script no application
+// holds has none and shows none.
 function HandlerEnvironmentTag({ handler }: { handler: HandlerDetail }) {
-  const env = String(handler.environment ?? "");
+  const last = useLastEnvironment();
+  const env = String(handler.environment ?? "") || (RUNS_IN_ENVIRONMENT.has(handler.kind) ? last : "");
   if (!env) return null;
   return (
     <Badge variant="info" data-testid="handler-environment">

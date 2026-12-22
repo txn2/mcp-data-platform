@@ -204,11 +204,18 @@ func functions(code string) []function {
 // libraries alone, false the scripts that run, and leaving it out both.
 type ListInput struct {
 	Library *bool `json:"library,omitempty"`
+	// BehindOn narrows list to the scripts loading the named library at an
+	// older version than its newest (#3252).
+	BehindOn string `json:"behind_on,omitempty"`
 }
 
 // ListProperties is the schema fragment for ListInput.
 func ListProperties() map[string]any {
-	return map[string]any{"library": map[string]any{
+	return map[string]any{"behind_on": map[string]any{
+		"type": "string",
+		"description": "For list: a library's name; lists only the scripts loading it at an older version than its newest. " +
+			"Being behind is never an error: a pinned version is a choice, and get shows what each newer version changed.",
+	}, "library": map[string]any{
 		"type": "boolean",
 		"description": "For list: true lists only libraries (sources with no main() and no handle() that other " +
 			"scripts load with load(\"lib:<name>@<version>\", \"fn\")); false lists only the scripts that run; " +

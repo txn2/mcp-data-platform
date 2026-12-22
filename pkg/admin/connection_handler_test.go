@@ -351,6 +351,42 @@ func TestSetConnectionInstance(t *testing.T) {
 		assert.Contains(t, pd.Detail, "endpoint is required")
 	})
 
+	// #3248: every missing key at once, the schema route, and no value sent
+	// in the config repeated in the refusal.
+	t.Run("an oauth mcp config with nothing else names every missing key", func(t *testing.T) {
+		store := &mockConnectionStore{}
+		h := connTestHandler(store, true)
+		body := `{"config":{"auth_mode":"oauth","trust_level":"sk-live-0123456789abcdef"}}`
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/admin/connection-instances/mcp/test", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		pd := decodeProblem(w.Body.Bytes())
+		for _, key := range []string{"endpoint", "oauth_token_url", "oauth_client_id", "oauth_client_secret", "invalid trust_level", "GET /api/v1/admin/connection-kinds/mcp"} {
+			assert.Contains(t, pd.Detail, key)
+		}
+		assert.NotContains(t, w.Body.String(), "sk-live")
+	})
+
+	t.Run("a key the kind does not read is saved with a warning naming it", func(t *testing.T) {
+		store := &mockConnectionStore{}
+		h := connTestHandler(store, true)
+		body := `{"config":{"endpoint":"https://mcp.example.com/mcp","end_point":"tok-SECRET-value"}}`
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/admin/connection-instances/mcp/test", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var got connectionSaveResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		require.Len(t, got.Warnings, 1)
+		assert.Contains(t, got.Warnings[0], `"end_point" is not a key the mcp kind reads`)
+		assert.Contains(t, got.Warnings[0], `Did you mean "endpoint"?`)
+		assert.Contains(t, got.Warnings[0], "connection-kinds/mcp")
+		assert.NotContains(t, strings.Join(got.Warnings, " "), "SECRET")
+	})
+
 	t.Run("read-only mode returns 404 for PUT", func(t *testing.T) {
 		store := &mockConnectionStore{}
 		h := connTestHandler(store, false) // file mode = not mutable

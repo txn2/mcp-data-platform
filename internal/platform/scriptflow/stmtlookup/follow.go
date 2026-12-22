@@ -210,7 +210,34 @@ func (s *substituter) comprehension(c *syntax.Comprehension, shadow map[string]b
 	return out
 }
 
-// targetNames is the variables a loop target binds.
+// AssignedNames is every variable a block of statements assigns, nested
+// blocks included and nested defs excluded.
+func AssignedNames(stmts []syntax.Stmt) map[string]bool {
+	out := map[string]bool{}
+	for _, st := range stmts {
+		syntax.Walk(st, func(n syntax.Node) bool {
+			switch n := n.(type) {
+			case *syntax.DefStmt:
+				return false
+			case *syntax.AssignStmt:
+				for _, name := range targetNames(n.LHS) {
+					out[name] = true
+				}
+			case *syntax.ForStmt:
+				for _, name := range targetNames(n.Vars) {
+					out[name] = true
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// TargetNames is the variables an assignment or loop target binds.
+func TargetNames(e syntax.Expr) []string { return targetNames(e) }
+
+// targetNames is the variables an assignment or loop target binds.
 func targetNames(e syntax.Expr) []string {
 	switch x := e.(type) {
 	case *syntax.Ident:

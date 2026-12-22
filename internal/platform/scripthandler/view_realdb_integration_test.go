@@ -27,10 +27,10 @@ func TestRealDB_AHandlerListSaysWhatStartedNoRun(t *testing.T) {
 	sched, err := script.BuildSchedule(sc, nil, script.ScheduleRequest{CronSpec: "@daily", Timezone: "UTC", Actor: "jane@example.com"}, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, scripts.SetSchedule(ctx, sched))
-	w, _, err := events.AddHandler(ctx, sc.ID, "shop", "jane@example.com")
+	w, _, err := events.AddHandler(ctx, sc.ID, "shop", "", "jane@example.com")
 	require.NoError(t, err)
 	at := time.Now().UTC().Truncate(time.Millisecond)
-	require.NoError(t, events.RecordNotRun(ctx, "shop", sc.ID, scriptevents.NotRun{Count: 2, EventID: "ev2", ReceivedAt: at, Reason: "the script is disabled"}))
+	require.NoError(t, events.RecordNotRun(ctx, "shop", scriptevents.Bound{ScriptID: sc.ID}, scriptevents.NotRun{Count: 2, EventID: "ev2", ReceivedAt: at, Reason: "the script is disabled"}))
 
 	v := View{DB: db}
 	rows, total, err := v.List(ctx, Filter{ScriptIDs: []string{sc.ID}})
@@ -50,4 +50,19 @@ func TestRealDB_AHandlerListSaysWhatStartedNoRun(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, one.EventsNotRun)
 	assert.Equal(t, "the script is disabled", one.EventsNotRun.Reason)
+
+	// A second handler for shop in dev is its own row, naming its
+	// environment, and keeps nothing of the first's (#3255).
+	dev, created, err := events.AddHandler(ctx, sc.ID, "shop", "dev", "jane@example.com")
+	require.NoError(t, err)
+	require.True(t, created)
+	got, err := v.Get(ctx, dev.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "dev", got.Environment)
+	assert.Nil(t, got.EventsNotRun)
+	rows, total, err = v.List(ctx, Filter{ScriptIDs: []string{sc.ID}, Types: []string{KindWebhook}})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	envs := []string{rows[0].Environment, rows[1].Environment}
+	assert.ElementsMatch(t, []string{"", "dev"}, envs)
 }

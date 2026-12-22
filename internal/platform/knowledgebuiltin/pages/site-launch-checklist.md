@@ -262,6 +262,13 @@ and `size=desktop` (contrast and hidden elements change with the layout), and
 with `steps` that open the menu and any dialog, since a closed menu is not
 checked. Fix until it reports none.
 
+Check up to 10 pages in one call, with no pictures:
+`manage_site command=capture site=<site> paths=["/", "/guides/", "/search/"]
+sizes=["phone", "desktop"] accessibility=true pictures=false`. Each page and size
+has its totals and its own problems, and a problem on several pages (usually a
+shared template) is listed once in `repeated_problems` with the pages it is on:
+fix it once. Each page counts against your captures a minute.
+
 What a rule checks and you fix:
 
 - Every image has `alt`, empty (`alt=""`) when it is decoration.

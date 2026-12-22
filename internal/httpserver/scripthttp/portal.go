@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
+
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/connchoicehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/exclusivehttp"
@@ -287,6 +289,10 @@ type portalRun struct {
 	// not everybody's to read.
 	Data  map[string]any `json:"data,omitempty"`
 	Files []runwait.File `json:"files,omitempty"`
+	// Environment is the application environment the run executed in,
+	// named for the last too where the listing knows it (#3255), and absent
+	// for a script no application holds.
+	Environment string `json:"environment,omitempty" example:"dev"`
 }
 
 // failing reports whether this run leaves its script failing: it failed, and
@@ -323,6 +329,7 @@ func summarizeRun(r *script.Run) portalRun {
 		Status:      r.Status,
 		Trigger:     r.Trigger,
 		Version:     r.Version,
+		Environment: r.Environment,
 		FireTime:    r.FireTime,
 		StartedAt:   r.StartedAt,
 		FinishedAt:  r.FinishedAt,
@@ -404,6 +411,7 @@ type portalScriptListResponse struct {
 // @Param        enabled   query  boolean   false  "Narrow to enabled or disabled scripts"
 // @Param        kind      query  string    false  "Narrow to the scripts that run or to the libraries they load; any other value is refused"  Enums(script, library)
 // @Param        type      query  []string  false  "Narrow to the scripts holding a handler of any of these types, or none"  collectionFormat(multi)
+// @Param        behind_on query  string    false  "Narrow to the scripts loading this library at an older version than its newest (#3252)"
 // @Param        sort      query  string    false  "Order by this column; an unknown value falls back to updated_at"  Enums(name, display_name, owner_email, created_at, updated_at)
 // @Param        dir       query  string    false  "Order direction"  Enums(asc, desc)
 // @Success      200  {object}  portalScriptListResponse
@@ -651,6 +659,9 @@ func rowIDs(rows []portalScriptRow, ownedOnly bool) []string {
 type portalScriptResponse struct {
 	Contract script.Contract `json:"contract"`
 	Owned    bool            `json:"owned" example:"true"`
+	// Libraries is each library the script loads: the version it pins, the
+	// newest saved, and what each version it has not taken changed (#3252).
+	Libraries []scriptlib.Pin `json:"libraries"`
 	// Source is the live script's code, for every signed-in caller (#1866,
 	// #2027): it is what the page shows and the owner's editor opens (#1307).
 	Source string `json:"source,omitempty"`
@@ -697,6 +708,7 @@ func (h *Handler) portalGetScript(w http.ResponseWriter, r *http.Request, user *
 	httpjson.WriteJSON(w, http.StatusOK, portalScriptResponse{
 		Contract:    contract.ForReader(owned),
 		Owned:       owned,
+		Libraries:   scriptlib.PinsFor(r.Context(), h.deps.Scripts, contract.Loads),
 		Source:      source,
 		DraftParams: draftParams,
 	})
@@ -1047,6 +1059,7 @@ func (h *Handler) portalListRuns(w http.ResponseWriter, r *http.Request, user *P
 		}
 		out = append(out, summary)
 	}
+	h.nameLastEnvironment(r.Context(), sc.ID, out)
 	total := runpage.Total(r.Context(), h.deps.Runs, filter, len(out))
 	httpjson.WriteJSON(w, http.StatusOK, portalRunListResponse{Data: out, Total: total})
 }

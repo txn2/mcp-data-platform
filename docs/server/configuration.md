@@ -2013,6 +2013,7 @@ webhooks:
     retry_backoff: 1m
     retention_every: 10m
     delete_delay: 1h
+    view_settle: 10s
     expired_window_retention_days: 90
     telemetry_retention_days: 14
 ```
@@ -2033,6 +2034,7 @@ webhooks:
 | `compactor.retry_backoff` | duration | `1m` | How long a failed window is held back, times its attempts, at most an hour. |
 | `compactor.retention_every` | duration | `10m` | How often retention runs. |
 | `compactor.delete_delay` | duration | `1h` | How long a window's files are kept after retention takes it out of the table, so a query already running finishes (#3037). Keep it at least as long as the longest query allowed: a value under the platform's own limits is logged at startup as `webhook_delete_delay_short`. `0` uses the default. See [Queries that are running](webhooks.md#queries-that-are-running). |
+| `compactor.view_settle` | duration | `10s` | How long a compaction of a window compacted before waits, once the source's view reads that window raw, before it moves the window's partition (#3241), so a query planned against the view before then has listed what it reads. `0` takes 10s; a negative value does not wait. |
 | `compactor.rollup_check_every`, `compactor.rollup_delete_delay` | duration | none | Not read (#2140). They paced the v1.146.1 merge of the open window, which is gone; a configuration that sets them still starts and logs `deprecated_key`. See [Inbound Webhooks](webhooks.md#reading-the-open-window). |
 | `compactor.expired_window_retention_days` | int | `90` | How long the record of an expired window is kept once its partition, file and raw segments are gone. `0` uses the default; a negative value keeps them for as long as their source exists. |
 | `compactor.telemetry_retention_days` | int | `14` | How long the Webhooks page's history is kept (#2150): request counts by outcome and HTTP status, acknowledgement latency, each receiver's minutes and the compaction runs, per minute for 48 hours and per hour after. `0` uses the default. |

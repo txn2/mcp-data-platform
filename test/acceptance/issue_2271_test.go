@@ -17,8 +17,10 @@ import (
 // says nothing; and a connection with no catalog keeps working by method and
 // path.
 //
-// The admin API takes one JSON object per route. api_invoke_endpoint's body is
-// not touched here: the call is a GET.
+// Wire forms: the admin API takes one JSON object per route.
+// api_invoke_endpoint takes connection, method, path and purpose as strings,
+// one form each; its body is not sent, the call being a GET. api_discover
+// takes connection and purpose as strings.
 
 const issue2271Purpose = "Acceptance for #2271: a connection with no catalog still answers by method and path."
 

@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
+
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/collectionsweepwire"
@@ -129,7 +131,8 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	embeds := embedwire.New(p.DB(), p.Config().Portal.Embeds)
 	embedwire.Mount(mux, embeds, p.DB(), adminAuthIfEnabled(p), adminEmail)
 	filescan.RegisterSettings(mux, adminAuthIfEnabled(p), filescan.New(p.DB(), p.Config().FileScan), adminEmail)
-	resourcedownload.RegisterSettings(mux, adminAuthIfEnabled(p), resourcedownload.NewSettings(p.DB()), adminEmail) // zip limit (#3153)
+	resourcedownload.RegisterSettings(mux, adminAuthIfEnabled(p), resourcedownload.NewSettings(p.DB()), adminEmail)                     // zip limit (#3153)
+	scriptbgdraft.RegisterSettings(mux, adminAuthIfEnabled(p), scriptbgdraft.NewSettings(p.DB(), p.Config().Scripts.Draft), adminEmail) // draft limits by persona (#3246)
 
 	deps := portal.Deps{
 		AssetStore:                  p.PortalAssetStore(),

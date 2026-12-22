@@ -140,3 +140,14 @@ export function promoteItems(plan: PromotePlan, to: string): string[] {
   }
   return items;
 }
+
+/**
+ * runsIn is each script part the environment's release pins, by name, at the
+ * pinned version (#3244); none while it runs no release.
+ */
+export function runsIn(d: ApplicationDetail, env: { name: string; release: number }): { name: string; version: number }[] {
+  if (env.release <= 0) return [];
+  return (d.script_parts ?? [])
+    .filter((p) => p.state === "ok" && (p.pinned?.[env.name] ?? 0) > 0)
+    .map((p) => ({ name: p.name ?? p.id, version: p.pinned[env.name]! }));
+}

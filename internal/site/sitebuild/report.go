@@ -89,7 +89,7 @@ func condense(entry, raw string, outputs []Output, cfg *Config) (*Report, error)
 		return nil, fmt.Errorf("reading what the compiler produced: %w", err)
 	}
 	rep := &Report{Entry: entry, Outputs: []OutputSize{}, LargestInputs: []InputSize{}, StartImports: []string{}}
-	start := meta.startSet(metaKey(OutputOf(entry)))
+	start := meta.startSet(metaKey(cfg.Output(entry)))
 	for _, o := range outputs {
 		if strings.HasSuffix(o.Path, ".map") {
 			continue
@@ -99,7 +99,7 @@ func condense(entry, raw string, outputs []Output, cfg *Config) (*Report, error)
 		if start[metaKey(o.Path)] && !strings.HasSuffix(o.Path, extCSS) {
 			rep.StartBytes += size.Bytes
 			rep.StartGzipBytes += size.GzipBytes
-			if o.Path != OutputOf(entry) {
+			if o.Path != cfg.Output(entry) {
 				rep.startChunks++
 			}
 		}
@@ -123,7 +123,7 @@ func condense(entry, raw string, outputs []Output, cfg *Config) (*Report, error)
 	}
 	slices.Sort(rep.StartImports)
 	rep.StartImports = slices.Compact(rep.StartImports)
-	rep.Warnings = budgetWarnings(entry, rep, cfg.Budgets[entry])
+	rep.Warnings = budgetWarnings(entry, cfg.Output(entry), rep, cfg.Budgets[entry])
 	return rep, nil
 }
 
@@ -206,8 +206,8 @@ func gzipSize(body []byte) int64 {
 // budgetWarnings are the sizes of an entry's first load past its budget: the
 // scripts that load at start (its own and the chunks it imports statically,
 // #2791) and its stylesheet, not the chunks it loads when first used.
-func budgetWarnings(entry string, rep *Report, b Budget) []string {
-	js, css := OutputOf(entry), strings.TrimSuffix(OutputOf(entry), extJS)+extCSS
+func budgetWarnings(entry, output string, rep *Report, b Budget) []string {
+	js, css := output, strings.TrimSuffix(output, extJS)+extCSS
 	scripts := js
 	if rep.startChunks > 0 {
 		scripts = fmt.Sprintf("%s with the %d chunk(s) it imports at start", js, rep.startChunks)

@@ -1612,6 +1612,20 @@ PUT /api/v1/admin/connection-instances/{kind}/{name}
 
 Creates or updates a database-managed connection instance. Only available in database config mode.
 
+What `config` takes depends on the kind: `GET /api/v1/admin/connection-kinds/{kind}`
+lists every key with its type and what it does (#3248). A config the kind cannot
+use is refused with `400`, naming every missing or invalid key it can tell at once
+and that route: an `mcp` connection with `auth_mode: oauth` and nothing else names
+`endpoint`, `oauth_token_url`, `oauth_client_id` and `oauth_client_secret`. A key the
+kind does not read is saved and ignored, and the answer's `warnings` names it, with
+the key it was likely meant as (`"end_point" is not a key the mcp kind reads: it is
+stored and ignored. Did you mean "endpoint"?`). A refusal and a warning name keys and
+never the values sent, so a secret sent under the wrong key is not repeated (a
+value of letters alone, such as a user name `platform`, is left where the sentence
+uses the same word); the
+portal's connection form shows the same, with **Keys this kind does not read**. The
+built-in knowledge page `platform-adding-a-connection` walks through each kind.
+
 A connection the platform configuration file declares is refused with `409
 Conflict`, the same as the delete below. A stored record for such a connection
 reached the running process but was discarded at the next restart: the merge
@@ -1623,7 +1637,7 @@ describing a state nothing was running.
 
 | Parameter | Description |
 |-----------|-------------|
-| `kind` | Toolkit kind: `trino` or `s3` |
+| `kind` | Toolkit kind: `trino`, `s3`, `mcp`, `api`, `graphql` or `postgres` |
 | `name` | Instance name |
 
 **Request Body:**

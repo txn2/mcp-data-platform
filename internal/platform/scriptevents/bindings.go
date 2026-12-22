@@ -17,10 +17,17 @@ const BindingsChannel = "script_event_sources"
 // the receiver's own source refresh interval.
 const DefaultBindingsMaxAge = 5 * time.Second
 
-// BindingReader reads which scripts run for every webhook source
+// Bound is one enabled webhook handler as a delivery reads it: the script it
+// runs and the environment its runs execute in, "" for the last (#3255).
+type Bound struct {
+	ScriptID    string
+	Environment string
+}
+
+// BindingReader reads which handlers run for every webhook source
 // (PostgresStore).
 type BindingReader interface {
-	EventBindings(ctx context.Context) (map[string][]string, error)
+	EventBindings(ctx context.Context) (map[string][]Bound, error)
 }
 
 // Bindings is which scripts run for each webhook source, kept in memory so a
@@ -42,7 +49,7 @@ type Bindings struct {
 	now func() time.Time
 
 	mu       sync.Mutex
-	bySource map[string][]string
+	bySource map[string][]Bound
 	readAt   time.Time
 	// gen counts Notify calls; the map is current only when it was read at
 	// the generation it is now, so a change heard during a read is not lost.
@@ -54,7 +61,7 @@ type Bindings struct {
 // bindingRead is one read callers share.
 type bindingRead struct {
 	done     chan struct{}
-	bySource map[string][]string
+	bySource map[string][]Bound
 	err      error
 }
 
@@ -66,10 +73,10 @@ func (b *Bindings) Notify() {
 	b.mu.Unlock()
 }
 
-// For returns the ids of the scripts that run for source, from the map while
-// it is current and from a fresh read otherwise. A source no script names is
-// an empty list.
-func (b *Bindings) For(ctx context.Context, source string) ([]string, error) {
+// For returns the handlers that run for source, one per script and
+// environment, from the map while it is current and from a fresh read
+// otherwise. A source no script names is an empty list.
+func (b *Bindings) For(ctx context.Context, source string) ([]Bound, error) {
 	b.mu.Lock()
 	if b.current() {
 		ids := b.bySource[source]
@@ -133,9 +140,9 @@ func (b *Bindings) clock() time.Time {
 	return time.Now()
 }
 
-func orEmpty(ids []string) []string {
+func orEmpty(ids []Bound) []Bound {
 	if ids == nil {
-		return []string{}
+		return []Bound{}
 	}
 	return ids
 }

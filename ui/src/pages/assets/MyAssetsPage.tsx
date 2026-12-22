@@ -17,6 +17,7 @@ import { AssetFilterBar } from "./browse/AssetFilterBar";
 import type { AssetStatusFilter } from "@/api/portal/hooks/assets";
 import { AssetGrid } from "./browse/AssetGrid";
 import { AssetsEmpty } from "./browse/AssetsEmpty";
+import { TYPED_SEARCH_NOTE } from "@/lib/typedSearch";
 import { AssetTable } from "./browse/AssetTable";
 import { useAssetBrowse } from "./browse/useAssetBrowse";
 import { useStarredParam } from "./browse/starredParam";
@@ -207,7 +208,15 @@ function Results({
   }
 
   if (browse.displayItems.length === 0) {
-    return <AssetsEmpty scope={scope} searching={browse.searching} query={browse.query} starred={starredEmpty} />;
+    return (
+      <AssetsEmpty
+        scope={scope}
+        searching={browse.searching}
+        query={browse.query}
+        tooShort={browse.tooShort}
+        starred={starredEmpty}
+      />
+    );
   }
 
   return viewMode === "grid" ? (
@@ -243,7 +252,7 @@ function ResultCount({ browse, scope }: { browse: BrowseResult; scope: Scope }) 
     return (
       <p className="text-center text-xs text-muted-foreground">
         {browse.total} {browse.total === 1 ? "match" : "matches"} for &ldquo;{browse.query}&rdquo; in{" "}
-        {scopePhrase(scope, "assets")}, ranked by relevance.
+        {scopePhrase(scope, "assets")}, ranked by relevance. {TYPED_SEARCH_NOTE}
       </p>
     );
   }

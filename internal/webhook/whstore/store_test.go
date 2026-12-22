@@ -109,7 +109,8 @@ func TestRecordWrites(t *testing.T) {
 
 func TestRetentionReads(t *testing.T) {
 	st, mock := newMock(t)
-	mock.ExpectQuery(`FROM webhook_windows`).WillReturnRows(windowRows())
+	mock.ExpectQuery(`FROM webhook_windows[\s\S]*FROM webhook_view_cutovers c[\s\S]*window_start < c.before_start[\s\S]*NOT webhook_windows.window_start = ANY\(c.raw_windows\)`).
+		WillReturnRows(windowRows())
 	got, err := st.RawReleasable(ctx, "esp", start)
 	require.NoError(t, err)
 	assert.NotNil(t, got)
