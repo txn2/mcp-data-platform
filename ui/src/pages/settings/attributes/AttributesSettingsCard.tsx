@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorText } from "@/pages/projects/projectFormat";
 import { SettingsCard } from "../panels";
+import { SettingsWait } from "../settingsChrome";
 import { AttributeDialog } from "./AttributeDialog";
 import { GroupDeleted, useGroupDelete } from "./DeleteGroup";
 import { GroupDialog } from "./GroupDialog";
@@ -31,7 +32,7 @@ function named(groups: AttributeGroup[], n: AlikeName): Open {
 }
 
 export function AttributesSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data, isLoading, error } = useAttributeCatalog();
+  const { data, isLoading, error, refetch } = useAttributeCatalog();
   const order = useOrderGroups();
   const [open, setOpen] = useState<Open>(null);
   const [deleted, setDeleted] = useState("");
@@ -40,7 +41,7 @@ export function AttributesSettingsCard({ isReadOnly }: { isReadOnly: boolean }) 
     setDeleted("");
     setOpen(o);
   };
-  const add = isReadOnly ? null : (
+  const add = isReadOnly || !data ? null : (
     <Button size="sm" onClick={() => show({ what: "group" })}>
       <Plus />
       New group
@@ -49,8 +50,8 @@ export function AttributesSettingsCard({ isReadOnly }: { isReadOnly: boolean }) 
   return (
     <SettingsCard icon={Tags} title="Attributes" description="Groups of details that projects and other work can carry, such as a billing code, a contact or a review date." action={add}>
       <div className="space-y-4">
-        {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
-        <Failure error={error ?? order.error} />
+        {(isLoading || !data) && <SettingsWait what="The attribute groups" failed={!!error} onRetry={() => void refetch()} />}
+        <Failure error={order.error} />
         {deleted && <GroupDeleted label={deleted} />}
         {data && groups.length === 0 && <p className="text-sm text-muted-foreground">No groups yet. Add one to give projects details your team can search and filter by.</p>}
         <SortableList keys={groups.map((g) => g.key)} onOrder={(keys) => order.mutate(keys)}>

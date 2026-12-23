@@ -119,7 +119,7 @@ function foldersDiffer(site: Site, env: SiteEnvironment | undefined, prefix: str
 
 /** The newest approval per target and purpose (a promote names an environment, making public a domain), until carried out. */
 export function useApprovalForSite(site: Site): (ApprovalRequest & { target: string })[] {
-  const { data } = useApprovals();
+  const { data } = useApprovals({ site: site.name });
   const newest = new Map<string, ApprovalRequest & { target: string }>();
   for (const r of data ?? []) {
     if ((r.subject_kind !== "site_release" && r.subject_kind !== "site_environment") || r.site_name !== site.name || !r.target) continue;

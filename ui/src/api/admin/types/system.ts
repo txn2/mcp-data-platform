@@ -218,6 +218,23 @@ export interface ConnectionOAuthStatus {
   // The legacy keys whose value nothing reads, because the canonical
   // sibling is set and wins.
   shadowed_config_keys?: string[];
+  registration?: ClientRegistration;
+}
+
+// ClientRegistration is how an mcp connection's client came to be registered,
+// absent when an administrator entered the client (#3249).
+export interface ClientRegistration {
+  // "registered": the authorization server registered the platform.
+  // "metadata_document": it knows the platform by its metadata document.
+  // Empty when nothing is registered yet.
+  method?: "registered" | "metadata_document" | "";
+  issuer?: string;
+  client_id?: string;
+  registered_at?: string;
+  registered_by?: string;
+  secret_expires_at?: string;
+  // True when signing in again cannot help until the platform registers again.
+  needs_registration: boolean;
 }
 
 // ConnectionAuthEvent mirrors authevents.Event. The History panel
@@ -237,7 +254,8 @@ export interface ConnectionAuthEvent {
     | "refresh_skipped_expired"
     | "refresh_rotation_persistence_failed"
     | "token_deleted_revoked"
-    | "token_deleted_admin";
+    | "token_deleted_admin"
+    | "client_registered";
   actor: string;
   idp_host?: string;
   detail?: Record<string, unknown>;

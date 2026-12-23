@@ -117,6 +117,10 @@ type OAuthStatus struct {
 	Grant string `json:"grant,omitempty"`
 	// PKCEOff is true when the connection signs in without PKCE.
 	PKCEOff bool `json:"pkce_off,omitempty"`
+	// Registration describes a client the platform registered itself (#3249).
+	// Absent when an administrator entered the client id and secret. Set by
+	// the admin status handler, as LastRevocation is.
+	Registration *RegistrationStatus `json:"registration,omitempty"`
 	// LastRevocation, when present, describes the most recent IdP-
 	// driven revocation (refresh_failed_revoked /
 	// token_deleted_revoked) for the connection. Populated by the

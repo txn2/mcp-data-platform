@@ -68,7 +68,9 @@ screen the nav is a picker above the section.
 
 Each section saves on its own. A section with unsaved changes asks before it
 is left, whether for another section or through the sidebar, and the browser
-asks before the tab is closed or reloaded. Browser Back is not asked.
+asks before the tab is closed or reloaded. Browser Back asks too (#3552). A
+section whose saved value cannot be loaded says so, with **Retry** and no
+**Save**, so nothing is saved over a value nobody saw (#3541).
 
 **Email** configures outbound mail for [email
 notifications](../server/notifications.md). Host, port, credentials, sender address,
@@ -167,14 +169,15 @@ channels](../server/notifications.md#notification-channels).
 
 ## Change Log
 
-The Change Log page provides an audit trail of all configuration changes made via the admin UI.
+The Change Log shows who changed four things and when: the platform's description, the agent instructions, the list of hidden tools and a tool's description. Changes to Settings, connections and personas are not recorded there, and the page says so (#3553).
 
 ![Change Log](../images/screenshots/light/admin-admin-changelog-light.webp#only-light)![Change Log](../images/screenshots/dark/admin-admin-changelog-dark.webp#only-dark)
 
 Each entry shows:
 
 - **Config key** — The configuration path that changed (e.g., `server.description`, `server.agent_instructions`)
-- **Action** — Set (red badge) indicating a value was written
+- **Action** — **Updated** when a value was written, **Deleted** when it was removed
+- **Who** — The administrator who made the change
 - **Timestamp** — When the change was made
 
 ## Local Development

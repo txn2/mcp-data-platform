@@ -351,13 +351,16 @@ func TestAssignAndReturn(t *testing.T) {
 	assert.Equal(t, SourceAssigned, got.Source)
 	assert.ElementsMatch(t, []string{"sales", "finance"}, []string{got.Personas[0].Name, got.Personas[1].Name})
 	assert.Equal(t, []RoleGrant{{Role: "dp_sales", Persona: "sales"}, {Role: "dp_finance", Persona: "finance"}}, got.RoleGrants)
+	assert.Equal(t, []people.AssignedPersona{{Persona: "finance", By: "ana@example.com"}, {Persona: "sales", By: "ana@example.com"}}, got.PersonaAssignments)
+	assert.ElementsMatch(t, []PersonaRef{{Name: "sales", DisplayName: "Sales"}, {Name: "finance", DisplayName: "Finance"}}, got.AssignedPersonas)
 	assert.Equal(t, []PersonaRef{{Name: "sales", DisplayName: "Sales"}}, got.FromIDP)
 
 	var refused Refused
 	assert.Equal(t, http.StatusBadRequest, f.do(t, http.MethodPut, peoplePath+"/dana@example.com/personas", `{"personas":["partner"]}`, &refused))
 	assert.Equal(t, people.RefusedExternalPersona, refused.Code)
-	assert.Equal(t, http.StatusConflict, f.do(t, http.MethodPut, peoplePath+"/ana@example.com/personas", `{"personas":["sales"]}`, &refused))
-	assert.Equal(t, people.RefusedLastAdmin, refused.Code)
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, peoplePath+"/ana@example.com/personas", `{"personas":["sales"]}`, &got),
+		"assigning a persona takes nothing away, so the last administrator can be given one (#3561)")
+	assert.Equal(t, []string{"admin", "sales"}, []string{got.Personas[0].Name, got.Personas[1].Name})
 	assert.Equal(t, http.StatusBadRequest, f.do(t, http.MethodPut, peoplePath+"/dana@example.com/personas", `{"persona":["sales"]}`, nil),
 		"an unknown field is refused")
 	assert.Equal(t, http.StatusNotFound, f.do(t, http.MethodPut, peoplePath+"/who@example.com/personas", `{"personas":["sales"]}`, nil))
@@ -461,10 +464,11 @@ func TestPersonaPeople(t *testing.T) {
 	f := newFixture(t)
 	f.svc.Registry.SetCombine(persona.CombineAll)
 	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, peoplePath+"/ana@example.com/personas", `{"personas":["admin","finance"]}`, nil))
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, peoplePath+"/dana@example.com/personas", `{"personas":["finance"]}`, nil))
 	var got PersonaPeople
 	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, "/api/v1/admin/personas/finance/people", "", &got))
-	assert.Equal(t, []string{"ana@example.com"}, got.Assigned)
-	assert.Equal(t, 1, got.SignedInWith, "dana's roles give it")
+	assert.Equal(t, []string{"ana@example.com", "dana@example.com"}, got.Assigned)
+	assert.Equal(t, 1, got.SignedInWith, "dana's roles give it too: both sources are counted")
 	assert.Equal(t, []string{"dp_finance"}, got.Roles)
 	assert.Len(t, got.HeldWith, 2)
 	assert.Equal(t, http.StatusNotFound, f.do(t, http.MethodGet, "/api/v1/admin/personas/nobody/people", "", nil))
@@ -496,6 +500,36 @@ func TestSettings(t *testing.T) {
 	assert.Contains(t, f.audit.tools(), "personas.set_combine")
 }
 
+// While the identity provider has not verified somebody's address nothing
+// assigned to them applies, and the list, the person and the preview say so
+// (#3561).
+func TestUnverifiedAddress(t *testing.T) {
+	f := newFixture(t)
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, peoplePath+"/dana@example.com/personas", `{"personas":["admin"]}`, nil))
+	f.backend.people["dana@example.com"].EmailVerified = new(false)
+
+	var list PeopleList
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, peoplePath+"?q=dana", "", &list))
+	dana := list.People[0]
+	assert.Equal(t, []PersonaRef{{Name: "sales", DisplayName: "Sales"}}, dana.Personas)
+	assert.Equal(t, []PersonaRef{{Name: "admin", DisplayName: "Administrator"}}, dana.AssignedPersonas)
+	assert.Equal(t, []PersonaRef{{Name: "sales", DisplayName: "Sales"}}, dana.FromIDP)
+	assert.Equal(t, SourceAssigned, dana.Source)
+	require.NotNil(t, dana.EmailVerified)
+	assert.False(t, *dana.EmailVerified)
+
+	assert.Equal(t, http.StatusConflict, f.do(t, http.MethodPut, peoplePath+"/ana@example.com/no-access", "", nil),
+		"an assignment that does not apply leaves nobody else an administrator")
+
+	f.backend.people["dana@example.com"].EmailVerified = new(true)
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, peoplePath+"?q=dana", "", &list))
+	assert.Len(t, list.People[0].Personas, 2, "verified, they hold both")
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, peoplePath+"/dana@example.com/personas", `{"personas":["finance"]}`, nil))
+	var preview Preview
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, settingsPath+"/preview?combine=all", "", &preview))
+	assert.Empty(t, preview.Changes, "what is assigned stays in both modes")
+}
+
 func TestFullName(t *testing.T) {
 	assert.Equal(t, "Ana", fullName("Ana", ""))
 	assert.Equal(t, "Lima", fullName("", "Lima"))
@@ -507,6 +541,16 @@ func TestLevelOf(t *testing.T) {
 	assert.Equal(t, "on", levelOf(true))
 	assert.Equal(t, "", levelOf(false))
 	assert.Equal(t, "", levelOf(3))
+}
+
+func (b *backend) AssignedPersonas(_ context.Context, email string) ([]people.AssignedPersona, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]people.AssignedPersona, 0, len(b.assigned[email]))
+	for _, p := range b.assigned[email] {
+		out = append(out, people.AssignedPersona{Persona: p, By: "ana@example.com"})
+	}
+	return out, b.fail
 }
 
 func (b *backend) AssignedRoles(_ context.Context, email string) ([]people.AssignedRole, error) {

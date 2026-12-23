@@ -96,7 +96,38 @@ describe("ApplicationEnvironments", () => {
     fireEvent.click(within(screen.getByTestId("promote-dialog")).getByRole("button", { name: "Promote" }));
     expect(calls.promote).toHaveBeenCalledWith({ environment: "dev" }, expect.anything());
     fireEvent.click(within(prod).getByRole("button", { name: "Roll back prod" }));
-    expect(calls.rollback).toHaveBeenCalledWith({ environment: "prod" }, expect.anything());
+    expect(calls.rollback).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Roll back to release 5" }));
+    expect(calls.rollback).toHaveBeenCalledWith({ environment: "prod", to_release: 5 }, expect.anything());
+  });
+
+  it("asks before a rollback, naming both releases and what happens to the database (#3550)", () => {
+    const d = detail();
+    d.application.schema = "shop";
+    d.releases = [{ number: 5, action: "release", migration_version: 2, changes: {}, note: "Fix the survey link", created_by: "priya@example.com", created_at: "2026-12-18T12:00:00Z", pins: [] }] as unknown as ApplicationDetail["releases"];
+    const { rerender } = render(<ApplicationEnvironments detail={d} isAdmin />);
+    fireEvent.click(screen.getByRole("button", { name: "Roll back prod" }));
+    const dialog = screen.getByRole("dialog", { name: "Roll back prod to release 5?" });
+    expect(dialog).toHaveTextContent("shop prod runs release 6 now. It goes back to release 5, made by priya@example.com on");
+    expect(dialog).toHaveTextContent("“Fix the survey link”");
+    expect(dialog).toHaveTextContent("Database migrations applied since then are reverted if each can be, which can remove data added since.");
+
+    // A release that lands while the question is open does not change what it asks.
+    const later = structuredClone(d);
+    later.application.environments![2]!.release = 9;
+    rerender(<ApplicationEnvironments detail={later} isAdmin />);
+    expect(screen.getByRole("dialog", { name: "Roll back prod to release 5?" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(calls.rollback).not.toHaveBeenCalled();
+  });
+
+  it("says no migration is reverted in a schema the environment shares", () => {
+    const d = detail();
+    d.application.schema = "shop";
+    d.schema = { environments: [{ environment: "stage", schema: "shop", migration_version: 3, pending: [], shared: "prod" }] } as unknown as ApplicationDetail["schema"];
+    render(<ApplicationEnvironments detail={d} isAdmin />);
+    fireEvent.click(screen.getByRole("button", { name: "Roll back stage" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Its schema is shared with prod, so no database migration is reverted.");
   });
 
   it("shows what the database said when a promotion's or a rollback's migration fails", () => {
@@ -115,6 +146,7 @@ describe("ApplicationEnvironments", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Roll back prod" }));
+    fireEvent.click(screen.getByRole("button", { name: "Roll back to release 5" }));
     expect(screen.getByTestId("migration-failure")).toHaveTextContent("Nothing was rolled back.");
   });
 

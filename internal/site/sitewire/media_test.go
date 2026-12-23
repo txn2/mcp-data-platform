@@ -109,3 +109,26 @@ func TestArchiveSource_ReadsByRange(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "NG", string(body), "only the range asked for is read")
 }
+
+// A file's times are the database's clock's, moved onto this replica's.
+func TestMediaSource_TimesAreReadOnTheDatabasesClock(t *testing.T) {
+	rt, mock := newDB(t)
+	src := mediaSource{store: rt.Store}
+	db := time.Date(2027, 3, 1, 8, 0, 0, 0, time.UTC) // far from this machine's
+	from, until := db.Add(time.Minute), db.Add(time.Hour)
+
+	f, u, err := src.times(t.Context(), &resource.Resource{})
+	require.NoError(t, err)
+	assert.True(t, f.IsZero() && u.IsZero(), "and is not asked for a file with none")
+
+	mock.ExpectQuery("SELECT now").WillReturnRows(sqlmock.NewRows([]string{"now"}).AddRow(db))
+	f, u, err = src.times(t.Context(), &resource.Resource{VisibleFrom: &from, VisibleUntil: &until})
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now().Add(time.Minute), f, 30*time.Second)
+	assert.WithinDuration(t, time.Now().Add(time.Hour), u, 30*time.Second)
+
+	mock.ExpectQuery("SELECT now").WillReturnError(errors.New("down"))
+	_, _, err = src.times(t.Context(), &resource.Resource{VisibleUntil: &until})
+	require.ErrorContains(t, err, "down", "a time that cannot be read serves nothing")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}

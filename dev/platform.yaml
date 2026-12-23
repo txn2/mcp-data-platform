@@ -763,6 +763,9 @@ scripts:
 # Documentation ranges, so a refusal is told from a host that does not answer (#3181).
 egress:
   deny_cidrs: ["203.0.113.0/24", "2001:db8:40::/48"]
+  # The MCP servers and the sign-in service the acceptance suite connects with
+  # automatic registration are on this machine (#3249).
+  oauth_registration_allow_private_cidrs: ["127.0.0.0/8", "::1/128"]
 
 # The file scanner (#3032): the clamd dev/docker-compose.yml runs, which knows
 # the EICAR test file and nothing else.

@@ -293,12 +293,12 @@ func (a *portalAPI) view(ctx context.Context, c *caller, st *site.Site, domains 
 		// Someone who does not manage the site sees the environments they
 		// can open and no other: which private environments exist, and who
 		// they are shared with, is the managers' to know.
-		trimmed := *st
-		if trimmed.Environments, err = a.svc().OpenableEnvironments(ctx, c.actor, st); err != nil {
+		envs, err := a.svc().OpenableEnvironments(ctx, c.actor, st)
+		if err != nil {
 			return SiteView{}, err
 		}
-		st = &trimmed
-		domains = slices.DeleteFunc(slices.Clone(domains), func(d site.Domain) bool { return trimmed.Environment(d.Environment) == nil })
+		st = st.Only(envs)
+		domains = slices.DeleteFunc(slices.Clone(domains), func(d site.Domain) bool { return st.Environment(d.Environment) == nil })
 	}
 	st = withApplications(ctx, st)
 	at := a.svc().Addressing()

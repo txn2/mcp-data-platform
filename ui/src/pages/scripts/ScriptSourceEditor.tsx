@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { SharedCodeNotice } from "./SharedCodeNotice";
 import { Label } from "@/components/ui/label";
 import { CT } from "@/lib/contentType";
+import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { ScriptFlowView } from "./flow/ScriptFlowView";
 import { ScriptChangeDialog } from "./ScriptChangeDialog";
 import { ScriptCodeCard } from "./ScriptCodeCard";
@@ -123,6 +124,7 @@ export function ScriptSourceEditor({
   const library = Boolean(contract.library);
   const current = draft ?? source;
   const changed = current !== (submitted ?? source);
+  useUnsavedChangesGuard(changed);
   const busy =
     save.isPending || validate.isPending || dryRun.isPending || run.isPending;
   const unbound = missingRequired(params, values);

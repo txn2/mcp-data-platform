@@ -65,6 +65,14 @@ export interface Resource {
   // the deployment's rules (#2111). Absent from a server that predates it.
   index_policy?: IndexPolicy;
   index_policy_explicit?: boolean;
+  // When sites show the file (#3253): absent is always, and not ending. Who
+  // opens it here does not change with them.
+  visible_from?: string;
+  visible_until?: string;
+  // The sites that make a page from the file, present only on the detail read
+  // of one that some site does: the ones the reader may see by name, and
+  // whether there are others.
+  on_sites?: { names: string[]; others: boolean };
 }
 
 // ResourceUsage is the audit-derived read activity of a resource. Both counts
@@ -195,6 +203,10 @@ export interface ResourceUpdate {
   // index changes how search indexes the file; the server lowers it to the
   // deployment's ceiling for the folder and records it as chosen (#2111).
   index?: IndexPolicy;
+  // visible_from and visible_until are when sites show the file: an instant
+  // with its zone, or "" to clear it (#3253).
+  visible_from?: string;
+  visible_until?: string;
   // content_type changes the type the file is served as, without new content;
   // the server checks it against the file's bytes and name (#3025).
   content_type?: string;

@@ -69,7 +69,7 @@ An application runs in ordered environments (#2696). `manage_application create`
 
 - `release` lands in the first environment;
 - `promote` with `environment` copies that environment's release to the next one;
-- `rollback` with `environment` moves that environment back one release, or to `to_release`. With no `environment` it rolls back the last, as before.
+- `rollback` with `environment` moves that environment back one release, or to `to_release`. With no `environment` it rolls back the last, as before. **Roll back** on an environment's card asks first (#3550): it names the release it goes back to, who made it, when and its note, and that database migrations applied since are reverted if each can be, or that none is when the schema is shared. The release named is the one sent, whatever was released while the question was open.
 
 The last environment is what `/endpoints/<name>`, the page origin and every schedule or webhook handler naming no environment run. `scripts.released_version` and `portal_assets.released_version` hold its pins, so everything that names no environment behaves as it did before environments. Another environment's endpoints answer at `/environments/<env>/endpoints/<name>/...` with the same binding, access mode and limits, running the version its release pins. An environment running no release answers 404 there. A schedule or webhook handler names the environment its runs execute in with `manage_script handler_environment` (`handler`, `environment`), or the Environment field on the script's handler forms. A queued run records its environment in `script_runs.environment`. Assets are served at the last environment's pins.
 

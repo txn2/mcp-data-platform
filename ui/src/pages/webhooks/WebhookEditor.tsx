@@ -32,6 +32,7 @@ import {
   waitsForPassword,
   windowLength,
 } from "./webhookForm";
+import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { sortOptions } from "@/lib/sortByName";
 
 // WebhookEditor creates a source, or changes one (#1870). The name, the
@@ -80,13 +81,15 @@ function EditorForm({
   onSaved: (name: string) => void;
 }) {
   const creating = source === undefined;
-  const [form, setForm] = useState<WebhookForm>(source ? fromSource(source) : EMPTY_FORM);
+  const [opened] = useState<WebhookForm>(() => (source ? fromSource(source) : EMPTY_FORM));
+  const [form, setForm] = useState<WebhookForm>(opened);
   const [shown, setShown] = useState<string[]>([]);
   const [warned, setWarned] = useState<{ name: string; warnings: string[] } | null>(null);
   const create = useCreateWebhookSource();
   const update = useUpdateWebhookSource(source?.name ?? "");
   const saving = create.isPending || update.isPending;
   const error = (create.error ?? update.error) as Error | null;
+  const release = useUnsavedChangesGuard(warned === null && JSON.stringify(form) !== JSON.stringify(opened));
 
   const set = <K extends keyof WebhookForm>(key: K) => (value: WebhookForm[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -97,8 +100,11 @@ function EditorForm({
     if (found.length > 0) return;
     const body = toInput(form, creating);
     // A save that came back with warnings stays here until they are read.
-    const done = (s: WebhookSource) =>
-      s.warnings?.length ? setWarned({ name: s.name, warnings: s.warnings }) : onSaved(s.name);
+    const done = (s: WebhookSource) => {
+      release();
+      if (s.warnings?.length) setWarned({ name: s.name, warnings: s.warnings });
+      else onSaved(s.name);
+    };
     if (creating) {
       create.mutate(body, { onSuccess: done });
     } else {

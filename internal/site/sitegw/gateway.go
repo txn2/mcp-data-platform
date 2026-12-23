@@ -558,7 +558,10 @@ func (g *Gateway) serveFile(w http.ResponseWriter, r *http.Request, route *site.
 	}
 	h.Set("ETag", `"`+f.SHA256+suffix(enc)+`"`)
 	chunk := strings.HasPrefix(pathSep+f.Path, chunkPrefix) && !strings.HasSuffix(f.Path, ".map")
-	h.Set(hdrCache, cacheFor(route, chunk || sitefingerprint.Has(path.Base(f.Path))))
+	// What a render of content wrote may be gone at the next one, whatever it
+	// is called (#3253).
+	immutable := !f.Rendered() && (chunk || sitefingerprint.Has(path.Base(f.Path)))
+	h.Set(hdrCache, cacheFor(route, immutable, route.ContentUntil, g.now()))
 	content, err := g.open(r.Context(), route.SiteID, cacheKey, key, sizeOf(f, enc))
 	if err != nil {
 		g.unreadable(w, r, err)
@@ -574,15 +577,20 @@ func (g *Gateway) serveFile(w http.ResponseWriter, r *http.Request, route *site.
 // cacheFor is how long a file may be held: for good when its name changes with
 // its content, and otherwise checked each time, or by a shared cache every few
 // seconds where the environment allows one (#2965). No shared cache holds a
-// private address's.
-func cacheFor(route *site.Route, immutable bool) string {
+// private address's, nor any past until, when what is served changes by the
+// clock (#3253); zero is never.
+func cacheFor(route *site.Route, immutable bool, until, now time.Time) string {
+	shared := route.SharedCacheSeconds
+	if !until.IsZero() {
+		shared = min(shared, int(until.Sub(now)/time.Second))
+	}
 	switch {
 	case route.Private:
 		return cachePrivate
 	case immutable:
 		return cacheImmutable
-	case route.SharedCacheSeconds > 0:
-		return "public, max-age=0, s-maxage=" + strconv.Itoa(route.SharedCacheSeconds) + ", must-revalidate"
+	case shared > 0:
+		return "public, max-age=0, s-maxage=" + strconv.Itoa(shared) + ", must-revalidate"
 	}
 	return cacheRevalidate
 }

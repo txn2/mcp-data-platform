@@ -17,13 +17,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatBytes } from "@/lib/format";
 import { ConfigField, ConfigSelect, ConfigToggle } from "./connections/fields";
 import { SettingsCard } from "./panels";
-import {
-  ErrorBanner,
-  SaveButton,
-  SaveFeedbackBanners,
-  UpdatedByMeta,
-  WarningBanner,
-} from "./settingsChrome";
+import { ErrorBanner, SaveButton, SaveFeedbackBanners, UpdatedByMeta, WarningBanner, SettingsWait } from "./settingsChrome";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 
 // The street maps settings section (#2068).
@@ -119,9 +113,7 @@ export function MapsCard() {
       title="Maps"
       description="The basemap a map asset draws streets on. Each region is cut from an OpenStreetMap build into your bucket and served by this deployment, so no map view and no thumbnail calls a third party."
       notices={
-        loadError ? (
-          <ErrorBanner message="The maps settings could not be read." onRetry={() => void refetch()} />
-        ) : data && !data.settings.enabled && data.regions.length > 0 ? (
+        data && !data.settings.enabled && data.regions.length > 0 ? (
           <WarningBanner>
             Maps are off. The regions below are kept in the bucket and are not served, and the maps knowledge
             page tells agents this deployment has no basemap.
@@ -132,12 +124,12 @@ export function MapsCard() {
       action={
         <>
           <UpdatedByMeta updatedBy={data?.settings.updated_by} updatedAt={data?.settings.updated_at} />
-          <SaveButton dirty={dirty} saving={save.isPending} saveSuccess={saveSuccess} onSave={handleSave} />
+          {data && <SaveButton dirty={dirty} saving={save.isPending} saveSuccess={saveSuccess} onSave={handleSave} />}
         </>
       }
     >
       {isLoading || !form || !data ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <SettingsWait failed={!!loadError} onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-6">
           <div className="space-y-4">

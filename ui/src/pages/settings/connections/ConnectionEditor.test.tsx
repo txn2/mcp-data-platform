@@ -7,7 +7,7 @@ vi.mock("@/api/admin/hooks", () => ({
   useConnectionKindKeys: () => ({ data: ["endpoint", "auth_mode", "credential", "oauth_token_url", "oauth_client_id"] }),
 }));
 vi.mock("./useConnectionForm", () => ({ useConnectionForm: () => h.form }));
-vi.mock("./GatewayConfigForm", () => ({ GatewayConfigForm: () => <div /> }));
+vi.mock("./GatewayConfigForm", () => ({ GatewayConfigForm: ({ endpointRefused }: { endpointRefused?: boolean }) => <div>{endpointRefused && "endpoint marked"}</div> }));
 vi.mock("@/components/MarkdownEditor", () => ({ MarkdownEditor: () => <div /> }));
 
 import { ConnectionEditor } from "./ConnectionEditor";
@@ -15,7 +15,7 @@ import { ConnectionEditor } from "./ConnectionEditor";
 const base = {
   isCreate: false, kind: "mcp", setKind: vi.fn(), name: "vendor-tools", setName: vi.fn(), nameValid: true,
   description: "", setDescription: vi.fn(), updateConfig: vi.fn(), isConfigValid: true, saveSuccess: false,
-  saveError: null, saveWarnings: [], handleSave: vi.fn(), isPending: false,
+  saveError: null, saveRefusal: null, saveWarnings: [], handleSave: vi.fn(), isPending: false,
 };
 
 function show(form: Record<string, unknown>) {
@@ -46,5 +46,17 @@ describe("ConnectionEditor keys (#3248)", () => {
   it("shows any other refusal as it was written", () => {
     show({ configObj: {}, saveError: "failed to save connection instance" });
     expect(screen.getByRole("alert").textContent).toBe("failed to save connection instance");
+  });
+});
+
+describe("ConnectionEditor registration refusals (#3249)", () => {
+  it.each([
+    ["registration-not-offered", "This server does not register clients by itself", true],
+    ["registration-not-trusted", "The server's sign-in details can't be trusted", false],
+    ["registration-failed", "The platform could not register with this server", false],
+  ])("titles %s and keeps the server's own sentence", (saveRefusal, title, marked) => {
+    show({ configObj: {}, saveError: "mcp.vendor.example.com answered 503.", saveRefusal });
+    expect(screen.getByRole("alert").textContent).toBe(`${title}mcp.vendor.example.com answered 503.`);
+    expect(screen.queryByText("endpoint marked") !== null).toBe(marked);
   });
 });

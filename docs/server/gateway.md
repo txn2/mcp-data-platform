@@ -89,11 +89,58 @@ Two grants are supported:
 
 **`client_credentials`** — set `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, and `oauth_scope`. The platform fetches a token on first use and refreshes automatically as it expires. No human interaction required.
 
-**`authorization_code`** — adds `oauth_authorization_url` and uses PKCE (RFC 7636). After saving the connection, click **Connect** in the admin portal. The browser is redirected to the upstream, you sign in, and the upstream redirects back to `/api/v1/admin/oauth/callback` with an authorization code. The platform exchanges the code for an access token + refresh token, encrypts both at rest, and persists them.
+**`authorization_code`** — adds `oauth_authorization_url` and uses PKCE (RFC 7636), or takes every address and the client from the server with [automatic registration](#automatic-registration). After saving the connection, click **Connect** in the admin portal. The browser is redirected to the upstream, you sign in, and the upstream redirects back to `/api/v1/admin/oauth/callback` with an authorization code. The platform exchanges the code for an access token + refresh token, encrypts both at rest, and persists them.
 
 Once connected, the refresh token keeps the access token alive without further interaction — including for cron jobs and scheduled prompts running at 3 a.m. The platform reauthorizes silently every time the access token expires. Operators only need to click Connect again if the upstream invalidates the refresh token.
 
 The OAuth token row lives in `gateway_oauth_tokens` (migration `000035`). When `ENCRYPTION_KEY` is set, both `access_token` and `refresh_token` are encrypted with AES-256-GCM. Without an encryption key, tokens are stored in plaintext and the admin UI surfaces a warning.
+
+#### Automatic registration
+
+With `oauth_registration: automatic` the platform registers itself with the server's sign-in service when the connection is saved, so an `authorization_code` connection needs only its endpoint (#3249). It is the default for a new OAuth connection in the admin portal.
+
+```json
+{
+  "config": {
+    "endpoint": "https://mcp.vendor.example.com/mcp",
+    "auth_mode": "oauth",
+    "oauth_grant": "authorization_code",
+    "oauth_registration": "automatic"
+  }
+}
+```
+
+On save the platform:
+
+1. reads the server's resource metadata (RFC 9728) and the metadata of the authorization server it names (RFC 8414);
+2. uses its own client metadata document where that server accepts one, and registers a client (RFC 7591) otherwise;
+3. stores the sign-in addresses, the client and who registered it when.
+
+An administrator then clicks **Connect** and signs in. PKCE is always used.
+
+| Key | Written by | Meaning |
+|-----|------------|---------|
+| `oauth_registration` | you | `automatic`, or left out to enter a client id and secret. |
+| `oauth_scope` | you, optional | Empty requests the scopes the server lists. `offline_access` is not added for you: enter the scopes if the server lists none and needs it for a refresh token. |
+| `tls_ca_bundle_pem` | you, optional | Certificates to trust beside the system's, for a server a private authority signed. |
+| `oauth_registration_details` | the platform | The authorization server, when it registered, and who saved it. A value you send is ignored. |
+| `oauth_registration_access_token` | the platform | What the client is deleted with. Encrypted at rest and read back as `[REDACTED]`. A value you send is ignored. |
+
+**Saving again** with the same endpoint keeps the client. A changed endpoint registers a new one, deletes the old one and its sign-in. Deleting the connection deletes its client too, where the server allows that.
+
+**Registering again** is for a server that forgot the client: `POST /api/v1/admin/connections/mcp/{name}/register-oauth`, or **Register again** on the connection's page. The connection's calls fail until someone signs in again. A connection with a client entered by hand answers `409`.
+
+**The metadata document** is `GET /oauth/client-metadata.json`, public, and holds the platform's name, its callback address and its grant types. It is served only when `portal.public_base_url` is an `https` address; without one the platform registers.
+
+A save that cannot register answers `400`, stores nothing and has one of these problem types, under `urn:mcp-data-platform:problem:`:
+
+| Type | Meaning |
+|------|---------|
+| `registration-not-offered` | The server registers nobody and accepts no metadata document. Register the platform with the vendor, and enter the client id and secret. |
+| `registration-not-trusted` | The server's details contradict each other, name an address that is not `https` or is inside the network, or offer no S256 PKCE. |
+| `registration-failed` | The server could not be reached or refused the registration. The message has the host and the status, never the server's own text. |
+
+Every address in the server's metadata is checked before use, redirects included; see [Refused Address Ranges](configuration.md#refused-address-ranges) for a server inside your network. A connection declared in the platform configuration file cannot register itself.
 
 #### Salesforce Hosted MCP
 

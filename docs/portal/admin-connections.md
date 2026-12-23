@@ -98,11 +98,13 @@ The **+ Add Connection** form for kind `mcp` exposes:
 - **Credential** (bearer/api_key) — encrypted at rest with `ENCRYPTION_KEY`.
 - **OAuth fields** (when `auth_mode=OAuth 2.1`):
    - **Grant type** — `client_credentials` (machine-to-machine) or `authorization_code + PKCE (browser sign-in)` for upstreams like Salesforce Hosted MCP that require human sign-in.
+   - **Client** — for `authorization_code`: **Register automatically**, the default for a new connection, or **Client id and secret** for a server where you registered the platform yourself (#3249). With the first there is no address, client id or secret to enter: the platform reads them from the server when you save.
    - **Authorization URL** — appears only for `authorization_code`; e.g. `https://login.salesforce.com/services/oauth2/authorize`.
    - **Token URL** — OAuth token endpoint.
    - **Client ID / Client Secret** — from the upstream's OAuth app registration.
    - **Scope** — for `authorization_code`, include `refresh_token` so cron jobs and scheduled prompts survive access-token expiry.
 - **Connect timeout** / **Call timeout** — bounds the dial + tool-call durations.
+- **CA bundle (PEM)** — certificates to trust beside the system's, for a server a private authority signed.
 
 After saving an `authorization_code` connection, the right pane shows an
 amber **Not connected** banner with a **Connect** button.
@@ -128,6 +130,14 @@ refresh token, so cron jobs and scheduled prompts run untouched until
 the upstream invalidates the refresh token. Click **Reconnect** to
 re-authorize manually if needed; click **Refresh now** to force an
 immediate refresh.
+
+#### A client the platform registered
+
+A save the server refuses to register for stores nothing and says why: **This server does not register clients by itself** means you register the platform with the vendor and choose **Client id and secret**; **The server's sign-in details can't be trusted** means its published details contradict each other or name an address the platform refuses.
+
+After saving, the OAuth status card shows how the client is known (**Registered automatically**, or **Identified by the platform's metadata document**), when it was registered and by whom, the sign-in service, and the client id. **Needs sign-in** goes away once you click **Connect** and sign in.
+
+**Register again** asks first, then registers a new client and forgets the old one with its sign-in: the connection stops working until you sign in again. Use it when the card says **The sign-in service no longer knows this client** or that the client's secret has expired. Saving the connection does not register again unless its endpoint changed.
 
 ### HTTP Connections: the OAuth 2.1 block
 

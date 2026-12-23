@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/brandingapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	httpswagger "github.com/swaggo/http-swagger/v2"
@@ -36,6 +37,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/notification/smtp"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -139,6 +141,9 @@ type Deps struct {
 	MCPServer           *mcp.Server
 	AuditQuerier        AuditQuerier
 	AuditMetricsQuerier AuditMetricsQuerier
+	// AuditLogger records each export of audit events (#3557). nil records
+	// none.
+	AuditLogger middleware.AuditLogger
 	// SessionViewer reads sessions off the audit log: the same history
 	// AuditQuerier serves, grouped by the session id every event already
 	// carries. nil leaves the /api/v1/admin/sessions routes unregistered.
@@ -232,6 +237,10 @@ type Deps struct {
 	// this registry. New connection kinds register here at startup —
 	// they do NOT add parallel handler files or token stores.
 	OAuthKinds OAuthKindHandlers
+	// ClientRegistration registers an mcp connection's OAuth client with the
+	// server's own authorization server (#3249). nil registers none, and a
+	// connection saved for it keeps waiting for a client.
+	ClientRegistration *connregister.Service
 	// AuthEvents writes the durable per-connection OAuth-lifecycle
 	// audit trail (connect, refresh, rotation, revocation, deletion).
 	// nil disables event writes — the admin endpoints still work; the

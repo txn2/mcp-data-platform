@@ -11,6 +11,7 @@ import {
   sortDirection,
   sortFolders,
 } from "./model";
+import { folderName } from "../parts/pathRules";
 
 const folders = [
   { path: "data", count: 3, updated_at: "2026-09-01T00:00:00Z" },
@@ -68,8 +69,9 @@ describe("a Shift-click range", () => {
 
 describe("small words", () => {
   it("names a new folder that is not taken", () => {
-    expect(freshFolderName([])).toBe("New folder");
-    expect(freshFolderName(["New folder", "New folder 2"])).toBe("New folder 3");
+    expect(freshFolderName([])).toBe("new-folder");
+    expect(folderName(freshFolderName([]))).toBe("new-folder");
+    expect(freshFolderName(["new-folder", "new-folder-2"])).toBe("new-folder-3");
   });
 
   it("dates a change relative to now, then by the calendar", () => {

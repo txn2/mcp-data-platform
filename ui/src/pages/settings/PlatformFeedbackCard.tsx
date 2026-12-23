@@ -15,12 +15,12 @@ import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { SettingsCard } from "./panels";
 import { WhoIsTold } from "./WhoIsTold";
 import {
-  ErrorBanner,
   ReadOnlyBanner,
   SaveButton,
   SaveFeedbackBanners,
   UpdatedByMeta,
   WarningBanner,
+  SettingsWait,
 } from "./settingsChrome";
 
 // PlatformFeedbackCard is whether agents may report what the platform could
@@ -88,19 +88,19 @@ export function PlatformFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
       icon={MessageSquareWarning}
       title="Platform feedback"
       description="What agents report the platform could not do for them, and what they propose would make them faster or more capable. Agents are prompted after a refusal, a missing tool or parameter, a script gate, or a pattern of repeated calls. Posts go to who is chosen here, for whoever runs the platform."
-      notices={<Notices view={view} isReadOnly={isReadOnly} loadFailed={!!error} onRetry={() => void refetch()} />}
+      notices={<Notices view={view} isReadOnly={isReadOnly} />}
       feedback={<SaveFeedbackBanners saveError={d.saveError} dirty={d.dirty} />}
       action={
         <>
           <UpdatedByMeta updatedBy={view?.updated_by} updatedAt={view?.updated_at} />
-          {!isReadOnly && (
+          {!isReadOnly && view && (
             <SaveButton dirty={d.dirty} saving={d.saving} saveSuccess={d.saveSuccess} onSave={d.handleSave} />
           )}
         </>
       }
     >
       {isLoading || !view ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <SettingsWait failed={!!error} onRetry={() => void refetch()} />
       ) : (
         <PlatformFeedbackForm form={d.form} isReadOnly={isReadOnly} onEdit={d.edit} />
       )}
@@ -109,17 +109,13 @@ export function PlatformFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
 }
 
 // Notices says why the section is not doing its job: on with nowhere to send,
-// read-only, or not loaded.
+// or read-only.
 function Notices({
   view,
   isReadOnly,
-  loadFailed,
-  onRetry,
 }: {
   view?: PlatformFeedbackSettingsView;
   isReadOnly: boolean;
-  loadFailed: boolean;
-  onRetry: () => void;
 }) {
   const to = recipientsOf(view?.recipients);
   const nobody = !!view?.enabled && to.people.length + to.personas.length + to.channels.length === 0;
@@ -131,7 +127,6 @@ function Notices({
         </WarningBanner>
       )}
       {isReadOnly && <ReadOnlyBanner />}
-      {loadFailed && <ErrorBanner message="Failed to load the platform feedback settings." onRetry={onRetry} />}
     </>
   );
 }

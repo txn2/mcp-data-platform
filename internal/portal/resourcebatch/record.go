@@ -35,6 +35,10 @@ type Record struct {
 	UploadedBy       string    `json:"uploaded_by,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// VisibleFrom and VisibleUntil are when sites show the file (#3253),
+	// absent for always.
+	VisibleFrom  *time.Time `json:"visible_from,omitempty"`
+	VisibleUntil *time.Time `json:"visible_until,omitempty"`
 	// Attributes is the file's attribute groups as the caller sees them
 	// (#3157), on a get and not on a list.
 	Attributes any `json:"attributes,omitempty"`
@@ -59,6 +63,8 @@ func RecordOf(res *resource.Resource) *Record {
 		UploadedBy:       res.UploaderEmail,
 		CreatedAt:        res.CreatedAt,
 		UpdatedAt:        res.UpdatedAt,
+		VisibleFrom:      res.VisibleFrom,
+		VisibleUntil:     res.VisibleUntil,
 	}
 }
 

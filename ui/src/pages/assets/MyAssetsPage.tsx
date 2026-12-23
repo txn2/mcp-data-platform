@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Asset } from "@/api/portal/types";
 import { AssetPreviewModal } from "@/components/AssetPreviewModal";
 import { AssetsTabs } from "@/components/AssetsTabs";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { InfiniteFooter } from "@/components/InfiniteFooter";
 import {
   DEFAULT_ASSET_SORT,
@@ -204,6 +205,19 @@ function Results({
       <p className="py-12 text-center text-sm text-muted-foreground">
         {browse.searching ? "Searching..." : "Loading..."}
       </p>
+    );
+  }
+
+  if (browse.loadFailed) {
+    return (
+      <LoadFailed
+        title={
+          browse.searching
+            ? "The search could not be run"
+            : `${scope === "shared" ? "The assets shared with you" : "Your assets"} could not be loaded`
+        }
+        onRetry={browse.retry}
+      />
     );
   }
 

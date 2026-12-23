@@ -1,4 +1,5 @@
 import type { Prompt } from "@/api/admin/types";
+import { openingArguments } from "../promptArguments";
 
 // The admin prompt editor's form model, kept out of the dialog so the shape,
 // its defaults, and the lifecycle rule it obeys are stated once.
@@ -10,6 +11,7 @@ export interface FormData {
   display_name: string;
   description: string;
   content: string;
+  arguments: Prompt["arguments"];
   category: string;
   scope: Prompt["scope"];
   personas: string;
@@ -25,6 +27,7 @@ export const emptyForm: FormData = {
   display_name: "",
   description: "",
   content: "",
+  arguments: [],
   category: "",
   scope: "global",
   personas: "",
@@ -43,6 +46,7 @@ export function formFromPrompt(p: Prompt): FormData {
     display_name: p.display_name,
     description: p.description,
     content: p.content,
+    arguments: openingArguments(p),
     category: p.category,
     scope: p.scope,
     personas: (p.personas ?? []).join(", "),

@@ -3,10 +3,13 @@ package portal
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
 // TestManageResourceIndexReachesTheWriter is #2111 at the tool: the writer's
@@ -101,6 +104,42 @@ func TestManageResourceUpdate(t *testing.T) {
 		require.True(t, result.IsError)
 		assert.Contains(t, errText(t, result), "global scope")
 	})
+}
+
+// When sites show a file is set by create and update (#3253), and an action
+// that does not set it says so.
+func TestManageResourceTimes(t *testing.T) {
+	from, none := "2027-03-01T08:00:00-08:00", ""
+	tk, w := resourceToolkit(t)
+	at := time.Date(2027, 3, 1, 16, 0, 0, 0, time.UTC)
+	w.existing = &resource.Resource{ID: "res1", Filename: "post.json", MIMEType: "application/json", VisibleFrom: &at}
+	out := decodeResourceOutput(t, callResource(t, tk, manageResourceInput{
+		Action: resourceActionUpdate, Reference: "mcp:resource:res1", VisibleFrom: &from, VisibleUntil: &none,
+	}))
+	assert.Equal(t, []*string{&from, &none}, []*string{w.updated.VisibleFrom, w.updated.VisibleUntil})
+	assert.Equal(t, &at, out.VisibleFrom)
+	assert.Nil(t, out.VisibleUntil)
+
+	create := manageResourceInput{
+		Action: resourceActionCreate, Filename: "post.json", Path: "posts", DisplayName: "Post", Description: "A post",
+		ContentType: "application/json", Content: "{}", VisibleFrom: &from,
+	}
+	require.False(t, callResource(t, tk, create).IsError)
+	assert.Equal(t, &from, w.created.VisibleFrom)
+	w.located, create.IfExists = w.existing, ifExistsReplace
+	require.False(t, callResource(t, tk, create).IsError)
+	assert.Equal(t, &from, w.replaced.VisibleFrom, "a create over the file there sets the time it names")
+
+	for _, in := range []manageResourceInput{
+		{Action: resourceActionReplace, Reference: "mcp:resource:res1", Content: "{}", VisibleFrom: &from},
+		{Action: resourceActionMove, Reference: "mcp:resource:res1", Path: "posts", VisibleUntil: &none},
+		{Action: resourceActionUpdate, Path: "posts", Description: "Posts", VisibleFrom: &from},
+	} {
+		res := callResource(t, tk, in)
+		require.True(t, res.IsError, in.Action)
+		assert.Contains(t, errText(t, res), "visible_from")
+	}
+	assert.Empty(t, w.described)
 }
 
 // TestManageResourceDescribesAFolder: an update naming a path and no

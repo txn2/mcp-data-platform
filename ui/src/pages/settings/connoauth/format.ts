@@ -43,6 +43,26 @@ export function formatRelative(iso: string): string {
   return `${days}d ${suffix}`;
 }
 
+// formatDateTime renders an ISO-8601 timestamp as a date and a time of day.
+export function formatDateTime(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  return at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// formatInWords renders an ISO-8601 timestamp from now, spelled out: "3 minutes
+// ago", "in 57 minutes".
+export function formatInWords(iso: string): string {
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return iso;
+  const minutes = Math.round((at - Date.now()) / 60_000);
+  const words = new Intl.RelativeTimeFormat("en");
+  if (Math.abs(minutes) < 60) return words.format(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return words.format(hours, "hour");
+  return words.format(Math.round(hours / 24), "day");
+}
+
 // describeVerdictCode translates the short reason codes stored in event detail
 // into honest one-line labels. The backend currently stores `refresh_expired`
 // and `no_refresh_token` for verdicts the platform reached without contacting

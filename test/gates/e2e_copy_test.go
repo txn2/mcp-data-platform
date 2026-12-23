@@ -41,7 +41,12 @@ test("owner", async ({ page }) => {
   const words = (await page.textContent("main"))?.split(/\s+/);
   await expect(page.getByText("Alex Morgan")).toBeVisible();
   await page.getByRole("button", { name: /Open/ }).click();
+  await expect(page.getByText("Each address needs a rule")).toBeVisible();
 });
+`
+	addresses = `export function Addresses() {
+  return <p>Each address needs a rule. A site needs a sign-in.</p>;
+}
 `
 )
 
@@ -63,6 +68,18 @@ func TestE2ECopyCheck(t *testing.T) {
 				`ui/e2e/interactive/owner.spec.ts:4: /only person who sees it/ matches "Its owner is the only person who sees it."`,
 				"ui/src/pages/Owner.tsx no longer has",
 			}},
+		},
+		{
+			name: "a sentence reworded after the part a spec reads is listed, not failed",
+			files: map[string]string{"ui/src/pages/Addresses.tsx": strings.Replace(addresses,
+				"A site needs a sign-in.", "Anyone can open a site.", 1)},
+			pass: true, want: []string{`ui/e2e/interactive/owner.spec.ts:10: "Each address needs a rule" matches`}, mustNot: []string{fail},
+		},
+		{
+			name: "a sentence whose part a spec reads was reworded fails",
+			files: map[string]string{"ui/src/pages/Addresses.tsx": strings.Replace(addresses,
+				"Each address needs a rule.", "Add a rule for each address.", 1)},
+			want: []string{fail, `ui/e2e/interactive/owner.spec.ts:10: "Each address needs a rule" matches`},
 		},
 		{
 			name:  "copy a file lost but another still shows is listed, not failed",
@@ -128,6 +145,7 @@ func TestE2ECopyCheck(t *testing.T) {
 				"ui/src/pages/Owner.tsx":             ownerPage,
 				"ui/src/pages/Kind.tsx":              kindFilter,
 				"ui/src/pages/Delete.tsx":            deleteButton,
+				"ui/src/pages/Addresses.tsx":         addresses,
 				"ui/src/pages/Empty.tsx":             "export const empty = <p>Nothing here yet, and nothing shared.</p>;\n",
 				"ui/src/pages/Print.tsx":             "export const print = <p>Open the print dialog and save a PDF</p>;\n",
 				"ui/src/pages/Inspector.tsx":         "export const open = <Button label=\"Open\" />;\n",

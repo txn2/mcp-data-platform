@@ -9,12 +9,12 @@ import { Label } from "@/components/ui/label";
 import { SettingsCard } from "./panels";
 import { WhoIsTold } from "./WhoIsTold";
 import {
-  ErrorBanner,
   ReadOnlyBanner,
   SaveButton,
   SaveFeedbackBanners,
   UpdatedByMeta,
   WarningBanner,
+  SettingsWait,
 } from "./settingsChrome";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 
@@ -98,17 +98,13 @@ function useListDraft(view: GeneralFeedbackView | undefined) {
 }
 
 // ListNotices states why the section cannot do its job: the saved list
-// reaches nobody, the settings are read-only, or the list did not load.
+// reaches nobody, or the settings are read-only.
 function ListNotices({
   view,
   isReadOnly,
-  loadFailed,
-  onRetry,
 }: {
   view: GeneralFeedbackView | undefined;
   isReadOnly: boolean;
-  loadFailed: boolean;
-  onRetry: () => void;
 }) {
   return (
     <>
@@ -116,12 +112,6 @@ function ListNotices({
         <NobodyWarning view={view} />
       )}
       {isReadOnly && <ReadOnlyBanner />}
-      {loadFailed && (
-        <ErrorBanner
-          message="Failed to load the General feedback list."
-          onRetry={onRetry}
-        />
-      )}
     </>
   );
 }
@@ -143,8 +133,6 @@ export function GeneralFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
         <ListNotices
           view={view}
           isReadOnly={isReadOnly}
-          loadFailed={!!loadError}
-          onRetry={() => void refetch()}
         />
       }
       feedback={<SaveFeedbackBanners saveError={d.saveError} dirty={d.dirty} />}
@@ -157,7 +145,7 @@ export function GeneralFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
             updatedBy={view?.updated_by}
             updatedAt={view?.updated_at}
           />
-          {!isReadOnly && (
+          {!isReadOnly && view && (
             <SaveButton
               dirty={d.dirty}
               saving={d.saving}
@@ -169,7 +157,7 @@ export function GeneralFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
       }
     >
       {isLoading || !view ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <SettingsWait what="The people to tell" failed={!!loadError} onRetry={() => void refetch()} />
       ) : (
         <ListForm
           form={d.form}

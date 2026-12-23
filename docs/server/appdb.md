@@ -485,7 +485,7 @@ One replica at a time (advisory lock 4713210404) samples every application datab
 
 ### Maintenance
 
-`POST .../maintenance` with `{"command": "analyze" | "vacuum" | "vacuum_full" | "reindex", "table": "schema.table", "timeout_seconds": 600}` runs `ANALYZE`, `VACUUM (ANALYZE)`, `VACUUM (FULL, ANALYZE)` (an ACCESS EXCLUSIVE lock on the table while it is rewritten) or `REINDEX TABLE CONCURRENTLY` outside a transaction as the connection's own login, under a 5 second `lock_timeout`, one statement through the extended protocol. `vacuum_full` and `reindex` need a table. Any other command, creating or dropping an index among them, is refused naming `manage_schema`.
+`POST .../maintenance` with `{"command": "analyze" | "vacuum" | "vacuum_full" | "reindex", "table": "schema.table", "timeout_seconds": 600}` runs `ANALYZE`, `VACUUM (ANALYZE)`, `VACUUM (FULL, ANALYZE)` (an ACCESS EXCLUSIVE lock on the table while it is rewritten) or `REINDEX TABLE CONCURRENTLY` outside a transaction as the connection's own login, under a 5 second `lock_timeout`, one statement through the extended protocol. `vacuum_full` and `reindex` need a table. In the portal **Vacuum full** asks first, naming the table and the connection (#3550). Any other command, creating or dropping an index among them, is refused naming `manage_schema`.
 
 A script runs the same commands with `platform.maintain(connection, command, table=None)` (`analyze`, `vacuum`, `vacuum_full`, `reindex`), for the administrator persona and the personas the connection's `schema_apply_personas` names; any other persona's run fails naming the grant. It is refused in a draft.
 

@@ -4,13 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
-	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 // Limits on what a person writes.
@@ -19,6 +20,27 @@ const (
 	maxText   = 100_000
 	maxReason = 500
 )
+
+// Writer changes work items as one person, for one call: the projects they
+// open are read when it is made, and every item it changes is checked against
+// them (#3263). It is never kept past the call that made it, so a person taken
+// off a team is refused on their next one.
+type Writer struct {
+	s *Service
+	r *reader
+	// epics is the epics new items were placed in, by what named them. Whether
+	// one still takes work is read again under its lock when an item is added.
+	epics map[[2]string]*Epic
+}
+
+// Writing is a Writer for actor.
+func (s *Service) Writing(ctx context.Context, actor project.Actor) (*Writer, error) {
+	r, err := s.readable(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	return &Writer{s: s, r: r, epics: map[[2]string]*Epic{}}, nil
+}
 
 // ItemInput is a new work item.
 type ItemInput struct {
@@ -61,77 +83,6 @@ type ItemChange struct {
 
 // textChange reports whether the change edits the text.
 func (c *ItemChange) textChange() bool { return c.Title != nil || c.Text != nil }
-
-// CreateItem adds a work item to an epic. Member or Lead.
-func (s *Service) CreateItem(ctx context.Context, actor project.Actor, in ItemInput) (*Item, error) {
-	r, err := s.readable(ctx, actor)
-	if err != nil {
-		return nil, err
-	}
-	epic, err := s.placeFor(ctx, r, in.Project, in.Epic)
-	if err != nil {
-		return nil, err
-	}
-	if !r.writes(epic.Project) {
-		return nil, viewerRefusal(epic.ProjectName)
-	}
-	title, text, err := s.checkText(ctx, in.Title, in.Text, true)
-	if err != nil {
-		return nil, err
-	}
-	v := values{state: in.State, assignee: in.Assignee, due: in.Due, reason: in.BlockedReason, blockedBy: in.BlockedBy, outcome: in.Outcome}
-	if v.state == "" {
-		v.state = StateBacklog
-	}
-	if err := s.checkValues(ctx, r, itemAt{project: epic.Project}, &v, values{}); err != nil {
-		return nil, err
-	}
-	id := knowledgepage.NewID()
-	if err := s.addItem(ctx, page{id: id, project: epic.Project, kind: KindItem, title: title, body: text, by: actor.Email, epic: epic.ID}, v); err != nil {
-		return nil, err
-	}
-	return s.item(ctx, r, id, true)
-}
-
-// addItem writes a new work item, its values and its history.
-func (s *Service) addItem(ctx context.Context, p page, v values) error {
-	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
-		if err := takesWork(ctx, tx, p.epic); err != nil {
-			return nil, err
-		}
-		n, err := next(ctx, tx, p.project)
-		if err != nil {
-			return nil, err
-		}
-		p.number = n
-		if err := insert(ctx, tx, p); err != nil {
-			return nil, err
-		}
-		if err := v.write(ctx, tx, pageWrite{page: p.id, by: p.by}, values{}); err != nil {
-			return nil, err
-		}
-		base := projectevent.Event{Project: p.project, Actor: p.by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: p.id}
-		created := base
-		created.Action, created.To = projectevent.WorkCreated, v.state
-		return append([]projectevent.Event{created}, assignedOnCreate(base, v)...), nil
-	})
-}
-
-// assignedOnCreate is the history of a new item's assignee and due date.
-func assignedOnCreate(base projectevent.Event, v values) []projectevent.Event {
-	out := []projectevent.Event{}
-	if v.assignee != "" {
-		e := base
-		e.Action, e.To = projectevent.WorkAssigned, v.assignee
-		out = append(out, e)
-	}
-	if v.due != "" {
-		e := base
-		e.Action, e.To = projectevent.WorkDue, v.due
-		out = append(out, e)
-	}
-	return out
-}
 
 // placeFor is the epic a new item goes in: the one named, or the project's
 // active ongoing epic.
@@ -279,12 +230,18 @@ func closed(v *values) error {
 	return nil
 }
 
-// UpdateItem changes a work item. Member or Lead; a Viewer is refused.
+// UpdateItem changes a work item, as Writer.UpdateItem does.
 func (s *Service) UpdateItem(ctx context.Context, actor project.Actor, ref, in string, c ItemChange) (*Item, error) {
-	r, err := s.readable(ctx, actor)
+	w, err := s.Writing(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
+	return w.UpdateItem(ctx, ref, in, c)
+}
+
+// UpdateItem changes a work item. Member or Lead; a Viewer is refused.
+func (w *Writer) UpdateItem(ctx context.Context, ref, in string, c ItemChange) (*Item, error) {
+	s, r := w.s, w.r
 	f, err := s.locate(ctx, r, ref, in)
 	if err != nil {
 		return nil, err
@@ -490,4 +447,204 @@ func (s *Service) endRank(ctx context.Context, projectID string) (*float64, erro
 		return nil, fmt.Errorf("read work order: %w", err)
 	}
 	return &rank, nil
+}
+
+// Changed is what one of several changes to work items came to: the item, or
+// why it was refused.
+type Changed struct {
+	Item *Item
+	Err  error
+}
+
+// newItem is a checked work item not yet written, and its place among the
+// ones asked for.
+type newItem struct {
+	at int
+	page
+	values values
+}
+
+// CreateItem adds a work item to an epic. Member or Lead.
+func (s *Service) CreateItem(ctx context.Context, actor project.Actor, in ItemInput) (*Item, error) {
+	w, err := s.Writing(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	made := w.CreateItems(ctx, []ItemInput{in})[0]
+	return made.Item, made.Err
+}
+
+// CreateItems adds each of list and answers each one's result in its place:
+// one refused leaves the others as they would be without it. Member or Lead.
+func (w *Writer) CreateItems(ctx context.Context, list []ItemInput) []Changed {
+	out := make([]Changed, len(list))
+	ready := make([]newItem, 0, len(list))
+	for i, in := range list {
+		if in.BlockedBy != "" {
+			// It may wait on an item earlier in the list, which has its number
+			// only once it is written.
+			w.add(ctx, ready, out)
+			ready = ready[:0]
+		}
+		n, err := w.check(ctx, in)
+		if err != nil {
+			out[i].Err = err
+			continue
+		}
+		n.at = i
+		ready = append(ready, *n)
+	}
+	w.add(ctx, ready, out)
+	return out
+}
+
+// check is in as an item ready to write.
+func (w *Writer) check(ctx context.Context, in ItemInput) (*newItem, error) {
+	epic, err := w.placeFor(ctx, in.Project, in.Epic)
+	if err != nil {
+		return nil, err
+	}
+	if !w.r.writes(epic.Project) {
+		return nil, viewerRefusal(epic.ProjectName)
+	}
+	title, text, err := w.s.checkText(ctx, in.Title, in.Text, true)
+	if err != nil {
+		return nil, err
+	}
+	v := values{state: in.State, assignee: in.Assignee, due: in.Due, reason: in.BlockedReason, blockedBy: in.BlockedBy, outcome: in.Outcome}
+	if v.state == "" {
+		v.state = StateBacklog
+	}
+	if err := w.s.checkValues(ctx, w.r, itemAt{project: epic.Project}, &v, values{}); err != nil {
+		return nil, err
+	}
+	return &newItem{id: w.s.newID(), project: epic.Project, title: title, body: text, epic: epic.ID, values: v}, nil
+}
+
+// placeFor is the epic a new item goes in, read once for the entries that
+// name the same one.
+func (w *Writer) placeFor(ctx context.Context, projectID, epicRef string) (*Epic, error) {
+	k := [2]string{projectID, epicRef}
+	if e, ok := w.epics[k]; ok {
+		return e, nil
+	}
+	e, err := w.s.placeFor(ctx, w.r, projectID, epicRef)
+	if err != nil {
+		return nil, err
+	}
+	w.epics[k] = e
+	return e, nil
+}
+
+// add writes ready in one transaction and answers each item in out. When that
+// is refused, as when one of their epics was closed meanwhile, each is written
+// alone, so the refusal reaches only the items it is about.
+func (w *Writer) add(ctx context.Context, ready []newItem, out []Changed) {
+	if len(ready) == 0 {
+		return
+	}
+	if err := w.s.addItems(ctx, w.r.actor.Email, ready); err != nil {
+		if len(ready) == 1 {
+			out[ready[0].at].Err = err
+			return
+		}
+		for i := range ready {
+			w.add(ctx, ready[i:i+1], out)
+		}
+		return
+	}
+	w.read(ctx, ready, out)
+}
+
+// read answers each item written with how it now reads.
+func (w *Writer) read(ctx context.Context, written []newItem, out []Changed) {
+	ids := make([]string, len(written))
+	for i, n := range written {
+		ids[i] = n.id
+	}
+	list, err := w.s.items(ctx, w.r, ItemFilter{IDs: ids, Body: true})
+	byID := make(map[string]*Item, len(list))
+	for i := range list {
+		byID[list[i].ID] = &list[i]
+	}
+	for _, n := range written {
+		it, ok := byID[n.id]
+		switch {
+		case err != nil:
+			out[n.at].Err = err
+		case !ok:
+			out[n.at].Err = &NotFoundError{Ref: n.id}
+		default:
+			out[n.at].Item = it
+		}
+	}
+}
+
+// addItems writes new work items, their values and their history. Epics are
+// locked in the order of their ids, so two calls adding to the same ones wait
+// for each other rather than deadlock.
+func (s *Service) addItems(ctx context.Context, by string, list []newItem) error {
+	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		epics, perProject := map[string]bool{}, map[string]int{}
+		for _, n := range list {
+			epics[n.epic] = true
+			perProject[n.project]++
+		}
+		for _, id := range slices.Sorted(maps.Keys(epics)) {
+			if err := takesWork(ctx, tx, id); err != nil {
+				return nil, err
+			}
+		}
+		number, err := numbers(ctx, tx, perProject)
+		if err != nil {
+			return nil, err
+		}
+		added := pages{kind: KindItem, by: by, list: make([]page, len(list))}
+		start := []held{}
+		events := []projectevent.Event{}
+		for i, n := range list {
+			n.number = number[n.project]
+			number[n.project]++
+			added.list[i] = n.page
+			start = append(start, n.values.held(n.id)...)
+			events = append(events, n.created(by)...)
+		}
+		if err := insert(ctx, tx, added); err != nil {
+			return nil, err
+		}
+		return events, setValues(ctx, tx, by, start)
+	})
+}
+
+// numbers takes as many item numbers in each project as it gains items, and is
+// the first of each.
+func numbers(ctx context.Context, tx *sql.Tx, perProject map[string]int) (map[string]int, error) {
+	first := make(map[string]int, len(perProject))
+	for _, id := range slices.Sorted(maps.Keys(perProject)) {
+		n, err := next(ctx, tx, id, perProject[id])
+		if err != nil {
+			return nil, err
+		}
+		first[id] = n
+	}
+	return first, nil
+}
+
+// created is the history of a new item: its state, and its assignee and due
+// date when it has them.
+func (n *newItem) created(by string) []projectevent.Event {
+	base := projectevent.Event{Project: n.project, Actor: by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: n.id}
+	out := []projectevent.Event{}
+	for _, c := range []struct{ action, to string }{
+		{projectevent.WorkCreated, n.values.state},
+		{projectevent.WorkAssigned, n.values.assignee},
+		{projectevent.WorkDue, n.values.due},
+	} {
+		if c.to != "" {
+			e := base
+			e.Action, e.To = c.action, c.to
+			out = append(out, e)
+		}
+	}
+	return out
 }

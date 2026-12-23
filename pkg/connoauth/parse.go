@@ -193,7 +193,7 @@ func ParseConfig(kind, name string, cfg map[string]any) (Config, error) {
 	if legacy {
 		warnLegacyOnce(kind, name)
 	}
-	return out, nil
+	return out.withRegistration(kind, cfg)
 }
 
 // resolveGrant determines the OAuth grant. The canonical ConfigKeyGrant

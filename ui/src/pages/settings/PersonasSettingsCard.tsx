@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SettingsCard } from "./panels";
-import { UpdatedByMeta } from "./settingsChrome";
+import { SettingsWait, UpdatedByMeta } from "./settingsChrome";
 
 // PersonasSettingsCard is Settings > Personas (#2882): whether a person
 // whose roles grant several personas holds the highest priority one or all
@@ -37,7 +37,7 @@ const MODES: { value: CombineMode; label: string; help: string }[] = [
 ];
 
 export function PersonasSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data, isLoading } = usePersonasSettings();
+  const { data, isLoading, error, refetch } = usePersonasSettings();
   const [chosen, setChosen] = useState<CombineMode | null>(null);
   const saved = data?.combine ?? "priority";
   const draft = chosen ?? saved;
@@ -51,8 +51,8 @@ export function PersonasSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
       title="Personas"
       description="When someone's roles grant more than one persona."
     >
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+      {isLoading || !data ? (
+        <SettingsWait failed={!!error} onRetry={() => void refetch()} />
       ) : (
         <CombineForm
           isReadOnly={isReadOnly}
@@ -117,8 +117,8 @@ function CombineForm({
       </fieldset>
       {preview}
       <p className="text-xs text-muted-foreground">
-        People assigned personas in the platform always combine. A person holding an external persona gets that persona
-        alone. The change is recorded in the activity log.
+        Personas assigned in the platform are added to what a person's roles grant, whichever is chosen. A person
+        holding an external persona gets that persona alone. The change is recorded in the activity log.
       </p>
       {failed && (
         <Alert variant="destructive" className="py-2">

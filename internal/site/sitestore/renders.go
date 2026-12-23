@@ -35,6 +35,8 @@ type ContentEnvironment struct {
 	SiteID, Site, Name string
 	Release            int
 	RenderID, Stamp    string
+	// Next is when its records next change by the clock, as last kept.
+	Next *time.Time
 }
 
 // storedFile is a site.File with where it is stored, which its JSON leaves out.
@@ -126,7 +128,7 @@ func (s *Store) RenderState(ctx context.Context, id string, state any) ([]site.F
 // a content folder, and the ones still serving a render of one.
 func (s *Store) ContentEnvironments(ctx context.Context) ([]ContentEnvironment, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT e.site_id, s.name, e.name, e.release_number, COALESCE(e.render_id, ''), e.content_stamp
+		SELECT e.site_id, s.name, e.name, e.release_number, COALESCE(e.render_id, ''), e.content_stamp, e.content_next_at
 		  FROM site_environments e JOIN sites s ON s.id = e.site_id
 		 WHERE e.release_number IS NOT NULL
 		   AND (e.render_id IS NOT NULL OR e.content_stamp <> ''
@@ -139,9 +141,11 @@ func (s *Store) ContentEnvironments(ctx context.Context) ([]ContentEnvironment, 
 	out := []ContentEnvironment{}
 	for rows.Next() {
 		var e ContentEnvironment
-		if err := rows.Scan(&e.SiteID, &e.Site, &e.Name, &e.Release, &e.RenderID, &e.Stamp); err != nil {
+		var next sql.NullTime
+		if err := rows.Scan(&e.SiteID, &e.Site, &e.Name, &e.Release, &e.RenderID, &e.Stamp, &next); err != nil {
 			return nil, fmt.Errorf("read content environment: %w", err)
 		}
+		e.Next = timePtr(next)
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
@@ -151,25 +155,57 @@ func (s *Store) ContentEnvironments(ctx context.Context) ([]ContentEnvironment, 
 }
 
 // SetRender makes an environment serve a render of the release it serves, and
-// reports false when it moved to another meanwhile.
+// reports false when it moved to another meanwhile. A render that hid a record
+// forgets the environment's tile, which may picture it (#3253).
 func (s *Store) SetRender(ctx context.Context, e ContentEnvironment, r site.Rendering) (bool, error) {
 	failures, err := encodeFailures(r.Failures)
 	if err != nil {
 		return false, err
 	}
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE site_environments SET render_id = NULLIF($4, ''), content_stamp = $5, content_failures = `+failuresSince+`,
-		       content_rendered_at = CASE WHEN $4 = '' THEN NULL WHEN render_id IS DISTINCT FROM $4 THEN NOW() ELSE content_rendered_at END
-		 WHERE site_id = $1 AND name = $2 AND release_number = $3 AND COALESCE(render_id, '') = $6`,
-		e.SiteID, e.Name, e.Release, r.ID, r.Stamp, e.RenderID, failures)
+	var moved bool
+	err = s.db.QueryRowContext(ctx, `
+		WITH moved AS (
+			UPDATE site_environments SET render_id = NULLIF($4, ''), content_stamp = $5, content_failures = `+failuresSince+`,
+			       content_rendered_at = CASE WHEN $4 = '' THEN NULL WHEN render_id IS DISTINCT FROM $4 THEN NOW() ELSE content_rendered_at END,
+			       content_next_at = $8
+			 WHERE site_id = $1 AND name = $2 AND release_number = $3 AND COALESCE(render_id, '') = $6
+			RETURNING site_id, name),
+		untiled AS (
+			UPDATE site_tiles t SET drawn_release = NULL, tile_key = '', attempt_release = NULL, attempts = 0
+			  FROM moved m WHERE $9 AND t.site_id = m.site_id AND t.environment = m.name)
+		SELECT EXISTS (SELECT 1 FROM moved)`,
+		e.SiteID, e.Name, e.Release, r.ID, r.Stamp, e.RenderID, failures, timeArg(r.Next), r.Hid).Scan(&moved)
 	if err != nil {
 		return false, fmt.Errorf("serve render: %w", err)
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("serve render: %w", err)
+	return moved, nil
+}
+
+// SetContentNext keeps when an environment's records next change by the clock,
+// where that alone has moved.
+func (s *Store) SetContentNext(ctx context.Context, e ContentEnvironment, next *time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE site_environments SET content_next_at = $3 WHERE site_id = $1 AND name = $2 AND content_stamp = $4`,
+		e.SiteID, e.Name, timeArg(next), e.Stamp); err != nil {
+		return fmt.Errorf("keep when content changes: %w", err)
 	}
-	return n == 1, nil
+	return nil
+}
+
+func timeArg(t *time.Time) sql.NullTime {
+	if t == nil {
+		return sql.NullTime{}
+	}
+	return sql.NullTime{Time: *t, Valid: true}
+}
+
+// Now is the database's clock, the one every replica reads a file's times on.
+func (s *Store) Now(ctx context.Context) (time.Time, error) {
+	var at time.Time
+	if err := s.db.QueryRowContext(ctx, `SELECT now()`).Scan(&at); err != nil {
+		return time.Time{}, fmt.Errorf("read the clock: %w", err)
+	}
+	return at, nil
 }
 
 // failuresSince is the failures an UPDATE of site_environments is given as $7,
@@ -253,12 +289,31 @@ type ContentFile struct {
 	Size                  int64
 	// Stamp differs whenever the file's content does.
 	Stamp string
+	// Hidden is a file outside the times it is shown between (#3253), and
+	// Until when a file that is shown stops being. Next is when either
+	// changes, and At the database's clock as they were read.
+	Hidden      bool
+	Until, Next *time.Time
+	At          time.Time
 }
 
-// ContentFiles are the files a content folder holds that may be records.
+// shownBetween reads a file's times against the clock.
+func (f *ContentFile) shownBetween(from, until *time.Time) {
+	switch {
+	case from != nil && from.After(f.At):
+		f.Hidden, f.Next = true, from
+	case until != nil && !until.After(f.At):
+		f.Hidden = true
+	default:
+		f.Until, f.Next = until, until
+	}
+}
+
+// ContentFiles are the files a content folder holds that may be records, the
+// hidden ones marked.
 func (s *Store) ContentFiles(ctx context.Context, m site.Mount) ([]ContentFile, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT substr(path, length($3) + 2), filename, s3_key, size_bytes, updated_at FROM resources
+		SELECT substr(path, length($3) + 2), filename, s3_key, size_bytes, updated_at, visible_from, visible_until, now() FROM resources
 		 WHERE scope = $1 AND COALESCE(scope_id, '') = $2 AND starts_with(path, $3 || '/') AND strpos(substr(path, length($3) + 2), '/') = 0
 		 ORDER BY path, filename`, m.Scope, m.ScopeID, m.Folder)
 	if err != nil {
@@ -269,9 +324,11 @@ func (s *Store) ContentFiles(ctx context.Context, m site.Mount) ([]ContentFile, 
 	for rows.Next() {
 		var f ContentFile
 		var at time.Time
-		if err := rows.Scan(&f.Collection, &f.Name, &f.Key, &f.Size, &at); err != nil {
+		var from, until sql.NullTime
+		if err := rows.Scan(&f.Collection, &f.Name, &f.Key, &f.Size, &at, &from, &until, &f.At); err != nil {
 			return nil, fmt.Errorf("read content: %w", err)
 		}
+		f.shownBetween(timePtr(from), timePtr(until))
 		f.Stamp = fmt.Sprintf("%s %d", f.Key, at.UnixNano())
 		out = append(out, f)
 	}

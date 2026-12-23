@@ -85,12 +85,15 @@ type Person struct {
 	Email    string
 	Roles    []string
 	NoAccess bool
+	// Unverified is set when the identity provider did not say the address is
+	// verified at the last sign-in: nothing assigned applies to them (#3561).
+	Unverified bool
 }
 
 // People reads every person in the directory with the roles their identity
 // provider last stated.
 func (s *Store) People(ctx context.Context) ([]Person, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT email, COALESCE(roles, '[]'::jsonb), no_access FROM users`)
+	rows, err := s.db.QueryContext(ctx, `SELECT email, COALESCE(roles, '[]'::jsonb), no_access, email_verified IS FALSE FROM users`)
 	if err != nil {
 		return nil, fmt.Errorf(errReadingPeople, err)
 	}
@@ -99,7 +102,7 @@ func (s *Store) People(ctx context.Context) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		var roles []byte
-		if err := rows.Scan(&p.Email, &roles, &p.NoAccess); err != nil {
+		if err := rows.Scan(&p.Email, &roles, &p.NoAccess, &p.Unverified); err != nil {
 			return nil, fmt.Errorf(errReadingPeople, err)
 		}
 		if err := json.Unmarshal(roles, &p.Roles); err != nil {
@@ -356,15 +359,23 @@ type Entry struct {
 	NoAccessBy string
 	NoAccessAt *time.Time
 	NotifyTo   string
+	// EmailVerified is what the last sign-in said of the address; nil when
+	// none has recorded it.
+	EmailVerified *bool
 }
 
 // Person is the entry as the rules read it.
-func (e Entry) Person() Person { return Person{Email: e.Email, Roles: e.Roles, NoAccess: e.NoAccess} }
+func (e Entry) Person() Person {
+	return Person{
+		Email: e.Email, Roles: e.Roles, NoAccess: e.NoAccess,
+		Unverified: e.EmailVerified != nil && !*e.EmailVerified,
+	}
+}
 
 const directoryQuery = `
 SELECT u.email, u.first_name, u.last_name, COALESCE(u.roles, '[]'::jsonb), u.confirmed, u.last_seen_at,
        COALESCE(u.primary_email, ''), u.no_access, COALESCE(u.no_access_by, ''), u.no_access_at,
-       COALESCE(p.notify_email, '')
+       COALESCE(p.notify_email, ''), u.email_verified
   FROM users u LEFT JOIN user_notification_prefs p ON p.email = u.email`
 
 // Directory reads every person, ordered by last name, first name, address;
@@ -384,14 +395,18 @@ func (s *Store) Directory(ctx context.Context, email string) ([]Entry, error) {
 		var e Entry
 		var roles []byte
 		var seen, noAt sql.NullTime
+		var verified sql.NullBool
 		if err := rows.Scan(&e.Email, &e.FirstName, &e.LastName, &roles, &e.Confirmed, &seen,
-			&e.Primary, &e.NoAccess, &e.NoAccessBy, &noAt, &e.NotifyTo); err != nil {
+			&e.Primary, &e.NoAccess, &e.NoAccessBy, &noAt, &e.NotifyTo, &verified); err != nil {
 			return nil, fmt.Errorf(errReadingPeople, err)
 		}
 		if err := json.Unmarshal(roles, &e.Roles); err != nil {
 			return nil, fmt.Errorf("reading the roles of a person: %w", err)
 		}
 		e.LastSeenAt, e.NoAccessAt = timePtr(seen), timePtr(noAt)
+		if verified.Valid {
+			e.EmailVerified = &verified.Bool
+		}
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
@@ -496,23 +511,44 @@ type AssignedRole struct {
 	At   *time.Time `json:"assigned_at,omitempty"`
 }
 
+// AssignedPersona is a persona an administrator assigned to a person.
+type AssignedPersona struct {
+	Persona string     `json:"persona" example:"analyst"`
+	By      string     `json:"assigned_by" example:"admin@example.com"`
+	At      *time.Time `json:"assigned_at,omitempty"`
+}
+
 // AssignedRoles reads the roles assigned to the person at email, by name.
 func (s *Store) AssignedRoles(ctx context.Context, email string) ([]AssignedRole, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT role, assigned_by, assigned_at FROM user_roles WHERE email = $1 ORDER BY role`, email)
+	return readAssigned(ctx, s.db, `SELECT role, assigned_by, assigned_at FROM user_roles WHERE email = $1 ORDER BY role`, email,
+		func(name, by string, at *time.Time) AssignedRole { return AssignedRole{Role: name, By: by, At: at} })
+}
+
+// AssignedPersonas reads the personas assigned to the person at email, by
+// name.
+func (s *Store) AssignedPersonas(ctx context.Context, email string) ([]AssignedPersona, error) {
+	return readAssigned(ctx, s.db, `SELECT persona, assigned_by, assigned_at FROM user_personas WHERE email = $1 ORDER BY persona`, email,
+		func(name, by string, at *time.Time) AssignedPersona {
+			return AssignedPersona{Persona: name, By: by, At: at}
+		})
+}
+
+// readAssigned reads what is assigned to the person at email: a name, who
+// assigned it and when, [] for nothing.
+func readAssigned[T any](ctx context.Context, db *sql.DB, query, email string, build func(name, by string, at *time.Time) T) ([]T, error) {
+	rows, err := db.QueryContext(ctx, query, email)
 	if err != nil {
 		return nil, fmt.Errorf(errReadingPeople, err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := []AssignedRole{}
+	out := []T{}
 	for rows.Next() {
-		var a AssignedRole
+		var name, by string
 		var at sql.NullTime
-		if err := rows.Scan(&a.Role, &a.By, &at); err != nil {
+		if err := rows.Scan(&name, &by, &at); err != nil {
 			return nil, fmt.Errorf(errReadingPeople, err)
 		}
-		a.At = timePtr(at)
-		out = append(out, a)
+		out = append(out, build(name, by, timePtr(at)))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf(errReadingPeople, err)

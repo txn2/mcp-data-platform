@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { ToolDetail } from "@/api/admin/types";
+import { RULES_OPEN, RULES_PARAM } from "@/pages/settings/rulesAddress";
 import { markdownToPlainText } from "@/lib/markdownText";
 import { errorMessage } from "@/lib/utils";
 
@@ -44,7 +45,7 @@ export function EnrichmentTab({ detail }: { detail: ToolDetail }) {
 
   const rulesForTool = (data ?? []).filter((r) => r.tool_name === detail.name);
   const enabledCount = rulesForTool.filter((r) => r.enabled).length;
-  const drawerHref = `/portal/admin/connections#enrichment-${encodeURIComponent(connection)}`;
+  const drawerHref = `/portal/admin/connections?${new URLSearchParams({ kind: "mcp", name: connection, [RULES_PARAM]: RULES_OPEN })}`;
 
   return (
     <div className="space-y-4">

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 // initialize included, with 403 and no sign-in challenge, through a key bound
 // to them as through their own token, until it is cleared; an assigned person
 // signing in with an address the identity provider has not verified lists no
-// tools, as a caller whose roles reach no persona does.
+// tool only the assigned persona allows.
 //
 // Wire forms: initialize and tools/list are JSON-RPC requests with no
 // parameters a criterion varies; the admin REST bodies are JSON objects: an
@@ -118,11 +119,11 @@ func TestIssue2888_NoAccessIsRefusedAtTheDoorUntilCleared(t *testing.T) {
 	}
 }
 
-// TestIssue2888_AnUnverifiedAssignedAddressListsNoTools: a person an
+// TestIssue2888_AnUnverifiedAssignedAddressListsNoAssignedTools: a person an
 // administrator assigned a persona before they signed in, signing in with an
-// address their identity provider has not verified, is given no roles and
-// lists no tools.
-func TestIssue2888_AnUnverifiedAssignedAddressListsNoTools(t *testing.T) {
+// address their identity provider has not verified, lists what their identity
+// provider roles give and nothing only the assigned persona allows (#3561).
+func TestIssue2888_AnUnverifiedAssignedAddressListsNoAssignedTools(t *testing.T) {
 	o := newOrg2882(t)
 	email := fmt.Sprintf("acc-2888-unverified-%s@example.org", o.stamp)
 	if status, out := o.admin.rest(http.MethodPost, "/api/v1/admin/people", jsonBody(t, map[string]any{"email": email, "personas": []string{o.csr}})); status != http.StatusOK && status != http.StatusCreated {
@@ -131,7 +132,8 @@ func TestIssue2888_AnUnverifiedAssignedAddressListsNoTools(t *testing.T) {
 	t.Cleanup(func() { o.admin.rest(http.MethodDelete, "/api/v1/admin/users/"+email, http.NoBody) })
 	kcUser2883(t, email, false, kcRoles2883(t, o.salesRole))
 	token := issue1759SignIn(t, email, issue2290Password)
-	if names := toolNames2888(t, token); len(names) != 0 {
-		t.Errorf("an unverified assigned address lists %d tools, want none: %v", len(names), names)
+	names := toolNames2888(t, token)
+	if !slices.Contains(names, onlySales3561) || slices.Contains(names, onlyCSR3561) {
+		t.Errorf("an unverified assigned address lists %v; want its roles' %s and not the assigned persona's %s", names, onlySales3561, onlyCSR3561)
 	}
 }

@@ -27,7 +27,7 @@ func WaitingSource(cfg Config) waiting.Source {
 			return nil, nil
 		}
 		actor := *a
-		rs, err := cfg.Service.List(r.Context(), actor, approval.Filter{Status: approval.StatusPending})
+		rs, err := cfg.Service.Every(r.Context(), actor, approval.Filter{Status: approval.StatusPending})
 		if err != nil {
 			return nil, fmt.Errorf("listing approval requests: %w", err)
 		}

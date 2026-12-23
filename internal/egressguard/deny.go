@@ -3,6 +3,7 @@ package egressguard
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync/atomic"
 )
@@ -28,12 +29,19 @@ type Config struct {
 	// DenyCIDRs are ranges no guarded fetch reaches, beside the ones the
 	// guard always refuses. They win over every allow list.
 	DenyCIDRs []string `yaml:"deny_cidrs"`
+	// OAuthRegistrationAllowPrivateCIDRs are the private ranges an MCP
+	// connection's automatic client registration may reach (#3249): its server,
+	// the sign-in service that server names, and that service's addresses. The
+	// deny list wins over it.
+	OAuthRegistrationAllowPrivateCIDRs []string `yaml:"oauth_registration_allow_private_cidrs"`
 }
 
 // Validate refuses an entry that is not an address range, naming it.
 func (c Config) Validate() error {
-	_, err := parseDenied(c.DenyCIDRs)
-	return err
+	if _, err := parseDenied(c.DenyCIDRs); err != nil {
+		return err
+	}
+	return parseRegistrationAllowed(c.OAuthRegistrationAllowPrivateCIDRs)
 }
 
 // denied is the deployment's deny list, read by every guard at each dial.
@@ -44,12 +52,18 @@ func (c Config) Validate() error {
 var denied atomic.Pointer[[]netip.Prefix]
 
 // Configure puts c's deny list in force for every guard, those already built
-// included. An entry that does not parse leaves the list as it was.
+// included, and its registration list for each guard ForRegistration builds.
+// An entry that does not parse leaves both as they were.
 func Configure(c Config) error {
 	prefixes, err := parseDenied(c.DenyCIDRs)
 	if err != nil {
 		return err
 	}
+	if err := parseRegistrationAllowed(c.OAuthRegistrationAllowPrivateCIDRs); err != nil {
+		return err
+	}
+	allowed := slices.Clone(c.OAuthRegistrationAllowPrivateCIDRs)
+	registrationAllowed.Store(&allowed)
 	denied.Store(&prefixes)
 	return nil
 }

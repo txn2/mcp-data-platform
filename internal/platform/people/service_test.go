@@ -69,7 +69,9 @@ func TestLastAdministratorIsKept(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := testService(t, ana, dana)
 
-	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.AssignPersonas(ctx, ana.Email, []string{"sales"}, "")))
+	require.NoError(t, svc.AssignPersonas(ctx, ana.Email, []string{"sales"}, ""), "an assignment takes nothing away (#3561)")
+	held, _ := svc.Effective(ana.Person())
+	assert.Equal(t, []string{"admin", "sales"}, held)
 	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.SetNoAccess(ctx, ana.Email, true, "")))
 
 	// Assigning the administrator persona to someone else first allows it.
@@ -79,6 +81,7 @@ func TestLastAdministratorIsKept(t *testing.T) {
 
 	// dana now holds it only through the assignment, and is the last.
 	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.ReturnToIdentityProvider(ctx, dana.Email)))
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"sales"}, "")), "nor by assigning others in its place")
 }
 
 func TestReturnToIdentityProvider(t *testing.T) {
@@ -98,7 +101,9 @@ func TestSetNoAccess(t *testing.T) {
 	require.NoError(t, svc.SetNoAccess(ctx, dana.Email, true, ana.Email))
 	held, _ := svc.Effective(dana.Person())
 	assert.Empty(t, held)
+	assert.Equal(t, []string{}, svc.RolesOf(dana.Person()), "nor any role")
 	require.NoError(t, svc.SetNoAccess(ctx, dana.Email, false, ana.Email))
+	assert.Contains(t, svc.RolesOf(dana.Person()), "dp_sales")
 	assert.False(t, svc.Resolver.NoAccess(dana.Email))
 	assert.ErrorIs(t, svc.SetNoAccess(ctx, "who@example.com", false, ""), ErrNoPerson)
 }
@@ -285,15 +290,20 @@ func TestAssignedRoles(t *testing.T) {
 	_, err = svc.CheckRole(ctx, "who@example.com", "reports")
 	assert.ErrorIs(t, err, ErrNoPerson)
 
-	// A managed person's personas are the assigned ones: no role changes them.
-	require.NoError(t, svc.AssignPersonas(ctx, dana.Email, []string{"sales"}, "ana@example.com"))
+	// A role is one more the person presents beside the assigned personas
+	// (#3561): by priority the persona their roles choose stays sales, and
+	// combined they gain finance.
+	svc.Registry.SetCombine(persona.CombineAll)
+	require.NoError(t, svc.AssignPersonas(ctx, dana.Email, []string{"admin"}, "ana@example.com"))
 	reach, err = svc.CheckRole(ctx, dana.Email, "dp_finance")
 	require.NoError(t, err)
-	assert.Equal(t, RoleReach{Role: "dp_finance", Personas: []string{}, Assigned: true, Folders: []string{"finance"}}, reach,
-		"an assigned person's personas stay, and the role still opens the folder of the persona listing it")
+	assert.Equal(t, RoleReach{Role: "dp_finance", Personas: []string{"finance"}, Assigned: true, Folders: []string{"finance"}}, reach)
 	require.NoError(t, svc.AddRole(ctx, dana.Email, "dp_finance", ""))
 	held, _ = svc.Effective(dana.Person())
-	assert.Equal(t, []string{"sales"}, held)
+	assert.Equal(t, []string{"admin", "sales", "finance"}, held)
+	svc.Registry.SetCombine(persona.CombinePriority)
+	held, _ = svc.Effective(dana.Person())
+	assert.Equal(t, []string{"admin", "sales"}, held)
 
 	require.NoError(t, svc.RemoveRole(ctx, kim.Email, "dp_finance"))
 	assert.Empty(t, m.roles["kim@example.com"])
@@ -305,6 +315,7 @@ func TestAssignedRoles(t *testing.T) {
 	// The only person reaching the administrator persona through an assigned
 	// role keeps it.
 	require.NoError(t, svc.AddRole(ctx, "sam@example.com", "admin", ""))
+	require.NoError(t, svc.ReturnToIdentityProvider(ctx, dana.Email))
 	held, _ = svc.Effective(Person{Email: "sam@example.com", Roles: []string{"staff"}})
 	assert.Equal(t, []string{"admin"}, held)
 	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.RemoveRole(ctx, "sam@example.com", "admin")))

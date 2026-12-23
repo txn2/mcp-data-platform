@@ -137,7 +137,8 @@ const selectColumns = `id, scope, scope_id, path, filename, display_name, descri
 		       thumbnail_s3_key, thumbnail_dark_s3_key,
 		       thumbnail_captured_at, thumbnail_dark_captured_at,
 		       thumbnail_renderer, thumbnail_failure, thumbnail_failed_at,
-		       index_policy, index_policy_explicit, original_filename`
+		       index_policy, index_policy_explicit, original_filename,
+		       visible_from, visible_until`
 
 // selectResource opens every read with that column list, so the projection is
 // written once rather than at each of the five call sites.
@@ -182,8 +183,8 @@ func (s *postgresStore) Insert(ctx context.Context, r Resource) error { //nolint
 		INSERT INTO resources
 		(id, scope, scope_id, path, filename, display_name, description,
 		 mime_type, size_bytes, s3_key, uri, tags, uploader_sub, uploader_email,
-		 index_policy, index_policy_explicit, original_filename)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		 index_policy, index_policy_explicit, original_filename, visible_from, visible_until)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 	`
 	scopeID := sql.NullString{String: r.ScopeID, Valid: r.ScopeID != ""}
 	// Normalize nil tags to empty: pq.Array(nil) binds SQL NULL, which violates
@@ -203,6 +204,7 @@ func (s *postgresStore) Insert(ctx context.Context, r Resource) error { //nolint
 		r.Description, r.MIMEType, r.SizeBytes, r.S3Key, r.URI,
 		pq.Array(r.Tags), r.UploaderSub, r.UploaderEmail,
 		indexPolicyOrFull(r.IndexPolicy), r.IndexPolicyExplicit, r.OriginalFilename,
+		nullTime(r.VisibleFrom), nullTime(r.VisibleUntil),
 	)
 	if err != nil {
 		return fmt.Errorf("inserting resource: %w", err)
@@ -368,7 +370,10 @@ func buildUpdate(id string, u Update) (query string, args []any) {
 	// updated_at is the database's clock, as the insert's default is: a
 	// thumbnail failure is compared with it, and a platform clock behind the
 	// database's would make an edit read as older than the failure it clears.
-	setClauses := []string{"updated_at = now()", "embedding = NULL", "embedding_model = ''", "embedding_text_hash = NULL"}
+	setClauses := []string{"updated_at = now()"}
+	if !u.Times.Named() || u.reindexes() {
+		setClauses = append(setClauses, "embedding = NULL", "embedding_model = ''", "embedding_text_hash = NULL")
+	}
 	idx := 1
 
 	if u.DisplayName != nil {
@@ -399,6 +404,11 @@ func buildUpdate(id string, u Update) (query string, args []any) {
 		setClauses = append(setClauses, fmt.Sprintf("mime_type = $%d", idx))
 		args = append(args, *u.MIMEType)
 		idx++
+	}
+	if u.Times.Named() {
+		set, at := u.Times.setClauses(idx)
+		setClauses, args = append(setClauses, set...), append(args, at...)
+		idx += len(at)
 	}
 	query = fmt.Sprintf("UPDATE resources SET %s WHERE id = $%d"+ // #nosec G201 -- dynamic SET clause with parameterized values
 		" RETURNING index_policy, scope, COALESCE(scope_id, ''), path",
@@ -594,9 +604,11 @@ func (s *postgresStore) Update(ctx context.Context, id string, u Update) error {
 		return fmt.Errorf("resource not found: %s", id)
 	}
 	if err != nil {
-		return fmt.Errorf("updating resource: %w", err)
+		return timesError(fmt.Errorf("updating resource: %w", err))
 	}
-	s.notifyIndex(ctx, u.Index != nil, t)
+	if !u.Times.Named() || u.reindexes() {
+		s.notifyIndex(ctx, u.Index != nil, t)
+	}
 	return nil
 }
 
@@ -719,6 +731,9 @@ func applyMove(ctx context.Context, tx *sql.Tx, m Move) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("resource not found: %s", m.ID)
 	}
+	if err := m.Times.write(ctx, tx, m.ID); err != nil {
+		return timesError(fmt.Errorf("moving resource: %w", err))
+	}
 	return readdressAliases(ctx, tx, m)
 }
 
@@ -797,6 +812,7 @@ type resourceScan struct {
 	captured    sql.NullTime
 	darkCapture sql.NullTime
 	failedAt    sql.NullTime
+	from, until sql.NullTime
 }
 
 // dest returns the scan destinations for a resource row, in the column order
@@ -813,6 +829,7 @@ func (s *resourceScan) dest(r *Resource) []any {
 		&r.ThumbnailS3Key, &r.ThumbnailDarkS3Key, &s.captured, &s.darkCapture,
 		&r.ThumbnailRenderer, &r.ThumbnailFailure, &s.failedAt,
 		&r.IndexPolicy, &r.IndexPolicyExplicit, &r.OriginalFilename,
+		&s.from, &s.until,
 	}
 }
 
@@ -846,6 +863,7 @@ func (s *resourceScan) finish(r *Resource) {
 		t := s.failedAt.Time
 		r.ThumbnailFailedAt = &t
 	}
+	r.VisibleFrom, r.VisibleUntil = utcTime(s.from), utcTime(s.until)
 	r.ThumbnailSkipped, r.ThumbnailSourceLimit = thumbtypes.Skipped(r.MIMEType, r.SizeBytes)
 }
 

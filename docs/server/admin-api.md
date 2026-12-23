@@ -1164,7 +1164,31 @@ Returns paginated audit events with optional filtering.
 
 `total` counts the matching events no further than 10,000 (#2272): counting every match of an unfiltered view read the whole table on every load. When the count stops there the response also carries `"total_capped": true`, meaning at least that many, and the portal shows "of 10,000+". A narrower filter or time range reaches past it.
 
-Filters combine: an event matches all of them. A query parameter that is not in the table answers `400` naming it and listing the ones the route reads, as do the two routes below with theirs.
+Filters combine: an event matches all of them. A query parameter that is not in the table answers `400` naming it and listing the ones the route reads, as do the routes below with theirs.
+
+### Export Audit Events
+
+```
+GET /api/v1/admin/audit/events/export
+```
+
+Saves the events the filters match as a file, newest first, at most 10,000. It reads the filters of the list above, without `page`, `per_page`, `sort_by` and `sort_order`, and:
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `format` | string | `csv` (the default) or `json` |
+
+The CSV columns are `timestamp`, `user_id`, `tool_name`, `toolkit_kind`, `source`, `connection`, `duration_ms`, `success`, `enrichment_applied`, `purpose` and `error_message`. A cell a spreadsheet would read as a formula starts with an apostrophe. The JSON file is an object: `events` (each as the list returns it), `saved`, `matching`, and `note` when events are left out.
+
+When more than 10,000 match, the file's last line (CSV) or its `note` (JSON) says so:
+
+```
+The newest 10,000 of 24,790 matching events, back to 2026-12-01T09:30:00Z.
+```
+
+Send that time as `end_time` to save the events before it. The response carries the same as headers: `X-Matching-Events`, `X-Saved-Events`, `X-Oldest-Event`, and `X-Matching-Events-Capped: true` when counting every match took too long and there are more than `X-Matching-Events`.
+
+A `start_time`, `end_time`, `success` or `format` that cannot be read answers `400`. A read that fails after the file has started ends the connection, so half a file does not arrive as a whole one. Each export is recorded in the audit log as `audit.export_events`, with who made it, its filters and how many events it saved.
 
 ### Get Audit Event Filter Values
 
@@ -2360,6 +2384,41 @@ and state.
 
 - `404 Not Found` — connection does not exist
 - `409 Conflict` — connection is not configured for `authorization_code` OAuth
+
+### Register an MCP Connection's Client Again
+
+```
+POST /api/v1/admin/connections/{kind}/{name}/register-oauth
+```
+
+For an `mcp` connection saved with `oauth_registration: automatic` (#3249).
+Reads the server's sign-in details again, registers a new client, and deletes
+the old one with the connection's sign-in. The first registration happens when
+the connection is saved. See
+[Automatic registration](gateway.md#automatic-registration).
+
+**Response (`200 OK`):**
+
+```json
+{
+  "method": "registered",
+  "issuer": "https://login.vendor.example.com",
+  "client_id": "c_7f31ab02",
+  "registered_at": "2026-12-22T16:12:00Z",
+  "registered_by": "alex@example.com",
+  "needs_registration": false
+}
+```
+
+The same object is `registration` in
+`GET /api/v1/admin/connections/{kind}/{name}/oauth-status`. No answer holds the
+client secret or the registration access token.
+
+**Errors:**
+
+- `400 Bad Request` — the server cannot be registered with; the connection is as it was
+- `404 Not Found` — connection does not exist
+- `409 Conflict` — the client was entered by hand, or the configuration file declares the connection
 
 ### OAuth Callback (public)
 

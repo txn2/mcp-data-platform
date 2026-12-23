@@ -63,7 +63,7 @@ func (d directory) List(ctx context.Context, filter user.Filter) ([]user.User, i
 func (d directory) roles(u user.User) []string {
 	return d.resolver.Assign(&middleware.UserInfo{
 		Email: u.Email, Roles: u.Roles, AuthType: middleware.AuthTypeOIDC,
-		Claims: map[string]any{"email_verified": true},
+		Claims: map[string]any{"email_verified": u.EmailVerified == nil || *u.EmailVerified},
 	}).Roles
 }
 

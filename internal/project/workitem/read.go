@@ -19,6 +19,9 @@ type reader struct {
 	ids      []string
 	role     map[string]string
 	projects map[string]project.Summary
+	// team is whether each person asked about can open a project, by project
+	// and address, judged once for the call.
+	team map[[2]string]bool
 }
 
 // opens reports whether the reader opens a project.
@@ -42,7 +45,7 @@ func (s *Service) readable(ctx context.Context, actor project.Actor) (*reader, e
 	if err != nil {
 		return nil, err
 	}
-	r := &reader{actor: actor, ids: make([]string, 0, len(list)), role: map[string]string{}, projects: map[string]project.Summary{}}
+	r := &reader{actor: actor, ids: make([]string, 0, len(list)), role: map[string]string{}, projects: map[string]project.Summary{}, team: map[[2]string]bool{}}
 	for _, p := range list {
 		r.ids = append(r.ids, p.ID)
 		r.role[p.ID] = p.Role

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useTools } from "@/api/admin/hooks";
 import { ToolsList } from "./ToolsList";
 import { ToolDetail, type ToolDetailTab } from "./ToolDetail";
@@ -40,7 +41,7 @@ export function ToolsPage({ initialTab: _initialTab }: { initialTab?: string } =
   const [selected, setSelected] = useState<string | null>(initial.selected);
   const [tab, setTab] = useState<ToolDetailTab>(initial.tab);
 
-  const { data: toolsData, isLoading: toolsLoading } = useTools();
+  const { data: toolsData, isLoading: toolsLoading, isError, refetch } = useTools();
 
   const tools = useMemo(() => toolsData?.tools ?? [], [toolsData]);
   const hiddenToolNames = useMemo(
@@ -93,6 +94,8 @@ export function ToolsPage({ initialTab: _initialTab }: { initialTab?: string } =
           <p className="p-6 text-center text-sm text-muted-foreground">
             Loading tools…
           </p>
+        ) : isError && !toolsData ? (
+          <LoadFailed className="m-3" title="The tools could not be loaded" onRetry={() => void refetch()} />
         ) : (
           <ToolsList
             tools={tools}

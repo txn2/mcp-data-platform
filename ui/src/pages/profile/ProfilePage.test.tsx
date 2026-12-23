@@ -59,6 +59,6 @@ describe("ProfilePage (#2215)", () => {
     render(<ProfilePage />);
     expect(screen.getByText("Analyst")).toBeInTheDocument();
     expect(screen.getByText("Finance")).toBeInTheDocument();
-    expect(screen.getByText("Assigned by an administrator")).toBeInTheDocument();
+    expect(screen.getByText("Includes personas an administrator assigned to you")).toBeInTheDocument();
   });
 });

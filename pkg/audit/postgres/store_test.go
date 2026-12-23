@@ -403,6 +403,33 @@ func TestQuery_ScanError(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestEach(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	store := New(db, Config{RetentionDays: 90})
+	first, second := newTestEvent(), newTestEvent()
+	second.ID = "second"
+
+	testEventRows(mock, first, second)
+	var got []string
+	require.NoError(t, store.Each(context.Background(), audit.QueryFilter{}, func(e *audit.Event) error {
+		got = append(got, e.ID)
+		return nil
+	}))
+	assert.Equal(t, []string{first.ID, "second"}, got)
+
+	testEventRows(mock, first, second)
+	stop := errors.New("the reader left")
+	calls := 0
+	require.ErrorIs(t, store.Each(context.Background(), audit.QueryFilter{}, func(*audit.Event) error {
+		calls++
+		return stop
+	}), stop)
+	assert.Equal(t, 1, calls, "it stops at the first error")
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestScanEvent_AllFields(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)

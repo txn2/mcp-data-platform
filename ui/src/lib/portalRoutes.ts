@@ -21,6 +21,20 @@ const ADMIN_PREFIX = "/admin";
 /** SITE_TABS are a site's tabs (#2559, #2590), in the order its page shows them. */
 export const SITE_TABS = ["environments", "files", "media", "releases", "branches", "release", "traffic", "access", "domains", "history"] as const;
 
+/** PROJECT_TABS are a project's tabs past Overview, each its own address under the project (#3558). */
+export const PROJECT_TABS = ["work", "timeline", "knowledge", "resources", "team", "details"] as const;
+
+/**
+ * PROJECT_PAGES are the addresses under a tab that name something in it: one
+ * epic or work item by its reference, one knowledge page and its editor, and
+ * each folder of Resources (#2996). A tab with none is only its own address.
+ */
+const PROJECT_PAGES: Partial<Record<(typeof PROJECT_TABS)[number], string>> = {
+  work: "/[^/]+",
+  knowledge: "/[^/]+(?:/edit)?",
+  resources: "(?:/[^/]+)+",
+};
+
 /**
  * SITE_ROUTES are the Sites section's detail addresses: a site with one of its
  * tabs, one release, and one of dev's files opened to edit or to create
@@ -126,8 +140,9 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   /^\/automations\/[^/]+$/,
   // One application (#2411).
   /^\/applications\/[^/]+$/,
-  // One project and its tabs; each folder of its Resources tab is its own address (#2996).
-  /^\/projects\/[^/]+(\/(team|details|timeline)|\/resources(\/[^/]+)*|\/knowledge(\/[^/]+(\/edit)?)?)?$/,
+  // One project, and each of its tabs with what the tab opens.
+  /^\/projects\/[^/]+$/,
+  ...PROJECT_TABS.map((tab) => new RegExp(`^/projects/[^/]+/${tab}(?:${PROJECT_PAGES[tab] ?? ""})?$`)),
   // All work with one value of an attribute (#3156): group, attribute, value.
   /^\/attributes\/[^/]+\/[^/]+\/[^/]+$/,
   // One approval request (#2907): the page its email and the Inbox open.

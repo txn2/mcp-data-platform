@@ -86,6 +86,8 @@ type occupantUpload struct {
 	// index is the policy the upload asked for (#2111); empty keeps the one
 	// the occupant has.
 	index string
+	// times changes when sites show the file (#3253), its bytes changed or not.
+	times siteTimes
 }
 
 // headSHA256 is the hash of the content res holds now: the recorded version
@@ -136,11 +138,11 @@ func (h *Handler) reviseOccupant(w http.ResponseWriter, r *http.Request, claims 
 		return true
 	}
 	revised, err := h.storeRevision(r.Context(), existing, claims, RevisionUpload{
-		Content: up.file.body, MIMEType: up.file.mimeType, SkipIfSHA256: head, Index: up.index,
+		Content: up.file.body, MIMEType: up.file.mimeType, SkipIfSHA256: head, Index: up.index, VisibleFrom: up.times.From, VisibleUntil: up.times.Until,
 	})
 	switch {
 	case errors.Is(err, errContentUnchanged):
-		writeJSON(w, http.StatusOK, createdResource{Resource: existing, Outcome: outcomeUnchanged})
+		h.keepOccupant(w, r, claims, existing, up.times)
 	case err != nil:
 		writeUploadError(w, err, up.limit)
 	default:
@@ -152,12 +154,34 @@ func (h *Handler) reviseOccupant(w http.ResponseWriter, r *http.Request, claims 
 	return true
 }
 
+// keepOccupant answers an upload whose bytes the address already holds: no
+// version is written, and the times it named are.
+func (h *Handler) keepOccupant(w http.ResponseWriter, r *http.Request, claims *Claims, existing *Resource, times siteTimes) {
+	u := Update{VisibleFrom: times.From, VisibleUntil: times.Until}
+	if u.Fields() {
+		if !h.applyFields(w, r, claims, existing, u) {
+			return
+		}
+		updated, err := h.deps.Store.Get(r.Context(), existing.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "reading updated resource")
+			return
+		}
+		existing = updated
+	}
+	writeJSON(w, http.StatusOK, createdResource{Resource: existing, Outcome: outcomeUnchanged})
+}
+
 // writeUploadError answers a write that failed: a refusal the uploader can fix
 // as the 400 it is, an address already taken as 409, storage refusing the
 // object as 503, anything else as 500.
 func writeUploadError(w http.ResponseWriter, err error, limit int64) {
 	if refusal, caller := uploadRefusal(err, limit); caller {
 		writeError(w, http.StatusBadRequest, refusal)
+		return
+	}
+	if isInvalid(err) {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	var ce *conflictError

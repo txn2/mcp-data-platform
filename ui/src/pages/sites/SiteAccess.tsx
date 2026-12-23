@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EVERYONE_INTERNAL, Failure, grantName } from "./SiteParts";
 import { ShareDialog } from "./SiteShare";
+import { grantWords, internalWords, RemovalDialog, teamWords, type Removal } from "./SiteRemovals";
 import { TeamGrantDialog, TeamGrantRow } from "./SiteTeams";
 import { day, errorText, orderedEnvironments } from "./siteFormat";
 
@@ -19,18 +20,14 @@ import { day, errorText, orderedEnvironments } from "./siteFormat";
 // and administrators add and remove people who manage; anyone who manages
 // shares.
 export function SiteAccessTab({ site }: { site: Site }) {
-  const { data, isLoading, error } = useSiteAccess(site.name, true);
+  const { data, error } = useSiteAccess(site.name, true);
   const revoke = useRevokeSite(site.name);
   const [adding, setAdding] = useState(false);
   const [sharing, setSharing] = useState<"people" | "team" | null>(null);
   const [changing, setChanging] = useState<SiteGrant | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [removal, setRemoval] = useState<Removal | null>(null);
   const own = site.permissions.own;
-  const remove = (who: GrantWho) => {
-    setFailure(null);
-    revoke.mutate(who, { onError: (e) => setFailure(errorText(e, "This could not be removed")) });
-  };
-  const { teamManagers, teamShares, removeTeam } = useTeams(site.name, setFailure);
+  const { teamManagers, teamShares, removeTeam } = useTeams(site.name, setRemoval);
   if (error) {
     return (
       <Alert variant="destructive">
@@ -38,14 +35,18 @@ export function SiteAccessTab({ site }: { site: Site }) {
       </Alert>
     );
   }
-  if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const managers = data.grants.filter((g) => g.level === "manage");
   const shares = data.grants.filter((g) => g.level === "view");
+  const otherWays = opensToGroups(site, shares, teamManagers.length + teamShares.length);
+  const remove = (g: SiteGrant) => {
+    const who: GrantWho = g.persona ? { persona: g.persona } : { email: g.email };
+    setRemoval({ ...grantWords(g, site.name, otherWays), failure: "This could not be removed", run: () => revoke.mutateAsync(who) });
+  };
   // The granted addresses no one has signed in at yet (#3139).
   const waiting = new Set(data.not_signed_in ?? []);
   return (
     <>
-      <Failure text={failure} />
       <SectionCard
         title="Who manages"
         action={
@@ -93,7 +94,7 @@ export function SiteAccessTab({ site }: { site: Site }) {
                     <TableCell>
                       {own && (
                         <div className="flex justify-end">
-                          <Button size="sm" variant="outline" onClick={() => remove({ email: g.email })}>
+                          <Button size="sm" variant="outline" onClick={() => remove(g)}>
                             Remove
                           </Button>
                         </div>
@@ -119,25 +120,29 @@ export function SiteAccessTab({ site }: { site: Site }) {
         onChange={setChanging}
         onRemove={remove}
         onRemoveTeam={removeTeam}
-        onFail={setFailure}
+        onAsk={setRemoval}
       />
       {/* Add person and Share open the one dialog (#2587); Add person starts on Can manage where it is offered. */}
       {adding && <ShareDialog site={site} level="manage" onClose={() => setAdding(false)} />}
       {sharing === "people" && <ShareDialog site={site} onTeam={() => setSharing("team")} onClose={() => setSharing(null)} />}
       {sharing === "team" && <TeamGrantDialog site={site} onPeople={() => setSharing("people")} onClose={() => setSharing(null)} />}
+      {removal && <RemovalDialog removal={removal} onClose={() => setRemoval(null)} />}
       {changing && <ChangeShareDialog site={site} grant={changing} onClose={() => setChanging(null)} />}
     </>
   );
 }
 
-/** useTeams is the site's grants to project teams, by level, and how one is removed (#2910). */
-function useTeams(site: string, onFail: (t: string | null) => void) {
+/** Whether a persona, a team or everyone internal can open the site, so one person losing their share may still reach it. */
+function opensToGroups(site: Site, shares: SiteGrant[], teams: number): boolean {
+  return teams > 0 || shares.some((g) => g.persona) || site.environments.some((e) => e.internal_view);
+}
+
+/** useTeams is the site's grants to project teams, by level, and what is asked before one is removed (#2910). */
+function useTeams(site: string, onAsk: (r: Removal) => void) {
   const grants = useSiteTeamGrants(site).data?.grants ?? [];
   const revoke = useRevokeTeam(site);
-  const removeTeam = (g: TeamGrant) => {
-    onFail(null);
-    revoke.mutate(g.project_id, { onError: (e) => onFail(errorText(e, "The team's access could not be removed")) });
-  };
+  const removeTeam = (g: TeamGrant) =>
+    onAsk({ ...teamWords(g, site), failure: "The team's access could not be removed", run: () => revoke.mutateAsync(g.project_id) });
   return { teamManagers: grants.filter((g) => g.level === "manage"), teamShares: grants.filter((g) => g.level === "view"), removeTeam };
 }
 
@@ -172,7 +177,7 @@ function SharedWith({
   onChange,
   onRemove,
   onRemoveTeam,
-  onFail,
+  onAsk,
 }: {
   site: Site;
   shares: SiteGrant[];
@@ -180,20 +185,21 @@ function SharedWith({
   teamShares: TeamGrant[];
   onShare: () => void;
   onChange: (g: SiteGrant) => void;
-  onRemove: (who: GrantWho) => void;
+  onRemove: (g: SiteGrant) => void;
   onRemoveTeam: (g: TeamGrant) => void;
-  onFail: (t: string) => void;
+  onAsk: (r: Removal) => void;
 }) {
   const set = useSetSiteEnvironment(site.name);
   const internal = site.environments.filter((e) => e.internal_view).map((e) => e.name);
   const publicDomains = site.domains.filter((d) => d.public).map((d) => d.hostname);
-  const stopInternal = async () => {
-    try {
-      for (const name of internal) await set.mutateAsync({ name, internal_view: false });
-    } catch (e) {
-      onFail(errorText(e, "Everyone internal could not be removed"));
-    }
-  };
+  const stopInternal = () =>
+    onAsk({
+      ...internalWords(internal),
+      failure: "Everyone internal could not be removed",
+      run: async () => {
+        for (const name of internal) await set.mutateAsync({ name, internal_view: false });
+      },
+    });
   return (
     <SectionCard
       title="Shared with"
@@ -226,7 +232,7 @@ function SharedWith({
                   <TeamGrantRow key={g.project_id} grant={g} envCell canRemove onRemove={() => onRemoveTeam(g)} />
                 ))}
                 {shares.map((g) => (
-                  <ShareRow key={grantName(g)} grant={g} waiting={!!g.email && waiting.has(g.email)} onChange={() => onChange(g)} onRemove={() => onRemove(g.persona ? { persona: g.persona } : { email: g.email })} />
+                  <ShareRow key={grantName(g)} grant={g} waiting={!!g.email && waiting.has(g.email)} onChange={() => onChange(g)} onRemove={() => onRemove(g)} />
                 ))}
                 {internal.length > 0 && (
                   <TableRow>
@@ -239,7 +245,7 @@ function SharedWith({
                     <TableCell className="text-xs text-muted-foreground">Set in each environment's settings</TableCell>
                     <TableCell>
                       <div className="flex justify-end">
-                        <Button size="sm" variant="outline" onClick={() => void stopInternal()} disabled={set.isPending}>
+                        <Button size="sm" variant="outline" onClick={stopInternal}>
                           Remove
                         </Button>
                       </div>

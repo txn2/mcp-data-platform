@@ -19,6 +19,12 @@ import { ExternalLink, KeyRound, RefreshCw } from "lucide-react";
 import { AuthEventHistory } from "./connoauth/AuthEventHistory";
 import { ConnectionStatePrompt } from "./connoauth/ConnectionStatePrompt";
 import { StatusGrid } from "./connoauth/StatusGrid";
+import {
+  LostRegistration,
+  RegisterAgain,
+  RegistrationBadge,
+  RegistrationRows,
+} from "./connoauth/ClientRegistration";
 import { formatActionError, formatRelative } from "./connoauth/format";
 
 // The card's text helpers and the revocation headline keep their historical
@@ -117,9 +123,14 @@ function Inner({ kind, name }: { kind: string; name: string }) {
   const tokenAcquired = status?.token_acquired ?? false;
   const needsReauth = status?.needs_reauth ?? !status; // assume reauth needed until we know otherwise
 
+  // A client the platform registered itself has its own rows and a way to
+  // register again (#3249); one entered by hand reads as it did.
+  const registration = status?.registration;
+  const unregistered = registration?.needs_registration ?? false;
+
   return (
     <div className="space-y-2 rounded-md border bg-muted/10 px-3 py-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -134,18 +145,30 @@ function Inner({ kind, name }: { kind: string; name: string }) {
             </Badge>
           )}
         </div>
-        <div className="flex gap-1">
-          <Button
-            type="button"
-            variant={needsReauth ? "default" : "outline"}
-            size="xs"
-            onClick={handleConnect}
-            disabled={startOAuth.isPending}
-          >
-            <ExternalLink />
-            {needsReauth ? "Connect" : "Reconnect"}
-          </Button>
-          {tokenAcquired && (
+        <div className="flex flex-wrap items-center gap-1">
+          {status && registration && (
+            <>
+              <RegistrationBadge status={status} />
+              <RegisterAgain
+                kind={kind}
+                name={name}
+                registration={registration}
+              />
+            </>
+          )}
+          {!unregistered && (
+            <Button
+              type="button"
+              variant={needsReauth ? "default" : "outline"}
+              size="xs"
+              onClick={handleConnect}
+              disabled={startOAuth.isPending}
+            >
+              <ExternalLink />
+              {needsReauth ? "Connect" : "Reconnect"}
+            </Button>
+          )}
+          {tokenAcquired && !unregistered && (
             <Button
               type="button"
               variant="outline"
@@ -200,11 +223,21 @@ function Inner({ kind, name }: { kind: string; name: string }) {
         </Alert>
       )}
 
-      {status?.needs_reauth && <ConnectionStatePrompt status={status} />}
+      {registration && (
+        <LostRegistration name={name} registration={registration} />
+      )}
 
-      {status && <StatusGrid status={status} />}
+      {status?.needs_reauth && !unregistered && (
+        <ConnectionStatePrompt status={status} />
+      )}
 
-      {status?.authenticated_by && (
+      {status && registration && (
+        <RegistrationRows status={status} registration={registration} />
+      )}
+
+      {status && !registration && <StatusGrid status={status} />}
+
+      {!registration && status?.authenticated_by && (
         <div className="text-xs text-muted-foreground">
           Authorized by <span className="font-mono">{status.authenticated_by}</span>
           {status.authenticated_at && <> {formatRelative(status.authenticated_at)}</>}

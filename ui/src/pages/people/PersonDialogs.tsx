@@ -5,7 +5,7 @@ import {
   useAssignPersonas,
   usePersonas,
 } from "@/api/admin/hooks";
-import type { PersonDetail, PersonaSummary } from "@/api/admin/types";
+import type { PersonDetail, PersonaRef, PersonaSummary } from "@/api/admin/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { byName, compareOrdinal } from "@/lib/sortByName";
+import { PersonaChips } from "./PersonaChips";
 import { displayName, seenLines, shortName } from "./peopleText";
 
 // The dialogs a person's page and the Users list open (#2269, #2883).
@@ -40,14 +41,19 @@ function PersonaChecks({
   personas,
   chosen,
   onToggle,
+  legend = "Personas",
+  hint,
 }: {
   personas: PersonaSummary[];
   chosen: string[];
   onToggle: (name: string) => void;
+  legend?: string;
+  /** What to say under a persona, if anything. */
+  hint?: (name: string) => string | undefined;
 }) {
   return (
     <fieldset className="flex flex-col gap-2.5">
-      <legend className="mb-1 text-sm font-medium">Personas</legend>
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
       {[...personas].sort(byName((p) => p.display_name || p.name)).map((p) => (
         <label key={p.name} className="flex items-start gap-2 text-sm">
           <input
@@ -66,6 +72,7 @@ function PersonaChecks({
                 External personas come only from identity provider roles.
               </span>
             )}
+            {!p.external && hint?.(p.name) && <span className="text-xs text-muted-foreground">{hint(p.name)}</span>}
           </span>
         </label>
       ))}
@@ -112,18 +119,20 @@ export function ManagePersonasDialog({
   onClose: () => void;
 }) {
   const { data } = usePersonas();
-  const [chosen, setChosen] = useState<string[]>(
-    person.personas.filter((p) => !p.external).map((p) => p.name),
-  );
+  const [chosen, setChosen] = useState<string[]>(person.assigned_personas.map((p) => p.name));
   const [refusedFor, setRefusedFor] = useState<string | null>(null);
   const assign = useAssignPersonas();
   const name = shortName(person);
   const key = [...chosen].sort(compareOrdinal).join(",");
+  // A persona deleted since it was assigned is not one that can be saved.
+  const known = data?.personas.map((p) => p.name) ?? [];
+  const saved = chosen.filter((n) => known.includes(n));
+  const idp = person.identity_provider_personas;
 
   return (
     <Shell
       title={`Manage ${displayName(person)}'s personas`}
-      description={`Choose one or more. They take effect on ${name}'s next request, with no new sign-in.`}
+      description={`They take effect on ${name}'s next request, with no new sign-in.`}
       onClose={onClose}
       footer={
         <>
@@ -132,10 +141,10 @@ export function ManagePersonasDialog({
           </Button>
           <Button
             type="button"
-            disabled={chosen.length === 0 || assign.isPending || refusedFor === key}
+            disabled={saved.length === 0 || assign.isPending || refusedFor === key}
             onClick={() =>
               assign.mutate(
-                { email: person.email, personas: chosen },
+                { email: person.email, personas: saved },
                 { onSuccess: onClose, onError: () => setRefusedFor(key) },
               )
             }
@@ -145,18 +154,50 @@ export function ManagePersonasDialog({
         </>
       }
     >
+      <FromIdentityProvider personas={idp} />
       <PersonaChecks
+        legend="Assigned here"
         personas={data?.personas ?? []}
         chosen={chosen}
         onToggle={(n) => setChosen((c) => toggle(c, n))}
+        hint={(n) => (idp.some((r) => r.name === n) ? `${name} already has it from the identity provider.` : undefined)}
       />
-      <AssignNotice person={person} refusal={refusedFor === key ? assign.error : null} />
+      <NoneChosen person={person} shown={saved.length === 0} />
+      <AssignNotice refusal={refusedFor === key ? assign.error : null} />
     </Shell>
   );
 }
 
-function AssignNotice({ person, refusal }: { person: PersonDetail; refusal: PeopleRefusal | null }) {
-  const name = shortName(person);
+/** NoneChosen says how every assigned persona is taken away: Save needs one. */
+function NoneChosen({ person, shown }: { person: PersonDetail; shown: boolean }) {
+  if (!shown || person.assigned_personas.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      To take every assigned persona away, use Remove assigned personas on {shortName(person)}'s page.
+    </p>
+  );
+}
+
+/** FromIdentityProvider are the personas an administrator cannot change here. */
+function FromIdentityProvider({ personas }: { personas: PersonaRef[] }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h3 className="text-sm font-medium">From the identity provider</h3>
+      <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm" data-testid="from-identity-provider">
+        {personas.length === 0 ? (
+          <span className="text-muted-foreground">No persona</span>
+        ) : (
+          <>
+            <PersonaChips personas={personas} />
+            <span className="text-muted-foreground">Changed in the identity provider</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AssignNotice({ refusal }: { refusal: PeopleRefusal | null }) {
   if (refusal) {
     return (
       <Alert variant="destructive">
@@ -167,29 +208,12 @@ function AssignNotice({ person, refusal }: { person: PersonDetail; refusal: Peop
       </Alert>
     );
   }
-  if (person.source === "assigned") return null;
-  const grants = person.role_grants.filter((g) => g.persona);
   return (
-    <Alert variant="warning">
-      <AlertTitle>Saving assigns these personas in the platform</AlertTitle>
-      <AlertDescription>
-        <ul className="list-disc space-y-1 pl-4">
-          <li>
-            {name}'s identity provider roles stop applying.
-            {grants.length > 0 &&
-              ` Today ${grants.map((g) => `${g.role} gives ${personaLabel(person, g.persona!)}`).join(" and ")}.`}
-          </li>
-          <li>Assigned personas always combine: {name} gets everything any of them allows.</li>
-          <li>Return to identity provider roles from {name}'s page at any time.</li>
-        </ul>
-      </AlertDescription>
+    <Alert>
+      <AlertTitle>Assigned personas are added to what the identity provider grants</AlertTitle>
+      <AlertDescription>To take access away from someone, use No access on their page.</AlertDescription>
     </Alert>
   );
-}
-
-function personaLabel(person: PersonDetail, name: string): string {
-  const ref = [...person.identity_provider_personas, ...person.personas].find((p) => p.name === name);
-  return ref?.display_name || name;
 }
 
 export function AddPersonDialog({
@@ -253,7 +277,8 @@ export function AddPersonDialog({
       />
       <p className="text-sm text-muted-foreground">
         {who} gets these personas on their first sign-in through this address, once the identity
-        provider says it is verified. Until then the row shows Not signed in yet.
+        provider says it is verified, added to what the identity provider grants. Until then the row shows Not signed in
+        yet.
       </p>
       <p className="text-sm text-muted-foreground">
         Leave personas empty to add {first || "them"} only so people can share with them.

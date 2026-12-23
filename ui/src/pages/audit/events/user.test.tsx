@@ -33,6 +33,8 @@ const NO_FILTERS: EventFilterState = {
   connection: "",
   source: "",
   success: "",
+  from: "",
+  to: "",
 };
 
 function event(overrides: Partial<AuditEvent> = {}): AuditEvent {

@@ -197,6 +197,8 @@ type Input struct {
 	// BranchOf makes create start a branch of that site, from its prod, dev or
 	// empty (#2893).
 	BranchOf string `json:"branch_of,omitempty"`
+	// CopyOf makes create start a separate site from a copy of that one (#3256).
+	CopyOf string `json:"copy_of,omitempty"`
 	// Paths, AllUnchanged and Replace are what branch_copy copies (#3083);
 	// Paths is also the pages capture draws (#3245).
 	Paths        PathList `json:"paths,omitempty"`
@@ -313,6 +315,9 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"who_may_release is anyone, which an administrator sets in the portal; a public domain always waits. CONTENT NEVER RELEASES, AN AUTOMATION NEVER RELEASES: " +
 	"posts, products and numbers are files in a resource folder the site mounts (update with media; content true has the site's templates make a " +
 	"page of each record), so saving one shows in seconds. " +
+	"COPIES: create with copy_of (a site you manage) makes a separate site from the files prod serves (or dev, with from) and the same resource folders, each " +
+	"environment's own included; files replaces or adds to them in the same call. Nothing links the two afterwards. Only dev has a release, it is " +
+	"private to you, and not_copied lists the domains, access and applications the original has. A folder you cannot read refuses the copy. " +
 	"BRANCHES: a branch is a separate site that starts from another site's files, for a redesign that takes weeks while the original goes on " +
 	"being published to. create with branch_of (the original, which you must manage) and from (prod, the default; dev; or empty) starts one, " +
 	"owned by you, with none of the original's access, domains or application. Work in it like any site. branch_check lists what the original " +
@@ -390,6 +395,7 @@ func schema() map[string]any {
 			keySite:       str("The site, by name or id (every command but create, list and domains)."),
 			"name":        str("create: the site's name, a lowercase slug."),
 			"branch_of":   str("create: start the new site as a branch of this site, by name or id. You must manage it."),
+			"copy_of":     str("create: start the new site as a separate copy of this site, by name or id. You must manage it and be able to read every folder it serves."),
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
 			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; every site without it."),
@@ -455,7 +461,7 @@ func schema() map[string]any {
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
 				"A daily sweep removes every release no environment keeps (one an application release pins or a pending approval names stays), " +
 				"and the files only those releases held: a removed release cannot be rolled back to. Only the owner or an administrator changes it."},
-			"from":       str("create with branch_of: whose files the branch starts with, prod (the default), dev or empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
+			"from":       str("create with branch_of or copy_of: whose files the new site starts with, prod (the default) or dev, and for a branch empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
 			"to":         str("promote: the environment that moves."),
 			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
 			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
@@ -466,12 +472,12 @@ func schema() map[string]any {
 			"note":   str("publish, release_branch: what the release is for."),
 			"reason": str("promote, add_domain and set_domain making a domain public: why, for the approver."),
 			"files": map[string]any{
-				keyType: typArray, keyDesc: "publish: the files, up to the inline size a tool call carries.",
+				keyType: typArray, keyDesc: "publish: the files, up to the inline size a tool call carries. create with copy_of: files put in place of the copied ones or added to them.",
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{"path"}, keyProps: map[string]any{
 					"path": str("The file's path in the site."), "content": str("Its content. Required unless delete or content_ref is given."),
 					"content_ref": str("In place of content: a managed resource whose bytes are the file, mcp:resource:<id> or its mcp:// uri, read as you, under the per-file limit. Publishes it to dev, served to everyone who can open dev."),
 					"encoding":    map[string]any{keyType: typString, keyEnum: []string{"utf-8", "base64"}, keyDesc: "How content is written (default utf-8)."},
-					"delete":      map[string]any{keyType: typBool, keyDesc: "With base: remove this path from the release."},
+					"delete":      map[string]any{keyType: typBool, keyDesc: "publish with base: remove this path from the release. create with copy_of: leave this path out of the copy."},
 				}},
 			},
 			"archive": str("publish: a zip or gzipped tar managed resource, by id or mcp:// URI."),
@@ -653,8 +659,8 @@ func (t *Tool) handlers() map[string]handler {
 		CmdCloseBranch:   t.closeBranch,
 		CmdCheckPaths:    t.checkPaths,
 		CmdCreate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
-			if in.BranchOf != "" {
-				return t.startBranch(ctx, a, in)
+			if in.BranchOf != "" || in.CopyOf != "" || len(in.Files) > 0 {
+				return t.createFrom(ctx, a, in)
 			}
 			made, err := s.Create(ctx, a, in.Name, in.Description)
 			if err != nil {

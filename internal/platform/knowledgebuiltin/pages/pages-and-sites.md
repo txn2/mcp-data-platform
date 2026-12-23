@@ -616,6 +616,28 @@ manage_site command=release_branch site=marketing-2026 note="The 2026 redesign"
 - A branch cannot be branched, and deleting the original makes its branches
   ordinary sites.
 
+### A new site from one that works
+
+For a second site of the same kind (another event, brand or client), copy one the
+person manages. The two are separate from then on; for a rework that goes back into the
+original, use a branch.
+
+```
+manage_site command=create name=harbor-events copy_of=harbor from=prod
+  files=[{"path":"_data/site.json","content":"{\"name\":\"Harbor Events\"}"}]
+```
+
+- `from` is `prod` (the default) or `dev`. The copy lands in the new site's `dev` and
+  nothing is promoted. `files` and `delete` change it in the same call: send what must
+  differ (name, contact, colors, analytics ids) there, so the original's never show.
+- **Both sites read the same resource folders** until you mount others with
+  `manage_site update media=[...]`. Do it before anyone edits, or a post written for one
+  appears on both.
+- `not_copied` names the original's domains, access and applications. Ask which the new
+  site needs; a page that calls `/endpoints/` gets no answer until its environment is in
+  an application.
+- Search the copy for the original's name and address (`locate`) before you promote.
+
 ### A site's guide
 
 `AGENTS.md` at a site's root is the site's guide for whoever works on it next: how it

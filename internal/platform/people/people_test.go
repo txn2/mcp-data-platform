@@ -101,12 +101,16 @@ func TestCanonical_StripsReservedRolesAndWaitsForLoad(t *testing.T) {
 func TestAssign(t *testing.T) {
 	r := loaded(t)
 	got := r.Resolve(oidc("dana.reyes@example.com", "sub-alias", true, "dp_admin"))
-	assert.ElementsMatch(t, []string{persona.AssignedRole("sales"), persona.AssignedRole("csr")}, got.Roles,
-		"a managed person's identity provider roles stop applying")
+	assert.Equal(t, []string{"dp_admin", persona.AssignedRole("sales"), persona.AssignedRole("csr")}, got.Roles,
+		"assigned personas are added to the identity provider's roles (#3561)")
 
-	got = r.Assign(oidc("dana@example.com", "sub-dana", nil, "dp_admin"))
-	assert.Equal(t, []string{}, got.Roles, "a managed address reached unverified presents nothing")
-	assert.False(t, got.NoAccess)
+	for _, v := range []any{nil, false, "false"} {
+		got = r.Assign(oidc("dana@example.com", "sub-dana", v, "dp_admin"))
+		assert.Equal(t, []string{"dp_admin"}, got.Roles, "an unverified address keeps its roles and gains nothing assigned")
+		assert.False(t, got.NoAccess)
+	}
+	got = r.Assign(oidc("dana@example.com", "sub-dana", false))
+	assert.Equal(t, []string{}, got.Roles, "and with no roles reaches nothing")
 
 	got = r.Assign(oidc("lee@example.com", "sub-lee", true, "dp_admin"))
 	assert.Equal(t, []string{}, got.Roles, "No access refuses everything")
@@ -119,8 +123,11 @@ func TestAssign(t *testing.T) {
 		UserID: "sub-dana", Email: "dana@example.com", AuthType: middleware.AuthTypeAPIKey,
 		Roles: []string{"dp_viewer"},
 	}
-	assert.ElementsMatch(t, []string{persona.AssignedRole("sales"), persona.AssignedRole("csr")}, r.Assign(key).Roles,
-		"a key following its person follows their assigned personas")
+	assert.Equal(t, []string{"dp_viewer", persona.AssignedRole("sales"), persona.AssignedRole("csr")}, r.Assign(key).Roles,
+		"a key following its person follows their roles and their assigned personas")
+	key.UnverifiedAddress = true
+	assert.Equal(t, []string{"dp_viewer"}, r.Assign(key).Roles, "a key an unverified sign-in issued gains nothing assigned")
+	key.UnverifiedAddress = false
 	key.RolesFromKey = true
 	assert.Equal(t, []string{"dp_viewer"}, r.Assign(key).Roles, "a key an administrator gave roles keeps them")
 	noAccessKey := &middleware.UserInfo{
@@ -185,14 +192,14 @@ func TestAuthenticator_RecordsThePersonThenAssigns(t *testing.T) {
 	require.Len(t, observed, 1)
 	assert.Equal(t, "dana@example.com", observed[0].Email, "the directory records the person, never the alias")
 	assert.Equal(t, []string{"dp_admin"}, observed[0].Roles, "with the roles their identity provider stated")
-	assert.ElementsMatch(t, []string{persona.AssignedRole("sales"), persona.AssignedRole("csr")}, got.Roles)
+	assert.Equal(t, []string{"dp_admin", persona.AssignedRole("sales"), persona.AssignedRole("csr")}, got.Roles)
 
 	observed = nil
 	a = r.Authenticator(chain{info: oidc("dana.reyes@example.com", "sub-alias", false)}, observe)
 	got, err = a.Authenticate(context.Background())
 	require.NoError(t, err)
 	assert.Empty(t, observed, "an alias refused is not recorded")
-	assert.Nil(t, got.Roles)
+	assert.Equal(t, []string{}, got.Roles)
 
 	boom := errors.New("bad token")
 	a = r.Authenticator(chain{err: boom}, observe)
@@ -206,17 +213,22 @@ func TestAuthenticator_RecordsThePersonThenAssigns(t *testing.T) {
 
 func TestObserveLogin(t *testing.T) {
 	r := loaded(t)
-	type call struct{ email, sub string }
+	type call struct {
+		email, sub string
+		verified   bool
+	}
 	var calls []call
-	login := r.ObserveLogin(func(email, _, _, sub string, _ []string) { calls = append(calls, call{email, sub}) })
+	login := r.ObserveLogin(func(info *middleware.UserInfo, _, _ string) {
+		calls = append(calls, call{info.Email, info.UserID, Verified(info)})
+	})
 	login("dana.reyes@example.com", "Dana", "Reyes", "sub-alias", nil, true)
 	login("dana.reyes@example.com", "Dana", "Reyes", "sub-alias", nil, false)
 	login("pat@example.com", "Pat", "", "sub-pat", nil, false)
-	assert.Equal(t, []call{{"dana@example.com", "sub-dana"}, {"pat@example.com", "sub-pat"}}, calls)
+	assert.Equal(t, []call{{"dana@example.com", "sub-dana", true}, {"pat@example.com", "sub-pat", false}}, calls)
 }
 
-// A role assigned in the platform is presented beside a managed person's
-// assigned personas and beside an unmanaged person's identity provider roles,
+// A role assigned in the platform is presented beside a person's identity
+// provider roles and the personas assigned to them,
 // to a verified address only, never under No access, never to a key that
 // carries its own roles, and never with the reserved prefix (#2902).
 func TestAssign_AddsTheRolesAssignedInThePlatform(t *testing.T) {
@@ -230,12 +242,12 @@ func TestAssign_AddsTheRolesAssignedInThePlatform(t *testing.T) {
 	require.NoError(t, r.Reload(context.Background()))
 
 	got := r.Assign(oidc("dana@example.com", "sub-dana", true, "dp_sales"))
-	assert.Equal(t, []string{persona.AssignedRole("sales"), persona.AssignedRole("csr"), "finance-reports"}, got.Roles,
-		"a managed person: assigned personas, then assigned roles; identity provider roles ignored")
+	assert.Equal(t, []string{"dp_sales", persona.AssignedRole("sales"), persona.AssignedRole("csr"), "finance-reports"}, got.Roles,
+		"identity provider roles, then assigned personas, then assigned roles")
 
 	got = r.Assign(oidc("kim@example.com", "sub-kim", true, "dp_sales"))
 	assert.Equal(t, []string{"dp_sales", "quarter-close"}, got.Roles,
-		"an unmanaged person: identity provider roles, then assigned roles not already held, never the reserved prefix")
+		"no persona assigned: identity provider roles, then assigned roles not already held, never the reserved prefix")
 
 	got = r.Assign(oidc("kim@example.com", "sub-kim", false, "dp_sales"))
 	assert.Equal(t, []string{"dp_sales"}, got.Roles, "an unverified address picks up no assigned role")

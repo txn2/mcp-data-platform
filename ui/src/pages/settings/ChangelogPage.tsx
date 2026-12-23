@@ -18,7 +18,7 @@ export function ChangelogPage() {
   return (
     <PanelShell
       title="Change Log"
-      description="Audit trail of all configuration changes"
+      description="Who changed the platform's description, the agent instructions, the list of hidden tools or a tool's description, and when. Changes to Settings, connections and personas are not recorded here."
       notices={
         isError && (
           <ErrorBanner
@@ -36,9 +36,9 @@ export function ChangelogPage() {
         ) : entries.length === 0 && !isError ? (
           <div className="p-5">
             <EmptyState icon={Clock}>
-              <p>No configuration changes recorded yet</p>
+              <p>No changes recorded yet</p>
               <p className="mt-1 text-xs">
-                Changes will appear here after saving a config entry
+                A change to one of the four appears here once it is saved
               </p>
             </EmptyState>
           </div>

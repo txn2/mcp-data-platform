@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
@@ -70,15 +72,28 @@ type Event struct {
 	ManagersOnly bool
 }
 
-// Write records events in tx, the transaction of the change they record.
+// Write records events in tx, the transaction of the change they record, in the
+// order given.
 func Write(ctx context.Context, tx *sql.Tx, events ...Event) error {
-	for _, e := range events {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO project_events (project_id, action, actor, by_agent, subject_kind, subject_id, from_value, to_value, managers_only, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp())`,
-			e.Project, e.Action, e.Actor, producedby.ByAgent(ctx), e.SubjectKind, e.SubjectID, e.From, e.To, e.ManagersOnly); err != nil {
-			return fmt.Errorf("record project history: %w", err)
-		}
+	n := len(events)
+	if n == 0 {
+		return nil
+	}
+	projects, actions, actors, kinds := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	subjects, from, to, managers := make([]string, n), make([]string, n), make([]string, n), make([]bool, n)
+	for i, e := range events {
+		projects[i], actions[i], actors[i], kinds[i] = e.Project, e.Action, e.Actor, e.SubjectKind
+		subjects[i], from[i], to[i], managers[i] = e.SubjectID, e.From, e.To, e.ManagersOnly
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO project_events (project_id, action, actor, by_agent, subject_kind, subject_id, from_value, to_value, managers_only, created_at)
+		SELECT e.project, e.action, e.actor, $4, e.kind, e.subject, e.was, e.now, e.managers, clock_timestamp()
+		  FROM unnest($1::text[], $2::text[], $3::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::bool[])
+		       WITH ORDINALITY AS e(project, action, actor, kind, subject, was, now, managers, n)
+		 ORDER BY e.n`,
+		pq.Array(projects), pq.Array(actions), pq.Array(actors), producedby.ByAgent(ctx), pq.Array(kinds), pq.Array(subjects),
+		pq.Array(from), pq.Array(to), pq.Array(managers)); err != nil {
+		return fmt.Errorf("record project history: %w", err)
 	}
 	return nil
 }

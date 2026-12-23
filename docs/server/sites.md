@@ -60,6 +60,8 @@ Access is decided per **address** (#2619):
   whoever the environment is shared with. Anything finer is the site's own
   business, using the identity the platform hands it (see
   [Inside a private environment](#inside-a-private-environment)).
+  On the Access tab **Remove** asks first, naming who loses access and what they
+  can no longer open (#3550).
 - **An added domain** is private too, unless it is set **public**: then it opens
   for anyone at that one hostname. The platform asks no one to sign in there; a
   site that wants a sign-in builds its own.
@@ -385,6 +387,8 @@ private address of an environment; at a public domain anyone opens it.
 
 Someone who does not manage a site sees, in the portal and in the site's API
 answers, only the environments they can open and the domains on them.
+Of a site they can open no environment of, they see its name and owner and no
+resource folder.
 
 The Sites area is a persona's `portal.sites` switch. Unset, it is on for a persona
 holding `manage_site`. An external persona never has it: its stored switch is kept
@@ -1427,6 +1431,37 @@ started from (`kept_by` names the branch), so the check can always compare.
 
 Every start, release and close is audited as a `manage_site` call naming both sites.
 
+## New site from a site
+
+A copy of a site is a separate site from the start (#3256): the way a second
+storefront, event or client site begins from one that works. Nothing links the two
+afterwards, so a later change to either does not reach the other. For work that goes
+back into the original, start a [branch](#branches).
+
+```
+manage_site command=create name=harbor-events copy_of=harbor from=prod
+  files=[{"path":"_data/site.json","content":"{\"name\":\"Harbor Events\"}"}]
+```
+
+In the portal it is **New site from this** on the site's page. (**Import a website**
+on the same page copies pages of a website on the internet into this one.)
+
+- **Who.** It needs manage access to the original; the new site is owned by whoever
+  copies it and is private. A site the caller cannot open is answered as one that does
+  not exist.
+- **Files.** Release 1 holds what the original's `prod` serves, or its `dev` when
+  nothing was promoted or `from` is `dev`, byte for byte, with its redirects and
+  headers. It lands in the new site's `dev`; nothing is promoted. `files` and `delete`
+  change the copy in the same call, as release 2, and are checked as any publish is.
+- **Folders.** The new site serves the same resource folders, each environment's own
+  included, so both sites read the same records until its mounts are changed. The caller
+  must be able to read every one: a folder they cannot read refuses the copy by name.
+- **Environments.** The same names in the same order, with the deployment's default
+  settings: approval, internal view and releases kept are not copied.
+- **Left behind.** Domains, access and application membership. `not_copied` names the
+  ones the original has, so they can be set up on purpose.
+- **A refusal leaves nothing**: no site, no name taken and no stored file.
+
 ## Releases kept
 
 Each environment keeps its last `keep_releases` distinct releases, the deployment's
@@ -1603,6 +1638,16 @@ as a release's `_data` is. A collection is in one or the other, never both.
   `outputs.removed` and in `from_content.removed`. The Save dialog shows them on their
   own line, "25 pages from content", or "24 pages from content · 1 removed" naming the
   page. A site with no content folders answers as it did, with no `from_content`.
+- **A record's times decide when it shows** (#3253). A file's `visible_from` and
+  `visible_until`, set by `manage_resource` create or update or by **On sites** in the
+  file's Edit dialog, take it off the site outside them: its page answers as an address
+  that never existed, and no listing, feed, `sitemap.xml` or `search.json` a template
+  makes from the collection holds it. The page appears or goes within a minute of the
+  time, and nothing has to be scheduled. The same times hold for a file a mount serves
+  as it is, to the second. A page is cached no longer than until the next time. When the
+  render after a time fails, the pages of what is hidden still go, and the rest stay as
+  they were. `content` on the environment names a file that waits to a person who can
+  open the folder, never to a visitor.
 - **A bad record breaks nothing.** The last good page stays up. The Content tab, and
   `content.failures` on the environment in `manage_site get`, name the record, the
   line and the reason.
@@ -1722,7 +1767,7 @@ it.
 
 | Command | What it does |
 |---|---|
-| `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty` |
+| `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty`. `copy_of` makes a [separate site](#new-site-from-a-site) from another's files and folders, with `from`, `files` and `delete` |
 | `check_paths` | What a request for each path gets from an `environment` (default `dev`), by the routing it serves (its release or content pages, `_redirects`, mounted folders and not-found page), with no page fetched (#3150). `paths` (up to 5,000; a URL counts as its path) or `paths_ref`, a text resource with one path per line (blank lines and `#` lines skipped). Answers `checked`, `counts` by result (`page`, `file`, `redirect`, `not_found`, `endpoint`, `offline`, `unreadable`, `invalid`) and `not_pages`: each path that is not a page with its `status`, a redirect's `target` and `from` (`release`, `rewrite` or `media`). For whoever can see the environment; a private source map answers `not_found` to someone who does not manage the site |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
 | `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
@@ -1777,6 +1822,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
 | `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
+| `GET /api/v1/portal/sites/{site}/copies/plan` | What a [new site from this one](#new-site-from-a-site) can start from: `from`, each environment with its release and file count, `prod` first, and `folders`, how many resource folders it would share. To someone who manages the site |
+| `POST /api/v1/portal/sites/{site}/copies` | `{name, description, from}`: makes a separate site. `201` with the new site, its `release`, `address`, `files`, `folders`, `copied_from` and `not_copied`; `403` for someone who does not manage the site or cannot read one of its folders, `422` when the environment has no release |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
 | `POST /api/v1/portal/sites/{site}/environments/{name}/check-paths` | `{paths}`: what `check_paths` answers, for whoever can see the environment (#3150). In the portal, **Check addresses** in an environment's **More** menu on the Environments tab, with a pasted list or a text resource, and Download CSV of every path |
 | `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
@@ -1900,6 +1947,14 @@ it. The site read (`GET /api/v1/portal/sites/{site}`) answers them as
 and each environment's `application` (`id`, `name`), under the same rule; the
 Sites list carries each environment's `application` too.
 
+### New site from this
+
+Someone who manages a site makes a [separate site](#new-site-from-a-site) from it with
+**New site from this**: its name, with the address shown as it is typed, a description,
+and **prod** or **dev** to copy, each with its release and number of files. The dialog
+says what comes along and, once the site is made, what the original has that it does
+not.
+
 ### Branches of a site
 
 Someone who manages a site starts a [branch](#branches) with **New branch** on its
@@ -1982,6 +2037,11 @@ manage_site command=promote site=cool-site to=prod                             #
 
 `cool-site.<pages_domain>` and `cool-site--prod.<pages_domain>` still ask for a
 sign-in; only `cool-site.example.com` answers anyone.
+
+## Upgrading to v1.196.0 (migration 000338)
+
+Nothing to do. Migration 000338 adds `visible_from` and `visible_until` to a file,
+both empty, so every file shows as it did.
 
 ## Upgrading to v1.190.0 (migration 000320)
 

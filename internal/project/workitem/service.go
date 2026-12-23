@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 // Projects is the projects a person opens and their role on each.
@@ -36,6 +37,15 @@ type Service struct {
 	// owner must; nil admits no one but the caller.
 	Team func(ctx context.Context, projectID, email string) bool
 	Now  func() time.Time
+	// NewID is a new page's id; nil is knowledgepage.NewID.
+	NewID func() string
+}
+
+func (s *Service) newID() string {
+	if s.NewID != nil {
+		return s.NewID()
+	}
+	return knowledgepage.NewID()
 }
 
 func (s *Service) now() time.Time {
@@ -438,7 +448,13 @@ func (s *Service) canHold(ctx context.Context, r *reader, projectID, email strin
 	if email == "" || strings.EqualFold(email, r.actor.Email) && r.opens(projectID) {
 		return nil
 	}
-	if s.Team != nil && s.Team(ctx, projectID, email) {
+	k := [2]string{projectID, email}
+	on, judged := r.team[k]
+	if !judged {
+		on = s.Team != nil && s.Team(ctx, projectID, email)
+		r.team[k] = on
+	}
+	if on {
 		return nil
 	}
 	return refused(email + " is not on this project's team; add them to the team first")

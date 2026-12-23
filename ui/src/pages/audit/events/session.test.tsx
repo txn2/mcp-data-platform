@@ -50,6 +50,8 @@ const NO_FILTERS: EventFilterState = {
   connection: "",
   source: "",
   success: "",
+  from: "",
+  to: "",
 };
 
 afterEach(cleanup);

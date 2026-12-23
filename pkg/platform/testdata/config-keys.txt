@@ -92,6 +92,7 @@ database.dsn
 database.max_open_conns
 egress
 egress.deny_cidrs
+egress.oauth_registration_allow_private_cidrs
 elicitation
 elicitation.cost_estimation
 elicitation.cost_estimation.enabled

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useAuditFilters, useSessions } from "@/api/admin/hooks";
 import { Pager } from "@/components/patterns/Pager";
 import {
@@ -46,7 +47,7 @@ export function SessionsPage({
     [page, filterState],
   );
 
-  const { data, isLoading } = useSessions(params);
+  const { data, isLoading, isError, refetch } = useSessions(params);
 
   return (
     <div className="space-y-4">
@@ -62,13 +63,17 @@ export function SessionsPage({
         onChange={changeFilters}
       />
 
-      <SessionsTable
-        sessions={data?.data}
-        isLoading={isLoading}
-        onOpen={(sessionId) =>
-          onNavigate(`/admin/sessions/${encodeURIComponent(sessionId)}`)
-        }
-      />
+      {isError && !data ? (
+        <LoadFailed title="The sessions could not be loaded" onRetry={() => void refetch()} />
+      ) : (
+        <SessionsTable
+          sessions={data?.data}
+          isLoading={isLoading}
+          onOpen={(sessionId) =>
+            onNavigate(`/admin/sessions/${encodeURIComponent(sessionId)}`)
+          }
+        />
+      )}
 
       {(data?.total ?? 0) > PER_PAGE && (
         <Pager

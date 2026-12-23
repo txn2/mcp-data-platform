@@ -44,8 +44,11 @@ internal/admin/appdbapi -> pkg/audit
 internal/admin/appdbapi -> pkg/middleware
 internal/admin/appdbapi -> pkg/toolkit
 internal/admin/appdbapi -> pkg/toolkits/postgres
+internal/admin/auditapi -> internal/csvcell
 internal/admin/auditapi -> internal/httpjson
+internal/admin/auditapi -> internal/reqlog
 internal/admin/auditapi -> pkg/audit
+internal/admin/auditapi -> pkg/middleware
 internal/admin/botcheckapi -> internal/botcheck
 internal/admin/botcheckapi -> internal/httpjson
 internal/admin/botcheckapi -> internal/reqlog
@@ -76,6 +79,7 @@ internal/admin/catalogscanapi -> pkg/catalog
 internal/admin/connoauthapi -> internal/connsecretref
 internal/admin/connoauthapi -> internal/httpjson
 internal/admin/connoauthapi -> internal/logsan
+internal/admin/connoauthapi -> internal/mcpregister
 internal/admin/connoauthapi -> internal/outbound
 internal/admin/connoauthapi -> internal/secretref
 internal/admin/connoauthapi -> pkg/authevents
@@ -85,6 +89,15 @@ internal/admin/connoauthapi -> pkg/platform
 internal/admin/connoauthapi -> pkg/ratelimit
 internal/admin/connoauthapi -> pkg/toolkits/apigateway
 internal/admin/connoauthapi -> pkg/toolkits/gateway
+internal/admin/connregister -> internal/admin/connoauthapi
+internal/admin/connregister -> internal/connredacted
+internal/admin/connregister -> internal/httpjson
+internal/admin/connregister -> internal/logsan
+internal/admin/connregister -> internal/mcpregister
+internal/admin/connregister -> pkg/authevents
+internal/admin/connregister -> pkg/connoauth
+internal/admin/connregister -> pkg/platform
+internal/admin/connregister -> pkg/toolkits/gateway
 internal/admin/endpointapi -> internal/botcheck
 internal/admin/endpointapi -> internal/endpoint/epbinding
 internal/admin/endpointapi -> internal/endpoint/eprefusal
@@ -546,6 +559,7 @@ internal/endpoint/eprun -> pkg/session
 internal/endpoint/epsource -> internal/namesort
 internal/endpoint/epsource -> internal/webhook/whsource
 internal/endpoint/epstore -> internal/endpoint/epbinding
+internal/endpoint/epsubmit -> internal/csvcell
 internal/endpoint/epsubmit -> internal/endpoint/epcollect
 internal/endpoint/epsubmit -> internal/endpoint/epform
 internal/endpoint/epsubmit -> internal/logsan
@@ -760,6 +774,7 @@ internal/httpserver/accessreqwire -> pkg/persona
 internal/httpserver/accessreqwire -> pkg/platform
 internal/httpserver/accessreqwire -> pkg/prompt
 internal/httpserver/accessreqwire -> pkg/resource
+internal/httpserver/adminwire -> internal/admin/connregister
 internal/httpserver/adminwire -> internal/admin/oauthclientapi
 internal/httpserver/adminwire -> internal/admin/resindexapi
 internal/httpserver/adminwire -> internal/admin/secretapi
@@ -767,6 +782,7 @@ internal/httpserver/adminwire -> internal/callargs/argchange
 internal/httpserver/adminwire -> internal/connsecretref
 internal/httpserver/adminwire -> internal/httpserver/personaaccesswire
 internal/httpserver/adminwire -> internal/logsan
+internal/httpserver/adminwire -> internal/mcpregister
 internal/httpserver/adminwire -> internal/oauthclient
 internal/httpserver/adminwire -> internal/portal/assettags
 internal/httpserver/adminwire -> internal/secretstore
@@ -1378,6 +1394,7 @@ internal/httpserver/sitehttp -> pkg/portal
 internal/httpserver/sitehttp -> pkg/textpatch
 internal/httpserver/sitehttp/branchhttp -> internal/httpjson
 internal/httpserver/sitehttp/branchhttp -> internal/httpserver/sitehttp/teamhttp
+internal/httpserver/sitehttp/branchhttp -> internal/portal/portalperm
 internal/httpserver/sitehttp/branchhttp -> internal/site
 internal/httpserver/sitehttp/branchhttp -> internal/site/sitebranch
 internal/httpserver/sitehttp/branchhttp -> internal/site/sitesvc
@@ -1426,11 +1443,16 @@ internal/httpserver/sitepages -> pkg/platform
 internal/httpserver/siteportalwire -> internal/endpoint/epbinding
 internal/httpserver/siteportalwire -> internal/endpoint/epform
 internal/httpserver/siteportalwire -> internal/httpserver/sitehttp
+internal/httpserver/siteportalwire -> internal/personaname
 internal/httpserver/siteportalwire -> internal/platform/notifydelivery
 internal/httpserver/siteportalwire -> internal/platform/scriptstore
+internal/httpserver/siteportalwire -> internal/site
+internal/httpserver/siteportalwire -> internal/site/siterender
+internal/httpserver/siteportalwire -> internal/site/sitesvc
 internal/httpserver/siteportalwire -> internal/site/sitetool
 internal/httpserver/siteportalwire -> pkg/platform
 internal/httpserver/siteportalwire -> pkg/portal
+internal/httpserver/siteportalwire -> pkg/resource
 internal/httpserver/sources -> pkg/catalog
 internal/httpserver/sources -> pkg/toolkits/gateway/enrichment
 internal/httpserver/standalonehttp -> internal/egressguard
@@ -1494,6 +1516,8 @@ internal/httpserver/userkeyhttp -> pkg/middleware
 internal/httpserver/userkeywire -> internal/apikeyissue
 internal/httpserver/userkeywire -> internal/httpserver/userkeyhttp
 internal/httpserver/userkeywire -> internal/logsan
+internal/httpserver/userkeywire -> internal/platform/people
+internal/httpserver/userkeywire -> pkg/middleware
 internal/httpserver/userkeywire -> pkg/platform
 internal/httpserver/userkeywire -> pkg/portal
 internal/httpserver/versionhttp -> internal/personaname
@@ -1566,6 +1590,11 @@ internal/maps -> internal/pmtiles
 internal/maps -> pkg/portal/s3adapter
 internal/mcpobs -> pkg/observability
 internal/mcpobs -> pkg/session
+internal/mcpregister -> internal/egressguard
+internal/mcpregister -> internal/httpjson
+internal/mcpregister -> internal/logsan
+internal/mcpregister -> internal/outbound
+internal/mcpregister -> pkg/connoauth
 internal/mcptask -> internal/logsan
 internal/mcptask -> internal/wirejson
 internal/notification/notifyalert -> internal/logsan
@@ -3273,6 +3302,7 @@ internal/site/siteaccount -> internal/site
 internal/site/siteaddr -> internal/namesort
 internal/site/siteaddr -> internal/site
 internal/site/siteaddr -> internal/site/sitedns
+internal/site/sitebranch -> internal/logsan
 internal/site/sitebranch -> internal/site
 internal/site/sitebranch -> internal/site/sitebuild
 internal/site/sitebranch -> internal/site/siterender
@@ -3656,6 +3686,7 @@ pkg/admin -> internal/admin/brandingapi
 pkg/admin -> internal/admin/callapi
 pkg/admin -> internal/admin/catalogapi
 pkg/admin -> internal/admin/connoauthapi
+pkg/admin -> internal/admin/connregister
 pkg/admin -> internal/admin/graphqlapi
 pkg/admin -> internal/admin/insightobs
 pkg/admin -> internal/admin/memoryapi
@@ -3762,6 +3793,7 @@ pkg/connid -> pkg/registry
 pkg/connid -> pkg/toolkit
 pkg/connoauth -> internal/advisorylock
 pkg/connoauth -> internal/bgloop
+pkg/connoauth -> internal/egressguard
 pkg/connoauth -> internal/logsan
 pkg/connoauth -> internal/outbound
 pkg/connoauth -> internal/secretref
@@ -4219,6 +4251,7 @@ pkg/toolkits/apigateway/catalog -> internal/swagger2
 pkg/toolkits/apigateway/catalogindex -> internal/logsan
 pkg/toolkits/apigateway/catalogindex -> pkg/indexjobs
 pkg/toolkits/apigateway/catalogindex -> pkg/toolkits/apigateway/catalog
+pkg/toolkits/gateway -> internal/apigwtls
 pkg/toolkits/gateway -> internal/cfgmap
 pkg/toolkits/gateway -> internal/connledger
 pkg/toolkits/gateway -> internal/connprobe

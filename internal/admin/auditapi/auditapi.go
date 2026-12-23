@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/audit"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 // EventQuerier reads raw audit events and their filter vocabulary.
@@ -45,6 +46,10 @@ type Config struct {
 	// Metrics reads the aggregate rollups. nil leaves the metrics routes
 	// off.
 	Metrics MetricsQuerier
+	// Audit records each export of events and Author names who saved it. Nil
+	// records nothing.
+	Audit  middleware.AuditLogger
+	Author func(*http.Request) string
 }
 
 // handler binds the routes to their dependencies.
@@ -66,6 +71,7 @@ func (h *handler) registerAuditRoutes(mux *http.ServeMux) {
 		return
 	}
 	mux.HandleFunc("GET /api/v1/admin/audit/events/filters", h.listAuditEventFilters)
+	mux.HandleFunc("GET /api/v1/admin/audit/events/export", h.exportAuditEvents)
 	mux.HandleFunc("GET /api/v1/admin/audit/events", h.listAuditEvents)
 	mux.HandleFunc("GET /api/v1/admin/audit/events/{id}", h.getAuditEvent)
 	mux.HandleFunc("GET /api/v1/admin/audit/stats", h.getAuditStats)

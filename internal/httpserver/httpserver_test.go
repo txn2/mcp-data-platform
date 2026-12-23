@@ -22,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/health"
+	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -1614,6 +1615,31 @@ func TestBuildResourceClaims(t *testing.T) {
 			t.Error("the retired persona-admin role wrote a persona folder")
 		}
 	})
+}
+
+// An address the sign-in says is not verified is known as such to the
+// resource rules (#3253); one it says nothing of is not.
+func TestBuildResourceClaims_EmailUnverified(t *testing.T) {
+	reg := persona.NewRegistry()
+	if err := reg.Register(&persona.Persona{Name: "analyst", Roles: []string{"analyst"}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		claims map[string]any
+		want   bool
+	}{
+		"not stated": {nil, false},
+		"verified":   {map[string]any{browsersession.ClaimEmailVerified: true}, false},
+		"unverified": {map[string]any{browsersession.ClaimEmailVerified: false}, true},
+	} {
+		got, err := buildResourceClaims(&portal.User{UserID: "u", Email: "pat@example.com", Roles: []string{"analyst"}, Claims: c.claims}, reg, "")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got.EmailUnverified != c.want {
+			t.Errorf("%s: EmailUnverified = %v, want %v", name, got.EmailUnverified, c.want)
+		}
+	}
 }
 
 // The resources API takes a request's API key for the person it names and

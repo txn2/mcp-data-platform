@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useInsights, useInsightStats, useAuditFilters } from "@/api/admin/hooks";
 import type { Insight } from "@/api/admin/types";
 import { Pager } from "@/components/patterns/Pager";
@@ -30,7 +31,7 @@ export function KnowledgeCaptureTab({ onNavigate }: { onNavigate?: (path: string
     [page, statusFilter, categoryFilter, confidenceFilter, order],
   );
 
-  const { data, isLoading } = useInsights(params);
+  const { data, isLoading, isError, refetch } = useInsights(params);
   const { data: stats } = useInsightStats();
   const total = data?.total ?? 0;
 
@@ -58,12 +59,16 @@ export function KnowledgeCaptureTab({ onNavigate }: { onNavigate?: (path: string
         onOrderChange={onFilter(setOrder)}
       />
 
-      <InsightsTable
-        insights={data?.data}
-        loading={isLoading}
-        userLabels={ul}
-        onSelect={setSelectedInsight}
-      />
+      {isError && !data ? (
+        <LoadFailed title="The insights could not be loaded" onRetry={() => void refetch()} />
+      ) : (
+        <InsightsTable
+          insights={data?.data}
+          loading={isLoading}
+          userLabels={ul}
+          onSelect={setSelectedInsight}
+        />
+      )}
 
       {total > PER_PAGE && (
         <Pager page={page} perPage={PER_PAGE} total={total} onPage={setPage} />

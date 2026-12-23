@@ -61,6 +61,12 @@ export function envTip(env: Pick<SiteEnvironment, "name" | "release" | "public_d
   return `${env.name} serves release ${env.release}, ${access}${since ? `, since ${since}` : ""}`;
 }
 
+/** listed joins names as a sentence does: dev, staging and prod. */
+export function listed(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 /** The environments in the site's stored order (#2617), the order a release is promoted in, as the server sends them. */
 export function orderedEnvironments(envs: SiteEnvironment[]): SiteEnvironment[] {
   return [...envs];

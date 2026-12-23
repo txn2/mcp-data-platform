@@ -165,6 +165,58 @@ describe("ApprovalsPage", () => {
     expect(sent.some((r) => r.path.includes("kind=handler_version"))).toBe(true);
   });
 
+  // #3556: the list stopped at 100 with no word of more.
+  it("says how many requests there are and pages through them", async () => {
+    const paths: string[] = [];
+    let total = 51;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => {
+        const url = new URL(input, window.location.origin);
+        paths.push(url.search);
+        const page = Number(url.searchParams.get("page"));
+        const from = (page - 1) * 25;
+        const requests = Array.from({ length: Math.max(0, Math.min(25, total - from)) }, (_, i) => ({
+          id: `apr_${from + i + 1}`, subject_kind: "script_version", purpose: "form_public", script_id: "s1", script_name: `form-${from + i + 1}`,
+          version: 1, source_sha256: "", requester_email: "dana@example.com", changes: { approved_version: 0, added: 0, removed: 0 },
+          status: "pending", self_approved: false, created_at: "2026-11-19T14:10:00Z",
+        }));
+        return Response.json({ requests, count: requests.length, total, page, per_page: 25 });
+      }),
+    );
+    signIn("admin@example.com", true);
+    renderWithQuery(<ApprovalsPage onNavigate={vi.fn()} />);
+    await screen.findByTestId("approval-apr_1");
+    expect(screen.getByTestId("approvals-total")).toHaveTextContent("51 requests");
+    expect(screen.getByText(/Showing 1/)).toHaveTextContent("Showing 1–25 of 51");
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByTestId("approval-apr_26");
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByTestId("approval-apr_51");
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+    // The last page's only request is decided: the page before is last now.
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await screen.findByTestId("approval-apr_26");
+    total = 50;
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+    expect(await screen.findByTestId("approval-apr_50")).toBeInTheDocument();
+
+    // Another filter starts at its first page.
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "application" } });
+    await waitFor(() => expect(paths[paths.length - 1]).toContain("kind=application"));
+    expect(new URLSearchParams(paths[paths.length - 1]).get("page")).toBe("1");
+  });
+
+  it("offers every type by name, Applications among them", () => {
+    serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ApprovalsPage onNavigate={vi.fn()} />);
+    const names = within(screen.getByLabelText("Type")).getAllByRole("option").map((o) => o.textContent);
+    expect(names).toEqual(["All types", "Applications", "Calls", "File versions", "Forms", "Handler versions", "Plans", "Sites"]);
+  });
+
   it("shows a requester an approved allowance and how much of it is used", async () => {
     serve();
     signIn("sarah.chen@example.com", false);

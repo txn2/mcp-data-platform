@@ -68,7 +68,7 @@ vi.mock("@/api/admin/hooks", async (importOriginal) => {
 import { PeoplePage } from "./PeoplePage";
 import { PersonPage } from "./PersonPage";
 import { PeopleRefusal } from "@/api/admin/hooks";
-import { comesFrom, lastSignIn, seenLines } from "./peopleText";
+import { comesFrom, lastSignIn, nameList, removeAssignedText, seenLines } from "./peopleText";
 
 const lastOf = (els: HTMLElement[]) => els[els.length - 1]!;
 const byEmail = (e: string) => mockPeople.find((p) => p.email === e)!;
@@ -92,8 +92,11 @@ describe("the Users list", () => {
     expect(within(sarah).getByText(/Identity provider roles dp_engineer, dp_inventory/)).toBeTruthy();
 
     const david = screen.getByText("David Park").closest("tr")!;
-    expect(within(david).getByText("Assigned in the platform")).toBeTruthy();
+    expect(within(david).getByText("Identity provider and assigned here")).toBeTruthy();
+    const amanda = screen.getByText("Amanda Lee").closest("tr")!;
+    expect(within(amanda).getByText("Identity provider. 2 assigned, not applied: address not verified")).toBeTruthy();
     const marcus = screen.getByText("Marcus Johnson").closest("tr")!;
+    expect(within(marcus).getByText("Assigned here")).toBeTruthy();
     expect(within(marcus).getByText("Not signed in yet")).toBeTruthy();
     const emily = screen.getByText("Emily Watson").closest("tr")!;
     expect(within(emily).getByText("No access")).toBeTruthy();
@@ -127,10 +130,13 @@ describe("a person's page", () => {
   it("names where personas come from, the addresses, and No access", () => {
     h.person = byEmail("sarah.chen@example.com");
     render(<PersonPage email="sarah.chen@example.com" onBack={vi.fn()} />);
-    expect(screen.getByText(/dp_engineer gives Data Engineer, dp_inventory gives Inventory Analyst/)).toBeTruthy();
+    const card = screen.getByTestId("personas-card");
+    expect(within(card).getByText("Data Engineer").closest("li")!.textContent).toContain("Identity provider role dp_engineer");
+    expect(within(card).getByText("Inventory Analyst").closest("li")!.textContent).toContain("Identity provider role dp_inventory");
+    expect(card.textContent).toContain("Sarah has everything any of these allows.");
     expect(screen.getByText("Primary")).toBeTruthy();
     expect(screen.getByText(/Added by lisa.chang@example.com/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Return to identity provider roles" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove assigned personas" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Set to No access" }));
     expect(screen.getByText("Set Sarah Chen to No access?")).toBeTruthy();
@@ -149,23 +155,67 @@ describe("a person's page", () => {
     );
   });
 
-  it("returns an assigned person to identity provider roles, naming what they get", () => {
+  it("removes a person's assigned personas after naming what goes and what stays (#3561)", () => {
     h.person = byEmail("david.park@example.com");
     render(<PersonPage email="david.park@example.com" onBack={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Return to identity provider roles" }));
-    expect(screen.getByText(/which gives Inventory Analyst/)).toBeTruthy();
+    const card = screen.getByTestId("personas-card");
+    expect(within(card).getByText("Store Manager").closest("li")!.textContent).toContain("Assigned by lisa.chang@example.com, Jan 22");
+    fireEvent.click(screen.getByRole("button", { name: "Remove assigned personas" }));
+    expect(screen.getByText("Remove David Park's assigned personas?")).toBeTruthy();
+    expect(screen.getByText("Store Manager is removed. David keeps Inventory Analyst, from the identity provider.")).toBeTruthy();
+    fireEvent.click(lastOf(screen.getAllByRole("button", { name: "Remove assigned personas" })));
+    expect(h.ret).toHaveBeenCalledWith("david.park@example.com", expect.anything());
   });
 
-  it("warns that saving assigns personas, and keeps external personas out", () => {
+  it("shows assigned personas as not applied while the address is not verified (#3561)", () => {
+    h.person = byEmail("amanda.lee@example.com");
+    render(<PersonPage email="amanda.lee@example.com" onBack={vi.fn()} />);
+    const card = screen.getByTestId("personas-card");
+    expect(within(card).getAllByText("Not applied")).toHaveLength(2);
+    expect(within(card).getByText("Data Engineer").closest("li")!.textContent).not.toContain("Not applied");
+    expect(screen.getByTestId("assigned-not-applied").textContent).toContain(
+      "At the last sign-in the identity provider did not say that amanda.lee@example.com is verified. Amanda keeps what the identity provider grants.",
+    );
+  });
+
+  it("says why else an assigned persona does not apply", () => {
+    const david = structuredClone(byEmail("david.park@example.com"));
+    h.person = { ...david, personas: [{ name: "partner", display_name: "Partner", external: true }] };
+    render(<PersonPage email={david.email} onBack={vi.fn()} />);
+    expect(screen.getByTestId("assigned-not-applied").textContent).toContain("Partner is an external persona, and a person who holds one holds it alone.");
+    cleanup();
+    h.person = { ...david, personas: david.identity_provider_personas };
+    render(<PersonPage email={david.email} onBack={vi.fn()} />);
+    expect(screen.getByTestId("assigned-not-applied").textContent).toContain("Store Manager is no longer a persona on this platform.");
+  });
+
+  it("says why a person holds no persona", () => {
+    const kevin = byEmail("kevin.wilson@example.com");
+    h.person = kevin;
+    render(<PersonPage email={kevin.email} onBack={vi.fn()} />);
+    expect(screen.getByText("Their identity provider roles at the last sign-in (contractor) grant no persona.")).toBeTruthy();
+    cleanup();
+    h.person = { ...kevin, identity_provider_roles: [], signed_in: false };
+    render(<PersonPage email={kevin.email} onBack={vi.fn()} />);
+    expect(screen.getByText("Their identity provider roles are read at their first sign-in.")).toBeTruthy();
+  });
+
+  it("assigns beside what the identity provider grants, and keeps external personas out", () => {
     h.person = byEmail("sarah.chen@example.com");
     render(<PersonPage email="sarah.chen@example.com" onBack={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Manage personas" }));
-    expect(screen.getByText("Saving assigns these personas in the platform")).toBeTruthy();
+    expect(screen.getByText("Assigned personas are added to what the identity provider grants")).toBeTruthy();
+    expect(screen.queryByText(/stop applying/)).toBeNull();
+    expect(screen.getByTestId("from-identity-provider").textContent).toContain("Data Engineer");
+    expect(screen.getByText("Sarah already has it from the identity provider.")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /Data Engineer/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("External personas come only from identity provider roles.")).toBeTruthy();
     expect((screen.getByRole("checkbox", { name: /Partner/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Administrator/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(h.assign).toHaveBeenCalledWith(
-      { email: "sarah.chen@example.com", personas: ["data-engineer", "inventory-analyst"] },
+      { email: "sarah.chen@example.com", personas: ["admin"] },
       expect.anything(),
     );
   });
@@ -176,7 +226,6 @@ describe("a person's page", () => {
     h.assign.mockImplementation((_v, opts: { onError: () => void }) => opts.onError());
     render(<PersonPage email="lisa.chang@example.com" onBack={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Manage personas" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Administrator/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Data Engineer/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByText("Can't remove the administrator persona")).toBeTruthy();
@@ -251,6 +300,13 @@ describe("the words", () => {
       "Identity provider sent no roles",
     );
     expect(comesFrom({ ...byEmail("emily.watson@example.com"), no_access: { by: "" } })).toBe("Set by an administrator");
+  });
+
+  it("say what removing the assigned personas leaves", () => {
+    expect(removeAssignedText(byEmail("marcus.johnson@example.com"))).toBe(
+      "Inventory Analyst and Finance Executive are removed. The identity provider grants Marcus no persona, so Marcus will have no access until their roles change.",
+    );
+    expect(nameList(["A", "B", "C"])).toBe("A, B and C");
   });
 
   it("say what was found for a refused address", () => {

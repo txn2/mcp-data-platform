@@ -215,16 +215,21 @@ export const approvalHandlers = [
     const script = url.searchParams.get("script_id");
     const kind = url.searchParams.get("kind");
     const since = url.searchParams.get("decided_since");
+    const site = url.searchParams.get("site");
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const perPage = Number(url.searchParams.get("per_page") ?? 100);
     const out = requests.filter(
       (r) =>
         (!status || r.status === status) &&
         (!script || r.script_id === script) &&
         (!kind || kindOf(r) === kind) &&
+        (!site || r.site_name === site) &&
         (!since || (!!r.decided_at && r.decided_at >= since)),
     );
     // decided_since lists the most recently decided first, as the server does (#2725).
     if (since) out.sort((a, b) => (b.decided_at ?? "").localeCompare(a.decided_at ?? ""));
-    return HttpResponse.json({ requests: out, count: out.length });
+    const shown = out.slice((page - 1) * perPage, page * perPage);
+    return HttpResponse.json({ requests: shown, count: shown.length, total: out.length, page, per_page: perPage });
   }),
 
   http.post(BASE, async ({ request }) => {

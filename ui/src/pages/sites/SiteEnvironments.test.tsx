@@ -348,6 +348,7 @@ describe("Site access (#2604)", () => {
     open("access");
     const row = (await screen.findByText("web-team")).closest("tr")!;
     fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: /^Remove the web-team persona from marketing/ })).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(sent.find((r) => r.method === "DELETE")?.path).toBe("/api/v1/portal/sites/marketing/access?persona=web-team"));
   });
 });

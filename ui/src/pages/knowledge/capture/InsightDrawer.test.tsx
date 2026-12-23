@@ -3,13 +3,14 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import type { Insight } from "@/api/admin/types";
 
 vi.mock("@/api/admin/hooks", () => ({
-  useUpdateInsightStatus: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useUpdateInsightStatus: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null })),
   useInsightPages: vi.fn(() => ({ data: { candidate_pages: [], sections: [] }, isError: false })),
 }));
 vi.mock("@/api/portal/hooks", () => ({
   useSearchKnowledgePages: vi.fn(() => ({ data: [] })),
 }));
 
+import { useUpdateInsightStatus } from "@/api/admin/hooks";
 import { InsightDrawer } from "./InsightDrawer";
 
 const urn = "urn:li:dataset:(urn:li:dataPlatform:trino,iceberg.inventory.levels,PROD)";
@@ -64,6 +65,25 @@ describe("InsightDrawer", () => {
     // The advisory never takes the decision away from the reviewer.
     expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+  });
+
+  // #3548: a decision the platform refused says so and keeps the note.
+  it("says why a decision was not saved and keeps the review note", () => {
+    const mutate = vi.fn();
+    vi.mocked(useUpdateInsightStatus).mockReturnValue({ mutate, isPending: false, error: null } as never);
+    const onClose = vi.fn();
+    const drawer = <InsightDrawer insight={insight()} onClose={onClose} userLabels={{}} />;
+    const { rerender } = render(drawer);
+    fireEvent.change(screen.getByLabelText("Review Notes"), { target: { value: "Checked against WH-07" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(mutate).toHaveBeenCalledWith({ id: "ins-001", status: "approved", reviewNotes: "Checked against WH-07" }, expect.anything());
+    vi.mocked(useUpdateInsightStatus).mockReturnValue({ mutate, isPending: false, error: new Error("insight is no longer pending") } as never);
+    rerender(<InsightDrawer insight={insight()} onClose={onClose} userLabels={{ x: "y" }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("The decision was not saved");
+    expect(screen.getByRole("alert")).toHaveTextContent("insight is no longer pending");
+    expect(screen.getByLabelText("Review Notes")).toHaveValue("Checked against WH-07");
+    expect(onClose).not.toHaveBeenCalled();
+    vi.mocked(useUpdateInsightStatus).mockReturnValue({ mutate: vi.fn(), isPending: false, error: null } as never);
   });
 
   // #1257: a rollback returns the insight to the queue rather than discarding

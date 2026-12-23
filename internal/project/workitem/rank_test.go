@@ -102,7 +102,7 @@ func TestAFailedPlaceFailsTheWhole(t *testing.T) {
 	} {
 		mock.ExpectBegin()
 		if tc.save.epic != "" {
-			lockedEpic(mock, tc.save.epic, "ato_epic_open", 0)
+			lockedEpic(mock, tc.save.epic, "ato_epic_open")
 		}
 		mock.ExpectExec(tc.fail).WillReturnError(errDB)
 		mock.ExpectRollback()
@@ -200,13 +200,13 @@ func TestAnOngoingEpicCanBeAdded(t *testing.T) {
 	mock.ExpectQuery(qNext).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(4))
 	mock.ExpectExec("INSERT INTO portal_knowledge_pages").WillReturnResult(ok())
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
-	mock.ExpectExec("INSERT INTO project_work").WithArgs(sqlmock.AnyArg(), "prj_1", KindEpic, 4, "", true, "dana@example.com").WillReturnResult(ok())
+	mock.ExpectExec("INSERT INTO project_work").WithArgs(arr("kp_new"), arr("prj_1"), "{4}", arr(""), KindEpic, true, "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec("INSERT INTO item_attribute_groups").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), attrEpicStatus, "ato_epic_active", "ato_epic_active", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WillReturnResult(ok())
 	mock.ExpectExec(qClear).WillReturnResult(ok())
-	mock.ExpectExec(qEvent).WithArgs("prj_1", "epic_created", "dana@example.com", false, "epic", sqlmock.AnyArg(), "", "active", false).WillReturnResult(ok())
-	mock.ExpectExec(qEvent).WillReturnResult(ok())
+	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1"), arr("epic_created", "epic_owner"), sqlmock.AnyArg(), false, arr("epic", "epic"), sqlmock.AnyArg(),
+		arr("", ""), arr("active", "dana@example.com"), "{f,f}").WillReturnResult(ok())
 	mock.ExpectCommit()
 	support := epicRow{id: "kp_sup", project: "prj_1", title: "Support", status: EpicActive, number: 4, perpetual: true}
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(support))

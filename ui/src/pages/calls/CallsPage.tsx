@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useAuditFilters, useCalls } from "@/api/admin/hooks";
 import { Pager } from "@/components/patterns/Pager";
 import { CallFilters, NO_CALL_FILTERS, type CallFilterState } from "./CallFilters";
@@ -40,7 +41,7 @@ export function CallsPage({ onNavigate }: { onNavigate: (path: string) => void }
     [page, filterState],
   );
 
-  const { data, isLoading } = useCalls(params);
+  const { data, isLoading, isError, refetch } = useCalls(params);
 
   return (
     <div className="space-y-4">
@@ -58,11 +59,15 @@ export function CallsPage({ onNavigate }: { onNavigate: (path: string) => void }
         onChange={changeFilters}
       />
 
-      <CallsTable
-        records={data?.data}
-        isLoading={isLoading}
-        onOpen={(id) => onNavigate(`/admin/calls/${encodeURIComponent(id)}`)}
-      />
+      {isError && !data ? (
+        <LoadFailed title="The calls could not be loaded" onRetry={() => void refetch()} />
+      ) : (
+        <CallsTable
+          records={data?.data}
+          isLoading={isLoading}
+          onOpen={(id) => onNavigate(`/admin/calls/${encodeURIComponent(id)}`)}
+        />
+      )}
 
       {(data?.total ?? 0) > PER_PAGE && (
         <Pager

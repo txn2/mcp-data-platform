@@ -249,3 +249,16 @@ func (w *Writer) TokenDeletedAdmin(ctx context.Context, kind, name, actor string
 		Actor: actor,
 	})
 }
+
+// ClientRegistered records the platform registering itself with issuer by
+// method, one of connoauth's Method constants.
+func (w *Writer) ClientRegistered(ctx context.Context, kind, name, actor, issuer, method string) {
+	detail, _ := json.Marshal(map[string]string{"method": method})
+	w.Emit(ctx, Event{
+		Kind: kind, Name: name,
+		Type:    TypeClientRegistered,
+		Actor:   actor,
+		IDPHost: idpHostOf(issuer),
+		Detail:  detail,
+	})
+}

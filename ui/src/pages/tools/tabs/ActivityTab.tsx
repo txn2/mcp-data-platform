@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 export function ActivityTab({ detail }: { detail: ToolDetail }) {
   const a = detail.activity;
-  const auditHref = `/portal/admin/audit?tool=${encodeURIComponent(detail.name)}`;
+  const auditHref = `/portal/admin/audit?tool=${encodeURIComponent(detail.name)}#events`;
 
   if (!a || a.call_count === 0) {
     return (

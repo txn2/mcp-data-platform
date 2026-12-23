@@ -2,9 +2,11 @@ package peopleapi
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
 // Self is a signed-in person's own account: what the account menu and
@@ -112,12 +114,14 @@ func (s *self) notifyTo(w http.ResponseWriter, r *http.Request) {
 func (s *self) read(r *http.Request, email string, roles []string) (Self, error) {
 	svc := s.cfg.Service
 	record := svc.Resolver.RecordOf(email)
-	held, assigned := svc.Effective(people.Person{Email: record, Roles: roles})
+	// The caller's roles are what this request presents, so what is assigned
+	// is among them only where it applies.
+	held := namesOf(svc.Registry.HeldForRoles(roles))
 	out := Self{
 		Email: record, Primary: svc.Resolver.PrimaryOf(record), Personas: s.h.refs(held),
 		Source: SourceIDP, Addresses: []people.Address{},
 	}
-	if assigned {
+	if slices.ContainsFunc(roles, persona.IsAssignedRole) {
 		out.Source = SourceAssigned
 	}
 	addrs, err := svc.Store.Addresses(r.Context(), record)

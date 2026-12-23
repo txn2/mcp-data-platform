@@ -53,6 +53,7 @@ export function useSetConnectionInstance() {
       // The status card reports what the save just changed (PKCE, the scope,
       // the token URL), not what it said before.
       void qc.invalidateQueries({ queryKey: ["connection-oauth-status", kind, name] });
+      void qc.invalidateQueries({ queryKey: ["connection-auth-events", kind, name] });
     },
   });
 }
@@ -226,6 +227,31 @@ export function useConnectionAuthEvents(kind: string, name: string, enabled = tr
       ),
     enabled: enabled && !!kind && !!name,
     refetchInterval: 30000,
+  });
+}
+
+// useRegisterConnectionClient registers a new client for an mcp connection the
+// platform registered itself for (#3249). The one it had and the sign-in are
+// deleted, so everything that reports the connection is read again.
+export function useRegisterConnectionClient() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, name }: { kind: string; name: string }) =>
+      apiFetch<import("../types").ClientRegistration>(
+        `/connections/${kind}/${name}/register-oauth`,
+        { method: "POST" },
+      ),
+    onSuccess: (_r, { kind, name }) => {
+      for (const queryKey of [
+        ["connection-oauth-status", kind, name],
+        ["connection-auth-events", kind, name],
+        ["connections-oauth-health"],
+        ["connection-instances"],
+        ["connections"],
+      ]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
   });
 }
 

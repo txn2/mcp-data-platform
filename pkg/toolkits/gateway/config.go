@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/txn2/mcp-data-platform/internal/apigwtls"
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 )
@@ -57,6 +58,10 @@ const (
 	// DefaultCallTimeout is the default per-tool-call timeout for upstream forwarding.
 	DefaultCallTimeout = 60 * time.Second
 
+	// ConfigKeyCABundle is the PEM certificates trusted beside the system's
+	// roots (Config.CABundlePEM).
+	ConfigKeyCABundle = "tls_ca_bundle_pem"
+
 	// NamespaceSeparator joins the connection name and remote tool name (e.g. "crm__get_contact").
 	NamespaceSeparator = "__"
 )
@@ -84,6 +89,9 @@ type Config struct {
 	// to the upstream server, so its own telemetry joins the caller's trace.
 	// On by default; trace_propagation: false turns it off (#1895).
 	TracePropagation bool
+	// CABundlePEM are certificates trusted beside the system's roots for the
+	// upstream server and for its authorization server (#3249).
+	CABundlePEM string
 }
 
 // OAuthConfig describes the OAuth 2.1 parameters used when AuthMode is
@@ -147,6 +155,13 @@ type OAuthConfig struct {
 	// Empty defaults to "header". Mirrors the apigateway toolkit's
 	// `oauth2_endpoint_auth_style`.
 	EndpointAuthStyle string
+	// Registration is the record of a client the platform registered itself
+	// (#3249), nil when an administrator entered the client id and secret, and
+	// one with no Method while nothing is registered.
+	Registration *connoauth.Registration
+	// CABundlePEM is the connection's own (Config.CABundlePEM), for the token
+	// requests.
+	CABundlePEM string
 }
 
 // OAuthAuthStyle values for OAuthConfig.EndpointAuthStyle.
@@ -209,6 +224,7 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 	c.CallTimeout = getDuration(cfg, cfgKeyCallTimeout, c.CallTimeout)
 	c.TrustLevel = getStringDefault(cfg, cfgKeyTrustLevel, c.TrustLevel)
 	c.TracePropagation = cfgmap.BoolDefault(cfg, cfgKeyTracePropagation, true)
+	c.CABundlePEM = getString(cfg, ConfigKeyCABundle)
 
 	if err := c.Validate(); err != nil {
 		return Config{}, err
@@ -254,6 +270,9 @@ func (c Config) Validate() error {
 	if c.CallTimeout <= 0 {
 		problems = append(problems, "call_timeout must be positive")
 	}
+	if err := apigwtls.Validate(apigwtls.Material{CABundlePEM: c.CABundlePEM}); err != nil {
+		problems = append(problems, ConfigKeyCABundle+" contains no valid certificates")
+	}
 	if len(problems) == 0 {
 		return nil
 	}
@@ -288,20 +307,32 @@ func oauthProblems(o OAuthConfig) []string {
 		problems = append(problems, fmt.Sprintf("oauth.grant %q not supported (want %q or %q)",
 			o.Grant, OAuthGrantClientCredentials, OAuthGrantAuthorizationCode))
 	}
-	required := []struct{ key, value string }{
-		{connoauth.ConfigKeyTokenURL, o.TokenURL},
-		{connoauth.ConfigKeyClientID, o.ClientID},
-		{connoauth.ConfigKeyClientSecret, o.ClientSecret},
-	}
-	if o.Grant == OAuthGrantAuthorizationCode {
-		required = append(required, struct{ key, value string }{connoauth.ConfigKeyAuthorizationURL, o.AuthorizationURL})
-	}
-	for _, r := range required {
+	for _, r := range requiredOAuth(o) {
 		if r.value == "" {
 			problems = append(problems, r.key+" is required")
 		}
 	}
 	return problems
+}
+
+// requiredKey is an OAuth key a config must hold, and what it holds.
+type requiredKey struct{ key, value string }
+
+// requiredOAuth lists the keys o's grant cannot work without: none while the
+// platform has yet to register its client, and no secret for a client it
+// registered, which may be a public one (#3249).
+func requiredOAuth(o OAuthConfig) []requiredKey {
+	if o.Registration != nil && !o.Registration.Registered() {
+		return nil
+	}
+	required := []requiredKey{{connoauth.ConfigKeyTokenURL, o.TokenURL}, {connoauth.ConfigKeyClientID, o.ClientID}}
+	if o.Registration == nil {
+		required = append(required, requiredKey{connoauth.ConfigKeyClientSecret, o.ClientSecret})
+	}
+	if o.Grant == OAuthGrantAuthorizationCode {
+		required = append(required, requiredKey{connoauth.ConfigKeyAuthorizationURL, o.AuthorizationURL})
+	}
+	return required
 }
 
 // parseOAuthConfig extracts the OAuth section from the raw config map.
@@ -318,20 +349,33 @@ func parseOAuthConfig(cfg map[string]any) (OAuthConfig, error) {
 	if getString(cfg, cfgKeyAuthMode) != AuthModeOAuth {
 		return OAuthConfig{}, nil
 	}
-	flat := flattenNestedOAuth(cfg)
+	flat := FlattenOAuth(cfg)
 	parsed, err := connoauth.ParseConfig(Kind, getString(cfg, cfgKeyConnectionName), flat)
 	if err != nil {
 		return OAuthConfig{}, fmt.Errorf("gateway: %w", err)
 	}
-	return projectConnoauthOAuth(parsed), nil
+	parsed.CABundlePEM = getString(cfg, ConfigKeyCABundle)
+	return projectConnoauthOAuth(forEndpoint(parsed, getString(cfg, cfgKeyEndpoint))), nil
 }
 
-// flattenNestedOAuth returns a config map with any nested "oauth" block
+// forEndpoint is c without its client when the platform registered it for
+// another server than endpoint: a client is one server's, and is never sent to
+// another (#3249).
+func forEndpoint(c connoauth.Config, endpoint string) connoauth.Config {
+	if !c.Registration.Registered() || c.Registration.Endpoint == endpoint {
+		return c
+	}
+	c.Registration = &connoauth.Registration{}
+	c.TokenURL, c.AuthorizationURL, c.ClientID, c.ClientSecret = "", "", "", ""
+	return c
+}
+
+// FlattenOAuth returns a config map with any nested "oauth" block
 // promoted to the canonical top-level oauth_* keys. Top-level keys are
 // preserved and win over nested ones, so a config that mixes shapes is
 // resolved deterministically. The "oauth" block itself is dropped from
 // the result so it is not mistaken for a scalar elsewhere.
-func flattenNestedOAuth(cfg map[string]any) map[string]any {
+func FlattenOAuth(cfg map[string]any) map[string]any {
 	nested, ok := cfg["oauth"].(map[string]any)
 	if !ok {
 		return cfg
@@ -345,6 +389,7 @@ func flattenNestedOAuth(cfg map[string]any) map[string]any {
 		"scope":               connoauth.ConfigKeyScope,
 		"prompt":              connoauth.ConfigKeyPrompt,
 		"endpoint_auth_style": connoauth.ConfigKeyEndpointAuthStyle,
+		"registration":        connoauth.ConfigKeyRegistration,
 	}
 	// Unsized: a hint summed from two caller-sized maps is an allocation
 	// size an overflowing sum could set (go/allocation-size-overflow).
@@ -382,6 +427,8 @@ func projectConnoauthOAuth(c connoauth.Config) OAuthConfig {
 		Scope:             strings.Join(c.Scopes, " "),
 		Prompt:            c.Prompt,
 		EndpointAuthStyle: style,
+		Registration:      c.Registration,
+		CABundlePEM:       c.CABundlePEM,
 	}
 }
 

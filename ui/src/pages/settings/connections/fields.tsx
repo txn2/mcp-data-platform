@@ -53,6 +53,7 @@ export function ConfigField({
   required,
   error,
   configKey,
+  refused,
 }: {
   label: string;
   help?: string;
@@ -68,6 +69,9 @@ export function ConfigField({
   // configKey is the config key the field edits, so a refusal naming it as
   // required marks the field.
   configKey?: string;
+  // refused marks the value the last save was refused for, where an alert
+  // already says why.
+  refused?: boolean;
 }) {
   error = useRequiredMark(error, configKey);
   const id = useId();
@@ -90,7 +94,7 @@ export function ConfigField({
           [errorID, error],
           [helpID, help],
         ])}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={error || refused ? true : undefined}
         className={cn(mono && "font-mono", error && "border-destructive")}
       />
       <FieldNote id={errorID} text={error} className="text-destructive" />

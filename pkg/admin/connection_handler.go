@@ -266,7 +266,7 @@ type setConnectionInstanceRequest struct {
 // setConnectionInstance handles PUT /api/v1/admin/connection-instances/{kind}/{name}.
 //
 // @Summary      Add or update a connection: an MCP server, an API, a GraphQL endpoint, a database or a bucket
-// @Description  Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.
+// @Description  Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done. An mcp connection saved with auth_mode oauth, oauth_grant authorization_code and oauth_registration automatic needs only its endpoint: the platform finds the server's sign-in service and registers itself there during the save, and an administrator then signs in once. It is refused with 400 when the server registers no clients (enter oauth_client_id and oauth_client_secret instead) or its sign-in details cannot be trusted. Saving again with the same endpoint keeps the client.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
@@ -348,6 +348,8 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	req.Config = canonical
 
 	connsecretref.DropCarriedSessionSecret(req.Config, connredacted.Placeholder)
+	config, registering := h.deps.ClientRegistration.Begin(r.Context(), kind, name, req.Config)
+	req.Config = config
 
 	// If any sensitive field is "[REDACTED]", preserve the existing value from the store.
 	if connredacted.Held(req.Config) {
@@ -407,6 +409,10 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if !registering.Complete(w, r, req.Config, author) {
+		return
+	}
+
 	inst := platform.ConnectionInstance{
 		Kind:        kind,
 		Name:        name,
@@ -416,7 +422,9 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 		UpdatedAt:   time.Now(),
 	}
 
-	if err := h.deps.ConnectionStore.Set(r.Context(), inst); err != nil {
+	err = h.deps.ConnectionStore.Set(r.Context(), inst)
+	registering.Settle(r.Context(), err == nil, author)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save connection instance")
 		return
 	}
@@ -502,6 +510,7 @@ func (h *Handler) deleteConnectionInstance(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	deleteClient := h.deps.ClientRegistration.Leaving(r.Context(), kind, name)
 	if err := h.deps.ConnectionStore.Delete(r.Context(), kind, name); err != nil {
 		if errors.Is(err, platform.ErrConnectionNotFound) {
 			writeError(w, http.StatusNotFound, "connection instance not found")
@@ -513,6 +522,7 @@ func (h *Handler) deleteConnectionInstance(w http.ResponseWriter, r *http.Reques
 
 	// Hot-remove: if the toolkit supports dynamic connections, remove it live.
 	h.hotRemoveConnection(kind, name)
+	deleteClient()
 
 	if hadToken {
 		// Best-effort: also wipe the token row so a re-created connection

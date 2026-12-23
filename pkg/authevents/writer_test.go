@@ -92,3 +92,16 @@ func TestIdpHostOfEdgeCases(t *testing.T) {
 		}
 	}
 }
+
+func TestWriterClientRegistered(t *testing.T) {
+	s := NewMemoryStore()
+	NewWriter(s, nil).ClientRegistered(context.Background(), "mcp", "crm", "admin@example.com", "https://login.example.com/t", "registered")
+	got, _ := s.List(context.Background(), Filter{Kind: "mcp", Name: "crm", Limit: 5})
+	if len(got) != 1 {
+		t.Fatalf("len(got) = %d, want 1", len(got))
+	}
+	ev := got[0]
+	if ev.Type != TypeClientRegistered || ev.IDPHost != "login.example.com" || ev.Actor != "admin@example.com" || string(ev.Detail) != `{"method":"registered"}` {
+		t.Errorf("event = %+v", ev)
+	}
+}

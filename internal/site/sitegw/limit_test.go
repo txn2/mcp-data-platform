@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,7 @@ func TestSharedCache_IsForPublicFilesAlone(t *testing.T) {
 	shared := func(private bool) *site.Route {
 		return &site.Route{SiteID: testSiteID, Site: "marketing", Environment: "prod", Release: rel, SharedCacheSeconds: 10, Private: private}
 	}
-	assert.Equal(t, "public, max-age=0, s-maxage=10, must-revalidate", cacheFor(shared(false), false))
-	assert.NotContains(t, cacheFor(shared(true), false), "s-maxage")
-	assert.NotContains(t, cacheFor(shared(true), false), "public")
+	assert.Equal(t, "public, max-age=0, s-maxage=10, must-revalidate", cacheFor(shared(false), false, time.Time{}, time.Now()))
+	assert.NotContains(t, cacheFor(shared(true), false, time.Time{}, time.Now()), "s-maxage")
+	assert.NotContains(t, cacheFor(shared(true), false, time.Time{}, time.Now()), "public")
 }

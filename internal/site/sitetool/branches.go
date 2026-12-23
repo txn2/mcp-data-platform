@@ -40,6 +40,52 @@ type startedBranch struct {
 const nextInBranch = "Work in the branch's dev like any site's. Run branch_check before release_branch: the original goes on being published to, " +
 	"and a release replaces its files with the branch's. Only its owner and administrators open the branch until it is shared."
 
+// createFrom starts a site from another: a branch of it, or a copy.
+func (t *Tool) createFrom(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	switch {
+	case in.BranchOf != "" && in.CopyOf != "":
+		return nil, &sitesvc.RefusedError{Msg: "send copy_of for a separate site or branch_of for a branch, not both"}
+	case in.CopyOf == "" && len(in.Files) > 0:
+		return nil, &sitesvc.RefusedError{Msg: "create takes files only with copy_of, to change what is copied: create the site, then publish its files"}
+	case in.CopyOf != "":
+		return t.copySite(ctx, a, in)
+	}
+	return t.startBranch(ctx, a, in)
+}
+
+// copiedSite is a site made from a copy of another and what to do with it next.
+type copiedSite struct {
+	*sitebranch.SiteCopied
+	FromResources []string `json:"from_resources,omitempty"`
+	Next          string   `json:"next"`
+}
+
+// nextInCopy is what copying a site answers beside it.
+const nextInCopy = "Work in the copy's dev like any site's: later changes to either site do not reach the other. Only its owner and administrators open it until it is shared. " +
+	"Tell the person what not_copied lists, for them to set up if this site needs it; the environments' settings are the defaults."
+
+// copySite makes a separate site from a copy of another (#3256). A file named
+// by reference is read once the caller is known to be able to copy the site.
+func (t *Tool) copySite(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	if t.Branches == nil {
+		return nil, errNoBranches
+	}
+	set, err := decodeFiles(in.Files)
+	if err != nil {
+		return nil, err
+	}
+	made, err := t.Branches.CopySite(ctx, a, sitebranch.SiteCopyRequest{
+		Original: in.CopyOf, Name: in.Name, Description: in.Description, From: in.From,
+		Changes: func(ctx context.Context) ([]sitesvc.InputFile, []string, error) {
+			return set.files, set.removed, t.readRefs(ctx, set.files, set.refs)
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return copiedSite{SiteCopied: made, FromResources: fromResources(set.refs), Next: nextInCopy}, nil
+}
+
 func (t *Tool) startBranch(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 	if t.Branches == nil {
 		return nil, errNoBranches

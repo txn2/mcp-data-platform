@@ -242,6 +242,7 @@ func (m *mockStore) Update(_ context.Context, id string, u Update) error {
 	if u.MIMEType != nil {
 		r.MIMEType = *u.MIMEType
 	}
+	r.VisibleFrom, r.VisibleUntil = u.Times.Over(r.VisibleFrom, r.VisibleUntil)
 	// Deliberately not the path: the real buildUpdate writes no path column,
 	// because refiling a resource in another folder rewrites its URI and takes
 	// the Move transaction. A fake that wrote it here would let a handler that
@@ -289,6 +290,7 @@ func (m *mockStore) Move(_ context.Context, moves []Move) error {
 		}
 		delete(m.aliases, mv.URI)
 		r.Scope, r.ScopeID, r.Path, r.URI = mv.Scope, mv.ScopeID, mv.Path, mv.URI
+		r.VisibleFrom, r.VisibleUntil = mv.Times.Over(r.VisibleFrom, r.VisibleUntil)
 		r.UpdatedAt = time.Now().UTC()
 	}
 	return nil

@@ -158,7 +158,7 @@ describe("a branch's page", () => {
     expect(posted("marketing-2026/branch/release")[1]).toEqual({ release: 4, note: "The redesign" });
     expect(await screen.findByTestId("branch-released")).toHaveTextContent("Release 4 of this branch became release 13 of marketing");
     expect(screen.queryByRole("button", { name: "Release into marketing" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Copy a site" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Import a website" })).toBeNull();
   });
 
   it("closes, saying what closing does first", async () => {

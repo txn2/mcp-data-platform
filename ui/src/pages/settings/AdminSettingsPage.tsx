@@ -24,6 +24,7 @@ import {
   UnsavedChangesBanner,
   UpdatedByMeta,
   WarningBanner,
+  SettingsWait,
 } from "./settingsChrome";
 import { AlertCircle, Check, XCircle, Send, Mail } from "lucide-react";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
@@ -256,16 +257,12 @@ function hasNoDeliveryPath(settings?: SMTPSettings): boolean {
 
 function StatusBanners({
   isReadOnly,
-  loadFailed,
   warnings,
   noDelivery,
-  onRetry,
 }: {
   isReadOnly: boolean;
-  loadFailed: boolean;
   warnings: string[];
   noDelivery: boolean;
-  onRetry: () => void;
 }) {
   return (
     <>
@@ -287,12 +284,6 @@ function StatusBanners({
         <WarningBanner key={warning}>{warning}</WarningBanner>
       ))}
       {isReadOnly && <ReadOnlyBanner />}
-      {loadFailed && (
-        <ErrorBanner
-          message="Failed to load SMTP settings. The server may be unavailable."
-          onRetry={onRetry}
-        />
-      )}
     </>
   );
 }
@@ -507,10 +498,8 @@ function SMTPCard({ isReadOnly }: { isReadOnly: boolean }) {
       notices={
         <StatusBanners
           isReadOnly={isReadOnly}
-          loadFailed={!!loadError}
           warnings={settings?.warnings ?? []}
           noDelivery={hasNoDeliveryPath(settings)}
-          onRetry={() => void refetch()}
         />
       }
       feedback={<SaveFeedbackBanners saveError={saveError} dirty={dirty} />}
@@ -520,7 +509,7 @@ function SMTPCard({ isReadOnly }: { isReadOnly: boolean }) {
             updatedBy={settings?.updated_by}
             updatedAt={settings?.updated_at}
           />
-          {!isReadOnly && (
+          {!isReadOnly && settings && (
             <SaveButton
               dirty={dirty}
               saving={setSettings.isPending}
@@ -531,13 +520,13 @@ function SMTPCard({ isReadOnly }: { isReadOnly: boolean }) {
         </>
       }
     >
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+      {isLoading || !settings ? (
+        <SettingsWait failed={!!loadError} onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-4">
           <SMTPFields
             form={form}
-            passwordSet={settings?.password_set ?? false}
+            passwordSet={settings.password_set}
             onChange={handleChange}
           />
           {/* Send-test is hidden in read-only mode alongside Save: with no

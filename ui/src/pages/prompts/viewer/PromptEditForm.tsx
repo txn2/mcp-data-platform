@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArgumentsEditor } from "../ArgumentsEditor";
+import { ArgumentsEditor, ArgumentsHelp } from "../ArgumentsEditor";
 import { Field } from "../primitives";
 import { PromptNameField } from "../PromptNameField";
 import { TagsField } from "../TagsField";
@@ -74,9 +74,7 @@ export function PromptEditForm({
             minHeight="20rem"
             placeholder="Prompt content with {{arg}} placeholders..."
           />
-          <p className="text-[11px] text-muted-foreground">
-            Use <code className="font-mono">{"{{name}}"}</code> (preferred) or <code className="font-mono">{"{name}"}</code> to declare an argument. Rows auto-appear below as you type.
-          </p>
+          <ArgumentsHelp />
         </div>
 
         {/* Arguments editor — auto-synced from content above */}

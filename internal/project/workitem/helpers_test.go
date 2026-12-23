@@ -38,14 +38,17 @@ const (
 	qEnd       = `SELECT COALESCE\(MAX\(rank\), 0\) \+ 1`
 	qCounted   = `SELECT COUNT\(\*\)\s+FROM project_work w`
 	qLockEpic  = `SELECT 1 FROM project_work WHERE page_id = \$1 FOR UPDATE`
+	qEpicOpen  = `SELECT COUNT\(\*\) FROM project_work i`
 	qEpicState = `SELECT COALESCE\(\(SELECT text_value FROM item_attribute_values`
 )
 
-// lockedEpic expects an epic's row locked and its status and open items read
-// under the lock.
-func lockedEpic(mock sqlmock.Sqlmock, epicID, statusID string, open int) {
+// arr is a text array as a statement is given it.
+func arr(texts ...string) string { return `{"` + strings.Join(texts, `","`) + `"}` }
+
+// lockedEpic expects an epic's row locked and its status read under the lock.
+func lockedEpic(mock sqlmock.Sqlmock, epicID, statusID string) {
 	mock.ExpectExec(qLockEpic).WithArgs(epicID).WillReturnResult(ok())
-	mock.ExpectQuery(qEpicState).WithArgs(epicID).WillReturnRows(sqlmock.NewRows([]string{"status", "open"}).AddRow(statusID, open))
+	mock.ExpectQuery(qEpicState).WithArgs(epicID).WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(statusID))
 }
 
 // fakes is the fake projects s reads.
@@ -93,6 +96,7 @@ func mocked(t *testing.T, list ...project.Summary) (*Service, sqlmock.Sqlmock) {
 		Team: func(_ context.Context, _, email string) bool { return email == "sam@example.com" },
 		Now:  func() time.Time { return now },
 	}
+	s.NewID = func() string { return "kp_new" }
 	return s, mock
 }
 

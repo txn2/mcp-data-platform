@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useFormInView } from "@/lib/useFormInView";
 import { Plus } from "lucide-react";
 
@@ -37,7 +38,7 @@ const API_CHANGES_PATH = `${(import.meta.env.BASE_URL || "/").replace(/\/$/, "")
 export function CatalogsPanel() {
   const { data: systemInfo } = useSystemInfo();
   const isReadOnly = systemInfo?.config_mode === "file";
-  const { data: catalogs, isLoading, isFetching } = useAPICatalogs();
+  const { data: catalogs, isLoading, isFetching, isError, refetch } = useAPICatalogs();
   const { data: embedStatus } = useEmbeddingProviderStatus();
   const embedderUnconfigured = embedStatus?.status === "unconfigured";
 
@@ -156,6 +157,8 @@ export function CatalogsPanel() {
         <aside className="max-h-[40dvh] overflow-y-auto rounded-md border bg-card md:max-h-none">
           {isLoading ? (
             <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+          ) : isError && !catalogs ? (
+            <LoadFailed className="m-3" title="The catalogs could not be loaded" onRetry={() => void refetch()} />
           ) : catalogs && catalogs.length === 0 ? (
             <p className="p-3 text-sm text-muted-foreground">
               No catalogs yet. Click <strong>New catalog</strong> to add one.

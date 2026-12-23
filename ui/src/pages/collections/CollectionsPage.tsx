@@ -5,6 +5,7 @@ import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
 import { RowProjectsContext } from "@/components/projects/RowProjects";
 import { useCreateCollection } from "@/api/portal/hooks";
 import { AssetsTabs } from "@/components/AssetsTabs";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { InfiniteFooter } from "@/components/InfiniteFooter";
 import {
   DEFAULT_COLLECTION_SORT,
@@ -131,6 +132,19 @@ function Results({
       <p className="py-12 text-center text-sm text-muted-foreground">
         {browse.searching ? "Searching..." : "Loading..."}
       </p>
+    );
+  }
+
+  if (browse.loadFailed) {
+    return (
+      <LoadFailed
+        title={
+          browse.searching
+            ? "The search could not be run"
+            : `${scope === "shared" ? "The collections shared with you" : "Your collections"} could not be loaded`
+        }
+        onRetry={browse.retry}
+      />
     );
   }
 

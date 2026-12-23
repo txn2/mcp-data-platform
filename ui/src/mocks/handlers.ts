@@ -242,6 +242,39 @@ function filterByTimeRange(url: URL, events: AuditEvent[]): AuditEvent[] {
   return filtered;
 }
 
+/** The mock events the filters of url match. */
+function matchingAuditEvents(url: URL): AuditEvent[] {
+  const userId = url.searchParams.get("user_id");
+  const toolName = url.searchParams.get("tool_name");
+  const toolkitKind = url.searchParams.get("toolkit_kind");
+  const connection = url.searchParams.get("connection");
+  const sourceParam = url.searchParams.get("source");
+  const success = url.searchParams.get("success");
+  const search = url.searchParams.get("search")?.toLowerCase();
+  let filtered = filterByTimeRange(url, mockAuditEvents);
+  if (userId) filtered = filtered.filter((e) => e.user_id === userId);
+  if (toolName) filtered = filtered.filter((e) => e.tool_name === toolName);
+  if (toolkitKind) filtered = filtered.filter((e) => e.toolkit_kind === toolkitKind);
+  if (connection) filtered = filtered.filter((e) => e.connection === connection);
+  if (sourceParam) filtered = filtered.filter((e) => e.source === sourceParam);
+  if (success !== null && success !== undefined && success !== "")
+    filtered = filtered.filter((e) => String(e.success) === success && !isHeld(e));
+  if (search) {
+    filtered = filtered.filter(
+      (e) =>
+        e.user_id.toLowerCase().includes(search) ||
+        e.tool_name.toLowerCase().includes(search) ||
+        (e.toolkit_kind ?? "").toLowerCase().includes(search) ||
+        (e.connection ?? "").toLowerCase().includes(search) ||
+        (e.persona ?? "").toLowerCase().includes(search) ||
+        (e.error_message ?? "").toLowerCase().includes(search) ||
+        (e.purpose ?? "").toLowerCase().includes(search) ||
+        e.id.toLowerCase().includes(search),
+    );
+  }
+  return filtered;
+}
+
 function avg(nums: number[]): number {
   if (nums.length === 0) return 0;
   return nums.reduce((s, n) => s + n, 0) / nums.length;
@@ -1728,41 +1761,32 @@ export const handlers = [
     return HttpResponse.json({ users, tools, toolkit_kinds, connections, sources, user_labels });
   }),
 
+  // The file of every matching event (#3557), built as the server builds it.
+  http.get(`${ADMIN_BASE}/audit/events/export`, ({ request }) => {
+    const url = new URL(request.url);
+    const events = matchingAuditEvents(url);
+    const headers = {
+      "X-Matching-Events": String(events.length),
+      "X-Matching-Events-Capped": "false",
+      "X-Saved-Events": String(events.length),
+    };
+    if (url.searchParams.get("format") === "json") {
+      return HttpResponse.json({ events, saved: events.length, matching: events.length }, { headers });
+    }
+    const rows = events.map((e) => [e.timestamp, e.user_id, e.tool_name, e.connection].join(","));
+    return new HttpResponse(["timestamp,user_id,tool_name,connection", ...rows].join("\n"), {
+      headers: { ...headers, "Content-Type": "text/csv" },
+    });
+  }),
+
   http.get(`${ADMIN_BASE}/audit/events`, ({ request }) => {
     const url = new URL(request.url);
     const page = parseInt(url.searchParams.get("page") ?? "1", 10);
     const perPage = parseInt(url.searchParams.get("per_page") ?? "20", 10);
-    const userId = url.searchParams.get("user_id");
-    const toolName = url.searchParams.get("tool_name");
-    const toolkitKind = url.searchParams.get("toolkit_kind");
-    const connection = url.searchParams.get("connection");
-    const sourceParam = url.searchParams.get("source");
-    const success = url.searchParams.get("success");
-    const search = url.searchParams.get("search")?.toLowerCase();
     const sortBy = url.searchParams.get("sort_by") as AuditSortColumn | null;
     const sortOrder = url.searchParams.get("sort_order") ?? "desc";
 
-    let filtered = filterByTimeRange(url, mockAuditEvents);
-    if (userId) filtered = filtered.filter((e) => e.user_id === userId);
-    if (toolName) filtered = filtered.filter((e) => e.tool_name === toolName);
-    if (toolkitKind) filtered = filtered.filter((e) => e.toolkit_kind === toolkitKind);
-    if (connection) filtered = filtered.filter((e) => e.connection === connection);
-    if (sourceParam) filtered = filtered.filter((e) => e.source === sourceParam);
-    if (success !== null && success !== undefined && success !== "")
-      filtered = filtered.filter((e) => String(e.success) === success && !isHeld(e));
-    if (search) {
-      filtered = filtered.filter(
-        (e) =>
-          e.user_id.toLowerCase().includes(search) ||
-          e.tool_name.toLowerCase().includes(search) ||
-          (e.toolkit_kind ?? "").toLowerCase().includes(search) ||
-          (e.connection ?? "").toLowerCase().includes(search) ||
-          (e.persona ?? "").toLowerCase().includes(search) ||
-          (e.error_message ?? "").toLowerCase().includes(search) ||
-          (e.purpose ?? "").toLowerCase().includes(search) ||
-          e.id.toLowerCase().includes(search),
-      );
-    }
+    const filtered = matchingAuditEvents(url);
 
     if (sortBy) {
       const dir = sortOrder === "asc" ? 1 : -1;
@@ -2236,6 +2260,19 @@ export const handlers = [
     const detail = mockPersonaDetails[params["name"] as string];
     if (!detail) return new HttpResponse(null, { status: 404 });
     return HttpResponse.json(detail);
+  }),
+
+  // One persona's decision about a tool, deny rules first, as the server reads them.
+  http.post(`${ADMIN_BASE}/personas/:name/test-access`, async ({ params, request }) => {
+    const detail = mockPersonaDetails[params["name"] as string];
+    if (!detail) return new HttpResponse(null, { status: 404 });
+    const { tool_name: tool = "" } = (await request.json()) as { tool_name?: string };
+    const matches = (pattern: string) =>
+      pattern === "*" || pattern === tool || (pattern.endsWith("*") && tool.startsWith(pattern.slice(0, -1)));
+    const denied = detail.deny_tools.find(matches);
+    if (denied) return HttpResponse.json({ allowed: false, matched_pattern: denied, source: "deny" });
+    const allowed = detail.allow_tools.find(matches);
+    return HttpResponse.json(allowed ? { allowed: true, matched_pattern: allowed, source: "allow" } : { allowed: false, source: "default" });
   }),
 
   // Operations that only read though their method writes (#2921).

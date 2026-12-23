@@ -40,9 +40,9 @@ func newRealWorld(t *testing.T) realWorld {
 	checker := access.New(access.Config{Assets: w.assets, Collections: w.collections, Shares: w.shares, AdminRoles: []string{"admin"}})
 	people := user.NewPostgresStore(db)
 	for _, who := range []string{"alice", "bob", "carol", "dave", "zed"} {
-		require.NoError(t, people.Observe(context.Background(), who+"@example.com", who, "", []string{"analyst"}))
+		require.NoError(t, people.Observe(context.Background(), user.SignIn{Email: who + "@example.com", FirstName: who, Roles: []string{"analyst"}}))
 	}
-	require.NoError(t, people.Observe(context.Background(), "root@example.com", "root", "", []string{"admin"}))
+	require.NoError(t, people.Observe(context.Background(), user.SignIn{Email: "root@example.com", FirstName: "root", Roles: []string{"admin"}}))
 	reach := threadreach.New(threadreach.Config{Access: checker, Assets: w.assets, Collections: w.collections, Directory: people})
 	grants, ok := w.shares.(Grants)
 	require.True(t, ok, "the share store lists the collections granting an asset")

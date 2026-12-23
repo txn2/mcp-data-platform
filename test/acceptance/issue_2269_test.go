@@ -14,8 +14,8 @@ package acceptance
 // Wire forms: the admin REST bodies are JSON objects: a person with email,
 // first_name, last_name and personas; personas with personas, an array of
 // strings; the personas setting with combine; an API key with name and
-// user_email, and with name, roles and expires_in. No access and Return to
-// identity provider roles carry no body. api_invoke_endpoint takes
+// user_email, and with name, roles and expires_in. No access and Remove
+// assigned personas carry no body. api_invoke_endpoint takes
 // connection, method, path and purpose strings and headers an object;
 // manage_script takes command, name and source strings and params an array
 // of objects; run_script takes name a string, args an object and
@@ -114,12 +114,11 @@ func awaitAudit2269(t *testing.T, start time.Time, tool, email string, has ...st
 	})
 }
 
-// An identity-provider person keeps their roles' persona; an assignment
-// replaces it on the next request, two assigned personas combine whatever
-// personas.combine says, and returning to identity provider roles gives the
-// roles' persona back. Each change is audited, and Admin > Users shows the
+// An identity-provider person keeps their roles' persona; an assignment is
+// added to it on the next request (#3561), whatever personas.combine says,
+// and removing the assigned personas leaves the roles' persona alone. Each change is audited, and Admin > Users shows the
 // source and what the roles would grant.
-func TestIssue2269_AnAssignmentReplacesTheRolesUntilItIsReturned(t *testing.T) {
+func TestIssue2269_AnAssignmentAddsToTheRolesUntilItIsRemoved(t *testing.T) {
 	o := newOrg2882(t)
 	combine2882(t, o.admin, "priority")
 	p := o.kcPerson2269("assign", true, o.salesRole)
@@ -130,8 +129,8 @@ func TestIssue2269_AnAssignmentReplacesTheRolesUntilItIsReturned(t *testing.T) {
 
 	start := time.Now().Add(-time.Second)
 	o.assign2269(p, o.csr)
-	awaitPersona2269(t, s, o.csr)
-	o.reaches2269(c, false, true)
+	awaitPersona2269(t, s, o.both())
+	o.reaches2269(c, true, true)
 	awaitAudit2269(t, start, "people.assign_personas", p.email, o.csr)
 
 	_, detail := o.admin.rest(http.MethodGet, p.path(""), http.NoBody)
@@ -150,7 +149,7 @@ func TestIssue2269_AnAssignmentReplacesTheRolesUntilItIsReturned(t *testing.T) {
 
 	start = time.Now().Add(-time.Second)
 	if status, out := o.admin.rest(http.MethodDelete, p.path("/personas"), http.NoBody); status != http.StatusOK && status != http.StatusNoContent {
-		t.Fatalf("returning to identity provider roles: %d %v", status, out)
+		t.Fatalf("removing the assigned personas: %d %v", status, out)
 	}
 	awaitPersona2269(t, s, o.sales)
 	o.reaches2269(c, true, false)
@@ -201,7 +200,8 @@ func TestIssue2269_APersonAddedBeforeSigningInLandsOnTheirPersonas(t *testing.T)
 	}
 }
 
-// A key bound to a managed person reaches the assigned persona; a service
+// A key bound to a person reaches the persona their roles give and the one
+// assigned to them; a service
 // key keeps the roles it was given.
 func TestIssue2269_ABoundKeyFollowsTheAssignmentAndAServiceKeyDoesNot(t *testing.T) {
 	o := newOrg2882(t)
@@ -210,7 +210,7 @@ func TestIssue2269_ABoundKeyFollowsTheAssignmentAndAServiceKeyDoesNot(t *testing
 	awaitPersona2269(t, s, o.sales)
 	awaitSignInRecorded(t, p.email)
 	o.assign2269(p, o.csr)
-	awaitPersona2269(t, s, o.csr)
+	awaitPersona2269(t, s, o.both())
 
 	name := "acc2269-bound-" + o.stamp
 	status, key := o.admin.rest(http.MethodPost, "/api/v1/admin/auth/keys", jsonBody(t, map[string]any{"name": name, "user_email": p.email}))
@@ -218,8 +218,8 @@ func TestIssue2269_ABoundKeyFollowsTheAssignmentAndAServiceKeyDoesNot(t *testing
 		t.Fatalf("issuing a key for %s: %d %v", p.email, status, key)
 	}
 	t.Cleanup(func() { o.admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+name, http.NoBody) })
-	bound := o.holding(fmt.Sprint(key["key"]), o.csr)
-	o.reaches2269(bound, false, true)
+	bound := o.holding(fmt.Sprint(key["key"]), o.both())
+	o.reaches2269(bound, true, true)
 
 	service := o.holding(o.key("service", o.salesRole), o.sales)
 	o.reaches2269(service, true, false)

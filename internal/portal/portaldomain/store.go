@@ -102,6 +102,20 @@ type CollectionStore interface {
 	SetSections(ctx context.Context, collectionID string, sections []CollectionSection) error
 }
 
+// CollectionEdit is one save of a collection's page (#3552). A nil Config or
+// nil Sections keeps what is stored; empty Sections removes every section.
+type CollectionEdit struct {
+	Name        string
+	Description string
+	Config      *CollectionConfig
+	Sections    []CollectionSection
+}
+
+// CollectionSaver writes every part of an edit, or none of it.
+type CollectionSaver interface {
+	Save(ctx context.Context, id string, edit CollectionEdit) error
+}
+
 // VersionReader reads one recorded version of an asset.
 type VersionReader interface {
 	GetByVersion(ctx context.Context, assetID string, version int) (*AssetVersion, error)

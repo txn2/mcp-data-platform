@@ -739,8 +739,8 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE site_environments SET release_number = $3, updated_by = $4, updated_at = NOW(),
 		       render_id = NULLIF($5, ''), content_stamp = $6, content_failures = `+failuresSince+`,
-		       content_rendered_at = CASE WHEN $5 = '' THEN NULL ELSE NOW() END
-		 WHERE site_id = $1 AND name = $2`, p.SiteID, p.Environment, p.To, p.Actor, p.Render.ID, p.Render.Stamp, failures); err != nil {
+		       content_rendered_at = CASE WHEN $5 = '' THEN NULL ELSE NOW() END, content_next_at = $8
+		 WHERE site_id = $1 AND name = $2`, p.SiteID, p.Environment, p.To, p.Actor, p.Render.ID, p.Render.Stamp, failures, timeArg(p.Render.Next)); err != nil {
 		return fmt.Errorf("move environment: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -1012,7 +1012,8 @@ const routeSelect = `
 	SELECT s.id, s.name, e.name, COALESCE(e.release_number, 0), $1::boolean, COALESCE(a.name, ''),
 	       COALESCE(ae.name, ''),
 	       e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
-	       COALESCE(a.id, ''), e.access = 'application', e.shared_cache_seconds, COALESCE(e.render_id, '')
+	       COALESCE(a.id, ''), e.access = 'application', e.shared_cache_seconds, COALESCE(e.render_id, ''),
+	       EXTRACT(EPOCH FROM e.content_next_at - now())::float8
 	  FROM site_environments e JOIN sites s ON s.id = e.site_id
 	  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name
 	  LEFT JOIN applications a ON a.id = p.application_id
@@ -1055,9 +1056,13 @@ func (s *Store) routeOf(ctx context.Context, query string, args ...any) (*site.R
 	var number int
 	var render string
 	var backAt sql.NullTime
+	var next sql.NullFloat64
 	err := s.db.QueryRowContext(ctx, query, args...).Scan(&r.SiteID, &r.Site, &r.Environment, &number, &r.Private, &r.PartOf, &r.PartOfEnvironment,
-		&r.Status.Status, &r.Status.Message, &backAt, &r.Status.RedirectTo, &r.Status.KeepPath, &r.PartOfID, &r.ApplicationAccess, &r.SharedCacheSeconds, &render)
+		&r.Status.Status, &r.Status.Message, &backAt, &r.Status.RedirectTo, &r.Status.KeepPath, &r.PartOfID, &r.ApplicationAccess, &r.SharedCacheSeconds, &render, &next)
 	r.Status.BackAt = timePtr(backAt)
+	if next.Valid {
+		r.ContentUntil = time.Now().Add(time.Duration(next.Float64 * float64(time.Second)))
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, site.ErrNoDomain
 	}

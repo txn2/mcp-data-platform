@@ -44,6 +44,8 @@ type Input struct {
 	Comment  string `json:"comment,omitempty"`
 	Status   string `json:"status,omitempty"`
 	Limit    int    `json:"limit,omitempty"`
+	// Page is list's page, from 1.
+	Page int `json:"page,omitempty"`
 	// Kind is submit's subject (a script version, or a held call) and
 	// list's filter; Tool, Arguments and Calls are a held call's (#2437).
 	Kind      string         `json:"kind,omitempty"`
@@ -110,7 +112,7 @@ const description = "Approvals: a request for an administrator's decision. A for
 	"that version alone and starts every run that waits for it; the people and personas named decide it, or an administrator, never the " +
 	"automation's owner unless an administrator. Every other request is decided by administrators, " +
 	"their own included (recorded as self-approved). list answers your own requests and those naming you, or for an " +
-	"administrator every request (status, kind and purpose filter it)."
+	"administrator every request (status, kind and purpose filter it), a page at a time with the total that match."
 
 // JSON Schema words the input schema is written in.
 const (
@@ -148,9 +150,10 @@ func schema() map[string]any {
 				keyEnum: []string{approval.StatusPending, approval.StatusApproved, approval.StatusDenied, approval.StatusWithdrawn, approval.StatusExpired},
 				keyDesc: "list: only requests with this status.",
 			},
-			"limit": num("list: how many requests, newest first (default 100)."),
+			"limit": num("list: how many requests a page holds, newest first (default 100, at most 500)."),
+			"page":  num("list: the page to read, from 1. The answer's total is how many requests match in all."),
 			"kind": map[string]any{
-				keyType: typString, keyEnum: []string{approval.KindCall, approval.KindHandlerVersion, approval.KindForm, approval.KindSite, approval.KindPlan, approval.KindFile},
+				keyType: typString, keyEnum: approval.Kinds,
 				keyDesc: "submit: call files a held tool call (tool, arguments, calls, reason); list: only requests of this kind.",
 			},
 			"tool":      str("submit with kind call: the tool the held call was made with."),
@@ -207,11 +210,7 @@ func (t *Tool) run(ctx context.Context, actor approval.Actor, in Input) (any, er
 		return map[string]any{"request": r, "message": fmt.Sprintf(
 			"Requested approval of version %d of %s. An administrator decides it; you are notified then.", r.Version, r.ScriptName)}, nil
 	case CmdList:
-		rs, err := s.List(ctx, actor, approval.Filter{Status: in.Status, Limit: in.Limit, Kind: in.Kind, Purpose: in.Purpose})
-		if err != nil {
-			return nil, err
-		}
-		return listed{Requests: rs, Count: len(rs)}, nil
+		return t.list(ctx, actor, in)
 	case CmdGet:
 		return t.get(ctx, actor, in)
 	case CmdDecide:
@@ -280,7 +279,25 @@ func allowanceOf(in Input) (approval.Allowance, error) {
 // listed is what list answers.
 type listed struct {
 	Requests []approval.Request `json:"requests"`
-	Count    int                `json:"count"`
+	// Count is how many this page holds and Total how many match.
+	Count int `json:"count"`
+	Total int `json:"total"`
+}
+
+// list answers one page of the requests the caller may read.
+func (t *Tool) list(ctx context.Context, actor approval.Actor, in Input) (any, error) {
+	size := in.Limit
+	if size <= 0 {
+		size = approval.DefaultLimit
+	}
+	size = min(size, approval.MaxLimit)
+	rs, total, err := t.Service.Page(ctx, actor, approval.Filter{
+		Status: in.Status, Kind: in.Kind, Purpose: in.Purpose, Limit: size, Offset: size * max(in.Page-1, 0),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listed{Requests: rs, Count: len(rs), Total: total}, nil
 }
 
 // message is the caller-facing text of an error.

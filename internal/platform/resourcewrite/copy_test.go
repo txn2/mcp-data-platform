@@ -111,6 +111,34 @@ func TestCopyFilesAnotherFileAndLeavesTheSource(t *testing.T) {
 	require.ErrorContains(t, err, "the file itself")
 }
 
+// A copy of a file no site shows yet is hidden until the same time, and one
+// recorded onto a file already there leaves that file's times (#3253).
+func TestCopyKeepsWhenSitesShowTheFile(t *testing.T) {
+	ctx := context.Background()
+	f, _, _ := ranged(t)
+	from, until := "2027-03-01T08:00:00.123456Z", "2027-04-01T00:00:00Z"
+	in := newResource()
+	in.VisibleFrom, in.VisibleUntil = &from, &until
+	src, err := f.writer.Create(ctx, in, analyst())
+	require.NoError(t, err)
+
+	got, _, err := f.writer.Copy(ctx, src.ID, to("", "photos", "copy.csv"), analyst())
+	require.NoError(t, err)
+	require.NotNil(t, got.VisibleFrom)
+	assert.Equal(t, src.VisibleFrom, got.VisibleFrom)
+	assert.Equal(t, src.VisibleUntil, got.VisibleUntil)
+
+	cleared := ""
+	shown, err := f.writer.Update(ctx, got.ID, resource.Update{VisibleFrom: &cleared, VisibleUntil: &cleared}, analyst())
+	require.NoError(t, err)
+	assert.Nil(t, shown.VisibleFrom)
+	again := to("", "photos", "copy.csv")
+	again.Replace = true
+	shown, _, err = f.writer.Copy(ctx, src.ID, again, analyst())
+	require.NoError(t, err)
+	assert.Nil(t, shown.VisibleFrom)
+}
+
 func TestCopyIsCheckedBeforeAnythingIsWritten(t *testing.T) {
 	ctx := context.Background()
 	f, blobs, _ := ranged(t)

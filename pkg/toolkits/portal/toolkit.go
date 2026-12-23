@@ -760,6 +760,7 @@ const manageResourceToolDescription = "Manages files in the managed resource lib
 	"names, without the bytes. It is a lookup, which 'search' is not: search is relevance-ranked and " +
 	"capped, so a file it does not return is not a file that is not there. " +
 	"'list' reports the files under a folder path, newest first. " +
+	"visible_from and visible_until, on create and update, set when sites show a file, so a post written today appears on its date. " +
 	"'delete' removes a file and its version history. It refuses while an asset references it, a prompt " +
 	"attaches it, or a table is registered over it, naming what would break; pass force=true to delete " +
 	"anyway. " +

@@ -66,8 +66,21 @@ go/sql-injection pkg/audit/postgres/store.go:201
 # client_id log attribute (one line above), then from 513 to 492 when
 # #3135 replaced the left-most X-Forwarded-For clientIP helper (21 lines
 # above) with the trusted-proxy resolver, then from 492 to 507 when #3238
-# added signInSecrets (15 lines above); same sink, same exchange, unchanged.
-go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:507
+# added signInSecrets (15 lines above), then from 507 to 512 when #3249 added an
+# import and the refusal of a client that is not registered yet (5 lines
+# above); same sink, same exchange, unchanged.
+go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:512
+
+# request-forgery on the requests of a client registration (#3249): the first
+# request to the MCP server, and the registration itself. The MCP server's
+# address is connection config only an administrator writes, and the
+# registration address is read from that server's metadata. Both callers of
+# post pass their address through fetcher.vet first (https only, no userinfo,
+# no fragment, a host the egress guard allows), the client dials through the
+# egress guard, which checks the address again as it connects, and it follows
+# no redirect. CodeQL's request-forgery barriers recognize none of these,
+# since the host must stay the administrator's choice.
+go/request-forgery internal/mcpregister/fetch.go:120
 
 # weak-sensitive-data-hashing on the OAuth signing-key kid derivation
 # (#897). KeyID hashes the HMAC signing key with SHA-256 and truncates to

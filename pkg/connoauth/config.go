@@ -72,4 +72,9 @@ type Config struct {
 	// a Config naming a stored secret with SecretsFor empty is refused
 	// before any request, so a placeholder is never sent as written.
 	SecretsFor string
+	// Registration is the record of a client the platform registered itself
+	// (#3249), nil for one an administrator entered. Its addresses came from a
+	// server's metadata, so a request to them dials through the egress guard,
+	// and that server's text is never repeated.
+	Registration *Registration
 }

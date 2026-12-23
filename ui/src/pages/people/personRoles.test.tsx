@@ -36,7 +36,7 @@ vi.mock("@/api/admin/hooks", async (importOriginal) => {
 });
 
 import { PersonPage } from "./PersonPage";
-import { automationsLine, refusedRoleText } from "./PersonRoles";
+import { automationsLine, noPersonaLine, refusedRoleText } from "./PersonRoles";
 
 const byEmail = (e: string) => structuredClone(mockPeople.find((p) => p.email === e)!) as PersonDetail;
 const lastOf = (els: HTMLElement[]) => els[els.length - 1]!;
@@ -48,7 +48,7 @@ function open(person: PersonDetail) {
 }
 
 function check(over: Partial<RoleCheck>): (role: string) => RoleCheck {
-  return (role) => ({ role, personas: [], personas_assigned: false, persona_folders: [], automations: [], ...over });
+  return (role) => ({ role, personas: [], personas_assigned: false, unverified_address: false, persona_folders: [], automations: [], ...over });
 }
 
 beforeEach(() => {
@@ -58,16 +58,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the Roles card", () => {
-  it("lists the assigned roles, and the identity provider's as not applied while personas are assigned", () => {
+  it("lists the assigned roles and the identity provider's, which apply beside assigned personas (#3561)", () => {
     open(byEmail("david.park@example.com"));
     const card = screen.getByTestId("roles-card");
     expect(card.textContent).toContain("finance-reports");
     expect(card.textContent).toContain("Added by lisa.chang@example.com");
     expect(card.textContent).toContain("David presents these on every request.");
     const idp = screen.getByTestId("idp-roles");
-    expect(idp.textContent).toContain("From the identity provider, not applied");
     expect(idp.textContent).toContain("dp_inventory");
-    expect(idp.textContent).toContain("They don't apply while personas are assigned here");
+    expect(idp.textContent).toContain("From the identity provider");
+    expect(screen.queryByText("Not applied")).toBeNull();
   });
 
   it("lists the identity provider's roles as applied for a person whose personas come from them", () => {
@@ -79,6 +79,15 @@ describe("the Roles card", () => {
     expect(idp.textContent).toContain("seen again at Sarah's next sign-in");
   });
 
+  it("says roles added here do not apply to an unverified address", () => {
+    const amanda = byEmail("amanda.lee@example.com");
+    amanda.assigned_roles = [{ role: "finance-reports", assigned_by: "lisa.chang@example.com" }];
+    open(amanda);
+    const card = screen.getByTestId("roles-card");
+    expect(card.textContent).toContain("Not applied");
+    expect(card.textContent).toContain("Roles added here apply once the identity provider says amanda.lee@example.com is verified.");
+  });
+
   it("says a person at No access presents no roles", () => {
     open(byEmail("emily.watson@example.com"));
     expect(screen.getByTestId("roles-card").textContent).toContain("Emily is set to No access, so they present no roles.");
@@ -86,7 +95,7 @@ describe("the Roles card", () => {
 });
 
 describe("adding a role", () => {
-  it("names the automations and says roles don't choose an assigned person's personas, then adds", async () => {
+  it("names the automations and why no persona is added, then adds", async () => {
     h.check = check({ personas_assigned: true, automations: ["Month-end export", "Ledger check"], persona_folders: [{ name: "finance-executive", display_name: "Finance Executive" }] });
     open(byEmail("david.park@example.com"));
     fireEvent.click(screen.getByRole("button", { name: "Add role" }));
@@ -95,7 +104,7 @@ describe("adding a role", () => {
     expect(screen.getByTestId("role-checking")).toBeTruthy();
     const reaches = await screen.findByTestId("role-reaches");
     expect(reaches.textContent).toContain("2 automations shared with this role: Month-end export, Ledger check");
-    expect(reaches.textContent).toContain("No persona: David's personas are assigned here, so roles don't choose them.");
+    expect(reaches.textContent).toContain("No persona is added: Finance Executive lists this role, and David already holds it or one with a higher priority.");
     expect(reaches.textContent).toContain("Opens the Finance Executive persona folder and prompts");
     expect(reaches.textContent).toContain("Keys bound to David that carry no roles of their own get it too.");
     expect(addButton().disabled).toBe(false);
@@ -152,8 +161,14 @@ describe("the words", () => {
     expect(automationsLine(["A"])).toBe("1 automation shared with this role: A");
   });
 
+  it("say why a role adds no persona", () => {
+    const c = check({ persona_folders: [{ name: "a", display_name: "A" }, { name: "b", display_name: "" }] })("r");
+    expect(noPersonaLine({ ...c, persona_folders: [] }, "Dana")).toBe("No persona lists this role.");
+    expect(noPersonaLine({ ...c, unverified_address: true }, "Dana")).toBe("No persona yet: A and b list this role, and nothing added here applies to an unverified address.");
+  });
+
   it("say why a role can't be added", () => {
-    const base = { personas: [], personas_assigned: false, persona_folders: [], automations: [] };
+    const base = { personas: [], personas_assigned: false, unverified_address: false, persona_folders: [], automations: [] };
     expect(refusedRoleText({ ...base, role: "two words", refused: { code: "role_shape", detail: "x" } }, "Dana")).toContain("1 to 128 letters");
     expect(refusedRoleText({ ...base, role: "ok", refused: { code: "other", detail: "something else" } }, "Dana")).toBe("Something else.");
   });

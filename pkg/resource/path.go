@@ -91,7 +91,7 @@ func validateSegment(s, p string) error {
 		return fmt.Errorf("path folder %q is a relative segment and names no folder", s)
 	}
 	if !pathSegmentRe.MatchString(s) {
-		return fmt.Errorf("path folder %q must match %s", s, pathSegmentRe.String())
+		return fmt.Errorf("path folder %q must be lowercase letters, digits and hyphens, start with a letter or a digit and have at most %d characters", s, MaxPathSegmentLen)
 	}
 	return nil
 }

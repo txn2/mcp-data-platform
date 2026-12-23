@@ -3534,6 +3534,121 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/audit/events/export": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves the events that match the filters as a file, newest first, at most 10,000. When more match, the file's last line (CSV) or its note (JSON) says how many and how far back the file goes; narrow start_time and end_time to save the rest. X-Matching-Events, X-Matching-Events-Capped, X-Saved-Events and X-Oldest-Event carry the same on the response. A CSV cell a spreadsheet would read as a formula starts with an apostrophe. The export is recorded in the audit log. A query parameter not listed here, or a value that cannot be read, answers 400.",
+                "produces": [
+                    "application/json",
+                    "text/csv"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "Export audit events",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "csv or json (default: csv)",
+                        "name": "format",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by user ID",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by tool name",
+                        "name": "tool_name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by toolkit kind (e.g. api, trino, s3, memory)",
+                        "name": "toolkit_kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by connection, by its exact name",
+                        "name": "connection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by event source (e.g. mcp)",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "name": "event_kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by MCP session ID",
+                        "name": "session_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Filter by success/failure",
+                        "name": "success",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Events after this time (RFC 3339)",
+                        "name": "start_time",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Events before this time (RFC 3339)",
+                        "name": "end_time",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auditapi.auditExport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/audit/events/filters": {
             "get": {
                 "security": [
@@ -6841,7 +6956,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done.",
+                "description": "Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done. An mcp connection saved with auth_mode oauth, oauth_grant authorization_code and oauth_registration automatic needs only its endpoint: the platform finds the server's sign-in service and registers itself there during the save, and an administrator then signs in once. It is refused with 400 when the server registers no clients (enter oauth_client_id and oauth_client_secret instead) or its sign-in details cannot be trusted. Saving again with the same endpoint keeps the client.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7388,6 +7503,74 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/connections/{kind}/{name}/register-oauth": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For an mcp connection saved with oauth_registration automatic: reads the server's sign-in details again, registers a new client there, deletes the one it had and the connection's sign-in, and returns the new registration. The connection's calls fail until an administrator signs in again (oauth-start). A connection whose client id and secret were entered by hand is refused with 409, and a server that cannot be registered with leaves the connection as it was.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Connections"
+                ],
+                "summary": "Register an MCP connection's client again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connection kind (mcp)",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/connoauth.RegistrationStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -10128,7 +10311,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every person who has signed in or an administrator added, with the personas they hold now, where those come from (assigned in the platform, identity provider roles, or No access), the addresses that sign in as them, and the people each filter holds. filter is all, assigned, identity_provider, not_signed_in or no_access; q matches a name or address.",
+                "description": "Every person who has signed in or an administrator added, with the personas they hold now, which of them are assigned in the platform and which their identity provider roles grant, whether their address was verified at the last sign-in, the addresses that sign in as them, and the people each filter holds. filter is all, assigned, identity_provider, not_signed_in or no_access; q matches a name or address.",
                 "produces": [
                     "application/json"
                 ],
@@ -10240,7 +10423,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A person's page: the personas they hold and where they come from, which identity provider role gave which persona at their last sign-in, what returning them to those roles would give, their addresses with when each was added and last signed in, where their notifications go, and No access.",
+                "description": "A person's page: the personas they hold, which role gives which persona, who assigned each assigned persona, whether assigned personas apply (they do once the identity provider says the address is verified), their addresses with when each was added and last signed in, where their notifications go, and No access.",
                 "produces": [
                     "application/json"
                 ],
@@ -10595,7 +10778,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Makes these the person's personas, in the platform: their identity provider roles stop applying, and assigned personas always combine. Takes effect on their next request. Refused for an external persona, an unknown persona, an empty list (return to identity provider roles instead), and a change that would leave nobody able to reach the administrator persona.",
+                "description": "Makes these the personas assigned to the person in the platform, in place of the ones assigned before. Assigned personas are added to what the person's identity provider roles grant and always combine with it; they never take access away, which is what No access is for. They apply to a sign-in whose address the identity provider says is verified, from the person's next request. Refused for an external persona, an unknown persona, an empty list (remove the assigned personas instead), and a change that would leave nobody able to reach the administrator persona.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10660,14 +10843,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Removes the personas assigned to the person; what their identity provider roles give applies again on their next request. Refused when it would leave nobody able to reach the administrator persona.",
+                "description": "Removes every persona assigned to the person in the platform. From their next request they hold what their identity provider roles grant. Refused when it would leave nobody able to reach the administrator persona.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "People"
                 ],
-                "summary": "Return to identity provider roles",
+                "summary": "Remove assigned personas",
                 "parameters": [
                     {
                         "type": "string",
@@ -10770,7 +10953,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Assigns a role to the person in the platform (#2902). They present it on their next request beside the roles of their assigned personas, or beside their identity provider roles when no persona is assigned, so it reaches what the role reaches: automations granted to it and, for a person whose personas come from roles, the personas that list it. An address the identity provider has not verified picks up no assigned role. Refused for a role starting with platform-persona:, which marks assigned personas, and for a role an identity provider would not send.",
+                "description": "Assigns a role to the person in the platform (#2902). They present it on their next request beside their identity provider roles, so it reaches what the role reaches: automations granted to it and the personas that list it. An address the identity provider has not verified picks up no assigned role. Refused for a role starting with platform-persona:, which marks assigned personas, and for a role an identity provider would not send.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10831,7 +11014,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "What assigning the role would change, changing nothing (#2902): the personas it would give a person whose personas come from roles, the personas whose folder and prompts it opens (a persona listing a role makes its holder a member, whatever persona they hold), the automations granted to it, or the refusal the add would meet.",
+                "description": "What assigning the role would change, changing nothing (#2902): the personas it would give the person, the personas whose folder and prompts it opens (a persona listing a role makes its holder a member, whatever persona they hold), the automations granted to it, or the refusal the add would meet.",
                 "produces": [
                     "application/json"
                 ],
@@ -14849,7 +15032,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "How a person whose identity provider roles grant more than one persona is resolved: priority gives them the one with the highest priority, all gives them every one. People assigned personas in the platform always combine.",
+                "description": "How a person whose identity provider roles grant more than one persona is resolved: priority gives them the one with the highest priority, all gives them every one. Personas assigned in the platform are added to that either way.",
                 "produces": [
                     "application/json"
                 ],
@@ -14929,7 +15112,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas their roles grant, and the connections and tools they would gain or lose. People assigned personas in the platform and people set to No access are not changed by it.",
+                "description": "The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas their roles grant, and the connections and tools they would gain or lose. Personas assigned in the platform stay either way, and people set to No access are not changed by it.",
                 "produces": [
                     "application/json"
                 ],
@@ -20889,7 +21072,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first. status filters by pending, approved, denied, withdrawn or expired; script_id by script; kind by call, handler_version, form, site, application, plan or file; decided_since to the requests decided at or after a time, most recently decided first.",
+                "description": "The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first, a page at a time: total is how many match in all. status filters by pending, approved, denied, withdrawn or expired; script_id by script; site by site; kind by call, handler_version, form, site, application, plan or file; decided_since to the requests decided at or after a time, most recently decided first.",
                 "produces": [
                     "application/json"
                 ],
@@ -20912,6 +21095,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "One site's requests, by its name",
+                        "name": "site",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "call, handler_version, form, site, application, plan or file",
                         "name": "kind",
                         "in": "query"
@@ -20920,6 +21109,18 @@ const docTemplate = `{
                         "type": "string",
                         "description": "RFC 3339 time: only requests decided at or after it, most recently decided first",
                         "name": "decided_since",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number, 1-based (default: 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Requests per page (default: 100, at most 500)",
+                        "name": "per_page",
                         "in": "query"
                     }
                 ],
@@ -26976,7 +27177,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Updates a collection's name and/or description. The owner, an admin, or a collection Editor.",
+                "description": "Updates a collection's name, description, display configuration and sections. A field left out is unchanged; sections, when sent, replace every section. All of it is saved, or none of it is. The owner, an admin, or a collection Editor.",
                 "consumes": [
                     "application/json"
                 ],
@@ -39222,6 +39423,146 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/sites/{site}/copies": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a separate site from a copy of this one, for someone who manages it, whose persona must hold manage_site: the files prod (the default) or dev serves as release 1 of the new site's dev, and the same resource folders with each environment's own. The caller owns it and nobody else can open it. Domains, access and applications are not copied, and not_copied names the ones this site has. A folder the caller cannot read refuses the copy, and a refused copy leaves no site.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Make a new site from a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new site",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.SiteCopyBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.SiteCopied"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/copies/plan": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For someone who manages the site: the environments a new site can be copied from, prod first, each with the release it serves and how many files that has, and how many resource folders would be copied. Someone who can open the site and does not manage it is refused, and anyone else is answered as for a site that does not exist.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "What a copy of a site takes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.CopyPlan"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/copy": {
             "post": {
                 "security": [
@@ -44284,6 +44625,18 @@ const docTemplate = `{
                         "description": "How search indexes the file: full (its metadata and a prefix of its content), metadata (name, description, folder, filename and tags), or none (not in ranked search; listed in its folder and found through the folder's own entry). Absent applies the operator's resources.index rules. A rule's ceiling lowers a request above it",
                         "name": "index",
                         "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "When a file a site makes a page from starts showing there, RFC 3339 with a zone; absent shows it at once",
+                        "name": "visible_from",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "When it stops showing there, RFC 3339 with a zone, later than visible_from; absent never stops",
+                        "name": "visible_until",
+                        "in": "formData"
                     }
                 ],
                 "responses": {
@@ -45475,7 +45828,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both. content_type changes the type the file is served as without new content; it is checked against the stored bytes and the file's name and needs the authority to change the file (#3025).",
+                "description": "Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both. content_type changes the type the file is served as without new content; it is checked against the stored bytes and the file's name and needs the authority to change the file (#3025). visible_from and visible_until change when sites show the file (#3253): an ISO 8601 time with its zone, or an empty string to clear it; visible_until must be after visible_from. They need the authority to change the file, and change nothing about who opens it in Resources.",
                 "consumes": [
                     "application/json"
                 ],
@@ -53394,13 +53747,27 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "count": {
-                    "type": "integer"
+                    "description": "Count is how many this page holds and Total how many match.",
+                    "type": "integer",
+                    "example": 25
+                },
+                "page": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "per_page": {
+                    "type": "integer",
+                    "example": 25
                 },
                 "requests": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/approval.Request"
                     }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 143
                 }
             }
         },
@@ -56060,6 +56427,36 @@ const docTemplate = `{
                 }
             }
         },
+        "auditapi.auditExport": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.Event"
+                    }
+                },
+                "matching": {
+                    "type": "integer",
+                    "example": 24790
+                },
+                "matching_capped": {
+                    "description": "MatchingCapped says Matching was not counted past 10,000.",
+                    "type": "boolean",
+                    "example": false
+                },
+                "note": {
+                    "description": "Note says what the file leaves out, when it leaves anything out.",
+                    "type": "string",
+                    "example": "The newest 10,000 of 24,790 matching events, back to 2026-12-01T09:30:00Z."
+                },
+                "saved": {
+                    "description": "Saved is how many events the file holds and Matching how many match.",
+                    "type": "integer",
+                    "example": 10000
+                }
+            }
+        },
         "auditapi.auditFiltersResponse": {
             "type": "object",
             "properties": {
@@ -56213,7 +56610,8 @@ const docTemplate = `{
                 "refresh_skipped_expired",
                 "refresh_rotation_persistence_failed",
                 "token_deleted_revoked",
-                "token_deleted_admin"
+                "token_deleted_admin",
+                "client_registered"
             ],
             "x-enum-varnames": [
                 "TypeConnectStarted",
@@ -56225,7 +56623,8 @@ const docTemplate = `{
                 "TypeRefreshSkippedExpired",
                 "TypeRefreshRotationPersistenceFailed",
                 "TypeTokenDeletedRevoked",
-                "TypeTokenDeletedAdmin"
+                "TypeTokenDeletedAdmin",
+                "TypeClientRegistered"
             ]
         },
         "axe.Problem": {
@@ -56445,6 +56844,27 @@ const docTemplate = `{
                 "release": {
                     "type": "integer",
                     "example": 18
+                }
+            }
+        },
+        "branchhttp.SiteCopyBody": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "from": {
+                    "description": "From is prod unless it says otherwise, and dev when prod has no release.",
+                    "type": "string",
+                    "enum": [
+                        "prod",
+                        "dev"
+                    ],
+                    "example": "prod"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "spring-fair"
                 }
             }
         },
@@ -58653,6 +59073,14 @@ const docTemplate = `{
                     "description": "RefreshExpiresAt is the IdP-disclosed refresh-token deadline.\nZero when the IdP did not disclose one. The admin UI renders an\nem dash for zero, not \"never\".",
                     "type": "string"
                 },
+                "registration": {
+                    "description": "Registration describes a client the platform registered itself (#3249).\nAbsent when an administrator entered the client id and secret. Set by\nthe admin status handler, as LastRevocation is.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/connoauth.RegistrationStatus"
+                        }
+                    ]
+                },
                 "scope": {
                     "description": "Scope is the space-delimited scope string negotiated with the\nIdP. Surfaced so operators can verify offline_access is present\non Keycloak/Auth0/Okta IdPs.",
                     "type": "string"
@@ -58670,6 +59098,42 @@ const docTemplate = `{
                 },
                 "token_url": {
                     "description": "TokenURL is the IdP's token endpoint, surfaced so the admin\nstatus panel can show \"auth against https://iam.example.com/...\"\nat a glance. Operator-authored config; safe to expose.",
+                    "type": "string"
+                }
+            }
+        },
+        "connoauth.RegistrationStatus": {
+            "type": "object",
+            "properties": {
+                "client_id": {
+                    "description": "ClientID is the id it was given.",
+                    "type": "string",
+                    "example": "s6BhdRkqt3"
+                },
+                "issuer": {
+                    "description": "Issuer is the authorization server the client is registered with.",
+                    "type": "string",
+                    "example": "https://login.example.com"
+                },
+                "method": {
+                    "description": "Method is \"registered\", or \"metadata_document\" for a client identified by\nthe platform's own metadata document. Empty while nothing is registered.",
+                    "type": "string",
+                    "example": "registered"
+                },
+                "needs_registration": {
+                    "description": "NeedsRegistration is true when signing in again cannot help: the\nauthorization server no longer knows the client, its secret has expired,\nor none was ever registered.",
+                    "type": "boolean"
+                },
+                "registered_at": {
+                    "description": "RegisteredAt and RegisteredBy are when it was registered and by whom.",
+                    "type": "string"
+                },
+                "registered_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "secret_expires_at": {
+                    "description": "SecretExpiresAt is when its secret stops working; absent for never.",
                     "type": "string"
                 }
             }
@@ -60929,6 +61393,14 @@ const docTemplate = `{
                     "type": "string",
                     "example": "text/markdown"
                 },
+                "on_sites": {
+                    "description": "OnSites is the sites that make pages from the file, filled by the detail\nread alone and absent when none does.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.fileSites"
+                        }
+                    ]
+                },
                 "original_filename": {
                     "description": "OriginalFilename is the name the file was given, before the address\nlowercased it (#3026): README.md is filed at readme.md and recorded here\nas README.md. It is cleaned like the address apart from case, so it is\nalways a spelling of Filename and never names another file. A download\noffers the file under it; nothing looks a file up by it. Empty for a\nfile filed before it was recorded.",
                     "type": "string",
@@ -61020,6 +61492,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/resource.Usage"
                         }
                     ]
+                },
+                "visible_from": {
+                    "description": "VisibleFrom and VisibleUntil are when sites show the file (#3253): it is\non no site before the first or from the second on. Nil is always. They\nchange nothing about who opens the file here.",
+                    "type": "string",
+                    "example": "2027-03-01T16:00:00Z"
+                },
+                "visible_until": {
+                    "type": "string",
+                    "example": "2027-04-01T16:00:00Z"
                 }
             }
         },
@@ -63608,6 +64089,22 @@ const docTemplate = `{
                 }
             }
         },
+        "people.AssignedPersona": {
+            "type": "object",
+            "properties": {
+                "assigned_at": {
+                    "type": "string"
+                },
+                "assigned_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "persona": {
+                    "type": "string",
+                    "example": "analyst"
+                }
+            }
+        },
         "people.AssignedRole": {
             "type": "object",
             "properties": {
@@ -63936,8 +64433,15 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "assigned_personas": {
+                    "description": "AssignedPersonas are the ones assigned to them in the platform. One\nthat is not in Personas does not apply: see EmailVerified.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
                 "assigned_roles": {
-                    "description": "AssignedRoles are the roles assigned to the person in the platform\n(#2902), presented on every request beside their personas' roles, or\nbeside their identity provider roles when no persona is assigned.",
+                    "description": "AssignedRoles are the roles assigned to the person in the platform\n(#2902), presented on every request beside their identity provider\nroles.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/people.AssignedRole"
@@ -63947,11 +64451,15 @@ const docTemplate = `{
                     "type": "string",
                     "example": "dana@example.com"
                 },
+                "email_verified": {
+                    "description": "EmailVerified is whether the identity provider said the address is\nverified at the last sign-in, absent until a sign-in records it. While\nit is false, nothing assigned in the platform applies (#3561).",
+                    "type": "boolean"
+                },
                 "first_name": {
                     "type": "string"
                 },
                 "identity_provider_personas": {
-                    "description": "The personas the person would hold from their identity provider roles:\nwhat returning them to those roles gives.",
+                    "description": "FromIDP are the personas their identity provider roles grant, at the\nlast sign-in.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/peopleapi.PersonaRef"
@@ -63976,7 +64484,15 @@ const docTemplate = `{
                     "description": "NotifyTo is where the person's notifications go.",
                     "type": "string"
                 },
+                "persona_assignments": {
+                    "description": "PersonaAssignments say who assigned each persona and when.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/people.AssignedPersona"
+                    }
+                },
                 "personas": {
+                    "description": "Personas are the ones the person holds now, from every source.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/peopleapi.PersonaRef"
@@ -63987,7 +64503,7 @@ const docTemplate = `{
                     "example": "dana@example.com"
                 },
                 "role_grants": {
-                    "description": "RoleGrants say which identity provider role gave which persona at the\nlast sign-in.",
+                    "description": "RoleGrants say which role gives which persona: the identity provider's\nat the last sign-in, then the ones assigned in the platform.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/peopleapi.RoleGrant"
@@ -63997,7 +64513,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "source": {
-                    "description": "Source is assigned, identity_provider or no_access.",
+                    "description": "Source is assigned for a person with personas assigned in the\nplatform, else identity_provider, or no_access.",
                     "type": "string",
                     "enum": [
                         "assigned",
@@ -64016,12 +64532,30 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "assigned_personas": {
+                    "description": "AssignedPersonas are the ones assigned to them in the platform. One\nthat is not in Personas does not apply: see EmailVerified.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
                 "email": {
                     "type": "string",
                     "example": "dana@example.com"
                 },
+                "email_verified": {
+                    "description": "EmailVerified is whether the identity provider said the address is\nverified at the last sign-in, absent until a sign-in records it. While\nit is false, nothing assigned in the platform applies (#3561).",
+                    "type": "boolean"
+                },
                 "first_name": {
                     "type": "string"
+                },
+                "identity_provider_personas": {
+                    "description": "FromIDP are the personas their identity provider roles grant, at the\nlast sign-in.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
                 },
                 "identity_provider_roles": {
                     "type": "array",
@@ -64039,6 +64573,7 @@ const docTemplate = `{
                     "$ref": "#/definitions/peopleapi.NoAccess"
                 },
                 "personas": {
+                    "description": "Personas are the ones the person holds now, from every source.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/peopleapi.PersonaRef"
@@ -64052,7 +64587,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "source": {
-                    "description": "Source is assigned, identity_provider or no_access.",
+                    "description": "Source is assigned for a person with personas assigned in the\nplatform, else identity_provider, or no_access.",
                     "type": "string",
                     "enum": [
                         "assigned",
@@ -64222,14 +64757,14 @@ const docTemplate = `{
                     }
                 },
                 "personas": {
-                    "description": "Personas are the personas the role would add; none for a person whose\npersonas are assigned in the platform.",
+                    "description": "Personas are the personas the role would add.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/peopleapi.PersonaRef"
                     }
                 },
                 "personas_assigned": {
-                    "description": "PersonasAssigned reports that the person's personas are assigned in\nthe platform, so roles do not choose them.",
+                    "description": "PersonasAssigned reports that personas are assigned to the person in\nthe platform; they keep those whatever roles they hold.",
                     "type": "boolean"
                 },
                 "refused": {
@@ -64243,12 +64778,20 @@ const docTemplate = `{
                 "role": {
                     "type": "string",
                     "example": "finance-reports"
+                },
+                "unverified_address": {
+                    "description": "UnverifiedAddress reports that the person's address was not verified at\ntheir last sign-in, so a role assigned here does not apply to them yet.",
+                    "type": "boolean"
                 }
             }
         },
         "peopleapi.RoleGrant": {
             "type": "object",
             "properties": {
+                "assigned": {
+                    "description": "Assigned is set for a role assigned in the platform (#2902).",
+                    "type": "boolean"
+                },
                 "persona": {
                     "type": "string"
                 },
@@ -65797,6 +66340,16 @@ const docTemplate = `{
                 }
             }
         },
+        "portal.CollectionConfig": {
+            "type": "object",
+            "properties": {
+                "thumbnail_size": {
+                    "description": "\"large\", \"medium\", \"small\", \"none\"",
+                    "type": "string",
+                    "example": "medium"
+                }
+            }
+        },
         "portal.ProvenanceCapture": {
             "type": "object",
             "properties": {
@@ -67256,6 +67809,9 @@ const docTemplate = `{
         "portal.updateCollectionRequest": {
             "type": "object",
             "properties": {
+                "config": {
+                    "$ref": "#/definitions/portal.CollectionConfig"
+                },
                 "description": {
                     "type": "string",
                     "example": "Updated description"
@@ -67263,6 +67819,12 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Updated Collection Name"
+                },
+                "sections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_txn2_mcp-data-platform_pkg_portal.sectionInput"
+                    }
                 }
             }
         },
@@ -70243,6 +70805,15 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "visible_from": {
+                    "description": "VisibleFrom and VisibleUntil change when sites show the file (#3253): an\nISO 8601 time with its zone, or \"\" to clear it. They need the authority\nto change the file.",
+                    "type": "string",
+                    "example": "2027-03-01T08:00:00-08:00"
+                },
+                "visible_until": {
+                    "type": "string",
+                    "example": "2027-04-01T08:00:00-07:00"
                 }
             }
         },
@@ -70367,6 +70938,14 @@ const docTemplate = `{
                     "type": "string",
                     "example": "text/markdown"
                 },
+                "on_sites": {
+                    "description": "OnSites is the sites that make pages from the file, filled by the detail\nread alone and absent when none does.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.fileSites"
+                        }
+                    ]
+                },
                 "original_filename": {
                     "description": "OriginalFilename is the name the file was given, before the address\nlowercased it (#3026): README.md is filed at readme.md and recorded here\nas README.md. It is cleaned like the address apart from case, so it is\nalways a spelling of Filename and never names another file. A download\noffers the file under it; nothing looks a file up by it. Empty for a\nfile filed before it was recorded.",
                     "type": "string",
@@ -70470,6 +71049,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/resource.Usage"
                         }
                     ]
+                },
+                "visible_from": {
+                    "description": "VisibleFrom and VisibleUntil are when sites show the file (#3253): it is\non no site before the first or from the second on. Nil is always. They\nchange nothing about who opens the file here.",
+                    "type": "string",
+                    "example": "2027-03-01T16:00:00Z"
+                },
+                "visible_until": {
+                    "type": "string",
+                    "example": "2027-04-01T16:00:00Z"
                 }
             }
         },
@@ -70512,6 +71100,26 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "resource.fileSites": {
+            "type": "object",
+            "properties": {
+                "names": {
+                    "description": "Names are the ones the reader can open.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "autumn-fair"
+                    ]
+                },
+                "others": {
+                    "description": "Others is whether a site they cannot open does too.",
+                    "type": "boolean",
+                    "example": false
                 }
             }
         },
@@ -70665,6 +71273,14 @@ const docTemplate = `{
                     "type": "string",
                     "example": "text/markdown"
                 },
+                "on_sites": {
+                    "description": "OnSites is the sites that make pages from the file, filled by the detail\nread alone and absent when none does.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.fileSites"
+                        }
+                    ]
+                },
                 "original_filename": {
                     "description": "OriginalFilename is the name the file was given, before the address\nlowercased it (#3026): README.md is filed at readme.md and recorded here\nas README.md. It is cleaned like the address apart from case, so it is\nalways a spelling of Filename and never names another file. A download\noffers the file under it; nothing looks a file up by it. Empty for a\nfile filed before it was recorded.",
                     "type": "string",
@@ -70763,6 +71379,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/resource.Usage"
                         }
                     ]
+                },
+                "visible_from": {
+                    "description": "VisibleFrom and VisibleUntil are when sites show the file (#3253): it is\non no site before the first or from the second on. Nil is always. They\nchange nothing about who opens the file here.",
+                    "type": "string",
+                    "example": "2027-03-01T16:00:00Z"
+                },
+                "visible_until": {
+                    "type": "string",
+                    "example": "2027-04-01T16:00:00Z"
                 }
             }
         },
@@ -76589,6 +77214,99 @@ const docTemplate = `{
                 }
             }
         },
+        "sitebranch.CopiedFrom": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "site": {
+                    "type": "string",
+                    "example": "autumn-fair"
+                }
+            }
+        },
+        "sitebranch.CopyPlan": {
+            "type": "object",
+            "properties": {
+                "folders": {
+                    "$ref": "#/definitions/sitebranch.Folders"
+                },
+                "from": {
+                    "description": "From is the environments with a release, the default first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitebranch.CopySource"
+                    }
+                }
+            }
+        },
+        "sitebranch.CopySource": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "enum": [
+                        "prod",
+                        "dev"
+                    ],
+                    "example": "prod"
+                },
+                "files": {
+                    "type": "integer",
+                    "example": 148
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 12
+                }
+            }
+        },
+        "sitebranch.Folders": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "media": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "own": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "sitebranch.LeftOut": {
+            "type": "object",
+            "properties": {
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "www.example.com"
+                    ]
+                },
+                "what": {
+                    "type": "string",
+                    "enum": [
+                        "domains",
+                        "access",
+                        "applications"
+                    ],
+                    "example": "domains"
+                }
+            }
+        },
         "sitebranch.MissingPage": {
             "type": "object",
             "properties": {
@@ -76648,6 +77366,86 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "released"
+                }
+            }
+        },
+        "sitebranch.SiteCopied": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "branch": {
+                    "description": "Branch is what the site is a branch of (#2893), absent on a site that\nis no branch, and on one whose original was deleted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Branch"
+                        }
+                    ]
+                },
+                "copied_from": {
+                    "$ref": "#/definitions/sitebranch.CopiedFrom"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Environment"
+                    }
+                },
+                "files": {
+                    "description": "Files is how many files dev serves, and Folders the folders copied.",
+                    "type": "integer",
+                    "example": 148
+                },
+                "folders": {
+                    "$ref": "#/definitions/sitebranch.Folders"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "site_01J9"
+                },
+                "main_environment": {
+                    "description": "MainEnvironment is the environment the main address,\n\u003csite\u003e.\u003cpages domain\u003e, serves; \"\" is none, and the address answers not\nfound.",
+                    "type": "string",
+                    "example": "prod"
+                },
+                "media": {
+                    "description": "Media is the resource folders the site serves at URL prefixes (#2591),\nfilled by a read of one site.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Mount"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "marketing"
+                },
+                "not_copied": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitebranch.LeftOut"
+                    }
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "release": {
+                    "description": "Release is the one its dev serves.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },

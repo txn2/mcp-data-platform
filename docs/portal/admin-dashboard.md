@@ -92,10 +92,11 @@ The Events tab provides a searchable, filterable log of every tool call.
 Features:
 
 - **Filters** — User, tool, toolkit, connection, source and status (success/failure) dropdowns, plus a **Session ID** box that narrows the table to one session's calls
+- **Dates** — **From** and **To** keep the events of those days, in your own time zone. Empty means any date
 - **Who made the call** — The User column and the user filter name the [principal](../server/audit.md#who-made-the-call), not just an address: a person reads as their address, while a managed script and an API key carry a **script** or **apikey** marker, their name, and the address they act for. An owner's scripts all act for one address, so the filter offers each principal separately rather than repeating that address once per script.
 - **Sortable columns** — Timestamp, user, tool, toolkit, connection, duration, status, and enrichment
 - **Purpose** — The one sentence the agent stated about why the call was made, truncated to fit and shown in full on hover and in the drawer. A dash means none was stated: the tool is outside the [gated set](../server/configuration.md#purpose-configuration), or the caller (an MCP App, a managed script, the REST shim, a portal run) cannot thread arguments at all. The column does not sort — alphabetical order over free prose means nothing — but the search box matches it, so an operator can find every call made for a given task.
-- **Export** — Export CSV and Export JSON buttons
+- **Export** — **Export CSV** and **Export JSON** save every event the filters match, newest first, not only the page on screen. One file holds at most 10,000: when more match, the line above the table says so before you export, and the file says how many matched and how far back it goes, in its last line (CSV) or its `note` (JSON). Narrow the dates to save the rest. Each export is recorded as an event of its own, `audit.export_events`. See [Export audit events](../server/admin-api.md#export-audit-events)
 - **Event detail drawer** — Click any row to open the full detail:
     - **Identity** — User email, persona, session ID (a link to the [session](admin-sessions.md#sessions))
     - **Execution** — Tool name, toolkit, connection, duration

@@ -49,6 +49,33 @@ func (s *Store) ServedMedia(ctx context.Context, siteID, env string) ([]site.Mou
 		 WHERE m.site_id = $1 ORDER BY m.prefix`, siteID, env)
 }
 
+// ContentSites is the ids of the sites that make pages from the folders in a
+// folder of a library (#3253), whichever of their environments do.
+func (s *Store) ContentSites(ctx context.Context, m site.Mount) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT site_id FROM site_media WHERE content AND scope = $1 AND scope_id = $2 AND folder = $3
+		UNION
+		SELECT o.site_id FROM site_environment_media o JOIN site_media m ON m.site_id = o.site_id AND m.prefix = o.prefix
+		 WHERE COALESCE(o.content, m.content) AND o.scope = $1 AND o.scope_id = $2 AND o.folder = $3
+		ORDER BY site_id`, m.Scope, m.ScopeID, m.Folder)
+	if err != nil {
+		return nil, fmt.Errorf("list sites with content: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list sites with content: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list sites with content: %w", err)
+	}
+	return out, nil
+}
+
 // SetEnvironmentMedia makes an environment's own folders exactly these. It
 // refuses with ErrFoldersMoved when they changed after since.
 func (s *Store) SetEnvironmentMedia(ctx context.Context, ref site.EnvironmentRef, mounts []site.Mount, since *time.Time, actor string) error {

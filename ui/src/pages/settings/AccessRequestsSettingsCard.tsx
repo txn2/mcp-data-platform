@@ -8,7 +8,7 @@ import type { AccessRequestSettings } from "@/api/admin/types";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SettingsCard } from "./panels";
-import { SaveButton, SaveFeedbackBanners } from "./settingsChrome";
+import { SaveButton, SaveFeedbackBanners, SettingsWait } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
 
 // AccessRequestsSettingsCard is what a person who cannot open an item is
@@ -20,7 +20,7 @@ export function AccessRequestsSettingsCard({
   isReadOnly: boolean;
 }) {
   const ids = useId();
-  const { data, isLoading } = useAccessRequestSettings();
+  const { data, isLoading, error, refetch } = useAccessRequestSettings();
   const save = useSetAccessRequestSettings();
   const s = useSettingsDraft<AccessRequestSettings>(data);
   const draft = s.draft;
@@ -38,7 +38,7 @@ export function AccessRequestsSettingsCard({
       description="A signed-in person who follows a link to an item they cannot open can ask its owner for access."
       feedback={<SaveFeedbackBanners saveError={s.saveError} dirty={s.dirty} />}
       action={
-        !isReadOnly && (
+        !isReadOnly && data && (
           <SaveButton
             dirty={s.dirty}
             saving={save.isPending}
@@ -49,7 +49,7 @@ export function AccessRequestsSettingsCard({
       }
     >
       {isLoading || !draft ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <SettingsWait failed={!!error} onRetry={() => void refetch()} />
       ) : (
         <div className="max-w-md space-y-4">
           <label className="flex items-start gap-2 text-sm">

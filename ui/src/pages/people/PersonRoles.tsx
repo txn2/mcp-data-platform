@@ -8,21 +8,20 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { day, displayName, shortName } from "./peopleText";
+import { day, displayName, nameList, shortName } from "./peopleText";
 import { sentence, Shell } from "./PersonDialogs";
 
 // Roles assigned to a person in the platform (#2902): the Roles card on a
-// person's page, and the dialogs that add and remove one. A person whose
-// personas are assigned presents only those personas' roles, so a role is how
-// an automation granted to a role reaches them.
+// person's page, and the dialogs that add and remove one. A role is how an
+// automation granted to a role reaches someone whose identity provider does
+// not send it.
 
 const CHECK_WAIT_MS = 400;
 const ROLE_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
 const RESERVED = "platform-persona:";
 
 export function RolesCard({ person, onAdd, onRemove }: { person: PersonDetail; onAdd: () => void; onRemove: (role: string) => void }) {
-  const name = shortName(person);
-  const assigned = person.source === "assigned";
+  const unverified = person.email_verified === false;
   return (
     <Card className="gap-3 p-5" data-testid="roles-card">
       <div className="flex flex-wrap items-center gap-2">
@@ -33,7 +32,7 @@ export function RolesCard({ person, onAdd, onRemove }: { person: PersonDetail; o
       </div>
       <p className="text-sm text-muted-foreground">
         Roles grant what a role names outside personas: automations shared with a role, and anything else that checks one.{" "}
-        {person.source === "no_access" ? `${name} is set to No access, so they present no roles.` : `${name} presents these on every request.`}
+        {rolesPresented(person)}
       </p>
       {person.assigned_roles.length === 0 ? (
         <p className="text-sm text-muted-foreground">No roles assigned here.</p>
@@ -42,6 +41,7 @@ export function RolesCard({ person, onAdd, onRemove }: { person: PersonDetail; o
           {person.assigned_roles.map((r) => (
             <li key={r.role} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
               <span className="font-mono text-sm">{r.role}</span>
+              {unverified && <Badge variant="warning">Not applied</Badge>}
               <span className="text-xs text-muted-foreground">
                 Added by {r.assigned_by}
                 {r.assigned_at ? `, ${day(r.assigned_at)}` : ""}
@@ -53,31 +53,22 @@ export function RolesCard({ person, onAdd, onRemove }: { person: PersonDetail; o
           ))}
         </ul>
       )}
-      {person.identity_provider_roles.length > 0 && (assigned ? <IdpNotApplied person={person} /> : <IdpApplied person={person} />)}
+      {person.identity_provider_roles.length > 0 && <IdentityProviderRoles person={person} />}
     </Card>
   );
 }
 
-function IdpNotApplied({ person }: { person: PersonDetail }) {
-  const name = shortName(person);
-  return (
-    <div className="flex flex-col gap-2" data-testid="idp-roles">
-      <h3 className="text-sm font-medium">From the identity provider, not applied</h3>
-      <div className="flex flex-wrap gap-1.5">
-        {person.identity_provider_roles.map((r) => (
-          <Badge key={r} variant="outline" className="font-mono text-muted-foreground line-through">
-            {r}
-          </Badge>
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Seen at {name}'s last sign-in. They don't apply while personas are assigned here; add one above to give it back.
-      </p>
-    </div>
-  );
+/** rolesPresented says whether the roles on the card are presented. */
+function rolesPresented(p: PersonDetail): string {
+  const name = shortName(p);
+  if (p.source === "no_access") return `${name} is set to No access, so they present no roles.`;
+  if (p.email_verified === false && p.assigned_roles.length > 0) {
+    return `${name} presents the identity provider's on every request. Roles added here apply once the identity provider says ${p.email} is verified.`;
+  }
+  return `${name} presents these on every request.`;
 }
 
-function IdpApplied({ person }: { person: PersonDetail }) {
+function IdentityProviderRoles({ person }: { person: PersonDetail }) {
   const name = shortName(person);
   return (
     <div className="flex flex-col gap-2" data-testid="idp-roles">
@@ -185,6 +176,15 @@ export function refusedRoleText(check: RoleCheck, name: string): string {
   return sentence(check.refused?.detail ?? "");
 }
 
+/** noPersonaLine is why the role adds no persona to those the person holds. */
+export function noPersonaLine(check: RoleCheck, name: string): string {
+  const names = check.persona_folders.map((p) => p.display_name || p.name);
+  if (names.length === 0) return "No persona lists this role.";
+  const listed = `${nameList(names)} ${names.length === 1 ? "lists" : "list"} this role`;
+  if (check.unverified_address) return `No persona yet: ${listed}, and nothing added here applies to an unverified address.`;
+  return `No persona is added: ${listed}, and ${name} already holds it or one with a higher priority.`;
+}
+
 function RoleOutcome({ check, name }: { check: RoleCheck; name: string }) {
   if (check.refused) {
     return (
@@ -202,8 +202,7 @@ function RoleOutcome({ check, name }: { check: RoleCheck; name: string }) {
         <AlertTitle>This role gives {name} {names.length === 1 ? "a persona" : "personas"}</AlertTitle>
         <AlertDescription>
           <p>
-            {name}'s personas come from their identity provider, and this role matches the {list} {names.length === 1 ? "persona" : "personas"}.{" "}
-            {name} holds {list} from their next request.
+            This role matches the {list} {names.length === 1 ? "persona" : "personas"}. {name} holds {list} from their next request.
           </p>
           <p className="mt-2">{automationsLine(check.automations)}</p>
           {foldersLine(check) && <p className="mt-2">{foldersLine(check)}</p>}
@@ -217,14 +216,12 @@ function RoleOutcome({ check, name }: { check: RoleCheck; name: string }) {
       <ul className="list-disc space-y-1 pl-4 text-sm">
         <li>{automationsLine(check.automations)}</li>
         {foldersLine(check) && <li>{foldersLine(check)}</li>}
-        <li>
-          {check.personas_assigned
-            ? `No persona: ${name}'s personas are assigned here, so roles don't choose them.`
-            : "No persona lists this role."}
-        </li>
+        <li>{noPersonaLine(check, name)}</li>
       </ul>
       <p className="text-xs text-muted-foreground">
-        Takes effect on {name}'s next request. Keys bound to {name} that carry no roles of their own get it too.
+        {check.unverified_address
+          ? `Does not apply until ${name} signs in with an address the identity provider says is verified.`
+          : `Takes effect on ${name}'s next request. Keys bound to ${name} that carry no roles of their own get it too.`}
       </p>
     </div>
   );

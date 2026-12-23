@@ -180,12 +180,12 @@ export function pickRange(keys: string[], anchor: string | null, key: string): s
   return keys.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
-/** The name a new folder takes: "New folder", then "New folder 2", and so on. */
+/** The name a new folder starts with: new-folder, then new-folder-2, and so on, each one a name that can be saved. */
 export function freshFolderName(taken: string[]): string {
   const names = new Set(taken);
-  if (!names.has("New folder")) return "New folder";
+  if (!names.has("new-folder")) return "new-folder";
   for (let i = 2; ; i++) {
-    const n = `New folder ${i}`;
+    const n = `new-folder-${i}`;
     if (!names.has(n)) return n;
   }
 }

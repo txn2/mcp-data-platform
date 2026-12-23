@@ -16,7 +16,7 @@ The **Collections** button opens the manager for creating, renaming, and deletin
 
 ![Manage collections](../images/screenshots/light/user-prompt-collections-light.webp#only-light)![Manage collections](../images/screenshots/dark/user-prompt-collections-dark.webp#only-dark)
 
-Creating a prompt uses an inline markdown editor that auto-extracts `{argument}` placeholders into a typed arguments table.
+Creating a prompt uses an inline markdown editor that auto-extracts `{argument}` placeholders into a typed arguments table. An administrator's **Create Prompt** and **Edit Prompt** dialogs do the same (#3547): each placeholder in the text is an argument with a description and a required mark, and the list follows the text as it is edited. A prompt saved without arguments before is left as it is until somebody opens and saves it.
 
 ![Create prompt](../images/screenshots/light/user-prompt-create-light.webp#only-light)![Create prompt](../images/screenshots/dark/user-prompt-create-dark.webp#only-dark)
 

@@ -280,7 +280,7 @@ func newWriter(ctx context.Context, j *job, id string, base []site.File) *writer
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallelWrites)
 	return &writer{
-		ctx: gctx, j: j, storedIn: sitepath.RenderPrefix + id, group: g, cur: j.cur.byPath(),
+		ctx: gctx, j: j, storedIn: site.RenderPrefix + id, group: g, cur: j.cur.byPath(),
 		source: (&current{files: j.trees.Source}).byPath(), base: (&current{files: base}).byPath(),
 	}
 }

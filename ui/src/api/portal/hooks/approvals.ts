@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
 import { refreshWaiting } from "./waiting";
 import { handlersKey } from "./scriptHandlers";
@@ -183,19 +183,36 @@ export interface RecentCall {
 
 export const approvalsKey = ["approvals"] as const;
 
-/** useApprovals lists the caller's own requests, or every one for an administrator. */
-export function useApprovals(filter: { status?: ApprovalStatus | ""; scriptId?: string; kind?: ApprovalKind | "" } = {}) {
+/** useApprovals lists the newest requests of one script or one site: the caller's own, or anyone's for an administrator. */
+export function useApprovals(filter: { status?: ApprovalStatus | ""; scriptId?: string; site?: string }) {
   const q = new URLSearchParams();
   if (filter.status) q.set("status", filter.status);
   if (filter.scriptId) q.set("script_id", filter.scriptId);
-  if (filter.kind) q.set("kind", filter.kind);
-  const query = q.toString();
+  if (filter.site) q.set("site", filter.site);
   return useQuery({
-    queryKey: [...approvalsKey, filter.status ?? "", filter.scriptId ?? "", filter.kind ?? ""],
-    queryFn: () =>
-      apiFetch<{ requests: ApprovalRequest[]; count: number }>(`/approvals${query ? `?${query}` : ""}`).then(
-        (r) => r.requests,
-      ),
+    queryKey: [...approvalsKey, filter.status ?? "", filter.scriptId ?? "", filter.site ?? ""],
+    queryFn: () => apiFetch<ApprovalPage>(`/approvals?${q.toString()}`).then((r) => r.requests),
+  });
+}
+
+/** ApprovalPage is one page of a list: total is how many requests match in all. */
+export interface ApprovalPage {
+  requests: ApprovalRequest[];
+  count: number;
+  total: number;
+  page: number;
+  per_page: number;
+}
+
+/** useApprovalPage reads one page of the caller's requests, or of everyone's for an administrator (#3556). */
+export function useApprovalPage(filter: { status: ApprovalStatus | ""; kind: ApprovalKind | ""; page: number; perPage: number }) {
+  const q = new URLSearchParams({ page: String(filter.page), per_page: String(filter.perPage) });
+  if (filter.status) q.set("status", filter.status);
+  if (filter.kind) q.set("kind", filter.kind);
+  return useQuery({
+    queryKey: [...approvalsKey, "page", filter.status, filter.kind, filter.page, filter.perPage],
+    queryFn: () => apiFetch<ApprovalPage>(`/approvals?${q.toString()}`),
+    placeholderData: keepPreviousData,
   });
 }
 

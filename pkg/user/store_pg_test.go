@@ -29,10 +29,10 @@ func TestPostgresStore_Observe(t *testing.T) {
 	// provider stated is recorded as written rather than as a Go slice the
 	// driver would refuse.
 	mock.ExpectExec("INSERT INTO users").
-		WithArgs("a@b.io", "Marcus", "Johnson", []byte(`["analyst"]`)).
+		WithArgs("a@b.io", "Marcus", "Johnson", []byte(`["analyst"]`), true).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
-	if err := store.Observe(context.Background(), "a@b.io", "Marcus", "Johnson", []string{"analyst"}); err != nil {
+	if err := store.Observe(context.Background(), SignIn{Email: "a@b.io", FirstName: "Marcus", LastName: "Johnson", Roles: []string{"analyst"}, EmailVerified: true}); err != nil {
 		t.Fatalf("Observe: %v", err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
@@ -47,7 +47,7 @@ func TestPostgresStore_Observe_Error(t *testing.T) {
 	mock.ExpectExec("INSERT INTO users").
 		WillReturnError(errors.New("connection reset"))
 
-	if err := store.Observe(context.Background(), "a@b.io", "", "", nil); err == nil {
+	if err := store.Observe(context.Background(), SignIn{Email: "a@b.io"}); err == nil {
 		t.Fatal("expected error to propagate")
 	}
 }
@@ -92,8 +92,8 @@ func TestPostgresStore_Get(t *testing.T) {
 	now := time.Now()
 	rows := sqlmock.NewRows([]string{
 		"email", "first_name", "last_name", "source", "confirmed", "added_by",
-		"last_seen_at", "roles", "roles_seen_at", "created_at", "updated_at",
-	}).AddRow("a@b.io", "Marcus", "Johnson", "auth", true, "", now, []byte(`["dp_analyst"]`), now, now, now)
+		"last_seen_at", "roles", "roles_seen_at", "email_verified", "created_at", "updated_at",
+	}).AddRow("a@b.io", "Marcus", "Johnson", "auth", true, "", now, []byte(`["dp_analyst"]`), now, false, now, now)
 	mock.ExpectQuery("SELECT .+ FROM users WHERE email = \\$1").
 		WithArgs("a@b.io").
 		WillReturnRows(rows)
@@ -101,6 +101,9 @@ func TestPostgresStore_Get(t *testing.T) {
 	u, err := store.Get(context.Background(), "a@b.io")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
+	}
+	if u.EmailVerified == nil || *u.EmailVerified {
+		t.Errorf("email verified = %v; want the recorded false", u.EmailVerified)
 	}
 	if u.Email != "a@b.io" || u.FirstName != "Marcus" || !u.Confirmed {
 		t.Errorf("unexpected user: %+v", u)
@@ -142,8 +145,8 @@ func TestPostgresStore_List(t *testing.T) {
 	now := time.Now()
 	rows := sqlmock.NewRows([]string{
 		"email", "first_name", "last_name", "source", "confirmed", "added_by",
-		"last_seen_at", "roles", "roles_seen_at", "created_at", "updated_at",
-	}).AddRow("a@b.io", "Marcus", "Johnson", "auth", true, "", nil, []byte(`[]`), nil, now, now)
+		"last_seen_at", "roles", "roles_seen_at", "email_verified", "created_at", "updated_at",
+	}).AddRow("a@b.io", "Marcus", "Johnson", "auth", true, "", nil, []byte(`[]`), nil, nil, now, now)
 	mock.ExpectQuery("SELECT .+ FROM users").
 		WillReturnRows(rows)
 
@@ -168,8 +171,8 @@ func TestPostgresStore_List_ClampsLimit(t *testing.T) {
 	now := time.Now()
 	rows := sqlmock.NewRows([]string{
 		"email", "first_name", "last_name", "source", "confirmed", "added_by",
-		"last_seen_at", "roles", "roles_seen_at", "created_at", "updated_at",
-	}).AddRow("a@b.io", "A", "B", "auth", true, "", nil, []byte(`[]`), nil, now, now)
+		"last_seen_at", "roles", "roles_seen_at", "email_verified", "created_at", "updated_at",
+	}).AddRow("a@b.io", "A", "B", "auth", true, "", nil, []byte(`[]`), nil, nil, now, now)
 	// An over-large requested limit must be clamped to MaxListLimit in the args.
 	mock.ExpectQuery("SELECT .+ FROM users").
 		WithArgs(MaxListLimit, 0).

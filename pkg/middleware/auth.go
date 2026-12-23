@@ -76,6 +76,10 @@ type UserInfo struct {
 	// person: the key keeps them rather than following the personas
 	// assigned to the person (#2269).
 	RolesFromKey bool
+	// UnverifiedAddress marks a key a person issued for themselves from a
+	// sign-in whose address the identity provider had not verified. It gains
+	// nothing assigned to that address, as the sign-in did not (#3561).
+	UnverifiedAddress bool
 	// NoAccess marks a person an administrator set to No access: they
 	// present no roles, and the MCP endpoint refuses their requests,
 	// initialize included (#2888).

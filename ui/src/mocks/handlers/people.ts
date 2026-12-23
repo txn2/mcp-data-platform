@@ -54,6 +54,29 @@ const ref = (name: string) => {
   return { name, display_name: p?.display_name ?? name, external: p?.external || undefined };
 };
 
+/**
+ * resolve works out what p holds: the identity provider's personas, and for an
+ * address that is not unverified the ones assigned here and the ones roles
+ * added here give (#3561).
+ */
+function resolve(p: PersonDetail): PersonDetail {
+  p.role_grants = [
+    ...p.role_grants.filter((g) => !g.assigned),
+    ...p.assigned_roles.map((a) => ({ role: a.role, persona: mockPersonas.find((x) => x.roles.includes(a.role))?.name, assigned: true })),
+  ];
+  const added = p.email_verified === false ? [] : [...p.assigned_personas, ...p.role_grants.filter((g) => g.assigned && g.persona).map((g) => ref(g.persona!))];
+  p.source = p.no_access ? "no_access" : p.assigned_personas.length > 0 ? "assigned" : "identity_provider";
+  p.personas = p.no_access
+    ? []
+    : [...p.identity_provider_personas, ...added].filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i);
+  return p;
+}
+
+function assign(p: PersonDetail, personas: string[]): void {
+  p.assigned_personas = personas.map(ref);
+  p.persona_assignments = personas.map((persona) => ({ persona, assigned_by: "lisa.chang@example.com", assigned_at: new Date().toISOString() }));
+}
+
 function matches(p: PersonDetail, filter: string): boolean {
   switch (filter) {
     case "assigned":
@@ -138,12 +161,13 @@ function roleRefusal(role: string): { code: string; detail: string } | undefined
 /** roleCheck is what adding role to p would change: a persona listing it, and automations for a role naming "report". */
 function roleCheck(p: PersonDetail, role: string) {
   const assigned = p.source === "assigned";
-  const personas = assigned
+  const unverified = p.email_verified === false;
+  const personas = unverified
     ? []
     : mockPersonas.filter((x) => x.roles.includes(role) && !p.personas.some((h) => h.name === x.name)).map((x) => ref(x.name));
   const automations = role.includes("report") ? ["Month-end export", "Ledger check"] : role.includes("pipeline") ? ["Weekly pipeline"] : [];
   const persona_folders = mockPersonas.filter((x) => x.roles.includes(role)).map((x) => ref(x.name));
-  return { role, personas, personas_assigned: assigned, persona_folders, automations };
+  return { role, personas, personas_assigned: assigned, unverified_address: unverified, persona_folders, automations };
 }
 
 export const peopleHandlers = [
@@ -156,10 +180,11 @@ export const peopleHandlers = [
     if (find(email)) return refused(409, "address_seen", "this address already signs in as someone; open their page instead", { person: true, signed_in: true, alias: false, primary: false, bound_keys: 0, shares: 0 });
     const p: PersonDetail = {
       email, primary_email: email, first_name: in_.first_name, last_name: in_.last_name, aliases: [],
-      personas: in_.personas.map(ref), source: in_.personas.length ? "assigned" : "identity_provider",
+      personas: [], assigned_personas: [], persona_assignments: [], source: "identity_provider",
       identity_provider_roles: [], signed_in: false, addresses: [], notify_to: "", role_grants: [], identity_provider_personas: [], assigned_roles: [],
     };
-    people.push(p);
+    assign(p, in_.personas);
+    people.push(resolve(p));
     return HttpResponse.json(p, { status: 201 });
   }),
 
@@ -172,36 +197,32 @@ export const peopleHandlers = [
     const p = find(String(params.email));
     if (!p) return refused(404, "", "no such person");
     const { personas } = (await request.json()) as { personas: string[] };
-    if (personas.length === 0) return refused(400, "no_personas", "choose at least one persona; to remove assigned personas, return to identity provider roles");
-    if (lastAdmin(p) && !personas.includes("admin")) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
-    p.personas = personas.map(ref);
-    p.source = "assigned";
-    return HttpResponse.json(p);
+    if (personas.length === 0) return refused(400, "no_personas", "choose at least one persona; to take every assigned persona away, remove the assigned personas");
+    if (lastAdmin(p) && !personas.includes("admin") && !p.identity_provider_personas.some((r) => r.name === "admin")) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
+    assign(p, personas);
+    return HttpResponse.json(resolve(p));
   }),
 
   http.delete(`${ADMIN}/people/:email/personas`, ({ params }) => {
     const p = find(String(params.email));
     if (!p) return refused(404, "", "no such person");
-    p.source = "identity_provider";
-    p.personas = p.identity_provider_personas;
-    return HttpResponse.json(p);
+    assign(p, []);
+    return HttpResponse.json(resolve(p));
   }),
 
   http.put(`${ADMIN}/people/:email/no-access`, ({ params }) => {
     const p = find(String(params.email));
     if (!p) return refused(404, "", "no such person");
     if (lastAdmin(p)) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
-    p.source = "no_access";
     p.no_access = { by: "lisa.chang@example.com", at: new Date().toISOString() };
-    return HttpResponse.json(p);
+    return HttpResponse.json(resolve(p));
   }),
 
   http.delete(`${ADMIN}/people/:email/no-access`, ({ params }) => {
     const p = find(String(params.email));
     if (!p) return refused(404, "", "no such person");
-    p.source = "identity_provider";
     p.no_access = undefined;
-    return HttpResponse.json(p);
+    return HttpResponse.json(resolve(p));
   }),
 
   http.get(`${ADMIN}/people/:email/roles/check`, ({ params, request }) => {
@@ -209,7 +230,7 @@ export const peopleHandlers = [
     if (!p) return refused(404, "", "no such person");
     const role = (new URL(request.url).searchParams.get("role") ?? "").trim();
     const refusal = roleRefusal(role);
-    if (refusal) return HttpResponse.json({ role, personas: [], personas_assigned: p.source === "assigned", persona_folders: [], automations: [], refused: refusal });
+    if (refusal) return HttpResponse.json({ role, personas: [], personas_assigned: p.source === "assigned", unverified_address: p.email_verified === false, persona_folders: [], automations: [], refused: refusal });
     return HttpResponse.json(roleCheck(p, role));
   }),
 
@@ -220,11 +241,9 @@ export const peopleHandlers = [
     const refusal = roleRefusal(role);
     if (refusal) return refused(400, refusal.code, refusal.detail);
     if (!p.assigned_roles.some((r) => r.role === role)) {
-      const gives = roleCheck(p, role).personas;
       p.assigned_roles = [...p.assigned_roles, { role, assigned_by: "lisa.chang@example.com", assigned_at: new Date().toISOString() }].sort((a, b) => a.role.localeCompare(b.role));
-      p.personas = [...p.personas, ...gives];
     }
-    return HttpResponse.json(p);
+    return HttpResponse.json(resolve(p));
   }),
 
   http.delete(`${ADMIN}/people/:email/roles/:role`, ({ params }) => {
@@ -234,7 +253,7 @@ export const peopleHandlers = [
     if (!p.assigned_roles.some((r) => r.role === role)) return refused(400, "role_not_held", `${p.email} was not assigned "${role}" in the platform`);
     if (role === "admin" && lastAdmin(p)) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
     p.assigned_roles = p.assigned_roles.filter((r) => r.role !== role);
-    return HttpResponse.json(p);
+    return HttpResponse.json(resolve(p));
   }),
 
   http.get(`${ADMIN}/people/:email/addresses/check`, ({ params, request }) => {
@@ -287,9 +306,9 @@ export const peopleHandlers = [
     const holders = people.filter((p) => p.source !== "no_access" && p.personas.some((r) => r.name === name));
     const body: PersonaPeople = {
       persona: name,
-      assigned: holders.filter((p) => p.source === "assigned").map((p) => p.email),
+      assigned: people.filter((p) => !p.no_access && p.assigned_personas.some((r) => r.name === name)).map((p) => p.email),
       roles: mockPersonas.find((p) => p.name === name)?.roles ?? [],
-      signed_in_with: holders.filter((p) => p.source === "identity_provider").length,
+      signed_in_with: people.filter((p) => !p.no_access && p.identity_provider_personas.some((r) => r.name === name)).length,
       held_with: holders
         .filter((p) => p.personas.length > 1)
         .map((p) => ({ email: p.email, also: p.personas.filter((r) => r.name !== name).map((r) => r.name) })),
@@ -306,7 +325,7 @@ export const peopleHandlers = [
 
   http.get(`${ADMIN}/settings/personas/preview`, ({ request }) => {
     const to = (new URL(request.url).searchParams.get("combine") ?? "all") as CombineMode;
-    const several = people.filter((p) => p.source === "identity_provider" && p.identity_provider_personas.length > 1);
+    const several = people.filter((p) => !p.no_access && p.identity_provider_personas.length > 1);
     const body: CombinePreview = {
       combine: to,
       changes: several.map((p) => ({

@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
@@ -35,6 +38,21 @@ type copier struct {
 	to     *site.Site
 	holds  []*sitestore.Hold
 	copied sitesvc.ReleaseTrees
+	// stored is the objects written to the target.
+	mu     sync.Mutex
+	stored []string
+}
+
+// discard removes the objects written to the target, for a copy into a new
+// site that is not kept: no record names them, so deleting the site leaves
+// them. One that cannot be removed is logged.
+func (c *copier) discard() {
+	ctx := context.WithoutCancel(c.ctx)
+	for _, key := range c.stored {
+		if err := c.svc.Objects.DeleteObject(ctx, c.svc.Bucket, key); err != nil {
+			slog.WarnContext(ctx, "sites: removing a file of a copy that failed", "error", logsan.SanitizeForLog(err.Error()))
+		}
+	}
 }
 
 // copying holds the stored files of both sites while one is copied into the
@@ -150,9 +168,13 @@ func (c *copier) file(ctx context.Context, f site.File) error {
 		}
 		to := f
 		to.StoredIn = ""
-		if err := c.svc.Objects.PutObject(ctx, c.svc.Bucket, sitesvc.ObjectKey(c.to.ID, to, form), body, f.ContentType); err != nil {
+		key := sitesvc.ObjectKey(c.to.ID, to, form)
+		if err := c.svc.Objects.PutObject(ctx, c.svc.Bucket, key, body, f.ContentType); err != nil {
 			return fmt.Errorf("storing %s: %w", f.Path, err)
 		}
+		c.mu.Lock()
+		c.stored = append(c.stored, key)
+		c.mu.Unlock()
 	}
 	return nil
 }

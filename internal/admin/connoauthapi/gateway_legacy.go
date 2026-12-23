@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/mcpregister"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
@@ -205,6 +206,10 @@ func (h *handler) loadAuthCodeOAuthConfig(w http.ResponseWriter, r *http.Request
 	if cfg.AuthMode != gatewaykit.AuthModeOAuth ||
 		cfg.OAuth.Grant != gatewaykit.OAuthGrantAuthorizationCode {
 		httpjson.WriteError(w, http.StatusConflict, "connection is not configured for authorization_code OAuth")
+		return gatewaykit.Config{}, false
+	}
+	if cfg.OAuth.Registration != nil {
+		httpjson.WriteError(w, http.StatusConflict, "a connection that registers itself is signed in to only on a deployment with a connection token store")
 		return gatewaykit.Config{}, false
 	}
 	if !legacyClientFillable(w, cfg.OAuth.ClientID, cfg.OAuth.ClientSecret) {
@@ -682,7 +687,7 @@ func buildAuthorizationURL(cfg gatewaykit.OAuthConfig, state, verifier, redirect
 
 // The paths an upstream redirects the operator's browser back to.
 const (
-	oauthCallbackPath           = "/api/v1/admin/oauth/callback"
+	oauthCallbackPath           = mcpregister.CallbackPath
 	apiGatewayOAuthCallbackPath = "/api/v1/admin/api-gateway/oauth/callback"
 )
 
@@ -694,7 +699,17 @@ const (
 // which a browser outside cannot reach, so the configured base URL is the
 // answer whenever there is one.
 func (h *handler) callbackURL(r *http.Request, path string) string {
-	if base := strings.TrimRight(strings.TrimSpace(h.cfg.PublicBaseURL), "/"); base != "" {
+	return publicURL(r, h.cfg.PublicBaseURL, path)
+}
+
+// CallbackURL is callbackURL for the unified callback: the redirect address a
+// client is registered with (#3249).
+func CallbackURL(r *http.Request, publicBaseURL string) string {
+	return publicURL(r, publicBaseURL, oauthCallbackPath)
+}
+
+func publicURL(r *http.Request, publicBaseURL, path string) string {
+	if base := strings.TrimRight(strings.TrimSpace(publicBaseURL), "/"); base != "" {
 		return base + path
 	}
 	return requestBaseURL(r) + path

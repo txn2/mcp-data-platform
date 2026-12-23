@@ -1,5 +1,6 @@
 import type { Asset } from "@/api/portal/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DeleteToTrashDialog } from "@/components/DeleteToTrashDialog";
 import { ChangeSummaryDialog } from "./ChangeSummaryDialog";
 import type { MutationLike } from "./types";
 
@@ -54,20 +55,15 @@ export function AssetViewerModals({
   const nextVersion = (asset.current_version ?? 0) + 1;
   return (
     <>
-      <ConfirmDialog
+      <DeleteToTrashDialog
+        kind="asset"
+        name={asset.name}
         open={deleteModalOpen}
         onOpenChange={(open) => {
           if (!open) onDeleteClose();
         }}
-        title="Delete asset"
-        description={
-          <>
-            Deleting <span className="font-medium">{asset.name}</span> cannot be undone.
-          </>
-        }
-        confirmLabel="Delete"
-        destructive
-        loading={deleteMutation.isPending}
+        deleting={deleteMutation.isPending}
+        error={deleteMutation.error}
         onConfirm={onConfirmDelete}
       />
 

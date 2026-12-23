@@ -1,3 +1,4 @@
+import { readFailed } from "@/lib/readFailed";
 import { searchTooShort } from "@/lib/typedSearch";
 import {
   useAssetFacets,
@@ -49,6 +50,9 @@ export interface AssetBrowse {
   tagFacets: FacetCount[];
   authorFacets: FacetCount[];
   isLoadingList: boolean;
+  /** The list did not load, so whether it holds anything is not known (#3545). */
+  loadFailed: boolean;
+  retry: () => void;
   /** Whether the debounced query is non-empty; it is ranked by relevance. */
   searching: boolean;
   /** The debounced, trimmed query — what the result copy quotes back. */
@@ -112,12 +116,19 @@ export function useAssetBrowse({
     total: page?.total,
     ...facetLists(facets.data),
     isLoadingList: active.isLoading,
+    loadFailed: shownFailed(active, tooShort),
+    retry: () => void active.refetch(),
     searching,
     query,
     tooShort,
     ...loadMoreState([active]),
     filters,
   };
+}
+
+/** Whether the read behind the list failed; one letter in the box shows no list. */
+function shownFailed(active: Parameters<typeof readFailed>[0], tooShort: boolean): boolean {
+  return !tooShort && readFailed(active);
 }
 
 /** The Starred filter as the server reads it, left out when off (#3073). */

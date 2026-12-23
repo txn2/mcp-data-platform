@@ -4,7 +4,7 @@ import { recipientsOf, useAppDBHealthSettings, useSaveAppDBHealthSettings, type 
 import { Input } from "@/components/ui/input";
 import { WhoIsTold } from "./WhoIsTold";
 import { SettingsCard } from "./panels";
-import { SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
+import { SaveButton, SaveFeedbackBanners, SettingsWait, UpdatedByMeta } from "./settingsChrome";
 import { ThresholdsRow } from "./StorageSettingsCard";
 import { useSettingsDraft } from "./useSettingsDraft";
 
@@ -14,6 +14,9 @@ import { useSettingsDraft } from "./useSettingsDraft";
 // long-running, a warning and a critical threshold for each condition, and the
 // channels the alerts post to. Each connection's Health card is judged by the
 // same thresholds.
+
+const DESCRIPTION =
+  "How every application database is sampled and what raises an alert. A threshold of 0 is off.";
 
 const THRESHOLDS: { key: keyof AppDBHealthSettings; label: string; unit: string }[] = [
   { key: "transaction_id_age", label: "Transaction ID age", unit: "transactions" },
@@ -27,7 +30,7 @@ const THRESHOLDS: { key: keyof AppDBHealthSettings; label: string; unit: string 
 type NumberKey = "interval_seconds" | "history_days" | "long_running_seconds";
 
 export function AppDBAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data } = useAppDBHealthSettings();
+  const { data, error, refetch } = useAppDBHealthSettings();
   const save = useSaveAppDBHealthSettings();
   const s = useSettingsDraft<AppDBHealthSettings>(data);
   const draft = s.draft;
@@ -36,7 +39,13 @@ export function AppDBAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
     s.clearError();
     save.mutate(draft, { onSuccess: s.saved, onError: s.failed });
   }, [draft, save, s]);
-  if (!draft) return null;
+  if (!draft) {
+    return (
+      <SettingsCard icon={Database} title="Application databases" description={DESCRIPTION}>
+        <SettingsWait failed={!!error} onRetry={() => void refetch()} />
+      </SettingsCard>
+    );
+  }
   const num = (key: NumberKey, label: string) => (
     <label className="flex items-center gap-2 text-sm">
       <span className="w-56">{label}</span>
@@ -54,7 +63,7 @@ export function AppDBAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
     <SettingsCard
       icon={Database}
       title="Application databases"
-      description="How every application database is sampled and what raises an alert. A threshold of 0 is off."
+      description={DESCRIPTION}
       feedback={<SaveFeedbackBanners saveError={s.saveError} dirty={s.dirty} />}
     >
       <div className="space-y-3" data-testid="appdb-health-settings">

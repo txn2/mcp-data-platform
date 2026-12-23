@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { File } from "lucide-react";
 import { useInfiniteAdminAssets } from "@/api/admin/hooks";
 import { AssetsTabs } from "@/components/AssetsTabs";
@@ -24,7 +25,7 @@ export function AdminAssetsPage({ onNavigate }: Props) {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
+  const { data, isLoading, isError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useInfiniteAdminAssets({
       search: debouncedSearch || undefined,
     });
@@ -44,6 +45,8 @@ export function AdminAssetsPage({ onNavigate }: Props) {
 
       {isLoading ? (
         <p className="py-12 text-center text-sm text-muted-foreground">Loading...</p>
+      ) : isError && !data ? (
+        <LoadFailed title="The assets could not be loaded" onRetry={() => void refetch()} />
       ) : assets.length === 0 ? (
         <EmptyState icon={File}>
           <p className="font-medium">No assets found</p>

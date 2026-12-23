@@ -19,7 +19,8 @@ import { SiteEnvironmentsTab } from "./SiteEnvironments";
 import { SiteFilesTab } from "./SiteFiles";
 import { SiteMediaTab } from "./SiteMedia";
 import { SiteHistoryTab } from "./SiteHistory";
-import { CopySiteDialog } from "./SiteCopy";
+import { ImportWebsiteDialog } from "./SiteCopy";
+import { NewSiteFromDialog } from "./SiteNewFrom";
 import { SiteReleasesTab } from "./SiteReleases";
 import { SiteTrafficTab } from "./SiteTraffic";
 import { bareAddress, day } from "./siteFormat";
@@ -92,7 +93,7 @@ function shows(tab: SiteTab, site: Site): boolean {
   return true;
 }
 
-type SiteDialog = "branch" | "copy" | "edit" | "delete" | null;
+type SiteDialog = "branch" | "new" | "import" | "edit" | "delete" | null;
 
 function SiteActions({ site, onOpen }: { site: Site; onOpen: (d: SiteDialog) => void }) {
   const p = site.permissions;
@@ -104,9 +105,12 @@ function SiteActions({ site, onOpen }: { site: Site; onOpen: (d: SiteDialog) => 
           New branch
         </Button>
       )}
+      <Button size="sm" variant="outline" onClick={() => onOpen("new")}>
+        New site from this
+      </Button>
       {canChange(site) && (
-        <Button size="sm" variant="outline" onClick={() => onOpen("copy")}>
-          Copy a site
+        <Button size="sm" variant="outline" onClick={() => onOpen("import")}>
+          Import a website
         </Button>
       )}
       {p.own && (
@@ -152,7 +156,8 @@ function TabBody({ site, tab, onNavigate }: { site: Site; tab: SiteTab; onNaviga
 
 function SiteDialogs({ site, dialog, onClose, onDeleted, onNavigate }: { site: Site; dialog: SiteDialog; onClose: () => void; onDeleted: () => void; onNavigate: (path: string) => void }) {
   if (dialog === "branch") return <NewBranchDialog site={site} onClose={onClose} onNavigate={onNavigate} />;
-  if (dialog === "copy") return <CopySiteDialog site={site} onClose={onClose} />;
+  if (dialog === "new") return <NewSiteFromDialog site={site} onClose={onClose} onNavigate={onNavigate} />;
+  if (dialog === "import") return <ImportWebsiteDialog site={site} onClose={onClose} />;
   if (dialog === "edit") return <EditSiteDialog site={site} onClose={onClose} />;
   if (dialog === "delete") return <DeleteSiteDialog site={site} onClose={onClose} onDeleted={onDeleted} />;
   return null;

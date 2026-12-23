@@ -83,8 +83,17 @@ export const mockConnectionInstances: ConnectionInstance[] = [
       oauth_grant: "authorization_code",
       oauth_authorization_url: "https://auth.acme.example.com/oauth2/authorize",
       oauth_token_url: "https://auth.acme.example.com/oauth2/token",
-      oauth_client_id: "acme-crm-gateway",
+      // The platform registered itself with this server (#3249).
+      oauth_registration: "automatic",
+      oauth_client_id: "c_7f31ab02",
       oauth_client_secret: "[REDACTED]",
+      oauth_registration_access_token: "[REDACTED]",
+      oauth_registration_details: {
+        method: "registered",
+        issuer: "https://auth.acme.example.com",
+        registered_at: "2025-01-21T15:30:00Z",
+        registered_by: "sarah.chen@acme.example.com",
+      },
       oauth_scope: "crm.read crm.write",
     },
     description:
@@ -374,6 +383,14 @@ export const mockConnectionOAuthStatus: Record<string, ConnectionOAuthStatus> =
       authenticated_by: "sarah.chen@acme.example.com",
       authenticated_at: new Date(now - 3 * DAY).toISOString(),
       needs_reauth: false,
+      registration: {
+        method: "registered",
+        issuer: "https://auth.acme.example.com",
+        client_id: "c_7f31ab02",
+        registered_at: "2025-01-21T15:30:00Z",
+        registered_by: "sarah.chen@acme.example.com",
+        needs_registration: false,
+      },
     },
     "mcp/acme-support-gateway": {
       configured: true,

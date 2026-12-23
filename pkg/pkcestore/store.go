@@ -66,6 +66,12 @@ type State struct {
 	ReturnURL string
 	// RedirectURI is the OAuth redirect_uri registered for the exchange.
 	RedirectURI string
+	// Issuer is the authorization server the sign-in was started at, compared
+	// with the iss its answer carries (RFC 9207), and IssRequired whether that
+	// server always sends one (#3249). Empty when the connection's client was
+	// entered by an administrator, whose issuer is not known.
+	Issuer      string
+	IssRequired bool
 }
 
 // Store holds in-flight PKCE state across the oauth-start →

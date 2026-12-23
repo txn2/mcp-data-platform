@@ -2,6 +2,7 @@ package sitegw
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"path"
 	"strconv"
@@ -31,7 +32,19 @@ type MediaFile struct {
 	ContentType string
 	ModTime     time.Time
 	Object      blobserve.Object
+	// From and Until are when the file is served (#3253), on this replica's
+	// clock and counted from the database's; zero for always.
+	From, Until time.Time
 }
+
+// shown reports whether the file is served now.
+func (f *MediaFile) shown(now time.Time) bool {
+	return !now.Before(f.From) && (f.Until.IsZero() || now.Before(f.Until))
+}
+
+// timed reports a file that is not always served, which no cache may hold for
+// good.
+func (f *MediaFile) timed() bool { return !f.From.IsZero() || !f.Until.IsZero() }
 
 // mountsOf is the folders an environment serves.
 func (g *Gateway) mountsOf(ctx context.Context, route *site.Route) ([]site.Mount, error) {
@@ -43,14 +56,23 @@ func (g *Gateway) mountsOf(ctx context.Context, route *site.Route) ([]site.Mount
 	})
 }
 
-// mediaAt is the file at rel under a mount, nil when there is none.
+// mediaAt is the file at rel under a mount, nil when there is none or it is
+// not shown now. Its times are read on each request, so a file held while the
+// database is down is hidden on time too.
 func (g *Gateway) mediaAt(ctx context.Context, route *site.Route, m site.Mount, rel string) (*MediaFile, error) {
 	outlives := func(*MediaFile) bool { return !route.Private }
 	key := "media " + strconv.Quote(m.Scope) + strconv.Quote(m.ScopeID) + strconv.Quote(m.Folder) + rel
-	return g.media.Get(ctx, key, outlives, func(ctx context.Context) (sitecache.Loaded[*MediaFile], error) {
+	f, err := g.media.Get(ctx, key, outlives, func(ctx context.Context) (sitecache.Loaded[*MediaFile], error) {
 		f, err := g.deps.Media.Find(ctx, m, rel)
 		return sitecache.Loaded[*MediaFile]{Value: f, Size: mediaCost, Miss: f == nil}, err
 	})
+	if err != nil {
+		return nil, fmt.Errorf("finding a mounted file: %w", err)
+	}
+	if f != nil && !f.shown(g.now()) {
+		f = nil
+	}
+	return f, nil
 }
 
 // serveMediaFile writes a mounted file: from memory or disk when it is small
@@ -60,7 +82,7 @@ func (g *Gateway) mediaAt(ctx context.Context, route *site.Route, m site.Mount, 
 func (g *Gateway) serveMediaFile(w http.ResponseWriter, r *http.Request, route *site.Route, f *MediaFile) bool {
 	opts := blobserve.Options{Name: f.Name, ContentType: f.ContentType, ModTime: f.ModTime}
 	h := w.Header()
-	h.Set(hdrCache, cacheFor(route, sitefingerprint.Has(f.Name)))
+	h.Set(hdrCache, cacheFor(route, !f.timed() && sitefingerprint.Has(f.Name), f.Until, g.now()))
 	if body, enc, ok := g.mediaBytes(w, r, route, f); ok {
 		h.Add(hdrVary, headerAcceptEnc)
 		if enc != "" {

@@ -231,6 +231,7 @@ internal/platform/trinoengine	platform
 internal/platform/userdir	platform
 internal/platform/utilconn	platform
 internal/platform/utilhandler	platform
+internal/mcpregister	connections
 pkg/toolkits/apigateway/...	connections
 pkg/toolkits/gateway/...	connections
 pkg/toolkits/graphql	connections
@@ -287,6 +288,7 @@ internal/connstate	shared
 internal/conntrim	shared
 internal/contentenc	shared
 internal/contentviewer	shared
+internal/csvcell	shared
 internal/d2render	shared
 internal/dbobs	shared
 internal/docread	shared

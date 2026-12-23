@@ -40,15 +40,15 @@ type Store interface {
 	// Observe records a person seen via a real authenticated session. It
 	// inserts a new confirmed row or, on conflict, fills ONLY blank name
 	// fields (admin-entered names win) and stamps last_seen_at + confirmed.
-	// firstName/lastName may be empty.
+	// The names may be empty.
 	//
-	// roles is the role set the identity provider stated at this sign-in, and
+	// Roles is the role set the identity provider stated at this sign-in, and
 	// it replaces whatever was recorded: a role the provider has stopped
 	// granting stops being recorded here, which is what makes a key bound to
 	// this person lose it too. A provider that states no roles records an
 	// empty set, which is the truthful answer and not a reason to keep a
 	// stale one.
-	Observe(ctx context.Context, email, firstName, lastName string, roles []string) error
+	Observe(ctx context.Context, in SignIn) error
 	// Insert adds a directory row, returning ErrAlreadyExists if the email is
 	// already present. Used by the admin pre-add path.
 	Insert(ctx context.Context, u User) error
@@ -74,16 +74,16 @@ func NewPostgresStore(db *sql.DB) *PostgresStore {
 
 // Observe upserts a person seen via authentication. On conflict it fills only
 // the blank name fields so an admin-entered name is never overwritten, and it
-// always marks the row confirmed, records the roles the provider stated, and
-// bumps last_seen_at.
-func (s *PostgresStore) Observe(ctx context.Context, email, firstName, lastName string, roles []string) error {
-	encoded, err := encodeRoles(roles)
+// always marks the row confirmed, records the roles the provider stated and
+// whether it verified the address, and bumps last_seen_at.
+func (s *PostgresStore) Observe(ctx context.Context, in SignIn) error {
+	encoded, err := encodeRoles(in.Roles)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO users (email, first_name, last_name, source, confirmed, last_seen_at, roles, roles_seen_at)
-		 VALUES ($1, $2, $3, 'auth', TRUE, NOW(), $4, NOW())
+		`INSERT INTO users (email, first_name, last_name, source, confirmed, last_seen_at, roles, roles_seen_at, email_verified)
+		 VALUES ($1, $2, $3, 'auth', TRUE, NOW(), $4, NOW(), $5)
 		 ON CONFLICT (email) DO UPDATE SET
 		   first_name    = CASE WHEN users.first_name = '' THEN EXCLUDED.first_name ELSE users.first_name END,
 		   last_name     = CASE WHEN users.last_name  = '' THEN EXCLUDED.last_name  ELSE users.last_name  END,
@@ -91,8 +91,9 @@ func (s *PostgresStore) Observe(ctx context.Context, email, firstName, lastName 
 		   last_seen_at  = NOW(),
 		   roles         = EXCLUDED.roles,
 		   roles_seen_at = NOW(),
+		   email_verified = EXCLUDED.email_verified,
 		   updated_at    = NOW()`,
-		email, firstName, lastName, encoded)
+		in.Email, in.FirstName, in.LastName, encoded, in.EmailVerified)
 	if err != nil {
 		return fmt.Errorf("observing user: %w", err)
 	}
@@ -143,7 +144,7 @@ func (s *PostgresStore) Insert(ctx context.Context, u User) error {
 func (s *PostgresStore) Get(ctx context.Context, email string) (*User, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT email, first_name, last_name, source, confirmed, added_by,
-		        last_seen_at, roles, roles_seen_at, created_at, updated_at
+		        last_seen_at, roles, roles_seen_at, email_verified, created_at, updated_at
 		 FROM users WHERE email = $1`, email)
 	u, err := scanUser(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -178,7 +179,7 @@ func (s *PostgresStore) List(ctx context.Context, filter Filter) ([]User, int, e
 	}
 	query := fmt.Sprintf( // #nosec G201 -- `where` holds only $N placeholders; all user input is parameterized via args
 		`SELECT email, first_name, last_name, source, confirmed, added_by,
-		        last_seen_at, roles, roles_seen_at, created_at, updated_at
+		        last_seen_at, roles, roles_seen_at, email_verified, created_at, updated_at
 		 FROM users%s
 		 ORDER BY last_name, first_name, email
 		 LIMIT $%d OFFSET $%d`, where, len(args)+1, len(args)+2)
@@ -259,8 +260,9 @@ func scanUser(row rowScanner) (*User, error) {
 	var u User
 	var lastSeen, rolesSeen sql.NullTime
 	var roles []byte
+	var verified sql.NullBool
 	if err := row.Scan(&u.Email, &u.FirstName, &u.LastName, &u.Source,
-		&u.Confirmed, &u.AddedBy, &lastSeen, &roles, &rolesSeen,
+		&u.Confirmed, &u.AddedBy, &lastSeen, &roles, &rolesSeen, &verified,
 		&u.CreatedAt, &u.UpdatedAt); err != nil {
 		return nil, err
 	}
@@ -269,6 +271,9 @@ func scanUser(row rowScanner) (*User, error) {
 	}
 	if rolesSeen.Valid {
 		u.RolesSeenAt = &rolesSeen.Time
+	}
+	if verified.Valid {
+		u.EmailVerified = &verified.Bool
 	}
 	if len(roles) > 0 {
 		if err := json.Unmarshal(roles, &u.Roles); err != nil {

@@ -12,9 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
 const base = "/api/v1/portal/sites/marketing-home"
@@ -72,6 +74,22 @@ func (f *fake) Close(_ context.Context, _ sitesvc.Actor, ref string) (*sitebranc
 		return nil, f.err
 	}
 	return &sitebranch.Closed{Branch: ref, Original: "marketing-home", Status: site.BranchClosed}, nil
+}
+
+func (f *fake) PlanCopy(_ context.Context, _ sitesvc.Actor, ref string) (*sitebranch.CopyPlan, error) {
+	f.asked = append(f.asked, ref)
+	return &sitebranch.CopyPlan{From: []sitebranch.CopySource{{Environment: "prod", Release: 12, Files: 148}}}, f.err
+}
+
+func (f *fake) CopySite(_ context.Context, _ sitesvc.Actor, req sitebranch.SiteCopyRequest) (*sitebranch.SiteCopied, error) {
+	f.asked = append(f.asked, req)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &sitebranch.SiteCopied{
+		Site: &site.Site{Name: req.Name}, Release: 1, CopiedFrom: sitebranch.CopiedFrom{Site: req.Original, Environment: "prod", Release: 12},
+		NotCopied: []sitebranch.LeftOut{{What: sitebranch.LeftDomains, Names: []string{"fair.example.com"}}, {What: sitebranch.LeftApplications, Names: []string{"tickets (prod)"}}},
+	}, nil
 }
 
 // server is the routes over f, for a person whose persona may create sites
@@ -166,9 +184,38 @@ func TestWrites(t *testing.T) {
 	}, s.audited)
 }
 
+// A copy of a site (#3256) is audited as the create it is, and names the
+// applications the original has only to someone who may open them.
+func TestCopies(t *testing.T) {
+	f := &fake{}
+	s := serve(f)
+	rec := s.do(http.MethodGet, "/copies/plan", "")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"from":[{"environment":"prod","release":12,"files":148}],"folders":{"content":0,"media":0,"own":0}}`, rec.Body.String())
+	assert.Empty(t, s.audited)
+
+	const body = `{"name":"spring-fair","description":"d","from":"prod"}`
+	rec = s.do(http.MethodPost, "/copies", body)
+	require.Equal(t, http.StatusCreated, rec.Code)
+	assert.Contains(t, rec.Body.String(), "fair.example.com")
+	assert.NotContains(t, rec.Body.String(), "tickets")
+	assert.Equal(t, sitebranch.SiteCopyRequest{Original: "marketing-home", Name: "spring-fair", Description: "d", From: "prod"}, f.asked[1])
+	assert.Equal(t, []map[string]any{{"command": "create", "ok": true, "params": map[string]any{
+		"name": "spring-fair", "copy_of": "marketing-home", "from": "prod",
+		"result": map[string]any{"site": "spring-fair", "copy_of": "marketing-home", "start_release": 12},
+	}}}, s.audited)
+
+	rec = httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(portalperm.WithAccess(context.Background(), persona.FullPortalAccess()), http.MethodPost, base+"/copies", strings.NewReader(body))
+	s.mux.ServeHTTP(rec, r)
+	assert.Contains(t, rec.Body.String(), "tickets (prod)")
+}
+
 var all = []struct{ method, path, body string }{
 	{http.MethodGet, "/branches", ""},
 	{http.MethodPost, "/branches", `{}`},
+	{http.MethodGet, "/copies/plan", ""},
+	{http.MethodPost, "/copies", `{}`},
 	{http.MethodGet, "/branch/check", ""},
 	{http.MethodPost, "/branch/copy", `{}`},
 	{http.MethodPost, "/branch/redirects", `{}`},
@@ -183,7 +230,7 @@ func TestFailures(t *testing.T) {
 	for _, c := range all {
 		assert.Equal(t, http.StatusTeapot, s.do(c.method, c.path, c.body).Code, c.path)
 	}
-	assert.Len(t, s.audited, 6)
+	assert.Len(t, s.audited, 7)
 	for _, row := range s.audited {
 		assert.Equal(t, false, row["ok"], "a refused write is audited too")
 	}
@@ -200,9 +247,11 @@ func TestFailures(t *testing.T) {
 		}
 	}
 	s.creates = false
-	rec = s.do(http.MethodPost, "/branches", `{"name":"x"}`)
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Contains(t, rec.Body.String(), "does not include creating sites")
+	for _, path := range []string{"/branches", "/copies"} {
+		rec = s.do(http.MethodPost, path, `{"name":"x"}`)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.Contains(t, rec.Body.String(), "does not include creating sites")
+	}
 	s.signedIn = false
 	for _, c := range all {
 		assert.Equal(t, http.StatusUnauthorized, s.do(c.method, c.path, c.body).Code, c.path)

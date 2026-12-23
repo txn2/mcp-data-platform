@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { readFailed } from "@/lib/readFailed";
 import { useFolderLevel, useInfiniteResources } from "@/api/resources/hooks";
 import type { Folder, ResourceSort } from "@/api/resources/types";
 import type { ResourceRoot } from "../scopes";
@@ -40,6 +41,9 @@ export function useFolderData(root: ResourceRoot, path: string, narrowing: Narro
   }, [flat, folders, path, sort, resources]);
   const here = useMemo(() => (facets.data ? countAt(folders, path) : undefined), [facets.data, folders, path]);
 
+  // The folder's folders or its files that did not load, so what it holds is not known (#3545).
+  const unread = [facets, ...(listing ? [list] : [])].filter(readFailed);
+
   return {
     entries,
     flat,
@@ -48,6 +52,8 @@ export function useFolderData(root: ResourceRoot, path: string, narrowing: Narro
     /** How many files this level holds, loaded or not. */
     fileTotal: listing ? (list.data?.total ?? 0) : 0,
     isLoading: facets.isLoading || (listing && list.isLoading),
+    failed: unread.length > 0,
+    retry: () => unread.forEach((q) => void q.refetch()),
     hasNextPage: listing && list.hasNextPage,
     isFetchingNextPage: listing && list.isFetchingNextPage,
     fetchNextPage: list.fetchNextPage,

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
@@ -34,10 +35,10 @@ func (s *Service) change(ctx context.Context, fn func(tx *sql.Tx) ([]projecteven
 	return nil
 }
 
-// next takes the next number of a project's work.
-func next(ctx context.Context, tx *sql.Tx, projectID string) (int, error) {
+// next takes the next count numbers of a project's work and answers the first.
+func next(ctx context.Context, tx *sql.Tx, projectID string, count int) (int, error) {
 	var n int
-	err := tx.QueryRowContext(ctx, `UPDATE projects SET work_next = work_next + 1 WHERE id = $1 RETURNING work_next - 1`, projectID).
+	err := tx.QueryRowContext(ctx, `UPDATE projects SET work_next = work_next + $2 WHERE id = $1 RETURNING work_next - $2`, projectID, count).
 		Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, &NotFoundError{Ref: projectID}
@@ -50,26 +51,49 @@ func next(ctx context.Context, tx *sql.Tx, projectID string) (int, error) {
 
 // page is a new epic's or work item's page.
 type page struct {
-	id, project, kind, title, body, by, epic string
-	number                                   int
-	perpetual                                bool
+	id, project, title, body, epic string
+	number                         int
 }
 
-// insert writes p's page, its first version, its place in project_work and the
-// built-in group it carries.
-func insert(ctx context.Context, tx *sql.Tx, p page) error {
+// pages is new pages of one kind, by one person.
+type pages struct {
+	kind, by  string
+	perpetual bool
+	list      []page
+}
+
+// insert writes the pages, their first versions, their places in project_work
+// and the built-in group they carry: a statement each, however many pages.
+func insert(ctx context.Context, tx *sql.Tx, p pages) error {
+	n := len(p.list)
+	ids, projects, titles, bodies := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	epics, versions, numbers := make([]string, n), make([]string, n), make([]int64, n)
+	for i, x := range p.list {
+		ids[i], projects[i], titles[i], bodies[i], epics[i], numbers[i] = x.id, x.project, x.title, x.body, x.epic, int64(x.number)
+		versions[i] = "kpv_" + uuid.NewString()
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO portal_knowledge_pages (id, title, summary, body, created_by, created_email, updated_by, current_version, project_id, work_kind)
-		VALUES ($1, $2, '', $3, $4, $4, $4, 1, $5, $6)`, p.id, p.title, p.body, p.by, p.project, p.kind); err != nil {
+		SELECT n.id, n.title, '', n.body, $5, $5, $5, 1, n.project, $6
+		  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS n(id, title, body, project)`,
+		pq.Array(ids), pq.Array(titles), pq.Array(bodies), pq.Array(projects), p.by, p.kind); err != nil {
 		return fmt.Errorf("write work page: %w", err)
 	}
-	if err := version(ctx, tx, pageWrite{page: p.id, by: p.by}, 1, pageText{title: p.title, body: p.body, summary: "Created"}); err != nil {
-		return err
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO portal_knowledge_page_versions (id, page_id, version, title, summary, body, tags, created_by, change_summary, by_agent)
+		SELECT n.id, n.page, 1, n.title, '', n.body, '[]'::jsonb, $5, 'Created', $6
+		  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS n(id, page, title, body)`,
+		pq.Array(versions), pq.Array(ids), pq.Array(titles), pq.Array(bodies), p.by, producedby.ByAgent(ctx)); err != nil {
+		return fmt.Errorf("write work version: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO project_work (page_id, project_id, kind, number, epic_id, perpetual, created_by, rank)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, COALESCE((SELECT MAX(rank) FROM project_work WHERE project_id = $2), 0) + 1)`,
-		p.id, p.project, p.kind, p.number, p.epic, p.perpetual, p.by); err != nil {
+		SELECT n.id, n.project, $5, n.number, NULLIF(n.epic, ''), $6, $7,
+		       COALESCE(m.top, 0) + ROW_NUMBER() OVER (PARTITION BY n.project ORDER BY n.number)
+		  FROM unnest($1::text[], $2::text[], $3::int[], $4::text[]) AS n(id, project, number, epic)
+		  LEFT JOIN (SELECT project_id, MAX(rank) AS top FROM project_work WHERE project_id = ANY($2) GROUP BY project_id) m
+		    ON m.project_id = n.project`,
+		pq.Array(ids), pq.Array(projects), pq.Array(numbers), pq.Array(epics), p.kind, p.perpetual, p.by); err != nil {
 		return fmt.Errorf("place work: %w", err)
 	}
 	group := groupItem
@@ -77,8 +101,9 @@ func insert(ctx context.Context, tx *sql.Tx, p page) error {
 		group = groupEpic
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO item_attribute_groups (item_kind, item_id, group_id, added_by) VALUES ('knowledge_page', $1, $2, $3)
-		ON CONFLICT DO NOTHING`, p.id, group, p.by); err != nil {
+		INSERT INTO item_attribute_groups (item_kind, item_id, group_id, added_by)
+		SELECT 'knowledge_page', id, $2, $3 FROM unnest($1::text[]) AS id
+		ON CONFLICT DO NOTHING`, pq.Array(ids), group, p.by); err != nil {
 		return fmt.Errorf("add work group: %w", err)
 	}
 	return nil
@@ -124,30 +149,40 @@ func retext(ctx context.Context, tx *sql.Tx, w pageWrite, newTitle, newBody *str
 	return version(ctx, tx, w, n, pageText{title: title, body: body, summary: "Edited"})
 }
 
-// lockEpic locks an epic's row until the transaction ends, then reads its
-// status key and how many of its work items are open. A change that adds an
-// item to an epic, moves one into it or closes it takes this lock first, so
-// none of them commits on a status or a count the other just changed.
-func lockEpic(ctx context.Context, tx *sql.Tx, epicID string) (status string, open int, err error) {
-	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM project_work WHERE page_id = $1 FOR UPDATE`, epicID); err != nil {
-		return "", 0, fmt.Errorf("lock epic: %w", err)
+// lockEpic locks an epic's row until the transaction ends. A change that adds
+// an item to an epic, moves one into it or closes it takes this lock first and
+// reads the epic after, so none of them commits on a status or a count the
+// other just changed.
+func lockEpic(ctx context.Context, tx *sql.Tx, epicID string) error {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM project_work WHERE page_id = $1 FOR UPDATE`, epicID); err != nil {
+		return fmt.Errorf("lock epic: %w", err)
 	}
-	var id string
-	err = tx.QueryRowContext(ctx, epicStateSQL(), epicID).Scan(&id, &open)
-	if err != nil {
-		return "", 0, fmt.Errorf("read epic: %w", err)
+	return nil
+}
+
+// openUnder is how many of an epic's work items are open, read under its lock.
+func openUnder(ctx context.Context, tx *sql.Tx, epicID string) (int, error) {
+	if err := lockEpic(ctx, tx, epicID); err != nil {
+		return 0, err
 	}
-	return optionKey(optionPrefixEpic, id, EpicOpen), open, nil
+	var open int
+	if err := tx.QueryRowContext(ctx, epicOpenSQL(), epicID).Scan(&open); err != nil {
+		return 0, fmt.Errorf("read epic: %w", err)
+	}
+	return open, nil
 }
 
 // takesWork refuses a work item going into an epic closed or archived, as the
 // epic stands under its lock.
 func takesWork(ctx context.Context, tx *sql.Tx, epicID string) error {
-	status, _, err := lockEpic(ctx, tx, epicID)
-	if err != nil {
+	if err := lockEpic(ctx, tx, epicID); err != nil {
 		return err
 	}
-	if status == EpicClosed || status == EpicArchived {
+	var id string
+	if err := tx.QueryRowContext(ctx, epicStatusSQL(), epicID).Scan(&id); err != nil {
+		return fmt.Errorf("read epic: %w", err)
+	}
+	if status := optionKey(optionPrefixEpic, id, EpicOpen); status == EpicClosed || status == EpicArchived {
 		return refused("the epic is " + status + "; reopen it or name another epic")
 	}
 	return nil
@@ -284,6 +319,29 @@ func setValue(ctx context.Context, tx *sql.Tx, w pageWrite, attr, text string) e
 	return nil
 }
 
+// held is one built-in value of a page.
+type held struct{ page, attr, text string }
+
+// setValues writes the values of new pages, which hold none yet.
+func setValues(ctx context.Context, tx *sql.Tx, by string, list []held) error {
+	n := len(list)
+	if n == 0 {
+		return nil
+	}
+	ids, pages, attrs, texts, matches := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	for i, h := range list {
+		ids[i], pages[i], attrs[i], texts[i], matches[i] = "atv_"+uuid.NewString(), h.page, h.attr, h.text, matchOf(h.attr, h.text)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO item_attribute_values (id, item_kind, item_id, attribute_id, text_value, match_text, set_by)
+		SELECT n.id, 'knowledge_page', n.page, n.attr, n.text, n.match, $6
+		  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS n(id, page, attr, text, match)`,
+		pq.Array(ids), pq.Array(pages), pq.Array(attrs), pq.Array(texts), pq.Array(matches), by); err != nil {
+		return fmt.Errorf("write work values: %w", err)
+	}
+	return nil
+}
+
 // matchOf is a value as the attribute finder matches it: a choice or a date as
 // it is, anything else in lower case.
 func matchOf(attr, text string) string {
@@ -297,6 +355,25 @@ func matchOf(attr, text string) string {
 // values is what a work item holds besides its text, by key.
 type values struct {
 	state, assignee, due, reason, blockedBy, outcome string
+}
+
+// held is the values a new item starts with.
+func (v values) held(pageID string) []held {
+	out := []held{}
+	for _, x := range []held{
+		{attr: attrState, text: optionPrefixWork + v.state},
+		{attr: attrAssignee, text: v.assignee},
+		{attr: attrDue, text: v.due},
+		{attr: attrBlockedReason, text: v.reason},
+		{attr: attrBlockedBy, text: v.blockedBy},
+		{attr: attrOutcome, text: optional(optionPrefixWork, v.outcome)},
+	} {
+		if x.text != "" {
+			x.page = pageID
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // write sets every value of v that differs from was.

@@ -1,3 +1,6 @@
+import { Lock } from "lucide-react";
+import { EmptyState } from "@/components/patterns/EmptyState";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthStore } from "@/stores/auth";
 import { ReconcilePage } from "./ReconcilePage";
@@ -45,7 +48,7 @@ export function ScratchTableRoutes({
 function ListingTabs({ route, onNavigate }: { route: string; onNavigate: (path: string) => void }) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
   if (!isAdmin) {
-    return route === LIST_ROUTE ? <ScratchTablesPage onNavigate={onNavigate} /> : null;
+    return route === LIST_ROUTE ? <ScratchTablesPage onNavigate={onNavigate} /> : <AdministratorsOnly onNavigate={onNavigate} />;
   }
   return (
     <Tabs
@@ -66,5 +69,23 @@ function ListingTabs({ route, onNavigate }: { route: string; onNavigate: (path: 
       </TabsContent>
       <TabsContent value="reconcile">{route === RECONCILE_ROUTE && <ReconcilePage />}</TabsContent>
     </Tabs>
+  );
+}
+
+/** AdministratorsOnly is Reconcile for someone who may not reconcile (#3555):
+ * who can, and the way to the page they may open. */
+function AdministratorsOnly({ onNavigate }: { onNavigate: (path: string) => void }) {
+  return (
+    <EmptyState
+      icon={Lock}
+      action={
+        <Button variant="outline" size="sm" onClick={() => onNavigate(LIST_ROUTE)}>
+          Open Scratch Tables
+        </Button>
+      }
+    >
+      <p className="font-medium text-foreground">Only administrators can reconcile scratch tables</p>
+      <p>Ask an administrator if a table is missing or left over.</p>
+    </EmptyState>
   );
 }

@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,40 +53,38 @@ func NewDirectory(store Store) *Directory {
 // parsing. Names are sanitized (control characters stripped, length bounded)
 // because they come from untrusted token claims.
 //
-// roles joins the throttle key, so a person whose role set has just changed at
-// the identity provider is written through on their next sign-in rather than
-// waiting out the window. What a key bound to them may reach follows from this
+// The roles and whether the address is verified join the throttle key, so a
+// person for whom either has just changed at the identity provider is written
+// through on their next sign-in rather than waiting out the window. What a key bound to them may reach follows from this
 // row (#1759), so a revocation the provider has already made must not sit
 // unrecorded for the length of a throttle window.
-func (d *Directory) Observe(email, firstName, lastName string, roles []string) {
+func (d *Directory) Observe(in SignIn) {
 	if d == nil || d.store == nil {
 		return
 	}
-	address := strings.ToLower(strings.TrimSpace(email))
+	address := strings.ToLower(strings.TrimSpace(in.Email))
 	if address == "" {
 		return
 	}
-	if !d.shouldWrite(address + "\x00" + strings.Join(roles, ",")) {
+	if !d.shouldWrite(address + "\x00" + strconv.FormatBool(in.EmailVerified) + "\x00" + strings.Join(in.Roles, ",")) {
 		return
 	}
 	// Full validation only once we have decided to write. An invalid address
 	// stays throttled for the TTL, so a synthetic/garbage email is parsed at
 	// most once per window rather than on every authentication.
-	normalized, err := NormalizeEmail(email)
+	in, err := in.clean()
 	if err != nil {
 		return
 	}
-	first := SanitizeName(firstName)
-	last := SanitizeName(lastName)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), observeTimeout)
 		defer cancel()
-		if err := d.store.Observe(ctx, normalized, first, last, roles); err != nil {
+		if err := d.store.Observe(ctx, in); err != nil {
 			// Best-effort: log and let the TTL drive the next attempt. We
 			// deliberately keep the throttle entry so a database outage cannot
 			// turn every subsequent authentication into an immediate retry
 			// storm against the already-struggling database.
-			slog.Warn("user directory observe failed", "email", normalized, "error", err)
+			slog.Warn("user directory observe failed", "email", in.Email, "error", err)
 		}
 	}()
 }
@@ -95,15 +94,26 @@ func (d *Directory) Observe(email, firstName, lastName string, roles []string) {
 // row back at once: a key issued against the caller is refused when their row
 // is missing, and the row Observe wrote at sign-in may not have landed yet
 // (#2279). The throttle is left alone, so Observe still does its own write.
-func (d *Directory) Record(ctx context.Context, email, firstName, lastName string, roles []string) error {
+func (d *Directory) Record(ctx context.Context, in SignIn) error {
 	if d == nil || d.store == nil {
 		return nil
 	}
-	normalized, err := NormalizeEmail(email)
+	in, err := in.clean()
 	if err != nil {
 		return err
 	}
-	return d.store.Observe(ctx, normalized, SanitizeName(firstName), SanitizeName(lastName), roles)
+	return d.store.Observe(ctx, in)
+}
+
+// clean is the sign-in with its address normalized and its names, which come
+// from untrusted token claims, sanitized.
+func (in SignIn) clean() (SignIn, error) {
+	email, err := NormalizeEmail(in.Email)
+	if err != nil {
+		return SignIn{}, err
+	}
+	in.Email, in.FirstName, in.LastName = email, SanitizeName(in.FirstName), SanitizeName(in.LastName)
+	return in, nil
 }
 
 // shouldWrite returns true if key has not been observed within the TTL,

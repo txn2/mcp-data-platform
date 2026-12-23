@@ -427,82 +427,113 @@ func (s *postgresCollectionStore) populateAssetTags(ctx context.Context, collect
 	return nil
 }
 
-func (s *postgresCollectionStore) Update(ctx context.Context, id, name, description string) error { //nolint:revive // interface impl
-	// Drop the embedding, then enqueue the row's own index job below, so the new
-	// name + description (these feed CollectionIndexText) are re-embedded off the
-	// request path within one embed rather than on the next sweep. The
-	// embedding columns are added by migration 000063, which runs at startup
-	// before any request is served, so they always exist here.
-	query := `UPDATE portal_collections
-		SET name = $1, description = $2, updated_at = $3,
-		    embedding = NULL, embedding_model = '', embedding_text_hash = NULL
-		WHERE id = $4 AND deleted_at IS NULL`
-	result, err := s.db.ExecContext(ctx, query, name, description, time.Now(), id)
+// execer is what a one-row write runs on: the pool, or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// oneRow is a write that must change one row: what it does, for its errors,
+// and what none changed means.
+type oneRow struct {
+	doing   string
+	missing error
+}
+
+func (o oneRow) write(ctx context.Context, db execer, query string, args ...any) error {
+	result, err := db.ExecContext(ctx, query, args...)
 	if err != nil {
-		return fmt.Errorf("updating collection: %w", err)
+		return fmt.Errorf("collection store, "+o.doing+": %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return wrapRowsAffected(err)
 	}
 	if affected == 0 {
-		return errCollStoreNotFound
+		return o.missing
+	}
+	return nil
+}
+
+// updateText drops the embedding, and its callers enqueue the row's own index
+// job, so the new name + description (these feed CollectionIndexText) are
+// re-embedded off the request path within one embed rather than on the next
+// sweep. The embedding columns are added by migration 000063, which runs at
+// startup before any request is served, so they always exist here.
+func updateText(ctx context.Context, db execer, id, name, description string) error {
+	return oneRow{"updating collection", errCollStoreNotFound}.write(ctx, db, `UPDATE portal_collections
+		SET name = $1, description = $2, updated_at = $3,
+		    embedding = NULL, embedding_model = '', embedding_text_hash = NULL
+		WHERE id = $4 AND deleted_at IS NULL`, name, description, time.Now(), id)
+}
+
+func updateConfig(ctx context.Context, db execer, id string, config portaldomain.CollectionConfig) error {
+	configJSON, err := json.Marshal(config)
+	if err != nil {
+		return fmt.Errorf("marshaling config: %w", err)
+	}
+	return oneRow{"updating config", errCollStoreNotFound}.write(ctx, db,
+		`UPDATE portal_collections SET config = $1, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL`, configJSON, time.Now(), id)
+}
+
+func (s *postgresCollectionStore) Update(ctx context.Context, id, name, description string) error { //nolint:revive // interface impl
+	if err := updateText(ctx, s.db, id, name, description); err != nil {
+		return err
 	}
 	s.index.NotifyWrite(ctx, id)
 	return nil
 }
 
 func (s *postgresCollectionStore) UpdateConfig(ctx context.Context, id string, config portaldomain.CollectionConfig) error { //nolint:revive // interface impl
-	configJSON, err := json.Marshal(config)
-	if err != nil {
-		return fmt.Errorf("marshaling config: %w", err)
-	}
-	query := `UPDATE portal_collections SET config = $1, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL`
-	result, err := s.db.ExecContext(ctx, query, configJSON, time.Now(), id)
-	if err != nil {
-		return fmt.Errorf("updating config: %w", err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return wrapRowsAffected(err)
-	}
-	if affected == 0 {
-		return errCollStoreNotFound
-	}
-	return nil
+	return updateConfig(ctx, s.db, id, config)
 }
 
 func (s *postgresCollectionStore) SoftDelete(ctx context.Context, id string) error { //nolint:revive // interface impl
-	query := `UPDATE portal_collections SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`
-	result, err := s.db.ExecContext(ctx, query, time.Now(), id)
-	if err != nil {
-		return fmt.Errorf("soft-deleting collection: %w", err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return wrapRowsAffected(err)
-	}
-	if affected == 0 {
-		return errCollStoreNotFoundDel
-	}
-	return nil
+	return oneRow{"soft-deleting collection", errCollStoreNotFoundDel}.write(ctx, s.db,
+		`UPDATE portal_collections SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`, time.Now(), id)
 }
 
 func (s *postgresCollectionStore) SetSections(ctx context.Context, collectionID string, sections []portaldomain.CollectionSection) error { //nolint:revive // interface impl
+	return s.inTx(ctx, collectionID, func(tx *sql.Tx) error {
+		return s.replaceSections(ctx, tx, collectionID, sections)
+	})
+}
+
+var _ portaldomain.CollectionSaver = (*postgresCollectionStore)(nil)
+
+// Save writes every part of the edit in one transaction (#3552).
+func (s *postgresCollectionStore) Save(ctx context.Context, id string, edit portaldomain.CollectionEdit) error {
+	return s.inTx(ctx, id, func(tx *sql.Tx) error {
+		if err := updateText(ctx, tx, id, edit.Name, edit.Description); err != nil {
+			return err
+		}
+		if edit.Config != nil {
+			if err := updateConfig(ctx, tx, id, *edit.Config); err != nil {
+				return err
+			}
+		}
+		if edit.Sections == nil {
+			return nil
+		}
+		return s.replaceSections(ctx, tx, id, edit.Sections)
+	})
+}
+
+// inTx runs write in one transaction and, once it is committed, enqueues the
+// collection's index job.
+func (s *postgresCollectionStore) inTx(ctx context.Context, id string, write func(tx *sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("beginning transaction: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // commit below on success
+	defer tx.Rollback() //nolint:errcheck // committed below on success
 
-	if err := s.replaceSections(ctx, tx, collectionID, sections); err != nil {
+	if err := write(tx); err != nil {
 		return err
 	}
-
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("committing transaction: %w", err)
 	}
-	s.index.NotifyWrite(ctx, collectionID)
+	s.index.NotifyWrite(ctx, id)
 	return nil
 }
 

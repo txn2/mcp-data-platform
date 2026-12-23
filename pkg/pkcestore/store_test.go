@@ -91,8 +91,8 @@ func TestPostgresStore_Take_Success(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 
-	rows := sqlmock.NewRows([]string{"connection", "connection_kind", "code_verifier", "started_by", "return_url", "redirect_uri", "created_at", "without_pkce"}).
-		AddRow("vendor", "mcp", "verifier-x", "alice@example.com", "/portal", "https://x/cb", time.Now(), false)
+	rows := sqlmock.NewRows([]string{"connection", "connection_kind", "code_verifier", "started_by", "return_url", "redirect_uri", "created_at", "without_pkce", "issuer", "iss_required"}).
+		AddRow("vendor", "mcp", "verifier-x", "alice@example.com", "/portal", "https://x/cb", time.Now(), false, "", false)
 	mock.ExpectQuery("DELETE FROM oauth_pkce_states").
 		WithArgs("state-1").
 		WillReturnRows(rows)
@@ -117,7 +117,7 @@ func TestPostgresStore_Take_NotFoundReturnsSentinel(t *testing.T) {
 		WithArgs("missing").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"connection", "connection_kind", "code_verifier", "started_by",
-			"return_url", "redirect_uri", "created_at", "without_pkce",
+			"return_url", "redirect_uri", "created_at", "without_pkce", "issuer", "iss_required",
 		}))
 
 	s := &PostgresStore{db: db, enc: passThroughEncryptor{}, stopCh: make(chan struct{})}
@@ -133,7 +133,7 @@ func TestPostgresStore_Put_Success(t *testing.T) {
 
 	mock.ExpectExec("INSERT INTO oauth_pkce_states").
 		WithArgs("state-2", "vendor", "mcp", "verifier-x", "alice@example.com",
-			"/portal", "https://x/cb", sqlmock.AnyArg(), false, sqlmock.AnyArg()).
+			"/portal", "https://x/cb", sqlmock.AnyArg(), false, "", false, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	s := &PostgresStore{db: db, enc: passThroughEncryptor{}, stopCh: make(chan struct{})}
@@ -185,13 +185,13 @@ func TestPostgresStore_EncryptsCodeVerifierAtRest(t *testing.T) {
 
 	enc := reverseEncryptor{}
 	mock.ExpectExec("INSERT INTO oauth_pkce_states").
-		WithArgs("s1", "vendor", "mcp", reverse("verifier-x"), "alice", "/p", "https://x", sqlmock.AnyArg(), false, sqlmock.AnyArg()).
+		WithArgs("s1", "vendor", "mcp", reverse("verifier-x"), "alice", "/p", "https://x", sqlmock.AnyArg(), false, "", false, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("DELETE FROM oauth_pkce_states").
 		WithArgs("s1").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"connection", "connection_kind", "code_verifier", "started_by", "return_url", "redirect_uri", "created_at", "without_pkce",
-		}).AddRow("vendor", "mcp", reverse("verifier-x"), "alice", "/p", "https://x", time.Now(), false))
+			"connection", "connection_kind", "code_verifier", "started_by", "return_url", "redirect_uri", "created_at", "without_pkce", "issuer", "iss_required",
+		}).AddRow("vendor", "mcp", reverse("verifier-x"), "alice", "/p", "https://x", time.Now(), false, "", false))
 
 	s := &PostgresStore{db: db, enc: enc, stopCh: make(chan struct{})}
 	require.NoError(t, s.Put(context.Background(), "s1", &State{
@@ -243,19 +243,22 @@ func TestPostgresStore_WithoutPKCERoundTrips(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	now := time.Now()
 	mock.ExpectExec("(?s)INSERT INTO oauth_pkce_states.*without_pkce").
-		WithArgs("s1", "vendor", "api", "", "alice", "/p", "https://x", now, true, sqlmock.AnyArg()).
+		WithArgs("s1", "vendor", "api", "", "alice", "/p", "https://x", now, true, "https://login.example.com", true, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("(?s)DELETE FROM oauth_pkce_states.*RETURNING.*without_pkce").WithArgs("s1").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"connection", "connection_kind", "code_verifier", "started_by", "return_url", "redirect_uri", "created_at", "without_pkce",
-		}).AddRow("vendor", "api", "", "alice", "/p", "https://x", now, true))
+			"connection", "connection_kind", "code_verifier", "started_by", "return_url", "redirect_uri", "created_at", "without_pkce", "issuer", "iss_required",
+		}).AddRow("vendor", "api", "", "alice", "/p", "https://x", now, true, "https://login.example.com", true))
 	s := &PostgresStore{db: db, enc: passThroughEncryptor{}, stopCh: make(chan struct{})}
 	require.NoError(t, s.Put(context.Background(), "s1", &State{
 		Kind: "api", Connection: "vendor", WithoutPKCE: true, StartedBy: "alice", CreatedAt: now, ReturnURL: "/p", RedirectURI: "https://x",
+		Issuer: "https://login.example.com", IssRequired: true,
 	}))
 	got, err := s.Take(context.Background(), "s1")
 	require.NoError(t, err)
 	assert.True(t, got.WithoutPKCE)
+	assert.Equal(t, "https://login.example.com", got.Issuer)
+	assert.True(t, got.IssRequired)
 	assert.Empty(t, got.CodeVerifier)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

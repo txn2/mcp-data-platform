@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/oauth2"
-
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
@@ -106,7 +104,7 @@ func exchangeFilled(ctx context.Context, in ExchangeInput) (*ExchangeResult, err
 	if err != nil {
 		return nil, err
 	}
-	body, err := postExchange(ctx, client, req, in.Config.TokenURL)
+	body, err := postExchange(ctx, client, req, in.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +147,7 @@ func buildExchangeRequest(ctx context.Context, in ExchangeInput) (*http.Request,
 	if !in.WithoutPKCE {
 		form.Set("code_verifier", in.CodeVerifier)
 	}
-	form.Set("client_id", in.Config.ClientID)
-	if in.Config.EndpointAuthStyle == oauth2.AuthStyleInParams {
-		form.Set("client_secret", in.Config.ClientSecret)
-	}
+	in.Config.authenticateForm(form)
 
 	// #nosec G107 G704 -- TokenURL is operator-authored connection config
 	// (admin endpoint, validated by per-kind ParseConfig before reaching
@@ -164,18 +159,16 @@ func buildExchangeRequest(ctx context.Context, in ExchangeInput) (*http.Request,
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	if in.Config.EndpointAuthStyle != oauth2.AuthStyleInParams {
-		req.SetBasicAuth(in.Config.ClientID, in.Config.ClientSecret)
-	}
+	in.Config.authenticateHeader(req)
 	return req, nil
 }
 
 // postExchange performs the POST, drains and caps the body, and
 // translates non-2xx into a structured error. Returns the raw body
 // (capped) on success so decodeExchangeResponse can JSON-decode it.
-func postExchange(ctx context.Context, client *http.Client, req *http.Request, tokenURL string) ([]byte, error) {
+func postExchange(ctx context.Context, client *http.Client, req *http.Request, cfg Config) ([]byte, error) {
 	start := time.Now()
-	tokenHost := logsan.SanitizeForLog(urlHost(tokenURL))
+	tokenHost := logsan.SanitizeForLog(urlHost(cfg.TokenURL))
 	// #nosec G107 G704 -- request URL is the operator-authored OAuth token
 	// endpoint from a validated connection config; client is the locally
 	// constructed newTokenExchangeClient with CheckRedirect refusing 3xx
@@ -207,7 +200,7 @@ func postExchange(ctx context.Context, client *http.Client, req *http.Request, t
 		// An identity provider may echo the client id or secret in its
 		// refusal; every credential the request carried is replaced before
 		// the body reaches the log, the error or anything reading it (#3016).
-		body = secretref.FromContext(ctx).Bytes(body)
+		body = cfg.refusal(secretref.FromContext(ctx).Bytes(body))
 		slog.WarnContext(ctx, "connoauth: exchange: non-200 from token endpoint",
 			logKeyTokenURLHost, tokenHost,
 			"status", resp.StatusCode,
@@ -219,7 +212,7 @@ func postExchange(ctx context.Context, client *http.Client, req *http.Request, t
 		logKeyTokenURLHost, tokenHost,
 		"duration", time.Since(start),
 		"body_len", len(body))
-	return body, nil
+	return cfg.answered(body), nil
 }
 
 // decodeExchangeResponse parses the IdP's token-endpoint JSON. The

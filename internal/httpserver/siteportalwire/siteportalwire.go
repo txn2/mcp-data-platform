@@ -5,20 +5,28 @@ package siteportalwire
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"path"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/siterender"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
-// maxListedForms bounds the endpoints read for the Copy a site form picker.
+// maxListedForms bounds the endpoints read for the Import a website form picker.
 const maxListedForms = 500
 
 // Registrar is the portal's Sites routes, nil where the deployment serves no
@@ -74,4 +82,70 @@ func BindExports(p *platform.Platform, links sitetool.LinkMinter) {
 	}
 	served, _ := p.ResourceStore().(sitetool.ServedCounter)
 	p.Endpoints().Sites.Exports.Bind(links, served)
+}
+
+// siteReader is what finding the sites of a file asks of the site service.
+type siteReader interface {
+	Find(ctx context.Context, ref string) (*site.Site, error)
+	OpenableEnvironments(ctx context.Context, actor sitesvc.Actor, st *site.Site) ([]site.Environment, error)
+}
+
+// contentSites is the ids of the sites that make pages from a folder.
+type contentSites func(ctx context.Context, m site.Mount) ([]string, error)
+
+// OnSites is the sites that make a page from a file (#3253), for its details:
+// the ones the reader can open by name, and whether there are others. Nil
+// where the deployment has no sites.
+func OnSites(p *platform.Platform) func(ctx context.Context, claims *resource.Claims, res *resource.Resource) (names []string, others bool, err error) {
+	if p == nil || p.Endpoints() == nil || p.Endpoints().Sites == nil {
+		return nil
+	}
+	rt := p.Endpoints().Sites
+	return sitesShowing(rt.Service, rt.Store.ContentSites)
+}
+
+func sitesShowing(sites siteReader, of contentSites) func(ctx context.Context, claims *resource.Claims, res *resource.Resource) (names []string, others bool, err error) {
+	return func(ctx context.Context, claims *resource.Claims, res *resource.Resource) (names []string, others bool, err error) {
+		folder, collection := path.Split(res.Path)
+		folder = strings.TrimSuffix(folder, "/")
+		if folder == "" || !siterender.IsContentRecord(collection+"/"+res.Filename) {
+			return nil, false, nil // no page is made of it
+		}
+		ids, err := of(ctx, site.Mount{Scope: string(res.Scope), ScopeID: res.ScopeID, Folder: folder})
+		if err != nil || len(ids) == 0 {
+			return nil, false, err
+		}
+		who := sitesvc.Actor{
+			Email: claims.Email, Persona: strings.Join(claims.Personas, personaname.Separator), Admin: claims.IsAdmin, EmailUnverified: claims.EmailUnverified,
+		}
+		for _, id := range ids {
+			name, open, err := opens(ctx, sites, who, id)
+			switch {
+			case err != nil:
+				return nil, false, err
+			case open:
+				names = append(names, name)
+			case name != "":
+				others = true
+			}
+		}
+		return names, others, nil
+	}
+}
+
+// opens is a site's name and whether who opens any of it; no name is a site
+// deleted since.
+func opens(ctx context.Context, sites siteReader, who sitesvc.Actor, id string) (name string, open bool, err error) {
+	st, err := sites.Find(ctx, id)
+	if errors.Is(err, site.ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("reading a site: %w", err)
+	}
+	envs, err := sites.OpenableEnvironments(ctx, who, st)
+	if err != nil {
+		return "", false, fmt.Errorf("reading who opens a site: %w", err)
+	}
+	return st.Name, len(envs) > 0, nil
 }

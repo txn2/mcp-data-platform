@@ -114,6 +114,11 @@ func (s *apprStore) List(_ context.Context, f approval.Filter) ([]approval.Reque
 	return out, nil
 }
 
+func (s *apprStore) Count(ctx context.Context, f approval.Filter) (int, error) {
+	list, err := s.List(ctx, f)
+	return len(list), err
+}
+
 func (s *apprStore) Decide(_ context.Context, id string, d approval.Decision) (*approval.Request, error) {
 	for _, r := range s.rows {
 		if r.ID == id {

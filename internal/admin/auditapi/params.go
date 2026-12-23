@@ -19,7 +19,7 @@ const maxNamedParam = 64
 var (
 	eventParams = []string{
 		colConnection, paramEndTime, colEventKind, "page", "per_page", "search", "session_id", "sort_by", "sort_order",
-		colSource, paramStartTime, "success", colToolName, colToolkitKind, colUserID,
+		colSource, paramStartTime, paramSuccess, colToolName, colToolkitKind, colUserID,
 	}
 	filterParams = []string{paramEndTime, paramStartTime}
 )

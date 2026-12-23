@@ -10,6 +10,7 @@ vi.mock("@/api/admin/hooks", () => ({
   usePersonas: vi.fn(),
   usePersonaDetail: vi.fn(),
   useDeletePersona: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  usePersonasDeciding: vi.fn(() => ({ names: [], failed: false, retry: vi.fn() })),
   useSystemInfo: vi.fn(() => ({ data: { config_mode: "database" } })),
 }));
 

@@ -3,7 +3,7 @@ import { Film } from "lucide-react";
 import { useEmbedHostsSettings, useSetEmbedHosts } from "@/api/admin/hooks";
 import { Label } from "@/components/ui/label";
 import { SettingsCard } from "./panels";
-import { SaveButton, SaveFeedbackBanners } from "./settingsChrome";
+import { SaveButton, SaveFeedbackBanners, SettingsWait } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
 
 // EmbedHostsSettingsCard is the list of https hosts an HTML asset may frame and
@@ -20,7 +20,7 @@ export function hostLines(text: string): string[] {
 
 export function EmbedHostsSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
   const ids = useId();
-  const { data, isLoading } = useEmbedHostsSettings();
+  const { data, isLoading, error, refetch } = useEmbedHostsSettings();
   const save = useSetEmbedHosts();
   const server = useMemo(() => (data ? data.hosts.join("\n") : undefined), [data]);
   const s = useSettingsDraft<string>(server);
@@ -39,13 +39,13 @@ export function EmbedHostsSettingsCard({ isReadOnly }: { isReadOnly: boolean }) 
       description="Video players and media hosts an HTML asset or slide deck may embed, in the portal and on share links."
       feedback={<SaveFeedbackBanners saveError={s.saveError} dirty={s.dirty} />}
       action={
-        !isReadOnly && (
+        !isReadOnly && data && (
           <SaveButton dirty={s.dirty} saving={save.isPending} saveSuccess={s.saveSuccess} onSave={handleSave} />
         )
       }
     >
       {isLoading || draft === undefined || !data ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <SettingsWait what="The hosts" failed={!!error} onRetry={() => void refetch()} />
       ) : (
         <div className="max-w-xl space-y-3">
           <div className="space-y-1">

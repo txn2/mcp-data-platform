@@ -1,7 +1,8 @@
 // Package branchhttp serves branches of a site on the portal (#2893): the
 // branches a site has, starting one, and for a branch its check against the
 // original, copying the original's changes into it (#3083), the redirects for
-// pages it is missing, releasing it and closing it.
+// pages it is missing, releasing it and closing it. It also makes a separate
+// site from a copy of one (#3256).
 package branchhttp
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -37,6 +39,8 @@ type Branches interface {
 	LeaveGone(ctx context.Context, actor sitesvc.Actor, ref, page string, gone bool) error
 	Release(ctx context.Context, actor sitesvc.Actor, req sitebranch.ReleaseRequest) (*sitebranch.Released, error)
 	Close(ctx context.Context, actor sitesvc.Actor, ref string) (*sitebranch.Closed, error)
+	PlanCopy(ctx context.Context, actor sitesvc.Actor, ref string) (*sitebranch.CopyPlan, error)
+	CopySite(ctx context.Context, actor sitesvc.Actor, req sitebranch.SiteCopyRequest) (*sitebranch.SiteCopied, error)
 }
 
 // Caller is the person a request is from and how their writes are audited, as
@@ -59,6 +63,8 @@ func Register(mux *http.ServeMux, d Deps) {
 	}
 	mux.HandleFunc("GET "+route+"/branches", d.list)
 	mux.HandleFunc("POST "+route+"/branches", d.start)
+	mux.HandleFunc("GET "+route+"/copies/plan", d.planCopy)
+	mux.HandleFunc("POST "+route+"/copies", d.copySite)
 	mux.HandleFunc("GET "+route+"/branch/check", d.check)
 	mux.HandleFunc("POST "+route+"/branch/copy", d.copyIn)
 	mux.HandleFunc("POST "+route+"/branch/redirects", d.redirects)
@@ -131,6 +137,77 @@ func (d Deps) start(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusCreated, made)
+}
+
+// planCopy handles GET /api/v1/portal/sites/{site}/copies/plan.
+//
+// @Summary      What a copy of a site takes
+// @Description  For someone who manages the site: the environments a new site can be copied from, prod first, each with the release it serves and how many files that has, and how many resource folders would be copied. Someone who can open the site and does not manage it is refused, and anyone else is answered as for a site that does not exist.
+// @Tags         Sites
+// @Produce      json
+// @Param        site  path      string  true  "Site name or id"
+// @Success      200   {object}  sitebranch.CopyPlan
+// @Failure      401   {object}  httpjson.ProblemDetail
+// @Failure      403   {object}  httpjson.ProblemDetail
+// @Failure      404   {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/sites/{site}/copies/plan [get]
+func (d Deps) planCopy(w http.ResponseWriter, r *http.Request) {
+	c, r, ok := d.Who(w, r)
+	if !ok {
+		return
+	}
+	got, err := d.Branches.PlanCopy(r.Context(), c.Actor, ref(r))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// copySite handles POST /api/v1/portal/sites/{site}/copies.
+//
+// @Summary      Make a new site from a site
+// @Description  Creates a separate site from a copy of this one, for someone who manages it, whose persona must hold manage_site: the files prod (the default) or dev serves as release 1 of the new site's dev, and the same resource folders with each environment's own. The caller owns it and nobody else can open it. Domains, access and applications are not copied, and not_copied names the ones this site has. A folder the caller cannot read refuses the copy, and a refused copy leaves no site.
+// @Tags         Sites
+// @Accept       json
+// @Produce      json
+// @Param        site  path      string        true  "Site name or id"
+// @Param        body  body      SiteCopyBody  true  "The new site"
+// @Success      201   {object}  sitebranch.SiteCopied
+// @Failure      400   {object}  httpjson.ProblemDetail
+// @Failure      401   {object}  httpjson.ProblemDetail
+// @Failure      403   {object}  httpjson.ProblemDetail
+// @Failure      404   {object}  httpjson.ProblemDetail
+// @Failure      409   {object}  httpjson.ProblemDetail
+// @Failure      422   {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/sites/{site}/copies [post]
+func (d Deps) copySite(w http.ResponseWriter, r *http.Request) {
+	c, r, ok := d.Who(w, r)
+	if !ok {
+		return
+	}
+	if !c.CanCreate {
+		httpjson.WriteError(w, http.StatusForbidden, "your persona does not include creating sites")
+		return
+	}
+	var in SiteCopyBody
+	if !decode(w, r, &in) {
+		return
+	}
+	made, err := d.Branches.CopySite(r.Context(), c.Actor, sitebranch.SiteCopyRequest{Original: ref(r), Name: in.Name, Description: in.Description, From: in.From})
+	record(r, c, write{sitetool.CmdCreate, map[string]any{"name": in.Name, sitebranch.FactCopied: ref(r), "from": in.From}, factsOf(made, err)}, err)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	if !portalperm.Admits(r.Context(), http.MethodGet, "/api/v1/portal/applications") {
+		made = made.WithoutApplications()
 	}
 	writeJSON(w, http.StatusCreated, made)
 }

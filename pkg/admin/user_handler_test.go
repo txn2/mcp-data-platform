@@ -28,7 +28,7 @@ func newFakeUserStore() *fakeUserStore {
 	return &fakeUserStore{users: make(map[string]user.User)}
 }
 
-func (*fakeUserStore) Observe(context.Context, string, string, string, []string) error {
+func (*fakeUserStore) Observe(context.Context, user.SignIn) error {
 	return nil
 }
 
@@ -233,7 +233,7 @@ func TestDeleteUser(t *testing.T) {
 // errUserStore returns errSentinel from every operation to exercise 500 paths.
 type errUserStore struct{ err error }
 
-func (e *errUserStore) Observe(context.Context, string, string, string, []string) error {
+func (e *errUserStore) Observe(context.Context, user.SignIn) error {
 	return e.err
 }
 func (e *errUserStore) Insert(context.Context, user.User) error         { return e.err }

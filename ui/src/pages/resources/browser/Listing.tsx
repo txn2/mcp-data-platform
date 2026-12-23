@@ -1,3 +1,4 @@
+import { NameField } from "./NameField";
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { Folder } from "lucide-react";
 import { AttributeText, COLUMN_WIDTH, PlainValue, useListedColumns } from "@/components/attributes/ListedAttributes";
@@ -12,6 +13,8 @@ import { useResolvedDark } from "@/stores/theme";
 import type { Resource, ResourceSort } from "@/api/resources/types";
 import { displayPath, folderItemID, type ResourceRoot } from "../scopes";
 import { neverRead } from "../parts/groups";
+import { SiteStateBadge } from "../parts/SiteTimes";
+import { siteState } from "../parts/siteTimesFormat";
 import { ExtBadge } from "./ExtBadge";
 import { plural, shortDate, sortDirection, type Entry, type SORT_COLUMNS } from "./model";
 import type { FmSelection } from "./useFmSelection";
@@ -34,6 +37,8 @@ export interface NameEdit {
   /** The key being renamed, or "new" for a folder being created. */
   key: string;
   initial: string;
+  /** A folder's name, saved in the form folderName gives it. */
+  folder: boolean;
   onCommit: (value: string) => void;
   onCancel: () => void;
 }
@@ -82,15 +87,16 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
   const drawn = useDrawn(entries, selection);
   const attributes = useListedColumns();
   const phone = useIsMobile();
+  const sites = anyOnSites(entries);
   return (
     <table
       role="grid"
       aria-label="Files"
       className="w-full table-fixed border-separate border-spacing-0 text-sm"
-      style={phone ? undefined : widthFor(attributes.length, flat, admin)}
+      style={phone ? undefined : widthFor(attributes.length, flat, admin, sites)}
       data-testid="listing"
     >
-      <Columns flat={flat} admin={admin} />
+      <Columns flat={flat} admin={admin} sites={sites} />
       <thead>
         <tr>
           <th className={cn(th, "pl-2.5")}>
@@ -107,6 +113,7 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
               {c.label}
             </th>
           ))}
+          <SitesHead shown={sites} />
           {flat && <th className={th}>Location</th>}
           {!flat && <th className={cn(th, "hidden md:table-cell")}>Tags</th>}
           <SortHeader column="modified" label="Modified" sort={sort} onSort={onSort} className="hidden md:table-cell" />
@@ -115,7 +122,7 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
         </tr>
       </thead>
       <tbody>
-        {edit?.key === "new" && <NewFolderRow edit={edit} flat={flat} admin={admin} />}
+        {edit?.key === "new" && <NewFolderRow edit={edit} flat={flat} admin={admin} sites={sites} />}
         {drawn.rows.map((e) => (
           <Row
             key={e.key}
@@ -123,6 +130,7 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
             flat={flat}
             root={e.kind === "file" && rootOf ? rootOf(e.resource) : root}
             admin={admin}
+            sites={sites}
             selected={selection.has(e.key)}
             focused={selection.focus === e.key}
             onToggle={() => selection.toggle(e.key)}
@@ -132,7 +140,7 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
         ))}
         {drawn.more && (
           <tr ref={drawn.sentinel} aria-hidden data-testid="listing-more">
-            <td colSpan={8 + attributes.length} className="h-px p-0" />
+            <td colSpan={9 + attributes.length} className="h-px p-0" />
           </tr>
         )}
       </tbody>
@@ -143,15 +151,18 @@ function Rows({ entries, flat, root, rootOf, admin, selection, sort, onSort, edi
 /** The least the Name column is drawn at beside attributes, with the checkbox's 34px. */
 const NAME_ROOM = 214;
 
+/** The On sites column's share, in percent: "Shows Mar 1, 8:00 AM" in a badge. */
+const SITES_SHARE = 20;
+
 /** widthFor is the least width that leaves the Name column its room beside the attribute columns and the shares Columns gives the rest; past it the listing scrolls. */
-export function widthFor(attributes: number, flat: boolean, admin: boolean): { minWidth: number } | undefined {
+export function widthFor(attributes: number, flat: boolean, admin: boolean, sites = false): { minWidth: number } | undefined {
   if (attributes === 0) return undefined;
-  const shares = (flat ? 26 : 16) + 15 + 11 + (admin ? 12 : 0);
+  const shares = (flat ? 26 : 16) + 15 + 11 + (admin ? 12 : 0) + (sites ? SITES_SHARE : 0);
   return { minWidth: Math.ceil(((NAME_ROOM + attributes * COLUMN_WIDTH) * 100) / (100 - shares)) };
 }
 
 /** The widths the table's columns take. */
-function Columns({ flat, admin }: { flat: boolean; admin: boolean }) {
+function Columns({ flat, admin, sites }: { flat: boolean; admin: boolean; sites: boolean }) {
   return (
     <colgroup>
       <col className="w-[34px]" />
@@ -161,6 +172,7 @@ function Columns({ flat, admin }: { flat: boolean; admin: boolean }) {
       ))}
       {/* Shares, not pixels: fixed widths that outgrew a narrow listing left
           the Name column, the one auto column, at zero. */}
+      {sites && <col className="hidden w-[20%] md:table-column" />}
       {flat && <col className="w-[26%]" />}
       {/* A search's Location takes the Tags column's place. */}
       {!flat && <col className="hidden w-[16%] md:table-column" />}
@@ -232,6 +244,7 @@ function Row({
   flat,
   root,
   admin,
+  sites,
   selected,
   focused,
   onToggle,
@@ -242,6 +255,8 @@ function Row({
   flat: boolean;
   root: ResourceRoot;
   admin: boolean;
+  /** Whether the listing has an On sites column, for the times a file has. */
+  sites: boolean;
   selected: boolean;
   focused: boolean;
   onToggle: () => void;
@@ -283,6 +298,7 @@ function Row({
           <EntryIcon entry={entry} />
           {edit ? <NameField edit={edit} /> : <span className="truncate">{entry.name}</span>}
         </div>
+        <EntrySites entry={entry} className="mb-1 md:hidden" />
         <AttributeText id={itemOf(entry, root)} className="pb-1 md:hidden" />
       </td>
       {useListedColumns().map((c) => (
@@ -290,6 +306,7 @@ function Row({
           <PlainValue id={itemOf(entry, root)} column={c} />
         </td>
       ))}
+      <SitesCell shown={sites} entry={entry} />
       {flat && <LocationCell entry={entry} root={root} onReveal={() => handlers.onReveal(entry)} />}
       {!flat && (
         <td className={cn(td, "hidden md:table-cell")}>
@@ -300,6 +317,26 @@ function Row({
       <td className={cn(td, "hidden text-right text-muted-foreground tabular-nums md:table-cell")}>{sizeOf(entry)}</td>
       {admin && <LastReadCell entry={entry} />}
     </tr>
+  );
+}
+
+/** anyOnSites is whether a listing has a file whose times change what sites show, which gives it an On sites column (#3253). */
+const anyOnSites = (entries: Entry[]) => entries.some((e) => e.kind === "file" && siteState(e.resource) !== null);
+
+function EntrySites({ entry, className }: { entry: Entry; className?: string }) {
+  return entry.kind === "file" ? <SiteStateBadge resource={entry.resource} className={className} /> : null;
+}
+
+function SitesHead({ shown }: { shown: boolean }) {
+  return shown ? <th className={cn(th, "hidden md:table-cell")}>On sites</th> : null;
+}
+
+function SitesCell({ shown, entry }: { shown: boolean; entry: Entry }) {
+  if (!shown) return null;
+  return (
+    <td className={cn(td, "hidden md:table-cell")}>
+      <EntrySites entry={entry} />
+    </td>
   );
 }
 
@@ -377,46 +414,8 @@ function LastReadCell({ entry }: { entry: Entry }) {
   );
 }
 
-/** The name field a rename or a new folder is typed into. */
-function NameField({ edit }: { edit: NameEdit }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.focus();
-    // The name without its extension is what a rename usually changes.
-    const dot = el.value.lastIndexOf(".");
-    el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
-  }, []);
-  const commit = (value: string) => {
-    if (done.current) return;
-    done.current = true;
-    edit.onCommit(value);
-  };
-  return (
-    <input
-      ref={ref}
-      defaultValue={edit.initial}
-      aria-label="Name"
-      data-testid="name-field"
-      className="h-[22px] w-full rounded border border-primary bg-card px-1 outline-none"
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") commit(e.currentTarget.value);
-        if (e.key === "Escape") {
-          done.current = true;
-          edit.onCancel();
-        }
-      }}
-      onBlur={(e) => commit(e.currentTarget.value)}
-    />
-  );
-}
-
-function NewFolderRow({ edit, flat, admin }: { edit: NameEdit; flat: boolean; admin: boolean }) {
-  const span = 4 + (flat ? 1 : 0) + (admin ? 1 : 0) + useListedColumns().length;
+function NewFolderRow({ edit, flat, admin, sites }: { edit: NameEdit; flat: boolean; admin: boolean; sites: boolean }) {
+  const span = 4 + (flat ? 1 : 0) + (admin ? 1 : 0) + (sites ? 1 : 0) + useListedColumns().length;
   return (
     <tr data-testid="row-new-folder">
       <td className={td} />
@@ -542,6 +541,7 @@ function Tile({
         </span>
       )}
       <span className="text-[11px] text-muted-foreground">{sizeOf(entry)}</span>
+      <EntrySites entry={entry} />
       <AttributeText id={item} className="w-full text-center text-[11px]" />
     </div>
   );

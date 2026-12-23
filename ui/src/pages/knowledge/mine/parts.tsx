@@ -3,6 +3,7 @@ import { SearchX } from "lucide-react";
 import { FilterChip } from "@/components/FilterChip";
 import { StatCard } from "@/components/cards/StatCard";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 
 export interface StatusOption {
   value: string;
@@ -24,6 +25,8 @@ export function StatGrid({ stats }: { stats: { label: string; value: number }[] 
 interface ListQuery<T> {
   data?: { data: T[]; total?: number };
   isLoading: boolean;
+  isError: boolean;
+  refetch: () => unknown;
 }
 
 /**
@@ -41,6 +44,8 @@ export function activeList<T>(
   return {
     items: source.data?.data ?? [],
     loading: source.isLoading,
+    failed: source.isError && !source.data,
+    retry: () => void source.refetch(),
     total: browse.data?.total ?? 0,
   };
 }
@@ -79,6 +84,9 @@ export function StatusChips({
  */
 export function Results({
   loading,
+  failed,
+  onRetry,
+  noun,
   searching,
   query,
   count,
@@ -86,6 +94,11 @@ export function Results({
   children,
 }: {
   loading: boolean;
+  // The list did not load, so whether it is empty is not known (#3545).
+  failed: boolean;
+  onRetry: () => void;
+  // What is listed: "insights".
+  noun: string;
   searching: boolean;
   query: string;
   count: number;
@@ -98,6 +111,14 @@ export function Results({
       <p className="text-sm text-muted-foreground">
         {searching ? "Searching..." : "Loading..."}
       </p>
+    );
+  }
+  if (failed) {
+    return (
+      <LoadFailed
+        title={searching ? "The search could not be run" : `Your ${noun} could not be loaded`}
+        onRetry={onRetry}
+      />
     );
   }
   if (count === 0 && searching) {

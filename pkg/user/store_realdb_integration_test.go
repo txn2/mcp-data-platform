@@ -22,7 +22,7 @@ func TestUserStore_Observe_FillsBlankNames_RealDB(t *testing.T) {
 	ctx := context.Background()
 
 	// First login: no name known yet, and the provider states one role.
-	require.NoError(t, store.Observe(ctx, "marcus@example.com", "", "", []string{"dp_analyst"}))
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "marcus@example.com", Roles: []string{"dp_analyst"}}))
 	u, err := store.Get(ctx, "marcus@example.com")
 	require.NoError(t, err)
 	assert.True(t, u.Confirmed)
@@ -33,7 +33,7 @@ func TestUserStore_Observe_FillsBlankNames_RealDB(t *testing.T) {
 	assert.NotNil(t, u.RolesSeenAt)
 
 	// Later login carries claims: blank names get filled.
-	require.NoError(t, store.Observe(ctx, "marcus@example.com", "Marcus", "Johnson", []string{"dp_analyst"}))
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "marcus@example.com", FirstName: "Marcus", LastName: "Johnson", Roles: []string{"dp_analyst"}}))
 	u, err = store.Get(ctx, "marcus@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, "Marcus", u.FirstName)
@@ -42,10 +42,19 @@ func TestUserStore_Observe_FillsBlankNames_RealDB(t *testing.T) {
 	// A role the provider has stopped granting stops being recorded, which is
 	// what makes a key bound to this person lose it too (#1759). Unlike a
 	// name, the recorded roles are replaced rather than filled in.
-	require.NoError(t, store.Observe(ctx, "marcus@example.com", "Marcus", "Johnson", nil))
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "marcus@example.com", FirstName: "Marcus", LastName: "Johnson"}))
 	u, err = store.Get(ctx, "marcus@example.com")
 	require.NoError(t, err)
 	assert.Empty(t, u.Roles, "a revoked role must not survive in the directory")
+	require.NotNil(t, u.EmailVerified)
+	assert.False(t, *u.EmailVerified)
+
+	// Whether the address is verified follows the last sign-in both ways.
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "marcus@example.com", EmailVerified: true}))
+	u, err = store.Get(ctx, "marcus@example.com")
+	require.NoError(t, err)
+	require.NotNil(t, u.EmailVerified)
+	assert.True(t, *u.EmailVerified)
 }
 
 func TestUserStore_Observe_DoesNotOverwriteAdminName_RealDB(t *testing.T) {
@@ -58,10 +67,14 @@ func TestUserStore_Observe_DoesNotOverwriteAdminName_RealDB(t *testing.T) {
 		Source: SourceAdmin, AddedBy: "admin@example.com",
 	}))
 
-	// The person logs in; their claims carry a different spelling. Admin wins.
-	require.NoError(t, store.Observe(ctx, "dana@example.com", "Daniela", "Leigh", []string{"dp_analyst"}))
-
 	u, err := store.Get(ctx, "dana@example.com")
+	require.NoError(t, err)
+	assert.Nil(t, u.EmailVerified, "nothing is known of an address nobody has signed in with")
+
+	// The person logs in; their claims carry a different spelling. Admin wins.
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "dana@example.com", FirstName: "Daniela", LastName: "Leigh", Roles: []string{"dp_analyst"}}))
+
+	u, err = store.Get(ctx, "dana@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, "Dana", u.FirstName, "admin-entered first name must stick")
 	assert.Equal(t, "Lee", u.LastName, "admin-entered last name must stick")

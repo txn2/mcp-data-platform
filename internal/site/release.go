@@ -38,6 +38,14 @@ type File struct {
 	StoredIn string `json:"-"`
 }
 
+// RenderPrefix begins the StoredIn of a file an environment's content render
+// wrote (#2955). Those objects stand apart from the releases' own, which a
+// release sweep decides about.
+const RenderPrefix = "render:"
+
+// Rendered reports whether an environment's content render wrote the file.
+func (f File) Rendered() bool { return strings.HasPrefix(f.StoredIn, RenderPrefix) }
+
 // The trees of a release. Output is what is served. A rendered release also has
 // its source, which is what is edited, and the record of what each output read.
 const (

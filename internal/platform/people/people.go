@@ -51,11 +51,11 @@ type Snapshot struct {
 	// Primary maps a record address to the address an administrator made
 	// primary, when it is not the record address itself.
 	Primary map[string]string
-	// Assigned maps a record address to the personas assigned to it.
+	// Assigned maps a record address to the personas assigned to it, added
+	// to what its identity provider roles grant.
 	Assigned map[string][]string
 	// Roles maps a record address to the roles assigned to it in the
-	// platform (#2902), presented beside its persona or identity provider
-	// roles.
+	// platform (#2902), presented beside its identity provider roles.
 	Roles map[string][]string
 	// NoAccess holds the record addresses set to No access.
 	NoAccess map[string]bool
@@ -149,7 +149,7 @@ func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInf
 	if !isAlias {
 		return &c, true
 	}
-	if !verified(info) {
+	if !Verified(info) {
 		c.Roles = nil
 		return &c, false
 	}
@@ -162,10 +162,11 @@ func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInf
 	return &c, true
 }
 
-// Assign is step two: a person set to No access presents no roles; a managed
-// person presents the reserved roles of the personas assigned to them, unless
-// the identity is a key whose own roles an administrator set, which keeps
-// them. A managed address reached unverified presents no roles.
+// Assign is step two: a person set to No access presents no roles; every
+// other person presents the roles they signed in with, and when their address
+// is verified the reserved roles of the personas assigned to them and the
+// roles assigned to them beside those. An assignment only ever adds (#3561).
+// A key whose own roles an administrator set keeps exactly those.
 func (r *Resolver) Assign(info *middleware.UserInfo) *middleware.UserInfo {
 	if r == nil || info == nil {
 		return info
@@ -191,28 +192,28 @@ func (r *Resolver) rolesLocked(info *middleware.UserInfo) []string {
 		return []string{}
 	}
 	address := normalize(info.Email)
-	if r.snap.NoAccess[address] {
-		return []string{}
-	}
-	assigned := r.snap.Assigned[address]
 	switch {
+	case r.snap.NoAccess[address]:
+		return []string{}
 	case info.RolesFromKey:
 		return own
-	case !verified(info) && len(assigned) > 0:
-		return []string{}
-	case !verified(info):
-		// An address the identity provider has not verified picks up
-		// nothing the platform assigned to the person (#2902).
-		return own
 	}
-	base := own
-	if len(assigned) > 0 {
-		base = make([]string, 0, len(assigned))
-		for _, name := range assigned {
-			base = append(base, persona.AssignedRole(name))
-		}
+	return presented(own, Verified(info), r.snap.Assigned[address], r.snap.Roles[address])
+}
+
+// presented is the one rule for the roles a person presents (#3561): what
+// they signed in with, and for a verified address the personas and the roles
+// assigned to them in the platform, added. An address the identity provider
+// has not verified picks up nothing assigned (#2902) and loses nothing.
+func presented(own []string, isVerified bool, assigned, roles []string) []string {
+	out := append([]string{}, withoutAssigned(own)...)
+	if !isVerified {
+		return out
 	}
-	return withRoles(base, r.snap.Roles[address])
+	for _, name := range assigned {
+		out = append(out, persona.AssignedRole(name))
+	}
+	return withRoles(out, roles)
 }
 
 // withRoles is base and then each assigned role it does not hold, never one
@@ -293,6 +294,15 @@ func (r *Resolver) Roles(email string) []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return append([]string{}, r.snap.Roles[normalize(email)]...)
+}
+
+// WithoutAssigned is the part of the roles a person presents that the
+// platform did not assign to them.
+func (r *Resolver) WithoutAssigned(email string, roles []string) []string {
+	assigned := r.Roles(r.RecordOf(email))
+	return slices.DeleteFunc(slices.Clone(roles), func(role string) bool {
+		return persona.IsAssignedRole(role) || slices.Contains(assigned, role)
+	})
 }
 
 // RecordOf returns the record address an address signs in as: itself, or the
@@ -390,7 +400,7 @@ func (a *resolving) Authenticate(ctx context.Context) (*middleware.UserInfo, err
 
 // ObserveLogin wraps the browser login callback: a verified alias is recorded
 // as the person it belongs to, and an alias refused is not recorded at all.
-func (r *Resolver) ObserveLogin(observe func(email, first, last, subject string, roles []string)) func(email, first, last, subject string, roles []string, verifiedEmail bool) {
+func (r *Resolver) ObserveLogin(observe func(info *middleware.UserInfo, first, last string)) func(email, first, last, subject string, roles []string, verifiedEmail bool) {
 	return func(email, first, last, subject string, roles []string, verifiedEmail bool) {
 		info := &middleware.UserInfo{
 			UserID: subject, Email: email, Roles: roles, AuthType: middleware.AuthTypeOIDC,
@@ -398,18 +408,19 @@ func (r *Resolver) ObserveLogin(observe func(email, first, last, subject string,
 		}
 		info, record := r.Canonical(info)
 		if record && observe != nil {
-			observe(info.Email, first, last, info.UserID, info.Roles)
+			observe(info, first, last)
 		}
 	}
 }
 
-// verified reports whether the identity's address can be matched: a key bound
-// to a person carries the address the directory holds, and every other path
-// must carry email_verified exactly true. An identity provider that omits the
-// claim gets neither aliases nor assigned personas.
-func verified(info *middleware.UserInfo) bool {
+// Verified reports whether the identity's address can be matched: a key bound
+// to a person carries the address the directory holds, unless a sign-in that
+// was not verified issued it, and every other path must carry email_verified
+// exactly true. An identity provider that omits the claim gets neither aliases
+// nor assigned personas.
+func Verified(info *middleware.UserInfo) bool {
 	if info.AuthType == middleware.AuthTypeAPIKey {
-		return !serviceKey(info)
+		return !serviceKey(info) && !info.UnverifiedAddress
 	}
 	switch v := info.Claims[claimEmailVerified].(type) {
 	case bool:

@@ -5,6 +5,7 @@ package acceptance
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -339,7 +340,9 @@ func TestIssue2439_WhoMayRunAnAutomationFromAFile(t *testing.T) {
 	theirs := g.script(g.peer, ref, "    platform.result(1)\n")
 	const none = "mcp:resource:00000000000000000000000000000000"
 	_, refused := g.peer.handlerSetRaw(theirs, "data", map[string]any{"file": ref})
-	_, missing := g.peer.handlerSetRaw(theirs, "data", map[string]any{"file": none})
+	// Asked in a session of its own: a session's second refusal also says how to
+	// report what the platform cannot do (#2885).
+	_, missing := connectAtFor(t, baseURL(), devPeerAPIKey, limit2439).handlerSetRaw(theirs, "data", map[string]any{"file": none})
 	if !strings.Contains(refused, "only the owner of") || strings.Contains(refused, file) || strings.ReplaceAll(refused, ref, "X") != strings.ReplaceAll(missing, none, "X") {
 		t.Errorf("somebody else's file is refused as %q, and one that is not there as %q", refused, missing)
 	}
@@ -366,7 +369,7 @@ func TestIssue2439_WhoMayRunAnAutomationFromAFile(t *testing.T) {
 			t.Errorf("%s: HTTP %d %v", step.path, status, h)
 		}
 	}
-	_, all := g.admin.rest(http.MethodGet, "/api/v1/admin/handlers", nil)
+	_, all := g.admin.rest(http.MethodGet, "/api/v1/admin/handlers?type=data&search="+url.QueryEscape(file), nil)
 	if !slices.ContainsFunc(listOf(all, "data"), func(r map[string]any) bool { return r["kind"] == "data" && r["target"] == file }) {
 		t.Errorf("the administrators' list of handlers does not name %s", file)
 	}

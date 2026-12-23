@@ -77,6 +77,7 @@ func (f *fakeVersions) AddRevision(_ context.Context, rev Revision) (*Version, e
 		if rev.IndexPolicy != "" {
 			head.IndexPolicy, head.IndexPolicyExplicit = rev.IndexPolicy, rev.IndexExplicit
 		}
+		head.VisibleFrom, head.VisibleUntil = rev.Times.Over(head.VisibleFrom, head.VisibleUntil)
 	}
 	return &v, nil
 }

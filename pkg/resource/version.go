@@ -87,6 +87,8 @@ type Revision struct {
 	// after the revision (#2111). Empty keeps the one the resource has.
 	IndexPolicy   string
 	IndexExplicit bool
+	// Times changes when sites show the file (#3253); new content sets none.
+	Times timesChange
 	// Initial records the version a create just wrote the head with. The head
 	// already points at the blob and the create already enqueued its index
 	// job, so only the version row is written: moving the head again would
@@ -254,6 +256,9 @@ func (s *postgresStore) AddRevision(ctx context.Context, rev Revision) (*Version
 	}
 	if err != nil {
 		return nil, fmt.Errorf("pointing resource at revision: %w", err)
+	}
+	if err := rev.Times.write(ctx, tx, rev.ResourceID); err != nil {
+		return nil, timesError(fmt.Errorf("recording the version: %w", err))
 	}
 
 	if err := tx.Commit(); err != nil {

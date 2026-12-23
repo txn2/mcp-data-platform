@@ -112,3 +112,11 @@ TestIssue2292_AWordInHalfTheLibraryIsRankedWithinTheBound feature-latency unchan
 TestIssue2292_TheSameSearchWithEverySourceKeepsTheResourcesGroup feature-latency unchanged: the claim (timing-exempt.txt)
 TestIssue2112_ATestOfThePollingScriptRunsInstantly feature-latency unchanged: the claim (timing-exempt.txt)
 TestIssue2463_EveryPortalRouteFitsAPhone long once the phone-width pass over every portal route, both roles: minutes by itself and not timed
+TestIssue3253_ARecordIsNowhereUntilItsTimeAndGoneAfterIt deadline each list, page and raw file is polled to a minute after the record's time by the database's clock, and never shows it before; the times are set 30s apart
+TestIssue3253_HidingDoesNotWaitForAGoodRender deadline polls to a minute after the time, with every render of the site failing
+TestIssue3253_ACachedPageDoesNotOutliveTheNextTime deadline compares s-maxage with the time left, and polls the page's end to a minute
+TestIssue3253_ReplicasChangeThePagesOnce absence the render served is read for 5s after the page shows, and is one other than before
+TestIssue3542_AnEmptyListIsStoredAndReadBackAsAList deadline a saved setting reaches every replica
+TestIssue3543_TheEndpointPagesSwitchStopsAndStartsItsAddress deadline an endpoint turned off or on reaches every replica
+TestIssue3551_EventsFilteredToAToolHoldNoOther deadline an audit event is written in the background
+TestIssue3551_APersonaSaysWhetherARuleOfItsDecides deadline a saved persona reaches every replica

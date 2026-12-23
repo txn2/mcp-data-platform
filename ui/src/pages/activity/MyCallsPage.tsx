@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useMyCalls } from "@/api/portal/hooks";
 import { Pager } from "@/components/patterns/Pager";
 import {
@@ -47,7 +48,7 @@ export function MyCallsPage({
     [page, filterState],
   );
 
-  const { data, isLoading } = useMyCalls(params);
+  const { data, isLoading, isError, refetch } = useMyCalls(params);
 
   return (
     <div className="space-y-4">
@@ -66,12 +67,16 @@ export function MyCallsPage({
         showUserFacet={false}
       />
 
-      <CallsTable
-        records={data?.data}
-        isLoading={isLoading}
-        showUser={false}
-        onOpen={(id) => onNavigate(myCallPath(id))}
-      />
+      {isError && !data ? (
+        <LoadFailed title="Your calls could not be loaded" onRetry={() => void refetch()} />
+      ) : (
+        <CallsTable
+          records={data?.data}
+          isLoading={isLoading}
+          showUser={false}
+          onOpen={(id) => onNavigate(myCallPath(id))}
+        />
+      )}
 
       {(data?.total ?? 0) > PER_PAGE && (
         <Pager

@@ -299,14 +299,11 @@ func TestProjectHistory(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
-	wrote := func(action, subject, id string, managers bool) {
-		mock.ExpectExec("INSERT INTO project_events").
-			WithArgs("prj_a", action, lead, false, subject, id, "", "", managers).WillReturnResult(sqlmock.NewResult(0, 1))
-	}
-	wrote("attribute_group_added", "attribute_group", "g1", false)
-	wrote("attribute_group_removed", "attribute_group", "g2", false)
-	wrote("attribute_changed", "attribute", "a1", false)
-	wrote("attribute_changed", "attribute", "a2", true)
+	some := sqlmock.AnyArg()
+	mock.ExpectExec("INSERT INTO project_events").
+		WithArgs(`{"prj_a","prj_a","prj_a","prj_a"}`, `{"attribute_group_added","attribute_group_removed","attribute_changed","attribute_changed"}`, some, false,
+			`{"attribute_group","attribute_group","attribute","attribute"}`, `{"g1","g2","a1","a2"}`, `{"","","",""}`, `{"","","",""}`, "{f,f,f,t}").
+		WillReturnResult(sqlmock.NewResult(0, 4))
 	tx, err := db.BeginTx(context.Background(), nil)
 	require.NoError(t, err)
 	require.NoError(t, projectHistory(who, attribute.Changed{

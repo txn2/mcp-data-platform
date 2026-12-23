@@ -18,17 +18,17 @@ import {
 import {
   useCollection,
   useUpdateCollection,
-  useUpdateCollectionSections,
-  useUpdateCollectionConfig,
   useDeleteCollection,
   useAssets,
 } from "@/api/portal/hooks";
 import type { Asset, CollectionConfig } from "@/api/portal/types";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DeleteToTrashDialog } from "@/components/DeleteToTrashDialog";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,10 +39,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { EditorHeaderActions } from "./editor/EditorHeaderActions";
 import { SortableSection } from "./editor/SortableSection";
 import { ViewOnlyNotice } from "./editor/ViewOnlyNotice";
-import { type SectionDraft, draftId } from "./editor/types";
+import { type SectionDraft, collectionBody, draftId, sectionDrafts } from "./editor/types";
 
 interface Props {
   collectionId: string;
@@ -58,10 +59,8 @@ const THUMBNAIL_SIZES = [
 ];
 
 export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props) {
-  const { data: coll, isLoading } = useCollection(collectionId);
-  const updateMutation = useUpdateCollection();
-  const sectionsMutation = useUpdateCollectionSections();
-  const configMutation = useUpdateCollectionConfig();
+  const { data: coll, isLoading, refetch } = useCollection(collectionId);
+  const save = useUpdateCollection();
   const deleteMutation = useDeleteCollection();
   const { data: assetsData } = useAssets({ limit: 200 });
 
@@ -69,7 +68,8 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
   const [description, setDescription] = useState("");
   const [config, setConfig] = useState<CollectionConfig>({});
   const [sections, setSections] = useState<SectionDraft[]>([]);
-  const [initialized, setInitialized] = useState(false);
+  // What the form held when it opened, compared against what it holds now.
+  const [opened, setOpened] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const sectionSensors = useSensors(
@@ -78,26 +78,22 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
   );
 
   useEffect(() => {
-    if (coll && !initialized) {
-      setName(coll.name);
-      setDescription(coll.description);
-      setConfig(coll.config || {});
-      setSections(
-        (coll.sections || []).map((s) => ({
-          id: s.id || draftId(),
-          title: s.title,
-          description: s.description,
-          items: (s.items || []).map((item) => ({
-            id: item.id || draftId(),
-            asset_id: item.asset_id,
-            assetName: item.asset_name,
-            assetContentType: item.asset_content_type,
-          })),
-        })),
-      );
-      setInitialized(true);
-    }
-  }, [coll, initialized]);
+    if (!coll || opened !== null) return;
+    const form = {
+      name: coll.name,
+      description: coll.description,
+      config: coll.config || {},
+      sections: sectionDrafts(coll.sections),
+    };
+    setName(form.name);
+    setDescription(form.description);
+    setConfig(form.config);
+    setSections(form.sections);
+    setOpened(JSON.stringify(collectionBody(form)));
+  }, [coll, opened]);
+
+  const draft = collectionBody({ name, description, config, sections });
+  const release = useUnsavedChangesGuard(opened !== null && JSON.stringify(draft) !== opened);
 
   const assets: Asset[] = assetList(assetsData);
 
@@ -160,29 +156,25 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
     });
   }
 
-  async function handleSave() {
-    await updateMutation.mutateAsync({ id: collectionId, name, description });
-    await configMutation.mutateAsync({ id: collectionId, config });
-
-    await sectionsMutation.mutateAsync({
-      id: collectionId,
-      sections: sections.map((s) => ({
-        title: s.title,
-        description: s.description,
-        items: s.items.map((item) => ({ asset_id: item.asset_id })),
-      })),
-    });
-
-    onBack();
+  // One request holds every part, so a save that fails has stored none of it
+  // and saving again finishes it (#3552).
+  function handleSave() {
+    save.mutate(
+      { id: collectionId, ...draft },
+      {
+        onSuccess: () => {
+          release();
+          onBack();
+        },
+      },
+    );
   }
 
   async function handleDelete() {
     await deleteMutation.mutateAsync(collectionId);
+    release();
     onNavigate("/collections");
   }
-
-  // Saving is three writes; the page is busy while any of them is in flight.
-  const isSaving = [updateMutation, sectionsMutation, configMutation].some((m) => m.isPending);
 
   // The two authorities the server resolved. A reader who may not edit gets the
   // notice below instead of the form; Delete needs the stronger of the two.
@@ -191,6 +183,17 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
 
   if (isLoading) {
     return <p className="py-12 text-center text-sm text-muted-foreground">Loading...</p>;
+  }
+
+  if (!coll) {
+    return (
+      <div className="max-w-3xl space-y-6">
+        <PageHeader onBack={onBack} title="Edit collection" />
+        <LoadFailed title="This collection could not be loaded" onRetry={() => void refetch()}>
+          Nothing in it can be changed until it is.
+        </LoadFailed>
+      </div>
+    );
   }
 
   if (viewOnly) {
@@ -206,12 +209,21 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
           <EditorHeaderActions
             canManage={canManage}
             canSave={name.length > 0}
-            isSaving={isSaving}
+            isSaving={save.isPending}
             onDelete={() => setDeleteOpen(true)}
-            onSave={() => void handleSave()}
+            onSave={handleSave}
           />
         }
       />
+
+      {save.error && (
+        <Alert variant="destructive">
+          <AlertTitle>The collection was not saved</AlertTitle>
+          <AlertDescription>
+            {save.error.message}. None of your changes are stored. They are still here: save again to finish.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="space-y-1.5">
         <Label htmlFor="collection-name">Name</Label>
@@ -313,14 +325,13 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
         )}
       </div>
 
-      <ConfirmDialog
+      <DeleteToTrashDialog
+        kind="collection"
+        name={coll.name || "this collection"}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete collection"
-        description="This cannot be undone. The assets inside are not deleted."
-        confirmLabel="Delete"
-        destructive
-        loading={deleteMutation.isPending}
+        deleting={deleteMutation.isPending}
+        error={deleteMutation.error}
         onConfirm={handleDelete}
       />
     </div>

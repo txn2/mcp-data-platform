@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pathProblem } from "./pathRules";
+import { folderName, pathProblem } from "./pathRules";
 
 // The browser's copy of the folder-path rules. The server is the authority and
 // checks every path again; what matters here is that the two agree on which
@@ -49,5 +49,24 @@ describe("paths the library refuses", () => {
 
   it("names the length rule for a legal-depth path that is still too long", () => {
     expect(pathProblem(Array(8).fill("a".repeat(31)).join("/"))).toContain("200 characters");
+  });
+});
+
+describe("folderName (#3544)", () => {
+  it.each([
+    ["new-folder", "new-folder"],
+    ["2026-09-26", "2026-09-26"],
+    ["Spring Photos 2027", "spring-photos-2027"],
+    ["Spring Photos (Final)", "spring-photos-final"],
+    ["Café  menus / été", "cafe-menus-ete"],
+    ["Sam's files", "sams-files"],
+    ["  archive ", "archive"],
+    ["A very long folder name that keeps going", "a-very-long-folder-name-that-ke"],
+    ["Thirty one characters go here ab cd", "thirty-one-characters-go-here-a"],
+    ["!!!", ""],
+    ["", ""],
+  ])("saves %j as %j", (typed, saved) => {
+    expect(folderName(typed)).toBe(saved);
+    if (saved) expect(pathProblem(saved)).toBeNull();
   });
 });

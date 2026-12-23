@@ -22,10 +22,10 @@ func newFakeObserveStore() *fakeObserveStore {
 	return &fakeObserveStore{signal: make(chan struct{}, 16)}
 }
 
-func (f *fakeObserveStore) Observe(_ context.Context, email, first, last string, roles []string) error {
+func (f *fakeObserveStore) Observe(_ context.Context, in SignIn) error {
 	f.mu.Lock()
-	f.calls = append(f.calls, [3]string{email, first, last})
-	f.roles = append(f.roles, roles)
+	f.calls = append(f.calls, [3]string{in.Email, in.FirstName, in.LastName})
+	f.roles = append(f.roles, in.Roles)
 	fail := f.failN > 0
 	if fail {
 		f.failN--
@@ -64,11 +64,11 @@ func TestDirectory_Observe_WritesOnce(t *testing.T) {
 	f := newFakeObserveStore()
 	d := NewDirectory(f)
 
-	d.Observe("A@B.io", "Marcus", "Johnson", nil)
+	d.Observe(SignIn{Email: "A@B.io", FirstName: "Marcus", LastName: "Johnson"})
 	waitForSignal(t, f)
 
 	// Second call within the TTL is throttled — no new write.
-	d.Observe("a@b.io", "Marcus", "Johnson", nil)
+	d.Observe(SignIn{Email: "a@b.io", FirstName: "Marcus", LastName: "Johnson"})
 	time.Sleep(50 * time.Millisecond)
 
 	if got := f.count(); got != 1 {
@@ -83,8 +83,8 @@ func TestDirectory_Observe_SkipsInvalidEmail(t *testing.T) {
 	f := newFakeObserveStore()
 	d := NewDirectory(f)
 
-	d.Observe("", "X", "Y", nil)
-	d.Observe("not-an-email", "X", "Y", nil)
+	d.Observe(SignIn{Email: "", FirstName: "X", LastName: "Y"})
+	d.Observe(SignIn{Email: "not-an-email", FirstName: "X", LastName: "Y"})
 	time.Sleep(50 * time.Millisecond)
 
 	if got := f.count(); got != 0 {
@@ -100,10 +100,10 @@ func TestDirectory_Observe_NoRetryStormOnError(t *testing.T) {
 	// First write fails. The throttle entry is kept (not dropped), so a second
 	// Observe within the TTL must NOT spawn an immediate retry — otherwise a
 	// database outage would turn every authentication into a write storm.
-	d.Observe("a@b.io", "Marcus", "Johnson", nil)
+	d.Observe(SignIn{Email: "a@b.io", FirstName: "Marcus", LastName: "Johnson"})
 	waitForSignal(t, f)
 
-	d.Observe("a@b.io", "Marcus", "Johnson", nil)
+	d.Observe(SignIn{Email: "a@b.io", FirstName: "Marcus", LastName: "Johnson"})
 	time.Sleep(50 * time.Millisecond)
 
 	if got := f.count(); got != 1 {
@@ -115,7 +115,7 @@ func TestDirectory_Observe_SanitizesNames(t *testing.T) {
 	f := newFakeObserveStore()
 	d := NewDirectory(f)
 
-	d.Observe("a@b.io", "  Mar\ncus\t", "Johnson\x00", nil)
+	d.Observe(SignIn{Email: "a@b.io", FirstName: "  Mar\ncus\t", LastName: "Johnson\x00"})
 	waitForSignal(t, f)
 
 	if f.calls[0][1] != "Marcus" || f.calls[0][2] != "Johnson" {
@@ -141,10 +141,10 @@ func TestDirectory_PruneExpired(t *testing.T) {
 
 func TestDirectory_Observe_NilSafe(_ *testing.T) {
 	var d *Directory
-	d.Observe("a@b.io", "X", "Y", nil) // must not panic
+	d.Observe(SignIn{Email: "a@b.io", FirstName: "X", LastName: "Y"}) // must not panic
 
 	d2 := &Directory{} // zero value, nil store
-	d2.Observe("a@b.io", "X", "Y", nil)
+	d2.Observe(SignIn{Email: "a@b.io", FirstName: "X", LastName: "Y"})
 }
 
 // Record writes before it returns and reports the store's failure, and leaves
@@ -152,28 +152,28 @@ func TestDirectory_Observe_NilSafe(_ *testing.T) {
 func TestDirectory_Record_WritesBeforeReturning(t *testing.T) {
 	store := newFakeObserveStore()
 	d := NewDirectory(store)
-	if err := d.Record(context.Background(), " Jane@Example.com ", "Jane", "Doe", []string{"analyst"}); err != nil {
+	if err := d.Record(context.Background(), SignIn{Email: " Jane@Example.com ", FirstName: "Jane", LastName: "Doe", Roles: []string{"analyst"}}); err != nil {
 		t.Fatalf("Record: %v", err)
 	}
 	if store.count() != 1 || store.calls[0][0] != "jane@example.com" {
 		t.Fatalf("calls %v; want one write for jane@example.com before Record returned", store.calls)
 	}
 	<-store.signal
-	d.Observe("jane@example.com", "Jane", "Doe", []string{"analyst"})
+	d.Observe(SignIn{Email: "jane@example.com", FirstName: "Jane", LastName: "Doe", Roles: []string{"analyst"}})
 	waitForSignal(t, store)
 	if store.count() != 2 {
 		t.Errorf("Observe after Record wrote %d time(s) in all; Record must not throttle it", store.count())
 	}
 
 	store.failN = 1
-	if err := d.Record(context.Background(), "jane@example.com", "", "", nil); err == nil {
+	if err := d.Record(context.Background(), SignIn{Email: "jane@example.com"}); err == nil {
 		t.Error("a failed store write was not reported")
 	}
-	if err := d.Record(context.Background(), "not an address", "", "", nil); err == nil {
+	if err := d.Record(context.Background(), SignIn{Email: "not an address"}); err == nil {
 		t.Error("an invalid address was accepted")
 	}
 	var none *Directory
-	if err := none.Record(context.Background(), "jane@example.com", "", "", nil); err != nil {
+	if err := none.Record(context.Background(), SignIn{Email: "jane@example.com"}); err != nil {
 		t.Errorf("a nil directory: %v", err)
 	}
 }

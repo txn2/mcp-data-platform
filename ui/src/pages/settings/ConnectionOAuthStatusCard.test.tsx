@@ -17,6 +17,7 @@ vi.mock("@/api/admin/hooks", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   })),
+  useRegisterConnectionClient: vi.fn(),
 }));
 
 import { ApiError } from "@/api/admin/client";

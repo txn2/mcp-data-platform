@@ -206,6 +206,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	}
 	ui.MountSiteFiles(mux, logos...)
 
+	adminwire.MountClientDocument(mux, p)
+
 	// Mount OAuth server if enabled
 	if p != nil && p.OAuthServer() != nil {
 		registerOAuthRoutes(mux, p.OAuthServer())

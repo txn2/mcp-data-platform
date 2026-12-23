@@ -8,6 +8,7 @@ import { InfiniteFooter } from "@/components/InfiniteFooter";
 import { cn } from "@/lib/utils";
 import { displayPath, folderItemID } from "../scopes";
 import { downloadResource } from "./actions";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { EmptyFolder, SearchNote, SelectionBar, StatusLine } from "./Chrome";
 import { FmDialogs } from "./FmDialogs";
 import { FolderTree } from "./FolderTree";
@@ -231,6 +232,7 @@ function Body({ fm, flat }: { fm: FM; flat: { query: string; within: boolean; ta
       </div>
     );
   }
+  if (fm.data.failed) return <FolderFailed searched={flat !== null} onRetry={fm.data.retry} />;
   if (fm.data.entries.length === 0 && fm.edit === null) {
     return (
       <EmptyFolder root={fm.root} path={fm.path} flat={flat} canWrite={fm.canWrite} onUpload={() => fm.upload(true)} />
@@ -257,6 +259,18 @@ function Body({ fm, flat }: { fm: FM; flat: { query: string; within: boolean; ta
         onLoadMore={fm.data.fetchNextPage}
       />
     </>
+  );
+}
+
+function FolderFailed({ searched, onRetry }: { searched: boolean; onRetry: () => void }) {
+  return (
+    <LoadFailed
+      className="m-4"
+      title={searched ? "The search could not be run" : "This folder could not be loaded"}
+      onRetry={onRetry}
+    >
+      {searched ? "Try again in a moment." : "Its files are not lost. Try again in a moment."}
+    </LoadFailed>
   );
 }
 

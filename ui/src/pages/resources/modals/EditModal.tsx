@@ -14,6 +14,8 @@ import { ModalShell } from "@/components/ModalShell";
 import { PathField } from "../parts/PathField";
 import { IndexPolicyField, INDEX_POLICY_DEFAULT, type IndexChoice } from "../parts/IndexPolicyField";
 import { pathProblem } from "../parts/pathRules";
+import { SiteTimesFields } from "../parts/SiteTimes";
+import { localInput, timesUpdate, type TimesDraft } from "../parts/siteTimesFormat";
 import { folderPaths } from "../parts/tree";
 import { LibraryField } from "./LibraryField";
 import {
@@ -58,6 +60,7 @@ interface EditDraft {
   tagsInput: string;
   path: string;
   index: IndexChoice;
+  times: TimesDraft;
 }
 
 /**
@@ -86,14 +89,18 @@ function buildUpdate(r: Resource, draft: EditDraft): { update: ResourceUpdate } 
   if (draft.index !== INDEX_POLICY_DEFAULT && draft.index !== (r.index_policy ?? "full")) {
     update.index = draft.index;
   }
-  return { update };
+  const times = timesUpdate(r, draft.times);
+  return "error" in times ? times : { update: { ...update, ...times } };
 }
 
 export function EditModal({
   resource: r,
+  canModify,
   onClose,
 }: {
   resource: Resource;
+  /** Whether the caller may change the file itself, which its times on sites need; an editor share does not. */
+  canModify: boolean;
   onClose: () => void;
 }) {
   const update = useUpdateResource();
@@ -122,6 +129,7 @@ export function EditModal({
   const [tagsInput, setTagsInput] = useState(r.tags.join(", "));
   const [path, setPath] = useState(r.path);
   const [index, setIndex] = useState<IndexChoice>(r.index_policy ?? "full");
+  const [times, setTimes] = useState<TimesDraft>({ from: localInput(r.visible_from), until: localInput(r.visible_until) });
   const [error, setError] = useState("");
   const ids = useId();
 
@@ -140,7 +148,7 @@ export function EditModal({
   const [personEmail, setPersonEmail] = useState("");
 
   const handleSave = useCallback(async () => {
-    const built = buildUpdate(r, { displayName, description, tagsInput, path, index });
+    const built = buildUpdate(r, { displayName, description, tagsInput, path, index, times });
     if ("error" in built) {
       setError(built.error);
       return;
@@ -171,7 +179,7 @@ export function EditModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Update failed");
     }
-  }, [displayName, description, tagsInput, path, index, library, libraries, personEmail, here, r, update, onClose]);
+  }, [displayName, description, tagsInput, path, index, times, library, libraries, personEmail, here, r, update, onClose]);
 
   return (
     <ModalShell
@@ -257,6 +265,8 @@ export function EditModal({
       </div>
 
       <IndexPolicyField id={ids} value={index} onChange={setIndex} />
+
+      <SiteTimesFields resource={r} canModify={canModify} value={times} onChange={setTimes} />
     </ModalShell>
   );
 }

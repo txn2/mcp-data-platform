@@ -10,9 +10,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DevOnlyNote, bar, number } from "./SitePublish";
 import { bareAddress, envOpenUrl, errorText, formatBytes } from "./siteFormat";
 
-// CopySiteDialog copies a public website into a new release, in the background,
+// ImportWebsiteDialog copies a public website into a new release, in the background,
 // and reports what it could not bring across and why.
-export function CopySiteDialog({ site, onClose }: { site: Site; onClose: () => void }) {
+export function ImportWebsiteDialog({ site, onClose }: { site: Site; onClose: () => void }) {
   const limits = useSites().data?.limits;
   const copy = useCopySite(site.name);
   const [url, setUrl] = useState("");
@@ -34,7 +34,7 @@ export function CopySiteDialog({ site, onClose }: { site: Site; onClose: () => v
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Copy a site</DialogTitle>
+          <DialogTitle>Import a website</DialogTitle>
           <DialogDescription>Copies a public website into a new release in dev. Its pages keep their addresses, and its redirects become this site's redirect map.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -56,7 +56,7 @@ export function CopySiteDialog({ site, onClose }: { site: Site; onClose: () => v
             Cancel
           </Button>
           <Button onClick={start} disabled={!host || copy.isPending}>
-            Copy site
+            Import
           </Button>
         </DialogFooter>
       </DialogContent>

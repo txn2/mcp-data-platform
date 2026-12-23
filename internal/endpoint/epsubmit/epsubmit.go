@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/csvcell"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcollect"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -297,9 +298,7 @@ func itemText(item any) string {
 	return fmt.Sprint(item)
 }
 
-// csvText is a cell as CSV text. A value a spreadsheet would read as a
-// formula is prefixed with an apostrophe, so opening the file runs nothing a
-// submitter typed.
+// csvText is a cell as CSV text, never a formula.
 func csvText(v any) string {
 	var s string
 	switch t := v.(type) {
@@ -310,10 +309,7 @@ func csvText(v any) string {
 	default:
 		s = fmt.Sprint(t)
 	}
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		return "'" + s
-	}
-	return s
+	return csvcell.Text(s)
 }
 
 func selectRecent(tg whtable.Target, table string, limit int) string {

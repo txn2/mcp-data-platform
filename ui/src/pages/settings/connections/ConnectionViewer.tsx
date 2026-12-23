@@ -108,8 +108,13 @@ export function ConnectionViewer({
   const [rulesOpen, setRulesOpen] = useState(false);
 
   // description renders as the markdown subtitle above. Filter it out of the
-  // raw Configuration rows so it is not shown twice.
-  const hiddenConfigKeys = new Set(["description"]);
+  // raw Configuration rows so it is not shown twice. What an automatic
+  // registration recorded is in the OAuth status card's own words (#3249).
+  const hiddenConfigKeys = new Set([
+    "description",
+    "oauth_registration_details",
+    "oauth_registration_access_token",
+  ]);
   const configEntries = Object.entries(connection.config ?? {}).filter(
     ([key]) => !hiddenConfigKeys.has(key),
   );

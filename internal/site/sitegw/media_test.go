@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepath"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 )
 
@@ -24,6 +26,8 @@ type fakeMedia struct {
 	mountErr  error
 	findErr   error
 	mountRead int
+	// from and until are when every file is served.
+	from, until time.Time
 }
 
 func (f *fakeMedia) Mounts(context.Context, string, string) ([]site.Mount, error) {
@@ -40,6 +44,7 @@ func (f *fakeMedia) Find(_ context.Context, m site.Mount, rel string) (*MediaFil
 		return nil, nil //nolint:nilnil // no file at that path
 	}
 	return &MediaFile{
+		From: f.from, Until: f.until,
 		Name: rel, ContentType: ct, ModTime: time.Unix(1700000000, 0),
 		Object: blobserve.Object{Store: f.objects, Bucket: mediaBucket, Key: "resources/global/" + m.Folder + "/" + rel},
 	}, nil
@@ -163,4 +168,96 @@ func TestARenderIsServedInPlaceOfItsRelease(t *testing.T) {
 	rel.RenderID = other.ID
 	assert.Equal(t, "rendered", h.get(testSiteHost, "/").Body.String())
 	assert.Equal(t, "post", h.get(testSiteHost, "/posts/a/").Body.String())
+}
+
+// Outside its times a mounted file answers as one that was never there, to
+// every way of asking, whatever this replica holds of it (#3253).
+func TestMedia_AFileIsNowhereOutsideItsTimes(t *testing.T) {
+	for _, page := range []bool{true, false} {
+		h, media := mediaHarness(t)
+		files := []testFile{{path: indexFile, body: "home", contentType: ctHTML}}
+		if page {
+			files = append(files, testFile{path: notFound, body: "nothing here", contentType: ctHTML})
+		}
+		h.mapHost(h.addRelease(1, nil, files...))
+		now := time.Unix(1800000000, 0)
+		h.gateway.deps.Now = func() time.Time { return now }
+		media.from, media.until = now.Add(time.Hour), now.Add(2*time.Hour)
+
+		same := func(why string) {
+			t.Helper()
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				for _, hdr := range []http.Header{nil, {"Range": {"bytes=0-2"}}, {"If-None-Match": {"*"}}, {headerAcceptEnc: {"br, gzip"}}} {
+					hidden := h.do(method, testSiteHost, "/media/logo.png", hdr)
+					never := h.do(method, testSiteHost, "/media/never.png", hdr)
+					require.Equal(t, http.StatusNotFound, never.Code)
+					assert.Equal(t, never.Code, hidden.Code, why)
+					assert.Equal(t, never.Body.String(), hidden.Body.String(), why)
+					assert.Equal(t, never.Header(), hidden.Header(), why)
+				}
+			}
+		}
+		same("before its time")
+		now = media.from
+		rec := h.get(testSiteHost, "/media/logo.png")
+		require.Equal(t, "PNGBYTES", rec.Body.String(), "served from the moment it names, though the replica read it before")
+		now = media.until
+		same("from the moment its time ends")
+
+		// The database is down, and the replica answers from what it holds.
+		media.findErr = errors.New("down")
+		same("while the database is down")
+	}
+}
+
+// No cache keeps a file past the time it stops being served.
+func TestMedia_NoCacheOutlivesAFilesTime(t *testing.T) {
+	h, media := mediaHarness(t)
+	now := time.Unix(1800000000, 0)
+	h.gateway.deps.Now = func() time.Time { return now }
+	media.files["sites/m/photo.3f2a9c1b.webp"] = "image/webp"
+	h.objects.bodies[objectName(mediaBucket, "resources/global/sites/m/photo.3f2a9c1b.webp")] = []byte("WEBP")
+	h.mapHost(h.addRelease(1, nil, testFile{path: indexFile, body: "home", contentType: ctHTML}))
+	h.store.hosts[testSiteHost].SharedCacheSeconds = 60
+	header := func() string {
+		h.gateway.Invalidate("")
+		return h.get(testSiteHost, "/media/photo.3f2a9c1b.webp").Header().Get(hdrCache)
+	}
+	assert.Equal(t, cacheImmutable, header())
+	media.until = now.Add(20 * time.Second)
+	assert.Equal(t, "public, max-age=0, s-maxage=20, must-revalidate", header())
+	media.until = now.Add(time.Hour)
+	assert.Equal(t, "public, max-age=0, s-maxage=60, must-revalidate", header())
+	media.from, media.until = now.Add(-time.Hour), time.Time{}
+	assert.Equal(t, "public, max-age=0, s-maxage=60, must-revalidate", header(), "nor for good, as its time may be moved")
+}
+
+// A page made from content is held no longer than until its content next
+// changes by the clock, and never for good.
+func TestPages_NoCacheOutlivesTheNextTime(t *testing.T) {
+	h := newHarness(Deps{})
+	now := time.Unix(1800000000, 0)
+	h.gateway.deps.Now = func() time.Time { return now }
+	rel := baseRelease(h)
+	h.mapHost(rel)
+	route := h.store.hosts[testSiteHost]
+	route.SharedCacheSeconds = 60
+	for left, want := range map[time.Duration]string{
+		0: cacheRevalidate, -time.Minute: cacheRevalidate, 500 * time.Millisecond: cacheRevalidate,
+		7 * time.Second: "public, max-age=0, s-maxage=7, must-revalidate", time.Hour: "public, max-age=0, s-maxage=60, must-revalidate",
+	} {
+		route.ContentUntil = now.Add(left)
+		h.gateway.Invalidate("")
+		assert.Equal(t, want, h.get(testSiteHost, "/").Header().Get(hdrCache), left.String())
+	}
+
+	for storedIn, want := range map[string]string{"": cacheImmutable, site.RenderPrefix + "render_1": cacheRevalidate} {
+		w := httptest.NewRecorder()
+		f := site.File{Path: "posts/launch.3f2a9c1b.css", SHA256: "x", ContentType: ctHTML, StoredIn: storedIn}
+		h.objects.bodies[objectName(h.gateway.deps.Bucket, sitepath.ObjectKey(testSiteID, f, ""))] = []byte("x")
+		h.gateway.serveFile(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody),
+			&site.Route{SiteID: testSiteID}, f, http.StatusOK)
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, want, w.Header().Get(hdrCache), storedIn)
+	}
 }

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { apiFetch } from "@/api/portal/client";
 import { useFavorites, useRecents, type LibraryItem } from "@/api/portal/hooks/library";
 import { libraryItemPath } from "@/lib/libraryPath";
@@ -51,6 +52,7 @@ export function HomePage({ onNavigate }: Props) {
           note="Newest first"
           empty="Nothing opened yet. Assets and collections you open appear here."
           loading={recents.isLoading}
+          onRetry={retryOf(recents)}
           items={(recents.data ?? []).map((it) => ({
             key: `${it.kind}:${it.id}`,
             label: it.name,
@@ -64,6 +66,7 @@ export function HomePage({ onNavigate }: Props) {
           title="Favorites"
           empty="Star an asset, collection or view to keep it here and in the sidebar."
           loading={favorites.isLoading}
+          onRetry={retryOf(favorites)}
           items={(favorites.data ?? []).map((it: LibraryItem) => ({
             key: `${it.kind}:${it.id}`,
             label: it.name,
@@ -80,6 +83,7 @@ export function HomePage({ onNavigate }: Props) {
           link={{ label: "Inbox", path: "/feedback#waiting" }}
           empty="Nothing is waiting on you."
           loading={waiting.isLoading}
+          onRetry={retryOf(waiting)}
           items={shown.map((e: WaitingEntry) => ({
             key: `${e.kind}:${e.id}`,
             label: e.title,
@@ -114,6 +118,7 @@ function DraftsSection({ onNavigate }: Props) {
       link={{ label: "All drafts in Assets", path: "/assets" }}
       empty="No drafts. Set an asset's status to Draft to list it here."
       loading={drafts.isLoading}
+      onRetry={retryOf(drafts)}
       items={(drafts.data?.data ?? []).map((a) => ({ key: a.id, label: a.name, badge: "Draft", path: `/assets/${a.id}` }))}
       onNavigate={onNavigate}
     />
@@ -141,12 +146,18 @@ interface Row {
   path: string;
 }
 
+/** retryOf is the retry of a list that did not load, or undefined for one that did. */
+function retryOf(q: { isError: boolean; data?: unknown; refetch: () => unknown }): (() => void) | undefined {
+  return q.isError && q.data === undefined ? () => void q.refetch() : undefined;
+}
+
 function HomeSection({
   title,
   note,
   link,
   empty,
   loading,
+  onRetry,
   items,
   more,
   count,
@@ -159,6 +170,8 @@ function HomeSection({
   link?: { label: string; path: string };
   empty: string;
   loading: boolean;
+  /** Set when the list did not load, so whether it is empty is not known (#3545). */
+  onRetry?: () => void;
   items: Row[];
   /** A last line linking to the rest, when the list shows only some. */
   more?: { label: string; path: string };
@@ -178,7 +191,8 @@ function HomeSection({
           </button>
         )}
       </div>
-      {!loading && items.length === 0 && (
+      {onRetry && <LoadFailed className="py-4" title={`${title} could not be loaded`} onRetry={onRetry} />}
+      {!onRetry && !loading && items.length === 0 && (
         <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">{empty}</p>
       )}
       <ul className="flex flex-col">

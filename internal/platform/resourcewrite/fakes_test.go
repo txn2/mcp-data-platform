@@ -208,6 +208,7 @@ func (m *memStore) Update(_ context.Context, id string, u resource.Update) error
 	if u.Index != nil {
 		r.IndexPolicy, r.IndexPolicyExplicit = *u.Index, true
 	}
+	r.VisibleFrom, r.VisibleUntil = u.Times.Over(r.VisibleFrom, r.VisibleUntil)
 	return nil
 }
 
