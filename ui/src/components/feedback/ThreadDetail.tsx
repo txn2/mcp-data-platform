@@ -21,6 +21,7 @@ import { CaptureInsightPanel } from "./thread/CaptureInsightPanel";
 import { KnowledgeChainPanel } from "./thread/KnowledgeChainPanel";
 import { ReplyComposer } from "./thread/ReplyComposer";
 import { StatusMenu, undoableStatusEvent } from "./thread/StatusMenu";
+import { DeleteThreadDialog } from "./thread/DeleteThreadDialog";
 import { ThreadHeader, ThreadSubject } from "./thread/ThreadHeader";
 import { ThreadTimeline } from "./thread/ThreadTimeline";
 import { ValidationPanel } from "./thread/ValidationPanel";
@@ -218,6 +219,7 @@ export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, 
   useMarkReadAbout(thread ? threadId : undefined);
   const { data: events, isLoading } = useThreadEvents(threadId);
   const del = useDeleteThread();
+  const [askingDelete, setAskingDelete] = useState(false);
   const { isAuthor, mayModerate, mayChangeStatus, canApply } = useThreadPermissions(thread, canModerate);
   const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
   const status = useStatusChange(threadId, events, thread);
@@ -234,7 +236,7 @@ export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, 
         mayModerate={mayModerate}
         deleting={del.isPending}
         onBack={onBack}
-        onDelete={() => del.mutate(threadId, { onSuccess: onDeleted })}
+        onDelete={() => setAskingDelete(true)}
         statusControl={
           mayChangeStatus ? (
             <StatusMenu status={thread.status} disabled={status.update.isPending} onChange={status.change} />
@@ -243,10 +245,18 @@ export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, 
         sheet={sheet}
         onClose={onClose}
       />
-      {del.isError && (
-        <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
-          <AlertDescription>Failed to delete this thread.</AlertDescription>
-        </Alert>
+      {askingDelete && (
+        <DeleteThreadDialog
+          thread={thread}
+          events={events}
+          deleting={del.isPending}
+          failed={del.isError}
+          onClose={() => {
+            setAskingDelete(false);
+            del.reset();
+          }}
+          onConfirm={() => del.mutate(threadId, { onSuccess: onDeleted })}
+        />
       )}
       {status.undo.isError && (
         <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">

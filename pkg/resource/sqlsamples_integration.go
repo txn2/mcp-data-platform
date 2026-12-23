@@ -2,7 +2,9 @@
 
 package resource
 
-import "time"
+import (
+	"time"
+)
 
 // SQLSamples renders each statement this package assembles at run time, for the
 // gate that hands store SQL to a real PostgreSQL to parse and plan (#1512).
@@ -52,7 +54,9 @@ func SQLSamples() map[string]string {
 
 	name, desc := "Q4 report", "the quarterly numbers"
 	policy := "metadata"
+	now := time.Now()
 	update := Update{
+		Times:       timesChange{from: timeChange{set: true, at: &now}, until: timeChange{set: true}},
 		DisplayName: &name,
 		Description: &desc,
 		Tags:        []string{"finance", "q4"},

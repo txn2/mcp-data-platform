@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useReconciliation, useRepairTables } from "@/api/admin/hooks";
 import type { ReconcileOrphan, Reconciliation, RepairItem, RepairOutcome } from "@/api/admin/types";
 import { useTableConnections } from "@/api/tables/hooks";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
@@ -48,6 +49,7 @@ function Report({ connection }: { connection: string }) {
   const repair = useRepairTables();
   const [chosen, setChosen] = useState<Record<string, RepairItem>>({});
   const [outcomes, setOutcomes] = useState<RepairOutcome[]>([]);
+  const [asking, setAsking] = useState(false);
 
   if (isLoading) {
     return (
@@ -72,7 +74,8 @@ function Report({ connection }: { connection: string }) {
       return next;
     });
   const items = Object.values(chosen);
-  const submit = () =>
+  const submit = () => {
+    setAsking(false);
     repair.mutate(
       { connection, repair: items },
       {
@@ -82,6 +85,7 @@ function Report({ connection }: { connection: string }) {
         },
       },
     );
+  };
 
   return (
     <div className="space-y-4">
@@ -102,11 +106,43 @@ function Report({ connection }: { connection: string }) {
         </Alert>
       )}
       <div className="flex justify-end">
-        <Button type="button" onClick={submit} disabled={items.length === 0 || repair.isPending}>
+        <Button type="button" onClick={() => setAsking(true)} disabled={items.length === 0 || repair.isPending}>
           {repair.isPending ? "Repairing..." : "Repair selected"}
         </Button>
       </div>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        destructive
+        title={`Repair ${counted(items.length, "item")} in ${connection}?`}
+        description={<RepairSummary data={data} items={items} />}
+        confirmLabel={`Repair ${counted(items.length, "item")}`}
+        onConfirm={submit}
+      />
     </div>
+  );
+}
+
+const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** RepairSummary names each table a repair drops and each registration it removes (#3550). */
+function RepairSummary({ data, items }: { data: Reconciliation; items: RepairItem[] }) {
+  const dropped = items.flatMap((i) => (i.action === "drop" && i.table ? [i.table] : []));
+  const forgotten = data.missing.filter((m) => items.some((i) => i.registration_id === m.registration.id)).map((m) => m.registration.table);
+  return (
+    <>
+      {dropped.length > 0 && <Named text={`${counted(dropped.length, "table")} ${dropped.length === 1 ? "is" : "are"} dropped`} names={dropped} />}
+      {forgotten.length > 0 && <Named text={`${counted(forgotten.length, "registration")} ${forgotten.length === 1 ? "is" : "are"} removed`} names={forgotten} />}
+      <span className="block">The files they read are not touched.</span>
+    </>
+  );
+}
+
+function Named({ text, names }: { text: string; names: string[] }) {
+  return (
+    <span className="block max-h-40 overflow-y-auto break-words">
+      {text}: <span className="font-mono text-xs">{names.join(", ")}</span>.
+    </span>
   );
 }
 

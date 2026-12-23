@@ -170,6 +170,25 @@ func (s *Service) List(ctx context.Context, actor sitesvc.Actor, ref string) ([]
 	return out, nil
 }
 
+// Names is the teams a site is shared with, for someone who manages it: each
+// by its project's name, or as a project's team to a reader who does not see
+// the project (#3256).
+func (s *Service) Names(ctx context.Context, actor sitesvc.Actor, ref string) ([]string, error) {
+	grants, err := s.List(ctx, actor, ref)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(grants))
+	for _, g := range grants {
+		if g.ProjectName == "" {
+			out = append(out, "a project's team")
+			continue
+		}
+		out = append(out, "the "+g.ProjectName+" team")
+	}
+	return out, nil
+}
+
 func view(ctx context.Context, projects Projects, actor sitesvc.Actor, st *site.Site, g teamgrant.Grant) Grant {
 	v := Grant{Grant: g, People: []string{}, Personas: []string{}}
 	if projects == nil {

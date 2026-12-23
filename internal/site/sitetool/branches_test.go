@@ -115,6 +115,36 @@ func TestHandle_Branches(t *testing.T) {
 	assert.Equal(t, map[string]any{"site": "second", "branch_of": siteName}, res.Meta[observability.MetaAuditResult])
 }
 
+// create with copy_of answers a separate site (#3256), its audit row naming
+// both; copy_of and branch_of together, and files with neither, are refused.
+func TestHandle_CopyOf(t *testing.T) {
+	const name = "spring-fair"
+	f := newFixture()
+	createSite(t, f)
+	publishTo(t, f, site.EnvDev)
+	in := Input{Command: CmdCreate, Name: name, CopyOf: siteName}
+	assert.Contains(t, refusal(t, f, admin(), in), "no branches of sites")
+	f.tool.Branches = &sitebranch.Service{Sites: f.tool.Service, Store: branchStore{f.store}}
+	f.tool.Service.Store = branchStore{f.store}
+
+	both := refusal(t, f, admin(), Input{Command: CmdCreate, Name: name, CopyOf: siteName, BranchOf: siteName})
+	assert.Contains(t, both, "copy_of")
+	assert.Contains(t, both, "branch_of")
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdCreate, Name: name, Files: files("a.html")}), "only with copy_of")
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdCreate, Name: name, CopyOf: siteName, From: "stage"}), "prod or dev")
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdCreate, Name: name, CopyOf: siteName, Files: []File{{Path: "a.html"}}}), "a.html")
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdCreate, Name: name, CopyOf: siteName, Files: []File{{Path: "a.html", ContentRef: "mcp:resource:x"}}}), "no managed resources")
+	assert.Len(t, f.store.sites, 1, "a refused copy leaves no site")
+
+	in.Files = files("extra.html")
+	res := handled(t, f, in)
+	assert.Equal(t, map[string]any{"site": name, "copy_of": siteName, "start_release": 1}, res.Meta[observability.MetaAuditResult])
+	said := text(t, res)
+	assert.Contains(t, said, `"not_copied":[]`)
+	assert.Contains(t, said, `"release":2`)
+	assert.Contains(t, said, "do not reach the other")
+}
+
 func TestWithFacts(t *testing.T) {
 	assert.Nil(t, withFacts(nil, &sitebranch.Closed{}))
 	res := &mcp.CallToolResult{}

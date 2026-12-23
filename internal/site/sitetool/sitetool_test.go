@@ -1684,3 +1684,9 @@ func TestDNSInstructionsFilledForTheDomain(t *testing.T) {
 	require.True(t, ok, "%v", per)
 	assert.Equal(t, "Create an A record named shop in client.example.", shop["dns_instructions"])
 }
+
+// Every session that lists its tools reads the description, so it is held to
+// 10 KiB (#3082): a new command's text takes the place of some that was there.
+func TestTheDescriptionIsWithinItsLimit(t *testing.T) {
+	assert.LessOrEqual(t, len(description), 10<<10)
+}

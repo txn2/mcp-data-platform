@@ -17,7 +17,7 @@ import (
 // createSteps is each statement a new work item makes, in order.
 var createSteps = []string{
 	"BEGIN", qLockEpic, qEpicState, qNext, "INSERT INTO portal_knowledge_pages", "INSERT INTO portal_knowledge_page_versions", "INSERT INTO project_work",
-	"INSERT INTO item_attribute_groups", qValue, qClear, qClear, qClear, qClear, qClear, qEvent, "COMMIT",
+	"INSERT INTO item_attribute_groups", qValue, qEvent, "COMMIT",
 }
 
 // expectUntil expects createSteps up to the one at fail, which fails.
@@ -48,7 +48,7 @@ func expectStep(mock sqlmock.Sqlmock, step string, err error) {
 			e.WillReturnError(err)
 			return
 		}
-		e.WillReturnRows(sqlmock.NewRows([]string{"status", "open"}).AddRow("ato_epic_active", 0))
+		e.WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("ato_epic_active"))
 	case qNext:
 		e := mock.ExpectQuery(qNext)
 		if err != nil {

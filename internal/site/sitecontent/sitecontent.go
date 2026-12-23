@@ -48,6 +48,7 @@ type Store interface {
 	SaveRender(ctx context.Context, r sitestore.Render) error
 	RenderState(ctx context.Context, id string, state any) ([]site.File, bool, error)
 	SetRender(ctx context.Context, e sitestore.ContentEnvironment, r site.Rendering) (bool, error)
+	SetContentNext(ctx context.Context, e sitestore.ContentEnvironment, next *time.Time) error
 	ExpireRenders(ctx context.Context) ([]string, error)
 	RenderedFiles(ctx context.Context, siteID string) ([]site.File, error)
 	Release(ctx context.Context, siteID string, number int) (*site.Release, error)
@@ -78,6 +79,8 @@ type Renderer struct {
 type record struct {
 	Stamp string `json:"stamp"`
 	Body  []byte `json:"body"`
+	// Until is when it stops being shown (#3253), nil for never.
+	Until *time.Time `json:"until,omitempty"`
 }
 
 // state is what a render was made from, kept for the next.
@@ -104,6 +107,13 @@ type folder struct {
 	// content is whether any folder is content.
 	content bool
 	stamp   string
+	// hidden are the paths a file stands at that is not shown now (#3253),
+	// next when what is shown next changes by the clock, and due that time on
+	// this replica's clock. at is the database's when the files were read.
+	hidden map[string]bool
+	next   *time.Time
+	due    time.Time
+	at     time.Time
 	// conflict is why what they hold cannot be rendered at all.
 	conflict error
 }
@@ -129,7 +139,7 @@ func (r *Renderer) list(ctx context.Context, siteID, env string) (*folder, error
 	if err != nil {
 		return nil, err
 	}
-	out := &folder{files: map[string]sitestore.ContentFile{}, mounts: mounts}
+	out := &folder{files: map[string]sitestore.ContentFile{}, hidden: map[string]bool{}, mounts: mounts}
 	sum := sha256.New()
 	_, _ = fmt.Fprintln(sum, mountsKey(mounts))
 	for _, m := range mounts {
@@ -144,6 +154,11 @@ func (r *Renderer) list(ctx context.Context, siteID, env string) (*folder, error
 		for _, f := range files {
 			at := path.Join(siterender.RecordDir(f.Collection), f.Name)
 			if clean, err := sitepath.CleanPath(at); err != nil || clean != at || !siterender.IsContentRecord(f.Collection+"/"+f.Name) {
+				continue
+			}
+			out.at = f.At
+			out.read(at, f)
+			if f.Hidden {
 				continue
 			}
 			if _, taken := out.files[at]; taken {
@@ -190,7 +205,7 @@ func (r *Renderer) read(ctx context.Context, f *folder, paths []string) (recs ma
 	out := make(map[string]record, len(paths))
 	for i, p := range paths {
 		if _, bad := failed[p]; !bad {
-			out[p] = record{Stamp: f.files[p].Stamp, Body: bodies[i]}
+			out[p] = record{Stamp: f.files[p].Stamp, Body: bodies[i], Until: f.files[p].Until}
 		}
 	}
 	return out, failed, nil
@@ -224,7 +239,7 @@ func remaining(f *folder, s state) (good map[string]record, failed map[string]fa
 		}
 	}
 	for p, bad := range s.Failed {
-		if f.files[p].Stamp == bad.Stamp {
+		if file, there := f.files[p]; there && file.Stamp == bad.Stamp {
 			failed[p] = bad
 		}
 	}
@@ -418,7 +433,7 @@ func (r *Renderer) save(ctx context.Context, j *job, res *result, good map[strin
 	if err != nil {
 		return site.Rendering{}, err
 	}
-	return site.Rendering{ID: res.id, Stamp: j.folder.stamp, Failures: failuresOf(failed)}, nil
+	return site.Rendering{ID: res.id, Stamp: j.folder.stamp, Failures: failuresOf(failed), Next: j.folder.next}, nil
 }
 
 func failuresOf(failed map[string]failure) []site.ContentFailure {
@@ -429,28 +444,26 @@ func failuresOf(failed map[string]failure) []site.ContentFailure {
 	return out
 }
 
-// reconcile brings one environment up to date with its content.
-func (r *Renderer) reconcile(ctx context.Context, e sitestore.ContentEnvironment) error {
+// reconcile brings one environment up to date with its content, and is when
+// its records next change by the clock, zero for never.
+func (r *Renderer) reconcile(ctx context.Context, e sitestore.ContentEnvironment) (time.Time, error) {
 	f, err := r.list(ctx, e.SiteID, e.Name)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	switch {
 	case !f.content:
-		return r.serve(ctx, e, site.Rendering{})
+		return time.Time{}, r.serve(ctx, e, site.Rendering{})
+	case f.stamp == e.Stamp && sameTime(f.next, e.Next):
+		return f.due, nil
 	case f.stamp == e.Stamp:
-		return nil
+		return f.due, r.Store.SetContentNext(ctx, e, f.next)
 	}
 	out, err := r.rendered(ctx, e, f)
-	if bad, ok := errors.AsType[*siterender.RenderError](err); ok {
-		// Nothing of the change could be shown: what is served stays.
-		out, err = site.Rendering{ID: e.RenderID, Failures: asFailures(bad)}, nil
-	}
 	if err != nil {
-		return err
+		return f.due, r.failed(ctx, e, f, err)
 	}
-	out.Stamp = f.stamp
-	return r.serve(ctx, e, out)
+	return f.due, r.serve(ctx, e, out)
 }
 
 // rendered is the environment rendered with what its content folders hold, a
@@ -493,6 +506,7 @@ func (r *Renderer) rendered(ctx context.Context, e sitestore.ContentEnvironment,
 		return site.Rendering{}, err
 	}
 	out, err := r.save(ctx, job, res, good, failed)
+	_, out.Hid = f.ended(cur.state)
 	slog.InfoContext(ctx, "sites: rendered pages from content", "site", e.Site, "environment", e.Name, "changed", len(changed),
 		"records", len(good), "written", res.written, "failed", len(failed), "duration", time.Since(started))
 	return out, err

@@ -95,6 +95,11 @@ type API struct {
 	// key is issued to: a bearer token is short-lived and may be held by an
 	// application, and a key it minted would outlive it. Nil issues none.
 	FromSession func(*http.Request) bool
+	// Verified reports whether the identity provider said the caller's
+	// address is verified. A key issued without that gains nothing assigned to
+	// the person in the platform, as their sign-in did not (#3561). Nil reads
+	// as not verified.
+	Verified func(*http.Request) bool
 	// Settle writes the caller's sign-in record before a key is bound to it.
 	// The record is otherwise written in the background, and a key issued in
 	// the moments after signing in was refused as bound to nobody (#2279).
@@ -251,6 +256,8 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		UserEmail:   email,
 		ExpiresAt:   expiresAt,
 		CreatedBy:   email,
+
+		UnverifiedAddress: a.Verified == nil || !a.Verified(r),
 	})
 	if err != nil {
 		writeIssueError(w, name, err)

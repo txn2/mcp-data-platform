@@ -117,6 +117,10 @@ type Deps struct {
 	// Usage supplies audit-derived read counts for the detail read. Absent when
 	// audit is disabled, which leaves the usage field off the response.
 	Usage UsageReader
+	// OnSites is the sites that make pages from a file (#3253), nil when none
+	// does, naming only the ones the caller can open. Absent on a deployment
+	// with no sites, which leaves the field off the detail read.
+	OnSites func(ctx context.Context, claims *Claims, res *Resource) (names []string, others bool, err error)
 	// MoveRecorder audits a resource refiled into another library. Absent when
 	// audit is disabled, which silences the event without affecting the move.
 	MoveRecorder MoveRecorder
@@ -273,6 +277,8 @@ type createInput struct {
 	// index is how the uploader asks search to index the file (#2111); empty
 	// leaves it to the operator's rules.
 	index string
+	// times is when sites show the file (#3253).
+	times siteTimes
 }
 
 // validateCreateInput parses and validates the form fields for resource creation.
@@ -313,6 +319,11 @@ func validateCreateInput(fields url.Values) (*createInput, error) {
 		}
 	}
 
+	times := formTimes(fields)
+	if _, err := parseTimes(nil, times); err != nil {
+		return nil, err
+	}
+
 	return &createInput{
 		scope:       scope,
 		scopeID:     scopeID,
@@ -323,6 +334,7 @@ func validateCreateInput(fields url.Values) (*createInput, error) {
 
 		skipUnchanged: skipUnchanged,
 		index:         index,
+		times:         times,
 	}, nil
 }
 
@@ -629,6 +641,8 @@ type facetsResponse struct { //nolint:unused // swagger model
 // @Param        tags         formData  []string false  "Optional tags" collectionFormat(multi)
 // @Param        if_exists    formData  string  false  "What happens when this library, folder and filename already hold a resource: fail (the default) answers 409; skip_unchanged answers 200 with outcome unchanged when the bytes are the ones stored (nothing is written) and otherwise records them as that resource's next version (outcome revised), leaving its name, description and tags as they are"  Enums(fail, skip_unchanged)
 // @Param        index        formData  string  false  "How search indexes the file: full (its metadata and a prefix of its content), metadata (name, description, folder, filename and tags), or none (not in ranked search; listed in its folder and found through the folder's own entry). Absent applies the operator's resources.index rules. A rule's ceiling lowers a request above it"  Enums(full, metadata, none)
+// @Param        visible_from formData  string  false  "When a file a site makes a page from starts showing there, RFC 3339 with a zone; absent shows it at once"
+// @Param        visible_until formData string  false  "When it stops showing there, RFC 3339 with a zone, later than visible_from; absent never stops"
 // @Success      201  {object}  resource.createdResource
 // @Success      200  {object}  resource.createdResource
 // @Failure      400  {object}  resource.errorResponse
@@ -672,7 +686,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if input.skipUnchanged {
 		uri := BuildURI(schemeOf(h.deps), input.scope, input.scopeID, input.path, file.filename)
-		if h.reviseOccupant(w, r, claims, occupantUpload{uri: uri, file: file, limit: limit, index: input.index}) {
+		if h.reviseOccupant(w, r, claims, occupantUpload{uri: uri, file: file, limit: limit, index: input.index, times: input.times}) {
 			return
 		}
 	}
@@ -683,7 +697,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 		DisplayName: input.displayName, Description: input.description,
 		Tags:    input.tags,
 		Content: file.body, MIMEType: file.mimeType, DeclaredMIMEType: file.declaredMIMEType,
-		Index: input.index, Origin: indexpolicy.OriginUpload,
+		Index: input.index, Origin: indexpolicy.OriginUpload, VisibleFrom: input.times.From, VisibleUntil: input.times.Until,
 	})
 	if err != nil {
 		writeUploadError(w, err, limit)
@@ -862,7 +876,7 @@ func (h *Handler) writeFolderLevel(w http.ResponseWriter, r *http.Request, filte
 // @Security     BearerAuth
 // @Router       /resources/{id} [get]
 func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
-	res, _, ok := h.resolveReadable(w, r)
+	res, claims, ok := h.resolveReadable(w, r)
 	if !ok {
 		return
 	}
@@ -870,6 +884,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 	// path serves the admin table, which sorts on the stored last_read_at
 	// instead.
 	h.applyUsage(r.Context(), res)
+	h.applyOnSites(r.Context(), claims, res)
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -1012,6 +1027,10 @@ func UpdateFields(ctx context.Context, deps Deps, claims *Claims, res *Resource,
 		}
 		u.MIMEType = &retyped
 	}
+	var err error
+	if u.Times, err = parseTimes(res, u.siteTimes()); err != nil {
+		return err
+	}
 	if err := deps.Store.Update(ctx, res.ID, u); err != nil {
 		return fmt.Errorf("updating resource: %w", err)
 	}
@@ -1033,7 +1052,7 @@ func isInvalid(err error) bool {
 // handleUpdate handles PATCH /api/v1/resources/{id}.
 //
 // @Summary      Update resource
-// @Description  Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both. content_type changes the type the file is served as without new content; it is checked against the stored bytes and the file's name and needs the authority to change the file (#3025).
+// @Description  Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both. content_type changes the type the file is served as without new content; it is checked against the stored bytes and the file's name and needs the authority to change the file (#3025). visible_from and visible_until change when sites show the file (#3253): an ISO 8601 time with its zone, or an empty string to clear it; visible_until must be after visible_from. They need the authority to change the file, and change nothing about who opens it in Resources.
 // @Tags         Resources
 // @Accept       json
 // @Produce      json
@@ -1073,9 +1092,14 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// An editor share renames and describes a file; moving it, or changing
-	// what type it is served as (#3025), is its owner's (#2258).
-	if (u.Relocates() || u.MIMEType != nil) && !CanModifyResource(*claims, res) {
+	if _, err := parseTimes(res, u.siteTimes()); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// An editor share renames and describes a file; moving it, changing what
+	// type it is served as (#3025), or when sites show it (#3253), is its
+	// owner's (#2258).
+	if (u.Relocates() || u.MIMEType != nil || u.siteTimes().Named()) && !CanModifyResource(*claims, res) {
 		writeError(w, http.StatusForbidden, "insufficient permissions")
 		return
 	}
@@ -1086,6 +1110,9 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	vacated, ok := h.applyMove(w, r, claims, res, u)
 	if !ok {
 		return
+	}
+	if vacated != "" { // the times were written with the move
+		u.VisibleFrom, u.VisibleUntil = nil, nil
 	}
 	// The operator's rules are matched against where the file now is.
 	moved := *res
@@ -1142,7 +1169,7 @@ func (h *Handler) applyMove(w http.ResponseWriter, r *http.Request, claims *Clai
 	if !u.Relocates() {
 		return "", true
 	}
-	to := Destination{Scope: res.Scope, ScopeID: res.ScopeID, Path: res.Path}
+	to := Destination{Scope: res.Scope, ScopeID: res.ScopeID, Path: res.Path, VisibleFrom: u.VisibleFrom, VisibleUntil: u.VisibleUntil}
 	if u.Scope != nil {
 		to.Scope = *u.Scope
 		// A scope id on its own names no library, so it is read only alongside a
@@ -1168,7 +1195,7 @@ func (h *Handler) applyMove(w http.ResponseWriter, r *http.Request, claims *Clai
 	case IsMoveConflict(err):
 		writeError(w, http.StatusConflict, err.Error())
 		return "", false
-	case IsInvalidScope(err), IsInvalidPath(err):
+	case IsInvalidScope(err), IsInvalidPath(err), isInvalid(err):
 		writeError(w, http.StatusBadRequest, err.Error())
 		return "", false
 	default:

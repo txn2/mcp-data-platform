@@ -77,6 +77,21 @@ export function recordVisit(target: string, from: string, how: "push" | "replace
   window.history.pushState({ appNav: true, from, fromName: leftName() }, "", target);
 }
 
+/** HistoryEntry is one entry of the browser's history, as a page was shown at it. */
+export interface HistoryEntry {
+  href: string;
+  state: unknown;
+}
+
+/**
+ * returnToEntry puts a page back at its own entry after Back or Forward moved
+ * off it and the reader chose to stay (#3552). After a Back that is the
+ * history they had, less any entries forward of the page.
+ */
+export function returnToEntry(entry: HistoryEntry): void {
+  window.history.pushState(entry.state, "", entry.href);
+}
+
 /** placeName is the name the current page gave itself, for the entry navigated to next. */
 export function placeName(): string | undefined {
   return navState().placeName;

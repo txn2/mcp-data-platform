@@ -65,6 +65,10 @@ type APIKey struct {
 	// authenticates as that person: their subject, their address, and their
 	// roles unless Roles narrows them (#1759).
 	UserEmail string
+	// UnverifiedAddress marks a bound key issued from a sign-in whose address
+	// was not verified: it carries what its person signs in with and nothing
+	// assigned to them in the platform (#3561).
+	UnverifiedAddress bool
 	// Attributes are named values the key carries into every call as claims
 	// (#1846): a multi-tenant application's key names its tenant here, and a
 	// script parameter bound to caller.tenant takes its value from it, not

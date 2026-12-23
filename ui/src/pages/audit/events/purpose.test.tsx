@@ -11,7 +11,6 @@ vi.mock("@/api/admin/hooks", () => ({
 
 import { EventsTable } from "./EventsTable";
 import { EventDrawer } from "@/components/EventDrawer";
-import { toCSV } from "./exportEvents";
 
 const PURPOSE =
   "Checking whether order volume fell in the western region for the board deck.";
@@ -106,18 +105,5 @@ describe("purpose in the event drawer", () => {
   it("omits the section entirely when no purpose was stated", () => {
     render(<EventDrawer event={event({ purpose: "" })} onClose={vi.fn()} />);
     expect(screen.queryByText("Purpose")).toBeNull();
-  });
-});
-
-describe("purpose in the CSV export", () => {
-  it("is a quoted column, since it carries commas", () => {
-    const lines = toCSV([event()]).split("\n");
-    expect(lines).toHaveLength(2);
-    expect(lines[0]!.split(",")).toContain("purpose");
-    expect(lines[1]!).toContain(`"${PURPOSE}"`);
-  });
-
-  it("exports an empty quoted field when none was stated", () => {
-    expect(toCSV([event({ purpose: undefined })])).toContain(',"",');
   });
 });

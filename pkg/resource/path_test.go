@@ -50,10 +50,10 @@ func TestValidatePathNamesTheRuleItRefusesOn(t *testing.T) {
 		{"a bare dot", "data/./shows", "relative segment"},
 		{"too deep", "a/b/c/d/e/f/g/h/i", "folders deep"},
 		{"too long overall", strings.TrimSuffix(strings.Repeat(strings.Repeat("a", 31)+"/", 8), "/"), "exceeds 200 characters"},
-		{"an uppercase segment", "data/Shows", `"Shows" must match`},
-		{"a segment starting with a hyphen", "data/-2024", `"-2024" must match`},
-		{"an underscore", "data/media_manager", `"media_manager" must match`},
-		{"a segment too long", strings.Repeat("a", 32), "must match"},
+		{"an uppercase segment", "data/Shows", `"Shows" must be lowercase letters, digits and hyphens`},
+		{"a segment starting with a hyphen", "data/-2024", `"-2024" must be lowercase letters, digits and hyphens`},
+		{"an underscore", "data/media_manager", `"media_manager" must be lowercase letters, digits and hyphens`},
+		{"a segment too long", strings.Repeat("a", 32), "at most 31 characters"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

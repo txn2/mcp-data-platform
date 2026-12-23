@@ -20,6 +20,8 @@ func (h *Handler) registerAuditRoutes() {
 	auditapi.Register(h.mux, auditapi.Config{
 		Events:  h.deps.AuditQuerier,
 		Metrics: h.deps.AuditMetricsQuerier,
+		Audit:   h.deps.AuditLogger,
+		Author:  requestAuthor,
 	})
 	if h.deps.AuditQuerier == nil && h.deps.Config != nil &&
 		(h.deps.Config.Audit.Enabled == nil || *h.deps.Config.Audit.Enabled) {

@@ -3,6 +3,8 @@ package projectstore
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,8 +118,14 @@ func TestStore_ProjectRecord(t *testing.T) {
 
 // recorded expects one history row for a change, in the change's transaction.
 func recorded(mock sqlmock.Sqlmock, projectID, action string) {
+	recordedAll(mock, action, projectID)
+}
+
+// recordedAll expects one history row on each project for a change.
+func recordedAll(mock sqlmock.Sqlmock, action string, projectIDs ...string) {
 	some := sqlmock.AnyArg()
-	mock.ExpectExec("INSERT INTO project_events").WithArgs(projectID, action, some, some, some, some, some, some, some).
+	actions := slices.Repeat([]string{action}, len(projectIDs))
+	mock.ExpectExec("INSERT INTO project_events").WithArgs(`{"`+strings.Join(projectIDs, `","`)+`"}`, `{"`+strings.Join(actions, `","`)+`"}`, some, some, some, some, some, some, some).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 }
 
@@ -182,14 +190,12 @@ func TestStore_TeamLinks(t *testing.T) {
 	assert.Len(t, rels, 1)
 	mock.ExpectBegin()
 	mock.ExpectQuery("INSERT INTO project_relations").WithArgs("prj_0", "prj_1", "x", "").WillReturnRows(sqlmock.NewRows([]string{"added"}).AddRow(true))
-	recorded(mock, "prj_1", "related")
-	recorded(mock, "prj_0", "related")
+	recordedAll(mock, "related", "prj_1", "prj_0")
 	mock.ExpectCommit()
 	require.NoError(t, s.Relate(ctx, project.Relation{A: "prj_1", B: "prj_0", Label: "x"}))
 	mock.ExpectBegin()
 	mock.ExpectExec("DELETE FROM project_relations").WithArgs("prj_0", "prj_1").WillReturnResult(sqlmock.NewResult(0, 1))
-	recorded(mock, "prj_1", "unrelated")
-	recorded(mock, "prj_0", "unrelated")
+	recordedAll(mock, "unrelated", "prj_1", "prj_0")
 	mock.ExpectCommit()
 	require.NoError(t, s.Unrelate(ctx, "prj_1", "prj_0", "priya@example.com"))
 	require.NoError(t, mock.ExpectationsWereMet())

@@ -46,6 +46,15 @@ type world struct {
 	mu      sync.Mutex
 	moved   bool
 	down    error
+	// from and until are when a file is shown (#3253), on now, the database's
+	// clock; hid is whether the last render forgot the tile, and next what the
+	// environment keeps.
+	from, until map[string]time.Time
+	now         time.Time
+	hid         bool
+	unreadable  error
+	saveErr     error
+	treesErr    error
 }
 
 func (w *world) ServedMedia(context.Context, string, string) ([]site.Mount, error) {
@@ -56,7 +65,17 @@ func (w *world) ContentFiles(context.Context, site.Mount) ([]sitestore.ContentFi
 	out := make([]sitestore.ContentFile, 0, len(w.folder))
 	for p, body := range w.folder {
 		collection, name, _ := strings.Cut(p, "/")
-		out = append(out, sitestore.ContentFile{Collection: collection, Name: name, Key: p, Size: int64(len(body)), Stamp: p + body})
+		f := sitestore.ContentFile{Collection: collection, Name: name, Key: p, Size: int64(len(body)), Stamp: p + body, At: w.now}
+		from, until := w.from[p], w.until[p]
+		switch {
+		case from.After(w.now):
+			f.Hidden, f.Next = true, &from
+		case !until.IsZero() && !until.After(w.now):
+			f.Hidden = true
+		case !until.IsZero():
+			f.Until, f.Next = &until, &until
+		}
+		out = append(out, f)
 	}
 	slices.SortFunc(out, func(a, b sitestore.ContentFile) int { return strings.Compare(a.Key, b.Key) })
 	return out, nil
@@ -67,6 +86,9 @@ func (w *world) ContentEnvironments(context.Context) ([]sitestore.ContentEnviron
 }
 
 func (w *world) SaveRender(_ context.Context, r sitestore.Render) error {
+	if w.saveErr != nil {
+		return w.saveErr
+	}
 	w.renders[r.ID] = r
 	return nil
 }
@@ -85,8 +107,13 @@ func (w *world) SetRender(_ context.Context, _ sitestore.ContentEnvironment, r s
 	if w.moved {
 		return false, nil
 	}
-	w.env.RenderID, w.env.Stamp, w.failed = r.ID, r.Stamp, r.Failures
+	w.env.RenderID, w.env.Stamp, w.env.Next, w.failed, w.hid = r.ID, r.Stamp, r.Next, r.Failures, r.Hid
 	return true, nil
+}
+
+func (w *world) SetContentNext(_ context.Context, _ sitestore.ContentEnvironment, next *time.Time) error {
+	w.env.Next = next
+	return w.down
 }
 
 func (w *world) ExpireRenders(context.Context) ([]string, error) {
@@ -111,7 +138,7 @@ func (w *world) RenderedFiles(context.Context, string) ([]site.File, error) {
 func (w *world) Release(context.Context, string, int) (*site.Release, error) { return w.release, nil }
 
 func (w *world) Trees(context.Context, string, string, *site.Release) (sitesvc.ReleaseTrees, error) {
-	return w.trees, nil
+	return w.trees, w.treesErr
 }
 
 func (*world) RenderTree(ctx context.Context, fsys fs.FS, opts siterender.Options, sink siterender.Sink, _ func(string)) (*siterender.Index, error) {
@@ -175,12 +202,13 @@ func newWorld(tb testing.TB) *world {
 	w := &world{
 		t: tb, env: sitestore.ContentEnvironment{SiteID: "s1", Site: "news", Name: "prod", Release: 1},
 		mounts:  []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "news", Content: true}, {Prefix: "/media/", Scope: "global", Folder: "media"}},
-		renders: map[string]sitestore.Render{}, objects: map[string]string{}, ages: map[string]time.Time{}, release: &site.Release{Number: 1, Rendered: true},
+		renders: map[string]sitestore.Render{}, objects: map[string]string{}, ages: map[string]time.Time{}, from: map[string]time.Time{}, until: map[string]time.Time{},
+		now: time.Date(2027, 3, 1, 8, 0, 0, 0, time.UTC), release: &site.Release{Number: 1, Rendered: true},
 		folder: map[string]string{"posts/a.json": `{"title":"Alpha","price":4,"size":2}`, "posts/b.json": `{"title":"Beta","price":4,"size":2}`},
 	}
 	w.r = &Renderer{
 		Store: w, Service: w, Objects: w, MaxFiles: func() int { return 1000 },
-		Read: func(_ context.Context, key string) ([]byte, error) { return []byte(w.folder[key]), nil },
+		Read: func(_ context.Context, key string) ([]byte, error) { return []byte(w.folder[key]), w.unreadable },
 	}
 	w.publish(site1)
 	return w

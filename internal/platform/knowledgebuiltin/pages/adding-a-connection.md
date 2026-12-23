@@ -79,6 +79,26 @@ provider's `authorization_url`. After the sign-in the provider returns to the
 platform, which keeps the refresh token, encrypted, and refreshes it from then
 on.
 
+An `mcp` server usually needs no client id or secret. Save the connection with
+`oauth_registration: automatic` and only the server's address; the platform
+finds the sign-in service from it and registers itself there:
+
+```
+PUT /api/v1/admin/connection-instances/mcp/vendor-tools
+{"description": "Vendor tools for the support team",
+ "config": {"endpoint": "https://tools.example.com/mcp", "auth_mode": "oauth",
+            "oauth_grant": "authorization_code", "oauth_registration": "automatic"}}
+```
+
+Then a person signs in as above. In the portal this is **Register
+automatically**, the choice a new connection starts with. A server that
+registers nobody is refused when you save: register the platform there
+yourself, and enter the client id and secret. If the server stops accepting the
+client, the connection says **Needs a new registration**: choose **Register
+again**, or call `POST /api/v1/admin/connections/mcp/{name}/register-oauth`,
+then sign in once more. Saving a changed address registers with the new server
+by itself, and needs a new sign-in too.
+
 ## 5. Test it
 
 ```
@@ -106,4 +126,5 @@ what a persona reaches as you edit it.
 | `400` "invalid <key>" | The value is not one the key takes; the schema lists the allowed values. |
 | `200` with a warning naming a key | The key is not read: remove it, or move its value to the key named. |
 | `409` "declared in the platform configuration file" | The configuration file owns that connection; edit it there. |
+| `oauth_registration: automatic` is refused | The answer says why: the server registers nobody, or its sign-in details cannot be trusted. Leave the key out and enter a client id and secret. |
 | Test fails after a save | Read the upstream's answer in the test result; fix the host, credential or sign-in. |

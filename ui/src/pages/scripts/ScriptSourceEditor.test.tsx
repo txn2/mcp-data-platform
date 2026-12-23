@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import type { ScriptContract, ScriptParam } from "@/api/portal/hooks/scripts";
 import { ApiError } from "@/api/portal/client";
+import { confirmLeave, hasUnsavedChanges } from "@/lib/navigationGuard";
 import { ScriptSourceEditor } from "./ScriptSourceEditor";
 
 // The editor's own behaviour is what matters here: what a save submits, and
@@ -152,6 +153,24 @@ describe("ScriptSourceEditor: what it opens", () => {
 });
 
 describe("ScriptSourceEditor: saving", () => {
+  it("asks before unsaved code is lost, and not once it is saved or reverted (#3552)", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderEditor();
+    expect(hasUnsavedChanges()).toBe(false);
+    const type = (value: string) => fireEvent.change(screen.getByLabelText("Source text"), { target: { value } });
+    type("print(1)\n");
+    expect(confirmLeave()).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Revert" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    type("print(2)\n");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const { onSuccess } = save.mock.calls[0]![1] as { onSuccess: (r: unknown) => void };
+    act(() => onSuccess({ applied: false, message: "saved" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    confirm.mockRestore();
+  });
+
   it("offers nothing to save until the code changes", () => {
     renderEditor();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();

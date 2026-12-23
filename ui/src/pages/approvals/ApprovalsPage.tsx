@@ -1,14 +1,15 @@
 import { useSite, useSiteCompare, type Site } from "@/api/portal/hooks/sites";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useApproval,
-  useApprovals,
+  useApprovalPage,
   useRecentCalls,
   type ApprovalKind,
   type ApprovalRequest,
   type ApprovalStatus,
   type RecentCall,
 } from "@/api/portal/hooks/approvals";
+import { Pager } from "@/components/patterns/Pager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import {
   StatusBadges,
   fromAgent,
 } from "./ApprovalViews";
+import { APPROVAL_KINDS } from "./approvalKinds";
 import { ApplicationAccessRequest, ApplicationIdentityRequest, ReleaseMoveRequest, RenameRequest } from "./ApplicationRequests";
 import { SiteFolderRequest } from "./SiteFolderRequest";
 import { FileRequest } from "./FileRequest";
@@ -49,15 +51,7 @@ const FILTERS: { value: ApprovalStatus | ""; label: string }[] = [
   { value: "expired", label: APPROVAL_STATUS_LABEL.expired },
 ];
 
-const KINDS: { value: ApprovalKind | ""; label: string }[] = [
-  { value: "", label: "All types" },
-  { value: "call", label: "Calls" },
-  { value: "plan", label: "Plans" },
-  { value: "file", label: "File versions" },
-  { value: "handler_version", label: "Handler versions" },
-  { value: "form", label: "Forms" },
-  { value: "site", label: "Sites" },
-];
+const PER_PAGE = 25;
 
 export function ApprovalsPage({ onNavigate }: { onNavigate: (path: string) => void }) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
@@ -100,44 +94,76 @@ function isNothingPending(status: string, kind: string, data?: ApprovalRequest[]
   return status === "pending" && kind === "" && data?.length === 0;
 }
 
+/** Choice is one filter of the list: its label and a select. */
+function Choice({ id, label, value, options, onChange }: {
+  id: string;
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
+      <select id={id} className="h-8 rounded-md border bg-background px-2 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.label} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+/** useRequestPage is one page of the requests a status and a type keep (#3556). */
+function useRequestPage(status: ApprovalStatus | "", kind: ApprovalKind | "") {
+  const [page, setPage] = useState(1);
+  const { data, isLoading, error } = useApprovalPage({ status, kind, page, perPage: PER_PAGE });
+  const total = data?.total ?? 0;
+  // Deciding the last request of the last page leaves that page empty: the
+  // list goes to the page that is last now.
+  const last = Math.max(1, Math.ceil(total / PER_PAGE));
+  useEffect(() => {
+    if (data && page > last) setPage(last);
+  }, [data, page, last]);
+  return { requests: data?.requests, total, page, setPage, isLoading, error };
+}
+
 function RequestList({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate: (path: string) => void }) {
   const [status, setStatus] = useState<ApprovalStatus | "">("pending");
   const [kind, setKind] = useState<ApprovalKind | "">("");
-  const { data, isLoading, error } = useApprovals({ status, kind });
-  const nothingPending = isNothingPending(status, kind, data);
+  const { requests, total, page, setPage, isLoading, error } = useRequestPage(status, kind);
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Label htmlFor="approval-status" className="text-xs text-muted-foreground">
-          Status
-        </Label>
-        <select
+      <div className="flex flex-wrap items-center gap-2">
+        <Choice
           id="approval-status"
-          className="h-8 rounded-md border bg-background px-2 text-sm"
+          label="Status"
           value={status}
-          onChange={(e) => setStatus(e.target.value as ApprovalStatus | "")}
-        >
-          {FILTERS.map((f) => (
-            <option key={f.label} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-        <Label htmlFor="approval-kind" className="text-xs text-muted-foreground">
-          Type
-        </Label>
-        <select
+          options={FILTERS}
+          onChange={(v) => {
+            setStatus(v as ApprovalStatus | "");
+            setPage(1);
+          }}
+        />
+        <Choice
           id="approval-kind"
-          className="h-8 rounded-md border bg-background px-2 text-sm"
+          label="Type"
           value={kind}
-          onChange={(e) => setKind(e.target.value as ApprovalKind | "")}
-        >
-          {KINDS.map((k) => (
-            <option key={k.label} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
+          options={APPROVAL_KINDS}
+          onChange={(v) => {
+            setKind(v as ApprovalKind | "");
+            setPage(1);
+          }}
+        />
+        {total > 0 && (
+          <span className="ml-auto text-sm tabular-nums text-muted-foreground" data-testid="approvals-total">
+            {total.toLocaleString()} {total === 1 ? "request" : "requests"}
+          </span>
+        )}
       </div>
       {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
       {error && (
@@ -145,17 +171,23 @@ function RequestList({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate: (p
           <AlertDescription>The requests could not be read.</AlertDescription>
         </Alert>
       )}
-      {nothingPending && <NothingPending onNavigate={onNavigate} />}
-      {data && data.length === 0 && !nothingPending && <p className="text-sm text-muted-foreground">No requests.</p>}
+      {requests && total === 0 && <NoRequests waiting={isNothingPending(status, kind, requests)} onNavigate={onNavigate} />}
       <ul className="space-y-3">
-        {(data ?? []).map((r) => (
+        {(requests ?? []).map((r) => (
           <li key={r.id}>
             <RequestCard request={r} isAdmin={isAdmin} onNavigate={onNavigate} />
           </li>
         ))}
       </ul>
+      {total > PER_PAGE && <Pager page={page} perPage={PER_PAGE} total={total} onPage={setPage} />}
     </div>
   );
+}
+
+/** NoRequests is a list nothing matches: with nothing waiting, what was decided recently. */
+function NoRequests({ waiting, onNavigate }: { waiting: boolean; onNavigate: (path: string) => void }) {
+  if (waiting) return <NothingPending onNavigate={onNavigate} />;
+  return <p className="text-sm text-muted-foreground">No requests.</p>;
 }
 
 /** StatusBadges are the request's status and whether its asker approved it. */

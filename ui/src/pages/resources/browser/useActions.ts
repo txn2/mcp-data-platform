@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Resource } from "@/api/resources/types";
 import { displayPath, type ResourceRoot } from "../scopes";
+import { folderName } from "../parts/pathRules";
 import { joinPath, parentPath } from "../parts/tree";
 import {
   createFolder,
@@ -66,8 +67,8 @@ export function useActions(
   /** Renames a row inline: a file's name, or a folder's last segment. */
   const rename = useCallback(
     async (entry: Entry, name: string): Promise<string | null> => {
-      const clean = name.trim().split("/").join("-");
-      if (!clean || clean === entry.name) return null;
+      const clean = entry.kind === "file" ? name.trim().split("/").join("-") : folderName(name);
+      if (!clean || clean === entry.name || name === entry.name) return null;
       try {
         if (entry.kind === "file") {
           await renameFile(entry.resource.id, clean);
@@ -88,7 +89,7 @@ export function useActions(
   /** Creates an empty folder in the folder in view. */
   const create = useCallback(
     async (at: string, name: string): Promise<string | null> => {
-      const clean = name.trim().split("/").join("-");
+      const clean = folderName(name);
       if (!clean) return null;
       try {
         await createFolder(root, joinPath(at, clean));

@@ -6,7 +6,7 @@ import {
   useDeleteCollection,
   useUpdateCollectionConfig,
 } from "@/api/portal/hooks";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DeleteToTrashDialog } from "@/components/DeleteToTrashDialog";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
@@ -139,19 +139,13 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
         onOpenChange={setShareOpen}
       />
 
-      <ConfirmDialog
+      <DeleteToTrashDialog
+        kind="collection"
+        name={coll.name}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete collection"
-        description={
-          <>
-            Deleting <span className="font-medium">{coll.name}</span> cannot be undone. The assets
-            inside it are not deleted.
-          </>
-        }
-        confirmLabel="Delete"
-        destructive
-        loading={deleteMutation.isPending}
+        deleting={deleteMutation.isPending}
+        error={deleteMutation.error}
         onConfirm={confirmDelete}
       />
     </div>

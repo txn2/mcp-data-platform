@@ -2,9 +2,9 @@
 
 package acceptance
 
-// Acceptance for #2902: roles assigned to a person in Admin > Users. A person
-// whose personas are assigned in the platform presents only those personas'
-// roles, so before this an automation granted to a role could not reach them.
+// Acceptance for #2902: roles assigned to a person in Admin > Users, so an
+// automation granted to a role their identity provider does not send can
+// reach them.
 //
 // Each criterion signs a Keycloak person in (org2882's personas, #2269's
 // people) and changes their roles through the admin API while they stay
@@ -98,8 +98,8 @@ func assignedRoles2902(detail map[string]any) []string {
 }
 
 // A person whose persona is assigned in the platform is given a role in
-// Admin > Users: the check names the automation granted to it and says their
-// personas are assigned; on their next request, with no new sign-in, they
+// Admin > Users: the check names the automation granted to it and says
+// personas are assigned to them; on their next request, with no new sign-in, they
 // present the role beside their persona and run the automation, and their
 // persona is unchanged. Removing the role takes the automation away. Both
 // changes are audited.
@@ -110,7 +110,7 @@ func TestIssue2902_ARoleAssignedToAManagedPersonReachesWhatItIsGranted(t *testin
 	p := o.kcPerson2269("managed", true, o.salesRole)
 	s := signIn2290(t, p.email)
 	o.assign2269(p, o.csr)
-	awaitPersona2269(t, s, o.csr)
+	awaitPersona2269(t, s, o.both())
 	c := connectAs(t, s.idToken)
 	runs2902(t, c, id, http.StatusNotFound)
 
@@ -120,7 +120,7 @@ func TestIssue2902_ARoleAssignedToAManagedPersonReachesWhatItIsGranted(t *testin
 		t.Errorf("the check answered %d %v; want personas_assigned and the automation %s", status, check, name)
 	}
 	if personas, _ := check["personas"].([]any); len(personas) != 0 {
-		t.Errorf("the check names personas %v for a person whose personas are assigned", personas)
+		t.Errorf("the check names personas %v for a role no persona lists", personas)
 	}
 	if folders, _ := check["persona_folders"].([]any); len(folders) != 0 {
 		t.Errorf("the check names persona folders %v for a role no persona lists", folders)
@@ -131,15 +131,15 @@ func TestIssue2902_ARoleAssignedToAManagedPersonReachesWhatItIsGranted(t *testin
 	if status != http.StatusOK || !slices.Equal(assignedRoles2902(detail), []string{role}) {
 		t.Fatalf("assigning %s answered %d %v", role, status, detail)
 	}
-	if got := personaRefNames2882(detail["personas"]); !slices.Equal(got, []string{o.csr}) {
-		t.Errorf("after the role the person holds %v; want only the assigned %s", got, o.csr)
+	if got := personaRefNames2882(detail["personas"]); !slices.Equal(got, []string{o.sales, o.csr}) {
+		t.Errorf("after the role the person holds %v; want their role's %s and the assigned %s", got, o.sales, o.csr)
 	}
 	waitFor(t, p.email+" presenting "+role+" with no new sign-in", func() (bool, string) {
 		roles := meRoles2902(t, c)
 		return slices.Contains(roles, role), fmt.Sprint(roles)
 	})
-	if got := persona2269(t, s); got != o.csr {
-		t.Errorf("after the role the portal resolves %s; want %s", got, o.csr)
+	if got := persona2269(t, s); got != o.both() {
+		t.Errorf("after the role the portal resolves %s; want %s", got, o.both())
 	}
 	runs2902(t, c, id, http.StatusOK)
 	awaitAudit2269(t, start, "people.add_role", p.email, role)

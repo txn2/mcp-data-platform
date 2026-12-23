@@ -150,7 +150,7 @@ export function ResourceViewerPage({
       <DownloadStatus download={download} />
 
       {editing && (
-        <EditModal resource={resource} onClose={() => setEditing(false)} />
+        <EditModal resource={resource} canModify={canModify} onClose={() => setEditing(false)} />
       )}
 
       {deleting && (

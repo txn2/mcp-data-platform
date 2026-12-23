@@ -43,6 +43,11 @@ func (s *store) List(context.Context, approval.Filter) ([]approval.Request, erro
 	return out, nil
 }
 
+func (s *store) Count(ctx context.Context, f approval.Filter) (int, error) {
+	list, err := s.List(ctx, f)
+	return len(list), err
+}
+
 func (s *store) Decide(_ context.Context, id string, d approval.Decision) (*approval.Request, error) {
 	r, ok := s.rows[id]
 	if !ok {
@@ -147,7 +152,7 @@ func TestTool(t *testing.T) {
 
 	res = handle(as("jane@example.com", false, middleware.SourceScript), Input{Command: CmdList})
 	require.False(t, res.IsError, "a run reads")
-	assert.Contains(t, text(t, res), `"count":1`)
+	assert.Contains(t, text(t, res), `"count":1,"total":1`)
 	res = handle(as("jane@example.com", false, ""), Input{Command: CmdGet, ID: id})
 	require.False(t, res.IsError)
 	res = handle(as("jane@example.com", false, ""), Input{Command: "nope"})

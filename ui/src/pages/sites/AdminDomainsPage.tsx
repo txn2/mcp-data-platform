@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CertificateCell } from "./CertificateCell";
 import { useDebounced } from "@/lib/useDebounced";
 import { DNSInstructions, RowDNS, hostnameProblem, isHostname } from "./DNSInstructions";
-import { DOMAIN_NOTE } from "./SiteDomains";
+import { DOMAIN_ACCESS, DOMAIN_NOTE } from "./SiteDomains";
 import { errorText, orderedEnvironments, when } from "./siteFormat";
 
 const KIND_LABEL: Record<DeploymentAddress["kind"], string> = { site_address: "Site address", domain: "Domain", application: "Application" };
@@ -116,7 +116,7 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
           </div>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          Each of these needs an ingress rule, added by a system administrator. A site's own address needs a sign-in, and any other domain is public unless the site asks for one.
+          Each of these needs an ingress rule, added by a system administrator. A site address always asks for a sign-in. {DOMAIN_ACCESS} On an application's domain, each endpoint decides who can open it.
         </p>
       </SectionCard>
       {adding && <AdminAddDomainDialog dns={data?.dns_instructions} onClose={() => setAdding(false)} />}

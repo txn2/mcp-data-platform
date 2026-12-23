@@ -28,6 +28,9 @@ export interface CollectionBrowse {
   /** The authors of the collections the scope covers. */
   authorFacets: FacetCount[];
   isLoadingList: boolean;
+  /** The list did not load, so whether it holds anything is not known (#3545). */
+  loadFailed: boolean;
+  retry: () => void;
   /** Whether the debounced query is non-empty; it is ranked by relevance. */
   searching: boolean;
   /** The debounced, trimmed query — what the result copy quotes back. */
@@ -86,6 +89,8 @@ export function useCollectionBrowse({
     total: page?.total,
     authorFacets: authorsOf(facets.data),
     isLoadingList: active.isLoading,
+    loadFailed: !tooShort && active.isError && active.data === undefined,
+    retry: () => void active.refetch(),
     searching,
     query,
     tooShort,

@@ -208,7 +208,7 @@ func TestMoveFolderRefusesTheShapesNoRewriteCanExpress(t *testing.T) {
 	}{
 		{name: "into itself", from: "data", to: "data/inner", says: "cannot hold it"},
 		{name: "to where it is", from: "data", to: "data", says: "already where it is"},
-		{name: "from an unusable path", from: "Data", to: "archive", says: "must match", invalidPath: true},
+		{name: "from an unusable path", from: "Data", to: "archive", says: "lowercase letters, digits and hyphens", invalidPath: true},
 		{name: "to an unusable path", from: "data", to: "archive/", says: "start or end", invalidPath: true},
 	}
 	for _, tc := range tests {

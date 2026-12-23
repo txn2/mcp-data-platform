@@ -46,7 +46,7 @@ var addressJudgments = []string{"IsPrivate", "IsLoopback", "IsLinkLocalUnicast",
 // guardReaders are egressguard's functions that read the deny list. Classify,
 // Internal and InternalName do not refuse a listed address, so calling one of
 // those alone is not reading it.
-var guardReaders = []string{"New", "Live", "Denied", "RefuseDenied"}
+var guardReaders = []string{"New", "Live", "Denied", "RefuseDenied", "ForRegistration"}
 
 const (
 	registered = "a connection an administrator registers, which may point at an internal host by design (#3184, decision 6)"

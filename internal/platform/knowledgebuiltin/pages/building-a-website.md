@@ -131,6 +131,11 @@ delete it (`force=true`). A person does the same on the portal's Resources page,
 an automation does it with `platform.call("manage_resource", ...)`. Anyone who can
 write to the folder publishes, so set the folder's permissions first.
 
+To publish at a time, write the file now with `visible_from`, and `visible_until` to take
+it down: `visible_from="2026-12-24T09:00:00-08:00"` on `create` or `update`, always with
+the zone. Until then no page, listing, feed or address on the site shows it, and an
+image or a file served from a folder waits the same way. Nothing needs a schedule.
+
 **Grow** when several people write, want drafts, or want a form rather than a file.
 
 ## 4. CMS

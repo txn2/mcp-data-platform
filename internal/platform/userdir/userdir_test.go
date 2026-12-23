@@ -3,6 +3,7 @@ package userdir
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/subjects"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/user"
 )
@@ -56,20 +58,21 @@ func TestNew(t *testing.T) {
 
 // fakeUserStore captures Observe calls for the wiring tests.
 type fakeUserStore struct {
-	mu        sync.Mutex
-	last      [3]string
-	lastRoles []string
-	signal    chan struct{}
+	mu           sync.Mutex
+	last         [3]string
+	lastRoles    []string
+	lastVerified bool
+	signal       chan struct{}
 }
 
 func newFakeUserStore() *fakeUserStore {
 	return &fakeUserStore{signal: make(chan struct{}, 8)}
 }
 
-func (f *fakeUserStore) Observe(_ context.Context, email, first, last string, roles []string) error {
+func (f *fakeUserStore) Observe(_ context.Context, in user.SignIn) error {
 	f.mu.Lock()
-	f.last = [3]string{email, first, last}
-	f.lastRoles = roles
+	f.last = [3]string{in.Email, in.FirstName, in.LastName}
+	f.lastRoles, f.lastVerified = in.Roles, in.EmailVerified
 	f.mu.Unlock()
 	f.signal <- struct{}{}
 	return nil
@@ -408,7 +411,7 @@ func TestRecord_WritesTheCallerBeforeReturning(t *testing.T) {
 	h := handleWith(fake)
 	h.subjects = subjects.New(pairs)
 
-	if err := h.Record(context.Background(), "sub-1", "Ana@Example.com", "oidc", []string{"analyst"}); err != nil {
+	if err := h.Record(context.Background(), &middleware.UserInfo{UserID: "sub-1", Email: "Ana@Example.com", AuthType: "oidc", Roles: []string{"analyst"}}); err != nil {
 		t.Fatalf("Record: %v", err)
 	}
 	fake.mu.Lock()
@@ -421,7 +424,7 @@ func TestRecord_WritesTheCallerBeforeReturning(t *testing.T) {
 	}
 
 	fake.last = [3]string{}
-	if err := h.Record(context.Background(), "apikey:x", "key@example.com", "apikey", nil); err != nil {
+	if err := h.Record(context.Background(), &middleware.UserInfo{UserID: "apikey:x", Email: "key@example.com", AuthType: "apikey"}); err != nil {
 		t.Fatalf("Record for an API key: %v", err)
 	}
 	if fake.last != ([3]string{}) {
@@ -429,7 +432,53 @@ func TestRecord_WritesTheCallerBeforeReturning(t *testing.T) {
 	}
 
 	var none *Handle
-	if err := none.Record(context.Background(), "s", "a@example.com", "oidc", nil); err != nil {
+	if err := none.Record(context.Background(), &middleware.UserInfo{UserID: "s", Email: "a@example.com", AuthType: "oidc"}); err != nil {
 		t.Errorf("a nil handle: %v", err)
+	}
+}
+
+// What the directory keeps is what the identity provider said: whether it
+// verified the address, and never a persona or role assigned here (#3561).
+func TestSignIn_RecordsTheProvidersWord(t *testing.T) {
+	fake := newFakeUserStore()
+	h := handleWith(fake)
+	for _, verified := range []bool{true, false} {
+		h.ObserveBrowserLogin()("dana@example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, verified)
+		select {
+		case <-fake.signal:
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected a directory write when the address's verification changed")
+		}
+		fake.mu.Lock()
+		if fake.lastVerified != verified {
+			t.Errorf("recorded verified %v; want %v", fake.lastVerified, verified)
+		}
+		fake.mu.Unlock()
+	}
+
+	resolver := people.NewResolver(nil)
+	resolver.Set(people.Snapshot{Roles: map[string][]string{"ana@example.com": {"finance-reports"}}})
+	h.people = resolver
+	h.subjects = subjects.New(&fakeSubjectStore{pairs: map[string]string{}, signal: make(chan struct{}, 8)})
+	caller := &middleware.UserInfo{
+		UserID: "sub-ana", Email: "ana@example.com", AuthType: "oidc",
+		Roles: []string{"analyst", persona.AssignedRole("admin"), "finance-reports"},
+	}
+	if err := h.Record(context.Background(), caller); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(fake.lastRoles, []string{"analyst"}) {
+		t.Errorf("recorded roles %v; want only the identity provider's [analyst]", fake.lastRoles)
+	}
+	if len(caller.Roles) != 3 {
+		t.Errorf("recording changed the caller's own roles: %v", caller.Roles)
+	}
+
+	// A row a sign-in already wrote is left as that sign-in stated it.
+	kept := &getUserStore{rows: map[string]user.User{"ana@example.com": {Email: "ana@example.com", Confirmed: true}}}
+	h.store = kept
+	fake.last = [3]string{}
+	if err := h.Record(context.Background(), caller); err != nil || fake.last != ([3]string{}) {
+		t.Errorf("a recorded sign-in was written over: %v, err %v", fake.last, err)
 	}
 }

@@ -62,12 +62,12 @@ function stubApi() {
   );
 }
 
-function renderModal() {
+function renderModal(resource: Resource = RESOURCE, canModify = true) {
   stubApi();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <EditModal resource={RESOURCE} onClose={() => {}} />
+      <EditModal resource={resource} canModify={canModify} onClose={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -217,5 +217,49 @@ describe("the search field on the edit dialog", () => {
     fireEvent.click(screen.getByText("Save"));
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toEqual({ display_name: "Renamed" });
+  });
+});
+
+// When a site shows the page it makes from a file (#3253). The fields read and
+// write the clock of the person using them; the server is sent an instant.
+describe("On sites", () => {
+  const onSite: Resource = { ...RESOURCE, on_sites: { names: ["autumn-fair"], others: false } };
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  it("is not offered for a file no site makes a page from, or to someone who may not change the file", () => {
+    renderModal();
+    expect(screen.queryByText("On sites")).toBeNull();
+    cleanup();
+    renderModal(onSite, false);
+    expect(screen.queryByText("On sites")).toBeNull();
+  });
+
+  it("names the site and sends each time that was set", async () => {
+    renderModal(onSite);
+    expect(screen.getByText(/The site autumn-fair makes a page from this file/)).toBeTruthy();
+    expect(screen.getByText("Now")).toBeTruthy();
+    expect(screen.getByText("No end")).toBeTruthy();
+    fireEvent.change(field("Show from"), { target: { value: "2027-03-01T08:00" } });
+    save();
+    await waitFor(() => expect(patched).toEqual({ visible_from: new Date("2027-03-01T08:00").toISOString() }));
+  });
+
+  it("clears a time, and leaves one that did not change alone", async () => {
+    renderModal({ ...RESOURCE, visible_from: "2027-03-01T16:00:30Z", visible_until: "2027-04-01T16:00:00Z" });
+    fireEvent.click(screen.getByRole("button", { name: "Clear Show until" }));
+    expect(field("Show until").value).toBe("");
+    save();
+    await waitFor(() => expect(patched).toEqual({ visible_until: "" }));
+  });
+
+  it("does not save an end before the start", () => {
+    renderModal(onSite);
+    fireEvent.change(field("Show from"), { target: { value: "2027-03-01T08:00" } });
+    fireEvent.change(field("Show until"), { target: { value: "2027-02-01T08:00" } });
+    expect(screen.getByText("This is before Show from. Pick a later time.")).toBeTruthy();
+    save();
+    expect(screen.getByText("Correct the times under On sites, then save.")).toBeTruthy();
+    expect(patched).toBeNull();
   });
 });

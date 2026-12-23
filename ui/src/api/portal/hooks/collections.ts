@@ -182,10 +182,19 @@ export function useAddToCollection() {
   });
 }
 
+/** CollectionUpdate is one save of a collection: a part left out is unchanged,
+ * and all of it is stored or none of it is (#3552). */
+export interface CollectionUpdate {
+  name?: string;
+  description?: string;
+  config?: CollectionConfig;
+  sections?: { title: string; description?: string; items: { asset_id: string }[] }[];
+}
+
 export function useUpdateCollection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; name?: string; description?: string }) =>
+    mutationFn: ({ id, ...body }: { id: string } & CollectionUpdate) =>
       apiFetch<Collection>(`/collections/${id}`, {
         method: "PUT",
         body: JSON.stringify(body),
@@ -203,24 +212,6 @@ export function useDeleteCollection() {
     mutationFn: (id: string) =>
       apiFetch(`/collections/${id}`, { method: "DELETE" }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["collections"] });
-    },
-  });
-}
-
-export function useUpdateCollectionSections() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, sections }: {
-      id: string;
-      sections: { title: string; description?: string; items: { asset_id: string }[] }[];
-    }) =>
-      apiFetch<CollectionResponse>(`/collections/${id}/sections`, {
-        method: "PUT",
-        body: JSON.stringify({ sections }),
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["collection"] });
       void qc.invalidateQueries({ queryKey: ["collections"] });
     },
   });

@@ -54,7 +54,7 @@ type Preview struct {
 // getSettings handles GET /api/v1/admin/settings/personas.
 //
 // @Summary      Read the personas settings
-// @Description  How a person whose identity provider roles grant more than one persona is resolved: priority gives them the one with the highest priority, all gives them every one. People assigned personas in the platform always combine.
+// @Description  How a person whose identity provider roles grant more than one persona is resolved: priority gives them the one with the highest priority, all gives them every one. Personas assigned in the platform are added to that either way.
 // @Tags         People
 // @Produce      json
 // @Success      200  {object}  PersonasSettings
@@ -112,7 +112,7 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 // preview handles GET /api/v1/admin/settings/personas/preview.
 //
 // @Summary      Preview a personas settings change
-// @Description  The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas their roles grant, and the connections and tools they would gain or lose. People assigned personas in the platform and people set to No access are not changed by it.
+// @Description  The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas their roles grant, and the connections and tools they would gain or lose. Personas assigned in the platform stay either way, and people set to No access are not changed by it.
 // @Tags         People
 // @Produce      json
 // @Param        combine  query  string  true  "priority or all"
@@ -143,10 +143,11 @@ func (h *handler) preview(w http.ResponseWriter, r *http.Request) {
 		conns = h.cfg.Access.Connections(r.Context())
 	}
 	for _, e := range entries {
-		if e.NoAccess || len(h.cfg.Service.Resolver.Assigned(e.Email)) > 0 {
+		if e.NoAccess {
 			continue
 		}
-		before, after := reg.HeldForRolesIf(e.Roles, current), reg.HeldForRolesIf(e.Roles, mode)
+		roles := h.cfg.Service.RolesOf(e.Person())
+		before, after := reg.HeldForRolesIf(roles, current), reg.HeldForRolesIf(roles, mode)
 		if sameNames(before, after) {
 			continue
 		}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { FolderOpen, Pencil, Plus, Trash2, X } from "lucide-react";
 import { markdownToPlainText } from "@/lib/markdownText";
 import { useAuthStore } from "@/stores/auth";
@@ -20,7 +21,7 @@ import { FormError, ListSkeleton } from "./primitives";
 // to the collection's creator or an admin (mirrored server-side). Deleting a
 // collection releases its prompts to the default group, so it is safe.
 export function CollectionsManagerDialog({ onClose }: { onClose: () => void }) {
-  const { data, isLoading } = usePromptCollections();
+  const { data, isLoading, isError, refetch } = usePromptCollections();
   const createMutation = useCreatePromptCollection();
   const updateMutation = useUpdatePromptCollection();
   const deleteMutation = useDeletePromptCollection();
@@ -100,14 +101,18 @@ export function CollectionsManagerDialog({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
 
-        <CollectionList
-          collections={collections}
-          isLoading={isLoading}
-          canManage={canManage}
-          deletePending={deleteMutation.isPending}
-          onEdit={startEdit}
-          onDelete={handleDelete}
-        />
+        {isError && !data ? (
+          <LoadFailed className="m-4" title="The collections could not be loaded" onRetry={() => void refetch()} />
+        ) : (
+          <CollectionList
+            collections={collections}
+            isLoading={isLoading}
+            canManage={canManage}
+            deletePending={deleteMutation.isPending}
+            onEdit={startEdit}
+            onDelete={handleDelete}
+          />
+        )}
 
         <CollectionEditorForm
           editing={editingId !== null}

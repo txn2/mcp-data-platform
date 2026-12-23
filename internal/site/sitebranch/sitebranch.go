@@ -36,6 +36,9 @@ type Store interface {
 type Service struct {
 	Sites *sitesvc.Service
 	Store Store
+	// TeamNames is the project teams a site is shared with, as the actor may
+	// know them (#3256); nil names none.
+	TeamNames func(ctx context.Context, actor sitesvc.Actor, siteID string) ([]string, error)
 }
 
 // What names the two sites on the audit row of a branch's write.
@@ -235,26 +238,43 @@ func (s *Service) copyFolders(ctx context.Context, actor sitesvc.Actor, orig, ma
 
 // firstRelease copies the release a branch starts from into it.
 func (s *Service) firstRelease(ctx context.Context, actor sitesvc.Actor, orig, made *site.Site, b *site.Branch) (int, error) {
-	c, done, err := s.copying(ctx, orig, made)
+	rel, err := s.copyRelease(ctx, orig, made, b.StartRelease, stamp{
+		source: "branch of " + orig.Name, actor: actor.Email,
+		note: fmt.Sprintf("Started from %s release %d of %s", b.StartedFrom, b.StartRelease, orig.Name),
+	})
 	if err != nil {
-		return 0, err
-	}
-	defer done()
-	rel, err := c.release(b.StartRelease)
-	if err != nil {
-		return 0, err
-	}
-	rel.Source, rel.CreatedBy = "branch of "+orig.Name, actor.Email
-	rel.Note = fmt.Sprintf("Started from %s release %d of %s", b.StartedFrom, b.StartRelease, orig.Name)
-	move := &site.Pointer{SiteID: made.ID, Environment: site.EnvDev, Action: site.ActionPublish, Actor: actor.Email}
-	if move.Render, err = c.content(rel); err != nil {
-		return 0, err
-	}
-	if err := s.Sites.Store.RecordRelease(c.ctx, rel, move); err != nil {
 		return 0, err
 	}
 	s.published(ctx, made.Name, rel, actor)
 	return rel.Number, nil
+}
+
+// stamp is what a copied release records of where it came from.
+type stamp struct{ source, note, actor string }
+
+// copyRelease copies one of orig's releases into the dev of a new site. A
+// failure removes the files it stored.
+func (s *Service) copyRelease(ctx context.Context, orig, made *site.Site, number int, by stamp) (_ *site.Release, err error) {
+	c, done, err := s.copying(ctx, orig, made)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	defer func() {
+		if err != nil {
+			c.discard()
+		}
+	}()
+	rel, err := c.release(number)
+	if err != nil {
+		return nil, err
+	}
+	rel.Source, rel.Note, rel.CreatedBy = by.source, by.note, by.actor
+	move := &site.Pointer{SiteID: made.ID, Environment: site.EnvDev, Action: site.ActionPublish, Actor: by.actor}
+	if move.Render, err = c.content(rel); err != nil {
+		return nil, err
+	}
+	return rel, s.Sites.Store.RecordRelease(c.ctx, rel, move)
 }
 
 // published tells what follows a publish that a release was recorded.

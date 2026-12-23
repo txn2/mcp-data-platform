@@ -11,11 +11,14 @@ import (
 
 // Claims represents the identity information needed for resource permission checks.
 type Claims struct {
-	Sub      string   // Keycloak subject (user ID)
-	Email    string   // user email
-	Personas []string // persona names the user belongs to
-	Roles    []string // raw roles from auth (may have prefix, e.g., "dp_admin")
-	IsAdmin  bool     // resolved by the caller from persona config
+	Sub   string // Keycloak subject (user ID)
+	Email string // user email
+	// EmailUnverified is true when the identity provider said in so many words
+	// that it has not verified Email: a site owned by it is not named (#3253).
+	EmailUnverified bool
+	Personas        []string // persona names the user belongs to
+	Roles           []string // raw roles from auth (may have prefix, e.g., "dp_admin")
+	IsAdmin         bool     // resolved by the caller from persona config
 	// WritePersonas is the persona folders the caller writes: each persona
 	// they belong to whose Resources level gives its people the folder
 	// (#2899), read through the installed persona folder rule.

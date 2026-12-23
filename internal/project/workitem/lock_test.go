@@ -19,7 +19,7 @@ func TestEpicDecisionsHoldUnderItsLock(t *testing.T) {
 
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(ongoingEpic))
 	mock.ExpectBegin()
-	lockedEpic(mock, ongoingEpic.id, "ato_epic_archived", 0)
+	lockedEpic(mock, ongoingEpic.id, "ato_epic_archived")
 	mock.ExpectRollback()
 	_, err := s.CreateItem(ctx, dana, ItemInput{Project: "prj_1", Title: "Late arrival"})
 	require.ErrorAs(t, err, &r)
@@ -30,12 +30,30 @@ func TestEpicDecisionsHoldUnderItsLock(t *testing.T) {
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(dated))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump).WillReturnRows(bumped())
-	lockedEpic(mock, "kp_s", "ato_epic_open", 1)
+	mock.ExpectExec(qLockEpic).WithArgs("kp_s").WillReturnResult(ok())
+	mock.ExpectQuery(qEpicOpen).WithArgs("kp_s").WillReturnRows(counted(1))
 	mock.ExpectRollback()
 	_, err = s.UpdateEpic(ctx, dana, "WEB-3", "", EpicChange{Status: new(EpicClosed)})
 	require.ErrorAs(t, err, &r)
 	assert.Contains(t, r.Msg, "Survey holds 1 open work items")
 	require.NoError(t, mock.ExpectationsWereMet(), "nothing was written")
+
+	for _, step := range []string{"lock", "count"} {
+		mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_s", KindEpic, "prj_1"}))
+		mock.ExpectQuery(qEpics).WillReturnRows(epicRows(dated))
+		mock.ExpectBegin()
+		mock.ExpectQuery(qBump).WillReturnRows(bumped())
+		if step == "lock" {
+			mock.ExpectExec(qLockEpic).WillReturnError(errDB)
+		} else {
+			mock.ExpectExec(qLockEpic).WillReturnResult(ok())
+			mock.ExpectQuery(qEpicOpen).WillReturnError(errDB)
+		}
+		mock.ExpectRollback()
+		_, err = s.UpdateEpic(ctx, dana, "WEB-3", "", EpicChange{Status: new(EpicClosed)})
+		require.ErrorIs(t, err, errDB, step)
+	}
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 // A change that names only the title writes only the title, so text another
@@ -45,4 +63,14 @@ func TestGivenNamesOnlyTheFieldsAChangeNames(t *testing.T) {
 	got := given(new("New title"), "New title")
 	require.NotNil(t, got)
 	assert.Equal(t, "New title", *got)
+}
+
+func TestUpdateItemWhenProjectsCannotBeRead(t *testing.T) {
+	s, _ := mocked(t)
+	fakes(s).err = errDB
+	_, err := s.UpdateItem(ctx, dana, "WEB-1", "", ItemChange{Title: new("New title")})
+	require.ErrorIs(t, err, errDB)
+
+	s.NewID = nil
+	assert.NotEqual(t, s.newID(), s.newID(), "an id of its own each time")
 }

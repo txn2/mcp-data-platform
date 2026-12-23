@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { readFailed } from "@/lib/readFailed";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { ListedAttributes } from "@/components/attributes/ListedAttributes";
 import { ListFilters, useProjectListing } from "@/components/projects/ProjectListing";
 import { ProjectScopedList } from "@/components/projects/ProjectScopedList";
@@ -47,6 +49,18 @@ function emptyText(query: string, filtered: boolean, mine: boolean): { message: 
   return { message: "The library is empty", hint: "Approved team prompts appear here once promoted." };
 }
 
+type Read = { isError: boolean; data?: unknown; refetch: () => Promise<unknown> };
+
+/** The reads the list in view is made of. */
+function readsInView(searching: boolean, tab: Tab, reads: Record<"search" | "mine" | "shared", Read>): Read[] {
+  if (searching) return [reads.search];
+  return tab === "mine" ? [reads.mine, reads.shared] : [reads.mine];
+}
+
+function PromptsLoadFailed({ searching, onRetry }: { searching: boolean; onRetry: () => void }) {
+  return <LoadFailed title={searching ? "The search could not be run" : "Your prompts could not be loaded"} onRetry={onRetry} />;
+}
+
 export function MyPromptsPage({ onNavigate }: Props) {
   const [tab, setTab] = useState<Tab>("mine");
   const [search, setSearch] = useState("");
@@ -62,8 +76,10 @@ export function MyPromptsPage({ onNavigate }: Props) {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data, isLoading } = useMyPrompts();
-  const { data: sharedPrompts = [], isLoading: sharedLoading } = useSharedPrompts();
+  const mine = useMyPrompts();
+  const { data, isLoading } = mine;
+  const shared = useSharedPrompts();
+  const { data: sharedPrompts = [], isLoading: sharedLoading } = shared;
   // usageReady distinguishes "usage unknown" (query pending or failed) from
   // "absent from the map = never run": rows show a dash, never a false
   // "inactive" claim, until the rollup actually arrives.
@@ -170,6 +186,8 @@ export function MyPromptsPage({ onNavigate }: Props) {
   }, [searchResults.data, sharedPrompts, debouncedSearch]);
 
   const listLoading = searching ? searchResults.isLoading : isLoading || (isMineTab && sharedLoading);
+  // The reads behind the list in view that failed with nothing to show (#3545).
+  const failed = readsInView(searching, tab, { search: searchResults, mine, shared }).filter(readFailed);
   const filtersOn = facetsActive(facets);
 
   // switchTab resets the facets: their vocabularies (tags, owners) and the
@@ -240,6 +258,8 @@ export function MyPromptsPage({ onNavigate }: Props) {
 
       {projects.scoped ? (
         <ProjectScopedList kind="prompt" listing={projects} noun="prompts" onNavigate={onNavigate} />
+      ) : failed.length > 0 ? (
+        <PromptsLoadFailed searching={searching} onRetry={() => failed.forEach((q) => void q.refetch())} />
       ) : (
         <ListedAttributes kind="prompt" ids={(searching ? searchRows : grouped.flatMap((g) => g.rows)).map((r) => r.prompt.id)} onNavigate={onNavigate}>
           <PromptResults

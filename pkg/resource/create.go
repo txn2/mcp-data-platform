@@ -61,6 +61,9 @@ type NewResource struct {
 	// A write under a script's or the webhook principal is theirs whatever
 	// this says; empty is an upload.
 	Origin indexpolicy.Origin
+	// VisibleFrom and VisibleUntil are when sites show the file (#3253), each
+	// an ISO 8601 time with its zone; naming neither is always.
+	VisibleFrom, VisibleUntil *string
 }
 
 // CreateResource stores the blob, inserts the metadata row, and records the
@@ -84,6 +87,10 @@ func CreateResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 
 // insertResource is the create CreateResource counts.
 func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResource) (*Resource, error) {
+	times, err := parseTimes(nil, siteTimes{From: in.VisibleFrom, Until: in.VisibleUntil})
+	if err != nil {
+		return nil, err
+	}
 	id, err := GenerateID()
 	if err != nil {
 		return nil, fmt.Errorf("generating ID: %w", err)
@@ -135,6 +142,7 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 		UploaderSub: claims.Sub, UploaderEmail: PersonAddress(*claims),
 		IndexPolicy: string(decision.Policy), IndexPolicyExplicit: decision.Explicit && !in.IndexByRule,
 	}
+	res.VisibleFrom, res.VisibleUntil = times.Over(nil, nil)
 
 	if err := deps.Store.Insert(ctx, res); err != nil {
 		// Clean up orphaned S3 blob.

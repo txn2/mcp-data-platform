@@ -1,6 +1,7 @@
 import { Save, Check, AlertCircle, RefreshCw, XCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { cn } from "@/lib/utils";
 
 // Chrome shared by the cards on the platform settings page: the banners that
@@ -129,22 +130,40 @@ export function UnsavedChangesBanner() {
   return <WarningBanner className="py-1.5">You have unsaved changes</WarningBanner>;
 }
 
+// SettingsWait stands where a section's form will be until its saved value has
+// arrived: loading, or why it did not load. A section renders its form only
+// over a value the server sent, so nothing can be saved over one nobody has
+// seen (#3541).
+export function SettingsWait({
+  what = "These settings",
+  failed,
+  onRetry,
+}: {
+  // what is plural: "The people to tell".
+  what?: string;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  if (!failed) return <p className="text-sm text-muted-foreground">Loading...</p>;
+  return (
+    <LoadFailed title={`${what} could not be loaded`} onRetry={onRetry}>
+      Nothing here can be changed until they are.
+    </LoadFailed>
+  );
+}
+
 // AlertStatusBanners states why an alert settings section cannot act, before
 // the form that configures it: warnings the server raised against the SAVED
-// configuration, file-config mode, and a failed load.
+// configuration, and file-config mode.
 //
 // Shared by every operator-alert card (#803, #1287, #1694) so the three report
 // the same states in the same order.
 export function AlertStatusBanners({
   warnings,
   isReadOnly,
-  loadFailed,
-  onRetry,
 }: {
   warnings: string[];
   isReadOnly: boolean;
-  loadFailed: boolean;
-  onRetry: () => void;
 }) {
   return (
     <>
@@ -152,12 +171,6 @@ export function AlertStatusBanners({
         <WarningBanner key={warning}>{warning}</WarningBanner>
       ))}
       {isReadOnly && <ReadOnlyBanner />}
-      {loadFailed && (
-        <ErrorBanner
-          message="Failed to load these alert settings. The server may be unavailable."
-          onRetry={onRetry}
-        />
-      )}
     </>
   );
 }

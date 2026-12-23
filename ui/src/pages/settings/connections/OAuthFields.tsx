@@ -9,6 +9,8 @@ import {
 } from "./fields";
 import type { ConfigFormProps } from "./fields";
 import { SignedJWTAuthFields } from "./SignedJWTAuthFields";
+import { ClientChoice } from "./ClientChoice";
+import { registersAutomatically, withGrant } from "./clientRegistration";
 
 // The OAuth 2.1 block of a connection editor, in one copy.
 //
@@ -194,7 +196,26 @@ function ScopeField({
   config,
   onChange,
   isAuthCode,
-}: ConfigFormProps & { isAuthCode: boolean }) {
+  automatic,
+}: ConfigFormProps & { isAuthCode: boolean; automatic: boolean }) {
+  if (automatic) {
+    return (
+      <>
+        <ConfigField
+          configKey="oauth_scope"
+          label="Scope"
+          help="Optional. Leave empty to request the scopes the server lists."
+          value={stored(config, "oauth_scope")}
+          onChange={(v) => onChange(update(config, "oauth_scope", v))}
+          placeholder="What the server asks for"
+          mono
+        />
+        <p className="text-xs text-muted-foreground">
+          The sign-in addresses are read from the server when you save.
+        </p>
+      </>
+    );
+  }
   return (
     <ConfigField
       configKey="oauth_scope"
@@ -288,39 +309,52 @@ function HTTPKindFields({
   );
 }
 
-// OAuthFields renders the grant picker and the endpoints and credentials the
-// chosen grant needs, on the canonical oauth_* keys.
-//
-// endpointAuthStyle adds the token-endpoint credential placement and the PKCE
-// switch, which the HTTP-based kinds expose; mcp requires PKCE and refuses the
-// key. jwtBearer offers the RFC 7523 grant and its signing
-// fields, and the legacy password grant (#2689), which only those kinds
-// implement. connect is the browser sign-in
-// affordance, rendered under the authorization_code fields by the kinds whose
-// editor carries one.
-export function OAuthFields({
+// setGrant writes the chosen grant and leaves the rest as it is.
+function setGrant(config: Record<string, unknown>, grant: string) {
+  return update(config, "oauth_grant", grant);
+}
+
+// grantOf says which grant's fields to show. jwt_bearer and password are read
+// only where the kind offers them.
+function grantOf(config: Record<string, unknown>, jwtBearer?: boolean) {
+  const grant = config.oauth_grant;
+  return {
+    isAuthCode: grant === "authorization_code",
+    isJWTBearer: jwtBearer === true && grant === "jwt_bearer",
+    isPassword: jwtBearer === true && grant === "password",
+  };
+}
+
+// AddressAndClientFields edits what an administrator enters for a client they
+// registered by hand, whatever the grant.
+function AddressAndClientFields(
+  props: ConfigFormProps & {
+    isAuthCode: boolean;
+    isJWTBearer: boolean;
+    isPassword: boolean;
+  },
+) {
+  return (
+    <>
+      <EndpointFields {...props} />
+      {props.isPassword && (
+        <PasswordUserFields config={props.config} onChange={props.onChange} />
+      )}
+      <ClientCredentialFields {...props} />
+    </>
+  );
+}
+
+// EndpointFields edits where the platform signs in: the token endpoint, and the
+// page the browser is sent to under the browser grant.
+function EndpointFields({
   config,
   onChange,
-  endpointAuthStyle,
-  jwtBearer,
-  connect,
-}: ConfigFormProps & {
-  endpointAuthStyle?: boolean;
-  jwtBearer?: boolean;
-  connect?: ReactNode;
-}) {
-  const isAuthCode = config.oauth_grant === "authorization_code";
-  const isJWTBearer = jwtBearer === true && config.oauth_grant === "jwt_bearer";
-  const isPassword = jwtBearer === true && config.oauth_grant === "password";
+  isAuthCode,
+  isJWTBearer,
+}: ConfigFormProps & { isAuthCode: boolean; isJWTBearer: boolean }) {
   return (
-    <ConfigGroup title="OAuth 2.1">
-      <ConfigSelect
-        label="Grant type"
-        value={stored(config, "oauth_grant", "client_credentials")}
-        onChange={(v) => onChange(update(config, "oauth_grant", v))}
-        options={grantOptions(jwtBearer, endpointAuthStyle)}
-        help={grantHelp(jwtBearer, isPassword)}
-      />
+    <>
       {isAuthCode && (
         <ConfigField
           configKey="oauth_authorization_url"
@@ -343,15 +377,64 @@ export function OAuthFields({
         placeholder="https://idp.example.com/oauth/token"
         mono
       />
-      {isPassword && <PasswordUserFields config={config} onChange={onChange} />}
-      <ClientCredentialFields
+    </>
+  );
+}
+
+// OAuthFields renders the grant picker and the endpoints and credentials the
+// chosen grant needs, on the canonical oauth_* keys.
+//
+// endpointAuthStyle adds the token-endpoint credential placement and the PKCE
+// switch, which the HTTP-based kinds expose; mcp requires PKCE and refuses the
+// key. jwtBearer offers the RFC 7523 grant and its signing
+// fields, and the legacy password grant (#2689), which only those kinds
+// implement. connect is the browser sign-in
+// affordance, rendered under the authorization_code fields by the kinds whose
+// editor carries one. registration offers a client the platform registers
+// itself (#3249), which only mcp servers have a standard for.
+export function OAuthFields({
+  config,
+  onChange,
+  endpointAuthStyle,
+  jwtBearer,
+  connect,
+  registration,
+}: ConfigFormProps & {
+  endpointAuthStyle?: boolean;
+  jwtBearer?: boolean;
+  connect?: ReactNode;
+  registration?: boolean;
+}) {
+  const { isAuthCode, isJWTBearer, isPassword } = grantOf(config, jwtBearer);
+  const choosesClient = registration === true && isAuthCode;
+  const automatic = choosesClient && registersAutomatically(config);
+  return (
+    <ConfigGroup title="OAuth 2.1">
+      <ConfigSelect
+        label="Grant type"
+        value={stored(config, "oauth_grant", "client_credentials")}
+        onChange={(v) =>
+          onChange((registration ? withGrant : setGrant)(config, v))
+        }
+        options={grantOptions(jwtBearer, endpointAuthStyle)}
+        help={grantHelp(jwtBearer, isPassword)}
+      />
+      {choosesClient && <ClientChoice config={config} onChange={onChange} />}
+      {!automatic && (
+        <AddressAndClientFields
+          config={config}
+          onChange={onChange}
+          isAuthCode={isAuthCode}
+          isJWTBearer={isJWTBearer}
+          isPassword={isPassword}
+        />
+      )}
+      <ScopeField
         config={config}
         onChange={onChange}
-        isJWTBearer={isJWTBearer}
-        isPassword={isPassword}
         isAuthCode={isAuthCode}
+        automatic={automatic}
       />
-      <ScopeField config={config} onChange={onChange} isAuthCode={isAuthCode} />
       {endpointAuthStyle && (
         <HTTPKindFields
           config={config}
@@ -359,7 +442,7 @@ export function OAuthFields({
           isAuthCode={isAuthCode}
         />
       )}
-      {isAuthCode && (
+      {isAuthCode && (!automatic || Boolean(config.oauth_prompt)) && (
         <AuthCodeTail config={config} onChange={onChange} connect={connect} />
       )}
       {isJWTBearer && (

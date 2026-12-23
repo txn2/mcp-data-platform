@@ -23,6 +23,7 @@ const EVENT_LABELS: Record<ConnectionAuthEvent["event_type"], string> = {
   refresh_rotation_persistence_failed: "Rotated token persistence failed",
   token_deleted_revoked: "Token row deleted",
   token_deleted_admin: "Token row deleted — admin",
+  client_registered: "Client registered",
 };
 
 const EVENT_TONE: Record<ConnectionAuthEvent["event_type"], string> = {
@@ -36,6 +37,7 @@ const EVENT_TONE: Record<ConnectionAuthEvent["event_type"], string> = {
   refresh_rotation_persistence_failed: "text-destructive font-medium",
   token_deleted_revoked: "text-destructive",
   token_deleted_admin: "text-muted-foreground",
+  client_registered: "text-emerald-600 dark:text-emerald-400",
 };
 
 // AuthEventHistory is the collapsible History section under the OAuth status

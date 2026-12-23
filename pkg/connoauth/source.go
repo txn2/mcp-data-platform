@@ -71,23 +71,35 @@ func newTokenExchangeClient(cfg Config) (*http.Client, error) {
 	// User-Agent, the client span and the count come from the outbound chain
 	// (#1679, #1895).
 	opts := outbound.Options{Kind: outbound.KindOAuth, Timeout: tokenFetchTimeout}
+	if cfg.Registration != nil {
+		base, err := GuardedTransport(cfg.CABundlePEM)
+		if err != nil {
+			return nil, err
+		}
+		opts.Base = base
+		return outbound.NewClient(opts), nil
+	}
 	if cfg.CABundlePEM == "" {
 		return outbound.NewClient(opts), nil
 	}
+	trust, err := trusting(cfg.CABundlePEM)
+	if err != nil {
+		return nil, err
+	}
+	opts.Base = &http.Transport{TLSClientConfig: trust}
+	return outbound.NewClient(opts), nil
+}
+
+// trusting is a TLS configuration that trusts bundle beside the system's roots.
+func trusting(bundle string) (*tls.Config, error) {
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {
 		pool = x509.NewCertPool()
 	}
-	if ok := pool.AppendCertsFromPEM([]byte(cfg.CABundlePEM)); !ok {
+	if ok := pool.AppendCertsFromPEM([]byte(bundle)); !ok {
 		return nil, errors.New("connoauth: ca_bundle_pem contained no valid certificates")
 	}
-	opts.Base = &http.Transport{
-		TLSClientConfig: &tls.Config{
-			MinVersion: tls.VersionTLS12,
-			RootCAs:    pool,
-		},
-	}
-	return outbound.NewClient(opts), nil
+	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}, nil
 }
 
 // Source is the per-connection access-token getter. Toolkits call

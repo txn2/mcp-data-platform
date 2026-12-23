@@ -97,6 +97,7 @@ export const CONFIG_LABELS: Record<string, Record<string, string>> = {
     trust_level: "Trust Level",
     connection_name: "Connection Name",
     oauth_grant: "OAuth Grant Type",
+    oauth_registration: "OAuth Client Registration",
     oauth_token_url: "OAuth Token URL",
     oauth_authorization_url: "OAuth Authorization URL",
     oauth_client_id: "OAuth Client ID",

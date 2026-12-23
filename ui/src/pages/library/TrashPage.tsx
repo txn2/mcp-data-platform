@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { AssetsTabs } from "@/components/AssetsTabs";
+import { readFailed } from "@/lib/readFailed";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +22,6 @@ interface Props {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-const EMPTY_TRASH = { items: [] as TrashItem[], total: 0, retention_days: 30 };
 
 function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -51,7 +52,7 @@ export function TrashPage({ onNavigate }: Props) {
   const purge = usePurge();
   const [confirming, setConfirming] = useState<TrashItem | null>(null);
   const [restored, setRestored] = useState<TrashItem | null>(null);
-  const { items, retention_days: days } = trash.data ?? EMPTY_TRASH;
+  const { items = [], retention_days: days } = trash.data ?? {};
 
   const doRestore = (it: TrashItem) =>
     restore.mutate({ kind: it.kind, id: it.id }, { onSuccess: () => setRestored(it) });
@@ -63,8 +64,9 @@ export function TrashPage({ onNavigate }: Props) {
         <div className="space-y-1">
           <h1 className="text-xl font-semibold">Trash</h1>
           <p className="text-sm text-muted-foreground">
-            Assets and collections you deleted. Each is purged for good on the date shown ({days} days after
-            deletion on this deployment). Restoring brings back its shares and collection memberships.
+            Assets and collections you deleted. Each is purged for good on the date shown
+            {days !== undefined && ` (${days} days after deletion on this deployment)`}. Restoring brings back its
+            shares and collection memberships.
           </p>
         </div>
         {isAdmin && <EveryoneSwitch label="Everyone's trash" checked={everyone} onChange={setEveryone} />}
@@ -73,7 +75,9 @@ export function TrashPage({ onNavigate }: Props) {
       <RestoredNotice item={restored} onNavigate={onNavigate} />
       <ActionError error={restore.error ?? purge.error} />
 
-      {!trash.isLoading && items.length === 0 ? (
+      {readFailed(trash) ? (
+        <LoadFailed title="Trash could not be loaded" onRetry={() => void trash.refetch()} />
+      ) : !trash.isLoading && items.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
           Trash is empty. Deleted assets and collections stay here for {days} days before they are purged.
         </p>

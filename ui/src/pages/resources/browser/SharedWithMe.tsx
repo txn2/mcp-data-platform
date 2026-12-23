@@ -1,12 +1,13 @@
 import { Loader2 } from "lucide-react";
 import { useSharedResources } from "@/api/resources/shares";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { shortDate } from "./model";
 
 // SharedWithMe lists the files shared with the caller (#2258), directly or
 // through their persona: each with who shared it, when, and whether they may
 // edit it. A row opens the file.
 export function SharedWithMe({ onOpen }: { onOpen: (resourceId: string) => void }) {
-  const { data, isLoading } = useSharedResources();
+  const { data, isLoading, isError, refetch } = useSharedResources();
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12 text-muted-foreground">
@@ -14,6 +15,9 @@ export function SharedWithMe({ onOpen }: { onOpen: (resourceId: string) => void 
         Loading...
       </div>
     );
+  }
+  if (isError && !data) {
+    return <LoadFailed className="m-4" title="The files shared with you could not be loaded" onRetry={() => void refetch()} />;
   }
   const files = data ?? [];
   if (files.length === 0) {

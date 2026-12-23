@@ -2,6 +2,7 @@ package admin
 
 import (
 	"github.com/txn2/mcp-data-platform/internal/admin/connoauthapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
 )
 
 // OAuthKindHandler adapts a kind-specific connection config to the shared
@@ -26,6 +27,9 @@ type OAuthKindHandlers = connoauthapi.OAuthKindHandlers
 // because that choice is a property of those routes rather than of the admin
 // API as a whole.
 func (h *Handler) registerConnectionOAuthRoutes() {
+	h.deps.ClientRegistration.Register(h.mux, connregister.Routes{
+		Mutable: h.isMutable(), FileDeclares: h.fileDeclaresConnection, Activate: h.activateConnection, Author: authorEmailOrID,
+	})
 	connoauthapi.Register(h.mux, h.publicMux, connoauthapi.Config{
 		Connections:    h.deps.ConnectionStore,
 		Tokens:         h.deps.ConnOAuthStore,

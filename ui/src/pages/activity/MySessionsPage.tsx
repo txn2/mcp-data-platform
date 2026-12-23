@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useMySessions } from "@/api/portal/hooks";
 import { Pager } from "@/components/patterns/Pager";
 import {
@@ -48,7 +49,7 @@ export function MySessionsPage({
     [page, filterState],
   );
 
-  const { data, isLoading } = useMySessions(params);
+  const { data, isLoading, isError, refetch } = useMySessions(params);
 
   return (
     <div className="space-y-4">
@@ -64,12 +65,16 @@ export function MySessionsPage({
         showUserFacet={false}
       />
 
-      <SessionsTable
-        sessions={data?.data}
-        isLoading={isLoading}
-        showUser={false}
-        onOpen={(sessionId) => onNavigate(mySessionPath(sessionId))}
-      />
+      {isError && !data ? (
+        <LoadFailed title="Your sessions could not be loaded" onRetry={() => void refetch()} />
+      ) : (
+        <SessionsTable
+          sessions={data?.data}
+          isLoading={isLoading}
+          showUser={false}
+          onOpen={(sessionId) => onNavigate(mySessionPath(sessionId))}
+        />
+      )}
 
       {(data?.total ?? 0) > PER_PAGE && (
         <Pager

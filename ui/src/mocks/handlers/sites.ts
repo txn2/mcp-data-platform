@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type { Certificate, DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteDeployment, SiteRelease } from "@/api/portal/hooks/sites";
 import { BRANCHES, resetSiteBranches, siteBranchHandlers } from "./siteBranches";
+import { siteCopyHandlers } from "./siteCopies";
 import { siteFileHandlers, resetSiteFiles } from "./siteFiles";
 import { siteOpsHandlers } from "./siteOps";
 import { domainAddresses, domainDNS, resetSiteDNS, setDomainAddresses, signedIn, siteDNSHandlers } from "./siteDNS";
@@ -718,6 +719,7 @@ export const siteHandlers = [
   ...siteFileHandlers,
   ...siteTypecheckHandlers,
   ...siteBranchHandlers(find, () => [...branchSites, ...sites], addBranch),
+  ...siteCopyHandlers(find, addBranch),
   ...siteOpsHandlers(find, () => sites.map((s) => s.name)),
   ...siteDNSHandlers(() => dns.text),
   // A file a site serves from a mounted media folder goes only with force (#2591).

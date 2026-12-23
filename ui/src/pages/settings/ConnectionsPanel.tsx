@@ -1,3 +1,4 @@
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { AttributeText, ListedAttributes } from "@/components/attributes/ListedAttributes";
 import { ListFilterChips, ListFilters, useProjectListing, type ProjectListing } from "@/components/projects/ProjectListing";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -11,6 +12,8 @@ import type { EffectiveConnection } from "@/api/admin/types";
 import { markdownToPlainText } from "@/lib/markdownText";
 import { Cable } from "lucide-react";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { GatewayRulesDrawer } from "./GatewayActions";
+import { useLinkedRules } from "./rulesAddress";
 import { DISCARD_PROMPT, useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { SearchInput } from "@/components/patterns/SearchInput";
@@ -50,7 +53,7 @@ import { byName, compareNames } from "@/lib/sortByName";
 export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) => void }) {
   const { data: systemInfo } = useSystemInfo();
   const isReadOnly = systemInfo?.config_mode === "file";
-  const { data: instances, isLoading, isFetching } = useEffectiveConnections();
+  const { data: instances, isLoading, isFetching, isError, refetch } = useEffectiveConnections();
   const connections = useMemo(() => instances ?? [], [instances]);
   // Bulk per-row OAuth health drives the connection-list health
   // badge. Polls every 10s in the hook so background-refresh
@@ -85,6 +88,8 @@ export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) =>
   const ids = useMemo(() => connections.map(connectionID), [connections]);
   const projects = useProjectListing("connection", ids);
   const filtered = filterConnections(connections, filter).filter((c) => projects.shows(connectionID(c)));
+  // A tool's page links to the enrichment rules of its connection (#3551).
+  const { connection: rulesFor, close: closeRules } = useLinkedRules();
   const [mode, setMode] = useState<"view" | "edit" | "create">("view");
   const [dirty, setDirty] = useState(false);
   // A sidebar link, a tab close or a reload asks before an unsaved edit is
@@ -157,11 +162,12 @@ export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) =>
   const handleSelect = useCallback(
     (c: EffectiveConnection) => {
       if (dirty && !window.confirm(DISCARD_PROMPT)) return;
+      closeRules();
       setSelectedKey(`${c.kind}/${c.name}`);
       setMode("view");
       setDirty(false);
     },
-    [dirty],
+    [dirty, closeRules],
   );
 
   const handleCreate = useCallback(() => {
@@ -194,6 +200,9 @@ export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) =>
         Loading connections...
       </div>
     );
+  }
+  if (isError && !instances) {
+    return <LoadFailed className="m-4" title="The connections could not be loaded" onRetry={() => void refetch()} />;
   }
 
   return (
@@ -291,6 +300,9 @@ export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) =>
           </div>
         )}
       </MasterDetail>
+      {rulesFor !== null && selected?.kind === "mcp" && selected.name === rulesFor && (
+        <GatewayRulesDrawer connectionName={rulesFor} onClose={closeRules} />
+      )}
     </ListedAttributes>
   );
 }

@@ -1189,6 +1189,7 @@ func configToMap(c Config) map[string]any {
 		cfgKeyConnectTimeout: c.ConnectTimeout.String(),
 		cfgKeyCallTimeout:    c.CallTimeout.String(),
 		cfgKeyTrustLevel:     c.TrustLevel,
+		ConfigKeyCABundle:    c.CABundlePEM,
 	}
 	if c.OAuth.Grant != "" {
 		m["oauth_grant"] = c.OAuth.Grant
@@ -1197,6 +1198,11 @@ func configToMap(c Config) map[string]any {
 		m["oauth_client_id"] = c.OAuth.ClientID
 		m["oauth_client_secret"] = c.OAuth.ClientSecret
 		m["oauth_scope"] = c.OAuth.Scope
+		m[connoauth.ConfigKeyEndpointAuthStyle] = c.OAuth.EndpointAuthStyle
+		if c.OAuth.Registration != nil {
+			m[connoauth.ConfigKeyRegistration] = connoauth.RegistrationAutomatic
+			m[connoauth.ConfigKeyRegistrationDetails] = c.OAuth.Registration.Map()
+		}
 	}
 	return m
 }

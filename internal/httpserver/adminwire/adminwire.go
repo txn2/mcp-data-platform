@@ -13,11 +13,13 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
 	"github.com/txn2/mcp-data-platform/internal/admin/oauthclientapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/resindexapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/secretapi"
 	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personaaccesswire"
+	"github.com/txn2/mcp-data-platform/internal/mcpregister"
 	"github.com/txn2/mcp-data-platform/internal/oauthclient"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
@@ -45,6 +47,21 @@ func StoreDeps(deps *admin.Deps, p *platform.Platform) {
 		deps.CallArguments = &argchange.Log{DB: db, Audit: p.Audit().Logger()}
 		deps.PersonaReferences = personaaccesswire.Service(p).References
 	}
+	if store := p.ConnectionStore(); store != nil {
+		deps.ClientRegistration = connregister.New(connregister.Config{
+			Connections: store, Tokens: p.ConnOAuthStore(), AuthEvents: p.AuthEventWriter(),
+			ClientName: p.Config().Server.Name, PublicBaseURL: p.Config().Portal.PublicBaseURL,
+		})
+	}
+}
+
+// MountClientDocument serves the platform's client metadata document, which an
+// MCP server's authorization server reads to know the platform by (#3249).
+func MountClientDocument(mux *http.ServeMux, p *platform.Platform) {
+	if p == nil {
+		return
+	}
+	mux.Handle("GET /oauth/client-metadata.json", mcpregister.Handler(p.Config().Server.Name, p.Config().Portal.PublicBaseURL))
 }
 
 // MountDatabaseAPIs registers the admin routes over database rows, behind the

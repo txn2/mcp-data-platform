@@ -42,6 +42,7 @@ func SQLSamples() map[string]string {
 		"atRiskSQL":             atRiskSQL(),
 		"besideSQL/before":      besideSQL("MAX", "<"),
 		"besideSQL/after":       besideSQL("MIN", ">"),
-		"epicStateSQL":          epicStateSQL(),
+		"epicStatusSQL":         epicStatusSQL(),
+		"epicOpenSQL":           epicOpenSQL(),
 	}
 }

@@ -345,6 +345,7 @@ function useEditing(fm: Base) {
     fm.setEdit({
       key,
       initial: entry.name,
+      folder: entry.kind === "folder",
       onCancel: () => fm.setEdit(null),
       onCommit: (value) => {
         fm.setEdit(null);
@@ -358,6 +359,7 @@ function useEditing(fm: Base) {
     fm.setEdit({
       key: "new",
       initial: freshFolderName(names),
+      folder: true,
       onCancel: () => fm.setEdit(null),
       onCommit: (value) => {
         fm.setEdit(null);

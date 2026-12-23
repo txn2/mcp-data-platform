@@ -31,6 +31,11 @@ import { DomainRoleChoice, RoleButtons, RoleCell, roleBody, type AddRole } from 
 import { AddressAccess, AddressLink } from "./SiteParts";
 import { bareAddress, envAddress, errorText, hostUrl, orderedEnvironments, when } from "./siteFormat";
 
+/** DOMAIN_ACCESS is who a site's domain opens for, in the one wording this page
+ * and the administrator's Domains page both show (#3554). */
+export const DOMAIN_ACCESS =
+  "A site's domain is private unless it is made public: a private one asks for a sign-in on that domain and sends people back to it, and a public one opens for anyone.";
+
 export const DOMAIN_NOTE = "A system administrator adds the ingress for each domain, and whoever owns it points its DNS here.";
 
 const NEW_ENV = "_:new";
@@ -155,7 +160,7 @@ export function SiteDomainsTab({ site }: { site: Site }) {
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            A domain is private unless it is made public: a private one asks for a sign-in on that domain and sends people back to it, and a public one opens for anyone. Only the owner or an administrator makes a domain public. One domain of an environment can be its primary; a domain set to redirect answers every request with a permanent redirect to the primary, path and query kept, and serves nothing. It opens for anyone when the primary is public, and promote and rollback leave it alone. {DOMAIN_NOTE} dev can't have a domain.
+            {DOMAIN_ACCESS} Only the owner or an administrator makes a domain public. One domain of an environment can be its primary; a domain set to redirect answers every request with a permanent redirect to the primary, path and query kept, and serves nothing. It opens for anyone when the primary is public, and promote and rollback leave it alone. {DOMAIN_NOTE} dev can't have a domain.
             {!canEdit && " Only the owner and the people who can manage this site add domains."}
           </p>
         </div>

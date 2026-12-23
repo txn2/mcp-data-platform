@@ -1959,11 +1959,12 @@ egress:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `deny_cidrs` | list of CIDR | empty | Address ranges no fetch reaches. One list covers every guarded fetch: the built-in `util` connection, documents and pages the renderer draws, site page checks and link checks, site certificate checks, bot check and identity providers, imports, branding, and a specification fetched for an API catalog. |
+| `oauth_registration_allow_private_cidrs` | list of CIDR | empty | Private ranges an MCP server that registers the platform by itself may be in (#3249), for one inside your network. Its endpoint, its sign-in service and every address their metadata names are otherwise refused inside the network. It opens nothing for any other fetch, and `deny_cidrs` wins over it. A listed range is open whole, so list only the addresses such servers have. |
 
 - **It wins.** A range here is refused although an `allow_private_cidrs` list holds it too.
 - **It is checked on the address dialed.** A name is resolved first, and refused when any address it resolves to is in a range; each redirect is checked again. An IPv4 range covers the IPv4-mapped IPv6 form of its addresses.
 - **The refusal names no range.** A caller reads `refusing to connect to files.example.com: address range refused by this deployment`. Refusals count under `reason="denied"` in [`egress_blocked_total`](observability.md).
-- **Connections an administrator registers are not checked against it**: their base URL, their token endpoint and a mail server are the administrator's own choice.
+- **Connections an administrator registers are not checked against it**: their base URL, their token endpoint and a mail server are the administrator's own choice. An MCP connection that registers automatically is the exception, since its server chooses the addresses (#3249).
 - **It only adds refusals.** With no list, every fetch is checked as before.
 
 An entry that is not an address range stops the platform at start, naming the entry. The list is read from the configuration file only, so a change applies after a restart; an administrator reads the ranges in force under **Admin > Settings > Refused addresses**, and as `egress_deny_cidrs` from `GET /api/v1/admin/system/info`.

@@ -5,7 +5,7 @@ import { ConfigField } from "./connections/fields";
 import { keepValid, ReleasesFields } from "./SitesRetention";
 import { SettingsCard } from "./panels";
 import { addressProblem, DNSField, DomainAddressesField, savedAddresses } from "./SitesDNSFields";
-import { ErrorBanner, SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
+import { SaveButton, SaveFeedbackBanners, SettingsWait, UpdatedByMeta } from "./settingsChrome";
 
 const MIB = 1 << 20;
 const GIB = 1 << 30;
@@ -53,7 +53,7 @@ function draftOf(s: SiteSettings): Draft {
 // served, and how large a release can be (#2559). A save applies on every
 // replica without a restart.
 export function SitesSettingsCard() {
-  const { data, isLoading, error } = useSiteSettings();
+  const { data, isLoading, error, refetch } = useSiteSettings();
   const save = useSaveSiteSettings();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState(false);
@@ -79,13 +79,12 @@ export function SitesSettingsCard() {
       action={
         <div className="flex items-center gap-3">
           <UpdatedByMeta updatedBy={data?.updated_by} updatedAt={data?.updated_at} />
-          <SaveButton dirty={savable} saving={save.isPending} saveSuccess={saved} onSave={submit} />
+          {data && <SaveButton dirty={savable} saving={save.isPending} saveSuccess={saved} onSave={submit} />}
         </div>
       }
       feedback={<SaveFeedbackBanners saveError={save.error?.message ?? null} dirty={dirty} />}
     >
-      {error && <ErrorBanner message={error.message} />}
-      {isLoading || !draft ? <p className="text-sm text-muted-foreground">Loading…</p> : <Fields draft={draft} set={set} />}
+      {isLoading || !draft ? <SettingsWait failed={!!error} onRetry={() => void refetch()} /> : <Fields draft={draft} set={set} />}
     </SettingsCard>
   );
 }

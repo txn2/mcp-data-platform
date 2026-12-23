@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
 func TestSelf(t *testing.T) {
@@ -16,9 +18,9 @@ func TestSelf(t *testing.T) {
 	_, err := f.svc.AddAlias(context.Background(), "dana@example.com", "dr@example.com", "ana@example.com")
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	caller := "dr@example.com"
+	caller, roles := "dr@example.com", []string{"dp_sales"}
 	RegisterSelf(mux, SelfConfig{Service: f.svc, Caller: func(*http.Request) (string, []string) {
-		return caller, []string{"dp_sales"}
+		return caller, roles
 	}})
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
@@ -31,6 +33,12 @@ func TestSelf(t *testing.T) {
 	assert.Contains(t, w.Body.String(), `"email":"dana@example.com"`, "an alias is the person")
 	assert.Contains(t, w.Body.String(), `"source":"identity_provider"`)
 	assert.Contains(t, w.Body.String(), `"notify_to":"dana@example.com"`)
+
+	roles = []string{"dp_sales", persona.AssignedRole("finance")}
+	w = do(http.MethodGet, "/api/v1/portal/me/account", "")
+	assert.Contains(t, w.Body.String(), `"source":"assigned"`)
+	assert.Contains(t, w.Body.String(), `"name":"sales"`, "with what the identity provider grants (#3561)")
+	assert.Contains(t, w.Body.String(), `"name":"finance"`)
 
 	w = do(http.MethodPut, "/api/v1/portal/me/notify-to", `{"address":"dr@example.com"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())

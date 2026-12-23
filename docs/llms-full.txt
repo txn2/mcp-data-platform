@@ -995,11 +995,12 @@ egress:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `deny_cidrs` | list of CIDR | empty | Address ranges no fetch reaches. One list covers every guarded fetch: the built-in `util` connection, documents and pages the renderer draws, site page checks and link checks, site certificate checks, bot check and identity providers, imports, branding, and a specification fetched for an API catalog. |
+| `oauth_registration_allow_private_cidrs` | list of CIDR | empty | Private ranges an MCP server that registers the platform by itself may be in (#3249), for one inside your network. Its endpoint, its sign-in service and every address their metadata names are otherwise refused inside the network. It opens nothing for any other fetch, and `deny_cidrs` wins over it. A listed range is open whole, so list only the addresses such servers have. |
 
 - **It wins.** A range here is refused although an `allow_private_cidrs` list holds it too.
 - **It is checked on the address dialed.** A name is resolved first, and refused when any address it resolves to is in a range; each redirect is checked again. An IPv4 range covers the IPv4-mapped IPv6 form of its addresses.
 - **The refusal names no range.** A caller reads `refusing to connect to files.example.com: address range refused by this deployment`. Refusals count under `reason="denied"` in [`egress_blocked_total`](observability.md).
-- **Connections an administrator registers are not checked against it**: their base URL, their token endpoint and a mail server are the administrator's own choice.
+- **Connections an administrator registers are not checked against it**: their base URL, their token endpoint and a mail server are the administrator's own choice. An MCP connection that registers automatically is the exception, since its server chooses the addresses (#3249).
 - **It only adds refusals.** With no list, every fetch is checked as before.
 
 An entry that is not an address range stops the platform at start, naming the entry. The list is read from the configuration file only, so a change applies after a restart; an administrator reads the ranges in force under **Admin > Settings > Refused addresses**, and as `egress_deny_cidrs` from `GET /api/v1/admin/system/info`.
@@ -1258,6 +1259,7 @@ Two mitigations of v1.191.0:
 | Threat | Mitigation | Where |
 |--------|------------|-------|
 | SSRF to a public address the operator keeps to itself (#3181) | `egress.deny_cidrs`, read by every guard at each dial, refused over any allow list and for each address a name resolves to; the refusal names no range, and an entry that does not parse stops the start-up | `internal/egressguard/deny.go`; `TestEveryGuardReadsTheDenyList` (`test/structure/`) fails on a guard or dialer that does not read it |
+| SSRF and client theft through an MCP server's OAuth metadata (#3249) | An `mcp` connection with automatic registration reads every address from the server: each is https and checked by the egress guard when dialed, redirects included, with one operator list as the exception; the resource metadata must name the endpoint and the authorization server's metadata its own issuer; a sign-in's `iss` is compared before its code is sent; a refusal carries hosts and statuses only; the client secret and the registration access token are encrypted at rest, redacted on every read, and the token is sent only to the origin that issued it; only an administrator registers | `internal/mcpregister/`, `internal/admin/connregister/`, `internal/egressguard/registration.go`; `test/acceptance/issue_3249_test.go` searches each sink for both secrets |
 | Personal data sent to an API retained in the platform's records (#3183) | `keep_call_arguments: false` on the connection: one decision, made once for each call outside every layer that records it, keeps the operation and no value sent; a connection whose setting cannot be read keeps none | `internal/callargs`; `test/acceptance/issue_3183_test.go` searches every store for what was sent |
 
 Explicit non-goals and residual risks: stdio transport trusts the invoking process with no in-process sandboxing; the platform does not defend against a malicious admin (who can hold `ENCRYPTION_KEY`); audit delivery is best-effort async by default with a documented loss model; downstream identity is per connection rather than per user, which is the authorization design rather than an unmitigated gap (no token exchange, no impersonation, no session-user propagation to Trino, S3, upstream MCP servers, or HTTP APIs, because the construct all of those backends share is a credential and an endpoint, not a caller identity to pass through; the cost, stated without softening, is that all callers granted a connection are indistinguishable downstream and warehouse row policies or column masks keyed off the end user do not follow a caller through, so per-person policy is expressed as one connection per distinct outcome and per-user attribution comes from the audit trail); content sanitization is partial (catalog curation is sanitized on the enrichment path; raw query row values and gateway-upstream tool descriptions/responses are not); and TLS termination, network segmentation, Postgres transport security, and S3 blob-at-rest are deployment responsibilities. Full document with the mitigations table and citations: https://mcp-data-platform.txn2.com/security/threat-model/
@@ -2543,9 +2545,9 @@ Rules are authored in the config file or in the portal at Settings > Personas > 
 
 By default a person whose roles match several personas gets the highest-priority one. `personas.combine: all` (or Admin > Settings > Personas, which wins once saved; `PUT /api/v1/admin/settings/personas`, with a preview of who changes at `GET .../preview?combine=all`) gives them every persona their roles grant. A tool call is allowed only when one held persona allows the tool, the connection and the API route together; `tools/list`, visible connections, portal levels, shares and grants are the union. A person whose roles grant an external persona holds it alone. A caller is a service account when any held persona is. Agent context joins every held persona's prefix and instructions in priority order. Audit rows record `allowed_by` (the persona that allowed the call) and `personas` (all held); `persona` keeps the highest-priority one. Persona names may not contain `+`.
 
-An administrator can assign a person's personas in the platform (Admin > Users, `PUT /api/v1/admin/people/{email}/personas`); from the next request they hold exactly those, whatever the identity provider's roles say, and assigned personas always combine. `DELETE .../personas` returns them to identity provider roles. People can be added before their first sign-in (`POST /api/v1/admin/people`). External personas cannot be assigned. A change that would leave nobody reaching the administrator persona is refused. Addresses match only with `email_verified: true`. A role starting `platform-persona:` from an identity provider is ignored. Assignments are database-only.
+An administrator can assign a person personas in the platform (Admin > Users, `PUT /api/v1/admin/people/{email}/personas`); from the next request they hold what their identity provider roles grant (combined as `personas.combine` says) and every assigned persona besides (#3561). An assignment never takes access away: No access does. `DELETE .../personas` removes the assigned personas and leaves what the roles grant. A sign-in whose address the identity provider does not say is verified keeps what its roles grant and gains nothing assigned, and the person's page, the Users list and `email_verified` say so; an API key such a sign-in issues itself gains nothing assigned either. The page lists each persona with the role that gives it or who assigned it and when. People can be added before their first sign-in (`POST /api/v1/admin/people`). External personas cannot be assigned. A change that would leave nobody reaching the administrator persona is refused. Addresses match only with `email_verified: true`. A role starting `platform-persona:` from an identity provider is ignored. Assignments are database-only.
 
-Roles assigned in the platform (#2902, `POST /api/v1/admin/people/{email}/roles` with `{"role"}`, `DELETE .../roles/{role}`, migration 000287 `user_roles`): a person presents them on the next request, beside their assigned personas' roles, or beside their identity provider roles when none is assigned, so an automation granted to a role reaches a person whose personas are assigned. Assigned personas stay exactly the assigned ones; for a person whose personas come from roles, a role a persona lists gives it. A persona listing a role shares its folder and prompts with whoever holds it, an assigned person included. `GET .../roles/check?role=` answers the personas it would add, the persona folders it opens and the automations granted to it (at most 50), or the refusal. The `platform-persona:` prefix is refused by the API and a table CHECK, as is a role outside 1 to 128 of `A-Za-z0-9._:-`. No access presents nothing; an unverified address picks up no assigned role; a key with its own roles keeps them. Removing a role that leaves nobody reaching the administrator persona is refused. Audited as `people.add_role` and `people.remove_role`.
+Roles assigned in the platform (#2902, `POST /api/v1/admin/people/{email}/roles` with `{"role"}`, `DELETE .../roles/{role}`, migration 000287 `user_roles`): a person presents them on the next request, beside their identity provider roles, so an automation granted to a role reaches a person whose identity provider does not send it. A role a persona lists gives that persona, combined with their other roles as `personas.combine` says; assigned personas stay either way. A persona listing a role shares its folder and prompts with whoever holds it. `GET .../roles/check?role=` answers the personas it would add, the persona folders it opens and the automations granted to it (at most 50), or the refusal. The `platform-persona:` prefix is refused by the API and a table CHECK, as is a role outside 1 to 128 of `A-Za-z0-9._:-`. No access presents nothing; an unverified address picks up no assigned role; a key with its own roles keeps them. Removing a role that leaves nobody reaching the administrator persona is refused. Audited as `people.add_role` and `people.remove_role`.
 
 No access (`PUT /api/v1/admin/people/{email}/no-access`) refuses every request the person makes from the next one: portal, agents, admin API, keys bound to them, runs of automations they own or authored, and their endpoints (`503 this endpoint is not available`). Nothing is deleted.
 
@@ -3066,6 +3068,7 @@ Curated groups of assets organized into ordered sections with markdown descripti
 
 Collection API endpoints:
 - CRUD: POST/GET/PUT/DELETE `/api/v1/portal/collections[/{id}]`
+- One save (#3552): PUT `/api/v1/portal/collections/{id}` takes `name`, `description`, `config` and `sections`, stored together or not at all; a part left out is unchanged, `sections` replaces every section. The editor saves this way
 - Sections: PUT `/api/v1/portal/collections/{id}/sections` (full replace)
 - Add one asset: POST `/api/v1/portal/collections/{id}/items` with `asset_id` and optional `section_id` (appends at the end of that section, or the last section, or a new untitled one; 409 for a duplicate, a full section or a stale section id), and POST `/api/v1/portal/collections` with `asset_id` for a new collection holding it (#2260)
 - Add-to-collection picker: GET `/api/v1/portal/assets/{id}/collection-targets` lists the collections the caller can edit, newest first, each with its sections and whether the asset is in each (`search` narrows); the asset viewer's **Add to collection** action reads it
@@ -3092,6 +3095,8 @@ The platform-admin override is the identity's, not a section's (#1527). `canWrit
 DOWNLOADING A SELECTION (#3089). With two or more items selected, **Download** in the selection bar (beside **Move to**, **Tag** and **Delete**) and in the preview pane saves one zip of them, named after the folder in view (`2026-q3.zip`). A selected folder is included with everything in it, each file keeping its path below the folder in view. The button shows *Preparing…* while the zip is made and its progress as it downloads, and one download runs at a time. A file the person can view but not download is left out, and a notice names each one and says how many are in the zip. With one folder selected, the preview pane shows how many files it holds and their size, and offers **Download** and **Copy link** for a zip of the folder named after it (`raw.zip`), its files at their paths inside it (#3153). A folder's zip holds every file beneath it, up to 100,000 files and up to the size an administrator sets under **Admin > Settings > Resources** (10 GiB unless set; `GET`/`PUT /api/v1/admin/settings/resources`, `zip_max_bytes`, `0` for the default, 1 MiB to 1 TiB): a larger one is refused with the folder's size and the limit, and Download stays disabled with that reason until the selection changes. Files picked one by one are up to 1,000: a larger selection disables Download, its tooltip says how many the selection has, and nothing is fetched. The zip is streamed as it is read, a few files at a time, so its size does not use server memory. **Copy link** in the preview pane makes the same two kinds of link to the zip. The link holds the files as they are when it is made: a file added to a folder later is not in it. The link is as short for 25,000 files as for two, so it can be pasted anywhere a link to one file can. The portal route is `POST /api/v1/resources/zip-links` with the folder in view (`scope`, `scope_id`, `path`), the selected files' `ids`, the selected `folders` and `expires`; it answers the link, the zip's `name`, how many `files` it holds and the selected files `left_out`. An agent makes the same link with `manage_resource action=download_link` and `references`, `filenames` or a `folder`.
 
 THE NAME A FILE WAS GIVEN (#3026). A file's address is its name lowercased and cleaned (`SKILL.md` is filed at `skill.md`), so two files never differ only by case. The name it was given is recorded beside it as `original_filename` by a portal upload, a `manage_resource` create, a PUT to an upload link, an extract or a copy. It is cleaned as the address is apart from lowercasing, so it never carries a path (`../Evil.md` is recorded as `Evil.md`), and it is kept only when it differs from the address by case alone. `get`, `list`, `fetch` and the Resources page's routes report it, and every download offers the file under it (the portal's Download, a download link and an old version's download). It reaches the `Content-Disposition` header as a quoted ASCII `filename` and, when it is not plain ASCII, an RFC 6266 `filename*` encoded value; it is never written there raw, and a file is never looked up by it.
+
+WHEN SITES SHOW A FILE (#3253). A file's **On sites** times (#3253) say when a site that makes a page from it, or serves it as it is, shows it: **Show from** and **Show until** in the file's Edit dialog, or `visible_from` and `visible_until` on `manage_resource` create and update and on the resource routes. Each is an ISO 8601 time with its zone, an empty string clears one, and `visible_until` must be after `visible_from`. A new file with a time is never on a site before it. The times change nothing in Resources: whoever could open the file still can. The listing gets an **On sites** column when a file in it is waiting, ends at a time or has ended, and the file's details name the sites it is on. Changing a time needs the authority to change the file. New content keeps the times, and so does a copy. What a visitor gets outside them is in [Content folders](docs/server/sites.md#content-folders).
 
 A FILE'S TYPE. A file is filed under one type, checked against its name and its bytes. An upload link for several types (#3025): `content_types` lists up to 20 types in place of `content_type`; each PUT states its type in `Content-Type`, a PUT that states none, or a generic one, is filed under the type its name and bytes are, a type not on the list is refused with 415 naming the list and nothing is filed, and a type a browser runs (HTML, SVG, JavaScript) is filed through a link only when the issuer listed it. Extract by extension: `manage_resource action=extract` takes `content_types_by_extension`, such as `{".svg": "image/svg+xml"}`; each type must agree with its extension (`.png` cannot be `image/svg+xml`), and an extension the platform does not know takes only a type a browser does not run. Changing a type in place: `manage_resource action=update` with `content_type`, or `PATCH /api/v1/resources/{id}` with `content_type`, changes a file's type without writing a new version of its bytes; the type is checked as a create's declaration is (an SVG filed as `text/plain` can become `image/svg+xml`, and the same on a PNG is refused, naming what the file is), and only someone who can modify the file (its owner, or an administrator) can change its type.
 
@@ -3783,7 +3788,7 @@ People issue their own keys on Settings > API Keys in the portal (`/api/v1/porta
 Known-users directory (#614): a record of people (first name, last name, email) used to make sharing easier, and the roles their identity provider last stated. It grants no access of its own: the provider decides and the row remembers what it said, so an API key issued against the account can carry it (#1759). Table with name, email, status badge (Active = seen via a real sign-in; Invited = admin pre-added, not yet logged in), and last-seen date. Add User form (email + optional first/last) pre-adds someone before they sign in. Edit changes the name; admin-entered names take precedence, so a later sign-in only fills blank name fields. Search by name or email. Anyone who authenticates via OIDC/OAuth is auto-recorded with the name and roles from their token claims (API-key and anonymous sessions are not); a browser/portal sign-in records the same pair, including the subject, so somebody who only ever signs in through the portal can still hold a bound key. Requires a database; without one the directory is disabled and the share dialog falls back to free-typed email only.
 
 ## Change Log
-Audit trail of configuration changes. Config key, action (set), timestamp.
+Who changed the platform's description, the agent instructions, the list of hidden tools or a tool's description, and when: config key, action (updated or deleted), who, timestamp. Changes to Settings, connections and personas are not recorded there (#3553).
 
 ## Local Development
 
@@ -4340,6 +4345,7 @@ The broadcast is an optimisation, not the path: the connection store is what a r
 Requires `audit.enabled: true` and database. Returns 409 without database.
 
 - `GET /audit/events` — Paginated audit events with exact filters (user_id, tool_name, toolkit_kind, connection (#3069), source, event_kind, session_id, success, time range), `search` over the user, tool, toolkit kind, connection, persona, error message and purpose, sort_by and sort_order; a query parameter the route does not read answers 400 naming it and listing the ones it reads, as the filters and single-event routes do
+- `GET /audit/events/export` — Every event the same filters match as a file (#3557): `format` csv (default) or json, newest first, at most 10,000; no page or sort parameter. Past 10,000 the last CSV line or the JSON `note` says "The newest 10,000 of N matching events, back to T.", as do X-Matching-Events, X-Matching-Events-Capped, X-Saved-Events and X-Oldest-Event. A CSV cell a spreadsheet would run starts with an apostrophe; an unreadable value answers 400; each export is audited as `audit.export_events`. In the portal: Export CSV and Export JSON on Dashboard > Events, with From and To dates
 - `GET /audit/events/{id}` — Single audit event
 - `GET /audit/events/filters` — The distinct users, tools, toolkit_kinds, connections, sources and event_kinds present, with user_labels; start_time and end_time narrow it
 - `GET /audit/stats` — Aggregate counts (total, success, failures)
@@ -4477,6 +4483,53 @@ Two grants are supported:
 - `authorization_code` — for upstreams that require browser sign-in (e.g. Salesforce Hosted MCP). Adds `oauth_authorization_url` and uses PKCE. The operator clicks Connect in the admin portal, signs in, and the platform persists the tokens (encrypted at rest in `gateway_oauth_tokens`, migration `000035`). The refresh token keeps the access token alive automatically thereafter — including for cron jobs and scheduled prompts.
 
 Reauthentication is only required if the upstream invalidates the refresh token. The admin UI surfaces a Connect button when reauth is needed.
+
+#### Automatic registration
+
+With `oauth_registration: automatic` the platform registers itself with the server's sign-in service when the connection is saved, so an `authorization_code` connection needs only its endpoint (#3249). It is the default for a new OAuth connection in the admin portal.
+
+```json
+{
+  "config": {
+    "endpoint": "https://mcp.vendor.example.com/mcp",
+    "auth_mode": "oauth",
+    "oauth_grant": "authorization_code",
+    "oauth_registration": "automatic"
+  }
+}
+```
+
+On save the platform:
+
+1. reads the server's resource metadata (RFC 9728) and the metadata of the authorization server it names (RFC 8414);
+2. uses its own client metadata document where that server accepts one, and registers a client (RFC 7591) otherwise;
+3. stores the sign-in addresses, the client and who registered it when.
+
+An administrator then clicks **Connect** and signs in. PKCE is always used.
+
+| Key | Written by | Meaning |
+|-----|------------|---------|
+| `oauth_registration` | you | `automatic`, or left out to enter a client id and secret. |
+| `oauth_scope` | you, optional | Empty requests the scopes the server lists. `offline_access` is not added for you: enter the scopes if the server lists none and needs it for a refresh token. |
+| `tls_ca_bundle_pem` | you, optional | Certificates to trust beside the system's, for a server a private authority signed. |
+| `oauth_registration_details` | the platform | The authorization server, when it registered, and who saved it. A value you send is ignored. |
+| `oauth_registration_access_token` | the platform | What the client is deleted with. Encrypted at rest and read back as `[REDACTED]`. A value you send is ignored. |
+
+**Saving again** with the same endpoint keeps the client. A changed endpoint registers a new one, deletes the old one and its sign-in. Deleting the connection deletes its client too, where the server allows that.
+
+**Registering again** is for a server that forgot the client: `POST /api/v1/admin/connections/mcp/{name}/register-oauth`, or **Register again** on the connection's page. The connection's calls fail until someone signs in again. A connection with a client entered by hand answers `409`.
+
+**The metadata document** is `GET /oauth/client-metadata.json`, public, and holds the platform's name, its callback address and its grant types. It is served only when `portal.public_base_url` is an `https` address; without one the platform registers.
+
+A save that cannot register answers `400`, stores nothing and has one of these problem types, under `urn:mcp-data-platform:problem:`:
+
+| Type | Meaning |
+|------|---------|
+| `registration-not-offered` | The server registers nobody and accepts no metadata document. Register the platform with the vendor, and enter the client id and secret. |
+| `registration-not-trusted` | The server's details contradict each other, name an address that is not `https` or is inside the network, or offer no S256 PKCE. |
+| `registration-failed` | The server could not be reached or refused the registration. The message has the host and the status, never the server's own text. |
+
+Every address in the server's metadata is checked before use, redirects included; see "Refused Address Ranges" for a server inside your network. A connection declared in the platform configuration file cannot register itself.
 
 #### Salesforce Hosted MCP setup
 
@@ -4627,6 +4680,7 @@ In addition to the standard `/api/v1/admin/connection-instances/mcp/*` CRUD (use
 - `POST /api/v1/admin/gateway/connections/{name}/test` — dial the upstream without saving, return discovered tools. Used by the admin UI to validate credentials before persisting.
 - `POST /api/v1/admin/gateway/connections/{name}/refresh` — re-dial a saved connection and re-register its tool catalog on the live MCP server.
 - `POST /api/v1/admin/gateway/connections/{name}/oauth-start` — for `authorization_code` connections; returns the upstream's authorization URL with PKCE state. Operator opens this in a browser tab. The `redirect_uri` it carries is built on `portal.public_base_url` when the deployment sets it, and otherwise on the address the request arrived at (#2466).
+- `POST /api/v1/admin/connections/{kind}/{name}/register-oauth` — for an `mcp` connection with `oauth_registration: automatic` (#3249): registers a new client and deletes the old one with its sign-in; returns `{method, issuer, client_id, registered_at, registered_by, needs_registration}`, which is also `registration` in the connection's `oauth-status`. `409` for a client entered by hand or a file-declared connection.
 - `GET /api/v1/admin/oauth/callback?code=…&state=…` — **public** endpoint (state token authenticates the callback). Upstream provider redirects here after sign-in. Platform exchanges the code for tokens and persists them encrypted.
 - `GET/POST/PUT/DELETE /api/v1/admin/gateway/connections/{name}/enrichment-rules[/{id}]` — cross-enrichment rule CRUD.
 - `POST /api/v1/admin/gateway/connections/{name}/enrichment-rules/{id}/dry-run` — preview a rule against sample data without side effects.
@@ -6838,7 +6892,7 @@ A schedule or webhook handler of a script an application holds runs in an enviro
 
 # Tool-call handlers
 
-Source: docs/scripts/call-handlers.md (#2436, #2634, #2635, #2437). A tool-call handler is a managed script an administrator binds to a connection so it runs for other people's calls on it: `policy` (before each matched call, inline, `decide(call)` returning `platform.allow()`, `platform.deny(reason)` or `platform.require_approval(approvers, summary)`), `transform` (after each matched call, inline, in the order an administrator sets, `transform(call, result)` returning what the caller gets) and `watch` (one queued run of `main()` reading `run.call` after each matched call that succeeded, never delaying it; at most 100 waiting, then `skipped_backlog`; runs administrators' only and not recorded). The match is data: connection (the name its calls carry, or a glob; an MCP connection is named by its `connection_name`, and naming the instance it is stored under is refused naming that name, while the connection's page and test panel resolve either, #2649), operations (operation ids, tool names or `METHOD path` globs, at most 50), personas or users (at most 200) or `everyone: true` (an explicit choice: a new handler with neither, or a change emptying both without it, is refused, #2650), and conditions (path, body or query equality, at most 10); an in-memory index per replica refreshed on the `call_handlers` notification, so an unmatched call costs one lookup; the layer's own time per call, the call left out, is `call_handlers_layer_seconds{matched}` in sub-millisecond buckets (#2653). Adding or changing a handler refuses a script whose version it would run (the latest with approve or none approved, else the approved one) defines no entry of its kind, naming the version (#2650). A script's application database statements are put through the handlers on every path (`platform.query`, `platform.execute`, `platform.batch` per statement, everything in `platform.transaction`, `query_iter` pages, `copy_in`, `copy_out`, `platform.maintain`) under the operations `appdb.query`, `appdb.execute`, `appdb.batch`, `appdb.copy_in`, `appdb.copy_out`, `appdb.maintain`; a held statement is refused. A handler runs the highest version approved for `call_handler` with the roles of the administrator who approved it (recorded at the decision); an administrator's save self-approves, anyone else's files a request and the approved version keeps running; its own calls skip the handlers; policies and transforms are read-only with `timeout_ms` (2000, at most 60000). Policy: `call` carries tool, connection, operation, method, path, path parameters, query, arguments as sent (secret placeholders), the body read as its value in either form, item count, write, caller, persona and time; deny beats approval beats allow, approvals merge into one request; fails closed (`on_failure` hold or deny); writes are POST/PUT/PATCH/DELETE, `writes` overrides per operation; `items_path`; `platform.count(key, window, add)` shared by replicas, window at most 31 days, released for a call that did not run; `platform.notify` queued (at most 5) and sent after the call as the handler's identity, never from a test or the test panel; examples `policy-rate-limit` and `policy-business-hours`. Transform: applies to tool results before the result layers, `api_export` pages, `trino_export` rows, `graphql_export` data and a script's application database reads (query, transaction, batch results, every `query_iter` page; `copy_out` refused while a transform covers the run); protected columns (`catalog.schema.table.column` on Trino, `schema.table.column` on an application database, JSON paths like `body.card.number`) may be selected as they are and are refused anywhere else with `PROTECTED_COLUMN` naming the column and handler, followed through aliases, subqueries, CTEs and views (Trino `information_schema.views`, PostgreSQL `pg_views`/`pg_matviews`), a table the same however its name is quoted and compared without case (#2849); fails closed (`fail`, or `original` unless it protects a column); reads with administrator authority. Held calls: a 2026-07-28 client gets an input request (id `approval_request`), an older stateful client is asked in band, otherwise `APPROVAL_REQUIRED` and `manage_approval submit kind=call`; accepting files the request (`approval_filed`), declining files nothing (`user_declined`), no answer is `prompt_unanswered` and the call is audited `input_required`. The request is frozen (arguments deleted at the decision), carries the platform's rendering, the policies with what each said and the approvers. An approval is an allowance: calls of the operation by the requester on the connection until a deadline (24 hours by default, at most 90 days, at most what was asked, at most 10000), spent per call; decided by named approvers or an administrator, never the requester unless an administrator. Who is emailed about any request (#2725): never its requester; nobody else when the requester can decide it themselves (an administrator's own request other than a held call), left to the approvals queue alert if it waits; a notification still unsent when the request is decided is dropped; each email links to `/portal/approvals?request=<id>`, which shows that request whatever its status (decided: who decided it and when, nothing left to do; unreadable: "This request can't be shown."); with nothing pending the page lists the requests decided in the last 7 days with who decided each, read from `GET /api/v1/portal/approvals?decided_since=<RFC 3339>` (most recently decided first, the queue's read rule). The approvals queue alert: Admin > Settings > Approvals, `GET`/`PUT /api/v1/admin/settings/approval-queue-alert`, section `approval_queue_alert`, default 2 days. Records: `audit_logs.handlers` per call; failures with what the script was given and printed kept 7 days in `call_handler_failures`, administrators' only. Commands: `handler_set` kind policy/transform/watch with connection, operations, personas, users, conditions, args, timeout_ms, on_failure, items_path, writes, plan, plan_margin, protected, order, approve; `handler_test` (connection, tool, arguments, as_user or as_persona, at, result; nothing sent or spent). Portal: a connection's Handlers section (policies, ordered transforms, watches, version, who, match, On/Off, last-24h counts; Add handler; Test a call), a script's Handlers section with the three kinds and a waiting-version banner, Approvals with a type filter, held calls, recent calls and allowance controls, Admin > Automations > Handlers types. Routes: `GET /api/v1/portal/connections/{connection}/handlers` (answers `connection`, the name its calls carry), `POST .../handlers/test`, `PUT .../handlers/order`, `GET /api/v1/portal/handlers/{id}/failures` (administrators), `GET /api/v1/portal/approvals/{id}/calls` (whoever may read the request; time, items, outcome, never arguments). PLANNING A WHOLE RUN (#2438). A policy with `plan: true` plans the automation runs it matches instead of deciding their calls one at a time: at the first write it matches the run is held, that write and every one after it on any connection is recorded and answered with an empty success carrying `planned: true`, and reads go out as they are. When the script ends every policy has been asked about every recorded call; with none holding any, all are sent in the same run, and otherwise one approval request (kind `plan`) is filed and the run ends `waiting`. Approving it starts a second run (trigger `approval`, `continues_run_id`) that sends exactly what was recorded, in order, at the file versions recorded, and stops at the first failure without sending anything again. A script whose later calls are built from what earlier ones answered sets `NEEDS_ANSWERS = True`: it is measured with nothing written and on approval runs again for real, up to the planned counts plus the policy's `plan_margin` percent; what goes past them waits for a request of its own. The request shows calls and items per operation and each recorded call (`manage_approval get` with `call`, `GET /api/v1/portal/approvals/{id}/plan/{n}`: 404 no such call, 410 not kept), is decided by the approvers its policies named or an administrator, is withdrawn by its requester (`decision` `withdraw`), and expires after 7 days. Recorded calls hold `{{secret:<name>}}` as written, are sealed with the deployment's key, are bound to their request and are deleted when it ends; with no key, or on a connection that keeps nothing of what callers send, only the counts are kept and an approval runs the script again. A schedule skips a fire while its script's last run waits. A run says `plan` {calls, items, approved, sent, sent_items} and `request_id`; it ends `approved`, `declined`, `withdrawn` or `expired`. Audit rows of planned calls have the category `planned`. Migration 000330: script_plans, call_handlers.plan and plan_margin, approval_requests run_id, plan and expires_at, script_runs request_id and continues_run_id. Migration 000248: call_handlers (pg_notify trigger), call_handler_counts, call_handler_failures, audit_logs.handlers, script_runs.call/run_as/call_handler_id with the watch trigger, approval_requests call columns, subject `call`, purposes call_allowance and call_handler, the script_handlers view's three kinds. On a connection whose `keep_call_arguments` is off (#3183), `run.call` holds the operation, the sizes and the outcome, with `[REDACTED]` for what was sent, and a stored handler failure holds neither what was sent nor the error's message; a policy and a transform still read the whole call while they decide it, and what the script printed, the reason it gave and the result it wrote are stored as it wrote them.
+Source: docs/scripts/call-handlers.md (#2436, #2634, #2635, #2437). A tool-call handler is a managed script an administrator binds to a connection so it runs for other people's calls on it: `policy` (before each matched call, inline, `decide(call)` returning `platform.allow()`, `platform.deny(reason)` or `platform.require_approval(approvers, summary)`), `transform` (after each matched call, inline, in the order an administrator sets, `transform(call, result)` returning what the caller gets) and `watch` (one queued run of `main()` reading `run.call` after each matched call that succeeded, never delaying it; at most 100 waiting, then `skipped_backlog`; runs administrators' only and not recorded). The match is data: connection (the name its calls carry, or a glob; an MCP connection is named by its `connection_name`, and naming the instance it is stored under is refused naming that name, while the connection's page and test panel resolve either, #2649), operations (operation ids, tool names or `METHOD path` globs, at most 50), personas or users (at most 200) or `everyone: true` (an explicit choice: a new handler with neither, or a change emptying both without it, is refused, #2650), and conditions (path, body or query equality, at most 10); an in-memory index per replica refreshed on the `call_handlers` notification, so an unmatched call costs one lookup; the layer's own time per call, the call left out, is `call_handlers_layer_seconds{matched}` in sub-millisecond buckets (#2653). Adding or changing a handler refuses a script whose version it would run (the latest with approve or none approved, else the approved one) defines no entry of its kind, naming the version (#2650). A script's application database statements are put through the handlers on every path (`platform.query`, `platform.execute`, `platform.batch` per statement, everything in `platform.transaction`, `query_iter` pages, `copy_in`, `copy_out`, `platform.maintain`) under the operations `appdb.query`, `appdb.execute`, `appdb.batch`, `appdb.copy_in`, `appdb.copy_out`, `appdb.maintain`; a held statement is refused. A handler runs the highest version approved for `call_handler` with the roles of the administrator who approved it (recorded at the decision); an administrator's save self-approves, anyone else's files a request and the approved version keeps running; its own calls skip the handlers; policies and transforms are read-only with `timeout_ms` (2000, at most 60000). Policy: `call` carries tool, connection, operation, method, path, path parameters, query, arguments as sent (secret placeholders), the body read as its value in either form, item count, write, caller, persona and time; deny beats approval beats allow, approvals merge into one request; fails closed (`on_failure` hold or deny); writes are POST/PUT/PATCH/DELETE, `writes` overrides per operation; `items_path`; `platform.count(key, window, add)` shared by replicas, window at most 31 days, released for a call that did not run; `platform.notify` queued (at most 5) and sent after the call as the handler's identity, never from a test or the test panel; examples `policy-rate-limit` and `policy-business-hours`. Transform: applies to tool results before the result layers, `api_export` pages, `trino_export` rows, `graphql_export` data and a script's application database reads (query, transaction, batch results, every `query_iter` page; `copy_out` refused while a transform covers the run); protected columns (`catalog.schema.table.column` on Trino, `schema.table.column` on an application database, JSON paths like `body.card.number`) may be selected as they are and are refused anywhere else with `PROTECTED_COLUMN` naming the column and handler, followed through aliases, subqueries, CTEs and views (Trino `information_schema.views`, PostgreSQL `pg_views`/`pg_matviews`), a table the same however its name is quoted and compared without case (#2849); fails closed (`fail`, or `original` unless it protects a column); reads with administrator authority. Held calls: a 2026-07-28 client gets an input request (id `approval_request`), an older stateful client is asked in band, otherwise `APPROVAL_REQUIRED` and `manage_approval submit kind=call`; accepting files the request (`approval_filed`), declining files nothing (`user_declined`), no answer is `prompt_unanswered` and the call is audited `input_required`. The request is frozen (arguments deleted at the decision), carries the platform's rendering, the policies with what each said and the approvers. An approval is an allowance: calls of the operation by the requester on the connection until a deadline (24 hours by default, at most 90 days, at most what was asked, at most 10000), spent per call; decided by named approvers or an administrator, never the requester unless an administrator. Who is emailed about any request (#2725): never its requester; nobody else when the requester can decide it themselves (an administrator's own request other than a held call), left to the approvals queue alert if it waits; a notification still unsent when the request is decided is dropped; each email links to `/portal/approvals?request=<id>`, which shows that request whatever its status (decided: who decided it and when, nothing left to do; unreadable: "This request can't be shown."); with nothing pending the page lists the requests decided in the last 7 days with who decided each, read from `GET /api/v1/portal/approvals?decided_since=<RFC 3339>` (most recently decided first, the queue's read rule). The approvals queue alert: Admin > Settings > Approvals, `GET`/`PUT /api/v1/admin/settings/approval-queue-alert`, section `approval_queue_alert`, default 2 days. Records: `audit_logs.handlers` per call; failures with what the script was given and printed kept 7 days in `call_handler_failures`, administrators' only. Commands: `handler_set` kind policy/transform/watch with connection, operations, personas, users, conditions, args, timeout_ms, on_failure, items_path, writes, plan, plan_margin, protected, order, approve; `handler_test` (connection, tool, arguments, as_user or as_persona, at, result; nothing sent or spent). Portal: a connection's Handlers section (policies, ordered transforms, watches, version, who, match, On/Off, last-24h counts; Add handler; Test a call), a script's Handlers section with the three kinds and a waiting-version banner, Approvals with a type filter, held calls, recent calls and allowance controls, Admin > Automations > Handlers types. Routes: `GET /api/v1/portal/connections/{connection}/handlers` (answers `connection`, the name its calls carry), `POST .../handlers/test`, `PUT .../handlers/order`, `GET /api/v1/portal/handlers/{id}/failures` (administrators), `GET /api/v1/portal/approvals/{id}/calls` (whoever may read the request; time, items, outcome, never arguments). PLANNING A WHOLE RUN (#2438). A policy with `plan: true` plans the automation runs it matches instead of deciding their calls one at a time: at the first write it matches the run is held, that write and every one after it on any connection is recorded and answered with an empty success carrying `planned: true`, and reads go out as they are. When the script ends every policy has been asked about every recorded call; with none holding any, all are sent in the same run, and otherwise one approval request (kind `plan`) is filed and the run ends `waiting`. Approving it starts a second run (trigger `approval`, `continues_run_id`) that sends exactly what was recorded, in order, at the file versions recorded, and stops at the first failure without sending anything again. A script whose later calls are built from what earlier ones answered sets `NEEDS_ANSWERS = True`: it is measured with nothing written and on approval runs again for real, up to the planned counts plus the policy's `plan_margin` percent; what goes past them waits for a request of its own. The request shows calls and items per operation and each recorded call (`manage_approval get` with `call`, `GET /api/v1/portal/approvals/{id}/plan/{n}`: 404 no such call, 410 not kept), is decided by the approvers its policies named or an administrator, is withdrawn by its requester (`decision` `withdraw`), and expires after 7 days. Recorded calls hold `{{secret:<name>}}` as written, are sealed with the deployment's key, are bound to their request and are deleted when it ends; with no key, or on a connection that keeps nothing of what callers send, only the counts are kept and an approval runs the script again. A schedule skips a fire while its script's last run waits. A run says `plan` {calls, items, approved, sent, sent_items} and `request_id`; it ends `approved`, `declined`, `withdrawn` or `expired`. Audit rows of planned calls have the category `planned`. Migration 000330: script_plans, call_handlers.plan and plan_margin, approval_requests run_id, plan and expires_at, script_runs request_id and continues_run_id. Migration 000248: call_handlers (pg_notify trigger), call_handler_counts, call_handler_failures, audit_logs.handlers, script_runs.call/run_as/call_handler_id with the watch trigger, approval_requests call columns, subject `call`, purposes call_allowance and call_handler, the script_handlers view's three kinds. On a connection whose `keep_call_arguments` is off (#3183), `run.call` holds the operation, the sizes and the outcome, with `[REDACTED]` for what was sent, and a stored handler failure holds neither what was sent nor the error's message; a policy and a transform still read the whole call while they decide it, and what the script printed, the reason it gave and the result it wrote are stored as it wrote them. THE APPROVALS LIST (#3556): `manage_approval list` and `GET /api/v1/portal/approvals` answer a page (`limit` and `page`; `per_page` and `page` on the route; 100 by default, at most 500) and `total`, how many of the requests the caller may read match; `kind` is one of application, call, file, form, handler_version, plan and site, and the route also takes `site`. The portal shows 25 at a time and says how many there are.
 
 
 # Integrations
@@ -7639,7 +7693,15 @@ Delivery (Email /portal/admin/settings/email, Channels .../channels), Alerts
 SMTP host is set and Channels when a channel's last delivery failed, and says
 read-only in file config mode; on a narrow screen it is a picker. A section
 with unsaved changes asks before it is left by the section nav or the sidebar,
-and the browser asks before the tab closes.
+and the browser asks before the tab closes; browser Back asks too (#3552). A
+section whose saved value cannot be loaded offers Retry and no Save (#3541).
+
+Portal actions that cannot be taken back ask one question naming what is
+affected (#3550): Vacuum full (the table), Repair selected on Reconcile (each
+table and registration), Roll back on an application's environment (the release
+it goes back to, which is the one sent), deleting a feedback thread, and
+removing someone's access to a site. Deleting an asset or a collection says it
+goes to Trash and for how many days (#3549).
 
 Local development: make dev runs mailpit (http://localhost:8025) for every
 email the stack sends, and Mattermost (http://localhost:8065) seeded with a
@@ -8288,6 +8350,8 @@ private address of an environment; at a public domain anyone opens it.
 
 Someone who does not manage a site sees, in the portal and in the site's API
 answers, only the environments they can open and the domains on them.
+Of a site they can open no environment of, they see its name and owner and no
+resource folder.
 
 The Sites area is a persona's `portal.sites` switch. Unset, it is on for a persona
 holding `manage_site`. An external persona never has it: its stored switch is kept
@@ -9174,6 +9238,37 @@ started from (`kept_by` names the branch), so the check can always compare.
 
 Every start, release and close is audited as a `manage_site` call naming both sites.
 
+## New site from a site
+
+A copy of a site is a separate site from the start (#3256): the way a second
+storefront, event or client site begins from one that works. Nothing links the two
+afterwards, so a later change to either does not reach the other. For work that goes
+back into the original, start a [branch](#branches).
+
+```
+manage_site command=create name=harbor-events copy_of=harbor from=prod
+  files=[{"path":"_data/site.json","content":"{\"name\":\"Harbor Events\"}"}]
+```
+
+In the portal it is **New site from this** on the site's page. (**Import a website**
+on the same page copies pages of a website on the internet into this one.)
+
+- **Who.** It needs manage access to the original; the new site is owned by whoever
+  copies it and is private. A site the caller cannot open is answered as one that does
+  not exist.
+- **Files.** Release 1 holds what the original's `prod` serves, or its `dev` when
+  nothing was promoted or `from` is `dev`, byte for byte, with its redirects and
+  headers. It lands in the new site's `dev`; nothing is promoted. `files` and `delete`
+  change the copy in the same call, as release 2, and are checked as any publish is.
+- **Folders.** The new site serves the same resource folders, each environment's own
+  included, so both sites read the same records until its mounts are changed. The caller
+  must be able to read every one: a folder they cannot read refuses the copy by name.
+- **Environments.** The same names in the same order, with the deployment's default
+  settings: approval, internal view and releases kept are not copied.
+- **Left behind.** Domains, access and application membership. `not_copied` names the
+  ones the original has, so they can be set up on purpose.
+- **A refusal leaves nothing**: no site, no name taken and no stored file.
+
 ## Releases kept
 
 Each environment keeps its last `keep_releases` distinct releases, the deployment's
@@ -9350,6 +9445,16 @@ as a release's `_data` is. A collection is in one or the other, never both.
   `outputs.removed` and in `from_content.removed`. The Save dialog shows them on their
   own line, "25 pages from content", or "24 pages from content · 1 removed" naming the
   page. A site with no content folders answers as it did, with no `from_content`.
+- **A record's times decide when it shows** (#3253). A file's `visible_from` and
+  `visible_until`, set by `manage_resource` create or update or by **On sites** in the
+  file's Edit dialog, take it off the site outside them: its page answers as an address
+  that never existed, and no listing, feed, `sitemap.xml` or `search.json` a template
+  makes from the collection holds it. The page appears or goes within a minute of the
+  time, and nothing has to be scheduled. The same times hold for a file a mount serves
+  as it is, to the second. A page is cached no longer than until the next time. When the
+  render after a time fails, the pages of what is hidden still go, and the rest stay as
+  they were. `content` on the environment names a file that waits to a person who can
+  open the folder, never to a visitor.
 - **A bad record breaks nothing.** The last good page stays up. The Content tab, and
   `content.failures` on the environment in `manage_site get`, name the record, the
   line and the reason.
@@ -9469,7 +9574,7 @@ it.
 
 | Command | What it does |
 |---|---|
-| `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty` |
+| `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty`. `copy_of` makes a [separate site](#new-site-from-a-site) from another's files and folders, with `from`, `files` and `delete` |
 | `check_paths` | What a request for each path gets from an `environment` (default `dev`), by the routing it serves (its release or content pages, `_redirects`, mounted folders and not-found page), with no page fetched (#3150). `paths` (up to 5,000; a URL counts as its path) or `paths_ref`, a text resource with one path per line (blank lines and `#` lines skipped). Answers `checked`, `counts` by result (`page`, `file`, `redirect`, `not_found`, `endpoint`, `offline`, `unreadable`, `invalid`) and `not_pages`: each path that is not a page with its `status`, a redirect's `target` and `from` (`release`, `rewrite` or `media`). For whoever can see the environment; a private source map answers `not_found` to someone who does not manage the site |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
 | `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
@@ -10339,6 +10444,37 @@ started from (`kept_by` names the branch), so the check can always compare.
 
 Every start, release and close is audited as a `manage_site` call naming both sites.
 
+## New site from a site
+
+A copy of a site is a separate site from the start (#3256): the way a second
+storefront, event or client site begins from one that works. Nothing links the two
+afterwards, so a later change to either does not reach the other. For work that goes
+back into the original, start a [branch](#branches).
+
+```
+manage_site command=create name=harbor-events copy_of=harbor from=prod
+  files=[{"path":"_data/site.json","content":"{\"name\":\"Harbor Events\"}"}]
+```
+
+In the portal it is **New site from this** on the site's page. (**Import a website**
+on the same page copies pages of a website on the internet into this one.)
+
+- **Who.** It needs manage access to the original; the new site is owned by whoever
+  copies it and is private. A site the caller cannot open is answered as one that does
+  not exist.
+- **Files.** Release 1 holds what the original's `prod` serves, or its `dev` when
+  nothing was promoted or `from` is `dev`, byte for byte, with its redirects and
+  headers. It lands in the new site's `dev`; nothing is promoted. `files` and `delete`
+  change the copy in the same call, as release 2, and are checked as any publish is.
+- **Folders.** The new site serves the same resource folders, each environment's own
+  included, so both sites read the same records until its mounts are changed. The caller
+  must be able to read every one: a folder they cannot read refuses the copy by name.
+- **Environments.** The same names in the same order, with the deployment's default
+  settings: approval, internal view and releases kept are not copied.
+- **Left behind.** Domains, access and application membership. `not_copied` names the
+  ones the original has, so they can be set up on purpose.
+- **A refusal leaves nothing**: no site, no name taken and no stored file.
+
 ## Releases kept
 
 Each environment keeps its last `keep_releases` distinct releases, the deployment's
@@ -10511,6 +10647,16 @@ as a release's `_data` is. A collection is in one or the other, never both.
   `outputs.removed` and in `from_content.removed`. The Save dialog shows them on their
   own line, "25 pages from content", or "24 pages from content · 1 removed" naming the
   page. A site with no content folders answers as it did, with no `from_content`.
+- **A record's times decide when it shows** (#3253). A file's `visible_from` and
+  `visible_until`, set by `manage_resource` create or update or by **On sites** in the
+  file's Edit dialog, take it off the site outside them: its page answers as an address
+  that never existed, and no listing, feed, `sitemap.xml` or `search.json` a template
+  makes from the collection holds it. The page appears or goes within a minute of the
+  time, and nothing has to be scheduled. The same times hold for a file a mount serves
+  as it is, to the second. A page is cached no longer than until the next time. When the
+  render after a time fails, the pages of what is hidden still go, and the rest stay as
+  they were. `content` on the environment names a file that waits to a person who can
+  open the folder, never to a visitor.
 - **A bad record breaks nothing.** The last good page stays up. The Content tab, and
   `content.failures` on the environment in `manage_site get`, name the record, the
   line and the reason.
@@ -10608,6 +10754,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
 | `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
+| `GET /api/v1/portal/sites/{site}/copies/plan` | What a [new site from this one](#new-site-from-a-site) can start from: `from`, each environment with its release and file count, `prod` first, and `folders`, how many resource folders it would share. To someone who manages the site |
+| `POST /api/v1/portal/sites/{site}/copies` | `{name, description, from}`: makes a separate site. `201` with the new site, its `release`, `address`, `files`, `folders`, `copied_from` and `not_copied`; `403` for someone who does not manage the site or cannot read one of its folders, `422` when the environment has no release |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
 | `POST /api/v1/portal/sites/{site}/environments/{name}/check-paths` | `{paths}`: what `check_paths` answers, for whoever can see the environment (#3150). In the portal, **Check addresses** in an environment's **More** menu on the Environments tab, with a pasted list or a text resource, and Download CSV of every path |
 | `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
@@ -10669,6 +10817,14 @@ the site's environments it uses, and each environment card it uses says **Used
 by the application**. Only a reader whose persona reaches the Applications pages
 (Automations area) is told; the site read answers `applications` (`id`, `name`,
 `environments`; `[]` when none) and each environment's `application`.
+
+### New site from this
+
+Someone who manages a site makes a [separate site](#new-site-from-a-site) from it with
+**New site from this**: its name, with the address shown as it is typed, a description,
+and **prod** or **dev** to copy, each with its release and number of files. The dialog
+says what comes along and, once the site is made, what the original has that it does
+not.
 
 ### Branches of a site
 

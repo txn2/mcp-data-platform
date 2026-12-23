@@ -23,7 +23,7 @@ import {
   type ListSort,
   type ScriptSortKey,
 } from "@/components/listSort";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useDebounced } from "@/lib/useDebounced";
@@ -136,9 +136,10 @@ export function ScriptListing({ audience, basePath, onNavigate }: Props) {
     storeViewMode(mode, SCRIPT_VIEW_KEY);
   };
 
+  if (state.failed) return <UnreadableListing audience={audience} onRetry={state.retry} />;
+
   return (
     <div className="space-y-4">
-      <UnreadableListing failed={state.failed} audience={audience} />
 
       {/* Kept on a reader's own scope when they have none, so the empty
           state's "Choose All" has the control it names. */}
@@ -215,7 +216,7 @@ function useListingState(audience: Audience) {
   const search = useDebounced(typed.trim(), SEARCH_DEBOUNCE_MS);
 
   const filter = serverFilter(scope, facets, search, sort);
-  const { data, isLoading, error } = useScriptListing(filter);
+  const { data, isLoading, isError, refetch } = useScriptListing(filter);
 
   // The facet vocabulary is read from the listing narrowed by SCOPE ALONE, not
   // from the rows on screen: filtering to one category would otherwise remove
@@ -237,7 +238,8 @@ function useListingState(audience: Audience) {
     corpus: all?.data ?? [],
     ...answer,
     isLoading,
-    failed: Boolean(error),
+    failed: isError && !data,
+    retry: () => void refetch(),
     narrowed: isNarrowed(filter) || onlyFailing,
     chooseScope: (next: ScriptScope) => {
       setScope(next);
@@ -250,16 +252,11 @@ function useListingState(audience: Audience) {
 
 // UnreadableListing is the listing that could not be read at all, which is a
 // different statement from an empty one and is made in the reader's own terms.
-function UnreadableListing({ failed, audience }: { failed: boolean; audience: Audience }) {
-  if (!failed) return null;
+function UnreadableListing({ audience, onRetry }: { audience: Audience; onRetry: () => void }) {
   return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        {audience === "admin"
-          ? "The script listing could not be loaded, so this page cannot say what exists or what is scheduled. The server may be unavailable."
-          : "Your scripts could not be loaded, so this page cannot say what is scheduled or what has been running. The server may be unavailable."}
-      </AlertDescription>
-    </Alert>
+    <LoadFailed title={`${audience === "admin" ? "The" : "Your"} automations could not be loaded`} onRetry={onRetry}>
+      This page cannot say what is scheduled or what has been running. Try again in a moment.
+    </LoadFailed>
   );
 }
 

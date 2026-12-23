@@ -36,6 +36,12 @@ type Rendering struct {
 	ID       string
 	Stamp    string
 	Failures []ContentFailure
+	// Next is when the records shown next change by the clock (#3253), nil
+	// for never: a page is cached no longer than that.
+	Next *time.Time
+	// Hid is a render that no longer shows a record the one before it did
+	// because its time ended: the environment's picture is taken again.
+	Hid bool
 }
 
 // ContentFailure is a content record that does not render.

@@ -691,7 +691,9 @@ describe("the context menu, inline rename and the keyboard", () => {
     fireEvent.contextMenu(row("d:data/weekly"));
     fireEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
     const field = screen.getByTestId("name-field");
-    fireEvent.change(field, { target: { value: "monthly" } });
+    // #3544: a rename follows the same rule as a new folder.
+    fireEvent.change(field, { target: { value: "Monthly" } });
+    expect(screen.getByText("monthly")).toBeInTheDocument();
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() =>
       expect(fetchJSON).toHaveBeenCalledWith("/folders/move", {
@@ -705,8 +707,16 @@ describe("the context menu, inline rename and the keyboard", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "New folder" }));
     const field = screen.getByTestId("name-field");
-    expect((field as HTMLInputElement).value).toBe("New folder");
-    fireEvent.change(field, { target: { value: "archive" } });
+    expect((field as HTMLInputElement).value).toBe("new-folder");
+    expect(screen.getByText("Lowercase letters, digits and hyphens, up to 31 characters.")).toBeInTheDocument();
+    // #3544: nothing usable stays in the field with the reason; capitals and
+    // spaces show the name that will be saved, and that name is what is sent.
+    fireEvent.change(field, { target: { value: "!!!" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Use at least one letter or digit, such as spring-photos.");
+    expect(fetchRaw).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "Archive 2027" } });
+    expect(screen.getByText("archive-2027")).toBeInTheDocument();
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(fetchRaw).toHaveBeenCalled());
     expect(fetchRaw.mock.calls[0]![0]).toBe("/folders");
@@ -714,7 +724,7 @@ describe("the context menu, inline rename and the keyboard", () => {
     expect(JSON.parse(fetchRaw.mock.calls[0]![1].body as string)).toEqual({
       scope: "user",
       scope_id: "sub-me",
-      path: "data/archive",
+      path: "data/archive-2027",
     });
   });
 

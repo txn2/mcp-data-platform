@@ -259,6 +259,29 @@ describe("AppDBMaintenanceCard", () => {
   });
 });
 
+describe("Vacuum full (#3550)", () => {
+  const vacuumed = () => mutate.maintain.mock.calls.filter(([c]) => (c as { command: string }).command === "vacuum_full");
+
+  it("asks first, naming the table and the database, and runs on the table it asked about", () => {
+    mutate.maintain.mockClear();
+    wrap(<AppDBMaintenanceCard connectionName="acme-shop" />);
+    open("Maintenance");
+    fireEvent.change(screen.getByLabelText("Table"), { target: { value: "public.orders" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vacuum full" }));
+    const dialog = screen.getByRole("dialog", { name: "Run Vacuum full on public.orders?" });
+    expect(dialog).toHaveTextContent("Nothing can read or write public.orders in acme-shop until it finishes");
+    expect(vacuumed()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(vacuumed()).toHaveLength(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vacuum full" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run Vacuum full" }));
+    expect(vacuumed()).toEqual([[{ command: "vacuum_full", table: "public.orders" }]]);
+  });
+});
+
 describe("AppDBConsoleCard", () => {
   it("runs read only by default and writes only with the toggle off", () => {
     wrap(<AppDBConsoleCard connectionName="acme-shop" />);

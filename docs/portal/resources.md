@@ -120,6 +120,22 @@ Download, a download link and an old version's download. It reaches the
 plain ASCII, an RFC 6266 `filename*` encoded value; it is never written there
 raw, and a file is never looked up by it.
 
+## When sites show a file
+
+A file's **On sites** times (#3253) say when a site that makes a page from it, or
+serves it as it is, shows it: **Show from** and **Show until** in the file's Edit
+dialog, or `visible_from` and `visible_until` on `manage_resource` create and update and
+on the resource routes. Each is an ISO 8601 time with its zone, an empty string clears
+one, and `visible_until` must be after `visible_from`. A new file with a time is never
+on a site before it.
+
+The times change nothing in Resources: whoever could open the file still can. The
+listing gets an **On sites** column when a file in it is waiting, ends at a time or has
+ended, and the file's details name the sites it is on. Changing a time needs the
+authority to change the file. New content keeps the times, and so does a copy.
+What a visitor gets outside them is in
+[Content folders](../server/sites.md#content-folders).
+
 ## A file's type
 
 A file is filed under one type, checked against its name and its bytes.
@@ -274,7 +290,7 @@ Selection works the way it does in a file manager: a click selects one row, Shif
 
 Rows dragged onto a folder row, a tree node or a segment of the path move there, within the same top-level folder. The move happens on the drop and the notice it leaves has **Undo**, which puts every moved file and folder back where it was. Files dropped from the desktop upload into the folder they were dropped on.
 
-Right-clicking a row opens a menu with **Open**, **Rename**, **Move to**, **Tag**, **Copy URI** and **Delete**; right-clicking empty space offers **New folder** and **Upload here**. **F2** renames the selected row in place: a file's name, or a folder's last segment. The keyboard follows the same model: Up and Down move through the rows, Shift extends the selection, Enter opens, Backspace goes to the enclosing folder, and Cmd- or Ctrl-Backspace (or Delete) deletes.
+Right-clicking a row opens a menu with **Open**, **Rename**, **Move to**, **Tag**, **Copy URI** and **Delete**; right-clicking empty space offers **New folder** and **Upload here**. **F2** renames the selected row in place: a file's name, or a folder's last segment. A folder's name is lowercase letters, digits and hyphens, starting with a letter or digit, at most 31 characters. Type it as you like: under the field, for a new folder and a renamed one, the page shows the name it will be saved as, so `Spring Photos` reads "Saved as spring-photos" before you save it (#3544). The keyboard follows the same model: Up and Down move through the rows, Shift extends the selection, Enter opens, Backspace goes to the enclosing folder, and Cmd- or Ctrl-Backspace (or Delete) deletes.
 
 ![The context menu on a row](../images/screenshots/light/user-resources-context-menu-light.webp#only-light)![The context menu on a row](../images/screenshots/dark/user-resources-context-menu-dark.webp#only-dark)
 

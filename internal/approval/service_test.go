@@ -70,12 +70,18 @@ func (m *memStore) List(_ context.Context, f Filter) ([]Request, error) {
 		if (f.Status == "" || r.Status == f.Status) && (f.Requester == "" || r.RequesterEmail == f.Requester) &&
 			(f.ScriptID == "" || r.ScriptID == f.ScriptID) && (f.SiteID == "" || r.SiteID == f.SiteID) &&
 			(f.Purpose == "" || r.Purpose == f.Purpose) &&
+			(f.SubjectID == "" || r.ApplicationID == f.SubjectID || r.ScriptID == f.SubjectID) &&
 			(f.DecidedSince.IsZero() || (r.DecidedAt != nil && !r.DecidedAt.Before(f.DecidedSince))) {
 			out = append(out, *r)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+func (m *memStore) Count(ctx context.Context, f Filter) (int, error) {
+	list, err := m.List(ctx, f)
+	return len(list), err
 }
 
 func (m *memStore) Decide(_ context.Context, id string, d Decision) (*Request, error) {

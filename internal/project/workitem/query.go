@@ -146,15 +146,20 @@ func besideSQL(near, op string) string {
 		   AND COALESCE(st.text_value, 'ato_work_backlog') = $3 AND w.rank ` + op + ` $4`
 }
 
-// epicStateSQL is an epic's status option and its open work items.
-func epicStateSQL() string {
+// epicStatusSQL is an epic's status option, "" when it holds none.
+func epicStatusSQL() string {
 	return `
 		SELECT COALESCE((SELECT text_value FROM item_attribute_values
-		                  WHERE item_kind = 'knowledge_page' AND item_id = $1 AND attribute_id = '` + attrEpicStatus + `' AND position = 0), ''),
-		       (SELECT COUNT(*) FROM project_work i
-		          JOIN portal_knowledge_pages ip ON ip.id = i.page_id AND ip.deleted_at IS NULL` +
+		                  WHERE item_kind = 'knowledge_page' AND item_id = $1 AND attribute_id = '` + attrEpicStatus + `' AND position = 0), '')`
+}
+
+// epicOpenSQL is how many of an epic's work items are open.
+func epicOpenSQL() string {
+	return `
+		SELECT COUNT(*) FROM project_work i
+		  JOIN portal_knowledge_pages ip ON ip.id = i.page_id AND ip.deleted_at IS NULL` +
 		value("s", "i.page_id", attrState) + `
-		         WHERE i.epic_id = $1 AND i.kind = 'work_item' AND COALESCE(s.text_value, '') <> 'ato_work_closed')`
+		 WHERE i.epic_id = $1 AND i.kind = 'work_item' AND COALESCE(s.text_value, '') <> 'ato_work_closed'`
 }
 
 // ItemFilter narrows a list of work items. Every list is of the projects the

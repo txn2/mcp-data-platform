@@ -38,6 +38,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/producedview"
 	"github.com/txn2/mcp-data-platform/internal/ui"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
+	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/observability/proxy"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
@@ -285,6 +286,9 @@ func buildResourceClaims(user *portal.User, pr *persona.Registry, adminPersona s
 		Sub:   user.UserID,
 		Email: user.Email,
 		Roles: user.Roles,
+	}
+	if verified, stated := user.Claims[browsersession.ClaimEmailVerified].(bool); stated {
+		claims.EmailUnverified = !verified
 	}
 	if pr != nil {
 		claims.SetPersonas(memberPersonas(user.Roles, pr))
@@ -649,6 +653,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 	if p.Audit().Store() != nil {
 		deps.AuditQuerier = p.Audit().Store()
 		deps.AuditMetricsQuerier = p.Audit().Store()
+		deps.AuditLogger = p.Audit().Logger()
 	}
 
 	// Sessions are read off the audit log, so they need the database rather

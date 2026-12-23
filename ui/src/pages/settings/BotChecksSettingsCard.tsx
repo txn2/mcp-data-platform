@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PROVIDER_LABELS } from "../scripts/endpoints/endpointLabels";
 import { BOT_CHECK_USE, botCheckSecretInput, isBotCheckSecret, newSecretProblems, type NewSecret } from "./botCheckSecret";
 import { SettingsCard } from "./panels";
-import { SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
+import { SaveButton, SaveFeedbackBanners, SettingsWait, UpdatedByMeta } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
 import { byName } from "@/lib/sortByName";
 
@@ -45,7 +45,7 @@ function fresh(): BotCheck {
 }
 
 export function BotChecksSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data, isLoading } = useBotChecks();
+  const { data, error, refetch } = useBotChecks();
   // selected is the name of the check being edited, "" for a new one, and
   // null while none is open.
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,18 +66,18 @@ export function BotChecksSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
       title="Bot checks"
       description="The checks a bot_check endpoint can require. Proof of work is the platform's own and calls no third party: it makes each request cost work, which any program can pay, so it slows an automated caller rather than stopping one. Turnstile and hCaptcha need a browser and are verified on the server with a key kept as a stored secret. A partner system calls an authenticated endpoint with an API key instead."
       action={
-        !isReadOnly && (
+        !isReadOnly && data && (
           <Button size="sm" variant="outline" onClick={startNew}>
             New bot check
           </Button>
         )
       }
     >
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+      {!data ? (
+        <SettingsWait what="The bot checks" failed={!!error} onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-5">
-          {data && !data.key_available && (
+          {!data.key_available && (
             <Alert>
               <AlertDescription>
                 This deployment has no browser-session signing key (auth.browser_session.signing_key), so it cannot

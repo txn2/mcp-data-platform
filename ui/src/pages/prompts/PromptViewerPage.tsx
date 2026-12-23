@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/patterns/EmptyState";
 import { Button } from "@/components/ui/button";
 import { validatePromptName, isPromptNameConflict } from "./promptName";
 import type { Prompt } from "@/api/admin/types";
-import { extractPromptArguments } from "./promptArguments";
+import { argumentsToSave, withArgument, withContent } from "./promptArguments";
 import { PromptViewerHeader } from "./viewer/PromptViewerHeader";
 import { PromptEditForm } from "./viewer/PromptEditForm";
 import { PromptReadView } from "./viewer/PromptReadView";
@@ -24,7 +24,7 @@ import { VersionHistory } from "./viewer/VersionHistory";
 import { CollectionPicker } from "./viewer/CollectionPicker";
 import { AttachmentsPanel } from "./viewer/AttachmentsPanel";
 import { usePromotionRequest } from "./viewer/usePromotionRequest";
-import type { EditForm, ViewMode } from "./viewer/types";
+import { editFormOf, type EditForm, type ViewMode } from "./viewer/types";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { NoAccess } from "@/components/access/RequestAccessPanel";
 
@@ -71,49 +71,26 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
   const [saveAsAssetNotice, setSaveAsAssetNotice] = useState<{ assetId: string; name: string } | null>(null);
   const promotion = usePromotionRequest(prompt);
 
+  // What the form holds before anything is typed: the prompt as stored, with
+  // an argument for each placeholder (#3547).
+  const opened = useMemo(() => prompt && editFormOf(prompt), [prompt]);
   // Reset edit form when prompt loads/changes.
   useEffect(() => {
-    if (prompt && !editing) {
-      setForm({
-        name: prompt.name,
-        display_name: prompt.display_name,
-        description: prompt.description,
-        content: prompt.content,
-        category: prompt.category,
-        tags: prompt.tags ?? [],
-        arguments: prompt.arguments ?? [],
-      });
-    }
-  }, [prompt, editing]);
+    if (opened && !editing) setForm(opened);
+  }, [opened, editing]);
 
-  // Live-sync the arguments table with the content textarea: new {{name}}
-  // placeholders typed in content appear as new rows; placeholders removed
-  // from content drop out; descriptions and required flags the user has
-  // edited in place are preserved across content edits.
-  const handleContentChange = useCallback((next: string) => {
-    setForm((prev) => ({
-      ...prev,
-      content: next,
-      arguments: extractPromptArguments(next, prev.arguments),
-    }));
-  }, []);
-
+  const handleContentChange = useCallback((next: string) => setForm((prev) => withContent(prev, next)), []);
   const updateArgField = useCallback(
-    (name: string, patch: Partial<Prompt["arguments"][number]>) => {
-      setForm((prev) => ({
-        ...prev,
-        arguments: prev.arguments.map((a) => (a.name === name ? { ...a, ...patch } : a)),
-      }));
-    },
+    (name: string, patch: Partial<Prompt["arguments"][number]>) => setForm((prev) => withArgument(prev, name, patch)),
     [],
   );
 
   const handleSave = useCallback(() => {
-    if (!prompt) return;
+    if (!prompt || !opened) return;
     setError(null);
     setNameConflict(null);
     updateMutation.mutate(
-      { id: prompt.id, ...form },
+      { id: prompt.id, ...form, arguments: argumentsToSave(form, opened) },
       {
         onSuccess: () => {
           setEditing(false);
@@ -128,7 +105,7 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
         },
       },
     );
-  }, [prompt, form, updateMutation]);
+  }, [prompt, opened, form, updateMutation]);
 
   const handleDelete = useCallback(() => {
     if (!prompt) return;
@@ -190,15 +167,8 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
 
   // The edit form registers with the unsaved-changes guard, so a sidebar link,
   // a tab close or a reload asks before an unsaved edit is lost (#2268).
-  const dirty = Boolean(
-    prompt &&
-      editing &&
-      (form.name !== prompt.name ||
-        form.display_name !== prompt.display_name ||
-        form.description !== prompt.description ||
-        form.content !== prompt.content ||
-        form.category !== prompt.category),
-  );
+  // Every field the form edits counts, tags and arguments among them (#3546).
+  const dirty = editing && opened !== undefined && JSON.stringify(form) !== JSON.stringify(opened);
   useUnsavedChangesGuard(dirty);
 
   if (isLoading) {

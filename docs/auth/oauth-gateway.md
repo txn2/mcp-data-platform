@@ -47,6 +47,11 @@ vendor MCPs). The platform implements PKCE per RFC 7636 with the
 S256 challenge method. Adds `oauth_authorization_url` to the
 configuration.
 
+An `mcp` connection can leave all of these out: with
+`oauth_registration: automatic` the platform finds the addresses from
+the endpoint and registers itself. See
+[Automatic registration](../server/gateway.md#automatic-registration).
+
 After saving the connection, the operator clicks **Connect** in the
 admin portal:
 

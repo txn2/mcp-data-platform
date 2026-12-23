@@ -57,6 +57,7 @@ vi.mock("@/api/tables/hooks", async (importOriginal) => {
   };
 });
 
+import { confirmLeave, hasUnsavedChanges } from "@/lib/navigationGuard";
 import { AdminWebhookRoutes } from "./AdminWebhookRoutes";
 import { AttachmentRepair } from "./MailboxSection";
 import { WebhookDetailPage } from "./WebhookDetailPage";
@@ -441,6 +442,23 @@ describe("raw files (#2132, #2133)", () => {
 });
 
 describe("WebhookEditor", () => {
+  it("asks before an unsaved source is lost, and not after it is saved (#3552)", () => {
+    const onSaved = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<WebhookEditor name="email-events" onBack={vi.fn()} onSaved={onSaved} />);
+    expect(hasUnsavedChanges()).toBe(false);
+    fireEvent.change(screen.getByLabelText(/Keep raw events/), { target: { value: "2" } });
+    expect(confirmLeave()).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const { onSuccess } = h.update.mock.calls[0]![1] as { onSuccess: (s: unknown) => void };
+    let unsavedOnLeaving = true;
+    onSaved.mockImplementation(() => { unsavedOnLeaving = hasUnsavedChanges(); });
+    act(() => onSuccess({ ...busy, warnings: [] }));
+    expect(unsavedOnLeaving).toBe(false);
+    confirm.mockRestore();
+  });
+
   it("refuses a new source with nothing filled in", () => {
     h.detail = { data: undefined, isLoading: false, error: null };
     render(<WebhookEditor onBack={vi.fn()} onSaved={vi.fn()} />);

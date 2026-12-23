@@ -41,6 +41,9 @@ type Loop struct {
 	DB *sql.DB
 	*Renderer
 	wake chan struct{}
+	// alarm wakes the loop at the next time a record is shown or hidden, when
+	// that is before its next pass (#3253).
+	alarm *time.Timer
 }
 
 // NewLoop is the loop over r.
@@ -58,6 +61,7 @@ func (l *Loop) Wake() {
 
 // Run renders until ctx ends or stop is closed.
 func (l *Loop) Run(ctx context.Context, stop <-chan struct{}) {
+	defer l.wakeAt(time.Time{})
 	bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameSiteContent, Every: every, Immediate: true, Wake: l.wake, Stop: stop, Body: func(ctx context.Context) error {
 		timer := time.NewTimer(settleFor)
 		defer timer.Stop()
@@ -72,6 +76,18 @@ func (l *Loop) Run(ctx context.Context, stop <-chan struct{}) {
 	}})
 }
 
+// wakeAt sets the one alarm to at, or to none for a time that is zero or past
+// the next pass.
+func (l *Loop) wakeAt(at time.Time) {
+	if l.alarm != nil {
+		l.alarm.Stop()
+		l.alarm = nil
+	}
+	if in := time.Until(at); !at.IsZero() && in < every {
+		l.alarm = time.AfterFunc(max(in, 0), l.Wake)
+	}
+}
+
 // pass brings every environment up to date. One that fails is tried again on
 // the next.
 func (l *Loop) pass(ctx context.Context) error {
@@ -83,22 +99,35 @@ func (l *Loop) pass(ctx context.Context) error {
 		return bgloop.ErrSkipped
 	}
 	defer release()
-	return l.Pass(ctx)
+	next, err := l.round(ctx)
+	l.wakeAt(next)
+	return err
 }
 
 // Pass is one pass.
 func (r *Renderer) Pass(ctx context.Context) error {
+	_, err := r.round(ctx)
+	return err
+}
+
+// round is one pass, and the first time a record is next shown or hidden, zero
+// for none.
+func (r *Renderer) round(ctx context.Context) (next time.Time, err error) {
 	envs, err := r.Store.ContentEnvironments(ctx)
 	if err != nil {
-		return err
+		return next, err
 	}
 	var failed error
 	for _, e := range envs {
-		if err := r.reconcile(ctx, e); err != nil {
+		due, err := r.reconcile(ctx, e)
+		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("content of %s/%s: %w", e.Site, e.Name, err))
 		}
+		if !due.IsZero() && (next.IsZero() || due.Before(next)) {
+			next = due
+		}
 	}
-	return errors.Join(failed, r.sweep(ctx)) //nolint:wrapcheck // each says which
+	return next, errors.Join(failed, r.sweep(ctx)) //nolint:wrapcheck // each says which
 }
 
 // sweep removes the renders no environment serves any longer, and what they

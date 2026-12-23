@@ -3,6 +3,7 @@ package sitewire
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
@@ -47,8 +48,35 @@ func (m mediaSource) Find(ctx context.Context, mt site.Mount, rel string) (*site
 		return nil, err
 	}
 	blobs, bucket := m.reader.Blobs()
+	from, until, err := m.times(ctx, res)
+	if err != nil {
+		return nil, err
+	}
 	return &sitegw.MediaFile{
+		From: from, Until: until,
 		Name: res.Filename, ContentType: res.MIMEType, ModTime: res.UpdatedAt,
 		Object: blobserve.Object{Store: blobs, Bucket: bucket, Key: res.S3Key, Size: res.SizeBytes},
 	}, nil
+}
+
+// times are when a file is served, moved from the database's clock onto this
+// replica's (#3253), so replicas whose clocks differ agree.
+func (m mediaSource) times(ctx context.Context, res *resource.Resource) (from, until time.Time, err error) {
+	if res.VisibleFrom == nil && res.VisibleUntil == nil {
+		return from, until, nil
+	}
+	asked := time.Now()
+	now, err := m.store.Now(ctx)
+	if err != nil {
+		return from, until, fmt.Errorf("mounted file: %w", err)
+	}
+	// The clock was read between asking and now: a file starts by the later
+	// and ends by the earlier.
+	if res.VisibleFrom != nil {
+		from = res.VisibleFrom.Add(time.Since(now))
+	}
+	if res.VisibleUntil != nil {
+		until = res.VisibleUntil.Add(asked.Sub(now))
+	}
+	return from, until, nil
 }

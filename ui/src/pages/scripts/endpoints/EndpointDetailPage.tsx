@@ -194,7 +194,8 @@ function EndpointActions({
   onEdit: () => void;
 }) {
   const queryClient = useQueryClient();
-  const setEnabled = useSetScriptEndpointEnabled(e.script.id);
+  // The endpoint's own id, which is its handler's: a script can hold several.
+  const setEnabled = useSetScriptEndpointEnabled(e.id);
   const [error, setError] = useState<string | null>(null);
   const toggle = () => {
     setError(null);

@@ -95,7 +95,7 @@ func refreshFilled(ctx context.Context, in RefreshInput) (*RefreshResult, error)
 	if err != nil {
 		return nil, err
 	}
-	body, err := postRefresh(ctx, client, req, in.Config.TokenURL)
+	body, err := postRefresh(ctx, client, req, in.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -126,10 +126,7 @@ func buildRefreshRequest(ctx context.Context, in RefreshInput) (*http.Request, e
 	form := url.Values{}
 	form.Set("grant_type", "refresh_token")
 	form.Set("refresh_token", in.RefreshToken)
-	form.Set("client_id", in.Config.ClientID)
-	if in.Config.EndpointAuthStyle == oauth2.AuthStyleInParams {
-		form.Set("client_secret", in.Config.ClientSecret)
-	}
+	in.Config.authenticateForm(form)
 
 	// #nosec G107 G704 -- TokenURL is operator-authored connection config
 	// (admin endpoint, validated by per-kind ParseConfig before reaching
@@ -141,11 +138,9 @@ func buildRefreshRequest(ctx context.Context, in RefreshInput) (*http.Request, e
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	if in.Config.EndpointAuthStyle != oauth2.AuthStyleInParams {
-		// Plain SetBasicAuth: no URL-encoding of the credentials.
-		// See the Refresh godoc for the full rationale.
-		req.SetBasicAuth(in.Config.ClientID, in.Config.ClientSecret)
-	}
+	// Plain SetBasicAuth: no URL-encoding of the credentials.
+	// See the Refresh godoc for the full rationale.
+	in.Config.authenticateHeader(req)
 	return req, nil
 }
 
@@ -156,9 +151,9 @@ func buildRefreshRequest(ctx context.Context, in RefreshInput) (*http.Request, e
 // oauth2.RetrieveError-shaped error on non-200 so the existing
 // classify/sanitize pipeline downstream continues to work
 // unchanged.
-func postRefresh(ctx context.Context, client *http.Client, req *http.Request, tokenURL string) ([]byte, error) {
+func postRefresh(ctx context.Context, client *http.Client, req *http.Request, cfg Config) ([]byte, error) {
 	start := time.Now()
-	tokenHost := logsan.SanitizeForLog(urlHost(tokenURL))
+	tokenHost := logsan.SanitizeForLog(urlHost(cfg.TokenURL))
 	// #nosec G107 G704 -- request URL is the operator-authored OAuth token
 	// endpoint from a validated connection config; client is the locally
 	// constructed newTokenExchangeClient with CheckRedirect refusing 3xx
@@ -186,7 +181,7 @@ func postRefresh(ctx context.Context, client *http.Client, req *http.Request, to
 		// An identity provider may echo the client id or secret in its
 		// refusal; every credential the request carried is replaced before
 		// the body reaches the log, the error or anything reading it (#3016).
-		body = secretref.FromContext(ctx).Bytes(body)
+		body = cfg.refusal(secretref.FromContext(ctx).Bytes(body))
 		slog.WarnContext(ctx, "connoauth: refresh: non-200 from token endpoint",
 			logKeyTokenURLHost, tokenHost,
 			"status", resp.StatusCode,
@@ -198,7 +193,7 @@ func postRefresh(ctx context.Context, client *http.Client, req *http.Request, to
 		logKeyTokenURLHost, tokenHost,
 		"duration", time.Since(start),
 		"body_len", len(body))
-	return body, nil
+	return cfg.answered(body), nil
 }
 
 // retrieveErrorFromBody builds an *oauth2.RetrieveError so the

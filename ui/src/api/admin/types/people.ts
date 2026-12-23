@@ -27,7 +27,13 @@ export interface PersonRow {
   first_name: string;
   last_name: string;
   aliases: string[];
+  /** The personas held now, from every source. */
   personas: PersonaRef[];
+  /** Assigned in the platform; one not in personas does not apply. */
+  assigned_personas: PersonaRef[];
+  identity_provider_personas: PersonaRef[];
+  /** What the last sign-in said of the address; absent until one records it. */
+  email_verified?: boolean;
   source: PersonSource;
   identity_provider_roles: string[];
   signed_in: boolean;
@@ -53,6 +59,15 @@ export interface PeopleList {
 export interface RoleGrant {
   role: string;
   persona?: string;
+  /** Set for a role assigned in the platform (#2902). */
+  assigned?: boolean;
+}
+
+/** PersonPersona is a persona an administrator assigned to a person. */
+export interface PersonPersona {
+  persona: string;
+  assigned_by: string;
+  assigned_at?: string;
 }
 
 export interface PersonAddress {
@@ -66,7 +81,7 @@ export interface PersonDetail extends PersonRow {
   addresses: PersonAddress[];
   notify_to: string;
   role_grants: RoleGrant[];
-  identity_provider_personas: PersonaRef[];
+  persona_assignments: PersonPersona[];
   /** Roles assigned in the platform (#2902), presented on every request. */
   assigned_roles: AssignedRole[];
 }
@@ -81,9 +96,11 @@ export interface AssignedRole {
 /** RoleCheck is what assigning a role would change, changing nothing (#2902). */
 export interface RoleCheck {
   role: string;
-  /** Personas the role would add; none when personas are assigned. */
+  /** Personas the role would add. */
   personas: PersonaRef[];
   personas_assigned: boolean;
+  /** The address was not verified at the last sign-in, so the role would not apply yet. */
+  unverified_address: boolean;
   /** Personas whose folder and prompts the role opens, whatever persona the person holds. */
   persona_folders: PersonaRef[];
   /** Automations granted to the role, by name. */

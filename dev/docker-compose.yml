@@ -198,8 +198,11 @@ services:
       - ./.tls:/etc/nginx/tls:ro
     ports:
       - "127.0.0.1:9284:8443"
+      # Keycloak at https:// (#3249), for a client that registers itself.
+      - "127.0.0.1:9287:8444"
     depends_on:
       - api-test
+      - keycloak
 
   # graphql: the GraphQL endpoint the graphql connection kind's acceptance
   # criteria run against. PostGraphile publishes the gqlfixture schema of the
@@ -331,6 +334,9 @@ services:
       KC_HOSTNAME_STRICT: "false"
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME: localhost
+      # The scheme and port a request through api-test-tls (:9287) was made
+      # with; a request to :9090 carries neither and is answered as before.
+      KC_PROXY_HEADERS: xforwarded
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports:

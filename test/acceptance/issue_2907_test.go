@@ -132,14 +132,18 @@ func approverPolicy2907(email string) string {
 }
 
 // approval2907 files a call request, as the administrator, that a policy
-// names approver on, and returns its id. A request left pending is declined
-// when the test ends.
+// names approver on, and returns its id. When the test ends, a request left
+// pending is declined, and a call that was approved is made: an approval nobody
+// spent would let the administrator's next held call through.
 func approval2907(t *testing.T, admin *client, approver string) string {
 	t.Helper()
 	heldFor(t, admin, map[string]any{"users": []string{devAdminEmail2907}}, approverPolicy2907(approver))
 	id := submitCall(t, admin, 1)
 	t.Cleanup(func() {
 		_, _, _ = admin.callRaw("manage_approval", map[string]any{"command": "decide", "id": id, "decision": "deny"})
+		if got := admin.call("manage_approval", map[string]any{"command": "get", "id": id}); got["status"] == "approved" {
+			echoPut(t, admin, handlerNonce("t2907-spent"), map[string]any{})
+		}
 	})
 	return id
 }

@@ -94,13 +94,25 @@ type NoAccess struct {
 
 // PersonRow is one person in Admin > Users.
 type PersonRow struct {
-	Email     string       `json:"email" example:"dana@example.com"`
-	Primary   string       `json:"primary_email" example:"dana@example.com"`
-	FirstName string       `json:"first_name"`
-	LastName  string       `json:"last_name"`
-	Aliases   []string     `json:"aliases"`
-	Personas  []PersonaRef `json:"personas"`
-	// Source is assigned, identity_provider or no_access.
+	Email     string   `json:"email" example:"dana@example.com"`
+	Primary   string   `json:"primary_email" example:"dana@example.com"`
+	FirstName string   `json:"first_name"`
+	LastName  string   `json:"last_name"`
+	Aliases   []string `json:"aliases"`
+	// Personas are the ones the person holds now, from every source.
+	Personas []PersonaRef `json:"personas"`
+	// AssignedPersonas are the ones assigned to them in the platform. One
+	// that is not in Personas does not apply: see EmailVerified.
+	AssignedPersonas []PersonaRef `json:"assigned_personas"`
+	// FromIDP are the personas their identity provider roles grant, at the
+	// last sign-in.
+	FromIDP []PersonaRef `json:"identity_provider_personas"`
+	// EmailVerified is whether the identity provider said the address is
+	// verified at the last sign-in, absent until a sign-in records it. While
+	// it is false, nothing assigned in the platform applies (#3561).
+	EmailVerified *bool `json:"email_verified,omitempty"`
+	// Source is assigned for a person with personas assigned in the
+	// platform, else identity_provider, or no_access.
 	Source     string     `json:"source" enums:"assigned,identity_provider,no_access"`
 	Roles      []string   `json:"identity_provider_roles"`
 	SignedIn   bool       `json:"signed_in"`
@@ -125,10 +137,12 @@ type PeopleList struct {
 	Combine string      `json:"combine" enums:"priority,all"`
 }
 
-// RoleGrant is one identity provider role and the persona it gives.
+// RoleGrant is one role the person presents and the persona it gives.
 type RoleGrant struct {
 	Role    string `json:"role"`
 	Persona string `json:"persona,omitempty"`
+	// Assigned is set for a role assigned in the platform (#2902).
+	Assigned bool `json:"assigned,omitempty"`
 }
 
 // PersonDetail is a person's page.
@@ -138,15 +152,14 @@ type PersonDetail struct {
 	Addresses []people.Address `json:"addresses"`
 	// NotifyTo is where the person's notifications go.
 	NotifyTo string `json:"notify_to"`
-	// RoleGrants say which identity provider role gave which persona at the
-	// last sign-in.
+	// RoleGrants say which role gives which persona: the identity provider's
+	// at the last sign-in, then the ones assigned in the platform.
 	RoleGrants []RoleGrant `json:"role_grants"`
-	// The personas the person would hold from their identity provider roles:
-	// what returning them to those roles gives.
-	FromIDP []PersonaRef `json:"identity_provider_personas"`
+	// PersonaAssignments say who assigned each persona and when.
+	PersonaAssignments []people.AssignedPersona `json:"persona_assignments"`
 	// AssignedRoles are the roles assigned to the person in the platform
-	// (#2902), presented on every request beside their personas' roles, or
-	// beside their identity provider roles when no persona is assigned.
+	// (#2902), presented on every request beside their identity provider
+	// roles.
 	AssignedRoles []people.AssignedRole `json:"assigned_roles"`
 }
 
@@ -208,7 +221,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // list handles GET /api/v1/admin/people.
 //
 // @Summary      List people
-// @Description  Every person who has signed in or an administrator added, with the personas they hold now, where those come from (assigned in the platform, identity provider roles, or No access), the addresses that sign in as them, and the people each filter holds. filter is all, assigned, identity_provider, not_signed_in or no_access; q matches a name or address.
+// @Description  Every person who has signed in or an administrator added, with the personas they hold now, which of them are assigned in the platform and which their identity provider roles grant, whether their address was verified at the last sign-in, the addresses that sign in as them, and the people each filter holds. filter is all, assigned, identity_provider, not_signed_in or no_access; q matches a name or address.
 // @Tags         People
 // @Produce      json
 // @Param        filter  query  string  false  "all, assigned, identity_provider, not_signed_in, no_access"
@@ -245,7 +258,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/admin/people/{email}.
 //
 // @Summary      Read a person
-// @Description  A person's page: the personas they hold and where they come from, which identity provider role gave which persona at their last sign-in, what returning them to those roles would give, their addresses with when each was added and last signed in, where their notifications go, and No access.
+// @Description  A person's page: the personas they hold, which role gives which persona, who assigned each assigned persona, whether assigned personas apply (they do once the identity provider says the address is verified), their addresses with when each was added and last signed in, where their notifications go, and No access.
 // @Tags         People
 // @Produce      json
 // @Param        email  path  string  true  "The person's address"
@@ -293,7 +306,7 @@ func (h *handler) add(w http.ResponseWriter, r *http.Request) {
 // assign handles PUT /api/v1/admin/people/{email}/personas.
 //
 // @Summary      Assign personas
-// @Description  Makes these the person's personas, in the platform: their identity provider roles stop applying, and assigned personas always combine. Takes effect on their next request. Refused for an external persona, an unknown persona, an empty list (return to identity provider roles instead), and a change that would leave nobody able to reach the administrator persona.
+// @Description  Makes these the personas assigned to the person in the platform, in place of the ones assigned before. Assigned personas are added to what the person's identity provider roles grant and always combine with it; they never take access away, which is what No access is for. They apply to a sign-in whose address the identity provider says is verified, from the person's next request. Refused for an external persona, an unknown persona, an empty list (remove the assigned personas instead), and a change that would leave nobody able to reach the administrator persona.
 // @Tags         People
 // @Accept       json
 // @Produce      json
@@ -319,8 +332,8 @@ func (h *handler) assign(w http.ResponseWriter, r *http.Request) {
 
 // returnToIDP handles DELETE /api/v1/admin/people/{email}/personas.
 //
-// @Summary      Return to identity provider roles
-// @Description  Removes the personas assigned to the person; what their identity provider roles give applies again on their next request. Refused when it would leave nobody able to reach the administrator persona.
+// @Summary      Remove assigned personas
+// @Description  Removes every persona assigned to the person in the platform. From their next request they hold what their identity provider roles grant. Refused when it would leave nobody able to reach the administrator persona.
 // @Tags         People
 // @Produce      json
 // @Param        email  path  string  true  "The person's address"
@@ -499,6 +512,8 @@ func (h *handler) row(e people.Entry) PersonRow {
 		Email: e.Email, Primary: svc.Resolver.PrimaryOf(e.Email), FirstName: e.FirstName, LastName: e.LastName,
 		Aliases: svc.Resolver.AliasesOf(e.Email), Personas: h.refs(held), Source: SourceIDP,
 		Roles: nonNil(e.Roles), SignedIn: e.Confirmed, LastSeenAt: e.LastSeenAt,
+		AssignedPersonas: h.refs(svc.Resolver.Assigned(e.Email)), FromIDP: h.refs(namesOf(svc.Registry.HeldForRoles(e.Roles))),
+		EmailVerified: e.EmailVerified,
 	}
 	switch {
 	case e.NoAccess:
@@ -529,23 +544,28 @@ func (h *handler) detail(r *http.Request, email string) (PersonDetail, error) {
 	if d.NotifyTo == "" {
 		d.NotifyTo = d.Primary
 	}
-	reg := h.cfg.Service.Registry
-	for _, role := range e.Roles {
-		g := RoleGrant{Role: role}
-		if held := reg.HeldForRolesIf([]string{role}, persona.CombinePriority); len(held) > 0 {
-			g.Persona = held[0].Name
-		}
-		d.RoleGrants = append(d.RoleGrants, g)
-	}
-	fromIDP := []string{}
-	for _, p := range reg.HeldForRoles(e.Roles) {
-		fromIDP = append(fromIDP, p.Name)
-	}
-	d.FromIDP = h.refs(fromIDP)
 	if d.AssignedRoles, err = h.cfg.Service.Store.AssignedRoles(r.Context(), e.Email); err != nil {
 		return PersonDetail{}, err
 	}
+	if d.PersonaAssignments, err = h.cfg.Service.Store.AssignedPersonas(r.Context(), e.Email); err != nil {
+		return PersonDetail{}, err
+	}
+	for _, role := range e.Roles {
+		d.RoleGrants = append(d.RoleGrants, h.grant(role, false))
+	}
+	for _, a := range d.AssignedRoles {
+		d.RoleGrants = append(d.RoleGrants, h.grant(a.Role, true))
+	}
 	return d, nil
+}
+
+// grant is the persona role gives on its own.
+func (h *handler) grant(role string, assigned bool) RoleGrant {
+	g := RoleGrant{Role: role, Assigned: assigned}
+	if held := h.cfg.Service.Registry.HeldForRolesIf([]string{role}, persona.CombinePriority); len(held) > 0 {
+		g.Persona = held[0].Name
+	}
+	return g
 }
 
 func (h *handler) refs(names []string) []PersonaRef {

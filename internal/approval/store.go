@@ -13,10 +13,10 @@ import (
 	"github.com/lib/pq"
 )
 
-// defaultLimit and maxLimit bound a listing.
+// DefaultLimit and MaxLimit bound one page of a listing.
 const (
-	defaultLimit = 100
-	maxLimit     = 500
+	DefaultLimit = 100
+	MaxLimit     = 500
 )
 
 // uniqueViolation is PostgreSQL's SQLSTATE for a unique index refusing a row.
@@ -34,20 +34,26 @@ type Filter struct {
 	SiteReleaseID string
 	// SiteID is one site's environment requests, empty for every site's.
 	SiteID string
+	// Site is one site's requests, by name: its releases', its environments'
+	// and its applications'. Empty for every site's.
+	Site string
+	// SubjectID is one application's or one script's requests, by its id.
+	SubjectID string
 	// Approver and ApproverPersona widen a requester's listing to the calls,
 	// plans and file versions that name them, by address or persona, and to the
 	// file versions their own scripts need.
 	Approver        string
 	ApproverPersona string
-	// Kind is one kind of request (call, plan, file, handler_version, form, site),
-	// empty for every kind; Purpose one purpose.
+	// Kind is one of Kinds, empty for every kind; Purpose one purpose.
 	Kind    string
 	Purpose string
 	// DecidedSince, when set, lists only the requests decided at or after it,
 	// most recently decided first: the Approvals page's recent decisions when
 	// nothing is pending (#2725).
 	DecidedSince time.Time
-	Limit        int
+	// Limit is how many requests one page holds, DefaultLimit when 0 and never
+	// more than MaxLimit, and Offset how many come before it.
+	Limit, Offset int
 }
 
 // Decision is what an administrator decided about a request.
@@ -148,6 +154,16 @@ func (p *PostgresStore) List(ctx context.Context, f Filter) ([]Request, error) {
 	return p.requests(ctx, q, args...)
 }
 
+// Count is how many requests f finds.
+func (p *PostgresStore) Count(ctx context.Context, f Filter) (int, error) {
+	q, args := countQuery(f)
+	var n int
+	if err := p.db.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting requests: %w", err)
+	}
+	return n, nil
+}
+
 // requests reads the requests a statement selects.
 func (p *PostgresStore) requests(ctx context.Context, q string, args ...any) ([]Request, error) {
 	rows, err := p.db.QueryContext(ctx, q, args...)
@@ -169,8 +185,32 @@ func (p *PostgresStore) requests(ctx context.Context, q string, args ...any) ([]
 	return out, p.around(ctx, out)
 }
 
+// countQuery is the count's statement for f and its arguments.
+func countQuery(f Filter) (q string, args []any) {
+	where, args := conditions(f)
+	return `SELECT COUNT(*)` + requestFrom + where, args
+}
+
 // listQuery is the listing's statement for f and its arguments.
 func listQuery(f Filter) (q string, args []any) {
+	where, args := conditions(f)
+	order := ` ORDER BY r.created_at DESC, r.id`
+	if !f.DecidedSince.IsZero() {
+		order = ` ORDER BY r.decided_at DESC, r.id`
+	}
+	limit := f.Limit
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	q = `SELECT ` + requestColumns + requestFrom + where + order + ` LIMIT ` + strconv.Itoa(min(limit, MaxLimit))
+	if f.Offset > 0 {
+		q += ` OFFSET ` + strconv.Itoa(f.Offset)
+	}
+	return q, args
+}
+
+// conditions is f as a WHERE clause and its arguments, "" for every request.
+func conditions(f Filter) (clause string, args []any) {
 	var where []string
 	add := func(clause, v string) {
 		args = append(args, v)
@@ -187,36 +227,29 @@ func listQuery(f Filter) (q string, args []any) {
 	case f.Requester != "":
 		add("r.requester_email = ?", f.Requester)
 	}
-	if f.ScriptID != "" {
-		add("(r.script_id::text = ? OR r.subject_kind = 'file_version' AND EXISTS (SELECT 1 FROM script_runs w WHERE w.request_id = r.id AND w.script_id::text = ?))", f.ScriptID)
-	}
-	if f.SiteReleaseID != "" {
-		add("r.site_release_id = ?", f.SiteReleaseID)
-	}
-	if f.SiteID != "" {
-		add("r.site_id = ?", f.SiteID)
-	}
-	if f.Purpose != "" {
-		add("r.purpose = ?", f.Purpose)
+	for _, c := range []struct{ clause, v string }{
+		{"(r.script_id::text = ? OR r.subject_kind = 'file_version' AND EXISTS (SELECT 1 FROM script_runs w WHERE w.request_id = r.id AND w.script_id::text = ?))", f.ScriptID},
+		{"r.site_release_id = ?", f.SiteReleaseID},
+		{"r.site_id = ?", f.SiteID},
+		{"st.name = ?", f.Site},
+		{"(r.application_id = ? OR r.script_id::text = ?)", f.SubjectID},
+		{"r.purpose = ?", f.Purpose},
+	} {
+		if c.v != "" {
+			add(c.clause, c.v)
+		}
 	}
 	if clause, ok := kindClauses[f.Kind]; ok {
 		where = append(where, clause)
 	}
-	order := ` ORDER BY r.created_at DESC, r.id`
 	if !f.DecidedSince.IsZero() {
 		args = append(args, f.DecidedSince)
 		where = append(where, "r.decided_at >= $"+strconv.Itoa(len(args)))
-		order = ` ORDER BY r.decided_at DESC, r.id`
 	}
-	q = `SELECT ` + requestColumns + requestFrom
-	if len(where) > 0 {
-		q += ` WHERE ` + strings.Join(where, " AND ")
+	if len(where) == 0 {
+		return "", nil
 	}
-	limit := f.Limit
-	if limit <= 0 || limit > maxLimit {
-		limit = defaultLimit
-	}
-	return q + order + ` LIMIT ` + strconv.Itoa(limit), args
+	return ` WHERE ` + strings.Join(where, " AND "), args
 }
 
 // neededBy is a file request a script of one person's asked for too.
@@ -228,9 +261,10 @@ var kindClauses = map[string]string{
 	KindCall:           "r.subject_kind = 'call'",
 	KindHandlerVersion: "r.purpose = 'call_handler'",
 	KindForm:           "r.purpose = 'form_public'",
-	KindSite:           "r.subject_kind IN ('site_release', 'site_environment')",
+	KindSite:           "r.purpose IN ('site_promote', 'site_public', 'site_redirect', 'site_application', 'site_folder')",
 	KindPlan:           "r.subject_kind = 'plan'",
 	KindFile:           "r.subject_kind = 'file_version'",
+	KindApplication:    "r.purpose IN ('application_identity', 'application_rename', 'script_rename', 'application_release')",
 }
 
 // Decide records a pending request's decision. A call request's frozen

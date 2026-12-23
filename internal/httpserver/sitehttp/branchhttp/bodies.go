@@ -17,6 +17,14 @@ type StartBody struct {
 	From        string `json:"from" enums:"prod,dev,empty" example:"prod"`
 }
 
+// SiteCopyBody is a separate site made from a copy.
+type SiteCopyBody struct {
+	Name        string `json:"name" example:"spring-fair"`
+	Description string `json:"description"`
+	// From is prod unless it says otherwise, and dev when prod has no release.
+	From string `json:"from" enums:"prod,dev" example:"prod"`
+}
+
 // RedirectsBody is a redirect for each missing page.
 type RedirectsBody struct {
 	Redirects []sitebranch.PageRedirect `json:"redirects"`

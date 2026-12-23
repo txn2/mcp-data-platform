@@ -5,12 +5,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useTypedNameCheck } from "./siteNameCheck";
 import { STATUS_LABEL, startedFrom, statusNote } from "./branchFormat";
 import { Failure, SiteLink } from "./SiteParts";
+import { SiteNameField } from "./SiteNameField";
 import { bareAddress, day, errorText } from "./siteFormat";
 
 // A site's page takes everything about branches from here.
@@ -133,7 +133,7 @@ export function NewBranchDialog({ site, onClose, onNavigate }: { site: Site; onC
               A branch is a separate copy of the site for a change that takes long enough for {site.name} to move on meanwhile, such as a redesign. For a smaller change, edit {site.name}&apos;s dev.
             </AlertDescription>
           </Alert>
-          <NameField value={name} onChange={setName} refusal={refusal} preview={bareAddress(answer?.addresses.dev ?? "")} />
+          <SiteNameField id="branch-name" value={name} onChange={setName} refusal={refusal} preview={bareAddress(answer?.addresses.dev ?? "")} />
           <div className="space-y-1">
             <Label htmlFor="branch-description">Description</Label>
             <Textarea id="branch-description" value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -154,18 +154,6 @@ export function NewBranchDialog({ site, onClose, onNavigate }: { site: Site; onC
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function NameField({ value, onChange, refusal, preview }: { value: string; onChange: (v: string) => void; refusal: string; preview: string }) {
-  return (
-    <div className="space-y-1">
-      <Label htmlFor="branch-name">Name</Label>
-      <Input id="branch-name" value={value} autoFocus aria-invalid={refusal ? true : undefined} aria-describedby="branch-name-note" onChange={(e) => onChange(e.target.value)} />
-      <p id="branch-name-note" className={`break-all text-xs ${refusal ? "text-destructive" : "text-muted-foreground"}`}>
-        {refusal || (preview && `Preview address ${preview}`)}
-      </p>
-    </div>
   );
 }
 

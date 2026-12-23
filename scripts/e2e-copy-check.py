@@ -226,11 +226,20 @@ def asserts(kind: str, literal, text: str) -> bool:
     return rx.fullmatch(text) is not None
 
 
+def part_still_shown(kind: str, literal, text: str, rel: str) -> bool:
+    """Whether a spec's fragment of a removed text is a fragment of a text the
+    same file shows now: a sentence reworded after the part the spec reads
+    (#3554). Only a string, which names its fragment in full; a short regex
+    could be in any sentence of the file."""
+    return kind == "string" and literal != text and any(literal in t for t in copy_texts(work_text(rel)))
+
+
 def findings(removed: dict[str, str], shown_now: Counter[str] | None = None) -> tuple[list[str], list[str]]:
     """The spec lines that match a removed text. With shown_now, a spec literal
     that still reads a whole text ui/src shows is returned second, for a look:
     /Open/ matched a removed tooltip that began "Open the print dialog" while a
-    button labelled Open was still on the page the spec reads (#1983)."""
+    button labelled Open was still on the page the spec reads (#1983). So is one
+    that reads a part the file's rewritten sentence still has."""
     out: list[str] = []
     still: list[str] = []
     for spec in spec_files():
@@ -239,7 +248,9 @@ def findings(removed: dict[str, str], shown_now: Counter[str] | None = None) -> 
                 if matches(kind, literal, text):
                     shown = f"/{literal[0]}/{literal[1]}" if kind == "regex" else f'"{literal}"'
                     line = f"  {spec}:{lineno}: {shown} matches \"{text}\", which {rel} no longer has"
-                    held = shown_now is not None and any(asserts(kind, literal, t) for t in shown_now)
+                    held = shown_now is not None and (
+                        part_still_shown(kind, literal, text, rel) or any(asserts(kind, literal, t) for t in shown_now)
+                    )
                     (still if held else out).append(line)
                     break
     return out, still

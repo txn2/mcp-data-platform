@@ -771,6 +771,14 @@ var ManageResource = withProperties(json.RawMessage(`{
     "change_summary": {
       "type": "string",
       "description": "Why the content changed (replace_content, and an extract that records a member as the next version of a file). It is what the file's version history shows beside this revision, so a person reading the history sees the reason without having to find the run that made it."
+    },
+    "visible_from": {
+      "type": "string",
+      "description": "When sites start showing the file (create, update): an ISO 8601 time with its zone, for example 2027-03-01T08:00:00-08:00. Before it, no site that makes pages from the file's folder, or serves the folder, has a page, a title, a list entry or an address for it; anyone who can open the folder still sees the file here. The site changes within a minute of the time, with nothing scheduled. Pass an empty string to clear it; left out, an update keeps the time the file has, as new content does."
+    },
+    "visible_until": {
+      "type": "string",
+      "description": "When sites stop showing the file (create, update), read as visible_from is; it must be after visible_from. An empty string clears it."
     }
   }
 }`), withFileFilter)

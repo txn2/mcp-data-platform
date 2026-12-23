@@ -190,14 +190,26 @@ func TestCombined_GetRoundTripAndCache(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestAssignedRoles_AlwaysCombineAndReplaceRoles(t *testing.T) {
+func TestAssignedRoles_AddToWhatRolesGrant(t *testing.T) {
 	r := combineRegistry(t, CombinePriority)
 	roles := []string{"dp_admin", AssignedRole("csr"), AssignedRole("sales"), AssignedRole("gone")}
 	p, ok := r.GetForRoles(roles)
 	require.True(t, ok)
-	assert.Equal(t, "sales+csr", p.Name, "assigned personas combine whatever the mode, and other roles are ignored")
+	assert.Equal(t, "sales+csr", p.Name, "assigned personas combine whatever the mode")
 	assert.True(t, IsAssignedRole(AssignedRole("x")))
 	assert.False(t, IsAssignedRole("dp_sales"))
+
+	// Priority chooses among what the roles grant; the assigned persona is
+	// added to that choice (#3561).
+	p, ok = r.GetForRoles([]string{"dp_csr", "dp_sales", AssignedRole("admin")})
+	require.True(t, ok)
+	assert.Equal(t, "admin+sales", p.Name)
+	p, ok = r.GetForRoles([]string{"dp_sales", AssignedRole("sales")})
+	require.True(t, ok)
+	assert.Equal(t, "sales", p.Name, "one held both ways is held once")
+	p, ok = r.GetForRoles([]string{"dp_partner", AssignedRole("sales")})
+	require.True(t, ok)
+	assert.Equal(t, "partner", p.Name, "an external persona is held alone, whatever is assigned")
 
 	only, ok := r.GetForRoles([]string{AssignedRole("gone")})
 	assert.False(t, ok, "an assigned persona no longer registered grants nothing")
@@ -275,7 +287,7 @@ func TestOIDCRoleMapper_ResolveCombines(t *testing.T) {
 	assert.Equal(t, "sales", p.Name, "priority keeps the explicit mapping first")
 	p, ok = m.Resolve([]string{"dp_sales", AssignedRole("csr")})
 	require.True(t, ok)
-	assert.Equal(t, "csr", p.Name, "an assigned persona wins over a mapped role")
+	assert.Equal(t, "sales+csr", p.Name, "an assigned persona is added to a mapped role's (#3561)")
 }
 
 // A caller belongs to every persona their roles grant, whatever the combine

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import {
   usePersonas,
@@ -21,6 +22,7 @@ import {
   DetailListItem,
   MasterDetail,
 } from "./MasterDetail";
+import { emptyText, ToolPersonasHeader, useToolPersonas } from "./personasForTool";
 import { resolvePortal } from "@/lib/portalAccess";
 
 function emptyDraft(): PersonaDraft {
@@ -100,12 +102,40 @@ function personaFromURL(): string | null {
   return new URLSearchParams(window.location.search).get("persona");
 }
 
+type ListedPersona = NonNullable<ReturnType<typeof usePersonas>["data"]>["personas"][number];
+
+function PersonaRow({ persona: p }: { persona: ListedPersona }) {
+  return (
+    <>
+      <span className="flex items-center gap-1.5">
+        <span className="truncate text-sm font-medium">{p.display_name}</span>
+        {/* Where the persona is defined decides whether an edit persists, so
+            the source rides the same info/muted pair the rest of the admin
+            surfaces use for "database" vs "file". */}
+        {p.source && (
+          <Badge variant={p.source === "file" ? "muted" : "info"} className="rounded px-1">
+            {p.source === "file" ? "file" : "database"}
+          </Badge>
+        )}
+      </span>
+      <span className="truncate font-mono text-xs text-muted-foreground">{p.name}</span>
+      <span className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+        <span>{p.roles.length} roles</span>
+        <span>{p.tool_count} tools</span>
+      </span>
+    </>
+  );
+}
+
 export function PersonasPanel() {
   const { data: systemInfo } = useSystemInfo();
   const isReadOnly = systemInfo?.config_mode === "file";
-  const { data: personaList, isLoading } = usePersonas();
+  const { data: personaList, isLoading, isError, refetch } = usePersonas();
   const personas = useMemo(() => personaList?.personas ?? [], [personaList]);
   const deleteMutation = useDeletePersona();
+  // A tool's page links here for the personas whose rules decide about it (#3551).
+  const forTool = useToolPersonas(personas);
+  const firstListed = forTool.listed[0]?.name;
 
   // A link can name the persona to open (`?persona=<name>`): the Indexing
   // page's Top callers list links each persona to its editor (#1980).
@@ -124,10 +154,10 @@ export function PersonasPanel() {
 
   // Auto-select the first persona on first load.
   useEffect(() => {
-    if (!selected && !isCreating && personas.length > 0 && personas[0]) {
-      setSelected(personas[0].name);
+    if (!selected && !isCreating && !forTool.waiting && firstListed) {
+      setSelected(firstListed);
     }
-  }, [personas, selected, isCreating]);
+  }, [firstListed, forTool.waiting, selected, isCreating]);
 
   // A persona a link named that does not exist is replaced by the first one,
   // once, when the list arrives. Only the linked name is checked: a persona
@@ -229,6 +259,9 @@ export function PersonasPanel() {
       </div>
     );
   }
+  if (isError && !personaList) {
+    return <LoadFailed className="m-4" title="The personas could not be loaded" onRetry={() => void refetch()} />;
+  }
 
   const canDelete = Boolean(
     detail &&
@@ -242,6 +275,7 @@ export function PersonasPanel() {
     <MasterDetail backLabel="All personas"
       list={
         <DetailList
+          header={forTool.tool && <ToolPersonasHeader view={forTool} />}
           footer={
             !isReadOnly && (
               <DetailListAddButton
@@ -252,39 +286,17 @@ export function PersonasPanel() {
             )
           }
         >
-          {personas.map((p) => (
+          {forTool.listed.map((p) => (
             <DetailListItem
               key={p.name}
               selected={selected === p.name && !isCreating}
               onClick={() => handleSelect(p.name)}
             >
-              <span className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-medium">
-                  {p.display_name}
-                </span>
-                {/* Where the persona is defined decides whether an edit
-                    persists, so the source rides the same info/muted pair the
-                    rest of the admin surfaces use for "database" vs "file". */}
-                {p.source && (
-                  <Badge
-                    variant={p.source === "file" ? "muted" : "info"}
-                    className="rounded px-1"
-                  >
-                    {p.source === "file" ? "file" : "database"}
-                  </Badge>
-                )}
-              </span>
-              <span className="truncate font-mono text-xs text-muted-foreground">
-                {p.name}
-              </span>
-              <span className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                <span>{p.roles.length} roles</span>
-                <span>{p.tool_count} tools</span>
-              </span>
+              <PersonaRow persona={p} />
             </DetailListItem>
           ))}
-          {personas.length === 0 && (
-            <DetailListEmpty>No personas configured</DetailListEmpty>
+          {forTool.listed.length === 0 && (
+            <DetailListEmpty>{emptyText(forTool)}</DetailListEmpty>
           )}
         </DetailList>
       }

@@ -11,12 +11,7 @@ import {
 import { ConfigField, ConfigToggle } from "./connections/fields";
 import { SettingsCard } from "./panels";
 import { WhoIsTold } from "./WhoIsTold";
-import {
-  AlertStatusBanners,
-  SaveButton,
-  SaveFeedbackBanners,
-  UpdatedByMeta,
-} from "./settingsChrome";
+import { AlertStatusBanners, SaveButton, SaveFeedbackBanners, UpdatedByMeta, SettingsWait } from "./settingsChrome";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 
 // The connection-revocation alert settings section (#1694).
@@ -103,15 +98,13 @@ export function ConnectionAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
         <AlertStatusBanners
           warnings={settings?.warnings ?? []}
           isReadOnly={isReadOnly}
-          loadFailed={!!loadError}
-          onRetry={() => void refetch()}
         />
       }
       feedback={<SaveFeedbackBanners saveError={saveError} dirty={dirty} />}
       action={
         <>
           <UpdatedByMeta updatedBy={settings?.updated_by} updatedAt={settings?.updated_at} />
-          {!isReadOnly && (
+          {!isReadOnly && settings && (
             <SaveButton
               dirty={dirty}
               saving={save.isPending}
@@ -122,8 +115,8 @@ export function ConnectionAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
         </>
       }
     >
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+      {isLoading || !settings ? (
+        <SettingsWait failed={!!loadError} onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-4">
           <ConfigToggle

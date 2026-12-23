@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { FolderOpen } from "lucide-react";
 import { useInfiniteAdminCollections } from "@/api/admin/hooks";
 import { AssetsTabs } from "@/components/AssetsTabs";
@@ -33,7 +34,7 @@ export function AdminCollectionsPage({ onNavigate }: Props) {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
+  const { data, isLoading, isError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useInfiniteAdminCollections({ search: debouncedSearch || undefined });
 
   const collections = data?.data ?? [];
@@ -51,6 +52,8 @@ export function AdminCollectionsPage({ onNavigate }: Props) {
 
       {isLoading ? (
         <p className="py-12 text-center text-sm text-muted-foreground">Loading...</p>
+      ) : isError && !data ? (
+        <LoadFailed title="The collections could not be loaded" onRetry={() => void refetch()} />
       ) : collections.length === 0 ? (
         <EmptyState icon={FolderOpen}>
           <p className="font-medium">No collections found</p>

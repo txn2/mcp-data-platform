@@ -194,3 +194,53 @@ func TestRealDB_AStartThatFailsLeavesNoSite(t *testing.T) {
 	_, err = r.svc.Sites.Find(context.Background(), "marketing-2026")
 	assert.ErrorIs(t, err, site.ErrNotFound)
 }
+
+// A copy (#3256) over the real store: the environments in the original's
+// order, the site's folders and each environment's own, one release in dev,
+// and the original deleted without the copy.
+func TestRealDB_ACopyOfASite(t *testing.T) {
+	r := newReal(t)
+	ctx := context.Background()
+	r.svc.Sites.MediaFolders, r.svc.Sites.MediaStore = library{}, r.store
+	_, err := r.svc.Sites.SetEnvironment(ctx, owner, original, "stage", sitesvc.EnvironmentChange{})
+	require.NoError(t, err)
+	_, err = r.svc.Sites.SetEnvironment(ctx, owner, original, "test", sitesvc.EnvironmentChange{Place: &site.Place{After: "dev"}})
+	require.NoError(t, err)
+	news := site.Mount{Prefix: "/content/", Scope: "global", Folder: "events/news", Content: true}
+	_, err = r.svc.Sites.Update(ctx, owner, original, sitesvc.UpdateRequest{Media: &[]site.Mount{news, {Prefix: "/photos/", Scope: "global", Folder: "events/photos"}}})
+	require.NoError(t, err)
+	news.Folder = "events/news-stage"
+	require.NoError(t, r.store.SetEnvironmentMedia(ctx, site.EnvironmentRef{SiteID: r.site(original).ID, Name: "stage"}, []site.Mount{news}, nil, owner.Email))
+	require.NoError(t, r.store.SetGrant(ctx, r.site(original).ID, &site.Grant{Email: viewer.Email, Level: site.LevelView, GrantedBy: owner.Email}))
+
+	got, err := r.svc.CopySite(ctx, owner, SiteCopyRequest{Original: original, Name: "spring-fair", Changes: changed(map[string]string{"about.html": "spring"})})
+	require.NoError(t, err)
+	orig, made := r.site(original), r.site("spring-fair")
+	assert.Equal(t, []string{"dev", "test", "stage", "prod"}, made.Order())
+	assert.Equal(t, orig.Order(), made.Order())
+	folders := func(st *site.Site) (out []string) {
+		for _, e := range st.Environments {
+			for _, f := range e.Folders {
+				out = append(out, e.Name+" "+f.Folder+" "+f.Prefix)
+			}
+		}
+		return out
+	}
+	assert.Equal(t, folders(orig), folders(made))
+	assert.Len(t, folders(made), 8)
+	assert.Equal(t, 2, made.Environment("dev").Release)
+	assert.Zero(t, made.Environment("prod").Release)
+	assert.Equal(t, []LeftOut{{LeftAccess, []string{viewer.Email}}}, got.NotCopied)
+	grants, err := r.store.Grants(ctx, made.ID)
+	require.NoError(t, err)
+	assert.Empty(t, grants)
+
+	require.NoError(t, r.svc.Sites.Delete(ctx, admin, original))
+	r.publish("spring-fair", map[string]string{"about.html": "its own"})
+
+	r.objs.putErr = errDown
+	_, err = r.svc.CopySite(ctx, owner, SiteCopyRequest{Original: "spring-fair", Name: "third"})
+	require.ErrorIs(t, err, errDown)
+	_, err = r.svc.Sites.Find(ctx, "third")
+	assert.ErrorIs(t, err, site.ErrNotFound)
+}

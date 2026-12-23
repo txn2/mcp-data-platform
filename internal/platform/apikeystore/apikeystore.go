@@ -37,7 +37,11 @@ type Definition struct {
 	// UserEmail is the account the key is issued against, or "" for the
 	// standalone service key this table has always held. Empty Roles on a
 	// bound key means it carries whatever roles that person holds (#1759).
-	UserEmail string    `json:"user_email,omitempty"`
+	UserEmail string `json:"user_email,omitempty"`
+	// UnverifiedAddress marks a key issued from a sign-in whose address was
+	// not verified, which gains nothing assigned to its person (#3561).
+	UnverifiedAddress bool `json:"unverified_address,omitempty"`
+
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
 	// Attributes are the named values the key carries as claims (#1846).
@@ -75,7 +79,7 @@ func NewPostgres(db *sql.DB) *PostgresStore {
 func (s *PostgresStore) List(ctx context.Context) ([]Definition, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT name, key_hash, email, description, roles, expires_at, created_by, created_at, user_email, attributes,
-		        COALESCE(key_digest, '')
+		        COALESCE(key_digest, ''), NOT address_verified
 		 FROM api_keys ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("listing api keys: %w", err)
@@ -104,11 +108,13 @@ func (s *PostgresStore) Create(ctx context.Context, def Definition) error {
 
 	result, err := s.db.ExecContext(ctx,
 		`INSERT INTO api_keys
-		 (name, key_hash, email, description, roles, expires_at, created_by, created_at, user_email, attributes, key_digest)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, $9, NULLIF($10, ''))
+		 (name, key_hash, email, description, roles, expires_at, created_by, created_at, user_email, attributes, key_digest,
+		  address_verified)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, $9, NULLIF($10, ''), $11)
 		 ON CONFLICT (name) DO NOTHING`,
 		def.Name, def.KeyHash, def.Email, def.Description,
 		roles, def.ExpiresAt, def.CreatedBy, def.UserEmail, attributes, def.KeyDigest,
+		!def.UnverifiedAddress,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting api key: %w", err)
@@ -173,6 +179,8 @@ func authKeys(defs []Definition) []auth.APIKey {
 			UserEmail:   d.UserEmail,
 			Attributes:  d.Attributes,
 			KeyDigest:   d.KeyDigest,
+
+			UnverifiedAddress: d.UnverifiedAddress,
 		})
 	}
 	return keys
@@ -209,7 +217,7 @@ func scanDefinition(rows *sql.Rows) (Definition, error) {
 	var roles, attributes []byte
 	var expiresAt sql.NullTime
 	if err := rows.Scan(&d.Name, &d.KeyHash, &d.Email, &d.Description,
-		&roles, &expiresAt, &d.CreatedBy, &d.CreatedAt, &d.UserEmail, &attributes, &d.KeyDigest); err != nil {
+		&roles, &expiresAt, &d.CreatedBy, &d.CreatedAt, &d.UserEmail, &attributes, &d.KeyDigest, &d.UnverifiedAddress); err != nil {
 		return d, fmt.Errorf("scanning api key: %w", err)
 	}
 	if err := json.Unmarshal(attributes, &d.Attributes); err != nil {

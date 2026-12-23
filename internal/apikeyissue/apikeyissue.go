@@ -95,6 +95,9 @@ type Request struct {
 	// UserEmail binds the key to a person's account. Empty issues the
 	// standalone service key a key has always been.
 	UserEmail string
+	// UnverifiedAddress marks a request made from a sign-in whose address was
+	// not verified: the key gains nothing assigned to its person (#3561).
+	UnverifiedAddress bool
 	// Roles is the key's own role set. A service key must carry one. A bound
 	// key with none follows the person it is bound to, on every request; a
 	// bound key with one carries that set and nothing else, which is not
@@ -173,6 +176,8 @@ func keyDefinition(req Request, person *auth.BoundPrincipal) auth.APIKey {
 		ExpiresAt:   req.ExpiresAt,
 		UserEmail:   boundAddress(person),
 		Attributes:  req.Attributes,
+
+		UnverifiedAddress: req.UnverifiedAddress,
 	}
 }
 
@@ -215,6 +220,8 @@ func (i *Issuer) store(ctx context.Context, def auth.APIKey, value, createdBy st
 		CreatedBy:   createdBy,
 		Attributes:  def.Attributes,
 		KeyDigest:   auth.DigestKey(value),
+
+		UnverifiedAddress: def.UnverifiedAddress,
 	})
 	if errors.Is(err, apikeystore.ErrExists) {
 		return ErrNameTaken

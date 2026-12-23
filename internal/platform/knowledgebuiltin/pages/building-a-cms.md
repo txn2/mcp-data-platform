@@ -20,6 +20,9 @@ flowchart LR
 - **Publishing writes one file** to the live folder. The platform renders it with
   the site's templates, and the listing, the feed and the sitemap with it, usually
   within a few seconds.
+- **Publishing at a time writes the same file now**, with `visible_from` set. Until
+  that time the site has no page, listing entry or address for it, and nothing
+  runs to publish it.
 - **Visitors get files.** The endpoint serves the editor and nothing else.
 - **A release changes templates.** Rolling one back keeps every post.
 
@@ -281,10 +284,13 @@ WIDTHS = [480, 960, 1600]
 FORMATS = ["avif", "webp"]
 
 ITEMS = """
-    SELECT kind, slug, record ->> 'title' AS title, version, published_version, publish_at, edited_by
+    SELECT kind, slug, record ->> 'title' AS title, version, published_version, coalesce(publish_at > now(), false) AS waiting, edited_by
       FROM items ORDER BY edited_at DESC LIMIT 500
 """
-ITEM = "SELECT record, version, published_version, publish_at FROM items WHERE kind = :kind AND slug = :slug"
+ITEM = """
+    SELECT record, version, published_version, publish_at, coalesce(publish_at > now(), false) AS waiting
+      FROM items WHERE kind = :kind AND slug = :slug
+"""
 HISTORY = """
     SELECT version, record, edited_by, edited_at FROM revisions
      WHERE kind = :kind AND slug = :slug ORDER BY version DESC LIMIT 50
@@ -301,17 +307,18 @@ KEEP = """
     INSERT INTO revisions (kind, slug, version, record, edited_by, edited_at)
     SELECT kind, slug, version, record, edited_by, edited_at FROM items WHERE kind = :kind AND slug = :slug
 """
-MARK = "UPDATE items SET published_version = :version, publish_at = NULL WHERE kind = :kind AND slug = :slug"
-WAIT = "UPDATE items SET publish_at = CAST(:at AS timestamptz) WHERE kind = :kind AND slug = :slug RETURNING publish_at"
-DUE = "SELECT kind, slug FROM items WHERE publish_at <= now() ORDER BY publish_at LIMIT 50"
+MARK = """
+    UPDATE items SET published_version = :version, publish_at = CAST(:at AS timestamptz)
+     WHERE kind = :kind AND slug = :slug
+"""
 
 def answer(body, status = 200):
     """A JSON answer."""
     return {"status": status, "json": body}
 
-def write(stage, key, record):
+def write(stage, key, record, times = {}):
     """Writes a record's file into the preview or live folder, replacing the one there."""
-    platform.call("manage_resource", {
+    args = {
         "action": "create",
         "if_exists": "replace",
         "scope": "global",
@@ -322,19 +329,25 @@ def write(stage, key, record):
         "content_type": "application/json",
         "index": "none",
         "content": json.encode(record),
-    })
+    }
+    args.update(times)
+    platform.call("manage_resource", args)
 
 def read(key):
     """One item, or None."""
     rows = platform.query(ITEM, connection = CONNECTION, params = key)["rows"]
     return rows[0] if rows else None
 
-def publish(key):
-    """Makes an item's latest version live."""
+def publish(key, at = None):
+    """Makes an item's latest version live, now or from a time. An empty visible_from clears the time it had."""
     item = read(key)
-    write("live", key, item["record"])
-    platform.execute(MARK, connection = CONNECTION, params = dict(key, version = item["version"]))
-    return answer({"published_version": item["version"]})
+    if not item:
+        return answer({"error": "not found"}, 404)
+    if at and item["published_version"] and not item["waiting"]:
+        return answer({"error": "This page is on the site, and a time would take it off until then. Unpublish it first, or publish the change when it is time."}, 409)
+    write("live", key, item["record"], {"visible_from": at or ""})
+    platform.execute(MARK, connection = CONNECTION, params = dict(key, version = item["version"], at = at))
+    return answer({"published_version": item["version"], "publish_at": at})
 
 def unpublish(key):
     """Takes an item off the site and keeps its draft."""
@@ -345,7 +358,7 @@ def unpublish(key):
         "filename": key["slug"] + ".json",
         "force": True,
     })
-    platform.execute(MARK, connection = CONNECTION, params = dict(key, version = None))
+    platform.execute(MARK, connection = CONNECTION, params = dict(key, version = None, at = None))
     return answer({"published_version": None})
 
 def save(key, body, who):
@@ -376,11 +389,6 @@ def open_item(key):
         return answer({"error": "not found"}, 404)
     history = platform.query(HISTORY, connection = CONNECTION, params = key)["rows"]
     return answer({"item": item, "history": history})
-
-def schedule(key, body):
-    """Publishes an item at a time, or clears the time."""
-    rows = platform.execute(WAIT, connection = CONNECTION, params = dict(key, at = body.get("at")))["rows"]
-    return answer(rows[0]) if rows else answer({"error": "not found"}, 404)
 
 def upload_link(folder, name, kind, size, files):
     """A link that takes files into a folder, so no photo passes through this script."""
@@ -441,7 +449,7 @@ def photo(req, rest):
     return resize(body)
 
 def items(req, rest):
-    """Lists the items; or reads, saves, publishes, schedules or takes down one."""
+    """Lists the items; or reads, saves, publishes, now or at a time, or takes down one."""
     kind, _, rest = rest.partition("/")
     slug, _, action = rest.partition("/")
     if not kind:
@@ -450,11 +458,9 @@ def items(req, rest):
     if req["method"] == "GET":
         return open_item(key)
     if action == "publish":
-        return publish(key)
+        return publish(key, (req["json"] or {}).get("at"))
     if action == "unpublish":
         return unpublish(key)
-    if action == "schedule":
-        return schedule(key, req["json"])
     return save(key, req["json"], req["caller"]["email"])
 
 def handle(req):
@@ -465,13 +471,6 @@ def handle(req):
     if first == "photo" and req["method"] == "POST":
         return photo(req, rest)
     return answer({"error": "not found"}, 404)
-
-def main():
-    """Publishes what is due. This is what the schedule runs."""
-    due = platform.query(DUE, connection = CONNECTION)["rows"]
-    for key in due:
-        publish({"kind": key["kind"], "slug": key["slug"]})
-    platform.result({"published": len(due)})
 
 def ask(method, route, body = None):
     """A request from a signed-in editor."""
@@ -500,16 +499,20 @@ def test_a_draft_stays_in_preview_until_it_is_published():
     assert.true("error" in ask("GET", "items/posts/none"))
     assert.true("error" in ask("GET", "nowhere"))
 
-def test_a_scheduled_item_is_published_when_it_is_due():
-    """The schedule publishes what is due and leaves what is not."""
+def test_a_time_is_written_on_the_live_file():
+    """Publishing at a time writes the file with that time, publishing now clears it, and a page on the site is not given one."""
     testing.database(CONNECTION, schemas = ["harbor"])
     testing.answer("manage_resource", {}, {"reference": "mcp:resource:1"}, times = 9)
-    for slug, at in [("now", "2020-01-01T00:00:00Z"), ("later", "2100-01-01T00:00:00Z")]:
-        ask("POST", "items/posts/" + slug, {"record": {"title": slug}})
-        ask("POST", "items/posts/" + slug + "/schedule", {"at": at})
-    main()
-    assert.eq(testing.outputs().result, {"published": 1})
-    assert.eq(files_written()[-1], ("sites/harbor/live/posts", "now"))
+    ask("POST", "items/posts/fair", {"record": {"title": "Fair"}})
+    ask("POST", "items/posts/fair/publish", {"at": "2100-01-01T08:00:00Z"})
+    ask("POST", "items/posts/fair/publish", {"at": "2100-02-01T08:00:00Z"})
+    assert.eq([i["waiting"] for i in ask("GET", "items")], [True])
+    ask("POST", "items/posts/fair/publish")
+    assert.eq([i["waiting"] for i in ask("GET", "items")], [False])
+    assert.true("error" in ask("POST", "items/posts/fair/publish", {"at": "2100-01-01T08:00:00Z"}))
+    assert.true("error" in ask("POST", "items/posts/none/publish"))
+    live = [c.args for c in testing.outputs().calls if c.tool == "manage_resource" and "visible_from" in c.args]
+    assert.eq([a["visible_from"] for a in live], ["2100-01-01T08:00:00Z", "2100-02-01T08:00:00Z", ""])
 
 def test_a_photo_is_made_in_every_size():
     """Each format is asked for once, and the record keeps every file."""
@@ -533,12 +536,12 @@ it. File names start with the photo's own id, so a browser keeps each file for
 good and a new photo is a new name. **Where there is no image service, say so**,
 leave `photo` out, and ask for photos sized before they are uploaded.
 
-Bind it for the people who edit, and publish what is due every five minutes:
+Bind it for the people who edit. Nothing publishes on a schedule: a page with a
+time appears by itself, within a minute of it.
 
 ```
 manage_script command=handler_set name=harbor-cms kind=endpoint endpoint=harbor-cms
   methods=["GET","POST"] path="/{route...}" auth_mode=authenticated callers=["persona:editors"] timeout_seconds=60
-manage_script command=handler_set name=harbor-cms kind=schedule cron="*/5 * * * *" timezone=UTC
 ```
 
 ## 5. The editor
@@ -623,7 +626,7 @@ async function list() {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: i.title });
     b.onclick = () => read(i.kind, i.slug);
     const li = document.createElement("li");
-    li.append(b, i.published_version === null ? " Draft" : i.published_version < i.version ? " Changed" : " Published");
+    li.append(b, i.published_version === null ? " Draft" : i.waiting ? " Scheduled" : i.published_version < i.version ? " Changed" : " Published");
     return li;
   }));
 }
@@ -667,7 +670,7 @@ function act(work, done) {
 form.onsubmit = act(save, "Saved. It is on the preview site, and not yet published.");
 document.getElementById("publish").onclick = act(async () => { await save(); await api(key() + "/publish", {}); }, "Published.");
 document.getElementById("unpublish").onclick = act(() => api(key() + "/unpublish", {}), "Taken off the site.");
-document.getElementById("schedule").onclick = act(async () => { await save(); await api(key() + "/schedule", { at: new Date(form.at.value).toISOString() }); }, "Scheduled.");
+document.getElementById("schedule").onclick = act(async () => { await save(); await api(key() + "/publish", { at: new Date(form.at.value).toISOString() }); }, "Scheduled.");
 document.getElementById("history").onchange = (e) => {
   if (e.target.value) show(form.kind.value, form.slug.value, { ...open, record: JSON.parse(e.target.value) });
 };
@@ -793,7 +796,7 @@ the public site's, and the content folders. Line them up this way:
 | See a draft in the real design | The `preview` address |
 | Two people editing one page | The second save is refused and told so |
 | Go back to an earlier version | `revisions`, in the editor |
-| Publish at a time | `publish_at`, and the schedule |
+| Publish at a time | The live file's `visible_from`; `visible_until` takes a page down at one |
 | A menu, a banner, opening hours | A record the layout reads |
 | A page that failed to render | The last good page stays; `manage_site get` and the site's page in the portal name the record and line |
 | A new kind of page | A collection, a template for it and its name in the `items` check |
@@ -809,7 +812,8 @@ the public site's, and the content folders. Line them up this way:
 | Theme | `_layouts`, `_includes` and templates, in a release |
 | Menu, widget, options page | A record |
 | Media library and its sizes | The `media` folder, filled by the image service |
-| Draft, preview, schedule, revisions | `items` and `revisions` |
+| Draft, preview, revisions | `items` and `revisions` |
+| Scheduled post | `visible_from` on the live file |
 | Roles | Who the editor is shared with, and the endpoint's `callers` |
 | Contact form plugin | A platform form: mcp:knowledge_page:platform-applications |
 | Search plugin | `search.json` |

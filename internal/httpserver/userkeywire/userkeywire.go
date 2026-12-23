@@ -12,6 +12,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apikeyissue"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/userkeyhttp"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -77,6 +79,7 @@ func Wire(deps *portal.Deps, p *platform.Platform) {
 			user := portal.GetUser(r.Context())
 			return user != nil && user.FromCookie
 		},
+		Verified: verifiedCaller,
 	}
 	if rec, ok := manager.Principals().(callerRecorder); ok {
 		api.Settle = func(r *http.Request) error { return settle(r, rec) }
@@ -87,7 +90,21 @@ func Wire(deps *portal.Deps, p *platform.Platform) {
 // callerRecorder writes a person's sign-in record now. The user directory the
 // key manager resolves bound keys through is one (#2279).
 type callerRecorder interface {
-	Record(ctx context.Context, subject, email, authType string, roles []string) error
+	Record(ctx context.Context, info *middleware.UserInfo) error
+}
+
+// callerInfo is the caller as the authenticator saw them.
+func callerInfo(user *portal.User) *middleware.UserInfo {
+	return &middleware.UserInfo{
+		UserID: user.UserID, Email: user.Email, AuthType: user.AuthType, Roles: user.Roles, Claims: user.Claims,
+	}
+}
+
+// verifiedCaller reports whether the identity provider verified the address
+// the request's caller signed in with.
+func verifiedCaller(r *http.Request) bool {
+	user := portal.GetUser(r.Context())
+	return user != nil && people.Verified(callerInfo(user))
 }
 
 // settle records the request's caller, as the authenticator saw them.
@@ -96,5 +113,5 @@ func settle(r *http.Request, rec callerRecorder) error {
 	if user == nil {
 		return nil
 	}
-	return rec.Record(r.Context(), user.UserID, user.Email, user.AuthType, user.Roles)
+	return rec.Record(r.Context(), callerInfo(user))
 }

@@ -88,6 +88,9 @@ var (
 	}
 )
 
+// reasonInternalName is why a name only the network inside resolves is refused.
+const reasonInternalName = "internal hostname"
+
 // BlockedError is a dial the guard refused, as opposed to a network failure.
 // A caller that surfaces it says the destination is not permitted rather than
 // reporting a retryable upstream error, and words the remedy in its own terms:
@@ -266,7 +269,7 @@ func (g *Guard) permitted(a netip.Addr) (ok bool, why refusal) {
 // may. An internal name reaches only an address inside a listed range.
 func (g *Guard) vet(host string, a netip.Addr, internalName bool) error {
 	if internalName && !g.listed(a) {
-		return &BlockedError{Host: host, Reason: "internal hostname", Class: ClassInternalHostname}
+		return &BlockedError{Host: host, Reason: reasonInternalName, Class: ClassInternalHostname}
 	}
 	if ok, why := g.permitted(a); !ok {
 		return &BlockedError{Host: host, Reason: why.reason, Class: why.class}
@@ -304,7 +307,7 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 	// destination, the listed range does.
 	internalName := hostnameBlocked(host)
 	if internalName && len(g.allowPrivate) == 0 {
-		return nil, &BlockedError{Host: host, Reason: "internal hostname", Class: ClassInternalHostname}
+		return nil, &BlockedError{Host: host, Reason: reasonInternalName, Class: ClassInternalHostname}
 	}
 	addrs, err := g.lookup(ctx, host)
 	if err != nil {

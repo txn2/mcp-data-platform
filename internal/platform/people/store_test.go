@@ -51,15 +51,15 @@ func TestStoreLoad(t *testing.T) {
 
 func TestStorePeopleAndExists(t *testing.T) {
 	s, mock := mockStore(t)
-	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access"}).
-		AddRow("ana@example.com", []byte(`["admin"]`), false).
-		AddRow("lee@example.com", []byte(`[]`), true))
+	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access", "unverified"}).
+		AddRow("ana@example.com", []byte(`["admin"]`), false, false).
+		AddRow("lee@example.com", []byte(`[]`), true, true))
 	got, err := s.People(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, []Person{{Email: "ana@example.com", Roles: []string{"admin"}}, {Email: "lee@example.com", Roles: []string{}, NoAccess: true}}, got)
+	assert.Equal(t, []Person{{Email: "ana@example.com", Roles: []string{"admin"}}, {Email: "lee@example.com", Roles: []string{}, NoAccess: true, Unverified: true}}, got)
 
-	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access"}).
-		AddRow("ana@example.com", []byte(`{`), false))
+	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access", "unverified"}).
+		AddRow("ana@example.com", []byte(`{`), false, false))
 	_, err = s.People(context.Background())
 	assert.Error(t, err)
 
@@ -205,24 +205,27 @@ func TestStoreRemoveAliasAndPrimary(t *testing.T) {
 	assert.ErrorIs(t, s.SetPrimary(context.Background(), "dana@example.com", ""), errDown)
 }
 
-var dirCols = []string{"email", "first", "last", "roles", "confirmed", "seen", "primary", "no_access", "by", "at", "notify"}
+var dirCols = []string{"email", "first", "last", "roles", "confirmed", "seen", "primary", "no_access", "by", "at", "notify", "verified"}
 
 func TestStoreDirectoryAndAddresses(t *testing.T) {
 	s, mock := mockStore(t)
 	at := time.Date(2026, 12, 1, 9, 15, 0, 0, time.UTC)
 	mock.ExpectQuery("SELECT u.email").WillReturnRows(sqlmock.NewRows(dirCols).
-		AddRow("dana@example.com", "Dana", "Reyes", []byte(`["dp_sales"]`), true, at, "dr@example.com", false, "", nil, "dr@example.com").
-		AddRow("lee@example.com", "Lee", "Park", []byte(`[]`), false, nil, "", true, "ana@example.com", at, ""))
+		AddRow("dana@example.com", "Dana", "Reyes", []byte(`["dp_sales"]`), true, at, "dr@example.com", false, "", nil, "dr@example.com", true).
+		AddRow("lee@example.com", "Lee", "Park", []byte(`[]`), false, nil, "", true, "ana@example.com", at, "", false))
 	got, err := s.Directory(context.Background(), "")
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, Entry{
 		Email: "dana@example.com", FirstName: "Dana", LastName: "Reyes", Roles: []string{"dp_sales"},
 		Confirmed: true, LastSeenAt: &at, Primary: "dr@example.com", NotifyTo: "dr@example.com",
+		EmailVerified: new(true),
 	}, got[0])
+	assert.False(t, got[0].Person().Unverified)
+	assert.False(t, Entry{}.Person().Unverified, "nothing recorded is not a refusal to apply what is assigned")
 	assert.True(t, got[1].NoAccess)
 	assert.Equal(t, &at, got[1].NoAccessAt)
-	assert.Equal(t, Person{Email: "lee@example.com", Roles: []string{}, NoAccess: true}, got[1].Person())
+	assert.Equal(t, Person{Email: "lee@example.com", Roles: []string{}, NoAccess: true, Unverified: true}, got[1].Person())
 
 	mock.ExpectQuery("WHERE u.email = \\$1").WithArgs("dana@example.com").WillReturnRows(sqlmock.NewRows(dirCols))
 	got, err = s.Directory(context.Background(), "dana@example.com")
@@ -281,6 +284,19 @@ func TestStoreAddPersonAndNotifyTo(t *testing.T) {
 
 func TestTimePtr(t *testing.T) {
 	assert.Nil(t, timePtr(sql.NullTime{}))
+}
+
+func TestStoreAssignedPersonas(t *testing.T) {
+	s, mock := mockStore(t)
+	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	mock.ExpectQuery("FROM user_personas WHERE email").WithArgs("kim@example.com").
+		WillReturnRows(sqlmock.NewRows([]string{"persona", "assigned_by", "assigned_at"}).AddRow("sales", "ana@example.com", at))
+	got, err := s.AssignedPersonas(context.Background(), "kim@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, []AssignedPersona{{Persona: "sales", By: "ana@example.com", At: &at}}, got)
+	mock.ExpectQuery("FROM user_personas").WillReturnError(errDown)
+	_, err = s.AssignedPersonas(context.Background(), "kim@example.com")
+	assert.ErrorIs(t, err, errDown)
 }
 
 func TestStoreRoles(t *testing.T) {

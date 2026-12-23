@@ -32,7 +32,7 @@ The **Identity** section warns when another persona lists one of the persona's r
 
 ![Persona API endpoint rules](../images/screenshots/light/admin-admin-persona-api-routes-light.webp#only-light)![Persona API endpoint rules](../images/screenshots/dark/admin-admin-persona-api-routes-dark.webp#only-dark)
 
-An editor with unsaved changes asks **Discard unsaved changes?** before it is left: for another persona, through the sidebar, or by closing or reloading the tab (#2268). A save clears it. The connection editor, the configuration editors (Admin > Instructions and the like), a prompt being edited and a resource's source editor ask the same way.
+An editor with unsaved changes asks **Discard unsaved changes?** before it is left: for another persona, through the sidebar, with browser Back, or by closing or reloading the tab (#2268, #3552). A save clears it. The connection editor, the configuration editors (Admin > Instructions and the like), a prompt being edited, a collection, a webhook source, and the source editor of a script or a resource ask the same way.
 
 **Instructions** holds two texts, **Tool descriptions** and **Agent instructions**, each either added to the platform's text or replacing it.
 

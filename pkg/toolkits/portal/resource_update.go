@@ -15,7 +15,7 @@ import (
 )
 
 // resourceUpdateEmpty is what an update naming nothing to change is told.
-const resourceUpdateEmpty = "update changes display_name, description, tags, index, content_type or attributes; pass at least one. " +
+const resourceUpdateEmpty = "update changes display_name, description, tags, index, content_type, visible_from, visible_until or attributes; pass at least one. " +
 	"Nothing was changed."
 
 // handleUpdateResource changes a file's display name, description, tags or
@@ -78,7 +78,7 @@ func (t *Toolkit) updateWithAttributes(
 
 // updateOf is the edit a call names: a field left empty is not changed.
 func updateOf(input manageResourceInput) resource.Update {
-	u := resource.Update{Origin: indexpolicy.OriginAgent}
+	u := resource.Update{Origin: indexpolicy.OriginAgent, VisibleFrom: input.VisibleFrom, VisibleUntil: input.VisibleUntil}
 	if v := strings.TrimSpace(input.DisplayName); v != "" {
 		u.DisplayName = &v
 	}
@@ -126,6 +126,9 @@ type folderUpdated struct {
 // updateFolder sets what a folder holds and its attributes (#3157): an update
 // naming a path and no reference is about the folder, not a file in it.
 func (t *Toolkit) updateFolder(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
+	if input.namesTimes() {
+		return toolkit.ErrorResult("visible_from and visible_until are a file's: name the file by its reference. Nothing was changed."), nil, nil
+	}
 	desc := strings.TrimSpace(input.Description)
 	if desc == "" && !input.SetsAttributes() {
 		return toolkit.ErrorResult("updating a folder takes its path and a description or attributes. Nothing was changed."), nil, nil

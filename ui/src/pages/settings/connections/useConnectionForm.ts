@@ -3,6 +3,10 @@ import { useSetConnectionInstance } from "@/api/admin/hooks";
 import type { EffectiveConnection } from "@/api/admin/types";
 import { fileSizeError } from "./FilesSentFields";
 import { canonicalizeOAuthConfig } from "./oauthVocabulary";
+import {
+  registrationRefusal,
+  type RegistrationRefusal,
+} from "./clientRegistration";
 
 // useConnectionForm owns the common create/edit lifecycle for a connection
 // instance: kind/name/description/config state, dirty tracking, per-kind
@@ -62,6 +66,9 @@ export function useConnectionForm({
   }, [kind, configObj]);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // saveRefusal is why the platform could not register itself with an mcp
+  // server, when that is what refused the save (#3249).
+  const [saveRefusal, setSaveRefusal] = useState<RegistrationRefusal | null>(null);
   // saveWarnings is what a save that went through said about it, such as a key
   // the kind does not read (#3248); the editor stays open to show them.
   const [saveWarnings, setSaveWarnings] = useState<string[]>([]);
@@ -95,6 +102,7 @@ export function useConnectionForm({
 
   const handleSave = useCallback(() => {
     setSaveError(null);
+    setSaveRefusal(null);
     setSaveWarnings([]);
     // Read from ref, not state, so a keystroke that just propagated
     // through a child editor's onChange is included even when the
@@ -123,6 +131,7 @@ export function useConnectionForm({
         },
         onError: (err) => {
           setSaveError(err instanceof Error ? err.message : "Failed to save");
+          setSaveRefusal(registrationRefusal((err as { body?: unknown } | null)?.body));
         },
       },
     );
@@ -142,6 +151,7 @@ export function useConnectionForm({
     isConfigValid,
     saveSuccess,
     saveError,
+    saveRefusal,
     saveWarnings,
     handleSave,
     isPending: setMutation.isPending,

@@ -11,7 +11,7 @@ vi.mock("@/api/portal/hooks", () => ({
   useUndoStatusChange: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useDirectoryNames: vi.fn(() => ({})),
   STATUS_UNDO_MS: 600_000,
-  useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
   useRespondValidation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useRequestValidation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null })),
   useCaptureThreadInsight: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),

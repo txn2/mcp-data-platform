@@ -19,6 +19,7 @@ import {
   kindLabel,
 } from "./notificationChannelForm";
 import { SettingsCard } from "./panels";
+import { SettingsWait } from "./settingsChrome";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { useFormInView } from "@/lib/useFormInView";
 
@@ -31,7 +32,7 @@ import { useFormInView } from "@/lib/useFormInView";
 // which is why the editor asks for a connection rather than for a token.
 
 export function NotificationChannelsCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data, isLoading, error: loadError } = useNotificationChannels();
+  const { data, isLoading, error: loadError, refetch } = useNotificationChannels();
   const save = useSetNotificationChannel();
   const remove = useDeleteNotificationChannel();
   const test = useTestNotificationChannel();
@@ -124,7 +125,8 @@ export function NotificationChannelsCard({ isReadOnly }: { isReadOnly: boolean }
       <ChannelList
         channels={channels}
         isLoading={isLoading}
-        loadFailed={Boolean(loadError)}
+        loadFailed={Boolean(loadError) && !data}
+        onRetry={() => void refetch()}
         editorOpen={editing !== null}
         onOpen={openExisting}
       />
@@ -159,12 +161,14 @@ function ChannelList({
   channels,
   isLoading,
   loadFailed,
+  onRetry,
   editorOpen,
   onOpen,
 }: {
   channels: NotificationChannel[];
   isLoading: boolean;
   loadFailed: boolean;
+  onRetry: () => void;
   // editorOpen suppresses the empty-state line while a first channel is being
   // created: "no channels are configured" under the form creating one reads
   // as a refusal.
@@ -175,7 +179,7 @@ function ChannelList({
     return <p className="text-sm text-muted-foreground">Loading channels…</p>;
   }
   if (loadFailed) {
-    return <p className="text-sm text-destructive">Could not read the configured channels.</p>;
+    return <SettingsWait what="The channels" failed onRetry={onRetry} />;
   }
   if (channels.length === 0) {
     if (editorOpen) return null;

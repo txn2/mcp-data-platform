@@ -4,6 +4,8 @@ import type { Asset, AssetVersion, SharePermission } from "@/api/portal/types";
 export interface MutationLike<TVariables> {
   mutate: (vars: TVariables, options?: { onSuccess?: () => void; onError?: () => void }) => void;
   isPending: boolean;
+  /** Why the last try failed. */
+  error?: Error | null;
 }
 
 export type ViewMode = "preview" | "source";

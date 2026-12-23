@@ -57,3 +57,34 @@ describe("Details", () => {
     expect(within(row("Type")!).queryByRole("button", { name: "Change" })).toBeNull();
   });
 });
+
+// When sites show the file (#3253).
+describe("On sites", () => {
+  const day = 86_400_000;
+  const inDays = (n: number) => new Date(Date.now() + n * day).toISOString();
+
+  it("says nothing of sites for a file none makes a page from", () => {
+    render(<ResourceSidebar resource={SKILL} canModify />);
+    expect(row("On sites")).toBeNull();
+  });
+
+  it("says a file with no times is always shown", () => {
+    render(<ResourceSidebar resource={{ ...SKILL, on_sites: { names: ["autumn-fair"], others: false } }} canModify />);
+    expect(within(row("On sites")!).getByText("Always shown")).toBeTruthy();
+    expect(screen.queryByTestId("not-on-sites-yet")).toBeNull();
+  });
+
+  it("says when a waiting file shows and who sees it until then", () => {
+    render(<ResourceSidebar resource={{ ...SKILL, visible_from: inDays(2), visible_until: inDays(9) }} canModify />);
+    expect(within(row("On sites")!).getByText(/^Shows /)).toBeTruthy();
+    expect(row("Until")).toBeTruthy();
+    expect(screen.getByTestId("not-on-sites-yet").textContent).toContain("Nobody can see this file's page, title or address on a site before");
+  });
+
+  it("says since when an ended file is hidden and when it was shown from", () => {
+    render(<ResourceSidebar resource={{ ...SKILL, visible_from: inDays(-9), visible_until: inDays(-2) }} canModify />);
+    expect(within(row("On sites")!).getByText(/^Hidden since /)).toBeTruthy();
+    expect(row("Shown from")).toBeTruthy();
+    expect(screen.queryByTestId("not-on-sites-yet")).toBeNull();
+  });
+});

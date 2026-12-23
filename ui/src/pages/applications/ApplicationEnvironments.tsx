@@ -12,6 +12,7 @@ import { EnvironmentEndpoints, endpointsOf } from "./EnvironmentEndpoints";
 import { counted, envSchemaOf, prepareTotal, runsIn, siteLabel, sitePartsCalling } from "./environmentModel";
 import { EnvironmentSettingsDialog, ruleSentence, type EnvironmentPlace } from "./EnvironmentRules";
 import { MoveSchemaButton } from "./MoveSchemaDialog";
+import { RollbackDialog } from "./RollbackDialog";
 import { PrepareDialog } from "./PrepareDialog";
 import { EnvironmentSignIn } from "./EnvironmentSignIn";
 
@@ -278,6 +279,39 @@ function ChangedBy({ env }: { env: ApplicationEnvironment }) {
   );
 }
 
+// PromoteAction puts this environment's release in the next one, once asked.
+function PromoteAction({
+  detail,
+  env,
+  next,
+  disabled,
+  onStart,
+}: {
+  detail: ApplicationDetail;
+  env: ApplicationEnvironment;
+  next: ApplicationEnvironment;
+  disabled: boolean;
+  onStart: () => void;
+}) {
+  const [promoting, setPromoting] = useState(false);
+  return (
+    <>
+      <Button
+        size="sm"
+        aria-label={`Promote ${env.name} to ${next.name}`}
+        disabled={disabled || env.release === 0 || env.release === next.release}
+        onClick={() => {
+          onStart();
+          setPromoting(true);
+        }}
+      >
+        Promote to {next.name}
+      </Button>
+      {promoting && <PromoteDialog detail={detail} from={env.name} to={next.name} onClose={() => setPromoting(false)} />}
+    </>
+  );
+}
+
 // EnvironmentActions are an administrator's Promote, Roll back and Remove on
 // one environment.
 function EnvironmentActions({
@@ -294,24 +328,12 @@ function EnvironmentActions({
   onFailure: (error: unknown) => void;
 }) {
   const rollback = useRollbackEnvironment(detail.application.id);
-  const [promoting, setPromoting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
   return (
     <div className="mt-auto flex flex-wrap gap-2">
-      {next && (
-        <Button
-          size="sm"
-          aria-label={`Promote ${env.name} to ${next.name}`}
-          disabled={rollback.isPending || env.release === 0 || env.release === next.release}
-          onClick={() => {
-            onFailure(null);
-            setPromoting(true);
-          }}
-        >
-          Promote to {next.name}
-        </Button>
-      )}
+      {next && <PromoteAction detail={detail} env={env} next={next} disabled={rollback.isPending} onStart={() => onFailure(null)} />}
       <Button
         size="sm"
         variant="outline"
@@ -319,10 +341,7 @@ function EnvironmentActions({
         disabled={rollback.isPending || env.release <= 1}
         onClick={() => {
           onFailure(null);
-          rollback.mutate(
-            { environment: env.name },
-            { onError: onFailure },
-          );
+          setRollingBack(true);
         }}
       >
         Roll back
@@ -335,7 +354,17 @@ function EnvironmentActions({
           Remove
         </Button>
       )}
-      {promoting && next && <PromoteDialog detail={detail} from={env.name} to={next.name} onClose={() => setPromoting(false)} />}
+      {rollingBack && (
+        <RollbackDialog
+          detail={detail}
+          env={env}
+          onClose={() => setRollingBack(false)}
+          onConfirm={(release) => {
+            setRollingBack(false);
+            rollback.mutate({ environment: env.name, to_release: release }, { onError: onFailure });
+          }}
+        />
+      )}
       {settings && <EnvironmentSettingsDialog detail={detail} env={env} onClose={() => setSettings(false)} />}
       {removing && <RemoveEnvironmentDialog detail={detail} env={env.name} onClose={() => setRemoving(false)} />}
     </div>

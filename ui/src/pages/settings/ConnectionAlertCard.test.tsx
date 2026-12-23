@@ -79,7 +79,7 @@ describe("ConnectionAlertCard: loaded state", () => {
     expect(screen.getByText("Loading...")).toBeInTheDocument();
   });
 
-  it("shows a load-error banner with retry when the fetch fails", () => {
+  it("says the settings could not be loaded, offers Retry and no Save", () => {
     const refetch = vi.fn();
     mockUseAlert.mockReturnValue({
       data: undefined,
@@ -89,7 +89,7 @@ describe("ConnectionAlertCard: loaded state", () => {
     } as unknown as ReturnType<typeof useConnectionAlert>);
 
     render(<ConnectionAlertCard isReadOnly={false} />);
-    expect(screen.getByText(/Failed to load these alert settings/)).toBeInTheDocument();
+    expect(screen.getByText("These settings could not be loaded")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
     expect(refetch).toHaveBeenCalled();
   });

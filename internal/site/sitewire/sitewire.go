@@ -258,7 +258,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	captures := sitecapture.New(svc, store)
 	capturegate.Shared().SetPerMinute(d.Config.CapturesPerMinute)
 	teams := &siteteam.Service{Sites: svc, Store: store}
-	branches := &sitebranch.Service{Sites: svc, Store: store}
+	branches := &sitebranch.Service{Sites: svc, Store: store, TeamNames: teams.Names}
 	certs := &sitecert.Service{
 		Store: store, Checker: &sitecert.Checker{}, DB: d.DB, BaseURL: d.PortalURL,
 		Addresses: func() []string { return live.Get().DomainAddresses },

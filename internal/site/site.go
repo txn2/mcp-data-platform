@@ -225,6 +225,18 @@ type Application struct {
 	Environments []string `json:"environments" example:"dev,prod"`
 }
 
+// Only is s as someone who opens these of its environments sees it. The
+// folders are what an environment serves, so none is named to someone who
+// opens none.
+func (s *Site) Only(envs []Environment) *Site {
+	out := *s
+	out.Environments = envs
+	if len(envs) == 0 {
+		out.Media = []Mount{}
+	}
+	return &out
+}
+
 // WithoutApplications is s with no environment naming the application it is
 // a part of: what a reader who may not open applications is shown (#2735).
 // s itself is left as it was.

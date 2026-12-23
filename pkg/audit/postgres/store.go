@@ -437,31 +437,53 @@ func (s *Store) DistinctPairs(ctx context.Context, col1, col2 string, startTime,
 }
 
 func (s *Store) executeQuery(ctx context.Context, query string, args []any, limit int) ([]audit.Event, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying audit logs: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
 	allocCap := defaultQueryCapacity
 	if limit > 0 && limit <= maxQueryCapacity {
 		allocCap = limit
 	}
 	events := make([]audit.Event, 0, allocCap)
 
+	err := s.eachRow(ctx, query, args, func(event *audit.Event) error {
+		events = append(events, *event)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// Each calls fn with every audit event matching the filter, in its order, as
+// the rows arrive: a long read is held one event at a time. It stops at the
+// first error fn returns.
+func (s *Store) Each(ctx context.Context, filter audit.QueryFilter, fn func(*audit.Event) error) error {
+	query, args, err := buildQuery(filter)
+	if err != nil {
+		return err
+	}
+	return s.eachRow(ctx, query, args, fn)
+}
+
+func (s *Store) eachRow(ctx context.Context, query string, args []any, fn func(*audit.Event) error) error {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("querying audit logs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
 	for rows.Next() {
 		event, err := s.scanEvent(rows)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		events = append(events, event)
+		if err := fn(&event); err != nil {
+			return err
+		}
 	}
-
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating audit log rows: %w", err)
+		return fmt.Errorf("iterating audit log rows: %w", err)
 	}
-
-	return events, nil
+	return nil
 }
 
 func (*Store) scanEvent(rows *sql.Rows) (audit.Event, error) {

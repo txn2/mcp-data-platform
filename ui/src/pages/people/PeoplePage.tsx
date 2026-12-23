@@ -107,6 +107,7 @@ export function PeoplePage({
           {data.combine === "all"
             ? "Personas combine: a person holds every persona their roles grant. "
             : "A person whose roles grant several personas holds the one with the highest priority. "}
+          Personas assigned here are added to those.{" "}
           <button
             type="button"
             className="text-primary underline-offset-4 hover:underline"
@@ -220,11 +221,7 @@ function PersonListRow({ person: p, onOpen }: { person: PersonRow; onOpen: () =>
         {p.source === "no_access" ? <Badge variant="danger">No access</Badge> : <PersonaChips personas={p.personas} />}
       </TableCell>
       <TableCell className="px-5 text-sm">
-        {p.source === "assigned" ? (
-          <Badge variant="info">Assigned in the platform</Badge>
-        ) : (
-          <span className="text-muted-foreground">{comesFrom(p)}</span>
-        )}
+        <span className="text-muted-foreground">{comesFrom(p)}</span>
       </TableCell>
       <TableCell className="px-5 text-sm">
         {p.signed_in ? lastSignIn(p.last_seen_at) : <Badge variant="warning">Not signed in yet</Badge>}

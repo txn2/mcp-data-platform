@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { compareOrdinal } from "@/lib/sortByName";
 import { SettingsCard } from "./panels";
+import { SettingsWait } from "./settingsChrome";
 
 // IntegrationsCard is Admin > Settings > Integrations (#2659): each operation
 // only the deployment's environment knows how to do, the script chosen for
@@ -33,7 +34,7 @@ const STATUS: Record<IntegrationItem["status"], { label: string; variant: "muted
 };
 
 export function IntegrationsCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data, isLoading, error } = useIntegrations();
+  const { data, isLoading, error, refetch } = useIntegrations();
   return (
     <div className="space-y-4">
       <div>
@@ -42,8 +43,7 @@ export function IntegrationsCard({ isReadOnly }: { isReadOnly: boolean }) {
           Work only your environment knows how to do. Choose a script for an operation and the platform calls it; with none chosen the platform does nothing more than it does today.
         </p>
       </div>
-      {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {error && <p className="text-sm text-destructive">The integrations could not be read.</p>}
+      {(isLoading || !data) && <SettingsWait what="The integrations" failed={!!error} onRetry={() => void refetch()} />}
       {data?.integrations.map((op) => <OperationCard key={op.operation} op={op} isReadOnly={isReadOnly} />)}
     </div>
   );

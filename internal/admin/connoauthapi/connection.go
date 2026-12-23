@@ -121,6 +121,7 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	issuer, issRequired := signInIssuer(cfg)
 	redirectURI := h.callbackURL(r, oauthCallbackPath)
 	authURL := buildConnectionAuthorizationURL(cfg, state, verifier, redirectURI)
 
@@ -139,6 +140,8 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:    time.Now(),
 		ReturnURL:    body.ReturnURL,
 		RedirectURI:  redirectURI,
+		Issuer:       issuer,
+		IssRequired:  issRequired,
 	}); err != nil {
 		slog.Error("oauth-start: failed to persist pkce state",
 			logKeyKind, logsan.SanitizeForLog(kind), logKeyName, logsan.SanitizeForLog(name),
@@ -202,6 +205,10 @@ func (h *handler) connectionOAuthStatus(w http.ResponseWriter, r *http.Request) 
 		WithActor(h.cfg.Author(r.Context()))
 	status := src.Status(r.Context())
 	status.LastRevocation = h.lastRevocationFor(r.Context(), kind, name)
+	status.Registration = cfg.RegistrationStatus(time.Now())
+	if status.Registration != nil && h.clientForgotten(r.Context(), kind, name) {
+		status.Registration.NeedsRegistration = true
+	}
 	// Which vocabulary the stored config speaks is not derivable from the
 	// resolved Config: ParseConfig normalizes both onto the same fields.
 	// It is read off the raw map here so a mixed connection reports the
@@ -548,6 +555,7 @@ func (h *handler) reacquireConnectionOAuth(w http.ResponseWriter, r *http.Reques
 // @Param        code   query  string  false  "OAuth authorization code"
 // @Param        state  query  string  true   "PKCE state token"
 // @Param        error  query  string  false  "OAuth error code from upstream"
+// @Param        iss    query  string  false  "The authorization server's issuer (RFC 9207), checked for a client the platform registered itself"
 // @Success      302
 // @Failure      400   {object}  httpjson.ProblemDetail
 // @Router       /admin/oauth/callback [get]
@@ -558,6 +566,12 @@ func (h *handler) connectionOAuthCallback(w http.ResponseWriter, r *http.Request
 		return
 	}
 	q := r.URL.Query()
+	if !answersFrom(pending, q) {
+		slog.Warn("oauth-callback: the answer names another issuer than the sign-in was started at",
+			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection))
+		writeOAuthError(w, "this answer did not come from the sign-in service the connection uses — please retry from the admin UI")
+		return
+	}
 	if errCode := q.Get("error"); errCode != "" {
 		slog.Warn("oauth-callback: IdP returned error",
 			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
@@ -638,6 +652,9 @@ func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *
 	cfg, err := signInConfig(handler, pending.Kind, pending.Connection, inst.Config)
 	if err != nil {
 		return fmt.Errorf("parse config: %w", err)
+	}
+	if issuer, _ := signInIssuer(cfg); issuer != pending.Issuer {
+		return errors.New("the connection has moved to another sign-in service since this sign-in started: connect again")
 	}
 	result, err := connoauth.Exchange(ctx, connoauth.ExchangeInput{
 		Config:       cfg,
@@ -792,6 +809,12 @@ func signInConfig(handler OAuthKindHandler, kind, name string, raw map[string]an
 	if err != nil {
 		return connoauth.Config{}, err
 	}
+	if cfg.Registration != nil {
+		if !cfg.Registration.Registered() {
+			return connoauth.Config{}, errors.New("the platform has no client for this connection's address yet: use Register again on the connection, or save it")
+		}
+		return cfg, nil
+	}
 	var missing []string
 	if strings.TrimSpace(cfg.ClientID) == "" {
 		missing = append(missing, connoauth.ConfigKeyClientID)
@@ -824,6 +847,9 @@ func buildConnectionAuthorizationURL(cfg connoauth.Config, state, verifier, redi
 	}
 	if cfg.Prompt != "" {
 		v.Set("prompt", cfg.Prompt)
+	}
+	if cfg.Registration != nil && cfg.Registration.Resource != "" {
+		v.Set("resource", cfg.Registration.Resource)
 	}
 	sep := "?"
 	if u, err := url.Parse(cfg.AuthorizationURL); err == nil && u.RawQuery != "" {

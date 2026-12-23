@@ -224,6 +224,10 @@ type RevisionUpload struct {
 	// Origin is the writer a rule matches the change by; empty reads as an
 	// upload unless the caller is a script or the webhook receiver.
 	Origin indexpolicy.Origin
+	// VisibleFrom and VisibleUntil change when sites show the file (#3253), an
+	// ISO 8601 time with its zone or "" to clear it; naming neither keeps
+	// the times the file has.
+	VisibleFrom, VisibleUntil *string
 }
 
 // errContentUnchanged reports a revision that was not recorded because its
@@ -244,6 +248,10 @@ var errContentUnchanged = errors.New("the content is the one the resource alread
 func ReviseContent(
 	ctx context.Context, deps Deps, res *Resource, claims *Claims, up RevisionUpload,
 ) (*Resource, *Version, error) {
+	times, err := parseTimes(res, siteTimes{From: up.VisibleFrom, Until: up.VisibleUntil})
+	if err != nil {
+		return nil, nil, err
+	}
 	revisionID, err := GenerateID()
 	if err != nil {
 		return nil, nil, fmt.Errorf("generating revision ID: %w", err)
@@ -292,9 +300,13 @@ func ReviseContent(
 		ChangeSummary: up.ChangeSummary,
 		ContentSHA256: stored.sha256,
 		Metadata:      up.Metadata,
+		Times:         times,
 	})
 	if err != nil {
 		_ = deps.S3Client.DeleteObject(ctx, deps.S3Bucket, key)
+		if isInvalid(err) {
+			return nil, nil, err
+		}
 		slog.Error("resource revision: recording revision failed", msgError, err)
 		return nil, nil, fmt.Errorf("recording revision: %w", err)
 	}

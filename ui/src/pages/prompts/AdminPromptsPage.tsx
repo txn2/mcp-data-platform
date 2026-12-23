@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { readFailed } from "@/lib/readFailed";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { MessageSquare, Plus, Search } from "lucide-react";
 import { useAdminPrompts, useDeleteAdminPrompt } from "@/api/admin/hooks";
 import type { Prompt } from "@/api/admin/types";
@@ -41,10 +43,11 @@ export function AdminPromptsPage({ onNavigate: _onNavigate }: Props) {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data, isLoading } = useAdminPrompts({
+  const listing = useAdminPrompts({
     search: debouncedSearch || undefined,
     scope: scopeFilter || undefined,
   });
+  const { data, isLoading } = listing;
   const deleteMutation = useDeleteAdminPrompt();
 
   const handleSort = useCallback((key: SortKey) => {
@@ -112,6 +115,8 @@ export function AdminPromptsPage({ onNavigate: _onNavigate }: Props) {
 
       {isLoading ? (
         <ListSkeleton />
+      ) : readFailed(listing) ? (
+        <LoadFailed title="The prompts could not be loaded" onRetry={() => void listing.refetch()} />
       ) : sorted.length === 0 ? (
         <EmptyState icon={MessageSquare}>No prompts found</EmptyState>
       ) : (

@@ -101,6 +101,8 @@ func (a *APIKeyAuthenticator) boundUserInfo(ctx context.Context, key *APIKey) (*
 		AuthType:     middleware.AuthTypeAPIKey,
 		APIKeyName:   key.Name,
 		RolesFromKey: len(key.Roles) > 0,
+
+		UnverifiedAddress: key.UnverifiedAddress,
 	}, nil
 }
 

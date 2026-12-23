@@ -45,6 +45,12 @@ func TestRoles(t *testing.T) {
 	assert.Equal(t, "dp_finance", d.AssignedRoles[0].Role)
 	require.Len(t, d.Personas, 1)
 	assert.Equal(t, "finance", d.Personas[0].Name, "the role gives its persona on the next request")
+	assert.Equal(t, []RoleGrant{{Role: "staff"}, {Role: "dp_finance", Persona: "finance", Assigned: true}}, d.RoleGrants)
+	f.backend.people["kim@example.com"].EmailVerified = new(false)
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, kim+"/roles/check?role=dp_sales", "", &check))
+	assert.True(t, check.UnverifiedAddress)
+	assert.Empty(t, check.Personas, "a role assigned to an unverified address gives nothing yet")
+	f.backend.people["kim@example.com"].EmailVerified = nil
 
 	var refused Refused
 	require.Equal(t, http.StatusBadRequest, f.do(t, http.MethodPost, kim+"/roles", `{"role":"platform-persona:admin"}`, &refused))

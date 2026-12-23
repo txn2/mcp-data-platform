@@ -247,13 +247,51 @@ func (s *Service) changesSince(ctx context.Context, scriptID, purpose string, v 
 // List is the requests actor may read: an administrator's every one, anyone
 // else's their own.
 func (s *Service) List(ctx context.Context, actor Actor, f Filter) ([]Request, error) {
+	f, err := readableBy(actor, f)
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.List(ctx, f)
+}
+
+// Page is one page of the requests actor may read and how many f finds in all.
+func (s *Service) Page(ctx context.Context, actor Actor, f Filter) (list []Request, total int, err error) {
+	if f, err = readableBy(actor, f); err != nil {
+		return nil, 0, err
+	}
+	if total, err = s.Store.Count(ctx, f); err != nil {
+		return nil, 0, err
+	}
+	list, err = s.Store.List(ctx, f)
+	return list, total, err
+}
+
+// Every is every request actor may read that f finds, read a page at a time.
+func (s *Service) Every(ctx context.Context, actor Actor, f Filter) ([]Request, error) {
+	f.Limit, f.Offset = MaxLimit, 0
+	out := []Request{}
+	for {
+		list, err := s.List(ctx, actor, f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, list...)
+		if len(list) < MaxLimit {
+			return out, nil
+		}
+		f.Offset += MaxLimit
+	}
+}
+
+// readableBy is f narrowed to the requests actor may read.
+func readableBy(actor Actor, f Filter) (Filter, error) {
 	if actor.Email == "" {
-		return nil, refused("sign in with an account that has an email to read requests")
+		return f, refused("sign in with an account that has an email to read requests")
 	}
 	if !actor.Admin {
 		f.Requester, f.Approver, f.ApproverPersona = actor.Email, actor.Email, actor.Persona
 	}
-	return s.Store.List(ctx, f)
+	return f, nil
 }
 
 // Get is one request actor may read.
@@ -661,7 +699,7 @@ func (s *Service) SubmitApplicationIdentity(ctx context.Context, actor Actor, in
 }
 
 func (s *Service) pendingApplication(ctx context.Context, in SubmitApplicationIdentity) (*Request, error) {
-	pending, err := s.Store.List(ctx, Filter{Status: StatusPending})
+	pending, err := s.Store.List(ctx, Filter{Status: StatusPending, SubjectID: in.ApplicationID})
 	if err != nil {
 		return nil, fmt.Errorf("reading the waiting requests: %w", err)
 	}

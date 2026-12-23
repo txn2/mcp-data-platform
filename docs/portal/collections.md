@@ -26,6 +26,10 @@ The editor arranges a collection into drag-and-drop sections of assets, with a m
 
 ![Collection editor](../images/screenshots/light/user-collection-edit-light.webp#only-light)![Collection editor](../images/screenshots/dark/user-collection-edit-dark.webp#only-dark)
 
+The editor saves the name, description, sections and thumbnail size in one request, all of it or none of it (#3552): `PUT /api/v1/portal/collections/{id}` takes `name`, `description`, `config` and `sections`, a part left out is unchanged, and `sections` replaces every section. A save that fails says nothing was stored and keeps your changes in the editor, so saving again finishes it. Leaving with unsaved changes, by a link, Back, **Cancel** or closing the tab, asks first.
+
+Deleting a collection moves it to [Trash](home.md), and the question says for how many days it can be restored from there. The assets in it stay in Assets.
+
 - **Section navigation** — Each section has a title, markdown description, and ordered asset list
 - **Asset cards** — Thumbnail previews with name, description, content type badge, and file size. The preview follows your theme, the same way it does in the assets grid.
 - **Thumbnail size** — Configurable per collection (Large, Medium, Small, None) via Settings

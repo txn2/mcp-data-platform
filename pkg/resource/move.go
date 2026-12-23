@@ -40,6 +40,9 @@ type Destination struct {
 	Scope   Scope
 	ScopeID string
 	Path    string
+	// VisibleFrom and VisibleUntil change when sites show the file (#3253) in
+	// the same write.
+	VisibleFrom, VisibleUntil *string
 }
 
 // MoveRecorder records a completed move.
@@ -112,6 +115,11 @@ func MoveResource(ctx context.Context, deps Deps, claims *Claims, res *Resource,
 		return "", err
 	}
 
+	times, err := parseTimes(res, siteTimes{From: to.VisibleFrom, Until: to.VisibleUntil})
+	if err != nil {
+		return "", err
+	}
+
 	if err := checkURIFree(ctx, deps, res.ID, uri); err != nil {
 		return "", err
 	}
@@ -126,11 +134,14 @@ func MoveResource(ctx context.Context, deps Deps, claims *Claims, res *Resource,
 		ToScope: to.Scope, ToScopeID: to.ScopeID, ToPath: to.Path, ToURI: uri,
 		UserID: claims.Sub, UserEmail: PersonAddress(*claims),
 	}
-	dest := Move{ID: res.ID, Scope: to.Scope, ScopeID: to.ScopeID, Path: to.Path, URI: uri, FromURI: res.URI, From: fromOf(res)}
+	dest := Move{ID: res.ID, Scope: to.Scope, ScopeID: to.ScopeID, Path: to.Path, URI: uri, FromURI: res.URI, From: fromOf(res), Times: times}
 	if err := deps.Store.Move(ctx, []Move{dest}); err != nil {
 		if errors.Is(err, ErrURIConflict) {
 			return "", &moveConflictError{msg: fmt.Sprintf(
 				"another resource already answers at %s; rename or remove it first", uri)}
+		}
+		if isInvalid(err) {
+			return "", err
 		}
 		return "", fmt.Errorf("refiling resource: %w", err)
 	}

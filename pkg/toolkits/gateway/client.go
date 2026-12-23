@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/txn2/mcp-data-platform/internal/apigwtls"
 	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
@@ -224,10 +226,7 @@ func (u *upstreamClient) close() error {
 // pass nil for the non-OAuth modes. No client timeout: the SDK bounds each
 // request by its context, and the standalone stream would outlive any.
 func buildHTTPClient(cfg Config, tp tokenProvider, filled *secretref.Redactor) *http.Client {
-	var base http.RoundTripper
-	if std, ok := http.DefaultTransport.(*http.Transport); ok {
-		base = std.Clone()
-	}
+	base := baseTransport(cfg.CABundlePEM)
 	if cfg.AuthMode != AuthModeNone {
 		base = &authRoundTripper{
 			mode:          cfg.AuthMode,
@@ -245,6 +244,21 @@ func buildHTTPClient(cfg Config, tp tokenProvider, filled *secretref.Redactor) *
 		NoPropagation: !cfg.TracePropagation,
 		CheckRedirect: outbound.FollowRedirects,
 	})
+}
+
+// baseTransport is the default transport, trusting caBundle beside the system's
+// roots when there is one. Config.Validate refused a bundle that holds no
+// certificate.
+func baseTransport(caBundle string) http.RoundTripper {
+	std, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil
+	}
+	t := std.Clone()
+	if pool, err := apigwtls.RootPool(caBundle); caBundle != "" && err == nil {
+		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}
+	}
+	return t
 }
 
 // authRoundTripper injects an outbound auth header on every request.

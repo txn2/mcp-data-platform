@@ -5,6 +5,7 @@ import { KnowledgeStatusBadge } from "@/components/knowledge/KnowledgeStatusBadg
 import { StatusBadge } from "@/components/cards/StatusBadge";
 import { DrawerShell } from "@/components/patterns/DrawerShell";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -51,6 +52,7 @@ export function InsightDrawer({
           notes={reviewNotes}
           onNotes={setReviewNotes}
           pending={updateStatus.isPending}
+          error={updateStatus.error}
           onAction={handleAction}
           onSuperseded={onClose}
         />
@@ -125,6 +127,7 @@ function DrawerFooter({
   notes,
   onNotes,
   pending,
+  error,
   onAction,
   onSuperseded,
 }: {
@@ -132,6 +135,7 @@ function DrawerFooter({
   notes: string;
   onNotes: (v: string) => void;
   pending: boolean;
+  error: Error | null;
   onAction: (status: string) => void;
   onSuperseded: () => void;
 }) {
@@ -143,7 +147,7 @@ function DrawerFooter({
       <p className="text-sm text-muted-foreground">Superseded insights don&apos;t come up in search.</p>
     );
   }
-  return <ReviewActions notes={notes} onNotes={onNotes} pending={pending} onAction={onAction} />;
+  return <ReviewActions notes={notes} onNotes={onNotes} pending={pending} error={error} onAction={onAction} />;
 }
 
 // AppliedActions offers the one decision left on an applied insight: marking
@@ -187,11 +191,14 @@ function ReviewActions({
   notes,
   onNotes,
   pending,
+  error,
   onAction,
 }: {
   notes: string;
   onNotes: (v: string) => void;
   pending: boolean;
+  /** Why the last decision was not saved (#3548). */
+  error: Error | null;
   onAction: (status: string) => void;
 }) {
   const notesId = useId();
@@ -210,6 +217,12 @@ function ReviewActions({
           className="field-sizing-fixed"
         />
       </div>
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>The decision was not saved</AlertTitle>
+          <AlertDescription>{error.message}. Your review note is still here.</AlertDescription>
+        </Alert>
+      )}
       <div className="flex gap-2">
         <Button onClick={() => onAction("approved")} disabled={pending}>
           Approve

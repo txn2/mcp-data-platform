@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   detail: { data: undefined as unknown, isLoading: false, isError: false },
   params: [] as Record<string, unknown>[],
   setEnabled: vi.fn(),
+  enabledFor: [] as string[],
 }));
 
 // The project tags and filter (#2990) read the caller's projects; none here.
@@ -40,7 +41,10 @@ vi.mock("@/api/admin/hooks", async (importOriginal) => {
 });
 
 vi.mock("@/api/portal/hooks/scriptEndpoint", () => ({
-  useSetScriptEndpointEnabled: () => ({ mutate: h.setEnabled, isPending: false }),
+  useSetScriptEndpointEnabled: (handler: string) => {
+    h.enabledFor.push(handler);
+    return { mutate: h.setEnabled, isPending: false };
+  },
 }));
 
 vi.mock("@/api/portal/hooks/scriptListFilter", () => ({
@@ -166,6 +170,8 @@ describe("EndpointDetailPage", () => {
     render(<EndpointDetailPage name="contact" onNavigate={onNavigate} />);
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     expect(h.setEnabled).toHaveBeenCalledWith(false, expect.anything());
+    // #3543: it names the endpoint, not the automation the endpoint belongs to.
+    expect(new Set(h.enabledFor)).toEqual(new Set(["ep-001"]));
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(onNavigate).toHaveBeenCalledWith("/admin/automations/script-002");
     fireEvent.click(screen.getByRole("button", { name: /All endpoints/ }));

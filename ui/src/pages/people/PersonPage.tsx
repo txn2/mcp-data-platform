@@ -17,9 +17,9 @@ import { Card } from "@/components/ui/card";
 import { AccessReportView } from "./AccessReportView";
 import { AddAddressDialog } from "./AddAddressDialog";
 import { ManagePersonasDialog, sentence } from "./PersonDialogs";
-import { PersonaChips } from "./PersonaChips";
+import { PersonasCard } from "./PersonasCard";
 import { AddRoleDialog, RemoveRoleDialog, RolesCard } from "./PersonRoles";
-import { day, displayName, lastSignIn, shortName } from "./peopleText";
+import { day, displayName, lastSignIn, removeAssignedText, shortName } from "./peopleText";
 
 // PersonPage is one person under Admin > Users (#2269, #2882, #2883, #2902):
 // the personas they hold and where those come from, the roles assigned to
@@ -27,7 +27,7 @@ import { day, displayName, lastSignIn, shortName } from "./peopleText";
 // No access.
 
 type Pending =
-  | { kind: "return" }
+  | { kind: "remove_assigned" }
   | { kind: "no_access"; on: boolean }
   | { kind: "primary"; address: string }
   | { kind: "remove"; address: string };
@@ -80,7 +80,7 @@ function Person({ person, onBack }: { person: PersonDetail; onBack: () => void }
             person={person}
             viewing={viewing}
             onView={() => setViewing((v) => !v)}
-            onReturn={() => setPending({ kind: "return" })}
+            onRemoveAssigned={() => setPending({ kind: "remove_assigned" })}
             onManage={() => setManaging(true)}
           />
           <RolesCard person={person} onAdd={() => setAddingRole(true)} onRemove={setRemovingRole} />
@@ -104,43 +104,6 @@ function Person({ person, onBack }: { person: PersonDetail; onBack: () => void }
 
 function signInLine(p: PersonDetail): string {
   return p.signed_in ? `Last sign-in ${lastSignIn(p.last_seen_at).toLowerCase()}` : "Not signed in yet";
-}
-
-function PersonasCard({
-  person,
-  viewing,
-  onView,
-  onReturn,
-  onManage,
-}: {
-  person: PersonDetail;
-  viewing: boolean;
-  onView: () => void;
-  onReturn: () => void;
-  onManage: () => void;
-}) {
-  return (
-    <Card className="gap-3 p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">Personas</h2>
-        <span className="ml-auto flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onView}>
-            {viewing ? "Hide access" : "View access"}
-          </Button>
-          {person.source === "assigned" && (
-            <Button type="button" size="sm" variant="outline" onClick={onReturn}>
-              Return to identity provider roles
-            </Button>
-          )}
-          <Button type="button" size="sm" variant="outline" onClick={onManage}>
-            Manage personas
-          </Button>
-        </span>
-      </div>
-      {person.source === "no_access" ? <Badge variant="danger">No access</Badge> : <PersonaChips personas={person.personas} />}
-      <p className="text-sm text-muted-foreground">{personasSource(person)}</p>
-    </Card>
-  );
 }
 
 function AddressesCard({
@@ -244,21 +207,6 @@ function AccessCard({ person, onPending }: { person: PersonDetail; onPending: (p
   );
 }
 
-function personasSource(p: PersonDetail): string {
-  if (p.source === "no_access") return "No access refuses every request, whatever personas they would hold.";
-  if (p.source === "assigned") return "Assigned in the platform. Their identity provider roles do not apply.";
-  const grants = p.role_grants.filter((g) => g.persona);
-  if (grants.length === 0) {
-    return p.identity_provider_roles.length === 0
-      ? "Their identity provider sent no roles at the last sign-in."
-      : `Their identity provider roles at the last sign-in (${p.identity_provider_roles.join(", ")}) grant no persona.`;
-  }
-  const label = (n: string) => p.identity_provider_personas.find((r) => r.name === n)?.display_name || n;
-  return `From identity provider roles at the last sign-in: ${grants
-    .map((g) => `${g.role} gives ${label(g.persona!)}`)
-    .join(", ")}.`;
-}
-
 interface AddressRow {
   address: string;
   addedBy?: string;
@@ -300,33 +248,18 @@ function Confirm({
   const err = (e: Error | null) => (e ? sentence(e.message) : undefined);
 
   switch (pending.kind) {
-    case "return": {
-      const idp = person.identity_provider_personas.map((r) => r.display_name || r.name);
+    case "remove_assigned":
       return (
         <ConfirmDialog
           {...common}
-          title={`Return ${full} to identity provider roles?`}
-          description={
-            <span className="flex flex-col gap-2">
-              <span>
-                {name}'s assigned personas, {person.personas.map((p) => p.display_name || p.name).join(", ")}, are
-                removed.
-              </span>
-              <span>
-                {idp.length > 0
-                  ? `At ${name}'s last sign-in their identity provider roles were ${person.identity_provider_roles.join(", ")}, which gives ${idp.join(", ")}. That is what ${name} gets on their next request.`
-                  : `At ${name}'s last sign-in their identity provider roles granted no persona, so ${name} will have no access until their roles change.`}
-              </span>
-              <span className="text-xs">To take {name}'s access away completely, use No access instead.</span>
-            </span>
-          }
-          confirmLabel="Return to identity provider roles"
+          title={`Remove ${full}'s assigned personas?`}
+          description={removeAssignedText(person)}
+          confirmLabel="Remove assigned personas"
           loading={ret.isPending}
           error={err(ret.error)}
           onConfirm={() => ret.mutate(person.email, done)}
         />
       );
-    }
     case "no_access":
       return pending.on ? (
         <ConfirmDialog

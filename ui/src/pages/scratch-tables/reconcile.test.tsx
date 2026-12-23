@@ -72,6 +72,18 @@ describe("the reconcile (#2136)", () => {
     fireEvent.click(screen.getByLabelText("Drop analyst_q3_vendors"));
     expect(repair).toBeEnabled();
     fireEvent.click(repair);
+
+    // One click changes nothing: the question names each table and registration (#3550).
+    const dialog = screen.getByRole("dialog", { name: "Repair 2 items in acme-scratch-resources?" });
+    expect(dialog).toHaveTextContent("1 table is dropped: admin_daily_orders.");
+    expect(dialog).toHaveTextContent("1 registration is removed: analyst_store_rebates.");
+    expect(dialog).toHaveTextContent("The files they read are not touched.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(h.repair).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Drop admin_daily_orders")).toBeChecked();
+
+    fireEvent.click(repair);
+    fireEvent.click(screen.getByRole("button", { name: "Repair 2 items" }));
     expect(h.repair).toHaveBeenCalledWith(
       {
         connection: "acme-scratch-resources",
@@ -88,6 +100,7 @@ describe("the reconcile (#2136)", () => {
     render(<ReconcilePage />);
     fireEvent.click(screen.getByLabelText("Drop admin_daily_orders"));
     fireEvent.click(screen.getByRole("button", { name: "Repair selected" }));
+    fireEvent.click(screen.getByRole("button", { name: "Repair 1 item" }));
     const { onSuccess } = h.repair.mock.calls[0]![1] as { onSuccess: (r: unknown) => void };
     act(() =>
       onSuccess({
@@ -132,7 +145,7 @@ describe("the Scratch Tables tabs", () => {
     expect(screen.queryByRole("tab", { name: "Reconcile" })).not.toBeInTheDocument();
     unmount();
     const none = render(<ScratchTableRoutes route="/scratch-tables/reconcile" onNavigate={onNavigate} onBack={vi.fn()} />);
-    expect(none.container).toBeEmptyDOMElement();
+    expect(within(none.container).queryByRole("tab")).toBeNull();
     none.unmount();
 
     useAuthStore.setState({ user: admin });
@@ -141,6 +154,18 @@ describe("the Scratch Tables tabs", () => {
     expect(within(tabs).getByRole("tab", { name: "Reconcile" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Tables with no registration")).toBeInTheDocument();
     fireEvent.mouseDown(within(tabs).getByRole("tab", { name: "Tables" }));
+    expect(onNavigate).toHaveBeenCalledWith("/scratch-tables");
+  });
+});
+
+describe("Reconcile without administrator rights (#3555)", () => {
+  it("says an administrator is needed and links to Scratch Tables", () => {
+    const onNavigate = vi.fn();
+    render(<ScratchTableRoutes route="/scratch-tables/reconcile" onNavigate={onNavigate} onBack={vi.fn()} />);
+    expect(screen.getByText("Only administrators can reconcile scratch tables")).toBeInTheDocument();
+    expect(screen.getByText("Ask an administrator if a table is missing or left over.")).toBeInTheDocument();
+    expect(h.asked).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Open Scratch Tables" }));
     expect(onNavigate).toHaveBeenCalledWith("/scratch-tables");
   });
 });

@@ -41,7 +41,7 @@ function HeldPersonas({
           : "None"}
       </span>
       <span className="text-xs text-muted-foreground">
-        {account.source === "assigned" ? "Assigned by an administrator" : "From your identity provider roles"}
+        {account.source === "assigned" ? "Includes personas an administrator assigned to you" : "From your identity provider roles"}
       </span>
     </span>
   );

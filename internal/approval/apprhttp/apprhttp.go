@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -95,7 +96,11 @@ type (
 	}
 	listResponse struct {
 		Requests []approval.Request `json:"requests"`
-		Count    int                `json:"count"`
+		// Count is how many this page holds and Total how many match.
+		Count   int `json:"count" example:"25"`
+		Total   int `json:"total" example:"143"`
+		Page    int `json:"page" example:"1"`
+		PerPage int `json:"per_page" example:"25"`
 	}
 	fileVersions struct {
 		// Versions are the versions somebody was asked about, newest first.
@@ -106,13 +111,16 @@ type (
 // list answers the requests the caller may read.
 //
 // @Summary      List approval requests
-// @Description  The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first. status filters by pending, approved, denied, withdrawn or expired; script_id by script; kind by call, handler_version, form, site, application, plan or file; decided_since to the requests decided at or after a time, most recently decided first.
+// @Description  The caller's own requests and the held calls whose policies name them, or for an administrator every request, newest first, a page at a time: total is how many match in all. status filters by pending, approved, denied, withdrawn or expired; script_id by script; site by site; kind by call, handler_version, form, site, application, plan or file; decided_since to the requests decided at or after a time, most recently decided first.
 // @Tags         Approvals
 // @Produce      json
 // @Param        status     query  string  false  "pending, approved, denied, withdrawn or expired"
 // @Param        script_id  query  string  false  "One script's requests"
+// @Param        site       query  string  false  "One site's requests, by its name"
 // @Param        kind       query  string  false  "call, handler_version, form, site, application, plan or file"
 // @Param        decided_since  query  string  false  "RFC 3339 time: only requests decided at or after it, most recently decided first"
+// @Param        page       query  integer false  "Page number, 1-based (default: 1)"
+// @Param        per_page   query  integer false  "Requests per page (default: 100, at most 500)"
 // @Success      200  {object}  listResponse
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
@@ -125,7 +133,8 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	f := approval.Filter{Status: q.Get("status"), ScriptID: q.Get("script_id"), Kind: q.Get("kind")}
+	f := approval.Filter{Status: q.Get("status"), ScriptID: q.Get("script_id"), Kind: q.Get("kind"), Site: q.Get("site"), Limit: perPage(q)}
+	f.Offset = httpjson.ParsePageOffset(q, f.Limit)
 	if v := q.Get("decided_since"); v != "" {
 		since, err := time.Parse(time.RFC3339, v)
 		if err != nil {
@@ -134,12 +143,21 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		f.DecidedSince = since
 	}
-	rs, err := h.cfg.Service.List(r.Context(), actor, f)
+	rs, total, err := h.cfg.Service.Page(r.Context(), actor, f)
 	if err != nil {
 		answer(w, nil, err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, listResponse{Requests: rs, Count: len(rs)})
+	httpjson.WriteJSON(w, http.StatusOK, listResponse{Requests: rs, Count: len(rs), Total: total, Page: f.Offset/f.Limit + 1, PerPage: f.Limit})
+}
+
+// perPage is how many requests a page of the list holds.
+func perPage(q url.Values) int {
+	n := httpjson.ParseLimit(q)
+	if n <= 0 {
+		n = approval.DefaultLimit
+	}
+	return min(n, approval.MaxLimit)
 }
 
 // files answers where each version of a file stands.

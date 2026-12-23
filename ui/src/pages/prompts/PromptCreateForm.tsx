@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArgumentsEditor } from "./ArgumentsEditor";
+import { ArgumentsEditor, ArgumentsHelp } from "./ArgumentsEditor";
 import { Field, FormError } from "./primitives";
-import { extractPromptArguments } from "./promptArguments";
+import { withArgument, withContent } from "./promptArguments";
 import { PromptNameField } from "./PromptNameField";
 import { TagsField } from "./TagsField";
 import { validatePromptName, isPromptNameConflict } from "./promptName";
@@ -51,21 +51,6 @@ export function PromptCreateForm({
   const [form, setForm] = useState<FormData>(emptyForm);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [nameConflict, setNameConflict] = useState<string | null>(null);
-
-  function handleContentChange(next: string) {
-    setForm((prev) => ({
-      ...prev,
-      content: next,
-      arguments: extractPromptArguments(next, prev.arguments),
-    }));
-  }
-
-  function updateArgField(name: string, patch: Partial<Prompt["arguments"][number]>) {
-    setForm((prev) => ({
-      ...prev,
-      arguments: prev.arguments.map((a) => (a.name === name ? { ...a, ...patch } : a)),
-    }));
-  }
 
   function handleCreate() {
     setMutationError(null);
@@ -123,18 +108,16 @@ export function PromptCreateForm({
           <Label className="text-xs text-muted-foreground">Content (Markdown)</Label>
           <MarkdownEditor
             value={form.content}
-            onChange={handleContentChange}
+            onChange={(next) => setForm((prev) => withContent(prev, next))}
             minHeight="12rem"
             placeholder="Prompt content with {{arg}} placeholders..."
           />
-          <p className="text-[11px] text-muted-foreground">
-            Use <code className="font-mono">{"{{name}}"}</code> (preferred) or <code className="font-mono">{"{name}"}</code> to declare an argument. Rows auto-appear below as you type.
-          </p>
+          <ArgumentsHelp />
         </div>
 
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">Arguments</Label>
-          <ArgumentsEditor args={form.arguments} updateArgField={updateArgField} />
+          <ArgumentsEditor args={form.arguments} updateArgField={(name, patch) => setForm((prev) => withArgument(prev, name, patch))} />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">

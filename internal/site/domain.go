@@ -114,6 +114,9 @@ type Route struct {
 	// SharedCacheSeconds is how long a CDN or proxy may hold a public answer,
 	// 0 for not at all (#2965).
 	SharedCacheSeconds int
+	// ContentUntil is when the pages next change by the clock (#3253), on
+	// this replica's clock and counted from the database's; zero for never.
+	ContentUntil time.Time
 	// PartOf is the application this environment is a part of, "" for none;
 	// its endpoints answer on the environment's own hosts.
 	PartOf string

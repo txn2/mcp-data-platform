@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { useAppDBMaintenance } from "@/api/admin/hooks";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,8 @@ const COMMANDS: { command: string; label: string; needsTable: boolean; destructi
 export function AppDBMaintenanceCard({ connectionName }: { connectionName: string }) {
   const [table, setTable] = useState("");
   const run = useAppDBMaintenance(connectionName);
+  // The command waiting for an answer, on the table it was asked about (#3550).
+  const [asking, setAsking] = useState<{ command: string; table: string } | null>(null);
   return (
     <SectionCard title="Maintenance" collapsible defaultOpen={false}>
       <div className="space-y-3">
@@ -43,7 +46,7 @@ export function AppDBMaintenanceCard({ connectionName }: { connectionName: strin
               size="sm"
               variant={c.destructive ? "destructive" : "outline"}
               disabled={run.isPending || (c.needsTable && !table)}
-              onClick={() => run.mutate({ command: c.command, table: table || undefined })}
+              onClick={() => (c.destructive ? setAsking({ command: c.command, table }) : run.mutate({ command: c.command, table: table || undefined }))}
             >
               {c.label}
             </Button>
@@ -61,6 +64,20 @@ export function AppDBMaintenanceCard({ connectionName }: { connectionName: strin
           </p>
         )}
       </div>
+      {asking && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setAsking(null)}
+          destructive
+          title={`Run Vacuum full on ${asking.table}?`}
+          description={`Nothing can read or write ${asking.table} in ${connectionName} until it finishes, which can take a long time on a large table. Applications that use it wait.`}
+          confirmLabel="Run Vacuum full"
+          onConfirm={() => {
+            run.mutate(asking);
+            setAsking(null);
+          }}
+        />
+      )}
     </SectionCard>
   );
 }

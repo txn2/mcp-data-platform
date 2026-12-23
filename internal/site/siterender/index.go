@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
@@ -108,6 +109,23 @@ func (c changes) touches(input string) bool {
 		return c.data[name]
 	}
 	return c.paths[input]
+}
+
+// Without is the index with no output that read one of the files at paths, or
+// a collection one is in, and the outputs left out: the same outputs a render
+// makes again when those files change.
+func (i *Index) Without(paths []string) (kept *Index, dropped map[string]bool) {
+	c := newChanges(paths)
+	out := *i
+	out.Entries, dropped = nil, map[string]bool{}
+	for _, e := range i.Entries {
+		if slices.ContainsFunc(e.Inputs, func(in string) bool { return in != sitebuild.SiteMetaInput && c.touches(in) }) {
+			dropped[e.Output] = true
+			continue
+		}
+		out.Entries = append(out.Entries, e)
+	}
+	return &out, dropped
 }
 
 // maxIndexBytes bounds what a stored index may decode to.

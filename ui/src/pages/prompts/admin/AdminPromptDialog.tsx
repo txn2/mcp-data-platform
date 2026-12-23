@@ -14,7 +14,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ArgumentsEditor, ArgumentsHelp } from "../ArgumentsEditor";
 import { Field, FormError } from "../primitives";
+import { argumentsToSave, withArgument, withContent } from "../promptArguments";
 import { PromptNameField } from "../PromptNameField";
 import { TagsField } from "../TagsField";
 import { isPromptNameConflict, validatePromptName } from "../promptName";
@@ -40,7 +42,8 @@ export function AdminPromptDialog({
   onClose: () => void;
 }) {
   const isEdit = prompt !== undefined;
-  const [form, setForm] = useState<FormData>(() => (prompt ? formFromPrompt(prompt) : emptyForm));
+  const [opened] = useState<FormData>(() => (prompt ? formFromPrompt(prompt) : emptyForm));
+  const [form, setForm] = useState<FormData>(opened);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [nameConflict, setNameConflict] = useState<string | null>(null);
   const createMutation = useCreateAdminPrompt();
@@ -82,13 +85,14 @@ export function AdminPromptDialog({
         {
           id: prompt.id,
           ...common,
+          arguments: argumentsToSave(form, opened),
           status: form.status,
           superseded_by: form.status === "superseded" ? form.superseded_by : undefined,
         },
         { onSuccess: onClose, onError },
       );
     } else {
-      createMutation.mutate(common, { onSuccess: onClose, onError });
+      createMutation.mutate({ ...common, arguments: form.arguments }, { onSuccess: onClose, onError });
     }
   }
 
@@ -183,10 +187,16 @@ function AdminPromptFields({
         <Label className="text-xs text-muted-foreground">Content</Label>
         <MarkdownEditor
           value={form.content}
-          onChange={(v) => setForm({ ...form, content: v })}
+          onChange={(v) => setForm(withContent(form, v))}
           minHeight="10rem"
-          placeholder="Prompt content with {arg} placeholders..."
+          placeholder="Prompt content with {{name}} placeholders..."
         />
+        <ArgumentsHelp />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">Arguments</Label>
+        <ArgumentsEditor args={form.arguments} updateArgField={(name, patch) => setForm(withArgument(form, name, patch))} />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

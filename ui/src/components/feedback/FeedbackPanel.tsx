@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { readFailed } from "@/lib/readFailed";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { X, Plus } from "lucide-react";
 import { useInfiniteThreads } from "@/api/portal/hooks";
 import type { FeedbackTarget } from "@/api/portal/types";
@@ -52,14 +54,13 @@ function panelShape(flow?: boolean): { shell: string; body: string } {
 export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initialThreadId }: Props) {
   const shape = panelShape(flow);
   const filter = filterForTarget(target);
-  const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
-    useInfiniteThreads(filter);
+  const list = useInfiniteThreads(filter);
   const { availableAnchor } = useTextQuoteAnchor();
   const [view, setView] = useState<View>(() =>
     initialThreadId ? { kind: "detail", threadId: initialThreadId } : { kind: "list" },
   );
 
-  const threads = data?.data ?? [];
+  const threads = list.data?.data ?? [];
   // On a sheet an open thread's row is the header: the panel's own title and
   // count would take a line the comments need.
   const threadOwnsHeader = sheet && view.kind === "detail";
@@ -80,20 +81,7 @@ export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initi
       {/* Body: one scrolling surface, the list, the form, or the thread. */}
       <div className={shape.body} data-testid="feedback-panel-body">
         {view.kind === "list" && (
-          <>
-            <ThreadList
-              threads={threads}
-              isLoading={isLoading}
-              onSelect={(threadId) => setView({ kind: "detail", threadId })}
-            />
-            <div className="p-3">
-              <InfiniteFooter
-                hasMore={hasNextPage}
-                isLoadingMore={isFetchingNextPage}
-                onLoadMore={fetchNextPage}
-              />
-            </div>
-          </>
+          <ListView list={list} onSelect={(threadId) => setView({ kind: "detail", threadId })} />
         )}
         {view.kind === "new" && (
           <NewThreadView
@@ -115,6 +103,22 @@ export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initi
         )}
       </div>
     </div>
+  );
+}
+
+// ListView is the threads read so far, or that they could not be read.
+function ListView({ list, onSelect }: { list: ReturnType<typeof useInfiniteThreads>; onSelect: (threadId: string) => void }) {
+  return (
+    <>
+      {readFailed(list) ? (
+        <LoadFailed className="m-3" title="The feedback could not be loaded" onRetry={() => void list.refetch()} />
+      ) : (
+        <ThreadList threads={list.data?.data ?? []} isLoading={list.isLoading} onSelect={onSelect} />
+      )}
+      <div className="p-3">
+        <InfiniteFooter hasMore={list.hasNextPage} isLoadingMore={list.isFetchingNextPage} onLoadMore={list.fetchNextPage} />
+      </div>
+    </>
   );
 }
 

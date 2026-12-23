@@ -2,6 +2,7 @@ import {
   useQuery,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQueryClient,
   keepPreviousData,
 } from "@tanstack/react-query";
@@ -124,6 +125,30 @@ export function useAPIRouteConnections(enabled = true) {
 
 // Preview a persona's allow/deny decision for a single tool name without
 // editing persona rules. Returns matched pattern + source.
+/**
+ * usePersonasDeciding is which of the named personas have a rule that decides
+ * about the tool (#3551): one that allows or denies it by name or pattern,
+ * rather than leaving it to the default. names is undefined while any answer
+ * is awaited; with no tool nothing is asked.
+ */
+export function usePersonasDeciding(toolName: string | null, personas: string[]) {
+  return useQueries({
+    queries: (toolName ? personas : []).map((persona) => ({
+      queryKey: ["persona", "decides", persona, toolName],
+      queryFn: () =>
+        apiFetch<PersonaTestAccessResult>(`/personas/${encodeURIComponent(persona)}/test-access`, {
+          method: "POST",
+          body: JSON.stringify({ tool_name: toolName } as PersonaTestAccessRequest),
+        }),
+    })),
+    combine: (answers) => ({
+      names: answers.some((a) => a.isPending) ? undefined : personas.filter((_, i) => answers[i]?.data && answers[i].data.source !== "default"),
+      failed: answers.some((a) => a.isError),
+      retry: () => answers.forEach((a) => a.isError && void a.refetch()),
+    }),
+  });
+}
+
 export function useTestPersonaAccess() {
   return useMutation({
     mutationFn: ({

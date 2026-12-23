@@ -274,17 +274,19 @@ func (h *handler) personaPeople(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := PersonaPeople{Persona: name, Assigned: []string{}, Roles: nonNil(p.Roles), HeldWith: []HeldWithAs{}}
+	svc := h.cfg.Service
 	for _, e := range entries {
-		held, assigned := h.cfg.Service.Effective(e.Person())
-		if !slices.Contains(held, name) {
+		if e.NoAccess {
 			continue
 		}
-		if assigned {
+		if slices.Contains(svc.Resolver.Assigned(e.Email), name) {
 			out.Assigned = append(out.Assigned, e.Email)
-		} else {
+		}
+		if slices.Contains(namesOf(svc.Registry.HeldForRoles(e.Roles)), name) {
 			out.SignedInWith++
 		}
-		if len(held) > 1 {
+		held, _ := svc.Effective(e.Person())
+		if slices.Contains(held, name) && len(held) > 1 {
 			out.HeldWith = append(out.HeldWith, HeldWithAs{
 				Email: e.Email,
 				Also:  slices.DeleteFunc(slices.Clone(held), func(n string) bool { return n == name }),

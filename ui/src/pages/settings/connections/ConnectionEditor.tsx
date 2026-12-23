@@ -5,7 +5,7 @@ import type { EffectiveConnection } from "@/api/admin/types";
 import { cn } from "@/lib/utils";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { SectionCard } from "@/components/patterns/SectionCard";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +26,7 @@ import { GatewayConfigForm } from "./GatewayConfigForm";
 import { ApiGatewayConfigForm } from "./ApiGatewayConfigForm";
 import { GraphQLConfigForm } from "./GraphQLConfigForm";
 import { PostgresConfigForm } from "./PostgresConfigForm";
+import { refusalTitle } from "./clientRegistration";
 
 interface EditorProps {
   connection: EffectiveConnection | null; // null = create mode
@@ -64,6 +65,7 @@ export function ConnectionEditor({
     isConfigValid,
     saveSuccess,
     saveError,
+    saveRefusal,
     saveWarnings,
     handleSave,
     isPending,
@@ -125,6 +127,7 @@ export function ConnectionEditor({
           className="rounded-none border-x-0 border-t-0"
         >
           <AlertCircle />
+          {saveRefusal && <AlertTitle>{refusalTitle(saveRefusal)}</AlertTitle>}
           <AlertDescription>
             {missing.length > 0 ? (
               <span>
@@ -244,6 +247,7 @@ export function ConnectionEditor({
                 name={name}
                 isCreate={isCreate}
                 keepsArguments={connection?.call_arguments?.kept ?? true}
+                endpointRefused={saveRefusal === "registration-not-offered"}
               />
               {ignored.length > 0 && (
                 <div className="space-y-1.5" data-testid="ignored-keys">
@@ -295,6 +299,7 @@ function KindConfigForm({
   name,
   isCreate,
   keepsArguments,
+  endpointRefused,
 }: {
   kind: string;
   config: Record<string, unknown>;
@@ -302,6 +307,7 @@ function KindConfigForm({
   name: string;
   isCreate: boolean;
   keepsArguments: boolean;
+  endpointRefused: boolean;
 }) {
   return (
     <>
@@ -310,7 +316,11 @@ function KindConfigForm({
       )}
       {kind === "s3" && <S3ConfigForm config={config} onChange={onChange} />}
       {kind === "mcp" && (
-        <GatewayConfigForm config={config} onChange={onChange} />
+        <GatewayConfigForm
+          config={config}
+          onChange={onChange}
+          endpointRefused={endpointRefused}
+        />
       )}
       {kind === "api" && (
         <ApiGatewayConfigForm

@@ -30,8 +30,13 @@ type mem struct {
 	releases map[string][]*site.Release
 	gone     map[string][]string
 	media    map[string][]site.Mount
-	grants   map[string]string
-	renders  map[string][]site.File
+	// own is each environment's own folders, by site/environment, and shared
+	// and domains what a site has that is not copied (#3256).
+	own     map[string][]site.Mount
+	shared  []site.Grant
+	domains []site.Domain
+	grants  map[string]string
+	renders map[string][]site.File
 	// failOn names a method that fails with err.
 	failOn string
 	err    error
@@ -47,6 +52,14 @@ func (m *mem) fails(method string) error {
 func (m *mem) view(st *site.Site) *site.Site {
 	out := *st
 	out.Environments = slices.Clone(st.Environments)
+	if mounts := m.media[st.ID]; mounts != nil {
+		out.Media = mounts
+	}
+	for i, e := range out.Environments {
+		if own := m.own[st.ID+"/"+e.Name]; own != nil {
+			out.Environments[i].Media = own
+		}
+	}
 	if st.Branch != nil {
 		if m.sites[st.Branch.OriginalID] == nil {
 			out.Branch = nil
@@ -203,7 +216,34 @@ func (m *mem) ServedRender(_ context.Context, siteID, env string, _ int) ([]site
 	return files, ok, m.fails("ServedRender")
 }
 
-func (*mem) SiteDomains(context.Context, string) ([]site.Domain, error) { return []site.Domain{}, nil }
+func (m *mem) SiteDomains(context.Context, string) ([]site.Domain, error) {
+	return m.domains, m.fails("SiteDomains")
+}
+
+func (m *mem) Grants(context.Context, string) ([]site.Grant, error) {
+	return m.shared, m.fails("Grants")
+}
+
+func (m *mem) SetEnvironment(_ context.Context, siteID, name string, set site.EnvironmentSettings, _ string) error {
+	if err := m.fails("SetEnvironment"); err != nil {
+		return err
+	}
+	st := m.sites[siteID]
+	order, err := site.Placed(st.Order(), name, set.Place)
+	if err != nil {
+		return err
+	}
+	envs := make([]site.Environment, 0, len(order))
+	for _, n := range order {
+		if e := st.Environment(n); e != nil {
+			envs = append(envs, *e)
+			continue
+		}
+		envs = append(envs, site.Environment{Name: n})
+	}
+	st.Environments = envs
+	return nil
+}
 
 func (m *mem) StoredFiles(_ context.Context, siteID string) ([]site.File, error) {
 	m.mu.Lock()
@@ -304,7 +344,11 @@ func (m *mem) SetMedia(_ context.Context, siteID string, mounts []site.Mount, _ 
 	return nil
 }
 
-func (*mem) SetEnvironmentMedia(context.Context, site.EnvironmentRef, []site.Mount, *time.Time, string) error {
+func (m *mem) SetEnvironmentMedia(_ context.Context, env site.EnvironmentRef, mounts []site.Mount, _ *time.Time, _ string) error {
+	if err := m.fails("SetEnvironmentMedia"); err != nil {
+		return err
+	}
+	m.own[env.SiteID+"/"+env.Name] = mounts
 	return nil
 }
 
@@ -314,6 +358,7 @@ type objects struct {
 	kept   map[string][]byte
 	putErr error
 	getErr error
+	delErr error
 }
 
 func (o *objects) PutObject(_ context.Context, _, key string, data []byte, _ string) error {
@@ -342,6 +387,9 @@ func (o *objects) GetObject(_ context.Context, _, key string) (data []byte, cont
 func (o *objects) DeleteObject(_ context.Context, _, key string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.delErr != nil {
+		return o.delErr
+	}
 	delete(o.kept, key)
 	return nil
 }
@@ -381,7 +429,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{
 		store: &mem{
 			sites: map[string]*site.Site{}, releases: map[string][]*site.Release{}, gone: map[string][]string{},
-			media: map[string][]site.Mount{}, grants: map[string]string{}, renders: map[string][]site.File{}, err: errDown,
+			media: map[string][]site.Mount{}, own: map[string][]site.Mount{}, grants: map[string]string{}, renders: map[string][]site.File{}, err: errDown,
 		},
 		objs: &objects{kept: map[string][]byte{}},
 	}

@@ -233,6 +233,16 @@ func (m *memory) Addresses(_ context.Context, email string) ([]Address, error) {
 
 var errDown = errors.New("database down")
 
+func (m *memory) AssignedPersonas(_ context.Context, email string) ([]AssignedPersona, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]AssignedPersona, 0, len(m.assigned[email]))
+	for _, p := range m.assigned[email] {
+		out = append(out, AssignedPersona{Persona: p, By: "ana@example.com"})
+	}
+	return out, m.fail
+}
+
 func (m *memory) AssignedRoles(_ context.Context, email string) ([]AssignedRole, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

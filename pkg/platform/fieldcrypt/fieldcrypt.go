@@ -58,6 +58,8 @@ var sensitiveConfigKeys = map[string]bool{
 	"path_secret":          true, // a secret the receiver reads from the request path
 	"session_login_secret": true, // session_login credential written into the sign-in body
 
+	"oauth_registration_access_token": true, // what deletes a client the platform registered itself (#3249)
+
 	"google_service_account_json": true, // a Google service account's key file (#2061)
 	"session_token":               true, // s3 temporary credentials (#2359)
 }

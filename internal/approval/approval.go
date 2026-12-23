@@ -88,6 +88,10 @@ const (
 	KindPlan           = "plan"
 )
 
+// Kinds is every kind a list filters by. The portal's Type filter offers each
+// (TestEveryKindIsAChoiceInThePortal).
+var Kinds = []string{KindApplication, KindCall, KindFile, KindForm, KindHandlerVersion, KindPlan, KindSite}
+
 // kindOf is the kind a request is listed under. A purpose with no kind of
 // its own is listed as itself, never as another kind (#2876): every purpose
 // not named here used to be listed, and emailed, as a site's.
@@ -254,6 +258,8 @@ type Store interface {
 	Insert(ctx context.Context, r *Request) error
 	Get(ctx context.Context, id string) (*Request, error)
 	List(ctx context.Context, f Filter) ([]Request, error)
+	// Count is how many requests f finds, its Limit and Offset aside.
+	Count(ctx context.Context, f Filter) (int, error)
 	// Decide records a pending request's decision, refusing one that is not
 	// pending with ErrDecided.
 	Decide(ctx context.Context, id string, d Decision) (*Request, error)

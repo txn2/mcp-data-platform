@@ -33,8 +33,8 @@ const NameSeparator = personaname.Separator
 
 // AssignedRolePrefix marks a role the platform gives a person whose
 // personas an administrator assigned (#2269): AssignedRolePrefix plus a
-// persona's name. Such a role names its persona outright and always
-// combines, whatever personas.combine says. The identity resolver removes
+// persona's name. Such a role names its persona outright and is added to what
+// the other roles grant, whatever personas.combine says (#3561). The identity resolver removes
 // any role carrying the prefix from what a sign-in presents before it adds
 // its own, so an identity provider can never claim one.
 const AssignedRolePrefix = "platform-persona:"
@@ -190,12 +190,26 @@ func maxLevel(levels []string, a, b string) string {
 	return a
 }
 
-// heldLocked returns the personas roles grant, in priority order, by the
-// registry's combine mode. The caller holds r.mu.
+// heldLocked returns the personas roles grant, in priority order: what the
+// roles map to by the registry's combine mode, and every persona assigned in
+// the platform beside it (#3561). The caller holds r.mu.
 func (r *Registry) heldLocked(roles []string, mode string) []*Persona {
-	if assigned := r.assignedLocked(roles); len(assigned) > 0 {
-		return finishHeld(assigned, true)
+	held := r.grantedLocked(roles, mode)
+	assigned := r.assignedLocked(roles)
+	if len(assigned) == 0 {
+		return held
 	}
+	for _, p := range assigned {
+		if !slices.Contains(held, p) {
+			held = append(held, p)
+		}
+	}
+	return finishHeld(held, true)
+}
+
+// grantedLocked returns the personas roles map to under mode, leaving out
+// the ones assigned in the platform.
+func (r *Registry) grantedLocked(roles []string, mode string) []*Persona {
 	held := r.mappedLocked(roles, mode != CombineAll)
 	if len(held) > 0 && mode != CombineAll {
 		// Today's rule: the first mapped role names the persona.

@@ -38,7 +38,7 @@ test("the dialog names what a role reaches before Add, and refuses the reserved 
   await dialog.getByLabel("Role").fill(env("PEOPLE_ROLE"));
   const reaches = dialog.getByTestId("role-reaches");
   await expect(reaches).toContainText(`1 automation shared with this role: ${env("PEOPLE_AUTOMATION")}`);
-  await expect(reaches).toContainText("personas are assigned here, so roles don't choose them");
+  await expect(reaches).toContainText("No persona lists this role.");
   await expect(add).toBeEnabled();
   await add.click();
   await expect(dialog).toHaveCount(0);

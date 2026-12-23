@@ -81,7 +81,7 @@ func (s *Service) SubmitRename(ctx context.Context, actor Actor, in SubmitRename
 }
 
 func (s *Service) pendingRename(ctx context.Context, in SubmitRename) (*Request, error) {
-	pending, err := s.Store.List(ctx, Filter{Status: StatusPending, Purpose: in.Purpose})
+	pending, err := s.Store.List(ctx, Filter{Status: StatusPending, Purpose: in.Purpose, SubjectID: in.SubjectID})
 	if err != nil {
 		return nil, fmt.Errorf("reading the waiting requests: %w", err)
 	}

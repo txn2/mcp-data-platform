@@ -44,6 +44,11 @@ func (s *store) List(context.Context, approval.Filter) ([]approval.Request, erro
 	return out, nil
 }
 
+func (s *store) Count(ctx context.Context, f approval.Filter) (int, error) {
+	list, err := s.List(ctx, f)
+	return len(list), err
+}
+
 func (s *store) Decide(_ context.Context, id string, d approval.Decision) (*approval.Request, error) {
 	r, ok := s.rows[id]
 	if !ok {
@@ -236,10 +241,40 @@ func TestListDecidedSince(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", Prefix+"?decided_since=2026-11-13T00:00:00Z", http.NoBody))
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"requests":[],"count":0}`, w.Body.String())
+	assert.JSONEq(t, `{"requests":[],"count":0,"total":0,"page":1,"per_page":100}`, w.Body.String())
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", Prefix+"?decided_since=last-week", http.NoBody))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// #3556: a page of the list, with how many match in all.
+func TestListPages(t *testing.T) {
+	st := &filteredStore{store: &store{rows: waitingRows()}}
+	mux := http.NewServeMux()
+	Register(mux, func(h http.Handler) http.Handler { return h }, Config{
+		Service: &approval.Service{Store: st},
+		Actor:   func(*http.Request) *approval.Actor { return &approval.Actor{Email: "a@b.io", Admin: true} },
+	})
+	for _, tc := range []struct {
+		query         string
+		limit, offset int
+		page          string
+	}{
+		{"?page=3&per_page=25&site=docs&kind=application", 25, 50, `"page":3,"per_page":25`},
+		{"?per_page=9999", approval.MaxLimit, 0, `"page":1,"per_page":500`},
+		{"?page=0&per_page=-1", approval.DefaultLimit, 0, `"page":1,"per_page":100`},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", Prefix+tc.query, http.NoBody))
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, [2]int{tc.limit, tc.offset}, [2]int{st.last.Limit, st.last.Offset}, tc.query)
+		assert.Contains(t, w.Body.String(), tc.page)
+		assert.Contains(t, w.Body.String(), `"total":4`)
+	}
+	st.err = errors.New("down")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", Prefix, http.NoBody))
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
 // planReader reads the calls of the plan apr_1 while it is kept.

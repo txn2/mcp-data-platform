@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -158,6 +159,15 @@ type manageResourceInput struct {
 	ContentTypesByExtension map[string]string `json:"content_types_by_extension,omitempty"`
 	// Expires is a download link's kind (#2847): single_download or 6h.
 	Expires string `json:"expires,omitempty"`
+	// VisibleFrom and VisibleUntil are when sites show the file (#3253), for
+	// create and update; "" clears one the file has.
+	VisibleFrom  *string `json:"visible_from,omitempty"`
+	VisibleUntil *string `json:"visible_until,omitempty"`
+}
+
+// namesTimes reports whether the call says when sites show the file.
+func (in manageResourceInput) namesTimes() bool {
+	return in.VisibleFrom != nil || in.VisibleUntil != nil
 }
 
 // resourceOutput is what the two content-writing actions report. It leads with
@@ -183,6 +193,10 @@ type resourceOutput struct {
 	// IndexPolicy is how search indexes the file (#2111): full, metadata, or
 	// none, in which case it is listed in its folder but not ranked itself.
 	IndexPolicy string `json:"index_policy,omitempty"`
+	// VisibleFrom and VisibleUntil are when sites show the file (#3253),
+	// absent for always.
+	VisibleFrom  *time.Time `json:"visible_from,omitempty"`
+	VisibleUntil *time.Time `json:"visible_until,omitempty"`
 	// Version is the version number a replacement was recorded as, and is
 	// absent on a create: a create records version 1 only where the deployment
 	// keeps a version trail, and reporting a number the history may not hold
@@ -210,6 +224,12 @@ func (t *Toolkit) handleManageResource(
 	}
 	if resolveOwnerID(ctx) == anonymousUserName {
 		return toolkit.ErrorResult(resourceIdentityRequired), nil, nil
+	}
+	// Said rather than ignored: a caller told its write succeeded would think
+	// the file is hidden.
+	if input.namesTimes() && input.Action != resourceActionCreate && input.Action != resourceActionUpdate {
+		return toolkit.ErrorResult(fmt.Sprintf("%s takes no visible_from or visible_until: set them with create, or with update on a file already there. "+
+			"Nothing was changed.", input.Action)), nil, nil
 	}
 	switch input.Action {
 	case resourceActionCreate:
@@ -288,7 +308,7 @@ func (t *Toolkit) handleCreateResource(
 		DisplayName: input.DisplayName, Description: input.Description,
 		Tags:    normalizeTags(input.Tags),
 		Content: bytes.NewReader(data), MIMEType: mimeType, DeclaredMIMEType: input.ContentType,
-		Index: input.Index, Origin: indexpolicy.OriginAgent,
+		Index: input.Index, Origin: indexpolicy.OriginAgent, VisibleFrom: input.VisibleFrom, VisibleUntil: input.VisibleUntil,
 	}, claims)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
@@ -377,7 +397,7 @@ func (t *Toolkit) reviseResource(
 
 	res, version, err := t.resourceWriter.Replace(ctx, id, resource.RevisionUpload{
 		Content: bytes.NewReader(data), MIMEType: mimeType, ChangeSummary: summary, Index: input.Index,
-		Origin: indexpolicy.OriginAgent,
+		Origin: indexpolicy.OriginAgent, VisibleFrom: input.VisibleFrom, VisibleUntil: input.VisibleUntil,
 	}, claims)
 	if err != nil {
 		return resourceOutput{}, toolkit.ErrorResult(err.Error())
@@ -574,6 +594,8 @@ func resourceReport(res *resource.Resource, version int, message string) resourc
 		ContentType:      res.MIMEType,
 		SizeBytes:        res.SizeBytes,
 		IndexPolicy:      res.IndexPolicy,
+		VisibleFrom:      res.VisibleFrom,
+		VisibleUntil:     res.VisibleUntil,
 		Version:          version,
 		Message:          message,
 	}

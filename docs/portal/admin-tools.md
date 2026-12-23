@@ -26,17 +26,17 @@ An interactive execution environment for the selected tool:
 
 ![Tools Activity](../images/screenshots/light/admin-admin-tools-activity-light.webp#only-light)![Tools Activity](../images/screenshots/dark/admin-admin-tools-activity-dark.webp#only-dark)
 
-Aggregated call volume, success rate, and average duration for the selected tool over the recent window, with a deep link to the audit log filtered to this tool.
+Aggregated call volume, success rate, and average duration for the selected tool over the recent window, with a link to the audit log's Events filtered to this tool (#3551).
 
 ## Enrichment
 
 ![Tools Enrichment](../images/screenshots/light/admin-admin-tools-enrichment-light.webp#only-light)![Tools Enrichment](../images/screenshots/dark/admin-admin-tools-enrichment-dark.webp#only-dark)
 
-Shown for gateway-proxied (MCP) tools with a connection. Lists the enrichment rules attached to the tool — each rule's predicate, action source and operation, merge strategy, and enabled state. This is where the platform's bidirectional cross-enrichment is configured per tool.
+Shown for gateway-proxied (MCP) tools with a connection. Lists the enrichment rules attached to the tool — each rule's predicate, action source and operation, merge strategy, and enabled state. This is where the platform's bidirectional cross-enrichment is configured per tool. **Manage rules for this connection** opens the connection with its enrichment rules in front.
 
 ## Visibility
 
 ![Tools Visibility](../images/screenshots/light/admin-admin-tools-visibility-light.webp#only-light)![Tools Visibility](../images/screenshots/dark/admin-admin-tools-visibility-dark.webp#only-dark)
 
-Toggle the tool's membership in the platform-wide deny list, and preview whether a given persona can access it before committing the change.
+Toggle the tool's membership in the platform-wide deny list, and preview whether a given persona can access it before committing the change. **Edit persona rules** opens Personas listing only the personas with a rule that allows or denies this tool; **Show all personas** there lists the rest again.
 

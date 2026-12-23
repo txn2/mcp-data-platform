@@ -909,6 +909,7 @@ func TestPortal_AViewerSeesOnlyWhatOpensForThem(t *testing.T) {
 	f.store.grants[siteID][userViewer.Email] = site.Grant{Email: userViewer.Email, Level: site.LevelView, Environments: []string{"stage"}}
 	f.store.domains["www.client.example"] = &site.Domain{Hostname: "www.client.example", SiteID: siteID, Environment: envProd, Public: true}
 	f.store.domains["dev.client.example"] = &site.Domain{Hostname: "dev.client.example", SiteID: siteID, Environment: site.EnvDev}
+	f.store.sites[siteID].Media = []site.Mount{{Prefix: "/media/", Scope: "global", Folder: "photos"}}
 
 	got := decodeBody[SiteView](t, f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, userViewer))
 	names := make([]string, 0, len(got.Environments))
@@ -924,9 +925,16 @@ func TestPortal_AViewerSeesOnlyWhatOpensForThem(t *testing.T) {
 	stranger := decodeBody[SiteView](t, f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, userStranger))
 	require.Len(t, stranger.Environments, 1)
 	assert.Equal(t, envProd, stranger.Environments[0].Name, "a stranger sees only what is public")
+	assert.Len(t, stranger.Media, 1, "and the folder it serves")
 
 	managed := decodeBody[SiteView](t, f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, userManager))
 	assert.Len(t, managed.Environments, 3, "someone who manages the site sees every environment")
+
+	f.store.domains["www.client.example"].Public = false
+	delete(f.store.grants, siteID)
+	none := f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, userStranger).Body.String()
+	assert.Contains(t, none, `"environments":[]`)
+	assert.Contains(t, none, `"media":[]`, "no folder is named of a site they open none of")
 
 	f.store.failGrant = errBoom
 	f.statusIs(t, http.StatusInternalServerError, route{http.MethodGet, siteBase, nil}, userViewer)

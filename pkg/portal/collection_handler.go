@@ -1,6 +1,8 @@
 package portal
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -279,15 +281,51 @@ func (h *Handler) userCanViewCollection(r *http.Request, c *Collection, user *Us
 
 // --- Update Collection ---
 
+// updateCollectionRequest is one save of a collection. A part left out keeps
+// what is stored; config and sections, when sent, replace what is stored.
 type updateCollectionRequest struct {
-	Name        *string `json:"name,omitempty" example:"Updated Collection Name"`
-	Description *string `json:"description,omitempty" example:"Updated description"`
+	Name        *string           `json:"name,omitempty" example:"Updated Collection Name"`
+	Description *string           `json:"description,omitempty" example:"Updated description"`
+	Config      *CollectionConfig `json:"config,omitempty"`
+	Sections    *[]sectionInput   `json:"sections,omitempty"`
+}
+
+// editableCollection reads the collection the request names, for a caller who
+// may edit it. It answers the request itself and returns nil otherwise;
+// refusal is what a caller without edit rights is told.
+func (h *Handler) editableCollection(w http.ResponseWriter, r *http.Request, refusal string) (coll *Collection, user *User) {
+	user = GetUser(r.Context())
+	if user == nil {
+		writeError(w, http.StatusUnauthorized, errAuthRequired)
+		return nil, nil
+	}
+	coll, err := h.deps.CollectionStore.Get(r.Context(), r.PathValue(pathKeyID))
+	if err != nil {
+		writeError(w, http.StatusNotFound, errCollectionNotFound)
+		return nil, nil
+	}
+	if !h.access.CanEditCollection(r.Context(), coll, user) {
+		writeError(w, http.StatusForbidden, refusal)
+		return nil, nil
+	}
+	return coll, user
+}
+
+// writeStoredCollection answers a finished write with the collection as it is
+// now stored.
+func (h *Handler) writeStoredCollection(w http.ResponseWriter, r *http.Request, id string) {
+	updated, err := h.deps.CollectionStore.Get(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to fetch updated collection")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }
 
 // updateCollection handles PUT /api/v1/portal/collections/{id}.
 //
 // @Summary      Update collection
-// @Description  Updates a collection's name and/or description. The owner, an admin, or a collection Editor.
+// @Description  Updates a collection's name, description, display configuration and sections. A field left out is unchanged; sections, when sent, replace every section. All of it is saved, or none of it is. The owner, an admin, or a collection Editor.
 // @Tags         Collections
 // @Accept       json
 // @Produce      json
@@ -303,20 +341,8 @@ type updateCollectionRequest struct {
 // @Security     BearerAuth
 // @Router       /portal/collections/{id} [put]
 func (h *Handler) updateCollection(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
-		return
-	}
-
-	id := r.PathValue(pathKeyID)
-	coll, err := h.deps.CollectionStore.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, errCollectionNotFound)
-		return
-	}
-	if !h.access.CanEditCollection(r.Context(), coll, user) {
-		writeError(w, http.StatusForbidden, "only the owner or an editor can update this collection")
+	coll, user := h.editableCollection(w, r, "only the owner or an editor can update this collection")
+	if coll == nil {
 		return
 	}
 
@@ -332,18 +358,38 @@ func (h *Handler) updateCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.deps.CollectionStore.Update(r.Context(), id, name, description); err != nil {
+	edit := portaldomain.CollectionEdit{Name: name, Description: description, Config: req.Config}
+	if req.Sections != nil {
+		sections, status, msg := h.resolveSections(r.Context(), coll, user, *req.Sections)
+		if status != 0 {
+			writeError(w, status, msg)
+			return
+		}
+		edit.Sections = sections
+	}
+	if err := h.saveCollection(r.Context(), coll.ID, edit); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update collection")
 		return
 	}
 
-	updated, err := h.deps.CollectionStore.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to fetch updated collection")
-		return
-	}
+	h.writeStoredCollection(w, r, coll.ID)
+}
 
-	writeJSON(w, http.StatusOK, updated)
+// saveCollection writes the edit in one step. A store that cannot is refused
+// an edit it would have to write in parts.
+func (h *Handler) saveCollection(ctx context.Context, id string, edit portaldomain.CollectionEdit) error {
+	var err error
+	if saver, ok := h.deps.CollectionStore.(portaldomain.CollectionSaver); edit.Config == nil && edit.Sections == nil {
+		err = h.deps.CollectionStore.Update(ctx, id, edit.Name, edit.Description)
+	} else if ok {
+		err = saver.Save(ctx, id, edit)
+	} else {
+		err = errors.New("the store cannot save every part at once")
+	}
+	if err != nil {
+		return fmt.Errorf("saving collection: %w", err)
+	}
+	return nil
 }
 
 // ResolveCollectionUpdate merges a partial name/description update over an
@@ -439,20 +485,8 @@ func (h *Handler) deleteCollection(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/collections/{id}/config [put]
 func (h *Handler) updateCollectionConfig(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
-		return
-	}
-
-	id := r.PathValue(pathKeyID)
-	coll, err := h.deps.CollectionStore.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, errCollectionNotFound)
-		return
-	}
-	if !h.access.CanEditCollection(r.Context(), coll, user) {
-		writeError(w, http.StatusForbidden, "only the owner or an editor can update collection settings")
+	coll, _ := h.editableCollection(w, r, "only the owner or an editor can update collection settings")
+	if coll == nil {
 		return
 	}
 
@@ -462,18 +496,12 @@ func (h *Handler) updateCollectionConfig(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := h.deps.CollectionStore.UpdateConfig(r.Context(), id, config); err != nil {
+	if err := h.deps.CollectionStore.UpdateConfig(r.Context(), coll.ID, config); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update config")
 		return
 	}
 
-	updated, err := h.deps.CollectionStore.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to fetch updated collection")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, updated)
+	h.writeStoredCollection(w, r, coll.ID)
 }
 
 // --- Set Sections ---
@@ -511,20 +539,8 @@ type itemInput struct {
 // @Security     BearerAuth
 // @Router       /portal/collections/{id}/sections [put]
 func (h *Handler) setCollectionSections(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
-		return
-	}
-
-	id := r.PathValue(pathKeyID)
-	coll, err := h.deps.CollectionStore.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, errCollectionNotFound)
-		return
-	}
-	if !h.access.CanEditCollection(r.Context(), coll, user) {
-		writeError(w, http.StatusForbidden, "only the owner or an editor can modify sections")
+	coll, user := h.editableCollection(w, r, "only the owner or an editor can modify sections")
+	if coll == nil {
 		return
 	}
 
@@ -534,33 +550,35 @@ func (h *Handler) setCollectionSections(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	sections, convErr := convertSectionInputs(req.Sections)
-	if convErr != nil {
-		writeError(w, http.StatusBadRequest, convErr.Error())
+	sections, status, msg := h.resolveSections(r.Context(), coll, user, req.Sections)
+	if status != 0 {
+		writeError(w, status, msg)
 		return
 	}
-	// The collection's share opens every asset it holds, so each asset this
-	// write adds must be one the caller may add, as Add to collection checks.
-	for _, assetID := range portaldomain.AddedAssets(coll, sections) {
-		if status, msg := h.assetAddable(r.Context(), assetID, user); status != 0 {
-			writeError(w, status, fmt.Sprintf("asset %s: %s", assetID, msg))
-			return
-		}
-	}
 
-	if err := h.deps.CollectionStore.SetSections(r.Context(), id, sections); err != nil {
+	if err := h.deps.CollectionStore.SetSections(r.Context(), coll.ID, sections); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update sections")
 		return
 	}
 
-	// Return the updated collection.
-	updated, err := h.deps.CollectionStore.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to fetch updated collection")
-		return
-	}
+	h.writeStoredCollection(w, r, coll.ID)
+}
 
-	writeJSON(w, http.StatusOK, updated)
+// resolveSections validates the sections a write sends, answering a refusal as
+// a status and its text, or a zero status when they may be stored.
+func (h *Handler) resolveSections(ctx context.Context, coll *Collection, user *User, inputs []sectionInput) (sections []CollectionSection, status int, msg string) {
+	sections, err := convertSectionInputs(inputs)
+	if err != nil {
+		return nil, http.StatusBadRequest, err.Error()
+	}
+	// The collection's share opens every asset it holds, so each asset this
+	// write adds must be one the caller may add, as Add to collection checks.
+	for _, assetID := range portaldomain.AddedAssets(coll, sections) {
+		if status, msg := h.assetAddable(ctx, assetID, user); status != 0 {
+			return nil, status, fmt.Sprintf("asset %s: %s", assetID, msg)
+		}
+	}
+	return sections, 0, ""
 }
 
 // convertSectionInputs validates and converts section inputs to domain types.

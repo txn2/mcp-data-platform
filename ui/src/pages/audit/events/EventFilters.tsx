@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,11 +22,29 @@ export interface EventFilterState {
   connection: string;
   source: string;
   success: string;
+  // from and to are the first and the last day shown, as a date input holds
+  // them (2026-12-14); "" is any date.
+  from: string;
+  to: string;
 }
 
-/** A facet's options: the unfiltered choice, then its values by name. */
-function facetOptions(all: string, values: string[] = []) {
-  return [{ value: "", label: all }, ...sortNames(values).map((v) => ({ value: v, label: v }))];
+/** The start of a day where the reader is, as the server takes a time. */
+export const dayStart = (day: string) => instant(`${day}T00:00:00`);
+
+/** The last moment of a day where the reader is. */
+export const dayEnd = (day: string) => instant(`${day}T23:59:59.999`);
+
+/** A local time as the server takes one, undefined when it names none. */
+function instant(local: string): string | undefined {
+  const at = new Date(local);
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+}
+
+/** A facet's options: the unfiltered choice, then its values by name, the
+ * chosen one among them even when no event has it yet. */
+function facetOptions(all: string, values: string[] = [], chosen = "") {
+  const names = chosen && !values.includes(chosen) ? [...values, chosen] : values;
+  return [{ value: "", label: all }, ...sortNames(names).map((v) => ({ value: v, label: v }))];
 }
 
 export function EventFilters({
@@ -34,6 +53,7 @@ export function EventFilters({
   onChange,
   onExport,
   canExport,
+  exporting,
 }: {
   // The distinct values the audit index holds for each dimension.
   filters?: AuditFiltersResponse;
@@ -41,6 +61,8 @@ export function EventFilters({
   onChange: (patch: Partial<EventFilterState>) => void;
   onExport: (format: "csv" | "json") => void;
   canExport: boolean;
+  /** The format being saved now. */
+  exporting?: "csv" | "json" | null;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -66,7 +88,7 @@ export function EventFilters({
         label="Filter by tool"
         value={value.toolName}
         onChange={(toolName) => onChange({ toolName })}
-        options={facetOptions("All Tools", filters?.tools)}
+        options={facetOptions("All Tools", filters?.tools, value.toolName)}
       />
       <FilterSelect
         label="Filter by toolkit"
@@ -109,28 +131,49 @@ export function EventFilters({
         ]}
       />
 
+      <DayInput label="From" value={value.from} max={value.to} onChange={(from) => onChange({ from })} />
+      <DayInput label="To" value={value.to} min={value.from} onChange={(to) => onChange({ to })} />
+
       <div className="ml-auto flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onExport("csv")}
-          disabled={!canExport}
-          className="text-muted-foreground"
-        >
-          Export CSV
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onExport("json")}
-          disabled={!canExport}
-          className="text-muted-foreground"
-        >
-          Export JSON
-        </Button>
+        {(["csv", "json"] as const).map((format) => (
+          <Button
+            key={format}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onExport(format)}
+            disabled={!canExport || !!exporting}
+            className="text-muted-foreground"
+          >
+            <Download />
+            {exporting === format ? "Exporting…" : `Export ${format.toUpperCase()}`}
+          </Button>
+        ))}
       </div>
     </div>
+  );
+}
+
+/** DayInput is one end of the period shown: any date until one is chosen. */
+function DayInput({ label, value, min, max, onChange }: {
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (day: string) => void;
+}) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      {label}
+      <Input
+        type="date"
+        value={value}
+        min={min || undefined}
+        max={max || undefined}
+        onChange={(e) => onChange(e.target.value)}
+        title={value ? undefined : "Any date"}
+        className="h-8 w-36 text-foreground"
+      />
+    </label>
   );
 }

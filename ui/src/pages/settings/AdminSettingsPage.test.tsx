@@ -143,7 +143,7 @@ describe("AdminSettingsPage: loading and loaded states", () => {
     expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
   });
 
-  it("shows a load-error banner with retry when the fetch fails", () => {
+  it("says the settings could not be loaded, offers Retry and no Save", () => {
     const refetch = vi.fn();
     mockUseSMTPSettings.mockReturnValue({
       data: undefined,
@@ -153,7 +153,7 @@ describe("AdminSettingsPage: loading and loaded states", () => {
     } as unknown as ReturnType<typeof useSMTPSettings>);
 
     render(<AdminSettingsPage route="/admin/settings" onNavigate={() => {}} />);
-    expect(screen.getByText(/Failed to load SMTP settings/)).toBeInTheDocument();
+    expect(screen.getByText("These settings could not be loaded")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
     expect(refetch).toHaveBeenCalled();
   });

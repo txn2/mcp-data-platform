@@ -404,7 +404,7 @@ Migration 000312 declares the connection index without building it, so it takes 
 GET /api/v1/admin/audit/events?connection=crm-api&success=false&start_time=2026-12-01T00:00:00Z
 ```
 
-In the portal, choose the connection beside the toolkit on **Admin > Dashboard > Events**. `search` looks for part of a text in seven columns at once (user ID, tool name, toolkit kind, connection, persona, error message and purpose), so it also finds events that only mention the connection.
+In the portal, choose the connection beside the toolkit on **Admin > Dashboard > Events**, where **Export** saves every matching event as a file ([the route](admin-api.md#export-audit-events)). `search` looks for part of a text in seven columns at once (user ID, tool name, toolkit kind, connection, persona, error message and purpose), so it also finds events that only mention the connection.
 
 The events routes answer `400` for a query parameter they do not read, naming it and listing the ones they do, so a misspelled filter is not answered with unfiltered events.
 

@@ -1,5 +1,34 @@
 import type { Prompt } from "@/api/admin/types";
 
+type Argument = Prompt["arguments"][number];
+
+/** openingArguments is what an editor shows for a stored prompt: its own
+ * arguments, then one for each placeholder in the text that has none (#3547). */
+export function openingArguments(prompt: Pick<Prompt, "content"> & { arguments?: Argument[] | null }): Argument[] {
+  const stored = prompt.arguments ?? [];
+  const named = new Set(stored.map((a) => a.name));
+  return [...stored, ...extractPromptArguments(prompt.content, stored).filter((a) => !named.has(a.name))];
+}
+
+/** argumentsToSave is the arguments a save sends: none when neither they nor
+ * the text changed, so saving another field leaves the stored ones as they are. */
+export function argumentsToSave<F extends { content: string; arguments: Argument[] }>(form: F, opened: F): Argument[] | undefined {
+  const same = form.content === opened.content && JSON.stringify(form.arguments) === JSON.stringify(opened.arguments);
+  return same ? undefined : form.arguments;
+}
+
+/** withContent is a prompt form after its text changed: a placeholder typed
+ * adds an argument, one deleted takes its argument away, and what was written
+ * about the others stays. */
+export function withContent<F extends { content: string; arguments: Argument[] }>(form: F, content: string): F {
+  return { ...form, content, arguments: extractPromptArguments(content, form.arguments) };
+}
+
+/** withArgument is a prompt form after one argument was described or its required mark changed. */
+export function withArgument<F extends { arguments: Argument[] }>(form: F, name: string, patch: Partial<Argument>): F {
+  return { ...form, arguments: form.arguments.map((a) => (a.name === name ? { ...a, ...patch } : a)) };
+}
+
 // extractPromptArguments scans prompt content for placeholders and returns a
 // deduplicated, ordered argument list. Existing arguments matched by name
 // keep their description and required flag; newly discovered placeholders

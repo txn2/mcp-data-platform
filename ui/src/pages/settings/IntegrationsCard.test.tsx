@@ -143,6 +143,6 @@ describe("Integrations settings (#2659)", () => {
     cleanup();
     vi.mocked(hooks.useIntegrations).mockReturnValue({ data: undefined, isLoading: false, error: new Error("x") } as never);
     render(<IntegrationsCard isReadOnly={false} />);
-    expect(screen.getByText("The integrations could not be read.")).toBeInTheDocument();
+    expect(screen.getByText("The integrations could not be loaded")).toBeInTheDocument();
   });
 });

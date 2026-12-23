@@ -1,13 +1,13 @@
 # People
 
-A person's personas come from the roles their identity provider sends, unless an
-administrator decides them in the platform. This page covers what an
+A person's personas come from the roles their identity provider sends, and an
+administrator can add more in the platform. This page covers what an
 administrator can decide about a person, in the portal under **Admin > Users**
 and through the admin API under `/api/v1/admin/people`:
 
 - holding every persona their roles grant, rather than one (`personas.combine`)
-- personas assigned in the platform, which replace what the identity provider's roles give
-- roles assigned in the platform, which a person presents beside their personas' roles
+- personas assigned in the platform, which are added to what the identity provider's roles give
+- roles assigned in the platform, which a person presents beside the identity provider's
 - **No access**, which refuses every request the person makes
 - addresses that sign in as the person, and which one is primary
 
@@ -49,11 +49,22 @@ personas with it.
 
 ## Personas assigned in the platform
 
-An administrator can assign a person's personas on their page in
+An administrator can assign a person personas on their page in
 **Admin > Users** (`PUT /api/v1/admin/people/{email}/personas`). From their
-next request, the person holds exactly those personas, whatever roles their
-identity provider sends, and assigned personas always combine. **Return to
-identity provider roles** (`DELETE .../personas`) removes the assignment.
+next request, the person holds what their identity provider roles grant
+(combined as `personas.combine` says) **and** every persona assigned to them.
+**Remove assigned personas** (`DELETE .../personas`) takes the assigned ones
+away; the person keeps what their identity provider grants.
+
+| Sign-in | Holds |
+|---|---|
+| The identity provider says the address is verified | What their roles grant, and every assigned persona |
+| The identity provider does not say so | What their roles grant, and nothing assigned |
+| Set to **No access** | Nothing |
+
+An assignment never takes access away, so assigning a smaller persona does not
+narrow what a person reaches. To take access away, change their roles in the
+identity provider or set them to [No access](#no-access).
 
 - An administrator can add someone who has not signed in yet
   (`POST /api/v1/admin/people`), with or without personas. They get the
@@ -63,8 +74,15 @@ identity provider roles** (`DELETE .../personas`) removes the assignment.
 - The platform refuses any change that would leave nobody able to reach the
   administrator persona.
 - An address is matched only when the identity provider sends
-  `email_verified: true`. A person signing in with an unverified address gets
-  neither assigned personas nor their aliases.
+  `email_verified: true`. A person signing in with an unverified address keeps
+  what their roles grant and gets neither assigned personas nor their aliases.
+  Their page and the Users list say that the assigned personas are not applied
+  (`email_verified` in the API). An API key they issue themselves from such a
+  sign-in gets nothing assigned either.
+- A person whose roles grant an external persona holds that persona alone,
+  whatever is assigned to them.
+- The page lists each persona with where it came from: the identity provider
+  role that gives it, or who assigned it and when.
 - A role an identity provider sends that starts with `platform-persona:` is
   ignored and logged. The platform reserves that prefix.
 
@@ -72,23 +90,19 @@ Assignments live in the database and are not read from the configuration file.
 
 ## Roles assigned in the platform
 
-A person whose personas are assigned presents only those personas' roles: the
-roles their identity provider sends no longer apply. Anything granted to a role,
-such as an automation a role may run, would then be out of their reach. An
-administrator gives them the role on their page in **Admin > Users**, under
+Some things are granted to a role rather than a persona, such as an automation
+a role may run. When a person's identity provider does not send the role, an
+administrator can give it to them on their page in **Admin > Users**, under
 **Roles** (`POST /api/v1/admin/people/{email}/roles` with `{"role": "..."}`),
 and takes it away there (`DELETE .../roles/{role}`).
 
-- From their next request the person presents the role. For a person with
-  assigned personas, it is added beside those personas' roles. For a person
-  whose personas come from identity provider roles, it is added beside those
-  roles.
-- A person with assigned personas holds exactly those personas. A role never
-  adds one. For a person whose personas come from roles, a role a persona lists
-  gives that persona, combined as `personas.combine` says.
+- From their next request the person presents the role beside the ones their
+  identity provider sends.
+- A role a persona lists gives that persona, combined with what the person's
+  other roles grant as `personas.combine` says. Personas assigned to them stay
+  either way.
 - A persona that lists a role shares its folder and prompts with everyone who
-  holds the role, whatever persona they hold. That includes a person whose
-  personas are assigned.
+  holds the role, whatever persona they hold.
 - **Check** (`GET .../roles/check?role=`) changes nothing. It says which
   personas the role would add, whose folders it opens, and the automations
   granted to it (at most 50), or the refusal an add would meet.

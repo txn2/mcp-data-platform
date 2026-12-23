@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { Site, TeamGrant, TeamGrantList } from "@/api/portal/hooks/sites";
 import { renderWithQuery, signIn } from "@/test/applicationHarness";
 import { SiteAccessLine, UnlinkSiteDialog } from "@/pages/projects/ProjectSiteAccess";
@@ -103,6 +103,9 @@ describe("the Access tab lists team grants (#2910)", () => {
     expect(screen.getByTestId("team-people")).toHaveTextContent("The web-team persona");
     const removes = screen.getAllByRole("button", { name: "Remove" });
     fireEvent.click(removes[removes.length - 1]!);
+    expect(screen.getByRole("dialog", { name: "Remove this project's team from acme-www?" })).toHaveTextContent("It reaches 4 people today.");
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/team-grants/prj_book"))).toBe(true));
   });
 

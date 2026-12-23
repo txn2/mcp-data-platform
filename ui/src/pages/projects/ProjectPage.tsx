@@ -1,5 +1,6 @@
 import { useProject, type ProjectView } from "@/api/portal/hooks/projects";
 import { usePlaceName } from "@/lib/goBack";
+import { PROJECT_TABS } from "@/lib/portalRoutes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ProjectDetails } from "./ProjectDetails";
@@ -11,13 +12,12 @@ import { ProjectTimeline } from "./timeline/ProjectTimeline";
 import { ProjectWork } from "./work/ProjectWork";
 import { ROLE_LABEL } from "./projectFormat";
 
-export type ProjectTab = "overview" | "work" | "timeline" | "knowledge" | "resources" | "team" | "details";
+export type ProjectTab = "overview" | (typeof PROJECT_TABS)[number];
 
 /** readProjectPath reads a project page address: its id, tab and open page. */
 export function readProjectPath(path: string): { id: string; tab: ProjectTab; page: string } {
   const [, , rawId = "", rawTab = "", rawPage = ""] = path.split("?")[0]!.split("/");
-  const tabs: ProjectTab[] = ["work", "timeline", "knowledge", "resources", "team", "details"];
-  const tab = (tabs as string[]).includes(rawTab) ? (rawTab as ProjectTab) : "overview";
+  const tab = (PROJECT_TABS as readonly string[]).includes(rawTab) ? (rawTab as ProjectTab) : "overview";
   return { id: decodeURIComponent(rawId), tab, page: tab === "knowledge" || tab === "work" ? decodeURIComponent(rawPage) : "" };
 }
 

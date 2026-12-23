@@ -25,6 +25,8 @@ function person(p: Partial<PersonDetail> & Pick<PersonDetail, "email">): PersonD
     assigned_roles: [],
     role_grants: [],
     identity_provider_personas: [],
+    assigned_personas: [],
+    persona_assignments: [],
     ...p,
   };
 }
@@ -59,8 +61,11 @@ export const mockPeople: PersonDetail[] = [
     email: "david.park@example.com",
     first_name: "David",
     last_name: "Park",
-    personas: [STORE],
+    personas: [ANALYST, STORE],
     source: "assigned",
+    assigned_personas: [STORE],
+    persona_assignments: [{ persona: "store-manager", assigned_by: "lisa.chang@example.com", assigned_at: "2025-01-22T09:00:00Z" }],
+    email_verified: true,
     identity_provider_roles: ["dp_inventory"],
     identity_provider_personas: [ANALYST],
     assigned_roles: [{ role: "finance-reports", assigned_by: "lisa.chang@example.com", assigned_at: "2025-01-26T09:00:00Z" }],
@@ -73,6 +78,11 @@ export const mockPeople: PersonDetail[] = [
     last_name: "Johnson",
     personas: [ANALYST, FINANCE],
     source: "assigned",
+    assigned_personas: [ANALYST, FINANCE],
+    persona_assignments: [
+      { persona: "finance-executive", assigned_by: "lisa.chang@example.com", assigned_at: "2025-01-24T15:30:00Z" },
+      { persona: "inventory-analyst", assigned_by: "lisa.chang@example.com", assigned_at: "2025-01-24T15:30:00Z" },
+    ],
     signed_in: false,
   }),
   person({
@@ -85,6 +95,23 @@ export const mockPeople: PersonDetail[] = [
     role_grants: [{ role: "dp_engineer", persona: "data-engineer" }],
     last_seen_at: "2025-01-23T12:00:00Z",
     no_access: { by: "lisa.chang@example.com", at: "2025-01-24T09:00:00Z" },
+  }),
+  person({
+    email: "amanda.lee@example.com",
+    first_name: "Amanda",
+    last_name: "Lee",
+    personas: [ENGINEER],
+    source: "assigned",
+    assigned_personas: [FINANCE, STORE],
+    persona_assignments: [
+      { persona: "finance-executive", assigned_by: "lisa.chang@example.com", assigned_at: "2025-01-26T11:00:00Z" },
+      { persona: "store-manager", assigned_by: "lisa.chang@example.com", assigned_at: "2025-01-26T11:00:00Z" },
+    ],
+    email_verified: false,
+    identity_provider_roles: ["dp_engineer"],
+    identity_provider_personas: [ENGINEER],
+    role_grants: [{ role: "dp_engineer", persona: "data-engineer" }],
+    last_seen_at: "2025-01-27T09:30:00Z",
   }),
   person({
     email: "kevin.wilson@example.com",

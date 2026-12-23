@@ -62,6 +62,14 @@ type Resource struct {
 	// stored column: the detail read fills it from the audit rollup, and it is
 	// absent everywhere the rollup was not consulted.
 	Usage *Usage `json:"usage,omitempty"`
+	// VisibleFrom and VisibleUntil are when sites show the file (#3253): it is
+	// on no site before the first or from the second on. Nil is always. They
+	// change nothing about who opens the file here.
+	VisibleFrom  *time.Time `json:"visible_from,omitempty" example:"2027-03-01T16:00:00Z"`
+	VisibleUntil *time.Time `json:"visible_until,omitempty" example:"2027-04-01T16:00:00Z"`
+	// OnSites is the sites that make pages from the file, filled by the detail
+	// read alone and absent when none does.
+	OnSites *fileSites `json:"on_sites,omitempty"`
 
 	// ThumbnailS3Key and ThumbnailDarkS3Key are the captured PNGs stored beside
 	// the resource's own object, empty until one is taken (#1554). The library
@@ -252,6 +260,14 @@ type Update struct {
 	// a create's declaration meets (Retype), and needs the authority to change
 	// the file, not only to edit its details.
 	MIMEType *string `json:"content_type,omitempty" example:"image/svg+xml"`
+	// VisibleFrom and VisibleUntil change when sites show the file (#3253): an
+	// ISO 8601 time with its zone, or "" to clear it. They need the authority
+	// to change the file.
+	VisibleFrom  *string `json:"visible_from,omitempty" example:"2027-03-01T08:00:00-08:00"`
+	VisibleUntil *string `json:"visible_until,omitempty" example:"2027-04-01T08:00:00-07:00"`
+	// Times is the two read and checked against the file's own (parseTimes),
+	// which is what the store writes. Not part of the request body.
+	Times timesChange `json:"-"`
 	// Origin is the writer a rule matches an index change by; the PATCH route
 	// leaves it empty, an upload. Not part of the request body.
 	Origin indexpolicy.Origin `json:"-"`
@@ -270,7 +286,17 @@ type Update struct {
 // only a move has none, and applying an empty Update would still bump
 // updated_at and drop the stored embedding for nothing.
 func (u Update) Fields() bool {
+	return u.reindexes() || u.siteTimes().Named()
+}
+
+// reindexes reports an edit of something search reads.
+func (u Update) reindexes() bool {
 	return u.DisplayName != nil || u.Description != nil || u.Tags != nil || u.Index != nil || u.MIMEType != nil
+}
+
+// siteTimes is the update's change to when sites show the file.
+func (u Update) siteTimes() siteTimes {
+	return siteTimes{From: u.VisibleFrom, Until: u.VisibleUntil}
 }
 
 // Relocates reports whether the update moves the resource: into another
@@ -302,6 +328,9 @@ type Move struct {
 	// folder it leaves and of the one it joins. An unset policy is read as
 	// indexed, so the file is handed to the index worker as before.
 	From From
+	// Times changes when sites show the file (#3253), written with the move so
+	// a file moved into a site's folder is never shown before its time.
+	Times timesChange
 }
 
 // From is a moved resource's place before the move.

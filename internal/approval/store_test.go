@@ -87,7 +87,20 @@ func TestStoreGetAndList(t *testing.T) {
 	_, err = s.List(ctx, Filter{DecidedSince: at, Limit: 10})
 	require.NoError(t, err, "decided_since lists the recent decisions, most recently decided first (#2725)")
 
-	mock.ExpectQuery(regexp.QuoteMeta("ORDER BY r.created_at DESC, r.id LIMIT 100")).WillReturnRows(sqlmock.NewRows(columns))
+	mock.ExpectQuery(regexp.QuoteMeta("WHERE st.name = $1 AND (r.application_id = $2 OR r.script_id::text = $2) ORDER BY r.created_at DESC, r.id LIMIT 100 OFFSET 200")).
+		WithArgs("docs", "app_1").WillReturnRows(sqlmock.NewRows(columns))
+	_, err = s.List(ctx, Filter{Site: "docs", SubjectID: "app_1", Offset: 200})
+	require.NoError(t, err)
+
+	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM approval_requests r .* WHERE r.status = \$1$`).WithArgs(StatusPending).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(143))
+	n, err := s.Count(ctx, Filter{Status: StatusPending, Limit: 25, Offset: 50})
+	require.NoError(t, err)
+	assert.Equal(t, 143, n)
+	mock.ExpectQuery("SELECT COUNT").WillReturnError(errors.New("down"))
+	_, err = s.Count(ctx, Filter{})
+	require.ErrorContains(t, err, "counting requests")
+
+	mock.ExpectQuery(regexp.QuoteMeta("ORDER BY r.created_at DESC, r.id LIMIT 500")).WillReturnRows(sqlmock.NewRows(columns))
 	rs, err = s.List(ctx, Filter{Limit: 9999})
 	require.NoError(t, err)
 	assert.Equal(t, []Request{}, rs, "no request is [] and never null")

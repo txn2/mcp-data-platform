@@ -3,6 +3,7 @@ package auditapi
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -111,28 +112,11 @@ func (h *handler) listAuditEvents(w http.ResponseWriter, r *http.Request) {
 	if !accepts(w, q, eventParams) {
 		return
 	}
-	filter := audit.QueryFilter{
-		UserID:      q.Get(colUserID),
-		ToolName:    q.Get(colToolName),
-		ToolkitKind: q.Get(colToolkitKind),
-		Connection:  q.Get(colConnection),
-		Source:      q.Get(colSource),
-		EventKind:   q.Get(colEventKind),
-		SessionID:   q.Get("session_id"),
-		Search:      q.Get("search"),
-		SortBy:      q.Get("sort_by"),
-		StartTime:   httpjson.ParseTimeParam(q, paramStartTime),
-		EndTime:     httpjson.ParseTimeParam(q, paramEndTime),
-	}
+	filter := eventFilter(q)
+	filter.SortBy = q.Get("sort_by")
 
 	if order := audit.SortOrder(q.Get("sort_order")); order == audit.SortAsc || order == audit.SortDesc {
 		filter.SortOrder = order
-	}
-
-	if v := q.Get("success"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			filter.Success = &b
-		}
 	}
 
 	filter.Limit = httpjson.ParseLimit(q)
@@ -170,6 +154,26 @@ func (h *handler) listAuditEvents(w http.ResponseWriter, r *http.Request) {
 		Page:        page,
 		PerPage:     effectiveLimit,
 	})
+}
+
+// eventFilter is which events q asks for, the list's and the export's alike.
+func eventFilter(q url.Values) audit.QueryFilter {
+	filter := audit.QueryFilter{
+		UserID:      q.Get(colUserID),
+		ToolName:    q.Get(colToolName),
+		ToolkitKind: q.Get(colToolkitKind),
+		Connection:  q.Get(colConnection),
+		Source:      q.Get(colSource),
+		EventKind:   q.Get(colEventKind),
+		SessionID:   q.Get("session_id"),
+		Search:      q.Get("search"),
+		StartTime:   httpjson.ParseTimeParam(q, paramStartTime),
+		EndTime:     httpjson.ParseTimeParam(q, paramEndTime),
+	}
+	if b, err := strconv.ParseBool(q.Get(paramSuccess)); err == nil {
+		filter.Success = &b
+	}
+	return filter
 }
 
 // named is values without the empty one, which an event that has none stores

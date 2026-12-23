@@ -3,6 +3,7 @@ package projecttool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,43 @@ type openProjects []project.Summary
 
 func (o openProjects) List(context.Context, project.Actor, project.ListFilter) ([]project.Summary, error) {
 	return o, nil
+}
+
+// countedProjects counts how often the caller's projects are read, and fails
+// the reading when err is set.
+type countedProjects struct {
+	reads int
+	err   error
+}
+
+func (c *countedProjects) List(context.Context, project.Actor, project.ListFilter) ([]project.Summary, error) {
+	c.reads++
+	return nil, c.err
+}
+
+// TestABatchReadsTheProjectsOnce: every entry is checked against the projects
+// read when the call began, and a reading that fails is each entry's reason.
+func TestABatchReadsTheProjectsOnce(t *testing.T) {
+	entries := []map[string]any{{"ref": "WEB-1", "title": "a"}, {"ref": "WEB-2", "title": "b"}, {"ref": "WEB-3", "title": "c"}}
+	for _, command := range []string{CmdWorkCreate, CmdWorkUpdate} {
+		for _, failure := range []error{nil, errors.New("db down")} {
+			tool, _ := workTool(t)
+			open := &countedProjects{err: failure}
+			tool.Work.Projects = open
+			text, isErr := callWork(t, tool, map[string]any{"command": command, "project": "prj_1", "work_items": entries})
+			require.False(t, isErr, text)
+			var out struct {
+				Results []batchResult `json:"results"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(text), &out))
+			require.Len(t, out.Results, 3)
+			for i, r := range out.Results {
+				assert.Equal(t, i, r.Index)
+				assert.NotEmpty(t, r.Error)
+			}
+			assert.Equal(t, 1, open.reads, command)
+		}
+	}
 }
 
 func workTool(t *testing.T, open ...project.Summary) (*Tool, sqlmock.Sqlmock) {
@@ -108,6 +146,7 @@ func TestWorkItemsInEveryForm(t *testing.T) {
 // reference and the address a person opens it at.
 func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	tool, mock := workTool(t, project.Summary{ID: "prj_1", Name: "Acme website", Role: project.RoleMember})
+	tool.Work.NewID = func() string { return "kp_n" }
 	epicCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
 		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked", "doing",
@@ -116,13 +155,10 @@ func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	mock.ExpectQuery("pg.title").WillReturnRows(sqlmock.NewRows(epicCols).AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Ongoing work", "", 1, true, "", "ato_epic_active", "", "", "d", at, at, 0, 0, 0, 0, 0, 0, 0))
 	mock.ExpectBegin()
 	mock.ExpectExec("FOR UPDATE").WithArgs("kp_e").WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery("SELECT COALESCE").WithArgs("kp_e").WillReturnRows(sqlmock.NewRows([]string{"status", "open"}).AddRow("ato_epic_active", 0))
+	mock.ExpectQuery("SELECT COALESCE").WithArgs("kp_e").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("ato_epic_active"))
 	mock.ExpectQuery("UPDATE projects SET work_next").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
-	for range 4 {
+	for range 5 {
 		mock.ExpectExec("INSERT").WillReturnResult(sqlmock.NewResult(0, 1))
-	}
-	for range 6 {
-		mock.ExpectExec("item_attribute_values").WillReturnResult(sqlmock.NewResult(0, 1))
 	}
 	mock.ExpectExec("INSERT INTO project_events").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()

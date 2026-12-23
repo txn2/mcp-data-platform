@@ -69,6 +69,10 @@ const (
 	// connection (or otherwise clearing its token row) through the
 	// admin API. Emitted by the connection delete handler.
 	TypeTokenDeletedAdmin Type = "token_deleted_admin"
+	// TypeClientRegistered records the platform registering itself with an
+	// MCP server's authorization server (#3249), or naming its metadata
+	// document there. Emitted by the connection save and by Register again.
+	TypeClientRegistered Type = "client_registered"
 )
 
 // IsValid reports whether t is one of the declared event types. The
@@ -85,7 +89,8 @@ func (t Type) IsValid() bool {
 		TypeRefreshSkippedExpired,
 		TypeRefreshRotationPersistenceFailed,
 		TypeTokenDeletedRevoked,
-		TypeTokenDeletedAdmin:
+		TypeTokenDeletedAdmin,
+		TypeClientRegistered:
 		return true
 	}
 	return false

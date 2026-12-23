@@ -546,6 +546,7 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 		// write funnels fill.
 		Producers:   producedby.NewPostgres(p.DB()),
 		IndexPolicy: p.Config().Resources.Index.Resolver(), // when the uploader does not say (#2111)
+		OnSites:     siteportalwire.OnSites(p),             // the sites that make a page of it (#3253)
 	}
 	if downloads != nil {
 		deps.DownloadLink = func(res *resource.Resource, expires string) (string, time.Time, error) {

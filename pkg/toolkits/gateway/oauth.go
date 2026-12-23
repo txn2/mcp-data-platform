@@ -29,8 +29,8 @@ const tokenExchangeTimeout = 30 * time.Second
 // POSTs to the token endpoint. CheckRedirect refuses 3xx so a
 // misconfigured (or compromised) IdP cannot redirect this form body —
 // which carries client_secret — to an attacker URL.
-func newTokenExchangeClient() *http.Client {
-	return outbound.NewClient(outbound.Options{Kind: outbound.KindOAuth, Timeout: tokenExchangeTimeout})
+func newTokenExchangeClient(caBundle string) *http.Client {
+	return outbound.NewClient(outbound.Options{Kind: outbound.KindOAuth, Base: baseTransport(caBundle), Timeout: tokenExchangeTimeout})
 }
 
 // tokenProvider yields a fresh access token for an outbound upstream
@@ -91,7 +91,7 @@ func newClientCredentialsTokenProvider(cfg OAuthConfig) *clientCredentialsTokenP
 	}
 	return &clientCredentialsTokenProvider{
 		cc:         cc,
-		httpClient: newTokenExchangeClient(),
+		httpClient: newTokenExchangeClient(cfg.CABundlePEM),
 	}
 }
 
@@ -242,6 +242,8 @@ func connoauthConfigFor(cfg OAuthConfig) connoauth.Config {
 		ClientSecret:      cfg.ClientSecret,
 		Prompt:            cfg.Prompt,
 		EndpointAuthStyle: oauth2AuthStyle(cfg.EndpointAuthStyle),
+		Registration:      cfg.Registration,
+		CABundlePEM:       cfg.CABundlePEM,
 	}
 	if cfg.Scope != "" {
 		out.Scopes = splitScopeString(cfg.Scope)

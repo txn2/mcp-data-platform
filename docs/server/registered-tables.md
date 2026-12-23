@@ -984,6 +984,10 @@ lists:
 - **Tables reading somewhere else**: a registration whose table reads another
   location. Shown, never repaired.
 
+**Repair selected** asks first, naming each table it drops and each registration
+it removes (#3550). Someone who is not an administrator and opens the tab's
+address is told one is needed, with a link to **Scratch Tables** (#3555).
+
 A managed table, one with no external location such as the working tables a
 managed script creates with `trino_execute`, is in none of the lists (#2141).
 A registration is always an external table over a stored file, so a managed

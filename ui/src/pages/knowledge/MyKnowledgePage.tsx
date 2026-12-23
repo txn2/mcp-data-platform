@@ -88,7 +88,7 @@ export function MyKnowledgeSection() {
     limit: PAGE_SIZE,
   });
 
-  const { items, loading, total } = activeList<Insight>(searching, searchResults, insights);
+  const { items, loading, failed, retry, total } = activeList<Insight>(searching, searchResults, insights);
 
   return (
     <>
@@ -114,6 +114,9 @@ export function MyKnowledgeSection() {
 
       <Results
         loading={loading}
+        failed={failed}
+        onRetry={retry}
+        noun="insights"
         searching={searching}
         query={search.trim()}
         count={items.length}
@@ -180,7 +183,7 @@ export function MyMemorySection() {
     limit: PAGE_SIZE,
   });
 
-  const { items, loading, total } = activeList<MemoryRecord>(
+  const { items, loading, failed, retry, total } = activeList<MemoryRecord>(
     searching,
     searchResults,
     memories,
@@ -224,6 +227,9 @@ export function MyMemorySection() {
 
       <Results
         loading={loading}
+        failed={failed}
+        onRetry={retry}
+        noun="memories"
         searching={searching}
         query={search.trim()}
         count={items.length}

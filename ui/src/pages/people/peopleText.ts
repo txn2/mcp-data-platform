@@ -39,12 +39,39 @@ export function comesFrom(p: PersonRow): string {
     const by = p.no_access?.by ? `Set by ${p.no_access.by}` : "Set by an administrator";
     return p.no_access?.at ? `${by} on ${day(p.no_access.at)}` : by;
   }
-  if (p.source === "assigned") return "Assigned in the platform";
+  if (p.source === "assigned") return assignedFrom(p);
   if (p.identity_provider_roles.length === 0) {
     return p.signed_in ? "Identity provider sent no roles" : "No identity provider roles yet";
   }
   if (p.personas.length === 0) return "Identity provider roles grant no persona";
   return `Identity provider roles ${p.identity_provider_roles.join(", ")}`;
+}
+
+/** assignedFrom is comesFrom for a person with personas assigned here (#3561). */
+function assignedFrom(p: PersonRow): string {
+  const held = (r: { name: string }) => p.personas.some((h) => h.name === r.name);
+  const missing = p.assigned_personas.filter((r) => !held(r)).length;
+  const fromIdp = p.identity_provider_personas.some(held);
+  if (missing === 0) return fromIdp ? "Identity provider and assigned here" : "Assigned here";
+  const why = p.email_verified === false ? ": address not verified" : "";
+  return `${fromIdp ? "Identity provider. " : ""}${missing} assigned, not applied${why}`;
+}
+
+/** nameList is names in a sentence: "A", "A and B", "A, B and C". */
+export function nameList(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** removeAssignedText says what removing a person's assigned personas takes and leaves. */
+export function removeAssignedText(p: PersonRow): string {
+  const label = (r: { name: string; display_name: string }) => r.display_name || r.name;
+  const gone = p.assigned_personas.map(label);
+  const kept = p.identity_provider_personas.map(label);
+  const name = shortName(p);
+  const removed = `${nameList(gone)} ${gone.length === 1 ? "is" : "are"} removed.`;
+  if (kept.length > 0) return `${removed} ${name} keeps ${nameList(kept)}, from the identity provider.`;
+  return `${removed} The identity provider grants ${name} no persona, so ${name} will have no access until their roles change.`;
 }
 
 /** seenLines are what the platform found for an address it refused. */

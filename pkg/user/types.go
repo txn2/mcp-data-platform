@@ -37,8 +37,23 @@ type User struct {
 	// RolesSeenAt is when Roles was last recorded, so an operator reading the
 	// directory can tell a current role set from a long-stale one.
 	RolesSeenAt *time.Time `json:"roles_seen_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	// EmailVerified is whether the identity provider said the address is
+	// verified at the last sign-in; absent when none has recorded it (#3561).
+	EmailVerified *bool     `json:"email_verified,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// SignIn is what a real sign-in states about a person.
+type SignIn struct {
+	Email     string
+	FirstName string
+	LastName  string
+	Roles     []string
+	// EmailVerified is whether the identity provider said the address is
+	// verified. What is assigned to the person in the platform applies only to
+	// a sign-in that was (#3561).
+	EmailVerified bool
 }
 
 // Filter specifies criteria for listing directory users.

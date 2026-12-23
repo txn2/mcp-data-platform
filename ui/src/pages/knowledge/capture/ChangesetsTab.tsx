@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { useAuditFilters } from "@/api/admin/hooks";
 import { useChangesets } from "@/api/portal/hooks";
 import type { Changeset } from "@/api/admin/types";
@@ -37,7 +38,7 @@ export function ChangesetsTab() {
     [page, entityUrnFilter, rolledBackFilter],
   );
 
-  const { data, isLoading } = useChangesets(params);
+  const { data, isLoading, isError, refetch } = useChangesets(params);
   const total = data?.total ?? 0;
 
   // Either facet restarts the list at its first page: page 4 of the old filter
@@ -66,12 +67,16 @@ export function ChangesetsTab() {
         />
       </div>
 
-      <ChangesetsTable
-        changesets={data?.data}
-        loading={isLoading}
-        userLabels={ul}
-        onSelect={setSelectedChangeset}
-      />
+      {isError && !data ? (
+        <LoadFailed title="The changesets could not be loaded" onRetry={() => void refetch()} />
+      ) : (
+        <ChangesetsTable
+          changesets={data?.data}
+          loading={isLoading}
+          userLabels={ul}
+          onSelect={setSelectedChangeset}
+        />
+      )}
 
       {total > PER_PAGE && (
         <Pager page={page} perPage={PER_PAGE} total={total} onPage={setPage} />

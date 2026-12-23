@@ -12,7 +12,9 @@ export function useSettingsDraft<T>(server: T | undefined) {
   useUnsavedChangesGuard(dirty);
 
   useEffect(() => {
-    if (!server) return;
+    // Only undefined has not arrived: an empty list saved as "" or a limit
+    // saved as 0 is a value (#3542).
+    if (server === undefined) return;
     setDraft(server);
     setDirty(false);
   }, [server]);

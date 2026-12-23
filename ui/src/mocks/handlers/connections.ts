@@ -30,6 +30,7 @@ import { waitingSecrets } from "./secrets";
 //   GET    /connections/:kind/:name/auth-events        (history timeline)
 //   POST   /connections/:kind/:name/oauth-start
 //   POST   /connections/:kind/:name/reacquire-oauth
+//   POST   /connections/:kind/:name/register-oauth
 //   GET    /connection-instances/graphql/:name/schema   (schema state)
 //   POST   /connection-instances/graphql/:name/refresh-schema
 //   GET    /connection-instances/appdb/:name/migrations   (migrations, #2404)
@@ -64,6 +65,24 @@ export function withSavedConfigs<T extends { kind: string; name: string }>(list:
   });
 }
 
+// registrationRefused answers a save the platform could not register for: a
+// server under vendor.example.com registers nobody, as the server says it (#3249).
+function registrationRefused(config: Record<string, unknown>) {
+  const endpoint = String(config["endpoint"] ?? "");
+  if (config["oauth_registration"] !== "automatic" || !URL.canParse(endpoint)) return null;
+  const { hostname } = new URL(endpoint);
+  if (!hostname.endsWith("vendor.example.com")) return null;
+  return HttpResponse.json(
+    {
+      type: "urn:mcp-data-platform:problem:registration-not-offered",
+      title: "Bad Request",
+      status: 400,
+      detail: `${hostname} offers no client registration and does not accept a client metadata document. Register the platform with the vendor, choose Client id and secret, and enter what they give you.`,
+    },
+    { status: 400 },
+  );
+}
+
 export const connectionInstanceHandlers = [
   // --- Connection instances (DB-managed) ---
   http.get(`${ADMIN_BASE}/connection-instances`, () =>
@@ -87,6 +106,8 @@ export const connectionInstanceHandlers = [
         config?: Record<string, unknown>;
         description?: string;
       };
+      const refused = registrationRefused(body.config ?? {});
+      if (refused) return refused;
       const existing = findInstance(kind, name);
       const saved: ConnectionInstance = {
         kind,
@@ -235,6 +256,38 @@ export const connectionInstanceHandlers = [
         redirect_uri: `${window.location.origin}/api/v1/admin/connections/${kind}/${name}/oauth-callback`,
         expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
       });
+    },
+  ),
+
+  // A new client: the sign-in goes with the old one.
+  http.post(
+    `${ADMIN_BASE}/connections/:kind/:name/register-oauth`,
+    ({ params }) => {
+      const key = `${String(params["kind"])}/${decodeURIComponent(String(params["name"]))}`;
+      const status = mockConnectionOAuthStatus[key];
+      if (!status?.registration) {
+        return HttpResponse.json(
+          { status: 409, detail: "this connection's client id and secret were entered by hand, so there is no registration to repeat" },
+          { status: 409 },
+        );
+      }
+      const registration = {
+        ...status.registration,
+        client_id: `c_${Date.now().toString(16).slice(-8)}`,
+        registered_at: new Date().toISOString(),
+        registered_by: "admin@acme.example.com",
+        needs_registration: false,
+      };
+      mockConnectionOAuthStatus[key] = {
+        configured: true,
+        token_acquired: false,
+        has_refresh_token: false,
+        needs_reauth: true,
+        token_url: status.token_url,
+        scope: status.scope,
+        registration,
+      };
+      return HttpResponse.json(registration);
     },
   ),
 

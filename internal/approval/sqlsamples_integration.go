@@ -9,6 +9,7 @@ package approval
 // The file is integration-tagged, so it is absent from the default build.
 func SQLSamples() map[string]string {
 	all, _ := listQuery(Filter{})
-	every, _ := listQuery(Filter{Status: StatusPending, Requester: "jane@example.com", ScriptID: "s1", Limit: 10})
-	return map[string]string{"list": all, "list filtered": every}
+	every, _ := listQuery(Filter{Status: StatusPending, Requester: "jane@example.com", ScriptID: "s1", Site: "docs", SubjectID: "s1", Limit: 10, Offset: 10})
+	count, _ := countQuery(Filter{Status: StatusPending, Site: "docs"})
+	return map[string]string{"list": all, "list filtered": every, "count": count}
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
-import { canonicalRoute, isAdminRoute, isKnownRoute, redirectFor } from "./portalRoutes";
+import { canonicalRoute, isAdminRoute, isKnownRoute, PROJECT_TABS, redirectFor } from "./portalRoutes";
 
 describe("isKnownRoute", () => {
   it("recognizes a section index and its detail alike", () => {
@@ -211,5 +211,25 @@ describe("redirectFor", () => {
 
   it("answers null for a path rendered where it is", () => {
     expect(redirectFor("/automations/script-001?x=1")).toBeNull();
+  });
+});
+
+describe("a project's tabs (#3558)", () => {
+  // PROJECT_TABS is what the project page reads its tab from, so a tab the
+  // page shows and this list does not know cannot exist.
+  it("knows the address of every tab", () => {
+    for (const tab of PROJECT_TABS) expect(isKnownRoute(`/projects/prj_1/${tab}`), tab).toBe(true);
+  });
+
+  it("knows the Work board, a work item and an epic", () => {
+    expect(isKnownRoute("/projects/prj_1/work")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/work/WEB-12")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/work/WEB-E3")).toBe(true);
+  });
+
+  it("knows no other address under a project", () => {
+    for (const path of ["/projects/prj_1/works", "/projects/prj_1/work/", "/projects/prj_1/work/WEB-12/history", "/projects/prj_1/team/sam", "/projects/prj_1/overview"]) {
+      expect(isKnownRoute(path), path).toBe(false);
+    }
   });
 });

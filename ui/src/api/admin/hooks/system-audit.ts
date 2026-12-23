@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { apiFetch } from "../client";
+import { ApiError, apiFetch, apiFetchRaw } from "../client";
 import type {
   SystemInfo,
   ToolListResponse,
@@ -55,7 +55,7 @@ export function useConnections() {
   });
 }
 
-interface AuditEventsParams {
+export interface AuditEventsParams {
   page?: number;
   perPage?: number;
   userId?: string;
@@ -109,6 +109,34 @@ export function useAuditEvents(params: AuditEventsParams = {}) {
     refetchInterval: REFETCH_INTERVAL,
     placeholderData: keepPreviousData,
   });
+}
+
+/** What an export saved: how many events match, how many the file holds, and how far back it goes when it holds fewer. */
+export interface AuditExport {
+  file: Blob;
+  name: string;
+  saved: number;
+  matching: number;
+  matchingCapped: boolean;
+  oldest: string | null;
+}
+
+/** Reads the file of every event the filters match, newest first, whatever page and order the table shows (#3557). */
+export async function exportAuditEvents(params: AuditEventsParams, format: "csv" | "json"): Promise<AuditExport> {
+  const qs = auditEventsQuery({ ...params, page: undefined, perPage: undefined, sortBy: undefined, sortOrder: undefined });
+  const res = await apiFetchRaw(`/audit/events/export?format=${format}${qs ? `&${qs}` : ""}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body.detail || `The platform answered ${res.status}.`, body);
+  }
+  return {
+    file: await res.blob(),
+    name: `audit-events.${format}`,
+    saved: Number(res.headers.get("X-Saved-Events")),
+    matching: Number(res.headers.get("X-Matching-Events")),
+    matchingCapped: res.headers.get("X-Matching-Events-Capped") === "true",
+    oldest: res.headers.get("X-Oldest-Event"),
+  };
 }
 
 /**

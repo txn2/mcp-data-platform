@@ -204,7 +204,7 @@ func (h *Handle) ObserveAuthenticated(info *middleware.UserInfo) {
 		return
 	}
 	first, last := user.NameFromClaims(info.Claims, info.Name)
-	h.directory.Observe(info.Email, first, last, info.Roles)
+	h.directory.Observe(signIn(info, first, last))
 }
 
 // ObserveBrowserLogin is what records a portal/admin SPA user in the directory at login.
@@ -230,14 +230,16 @@ func (h *Handle) ObserveBrowserLogin() func(email, firstName, lastName, subject 
 	}
 }
 
-func (h *Handle) observeLogin(email, firstName, lastName, subject string, roles []string) {
-	h.directory.Observe(email, firstName, lastName, roles)
-	h.subjects.Observe(&middleware.UserInfo{
-		UserID:   subject,
-		Email:    email,
-		Roles:    roles,
-		AuthType: authTypeLabelOIDC,
-	})
+func (h *Handle) observeLogin(info *middleware.UserInfo, first, last string) {
+	h.directory.Observe(signIn(info, first, last))
+	h.subjects.Observe(info)
+}
+
+// signIn is what the directory records of info's sign-in.
+func signIn(info *middleware.UserInfo, first, last string) user.SignIn {
+	return user.SignIn{
+		Email: info.Email, FirstName: first, LastName: last, Roles: info.Roles, EmailVerified: people.Verified(info),
+	}
 }
 
 // Record writes the caller's directory row and subject pair now, where
@@ -247,21 +249,39 @@ func (h *Handle) observeLogin(email, firstName, lastName, subject string, roles 
 // landed (#2279). Somebody who is not a person is skipped. No name is
 // written: the upsert fills a blank name and keeps a stored one, and the
 // background write from the same sign-in still runs and carries the name.
-func (h *Handle) Record(ctx context.Context, subject, email, authType string, roles []string) error {
-	if h == nil || h.directory == nil {
+func (h *Handle) Record(ctx context.Context, info *middleware.UserInfo) error {
+	if h == nil || h.directory == nil || info == nil {
 		return nil
 	}
-	info := &middleware.UserInfo{UserID: subject, Email: email, AuthType: authType, Roles: roles}
 	if err := h.subjects.Record(ctx, info); err != nil {
 		return err
 	}
 	if info.AuthType != authTypeLabelOIDC && info.AuthType != authTypeLabelOAuth {
 		return nil
 	}
-	if err := h.directory.Record(ctx, info.Email, "", "", info.Roles); err != nil {
+	// A row that is there holds what the identity provider stated. The caller
+	// presents that and what is assigned to them here, which must not be
+	// recorded as the provider's (#3561).
+	if h.recorded(ctx, info.Email) {
+		return nil
+	}
+	own := *info
+	own.Roles = h.people.WithoutAssigned(info.Email, info.Roles)
+	if err := h.directory.Record(ctx, signIn(&own, "", "")); err != nil {
 		return fmt.Errorf("recording the account a key is bound to: %w", err)
 	}
 	return nil
+}
+
+// recorded reports whether the directory holds a sign-in at address. A failed
+// read reports that it does not, and the write that follows says so.
+func (h *Handle) recorded(ctx context.Context, address string) bool {
+	normalized, err := user.NormalizeEmail(address)
+	if err != nil {
+		return false
+	}
+	found, err := h.store.Get(ctx, normalized)
+	return err == nil && found != nil && found.Confirmed
 }
 
 // BoundPrincipal resolves the person an API key is issued against: the subject

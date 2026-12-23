@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { WhoIsTold } from "./WhoIsTold";
 import { SettingsCard } from "./panels";
-import { SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
+import { SaveButton, SaveFeedbackBanners, UpdatedByMeta, SettingsWait } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
 import { sortNames } from "@/lib/sortByName";
 
@@ -50,7 +50,7 @@ function NumberCell({ label, value, disabled, onChange }: { label: string; value
 }
 
 export function WebhookAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
-  const { data, isLoading } = useWebhookAlertSettings();
+  const { data, isLoading, error, refetch } = useWebhookAlertSettings();
   const save = useSetWebhookAlertSettings();
   const s = useSettingsDraft<WebhookAlertSettings>(data);
   const draft = s.draft;
@@ -71,12 +71,12 @@ export function WebhookAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
       action={
         <>
           <UpdatedByMeta updatedBy={data?.updated_by} updatedAt={data?.updated_at} />
-          {!isReadOnly && <SaveButton dirty={s.dirty} saving={save.isPending} saveSuccess={s.saveSuccess} onSave={handleSave} />}
+          {!isReadOnly && data && <SaveButton dirty={s.dirty} saving={save.isPending} saveSuccess={s.saveSuccess} onSave={handleSave} />}
         </>
       }
     >
       {isLoading || !draft ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <SettingsWait failed={!!error} onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-5">
           <ReplicaConditions draft={draft} onChange={s.edit} disabled={isReadOnly} />

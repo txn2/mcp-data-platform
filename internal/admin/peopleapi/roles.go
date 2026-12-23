@@ -22,12 +22,14 @@ type RoleInput struct {
 // the add would meet.
 type RoleCheck struct {
 	Role string `json:"role" example:"finance-reports"`
-	// Personas are the personas the role would add; none for a person whose
-	// personas are assigned in the platform.
+	// Personas are the personas the role would add.
 	Personas []PersonaRef `json:"personas"`
-	// PersonasAssigned reports that the person's personas are assigned in
-	// the platform, so roles do not choose them.
+	// PersonasAssigned reports that personas are assigned to the person in
+	// the platform; they keep those whatever roles they hold.
 	PersonasAssigned bool `json:"personas_assigned"`
+	// UnverifiedAddress reports that the person's address was not verified at
+	// their last sign-in, so a role assigned here does not apply to them yet.
+	UnverifiedAddress bool `json:"unverified_address"`
 	// Folders are the personas whose folder and prompts the role opens: a
 	// persona listing a role makes its holder a member whatever persona they
 	// hold.
@@ -41,7 +43,7 @@ type RoleCheck struct {
 // addRole handles POST /api/v1/admin/people/{email}/roles.
 //
 // @Summary      Assign a role
-// @Description  Assigns a role to the person in the platform (#2902). They present it on their next request beside the roles of their assigned personas, or beside their identity provider roles when no persona is assigned, so it reaches what the role reaches: automations granted to it and, for a person whose personas come from roles, the personas that list it. An address the identity provider has not verified picks up no assigned role. Refused for a role starting with platform-persona:, which marks assigned personas, and for a role an identity provider would not send.
+// @Description  Assigns a role to the person in the platform (#2902). They present it on their next request beside their identity provider roles, so it reaches what the role reaches: automations granted to it and the personas that list it. An address the identity provider has not verified picks up no assigned role. Refused for a role starting with platform-persona:, which marks assigned personas, and for a role an identity provider would not send.
 // @Tags         People
 // @Accept       json
 // @Produce      json
@@ -89,7 +91,7 @@ func (h *handler) removeRole(w http.ResponseWriter, r *http.Request) {
 // checkRole handles GET /api/v1/admin/people/{email}/roles/check.
 //
 // @Summary      Check a role before assigning it
-// @Description  What assigning the role would change, changing nothing (#2902): the personas it would give a person whose personas come from roles, the personas whose folder and prompts it opens (a persona listing a role makes its holder a member, whatever persona they hold), the automations granted to it, or the refusal the add would meet.
+// @Description  What assigning the role would change, changing nothing (#2902): the personas it would give the person, the personas whose folder and prompts it opens (a persona listing a role makes its holder a member, whatever persona they hold), the automations granted to it, or the refusal the add would meet.
 // @Tags         People
 // @Produce      json
 // @Param        email  path   string  true  "The person's address"
@@ -103,7 +105,7 @@ func (h *handler) checkRole(w http.ResponseWriter, r *http.Request) {
 	reach, err := h.cfg.Service.CheckRole(r.Context(), r.PathValue(pathEmail), r.URL.Query().Get(keyRole))
 	out := RoleCheck{
 		Role: strings.TrimSpace(r.URL.Query().Get(keyRole)), Personas: h.refs(reach.Personas),
-		PersonasAssigned: reach.Assigned, Folders: h.refs(reach.Folders), Automations: []string{},
+		PersonasAssigned: reach.Assigned, UnverifiedAddress: reach.Unverified, Folders: h.refs(reach.Folders), Automations: []string{},
 	}
 	var refusal *people.RefusalError
 	switch {

@@ -14,6 +14,7 @@ import { INDEX_POLICY_LABELS } from "./IndexPolicyField";
 import { ProducersPanel } from "@/components/producers/ProducersPanel";
 import { UsedByAssets } from "@/components/references/UsedByAssets";
 import { UsedByPrompts } from "./UsedByPrompts";
+import { NotOnSitesYet, SiteTimesRows } from "./SiteTimes";
 import { TypeField } from "./TypeField";
 import { savedName } from "../shared";
 import { HeadIncompleteNotice, VersionsPanel } from "./VersionsPanel";
@@ -72,6 +73,7 @@ export function ResourceSidebar({
           </DetailRow>
           <DetailRow label="Size">{formatBytes(r.size_bytes)}</DetailRow>
           <SearchRow resource={r} />
+          <SiteTimesRows resource={r} />
           <DetailRow label="Uploader">
             <span className="block max-w-[160px] truncate text-xs">
               {r.uploader_email || r.uploader_sub}
@@ -80,6 +82,7 @@ export function ResourceSidebar({
           <DetailRow label="Created">{new Date(r.created_at).toLocaleString()}</DetailRow>
           <DetailRow label="Updated">{new Date(r.updated_at).toLocaleString()}</DetailRow>
         </dl>
+        <NotOnSitesYet resource={r} />
       </div>
 
       {onNavigate && <AttributesCard kind="resource" id={r.id} onNavigate={onNavigate} narrow />}

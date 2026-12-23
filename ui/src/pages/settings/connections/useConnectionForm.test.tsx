@@ -10,6 +10,7 @@ vi.mock("@/api/admin/hooks", () => ({
   useSetConnectionInstance: () => ({ mutate, isPending: false }),
 }));
 
+import { ApiError } from "@/api/admin/client";
 import { useConnectionForm } from "./useConnectionForm";
 
 const noop = () => {};
@@ -120,6 +121,19 @@ describe("useConnectionForm — edit mode", () => {
     );
     act(() => result.current.handleSave());
     expect(result.current.saveError).toBe("boom");
+  });
+
+  it("says when what refused the save was registering with the server (#3249)", () => {
+    mutate.mockImplementation((_args, { onError }) =>
+      onError(new ApiError(400, "m.example.com offers no client registration", { type: "urn:mcp-data-platform:problem:registration-not-offered" })));
+    const { result } = renderHook(() =>
+      useConnectionForm({ connection: existing, onSave: noop, onDirtyChange: noop }),
+    );
+    act(() => result.current.handleSave());
+    expect(result.current.saveRefusal).toBe("registration-not-offered");
+    mutate.mockImplementation((_args, { onError }) => onError(new Error("boom")));
+    act(() => result.current.handleSave());
+    expect(result.current.saveRefusal).toBeNull();
   });
 });
 

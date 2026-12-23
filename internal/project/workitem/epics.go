@@ -8,7 +8,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
-	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
 // EpicInput is a new epic. It is dated: open until it is closed.
@@ -55,8 +54,8 @@ func (s *Service) CreateEpic(ctx context.Context, actor project.Actor, in EpicIn
 	if err != nil {
 		return nil, err
 	}
-	id := knowledgepage.NewID()
-	p := page{id: id, project: in.Project, kind: KindEpic, title: title, body: text, by: actor.Email, perpetual: in.Ongoing}
+	id := s.newID()
+	p := pages{kind: KindEpic, by: actor.Email, perpetual: in.Ongoing, list: []page{{id: id, project: in.Project, title: title, body: text}}}
 	if err := s.addEpic(ctx, p, v); err != nil {
 		return nil, err
 	}
@@ -87,20 +86,21 @@ func (s *Service) newEpicValues(ctx context.Context, r *reader, actor project.Ac
 }
 
 // addEpic writes a new epic, its values and its history.
-func (s *Service) addEpic(ctx context.Context, p page, v epicValues) error {
+func (s *Service) addEpic(ctx context.Context, p pages, v epicValues) error {
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
-		n, err := next(ctx, tx, p.project)
+		e := &p.list[0]
+		n, err := next(ctx, tx, e.project, 1)
 		if err != nil {
 			return nil, err
 		}
-		p.number = n
+		e.number = n
 		if err := insert(ctx, tx, p); err != nil {
 			return nil, err
 		}
-		if err := v.write(ctx, tx, pageWrite{page: p.id, by: p.by}, epicValues{}, true); err != nil {
+		if err := v.write(ctx, tx, pageWrite{page: e.id, by: p.by}, epicValues{}, true); err != nil {
 			return nil, err
 		}
-		base := projectevent.Event{Project: p.project, Actor: p.by, SubjectKind: projectevent.SubjectEpic, SubjectID: p.id}
+		base := projectevent.Event{Project: e.project, Actor: p.by, SubjectKind: projectevent.SubjectEpic, SubjectID: e.id}
 		created := base
 		created.Action, created.To = projectevent.EpicCreated, v.status
 		return append([]projectevent.Event{created}, v.events(base, epicValues{status: v.status})...), nil
@@ -160,7 +160,7 @@ func (e *epicSave) closable(ctx context.Context, tx *sql.Tx, cur *Epic) error {
 	if e.v.status != EpicClosed || e.was.status == EpicClosed {
 		return nil
 	}
-	_, open, err := lockEpic(ctx, tx, cur.ID)
+	open, err := openUnder(ctx, tx, cur.ID)
 	if err != nil {
 		return err
 	}

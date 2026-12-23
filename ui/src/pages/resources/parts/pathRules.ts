@@ -37,6 +37,26 @@ export function pathProblem(path: string): string | null {
   return parts.map(segmentProblem).find((problem) => problem !== null) ?? null;
 }
 
+const MAX_SEGMENT_LENGTH = 31;
+
+/**
+ * folderName is the name a folder typed as `typed` is saved under (#3544): a
+ * name the rules accept as it is, and otherwise the same words in lowercase,
+ * joined by hyphens. It is empty when nothing typed can be kept.
+ */
+export function folderName(typed: string): string {
+  const name = typed.trim();
+  if (SEGMENT_RE.test(name)) return name;
+  return name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f'\u2019]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, MAX_SEGMENT_LENGTH)
+    .replace(/-$/, "");
+}
+
 /** segmentProblem states why one folder name cannot be used, or null. */
 function segmentProblem(part: string): string | null {
   if (part === "") return "A path has an empty folder name in it.";

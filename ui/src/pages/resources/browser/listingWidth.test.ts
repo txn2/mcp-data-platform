@@ -18,4 +18,9 @@ describe("widthFor", () => {
     const { minWidth } = widthFor(attributes, flat, admin)!;
     expect(minWidth * (1 - shares / 100) - attributes * COLUMN_WIDTH - 34).toBeGreaterThanOrEqual(179.9);
   });
+
+  it("leaves the name its room beside the On sites column", () => {
+    const { minWidth } = widthFor(1, false, false, true)!;
+    expect(minWidth * (1 - 62 / 100) - COLUMN_WIDTH - 34).toBeGreaterThanOrEqual(179.9);
+  });
 });

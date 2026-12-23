@@ -1,11 +1,13 @@
 import {
   ConfigField,
+  PEMTextarea,
   ConfigSelect,
   update,
   type ConfigFormProps,
 } from "./fields";
 import { OAuthFields } from "./OAuthFields";
 import { AUTH_MODE_OAUTH } from "./oauthVocabulary";
+import { withOAuth } from "./clientRegistration";
 
 const AUTH_MODES = [
   { value: "none", label: "None" },
@@ -21,7 +23,14 @@ const TRUST_LEVELS = [
 
 // Editor form for kind=mcp connections — the MCP gateway toolkit that proxies
 // tools from an upstream MCP server. Field shape matches pkg/toolkits/gateway.
-export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
+//
+// endpointRefused marks the endpoint after a save the server at it refused to
+// register the platform for (#3249).
+export function GatewayConfigForm({
+  config,
+  onChange,
+  endpointRefused,
+}: ConfigFormProps & { endpointRefused?: boolean }) {
   return (
     <>
       <ConfigField
@@ -33,11 +42,18 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
         placeholder="https://vendor.example.com/mcp"
         mono
         required
+        refused={endpointRefused}
       />
       <ConfigSelect
         label="Auth mode"
         value={String(config.auth_mode ?? "none")}
-        onChange={(v) => onChange(update(config, "auth_mode", v))}
+        onChange={(v) =>
+          onChange(
+            v === AUTH_MODE_OAUTH
+              ? withOAuth(config)
+              : update(config, "auth_mode", v),
+          )
+        }
         options={AUTH_MODES}
         help="Bearer sends Authorization header; API key sends X-API-Key; OAuth obtains a managed bearer token via client_credentials or authorization_code+PKCE."
       />
@@ -52,28 +68,16 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
         />
       )}
       {config.auth_mode === AUTH_MODE_OAUTH && (
-        <OAuthFields config={config} onChange={onChange} />
+        <OAuthFields config={config} onChange={onChange} registration />
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ConfigField
-          configKey="connect_timeout"
-          label="Connect timeout"
-          help="Initial dial + tool discovery (e.g. 10s, 1m)."
-          value={String(config.connect_timeout ?? "")}
-          onChange={(v) => onChange(update(config, "connect_timeout", v))}
-          placeholder="10s"
-          mono
-        />
-        <ConfigField
-          configKey="call_timeout"
-          label="Call timeout"
-          help="Per-tool-call upstream timeout (e.g. 60s)."
-          value={String(config.call_timeout ?? "")}
-          onChange={(v) => onChange(update(config, "call_timeout", v))}
-          placeholder="60s"
-          mono
-        />
-      </div>
+      <Timeouts config={config} onChange={onChange} />
+      <PEMTextarea
+        label="CA bundle (PEM)"
+        help="Optional. For a server whose certificate a private authority signed."
+        value={String(config.tls_ca_bundle_pem ?? "")}
+        onChange={(v) => onChange(update(config, "tls_ca_bundle_pem", v))}
+        placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
+      />
       <ConfigSelect
         label="Trust level"
         value={String(config.trust_level ?? "untrusted")}
@@ -82,5 +86,31 @@ export function GatewayConfigForm({ config, onChange }: ConfigFormProps) {
         help={`Reserved for future content-fencing of upstream responses. Leave at "untrusted" unless you control the upstream.`}
       />
     </>
+  );
+}
+
+// Timeouts edits how long the platform waits to connect and for each call.
+function Timeouts({ config, onChange }: ConfigFormProps) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ConfigField
+        configKey="connect_timeout"
+        label="Connect timeout"
+        help="Initial dial + tool discovery (e.g. 10s, 1m)."
+        value={String(config.connect_timeout ?? "")}
+        onChange={(v) => onChange(update(config, "connect_timeout", v))}
+        placeholder="10s"
+        mono
+      />
+      <ConfigField
+        configKey="call_timeout"
+        label="Call timeout"
+        help="Per-tool-call upstream timeout (e.g. 60s)."
+        value={String(config.call_timeout ?? "")}
+        onChange={(v) => onChange(update(config, "call_timeout", v))}
+        placeholder="60s"
+        mono
+      />
+    </div>
   );
 }

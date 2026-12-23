@@ -184,3 +184,96 @@ func TestRealDB_ContentFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, stamp, got[0].Stamp)
 }
+
+// Which files are hidden, and when what is shown next changes, are read with
+// the database's clock (#3253).
+func TestRealDB_ContentTimes(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	s := New(db)
+	for id, times := range map[string][2]any{
+		"always": {nil, nil}, "later": {"1 hour", nil}, "now": {"-1 hour", "1 hour"}, "over": {nil, "-1 second"}, "early": {"1 hour", "2 hours"},
+	} {
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO resources (id, scope, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email, visible_from, visible_until)
+			VALUES ($1, 'global', 'news/posts', $1 || '.json', $1, 'd', 'application/json', 5, 'k/' || $1, 'mcp://global/' || $1, 'u', 'u@example.com',
+			        now() + $2::interval, now() + $3::interval)`, id, times[0], times[1])
+		require.NoError(t, err)
+	}
+	got, err := s.ContentFiles(ctx, site.Mount{Scope: "global", Folder: "news"})
+	require.NoError(t, err)
+	hidden, next := map[string]bool{}, map[string]float64{}
+	for _, f := range got {
+		hidden[f.Name] = f.Hidden
+		if f.Next != nil {
+			next[f.Name] = f.Next.Sub(f.At).Round(time.Minute).Hours()
+		}
+	}
+	assert.Equal(t, map[string]bool{"always.json": false, "later.json": true, "now.json": false, "over.json": true, "early.json": true}, hidden)
+	assert.Equal(t, map[string]float64{"later.json": 1, "now.json": 1, "early.json": 1}, next)
+
+	_, err = db.ExecContext(ctx, `UPDATE resources SET visible_until = visible_from WHERE id = 'later'`)
+	require.ErrorContains(t, err, "resources_visible_order_check")
+	at, err := s.Now(ctx)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), at, time.Minute)
+}
+
+// An environment keeps when its pages next change, a route counts down to it,
+// and a render that hid a record forgets the picture taken with it.
+func TestRealDB_ARenderKeepsTheNextTimeAndForgetsTheTile(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	s := New(db)
+	st := realSite(ctx, t, s, "timed")
+	realRelease(ctx, t, s, st.ID, 1)
+	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "news", Content: true}}, realOwner))
+	require.NoError(t, s.SetEnvironmentMedia(ctx, site.EnvironmentRef{SiteID: st.ID, Name: site.EnvProd}, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "live", Content: true}}, nil, realOwner))
+	for folder, want := range map[string][]string{"news": {st.ID}, "live": {st.ID}, "news/posts": nil} {
+		got, err := s.ContentSites(ctx, site.Mount{Scope: "global", Folder: folder})
+		require.NoError(t, err)
+		assert.Equal(t, want, got, folder)
+	}
+	next := time.Now().Add(time.Hour).UTC().Truncate(time.Microsecond)
+	require.NoError(t, s.Point(ctx, site.Pointer{SiteID: st.ID, Environment: site.EnvDev, To: 1, Action: site.ActionPublish, Actor: realOwner, Render: site.Rendering{Stamp: "s0", Next: &next}}))
+	_, err := db.ExecContext(ctx, `INSERT INTO site_tiles (site_id, environment, drawn_release, tile_key, attempts) VALUES ($1, 'dev', 1, 'tiles/1', 2)`, st.ID)
+	require.NoError(t, err)
+	tile := func() (key string, attempts int) {
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT tile_key, attempts FROM site_tiles WHERE site_id = $1`, st.ID).Scan(&key, &attempts))
+		return key, attempts
+	}
+	env := func() ContentEnvironment {
+		envs, err := s.ContentEnvironments(ctx)
+		require.NoError(t, err)
+		require.Len(t, envs, 1)
+		return envs[0]
+	}
+	e := env()
+	require.NotNil(t, e.Next)
+	assert.True(t, next.Equal(*e.Next))
+	route, err := s.RouteEnv(ctx, st.Name, site.EnvDev)
+	require.NoError(t, err)
+	assert.WithinDuration(t, next, route.ContentUntil, time.Minute)
+
+	sooner := next.Add(-30 * time.Minute)
+	require.NoError(t, s.SetContentNext(ctx, e, &sooner))
+	assert.True(t, sooner.Equal(*env().Next))
+
+	require.NoError(t, s.SaveRender(ctx, Render{ID: "r1", SiteID: st.ID, State: 1}))
+	ok, err := s.SetRender(ctx, e, site.Rendering{ID: "r1", Stamp: "s1"})
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Nil(t, env().Next)
+	key, _ := tile()
+	assert.Equal(t, "tiles/1", key, "a render that hid nothing leaves the picture")
+	route, err = s.RouteEnv(ctx, st.Name, site.EnvDev)
+	require.NoError(t, err)
+	assert.True(t, route.ContentUntil.IsZero())
+
+	ok, err = s.SetRender(ctx, env(), site.Rendering{Stamp: "s2", Hid: true})
+	require.NoError(t, err)
+	require.True(t, ok)
+	key, attempts := tile()
+	assert.Empty(t, key)
+	assert.Zero(t, attempts)
+}

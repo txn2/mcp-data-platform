@@ -48,19 +48,7 @@ func (*OAuthKindHandler) ParseOAuthConfig(connConfig map[string]any) (connoauth.
 	if cfg.AuthMode != AuthModeOAuth || cfg.OAuth.Grant != OAuthGrantAuthorizationCode {
 		return connoauth.Config{}, errors.New("connection is not configured for authorization_code OAuth")
 	}
-	out := connoauth.Config{
-		Grant:             cfg.OAuth.Grant,
-		AuthorizationURL:  cfg.OAuth.AuthorizationURL,
-		TokenURL:          cfg.OAuth.TokenURL,
-		ClientID:          cfg.OAuth.ClientID,
-		ClientSecret:      cfg.OAuth.ClientSecret,
-		Prompt:            cfg.OAuth.Prompt,
-		EndpointAuthStyle: oauth2AuthStyle(cfg.OAuth.EndpointAuthStyle),
-	}
-	if cfg.OAuth.Scope != "" {
-		out.Scopes = splitScopeString(cfg.OAuth.Scope)
-	}
-	return out, nil
+	return connoauthConfigFor(cfg.OAuth), nil
 }
 
 // AfterConnect rebuilds the connection on the live toolkit so tools

@@ -155,7 +155,7 @@ describe("MapsCard", () => {
 
     mockHooks(undefined, { isLoading: false, error: new Error("down") });
     render(<MapsCard />);
-    expect(screen.getByText("The maps settings could not be read.")).toBeInTheDocument();
+    expect(screen.getByText("These settings could not be loaded")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
     expect(refetch).toHaveBeenCalled();
   });

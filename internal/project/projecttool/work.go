@@ -180,19 +180,26 @@ type batchResult struct {
 	Matches  []workitem.Match `json:"matches,omitempty"`
 }
 
-// workCreate adds one work item, or each of work_items.
+// workCreate adds one work item, or each of work_items. The caller's projects
+// are read once for the call, and every entry is checked against them (#3263).
 func (t *Tool) workCreate(ctx context.Context, a project.Actor, in Input) (any, error) {
 	list, err := entries(in)
 	if err != nil {
 		return nil, err
 	}
-	return t.batch(in, list, func(e Work) (*workitem.Item, error) {
-		return t.Work.CreateItem(ctx, a, workitem.ItemInput{
+	items := make([]workitem.ItemInput, len(list))
+	for i, e := range list {
+		items[i] = workitem.ItemInput{
 			Project: in.Project, Epic: firstOf(e.Epic, in.Epic), Title: e.WorkTitle, Text: deref(e.Text), State: deref(e.State),
 			Assignee: deref(e.Assignee), Due: deref(e.Due), BlockedReason: deref(e.BlockedReason), BlockedBy: deref(e.BlockedBy),
 			Outcome: deref(e.Outcome),
-		})
-	})
+		}
+	}
+	w, err := t.Work.Writing(ctx, a)
+	if err != nil {
+		return t.answers(in, failed(len(list), err))
+	}
+	return t.answers(in, w.CreateItems(ctx, items))
 }
 
 // workUpdate changes one work item, or each of work_items.
@@ -201,35 +208,53 @@ func (t *Tool) workUpdate(ctx context.Context, a project.Actor, in Input) (any, 
 	if err != nil {
 		return nil, err
 	}
-	return t.batch(in, list, func(e Work) (*workitem.Item, error) {
-		c := workitem.ItemChange{
-			Text: e.Text, BaseVersion: e.BaseVersion, State: e.State, BlockedReason: e.BlockedReason, BlockedBy: e.BlockedBy,
-			Outcome: e.Outcome, Assignee: e.Assignee, Due: e.Due, Rank: e.Rank, Before: e.Before, After: e.After,
-		}
-		if e.WorkTitle != "" {
-			c.Title = &e.WorkTitle
-		}
-		if e.Epic != "" {
-			c.Epic = &e.Epic
-		}
-		return t.Work.UpdateItem(ctx, a, e.Ref, in.Project, c)
-	})
+	w, err := t.Work.Writing(ctx, a)
+	if err != nil {
+		return t.answers(in, failed(len(list), err))
+	}
+	out := make([]workitem.Changed, len(list))
+	for i, e := range list {
+		out[i].Item, out[i].Err = w.UpdateItem(ctx, e.Ref, in.Project, itemChange(e))
+	}
+	return t.answers(in, out)
 }
 
-// batch runs fn on each entry: one entry answers as its own call, several
-// answer each entry's result or the reason it was refused.
-func (t *Tool) batch(in Input, list []Work, fn func(Work) (*workitem.Item, error)) (any, error) {
+// itemChange is what one entry of work_update changes.
+func itemChange(e Work) workitem.ItemChange {
+	c := workitem.ItemChange{
+		Text: e.Text, BaseVersion: e.BaseVersion, State: e.State, BlockedReason: e.BlockedReason, BlockedBy: e.BlockedBy,
+		Outcome: e.Outcome, Assignee: e.Assignee, Due: e.Due, Rank: e.Rank, Before: e.Before, After: e.After,
+	}
+	if e.WorkTitle != "" {
+		c.Title = &e.WorkTitle
+	}
+	if e.Epic != "" {
+		c.Epic = &e.Epic
+	}
+	return c
+}
+
+// failed is err as the result of each of n entries.
+func failed(n int, err error) []workitem.Changed {
+	out := make([]workitem.Changed, n)
+	for i := range out {
+		out[i].Err = err
+	}
+	return out
+}
+
+// answers is what each entry came to: one entry answers as its own call,
+// several answer each entry's result or the reason it was refused.
+func (t *Tool) answers(in Input, list []workitem.Changed) (any, error) {
 	if len(in.WorkItems) == 0 {
-		it, err := fn(list[0])
-		return keyed("work_item", t.linked(it), err)
+		return keyed("work_item", t.linked(list[0].Item), list[0].Err)
 	}
 	out := make([]batchResult, 0, len(list))
-	for i, e := range list {
-		it, err := fn(e)
-		r := batchResult{Index: i, WorkItem: it}
-		if err != nil {
-			r.WorkItem, r.Error = nil, Message(err, in.Project)
-			if amb, ok := errors.AsType[*workitem.AmbiguousError](err); ok {
+	for i, c := range list {
+		r := batchResult{Index: i, WorkItem: c.Item}
+		if c.Err != nil {
+			r.WorkItem, r.Error = nil, Message(c.Err, in.Project)
+			if amb, ok := errors.AsType[*workitem.AmbiguousError](c.Err); ok {
 				r.Matches = amb.Matches
 			}
 		}

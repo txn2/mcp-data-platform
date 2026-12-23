@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -63,8 +64,19 @@ func (w *Writer) Copy(
 		Tags: copyTags(to.Tags, src.Tags), Content: content, MIMEType: src.MIMEType, DeclaredMIMEType: src.MIMEType,
 		Metadata: metadata, Index: orElse(to.Index, src.IndexPolicy), IndexByRule: to.Index == "" && !src.IndexPolicyExplicit,
 		Origin: indexpolicy.OriginAgent,
+		// A copy of a file no site shows yet is shown no sooner (#3253).
+		VisibleFrom: writtenTime(src.VisibleFrom), VisibleUntil: writtenTime(src.VisibleUntil),
 	}, claims)
 	return res, 1, err
+}
+
+// writtenTime is a stored time as a writer sends it, nil for none.
+func writtenTime(at *time.Time) *string {
+	if at == nil {
+		return nil
+	}
+	v := at.Format(time.RFC3339Nano)
+	return &v
 }
 
 // copyTarget is the address a copy is filed at, checked before any of the file
