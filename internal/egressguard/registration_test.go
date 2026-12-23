@@ -54,3 +54,34 @@ func TestCheckResolves(t *testing.T) {
 		require.Error(t, g.Check(context.Background(), host), host)
 	}
 }
+
+// An internal name is refused before it is looked up while no private range is
+// allowed, whatever it would resolve to. With one allowed it is looked up, and
+// reaches an address inside that range alone.
+func TestCheckAnInternalName(t *testing.T) {
+	const name = "vault.internal"
+	check := func(answer string, allow ...string) (looked bool, err error) {
+		g, err := New(allow)
+		require.NoError(t, err)
+		g.lookup = func(context.Context, string) ([]netip.Addr, error) {
+			looked = true
+			return []netip.Addr{netip.MustParseAddr(answer)}, nil
+		}
+		err = g.Check(context.Background(), name)
+		return looked, err
+	}
+	refused := func(err error) {
+		t.Helper()
+		blocked, ok := errors.AsType[*BlockedError](err)
+		require.True(t, ok, "%v", err)
+		assert.Equal(t, ClassInternalHostname, blocked.Class)
+	}
+	looked, err := check("8.8.8.8")
+	refused(err)
+	assert.False(t, looked, "the name was looked up")
+
+	_, err = check("10.0.0.7", "10.0.0.0/8")
+	require.NoError(t, err)
+	_, err = check("8.8.8.8", "10.0.0.0/8")
+	refused(err)
+}

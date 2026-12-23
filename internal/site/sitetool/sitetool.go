@@ -296,8 +296,8 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"with public true, or set_domain with public true, opens that one domain to anyone (owner or administrator only; through " +
 	"Approvals where the environment requires approval); a domain is added private otherwise, and set_domain public false makes " +
 	"it private again. ONE HOSTNAME WINS: set_domain primary true marks an environment's canonical domain, and set_domain mode redirect on another " +
-	"(www.example.com, or the bare example.com: either direction) answers it with a permanent redirect to the primary, path and query kept. It belongs " +
-	"to the environment's domains, so it takes effect at once and promote and rollback leave it alone; remove_domain refuses a primary others redirect to. " +
+	"(www.example.com, or the bare example.com: either direction) answers it with a permanent redirect to the primary, path and query kept. It " +
+	"takes effect at once, and promote and rollback leave it alone; remove_domain refuses a primary others redirect to. " +
 	"grant shares: level view with email (a person) or persona (everyone holding it, read on every " +
 	"request) and environments (the environments it opens; none is every one); level manage (internal people only, " +
 	"site-wide) publishes, promotes, rolls back, adds domains and shares. grant with project (a project linked to the site, " +
@@ -315,12 +315,11 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"who_may_release is anyone, which an administrator sets in the portal; a public domain always waits. CONTENT NEVER RELEASES, AN AUTOMATION NEVER RELEASES: " +
 	"posts, products and numbers are files in a resource folder the site mounts (update with media; content true has the site's templates make a " +
 	"page of each record), so saving one shows in seconds. " +
-	"COPIES: create with copy_of (a site you manage) makes a separate site from the files prod serves (or dev, with from) and the same resource folders, each " +
-	"environment's own included; files replaces or adds to them in the same call. Nothing links the two afterwards. Only dev has a release, it is " +
-	"private to you, and not_copied lists the domains, access and applications the original has. A folder you cannot read refuses the copy. " +
+	"COPIES: create with copy_of (a site you manage) makes a separate, private site from what prod serves (or dev, with from); " +
+	"not_copied lists what it lacks. " +
 	"BRANCHES: a branch is a separate site that starts from another site's files, for a redesign that takes weeks while the original goes on " +
 	"being published to. create with branch_of (the original, which you must manage) and from (prod, the default; dev; or empty) starts one, " +
-	"owned by you, with none of the original's access, domains or application. Work in it like any site. branch_check lists what the original " +
+	"owned by you, with none of the original's access, domains or application. branch_check lists what the original " +
 	"changed since (releasing replaces those files with the branch's, so copy what must be kept into the branch first: branch_copy with paths, or all_unchanged, " +
 	"puts the original's version into the branch's dev as one release and refuses a file the branch changed too unless replace is true) and the pages it serves " +
 	"that the branch has no page or redirect for (add a _redirects line for each). release_branch makes the branch's release a release of the " +

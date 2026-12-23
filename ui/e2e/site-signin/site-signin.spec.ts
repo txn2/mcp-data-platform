@@ -138,6 +138,10 @@ test("access panel: the portal grants and revokes with the email out of the path
 
   const del = page.waitForRequest((r) => r.method() === "DELETE" && new URL(r.url()).pathname === accessPath);
   await row.getByRole("button", { name: "Remove" }).click();
+  // Removing someone asks first, naming them (#3550).
+  const question = page.getByRole("dialog");
+  await expect(question).toContainText(`Remove ${email} from`);
+  await question.getByRole("button", { name: "Remove", exact: true }).click();
   expect(new URL((await del).url()).searchParams.get("email")).toBe(email);
   await expect(row).toHaveCount(0);
 });
