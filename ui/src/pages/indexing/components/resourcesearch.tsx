@@ -50,7 +50,7 @@ export function ResourceSearchPanel({
   const note = lastRunText(data);
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]">
         <Count label="Contents" value={c.full.toLocaleString()} hint="Search reads their details and contents" />
         <Count label="Details only" value={c.metadata.toLocaleString()} hint="Search reads their name, description, folder and tags" />
         <Count label="Not indexed" value={c.none.toLocaleString()} hint="Listed in their folders; search finds the folder" />

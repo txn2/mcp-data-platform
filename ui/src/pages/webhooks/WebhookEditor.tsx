@@ -152,7 +152,7 @@ function EditorForm({
  * warnings, and the way on to the source. */
 export function SavedWithWarnings({ warnings, onOpen }: { warnings: string[]; onOpen: () => void }) {
   return (
-    <Alert className="border-amber-500/50 py-3 text-amber-900 dark:text-amber-200">
+    <Alert className="border-warn py-3 text-warn">
       <AlertTriangle />
       <AlertTitle>Saved, with warnings</AlertTitle>
       <AlertDescription>

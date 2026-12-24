@@ -1187,7 +1187,7 @@ POST /api/v1/portal/notifications/read      {"item_id": "<thread, asset, collect
 The unread count and list read the rows themselves, so a reply or a mention
 reaches a person in the portal whether its email was sent, failed, was turned
 off or was never possible (#2512). The Inbox's Notifications tab and the Inbox
-entry in the sidebar carry the count; opening a row, or **Mark all read**,
+entry in the bar carry the count; opening a row, or **Mark all read**,
 marks it read. Opening what a notification is about marks it read too,
 however the person got there: a thread, asset, collection or prompt opened
 from an email's link or anywhere in the portal marks their unread rows about

@@ -81,7 +81,7 @@ export function CatalogSection({
     // this surface instead of stacking as another free-floating bar.
     <div className="rounded-xl border bg-card shadow-sm">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <SubTabBar tabs={SUB_TABS} active={sub} onSelect={selectSub} dense />
+        <SubTabBar tabs={SUB_TABS} active={sub} onSelect={selectSub} />
         <InfoHint label="About this catalog tab">{SUB_TAB_META[sub].description}</InfoHint>
       </div>
       {/* Keyed on the tab, so an entity open on one tab is not carried into

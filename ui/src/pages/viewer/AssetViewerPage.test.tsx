@@ -36,7 +36,7 @@ vi.mock("@/components/AssetViewer", () => ({
 vi.mock("@/components/feedback/FeedbackButton", () => ({ FeedbackButton: () => null }));
 vi.mock("@/components/share/SharedPageLink", () => ({ SharedPageLink: () => null }));
 vi.mock("@/components/library/StarButton", () => ({ StarButton: () => null }));
-vi.mock("@/components/access/RequestAccessPanel", () => ({ NoAccess: () => null }));
+vi.mock("@/pages/gate/ItemNoAccess", () => ({ NoAccess: () => null }));
 // The link layer (#2432) reads the server; it is not under test here.
 vi.mock("@/components/assetmarks/AssetLinkProvider", () => ({
   AssetLinkProvider: ({ children }: { children: React.ReactNode }) => children,

@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { Download, FileAudio, FileVideo } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useState } from "react";
+import { DownloadLink, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
 import { formatBytes } from "@/lib/format";
 
 interface MediaRendererProps {
@@ -10,87 +9,34 @@ interface MediaRendererProps {
   sizeBytes?: number;
 }
 
-/**
- * Audio and video players.
- *
- * Both point the native element straight at the content endpoint rather than
- * loading bytes into the page. That is what makes seeking work: the element
- * issues byte-range requests as the user scrubs, which the content endpoint
- * answers with 206 responses, so jumping to the middle of a long recording does
- * not first download the whole thing.
- *
- * There is deliberately no editing here: the platform stores media, it does
- * not transcode it.
- */
 export function AudioRenderer(props: MediaRendererProps) {
-  return (
-    <MediaFrame {...props} icon={<FileAudio className="h-8 w-8 text-muted-foreground" />} kind="audio" />
-  );
+  return <MediaFrame {...props} kind="audio" />;
 }
 
 export function VideoRenderer(props: MediaRendererProps) {
-  return (
-    <MediaFrame {...props} icon={<FileVideo className="h-8 w-8 text-muted-foreground" />} kind="video" />
-  );
+  return <MediaFrame {...props} kind="video" />;
 }
 
-function MediaFrame({
-  contentUrl,
-  contentType,
-  fileName,
-  sizeBytes,
-  icon,
-  kind,
-}: MediaRendererProps & { icon: React.ReactNode; kind: "audio" | "video" }) {
+/**
+ * A recording in the browser's own player, which has what people know: volume,
+ * speed, captions, a small window. It asks for the part that is played, so a
+ * long one is not fetched whole.
+ */
+function MediaFrame({ contentUrl, fileName, sizeBytes, kind }: MediaRendererProps & { kind: "audio" | "video" }) {
   const [failed, setFailed] = useState(false);
-
+  // A file can fail before the page is drawn, when nobody hears its error event.
+  const failedAlready = useCallback((el: HTMLMediaElement | null) => { if (el?.error) setFailed(true); }, []);
+  const name = fileName || (kind === "audio" ? "Audio" : "Video");
+  const player = { src: contentUrl, controls: true, preload: "metadata", "aria-label": name, onError: () => setFailed(true), ref: failedAlready } as const;
   return (
-    <div className="space-y-2" data-feedback-anchorable>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span>{contentType}</span>
-        {sizeBytes ? <span>· {formatBytes(sizeBytes)}</span> : null}
-        <Button asChild variant="outline" size="xs" className="ml-auto text-foreground">
-          <a href={contentUrl} download={fileName}>
-            <Download />
-            Download
-          </a>
-        </Button>
-      </div>
-
+    <ViewerFrame still name={name} download={<DownloadLink url={contentUrl} name={fileName} short />} foot={sizeBytes ? <span>{formatBytes(sizeBytes)}</span> : undefined} bodyClass="grid place-items-center p-4">
       {failed ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border bg-card p-8 text-center">
-          {icon}
-          <div>
-            <p className="text-sm font-medium">This browser cannot play {contentType}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Download the file to play it in another application.</p>
-          </div>
-        </div>
+        <ViewerSays error title="This browser cannot play it">The file is fine. Another browser, or a player on your computer, may open it.</ViewerSays>
+      ) : kind === "audio" ? (
+        <audio {...player} className="w-full max-w-160"><track kind="captions" /></audio>
       ) : (
-        <div className="rounded-lg border bg-card p-4">
-          {kind === "audio" ? (
-            <audio
-              src={contentUrl}
-              controls
-              preload="metadata"
-              onError={() => setFailed(true)}
-              className="w-full"
-            >
-              <track kind="captions" />
-            </audio>
-          ) : (
-            <video
-              src={contentUrl}
-              controls
-              preload="metadata"
-              onError={() => setFailed(true)}
-              className="mx-auto w-full"
-              style={{ maxHeight: "min(70vh, 640px)" }}
-            >
-              <track kind="captions" />
-            </video>
-          )}
-        </div>
+        <video {...player} className="mx-auto w-full" style={{ maxHeight: "min(65vh, 600px)" }}><track kind="captions" /></video>
       )}
-    </div>
+    </ViewerFrame>
   );
 }

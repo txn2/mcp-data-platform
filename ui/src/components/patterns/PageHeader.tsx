@@ -1,65 +1,100 @@
+import * as React from "react";
 import { ArrowLeft, type LucideIcon } from "lucide-react";
 
-// PageHeader is the one shape a detail view opens with: the way back, where the
-// entity sits, what it is, and what the reader can do to it — in that order, in
-// one place. Page-level actions live in its actions slot so they stop scattering
-// down the page; section-scoped actions belong to their SectionCard instead.
+import { Button } from "@/components/ui/button";
+import { useOwnHeading } from "@/lib/pageHeading";
+
+/** A page above this one. */
+export interface Crumb {
+  label: string;
+  onOpen: () => void;
+}
+
+/**
+ * How the page of one thing begins: where it belongs, its name, how it stands
+ * and what can be done with it. It draws the page's own heading.
+ */
 export function PageHeader({
   backLabel,
   onBack,
+  crumbs = [],
   breadcrumb,
-  icon: Icon,
+  icon,
   title,
   urn,
   subtitle,
+  marks,
   actions,
+  within = false,
 }: {
   backLabel?: string;
   onBack?: () => void;
-  // The location trail (e.g. GlossaryBreadcrumb), rendered between the back
-  // link and the title.
+  crumbs?: Crumb[];
+  /** Where it belongs, for a page that draws that itself. */
   breadcrumb?: React.ReactNode;
   icon?: LucideIcon;
   title: React.ReactNode;
-  // The entity's identity line under the title, rendered monospace.
+  /** What identifies it, letter by letter. */
   urn?: string;
-  // A plain descriptive line under the title (a category, a status).
+  /** How it stands, or what kind of thing it is. */
   subtitle?: React.ReactNode;
+  /** Badges beside the name, which are no part of it. */
+  marks?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Inside another page, which has the main heading itself. */
+  within?: boolean;
 }) {
+  const named = typeof title === "string" ? title : undefined;
   return (
-    <div className="space-y-3">
-      {onBack && (
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" /> {backLabel ?? "Back"}
-        </button>
-      )}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+      {onBack && <BackButton label={backLabel} onBack={onBack} />}
+      {crumbs.length > 0 && <Crumbs crumbs={crumbs} label={named ? `Where ${named} is` : "Where this is"} />}
       {breadcrumb}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          {/* break-words so a long unbroken identifier (a registered table's
-              catalog.schema.table, #1796) wraps inside the header instead of
-              running under the actions beside it. */}
-          <h2 className="flex items-center gap-2 text-lg font-semibold break-words">
-            {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
-            {/* Its own span: a flex row's text is a flex item that will not
-                shrink below its longest word, so a name with no break point
-                held the page open past a phone's width (#2463). */}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
-          </h2>
-          {urn && <p className="break-all font-mono text-xs text-muted-foreground">{urn}</p>}
-          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-50">
+          <Name icon={icon} within={within} marks={marks}>{title}</Name>
+          {urn && <p className="font-mono text-code break-all text-muted-foreground">{urn}</p>}
+          {subtitle && <div className="mt-0.5 text-muted-foreground wrap-anywhere">{subtitle}</div>}
         </div>
-        {/* The actions wrap rather than holding one row: at phone width the
-            widest of these rows (a shared asset's Feedback, Shared badge,
-            Download, Save to My Assets and the sidebar toggle) is wider than
-            the screen, and a group that can neither shrink nor wrap pushed it
-            off the right edge with no way to reach it but panning (#1693). */}
-        {actions && <div data-testid="page-header-actions" className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {/* They go to a line of their own rather than off the screen (#1693). On
+            a phone the main one fills it. */}
+        {actions && <div data-testid="page-header-actions" className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full max-md:*:[span]:flex-1 max-md:*:data-[variant=default]:flex-1 max-md:[&>span>button:first-child]:flex-1">{actions}</div>}
       </div>
     </div>
+  );
+}
+
+function Name({ icon: Icon, within, marks, children }: { icon?: LucideIcon; within: boolean; marks?: React.ReactNode; children: React.ReactNode }) {
+  const Heading = within ? "h2" : PageTitle;
+  const name = (
+    <Heading tabIndex={-1} className="flex items-start gap-2 text-lg font-semibold outline-none">
+      {Icon && <Icon aria-hidden className="mt-1 size-4.5 shrink-0 text-muted-foreground" />}
+      {/* Its own box: what lies in a row does not shrink below its longest
+          word, so a name without a space would push the page wider (#2463). */}
+      <span title={typeof children === "string" ? children : undefined} className="line-clamp-3 min-w-0 wrap-anywhere">{children}</span>
+    </Heading>
+  );
+  return marks ? <div className="flex flex-wrap items-center gap-2">{name}{marks}</div> : name;
+}
+
+function BackButton({ label = "Back", onBack }: { label?: string; onBack: () => void }) {
+  return <Button type="button" variant="ghost" className="-ml-2 w-fit px-2 text-muted-foreground md:h-7" onClick={onBack}><ArrowLeft aria-hidden />{label}</Button>;
+}
+
+function PageTitle(props: React.ComponentProps<"h1">) {
+  useOwnHeading();
+  return <h1 {...props} />;
+}
+
+function Crumbs({ crumbs, label }: { crumbs: Crumb[]; label: string }) {
+  return (
+    <nav aria-label={label} className="flex flex-wrap items-center text-muted-foreground">
+      {crumbs.map((c, i) => (
+        <React.Fragment key={c.label}>
+          {i > 0 && <span aria-hidden className="px-1">/</span>}
+          <Button type="button" variant="link" wrap className="-ml-1 min-w-control justify-start px-1 py-0 md:min-w-0 font-normal text-muted-foreground no-underline hover:underline md:min-h-6.5" onClick={c.onOpen}>{c.label}</Button>
+        </React.Fragment>
+      ))}
+    </nav>
   );
 }

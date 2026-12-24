@@ -1,6 +1,9 @@
 import { useEffect, useRef, useId, useState } from "react";
 import mermaid from "mermaid";
 import DOMPurify from "dompurify";
+import { TriangleAlert } from "lucide-react";
+import { Say, SupportDetails } from "@/components/ui/say";
+import { mistakeIn } from "./mistake";
 
 // The mermaid diagram block lives in its own module because mermaid is the
 // single heaviest dependency the markdown renderer can reach: pulling it into
@@ -154,9 +157,8 @@ function MermaidBlock({ content }: { content: string }) {
 
   if (error) {
     return (
-      <div className="my-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-        <p className="font-medium">Diagram Error</p>
-        <pre className="mt-1 text-xs opacity-75">{error}</pre>
+      <div className="not-prose my-4 rounded-lg border px-4">
+        <Say error small icon={TriangleAlert} title="This diagram could not be drawn" more={<SupportDetails text={error} />}>{mistakeIn(error).replace("the file", "its text")}</Say>
       </div>
     );
   }

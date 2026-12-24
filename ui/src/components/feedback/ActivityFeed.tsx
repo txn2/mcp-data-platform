@@ -104,23 +104,23 @@ function ActivityRow({
             ) : (
               <span className="truncate text-sm font-medium">{item.target_label}</span>
             )}
-            <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="shrink-0 text-xs text-muted-foreground">
               {meta.label}
             </span>
             {needsResolution && (
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Needs resolution" />
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warn" aria-label="Needs resolution" />
             )}
-            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
               {formatRelative(item.last_event_at)}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-sm text-foreground/90">
+          <p className="mt-0.5 truncate text-sm text-soft-foreground">
             {threadHeading(item)}
           </p>
-          <div className="mt-1 flex items-center gap-1.5">
+          <div className="mt-1 flex items-center gap-2 text-xs">
             <ThreadKindBadge kind={item.kind} />
             <ThreadStatusBadge status={item.status} />
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
               {item.author_email}
               {replies > 0 ? ` · ${replies} ${replies === 1 ? "reply" : "replies"}` : ""}
             </span>

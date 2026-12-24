@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FiltersInUse } from "@/components/ui/list-filters";
 import { BottomSheet } from "./BottomSheet";
 
-/** One filter in force, as a chip that clears it. */
+/** One filter in use, with a button that takes it off. */
 export interface ActiveFilter {
   key: string;
   label: string;
@@ -13,8 +14,7 @@ export interface ActiveFilter {
 /**
  * PhoneFilterBar is a list's filter bar on a phone (#2723): the scope and the
  * search stay on screen, every other filter folds behind a Filters button that
- * counts the ones in force, and each one in force shows as a chip that clears
- * it. The ordering and the layout toggle stay beside the button.
+ * counts the ones in use, and each one in use can be taken off below it. The ordering and the layout toggle stay beside the button.
  */
 export function PhoneFilterBar({
   scope,
@@ -39,16 +39,17 @@ export function PhoneFilterBar({
   showLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex flex-col gap-2.5" data-testid="phone-filter-bar">
       {scope && (
-        <div className="[&_[role=tablist]]:grid [&_[role=tablist]]:h-11 [&_[role=tablist]]:w-full [&_[role=tablist]]:grid-cols-3">
+        <div className="[&_[role=tab]]:min-w-0 [&_[role=tablist]]:grid [&_[role=tablist]]:w-full [&_[role=tablist]]:auto-cols-fr [&_[role=tablist]]:grid-flow-col">
           {scope}
         </div>
       )}
       <div className="[&>*]:w-full">{search}</div>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" className="h-11 min-w-0 flex-1" onClick={() => setOpen(true)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button ref={button} type="button" variant="outline" className="h-11 min-w-fit flex-1" onClick={() => setOpen(true)}>
           <SlidersHorizontal />
           Filters
           {active.length > 0 && (
@@ -61,20 +62,10 @@ export function PhoneFilterBar({
         {view}
       </div>
       {active.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Filters in force">
-          {active.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={f.onClear}
-              className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border bg-muted/40 px-2.5 text-xs"
-            >
-              <span className="truncate">{f.label}</span>
-              <X className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="sr-only">Clear</span>
-            </button>
-          ))}
-        </div>
+        <FiltersInUse
+          items={active.map((f) => ({ id: f.key, label: f.label, onRemove: f.onClear }))}
+          onEmpty={() => button.current?.focus()}
+        />
       )}
       {action}
       <BottomSheet

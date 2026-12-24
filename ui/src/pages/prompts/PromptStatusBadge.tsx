@@ -13,7 +13,7 @@ export function PromptStatusBadge({ status }: { status?: string }) {
   return (
     <Badge
       variant={STATUS_VARIANTS[status] ?? STATUS_VARIANTS.draft}
-      className="text-[11px] capitalize"
+      className="text-xs capitalize"
     >
       {status}
     </Badge>

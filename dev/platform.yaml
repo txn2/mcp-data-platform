@@ -71,7 +71,7 @@ server:
 
 auth:
   # OIDC + browser_session enabled in dev so the login screen shows
-  # the "Sign in with OIDC" button and operators can exercise the
+  # the "Sign in with your work account" button and operators can exercise the
   # full Keycloak flow. Realm + clients + test users are pre-seeded
   # from dev/keycloak-realm.json at first Keycloak boot.
   oidc:

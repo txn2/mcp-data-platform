@@ -1,14 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  useMentionCandidates,
-  useMentionEligibility,
-  type MentionCandidate,
-} from "@/api/portal/hooks";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useMentionCandidates, useMentionEligibility, type MentionCandidate } from "@/api/portal/hooks";
 import type { FeedbackTarget } from "@/api/portal/types";
-import { activeMentionQuery, replaceMentionQuery, scanMentions } from "@/lib/mentions";
+import { Button } from "@/components/ui/button";
+import { FormatBar, MESSAGE_MAX_HEIGHT, MessageBox, type NamedPerson } from "@/components/ui/discussion";
+import { showNumber } from "@/lib/quantity";
+import { scanMentions } from "@/lib/mentions";
 import { useAuthStore } from "@/stores/auth";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { CommentBody } from "./CommentBody";
 
 interface Props {
@@ -19,285 +16,111 @@ interface Props {
   rows?: number;
   required?: boolean;
   className?: string;
+  /** Adds the formatting buttons and Preview under the box. */
+  tools?: boolean;
+  /** Ctrl or Command with Enter. Without it, the form around the box is sent. */
+  onSend?: () => void;
   "aria-label"?: string;
 }
 
-// The composer grows with its body to this height, then scrolls (#2513).
-export const COMPOSER_MAX_HEIGHT_PX = 320;
+/** The composer grows with its text to this height, then scrolls (#2513). */
+export const COMPOSER_MAX_HEIGHT_PX = MESSAGE_MAX_HEIGHT;
 
-// useGrowWithContent sizes a textarea to its content, from the height its rows
-// give it up to COMPOSER_MAX_HEIGHT_PX, past which the box scrolls.
-function useGrowWithContent(ref: React.RefObject<HTMLTextAreaElement | null>, value: string) {
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // Back to the rows height first, so the box shrinks when text is removed.
-    el.style.height = "auto";
-    const borders = el.offsetHeight - el.clientHeight;
-    const wanted = el.scrollHeight + borders;
-    if (wanted <= borders) return; // not laid out (hidden, or no layout engine)
-    el.style.height = `${Math.min(wanted, COMPOSER_MAX_HEIGHT_PX)}px`;
-    el.style.overflowY = wanted > COMPOSER_MAX_HEIGHT_PX ? "auto" : "hidden";
-  }, [ref, value]);
-}
+/** The most characters a message can have. */
+export const LONGEST_MESSAGE = 10_000;
+/** From here on, the count is shown. */
+const NEARLY = 8_000;
 
-// isSendKey reports Cmd+Enter or Ctrl+Enter, which sends the message; Enter
-// alone is a new line.
-function isSendKey(e: React.KeyboardEvent): boolean {
-  return e.key === "Enter" && (e.metaKey || e.ctrlKey);
-}
-
-function candidateName(c: MentionCandidate): string {
-  return [c.first_name, c.last_name].filter(Boolean).join(" ");
-}
+const candidateName = (c: MentionCandidate) => [c.first_name, c.last_name].filter(Boolean).join(" ");
+const toPerson = (c: MentionCandidate): NamedPerson => ({ email: c.email, name: candidateName(c) || undefined, note: c.confirmed ? undefined : "not signed in yet" });
 
 /**
- * DeliveryHint states who this comment will actually reach, before it is sent.
- * Someone the item is not shared with by email cannot be notified, and saying
- * so while the author is still typing is the difference between a mention that
- * quietly goes nowhere and one they can fix.
+ * DeliveryHint says who the message will reach before it is sent. Someone the
+ * item is not shared with by email gets no notification, and a person can only
+ * fix that while still writing.
  */
 function DeliveryHint({ willNotify, unreachable }: { willNotify: string[]; unreachable: string[] }) {
   return (
     <>
-      {willNotify.length > 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">Notifying {willNotify.join(", ")}</p>
-      )}
+      {willNotify.length > 0 && <p className="text-xs text-muted-foreground wrap-anywhere">Notifying {willNotify.join(", ")}</p>}
       {unreachable.length > 0 && (
-        <p className="mt-1 text-xs text-amber-600 dark:text-amber-500">
-          {unreachable.join(", ")} {unreachable.length === 1 ? "is" : "are"} not among the people
-          this item is shared with by email, so they will not be notified. Share it with them
-          first.
+        <p className="text-xs text-warn wrap-anywhere">
+          {unreachable.join(", ")} {unreachable.length === 1 ? "is" : "are"} not among the people this item is shared with by email,
+          so they will not be notified. Share it with them first.
         </p>
       )}
     </>
   );
 }
 
-/**
- * MentionTextarea is the comment composer: a plain textarea that opens a
- * type-ahead when the caret sits in an "@..." token, and inserts the chosen
- * person as @local(domain).
- *
- * The suggestions are the people who can open the thread's target, so the
- * composer only offers mentions that will actually be delivered. A hand-typed
- * name outside that set is left alone -- it posts as ordinary text and notifies
- * nobody -- and the hint below the box says so before the comment is sent. The
- * author's own address is excluded from both: you cannot notify yourself, and
- * saying you lack access to your own item would be false.
- *
- * It is the one composer for a new thread and a reply (#2513): at least
- * `rows` lines high, growing with its body to a cap and then scrolling, full
- * width, and Cmd/Ctrl+Enter submits the form it sits in while Enter is a new
- * line.
- */
-export function MentionTextarea({
-  target,
-  value,
-  onChange,
-  placeholder,
-  rows = 4,
-  required,
-  className,
-  "aria-label": ariaLabel,
-}: Props) {
-  const me = useAuthStore((s) => s.user);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<ReturnType<typeof activeMentionQuery>>(null);
-  const [debounced, setDebounced] = useState("");
-  const [highlight, setHighlight] = useState(0);
-  // Pending caret position after an insertion; applied once React has painted
-  // the new value, otherwise the browser drops the caret at the end.
-  const [pendingCaret, setPendingCaret] = useState<number | null>(null);
-  // previewing shows the body as it will read once posted (#2214): Markdown,
-  // with the mentions that will be delivered as chips.
-  const [previewing, setPreviewing] = useState(false);
-
-  useGrowWithContent(textareaRef, value);
-
+/** The people who can be named on a target, looked up once the typing pauses. */
+function useNamed(target: FeedbackTarget) {
+  const [query, setQuery] = useState<string | null>(null);
+  const [asked, setAsked] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(active?.query.trim() ?? ""), 150);
+    const t = setTimeout(() => setAsked(query ?? ""), 150);
     return () => clearTimeout(t);
-  }, [active]);
+  }, [query]);
+  const { data } = useMentionCandidates(target, asked, query !== null);
+  return { people: query === null ? [] : (data?.candidates ?? []).map(toPerson), onNaming: setQuery };
+}
 
-  const { data } = useMentionCandidates(target, debounced, active !== null);
-  const suggestions = data?.candidates ?? [];
-  const open = active !== null && suggestions.length > 0;
+/** Who a message reaches. Naming yourself notifies nobody, so it is not reported on. */
+function useReached(target: FeedbackTarget, value: string) {
+  const mine = useAuthStore((s) => s.user?.email ?? "").toLowerCase();
+  const named = scanMentions(value).map((m) => m.email).filter((email) => email !== mine);
+  const reached = useMentionEligibility(target, named);
+  return { willNotify: named.filter((e) => reached[e] === true), unreachable: named.filter((e) => reached[e] === false) };
+}
 
-  useEffect(() => setHighlight(0), [debounced, data]);
-
-  useEffect(() => {
-    if (pendingCaret === null) return;
-    textareaRef.current?.setSelectionRange(pendingCaret, pendingCaret);
-    setPendingCaret(null);
-  }, [pendingCaret, value]);
-
-  // Close the picker on a click outside the composer.
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setActive(null);
-    };
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, [open]);
-
-  const syncTrigger = (text: string, caret: number) => setActive(activeMentionQuery(text, caret));
-
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    onChange(e.target.value);
-    syncTrigger(e.target.value, e.target.selectionStart ?? e.target.value.length);
+/**
+ * MentionTextarea is where every feedback message is written. An @ offers the
+ * people who can open the thread's target, so that whoever is offered is also
+ * told. A name typed by hand that is not among them is posted as text, and the
+ * line under the box says so.
+ */
+export function MentionTextarea({ target, value, onChange, placeholder, rows = 4, required, className, tools = false, onSend, "aria-label": label = "Message" }: Props) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const naming = useNamed(target);
+  const reached = useReached(target, value);
+  const [wanted, setWanted] = useState(false);
+  // Once it is sent there is nothing to preview.
+  const previewing = wanted && value.trim() !== "";
+  if (wanted && !previewing) setWanted(false);
+  const preview = (on: boolean) => {
+    setWanted(on);
+    if (!on) requestAnimationFrame(() => area.current?.focus());
   };
-
-  const select = (candidate: MentionCandidate) => {
-    if (!active) return;
-    const next = replaceMentionQuery(value, active, candidate.email);
-    onChange(next.text);
-    setActive(null);
-    setPendingCaret(next.caret);
-    textareaRef.current?.focus();
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSendKey(e)) {
-      e.preventDefault();
-      setActive(null);
-      e.currentTarget.form?.requestSubmit();
-      return;
-    }
-    if (!open) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setHighlight((h) => Math.min(h + 1, suggestions.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlight((h) => Math.max(h - 1, 0));
-    } else if (e.key === "Enter" || e.key === "Tab") {
-      e.preventDefault();
-      select(suggestions[highlight]!);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setActive(null);
-    }
-  };
-
-  // A mention of yourself notifies nobody: the write path drops it before the
-  // audience lookup, so it is neither checked nor reported on here.
-  const myEmail = (me?.email ?? "").toLowerCase();
-  const mentioned = scanMentions(value).filter((m) => m.email !== myEmail);
-  const eligibility = useMentionEligibility(
-    target,
-    mentioned.map((m) => m.email),
-  );
-  const willNotify = mentioned.filter((m) => eligibility[m.email] === true).map((m) => m.email);
-  const unreachable = mentioned.filter((m) => eligibility[m.email] === false).map((m) => m.email);
-
   return (
-    <div ref={containerRef} className="relative">
-      <ComposerView
-        previewing={previewing}
-        onPreview={(on) => {
-          if (on) setActive(null);
-          setPreviewing(on);
-        }}
-        body={value}
-        mentions={willNotify}
-      />
-      <Textarea
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
+      {previewing && <div className="min-h-16 rounded-md border px-3 py-2" data-testid="comment-preview"><CommentBody body={value} mentions={reached.willNotify} /></div>}
+      <MessageBox
+        areaRef={area}
         hidden={previewing}
-        ref={textareaRef}
-        aria-label={ariaLabel}
+        label={label}
         value={value}
+        onChange={onChange}
         rows={rows}
+        max={LONGEST_MESSAGE}
         required={required}
         placeholder={placeholder}
-        onChange={handleChange}
-        onKeyDown={onKeyDown}
-        onKeyUp={(e) => syncTrigger(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
-        onClick={(e) => syncTrigger(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
-        onBlur={() => setPendingCaret(null)}
-        // ui/textarea sizes to its content by CSS, which ignores `rows` as a
-        // floor and has no cap; the composer sizes itself instead
-        // (useGrowWithContent), from `rows` up to COMPOSER_MAX_HEIGHT_PX.
-        className={cn("field-sizing-fixed min-h-0 w-full resize-none py-1.5 text-sm", className)}
+        naming={naming}
+        onSend={onSend}
+        className={className}
       />
-      {open && (
-        <ul
-          role="listbox"
-          aria-label="Mention a teammate"
-          className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover shadow-md"
-        >
-          {suggestions.map((c, i) => (
-            <li key={c.email}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={i === highlight}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => select(c)}
-                onMouseEnter={() => setHighlight(i)}
-                className={cn(
-                  "flex w-full items-baseline gap-2 px-2 py-1.5 text-left text-sm",
-                  i === highlight && "bg-accent",
-                )}
-              >
-                <span className="font-medium">{candidateName(c) || c.email}</span>
-                {candidateName(c) && (
-                  <span className="truncate text-xs text-muted-foreground">{c.email}</span>
-                )}
-                {!c.confirmed && (
-                  <span className="ml-auto shrink-0 text-[10px] uppercase text-muted-foreground">
-                    not signed in yet
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <DeliveryHint willNotify={willNotify} unreachable={unreachable} />
+      {tools && <Tools area={area} value={value} onChange={onChange} previewing={previewing} onPreview={preview} />}
+      {value.length > NEARLY && <p className="text-right text-xs text-muted-foreground tabular-nums">{showNumber(value.length)} of {showNumber(LONGEST_MESSAGE)}</p>}
+      <DeliveryHint {...reached} />
     </div>
   );
 }
 
-/**
- * ComposerView is the Write/Preview switch above the composer and, while
- * previewing, the body as it will read once posted (#2214): Markdown, with the
- * mentions that will be delivered as chips.
- */
-function ComposerView({
-  previewing,
-  onPreview,
-  body,
-  mentions,
-}: {
-  previewing: boolean;
-  onPreview: (on: boolean) => void;
-  body: string;
-  mentions: string[];
-}) {
-  const tab = (on: boolean) =>
-    cn("rounded px-1.5 py-0.5 text-xs", previewing === on ? "bg-accent font-medium" : "text-muted-foreground");
+/** The formatting, and seeing the message as it will read. */
+function Tools({ area, value, onChange, previewing, onPreview }: { area: RefObject<HTMLTextAreaElement | null>; value: string; onChange: (value: string) => void; previewing: boolean; onPreview: (on: boolean) => void }) {
   return (
-    <>
-      <div className="mb-1 flex gap-1" role="group" aria-label="Composer view">
-        <button type="button" aria-pressed={!previewing} onClick={() => onPreview(false)} className={tab(false)}>
-          Write
-        </button>
-        <button type="button" aria-pressed={previewing} onClick={() => onPreview(true)} className={tab(true)}>
-          Preview
-        </button>
-      </div>
-      {previewing && (
-        <div className="min-h-16 rounded-md border px-3 py-1.5 text-sm" data-testid="comment-preview">
-          {body.trim() ? (
-            <CommentBody body={body} mentions={mentions} />
-          ) : (
-            <p className="text-xs text-muted-foreground">Nothing to preview.</p>
-          )}
-        </div>
-      )}
-    </>
+    <div className="flex flex-wrap items-center justify-between gap-1">
+      {previewing ? <span /> : <FormatBar area={area} value={value} onChange={onChange} names />}
+      {value.trim() && <Button type="button" variant="ghost" className="text-link" onClick={() => onPreview(!previewing)}>{previewing ? "Keep writing" : "Preview"}</Button>}
+    </div>
   );
 }

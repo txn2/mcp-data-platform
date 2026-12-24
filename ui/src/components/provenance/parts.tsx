@@ -86,7 +86,7 @@ export function CopyButton({ text, label, caption = "Copy" }: { text: string; la
     >
       {copied ? (
         <>
-          <Check className="text-emerald-600 dark:text-emerald-400" />
+          <Check className="text-ok" />
           Copied
         </>
       ) : (

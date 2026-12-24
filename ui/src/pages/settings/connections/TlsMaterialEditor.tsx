@@ -32,7 +32,7 @@ export function TLSMaterialEditor({
         <span className="flex items-center gap-2">
           TLS / mTLS
           {isMTLSMode && (
-            <Badge variant="info">required for auth_mode: mtls</Badge>
+            <Badge variant="secondary">required for auth_mode: mtls</Badge>
           )}
         </span>
       }

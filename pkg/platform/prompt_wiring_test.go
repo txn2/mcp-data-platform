@@ -131,7 +131,7 @@ func (*wiringEmbedder) Dimension() int { return 4 }
 func (*wiringEmbedder) Kind() string   { return "stub" }
 
 // TestBindPromptCollaborators_WiresEmbedderAndShareStore is the assembled-system
-// proof (CLAUDE.md rule 5) that finalizeSetup's binding actually connects the
+// proof that finalizeSetup's binding actually connects the
 // Platform's embedding provider and portal share store into the prompt layer:
 // the collaborators are observed reaching the layer through its own public
 // serving surfaces, not asserted on a hand-built Handle. It exercises the real

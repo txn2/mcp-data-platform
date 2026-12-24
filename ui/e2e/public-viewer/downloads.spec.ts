@@ -87,16 +87,16 @@ async function downloadFrom(page: Page, selector: string) {
 }
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto("/portal/");
+  await page.goto("/portal/?login=api_key");
   const nav = page.locator("nav");
-  const apiKey = page.locator('input[placeholder="X-API-Key"]');
+  const apiKey = page.getByLabel("Access key", { exact: true });
   const which = await Promise.race([
     nav.waitFor({ state: "visible", timeout: 30_000 }).then(() => "nav" as const),
     apiKey.waitFor({ state: "visible", timeout: 30_000 }).then(() => "login" as const),
   ]);
   if (which === "login") {
     await apiKey.fill(KEY);
-    await page.getByRole("button", { name: /Sign in with API key/i }).click();
+    await page.getByRole("button", { name: "Sign in with the key" }).click();
     await nav.waitFor({ state: "visible", timeout: 30_000 });
   }
 }

@@ -52,7 +52,7 @@ function ChannelPosts({ posts }: { posts: RunPost[] }) {
             </span>
           )}
           {(p.opted_out ?? 0) > 0 && (
-            <span className="text-amber-700 dark:text-amber-400" data-testid="run-post-opted-out">
+            <span className="text-warn" data-testid="run-post-opted-out">
               {optedOutText(p.opted_out ?? 0, p.deliveries)}
             </span>
           )}
@@ -84,7 +84,7 @@ function ReplyToLine({ post }: { post: RunPost }) {
       ? `Sent with the channel's Reply-To, ${post.reply_to}.`
       : "Replies go to the platform's sender address.";
     return (
-      <span className="basis-full text-amber-700 dark:text-amber-400" data-testid="run-post-reply-to-refused">
+      <span className="basis-full text-warn" data-testid="run-post-reply-to-refused">
         The script&apos;s reply_to {post.reply_to_refused}, so it was not used. {fallback}
       </span>
     );

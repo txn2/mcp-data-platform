@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { useAuthStore } from "./auth";
 
 describe("loginOIDC return_to capture (#710)", () => {
@@ -133,10 +133,10 @@ describe("checkSession access denial (403)", () => {
 
   // An API key that authenticates but maps to no persona is a valid credential,
   // so the message must not blame the key.
-  it("reports a persona problem, not a bad key, when loginApiKey gets 403", async () => {
+  it("reports missing access, not a bad key, when loginApiKey gets 403", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(respond(403, {}));
 
-    await expect(useAuthStore.getState().loginApiKey("k")).rejects.toThrow(/persona/);
+    await expect(useAuthStore.getState().loginApiKey("k")).rejects.toThrow(/^The key is right, but nobody has given it access yet/);
   });
 
   it("keeps a stored key that authenticates but maps to no persona", async () => {
@@ -205,5 +205,109 @@ describe("logout (#2499)", () => {
     expect(useAuthStore.getState().user).toBeNull();
     expect(useAuthStore.getState().apiKey).toBe("");
     expect(sessionStorage.getItem("mcp-portal-api-key")).toBeNull();
+  });
+
+  it("forgets what was searched lately in this browser", () => {
+    localStorage.setItem("portal-searched", JSON.stringify({ who: "u1", words: ["salaries"] }));
+    useAuthStore.setState({ user: user as never, authMethod: "apikey", apiKey: "k" });
+    captureHref();
+    useAuthStore.getState().logout();
+    expect(localStorage.getItem("portal-searched")).toBeNull();
+  });
+});
+
+describe("a session that ends while a page is open (#3290)", () => {
+  const user = { user_id: "u1", email: "a@example.com", roles: [], is_admin: false, csrf_token: "new" };
+  const originalLocation = window.location;
+  let reload: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/", search: "", hash: "", reload } });
+    useAuthStore.setState({ user, authMethod: "cookie", csrfToken: "old", loading: false, sessionExpired: false });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    useAuthStore.setState({ user: null, authMethod: null, apiKey: "", csrfToken: "", loading: true, sessionExpired: false, accessDenied: false, deniedEmail: "" });
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  const me = (status: number, body: unknown = {}) => vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status }));
+
+  it("keeps the person of a cookie session, and drops the one of an API key", () => {
+    useAuthStore.getState().expireSession();
+    expect(useAuthStore.getState()).toMatchObject({ user, sessionExpired: true, loading: false });
+
+    sessionStorage.setItem("mcp-portal-api-key", "k");
+    useAuthStore.setState({ authMethod: "apikey", apiKey: "k", sessionExpired: false });
+    useAuthStore.getState().expireSession();
+    expect(useAuthStore.getState()).toMatchObject({ user: null, apiKey: "", sessionExpired: true });
+    expect(sessionStorage.getItem("mcp-portal-api-key")).toBeNull();
+  });
+
+  it("goes on for the same person, with the new session's token", async () => {
+    useAuthStore.getState().expireSession();
+    me(200, user);
+    await useAuthStore.getState().resume();
+    expect(useAuthStore.getState()).toMatchObject({ user: { user_id: "u1" }, sessionExpired: false, csrfToken: "new" });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another person", 200, { ...user, user_id: "u2" }],
+    ["an account without access", 403, { email: "b@example.com" }],
+  ])("clears the page at once and loads it again for %s", async (_, status, body) => {
+    useAuthStore.getState().expireSession();
+    me(status, body);
+    await useAuthStore.getState().resume();
+    expect(useAuthStore.getState()).toMatchObject({ user: null, csrfToken: "", loading: true });
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it("waits, without `loading`, while they are still signed out or nobody answers", async () => {
+    useAuthStore.getState().expireSession();
+    const seen: boolean[] = [];
+    const stop = useAuthStore.subscribe((s) => seen.push(s.loading));
+    const fetched = me(401);
+    await useAuthStore.getState().resume();
+    fetched.mockRejectedValue(new TypeError("Failed to fetch"));
+    await useAuthStore.getState().resume();
+    stop();
+    expect(seen).not.toContain(true);
+    expect(useAuthStore.getState()).toMatchObject({ user, sessionExpired: true });
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("a check that got no answer about the caller", () => {
+  afterEach(() => {
+    useAuthStore.setState({ user: null, authMethod: null, loading: true, problem: "" });
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it.each([[502, "down"], [503, "down"], [500, "failed"], [401, ""]])("says %i is %j", async (status, problem) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status }));
+    await useAuthStore.getState().checkSession();
+    expect(useAuthStore.getState().problem).toBe(problem);
+  });
+
+  it("says a portal that cannot be reached is down", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    await useAuthStore.getState().checkSession();
+    expect(useAuthStore.getState().problem).toBe("down");
+  });
+
+  it("never repeats a typed key in its reason, nor sends one that no header can hold", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("bad header value: secret-key"));
+    const reasons: string[] = [];
+    for (const key of ["secret-key", "secret\nkey", "secret-\u6f22"]) {
+      await useAuthStore.getState().loginApiKey(key).catch((e: Error) => reasons.push(e.message));
+    }
+    expect(reasons).toHaveLength(3);
+    expect(reasons.join(" ")).not.toContain("secret");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.length).toBe(0);
   });
 });

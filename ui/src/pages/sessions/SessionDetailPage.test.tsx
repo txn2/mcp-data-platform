@@ -150,7 +150,7 @@ describe("a session opened", () => {
     fireEvent.click(screen.getByText("OK"));
     // The drawer renders the event's own detail, which the timeline row does
     // not carry: its parameters.
-    expect(screen.getByText("Parameters")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What was sent" })).toBeTruthy();
   });
 
   it("goes back to the list", () => {

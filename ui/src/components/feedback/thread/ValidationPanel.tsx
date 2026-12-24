@@ -1,69 +1,48 @@
 import { useState } from "react";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { Check } from "lucide-react";
 import { useRespondValidation } from "@/api/portal/hooks";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { TextAreaField } from "@/components/ui/text-field";
+import { Note } from "@/components/ui/say";
+import { Sheet } from "@/components/ui/sheet";
+import { whyNot } from "@/lib/discussion";
 
-// ValidationPanel is the feedback author's answer to a resolution (#603): they
-// confirm it, or they dispute it with a reason that re-opens the thread. It is
-// rendered only for the author of a thread whose validation is pending, so the
-// panel's presence is itself the request.
-export function ValidationPanel({ threadId }: { threadId: string }) {
-  const respondValidation = useRespondValidation();
-  const [disputeReason, setDisputeReason] = useState("");
-
-  const respond = (result: "validated" | "disputed") =>
-    respondValidation.mutate({
-      threadId,
-      result,
-      reason: result === "disputed" ? disputeReason.trim() : undefined,
-    });
-
-  // Not an `Alert`: that hard-codes `role="alert"`, which would put the reason
-  // box and both buttons inside an assertive live region, and its title line is
-  // clamped to one line — the request wraps to two in a drawer this narrow.
+/**
+ * ValidationPanel asks whoever raised the feedback if it is fixed (#603). A no
+ * asks what is still wrong, and opens the thread again.
+ */
+export function ValidationPanel({ threadId, askedBy }: { threadId: string; /** Who says that it is fixed. */ askedBy?: string }) {
+  const respond = useRespondValidation();
+  const [asking, setAsking] = useState(false);
+  const failed = respond.isError ? `It was not sent: ${whyNot(respond.error)}` : "";
   return (
-    <div className="border-b border-amber-500/30 bg-amber-500/5 p-3">
-      <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-300">
-        Your validation was requested: is this resolved correctly?
-      </p>
-      <Textarea
-        value={disputeReason}
-        onChange={(e) => setDisputeReason(e.target.value)}
-        rows={2}
-        placeholder="Reason (required to dispute)…"
-        aria-label="Dispute reason"
-        // The panel behind it is tinted amber, so the field takes the opaque
-        // card surface rather than inheriting the tint. `dark:` is repeated
-        // because ui/textarea's own `dark:bg-input/30` would otherwise win the
-        // cascade and let the amber back through in dark mode.
-        className="field-sizing-fixed min-h-0 w-full resize-y bg-card py-1.5 text-xs dark:bg-card"
-      />
-      <div className="mt-2 flex gap-2">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => respond("validated")}
-          disabled={respondValidation.isPending}
-          className="bg-emerald-600 text-xs text-white hover:bg-emerald-700"
-        >
-          <CheckCircle2 /> Validate
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => respond("disputed")}
-          disabled={respondValidation.isPending || !disputeReason.trim()}
-          className="border-destructive/40 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-          title={!disputeReason.trim() ? "Add a reason to dispute" : "Dispute and re-open"}
-        >
-          <XCircle /> Dispute
-        </Button>
+    <Note title="Is this fixed?">
+      {askedBy && <p>{askedBy} says it is.</p>}
+      {failed && !asking && <p role="alert" className="mt-1 text-destructive">{failed}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button type="button" disabled={respond.isPending} onClick={() => respond.mutate({ threadId, result: "validated", reason: undefined })}><Check aria-hidden />Yes, it is fixed</Button>
+        <Button type="button" variant="outline" disabled={respond.isPending} onClick={() => setAsking(true)}>No, still wrong</Button>
       </div>
-      {respondValidation.isError && (
-        <p className="mt-1 text-xs text-destructive">Failed to record your response.</p>
-      )}
-    </div>
+      {asking && <StillWrong busy={respond.isPending} failed={failed} onClose={() => setAsking(false)} onSend={(reason) => respond.mutate({ threadId, result: "disputed", reason })} />}
+    </Note>
+  );
+}
+
+function StillWrong({ busy, failed, onClose, onSend }: { busy: boolean; failed: string; onClose: () => void; onSend: (reason: string) => void }) {
+  const [reason, setReason] = useState("");
+  return (
+    <Sheet
+      open
+      kind="small"
+      title="What is still wrong?"
+      dirty={reason.trim() !== ""}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => reason.trim() && onSend(reason.trim())}
+      failure={failed}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Sending…"}>Send</Button></>}
+    >
+      <TextAreaField label="What is still wrong" help="The owner sees this, and the thread opens again." required value={reason} onChange={setReason} max={10_000} />
+    </Sheet>
   );
 }

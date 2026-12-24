@@ -9,13 +9,13 @@ import { Badge } from "@/components/ui/badge";
 export function BuiltinBadge({ vendor }: { vendor?: string }) {
   if (vendor) {
     return (
-      <Badge variant="info" title={`From ${vendor}, through its API catalog; read-only.`}>
+      <Badge variant="secondary" title={`From ${vendor}, through its API catalog; read-only.`}>
         {vendor}
       </Badge>
     );
   }
   return (
-    <Badge variant="info" title="Shipped with the platform and updated by release; read-only.">
+    <Badge variant="secondary" title="Shipped with the platform and updated by release; read-only.">
       Built-in
     </Badge>
   );

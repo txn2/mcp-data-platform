@@ -1,11 +1,13 @@
-import { ChevronDown, ChevronsUpDown, ChevronUp } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { TableHead } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-// SortableHead is a `ui/table` column header that sorts on click: the label,
-// the current direction when this is the sorted column, and the neutral
-// up/down affordance when it is not. Every sortable table states its ordering
-// this way so a header's meaning does not change from list to list.
+/**
+ * A column heading that puts the table in that order when it is pressed, and
+ * the other way round when it is pressed again. The arrow stands only at the
+ * column the table is ordered by.
+ */
 export function SortableHead<K extends string>({
   label,
   sortKey,
@@ -13,39 +15,42 @@ export function SortableHead<K extends string>({
   sortDir,
   onSort,
   className,
+  style,
 }: {
   label: string;
   sortKey: K;
   // null when nothing is sorted yet. A caller must not stand a sentinel string
   // in for that: a table whose keys are data (a CSV's own column names) can
-  // hold any string, including "", and the sentinel would then mark a real
-  // column as sorted.
+  // hold any string, including "".
   sortBy: K | null;
   sortDir: "asc" | "desc";
-  // Omitted when this list cannot be reordered right now — a relevance search
-  // ranks its rows, so a header that still offered to sort them would be
-  // claiming an ordering the rows do not have. The column then reads as a
-  // plain header rather than a dead affordance.
+  // Left out when the table cannot be reordered now, such as while the best
+  // match is first. The heading is then plain text.
   onSort?: (key: K) => void;
   className?: string;
+  style?: React.CSSProperties;
 }) {
-  if (!onSort) {
-    return <TableHead className={cn("text-muted-foreground", className)}>{label}</TableHead>;
-  }
+  if (!onSort) return <TableHead className={className} style={style}>{label}</TableHead>;
   const active = sortBy === sortKey;
-  const Chevron = active ? (sortDir === "asc" ? ChevronUp : ChevronDown) : ChevronsUpDown;
+  const ascending = sortDir === "asc";
+  const Arrow = ascending ? ArrowUp : ArrowDown;
+  const sorted = ascending ? "ascending" : "descending";
   return (
-    <TableHead
-      onClick={() => onSort(sortKey)}
-      className={cn(
-        "cursor-pointer text-muted-foreground select-none hover:bg-muted/80",
-        className,
-      )}
-    >
-      <span className="inline-flex items-center gap-1">
+    <TableHead aria-sort={active ? sorted : "none"} className={cn("py-0", className)} style={style}>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => onSort(sortKey)}
+        className={cn(
+          // The heading keeps the padding its page gives the column, so the words stand over the values.
+          "-mx-1.5 h-11 w-[calc(100%+0.75rem)] justify-start gap-1 rounded-none border-0 px-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 md:h-9",
+          active && "font-semibold text-foreground",
+          className?.includes("text-right") && "justify-end",
+        )}
+      >
         {label}
-        <Chevron className={cn("size-3", active ? "text-foreground" : "text-muted-foreground/50")} />
-      </span>
+        {active && <Arrow aria-hidden className="size-3.5 shrink-0" />}
+      </Button>
     </TableHead>
   );
 }

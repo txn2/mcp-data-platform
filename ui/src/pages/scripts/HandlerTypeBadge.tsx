@@ -5,22 +5,12 @@ import { cn } from "@/lib/utils";
 // HandlerTypeBadge names what starts a script (#2435, #2436): Endpoint, Form,
 // Schedule, Webhook, Data event, Policy, Transform or Watch, the words the
 // Type filter offers. The list rows, the script's Handlers section and Admin > Handlers all draw it from here, so
-// the three surfaces cannot name a type differently.
-const TYPE_VARIANTS: Record<HandlerType, "info" | "success" | "warning" | "secondary" | "danger" | "muted"> = {
-  endpoint: "info",
-  form: "success",
-  schedule: "secondary",
-  webhook: "warning",
-  data: "info",
-  policy: "danger",
-  transform: "muted",
-  watch: "secondary",
-  integration: "info",
-};
-
+// the three surfaces cannot name a type differently. A
+// type is a kind, not a state, so all of them look alike and the word tells them
+// apart.
 export function HandlerTypeBadge({ type, className }: { type: HandlerType; className?: string }) {
   return (
-    <Badge variant={TYPE_VARIANTS[type] ?? "secondary"} className={className}>
+    <Badge variant="secondary" className={className}>
       {HANDLER_TYPE_LABELS[type] ?? type}
     </Badge>
   );
@@ -46,7 +36,7 @@ export function HandlerTypeBadges({
   if (shown.length === 0) return null;
   return (
     <span
-      className={cn("inline-flex flex-wrap items-center gap-1", oneLine && "h-[22px] min-w-0 overflow-hidden", className)}
+      className={cn("inline-flex flex-wrap items-center gap-1", oneLine && "h-5.5 min-w-0 overflow-hidden", className)}
       title={oneLine ? shown.map((t) => HANDLER_TYPE_LABELS[t]).join(", ") : undefined}
       data-testid="handler-types"
     >

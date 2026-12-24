@@ -23,7 +23,7 @@ final tag: a fix is another candidate.
                   - any tag, candidate or final, while an open issue carries
                   the `security` label: a secret reaching a sink, an
                   authorization bypass or a decryption oracle (CLAUDE.md,
-                  Security Design Before Code, rule 4; #2550). Nothing
+                  No tag over a security finding; #2550). Nothing
                   releases over it: the fix closes the issue.
   previous <tag>  print the last FINAL release before <tag>: what the changelog
                   and the release gates measure from, so neither a final tag's

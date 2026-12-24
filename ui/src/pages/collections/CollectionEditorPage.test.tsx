@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { confirmLeave, hasUnsavedChanges } from "@/lib/navigationGuard";
+import { hasUnsavedChanges } from "@/lib/navigationGuard";
 import { CollectionEditorPage } from "./CollectionEditorPage";
 
 // #3552: the collection editor asks before unsaved work is lost, and saves the
@@ -95,8 +95,7 @@ describe("CollectionEditorPage (#3552)", () => {
     expect(alert).toHaveTextContent("None of your changes are stored.");
     expect(onBack).not.toHaveBeenCalled();
     expect(await nameField()).toHaveValue("Renamed");
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    expect(confirmLeave()).toBe(false);
+    expect(hasUnsavedChanges()).toBe(true);
 
     answer = () => json(STORED);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -110,7 +109,7 @@ describe("CollectionEditorPage (#3552)", () => {
     expect(await screen.findByText("This collection could not be loaded")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     load = () => json(STORED);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await nameField()).toHaveValue("Store reports");
   });
 });

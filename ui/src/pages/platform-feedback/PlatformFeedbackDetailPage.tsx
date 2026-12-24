@@ -284,7 +284,7 @@ function Delivery({
   const failed = d.status === "failed";
   return (
     <div
-      className={`space-y-1 rounded-md border p-3 ${failed ? "border-red-300" : ""}`}
+      className={`space-y-1 rounded-md border p-3 ${failed ? "border-destructive" : ""}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{d.channel}</span>

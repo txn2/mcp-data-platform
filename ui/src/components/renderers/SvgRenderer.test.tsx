@@ -11,7 +11,7 @@ describe("SvgRenderer", () => {
     const { container } = render(
       <SvgRenderer content={'<svg xmlns="http://www.w3.org/2000/svg"><rect fill="#fff" width="10" height="10"/><script>x()</script></svg>'} />,
     );
-    const backing = container.firstElementChild!;
+    const backing = container.querySelector("[data-slot=viewer-body]")!;
     expect(backing).toHaveClass("checkerboard");
     expect(backing).not.toHaveClass("bg-card");
     expect(backing.querySelector("rect")).not.toBeNull();

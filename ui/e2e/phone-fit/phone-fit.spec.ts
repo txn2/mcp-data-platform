@@ -15,7 +15,7 @@ type Case = { name: string; asset: string };
 const cases = (): Case[] => JSON.parse(env("PHONEFIT_CASES")) as Case[];
 
 /** Signs in through the identity provider at a phone's width, where the
- * header's menu button, not the sidebar, says the shell has loaded. */
+ * bar of sections at the bottom says the shell has loaded. */
 async function signedIn(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
@@ -23,7 +23,7 @@ async function signedIn(browser: Browser): Promise<Page> {
   await page.locator("#username").fill(env("PHONEFIT_SIGN_IN_EMAIL"));
   await page.locator("#password").fill(env("PHONEFIT_SIGN_IN_PASSWORD"));
   await page.locator("#kc-login").click();
-  await page.getByRole("button", { name: "Open navigation" }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("navigation", { name: "Sections" }).waitFor({ state: "visible", timeout: 30_000 });
   return page;
 }
 

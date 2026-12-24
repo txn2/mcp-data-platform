@@ -53,7 +53,7 @@ test.describe("Portal script libraries", () => {
     await expect(page.getByText("Not running")).toHaveCount(0);
     // No schedule, runs, outputs, state or run access; the administrator's
     // Owner section and the delete stay.
-    await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Details",
       "Attributes",
       "About",

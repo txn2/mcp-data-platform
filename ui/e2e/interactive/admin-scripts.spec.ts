@@ -96,9 +96,8 @@ test.describe("Admin script pages", () => {
 
     await page.getByRole("row").filter({ hasText: "daily-sales-report" }).click();
     await expect(page).toHaveURL(/\/admin\/automations\/script-001$/);
-    // The shell names the page for what it is showing, which a detail route
-    // under a section it does not know would otherwise get wrong.
-    await expect(page.getByRole("heading", { name: "Automation", level: 1 })).toBeVisible();
+    // The page's one main heading is the script's own name.
+    await expect(page.getByRole("heading", { name: "Daily Sales Report", level: 1 })).toBeVisible();
 
     // There is one script page rather than two: everything an owner has is
     // here for every script — run it, edit it, check the edit, re-time it,

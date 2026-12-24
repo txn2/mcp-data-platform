@@ -28,26 +28,14 @@ export function MyScriptsPage({ onNavigate }: Props) {
   const [tab, setTab] = useState("scripts");
   return (
     <Tabs value={tab} onValueChange={setTab} className="gap-4">
-      <TabsList
-        variant="line"
-        className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 border-b p-0"
-      >
-        <TabsTrigger
-          value="scripts"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+      <TabsList>
+        <TabsTrigger value="scripts">
           Automations
         </TabsTrigger>
-        <TabsTrigger
-          value="schedules"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+        <TabsTrigger value="schedules">
           Schedules
         </TabsTrigger>
-        <TabsTrigger
-          value="runs"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+        <TabsTrigger value="runs">
           Runs
         </TabsTrigger>
       </TabsList>

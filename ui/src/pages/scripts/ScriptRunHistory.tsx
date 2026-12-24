@@ -252,7 +252,7 @@ function RunRows({
               left the page scrolling sideways to read it (#1406). */}
           <TableCell
             colSpan={columns}
-            className="pt-0 text-xs break-words whitespace-normal text-red-700 dark:text-red-300"
+            className="pt-0 text-xs break-words whitespace-normal text-destructive"
           >
             {run.error}
             {causeNote(run) && (
@@ -289,7 +289,7 @@ function RunSummaryLine({ runs }: { runs: ScriptRun[] }) {
         </span>
       )}
       {summary.failed > 0 && (
-        <span className="text-red-700 dark:text-red-300">
+        <span className="text-destructive">
           {summary.failed} failed
         </span>
       )}
@@ -335,7 +335,7 @@ function RunDetail({
       <RunFacts run={run} />
       <RecordingLeavesOutArguments connections={run.arguments_not_kept_on} />
       {run.error && (
-        <pre className="overflow-x-auto rounded-md border border-red-500/30 bg-red-500/5 p-3 font-mono text-xs whitespace-pre-wrap text-red-700 dark:text-red-300">
+        <pre className="overflow-x-auto rounded-md border border-destructive bg-error-surface p-3 font-mono text-xs whitespace-pre-wrap text-destructive">
           {run.error}
         </pre>
       )}
@@ -370,7 +370,7 @@ function WithheldRunDetail({ run, looked, plan }: { run: ScriptRunDetail; looked
         </div>
       </dl>
       {run.error && (
-        <pre className="overflow-x-auto rounded-md border border-red-500/30 bg-red-500/5 p-3 font-mono text-xs whitespace-pre-wrap text-red-700 dark:text-red-300">
+        <pre className="overflow-x-auto rounded-md border border-destructive bg-error-surface p-3 font-mono text-xs whitespace-pre-wrap text-destructive">
           {run.error}
         </pre>
       )}
@@ -396,7 +396,7 @@ function RunProgressLine({ run }: { run: ScriptRun }) {
   return (
     <div className="text-xs break-words whitespace-normal text-muted-foreground">
       {run.cancel_requested ? "Stopping" + (text ? ` · ${text}` : "") : text}
-      {note && <div className="text-amber-700 dark:text-amber-300">{note}</div>}
+      {note && <div className="text-warn">{note}</div>}
     </div>
   );
 }
@@ -431,7 +431,7 @@ function RunControl({ scriptId, run }: { scriptId: string; run: ScriptRunDetail 
         </Button>
       )}
       {cancel.isError && (
-        <span className="text-red-700 dark:text-red-300">The run could not be stopped.</span>
+        <span className="text-destructive">The run could not be stopped.</span>
       )}
     </div>
   );

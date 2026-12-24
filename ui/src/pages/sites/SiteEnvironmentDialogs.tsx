@@ -409,7 +409,7 @@ function SettingsWaiting({ env, changed }: { env: string; changed: EnvironmentCh
 // AccessWaiting says an access change waits in Approvals.
 function AccessWaiting({ env, changed }: { env: string; changed: EnvironmentChanged }) {
   return (
-    <div role="status" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950">
+    <div role="status" className="space-y-1 rounded-md border border-warn bg-warn-surface p-2 text-sm">
       <p className="font-medium">Waiting for approval</p>
       <p>
         {env} requires approval. Opening it to everyone the application signs in waits in Approvals; {env} keeps platform sign-in until an administrator

@@ -1,4 +1,5 @@
 import { type ScreenshotRoute } from "./route-types";
+import { appears } from "./helpers/appears";
 
 // Every connection capture: the list, the editor, the two credential blocks
 // whose fields only one auth mode has, the connection carrying both OAuth
@@ -19,12 +20,12 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const row = page.locator("text=acme-warehouse").first();
-      if (await row.isVisible()) {
+      if (await appears(row)) {
         await row.click();
         await page.waitForTimeout(400);
       }
       const edit = page.locator("button:has-text('Edit')").first();
-      if (await edit.isVisible()) {
+      if (await appears(edit)) {
         await edit.click();
         await page.waitForTimeout(600);
       }
@@ -40,14 +41,14 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const edit = page.locator("button:has-text('Edit')").first();
-      if (await edit.isVisible()) {
+      if (await appears(edit)) {
         await edit.click();
         await page.waitForTimeout(600);
       }
       // The block is taller than the frame, so the capture is anchored where
       // it reads as one form: the grant picker down to the endpoint auth style.
       const style = page.locator("text=Endpoint auth style").first();
-      if (await style.isVisible()) {
+      if (await appears(style)) {
         await style.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
       }
@@ -61,12 +62,12 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const edit = page.locator("button:has-text('Edit')").first();
-      if (await edit.isVisible()) {
+      if (await appears(edit)) {
         await edit.click();
         await page.waitForTimeout(600);
       }
       const lifetime = page.locator("text=Token lifetime").first();
-      if (await lifetime.isVisible()) {
+      if (await appears(lifetime)) {
         await lifetime.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
       }
@@ -85,7 +86,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
       const shadowed = page
         .locator("text=OAuth Client ID (legacy key)")
         .first();
-      if (await shadowed.isVisible()) {
+      if (await appears(shadowed)) {
         await shadowed.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
       }
@@ -102,7 +103,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const edit = page.locator("button:has-text('Edit')").first();
-      if (await edit.isVisible()) {
+      if (await appears(edit)) {
         await edit.click();
         await page.waitForTimeout(600);
       }
@@ -110,7 +111,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
       // anchored where it reads as one form: the algorithm picker and the key
       // material at the top, down to the two timings.
       const issuer = page.locator("text=Issuer (iss)").first();
-      if (await issuer.isVisible()) {
+      if (await appears(issuer)) {
         await issuer.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
       }
@@ -125,7 +126,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const edit = page.locator("button:has-text('Edit')").first();
-      if (await edit.isVisible()) {
+      if (await appears(edit)) {
         await edit.click();
         await page.waitForTimeout(600);
       }
@@ -133,7 +134,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
       // the top rather than merely brought into view: what the capture is
       // for is the signed-assertion block beneath it.
       const grant = page.locator("text=Grant type").first();
-      if (await grant.isVisible()) {
+      if (await appears(grant)) {
         await grant.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await page.waitForTimeout(300);
       }
@@ -150,7 +151,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const card = page.locator("text=operations").first();
-      if (await card.isVisible()) {
+      if (await appears(card)) {
         await card.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
       }
@@ -164,7 +165,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const card = page.locator("text=holds no schema").first();
-      if (await card.isVisible()) {
+      if (await appears(card)) {
         await card.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
       }
@@ -177,7 +178,7 @@ export const adminConnectionRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const add = page.locator("button:has-text('Add Connection')").first();
-      if (await add.isVisible()) {
+      if (await appears(add)) {
         await add.click();
         await page.waitForTimeout(600);
       }

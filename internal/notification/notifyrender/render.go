@@ -17,6 +17,7 @@ import (
 	"strings"
 	texttemplate "text/template"
 
+	"github.com/txn2/mcp-data-platform/internal/emailframe"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -67,18 +68,6 @@ type Branding struct {
 // references it as cid:<this>, so the two must stay in sync.
 const LogoContentID = "logo.png"
 
-// supportHref returns the link target for the support contact: mailto: for an
-// address, the URL itself for http(s), empty (render as plain text) otherwise.
-func supportHref(contact string) string {
-	if strings.HasPrefix(contact, "http://") || strings.HasPrefix(contact, "https://") {
-		return contact
-	}
-	if strings.Contains(contact, "@") {
-		return "mailto:" + contact
-	}
-	return ""
-}
-
 // Email is one rendered message ready for an SMTP sender.
 type Email struct {
 	To      string
@@ -104,7 +93,7 @@ type Email struct {
 // Renderer renders queued notifications into branded multipart emails.
 type Renderer struct {
 	branding Branding
-	html     *htmltemplate.Template
+	html     *emailframe.Frame
 	text     *texttemplate.Template
 	// unsubURL builds the no-login unsubscribe link for a recipient address
 	// (#1001) and the category its email is of, "" for several (#2906). nil
@@ -132,7 +121,11 @@ func newRendererFromFS(fsys fs.FS, b Branding) (*Renderer, error) {
 	if b.Name == "" {
 		b.Name = "Data Platform"
 	}
-	html, err := htmltemplate.ParseFS(fsys, "templates/email.html.tmpl")
+	message, err := fs.ReadFile(fsys, "templates/email.html.tmpl")
+	if err != nil {
+		return nil, fmt.Errorf("reading html email template: %w", err)
+	}
+	html, err := emailframe.Parse(string(message))
 	if err != nil {
 		return nil, fmt.Errorf("parsing html email template: %w", err)
 	}
@@ -230,9 +223,8 @@ func (r *Renderer) execute(to string, data emailData) (*Email, error) {
 	}
 	data.AboutText = r.branding.AboutText
 	data.SupportContact = r.branding.SupportContact
-	data.SupportHref = supportHref(r.branding.SupportContact)
 	var htmlBuf, textBuf strings.Builder
-	if err := r.html.Execute(&htmlBuf, data); err != nil {
+	if err := r.html.Execute(&htmlBuf, data.framed()); err != nil {
 		return nil, fmt.Errorf("rendering html email: %w", err)
 	}
 	if err := r.text.Execute(&textBuf, data); err != nil {
@@ -299,12 +291,21 @@ type emailData struct {
 	// UnsubURL is the no-login unsubscribe link for this recipient. Empty
 	// omits the footer line; see SetUnsubscribeURLFn.
 	UnsubURL string
-	// AboutText, SupportContact, and SupportHref render the branding's
-	// help/about footer block (#1023); all empty omits the block entirely.
+	// AboutText and SupportContact render the branding's help/about
+	// footer block (#1023); both empty omits the block entirely.
 	// Stamped from Branding in execute.
 	AboutText      string
 	SupportContact string
-	SupportHref    string
+}
+
+// framed is the message in the frame every email is drawn in.
+func (d emailData) framed() emailframe.Email {
+	return emailframe.Email{
+		Subject: d.Subject, Name: d.Brand.Name, URL: d.Brand.BaseURL, LogoCID: d.LogoCID,
+		PrefsURL: d.PrefsURL, UnsubURL: d.UnsubURL, TermsURL: d.Brand.TermsURL, PrivacyURL: d.Brand.PrivacyURL,
+		About: d.AboutText, Help: d.SupportContact, RunBy: d.Brand.ImplementorName, RunByURL: d.Brand.ImplementorURL,
+		Body: d,
+	}
 }
 
 // emailItem is one event line in an email.

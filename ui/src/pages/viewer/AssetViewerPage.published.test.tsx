@@ -37,7 +37,7 @@ vi.mock("@/components/assetmarks/AssetMarkControls", () => ({ AssetMarkControls:
 vi.mock("@/components/feedback/FeedbackButton", () => ({ FeedbackButton: () => null }));
 vi.mock("@/components/share/SharedPageLink", () => ({ SharedPageLink: () => null }));
 vi.mock("@/components/library/StarButton", () => ({ StarButton: () => null }));
-vi.mock("@/components/access/RequestAccessPanel", () => ({ NoAccess: () => null }));
+vi.mock("@/pages/gate/ItemNoAccess", () => ({ NoAccess: () => null }));
 vi.mock("@/components/assetmarks/AssetLinkProvider", () => ({
   AssetLinkProvider: ({ children }: { children: ReactNode }) => children,
 }));

@@ -89,7 +89,7 @@ export function EntityChip({
       <Badge
         asChild
         variant="outline"
-        className={`${CHIP} border-primary/20 bg-primary/10 text-primary [a&]:hover:bg-primary/20 [a&]:hover:text-primary`}
+        className={`${CHIP} border-primary/20 bg-selected text-link [a&]:hover:bg-primary/20 [a&]:hover:text-link`}
       >
         <a
           href={href}

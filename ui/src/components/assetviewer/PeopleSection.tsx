@@ -95,7 +95,7 @@ function Avatar({ name, size }: { name: string; size: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground`}
+      className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground`}
     >
       {initials(name)}
     </span>

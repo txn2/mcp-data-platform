@@ -21,7 +21,7 @@ export const projectRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       await page.getByRole("button", { name: "Link existing" }).click();
-      await page.getByRole("dialog", { name: "Link existing" }).waitFor();
+      await page.getByRole("dialog", { name: "Add to Northwind website" }).waitFor();
     },
   },
   { slug: "project-knowledge", path: "/portal/projects/prj_web/knowledge/kp_web_decisions", category: "user" },
@@ -52,6 +52,8 @@ export const projectRoutes: ScreenshotRoute[] = [
   { slug: "project-work-archived-item", path: "/portal/projects/prj_web/work/WEB-31", category: "user" },
   { slug: "project-work-item", path: "/portal/projects/prj_web/work/WEB-26", category: "user" },
   { slug: "my-work", path: "/portal/my-work", category: "user" },
+  { slug: "project-timeline", path: "/portal/projects/prj_web/timeline", category: "user" },
+  { slug: "project-knowledge-list", path: "/portal/projects/prj_web/knowledge", category: "user" },
   { slug: "project-resources", path: "/portal/projects/prj_web/resources", category: "user" },
   { slug: "project-team", path: "/portal/projects/prj_web/team", category: "user" },
   { slug: "project-details", path: "/portal/projects/prj_web/details", category: "user" },

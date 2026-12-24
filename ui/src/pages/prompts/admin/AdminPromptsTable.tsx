@@ -244,7 +244,7 @@ function PromptPlacement({ prompt: p }: { prompt: Prompt }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground">Tags:</span>
           {p.tags.map((t) => (
-            <Badge key={t} variant="muted" className="text-[11px]">{t}</Badge>
+            <Badge key={t} variant="muted" className="text-xs">{t}</Badge>
           ))}
         </div>
       )}

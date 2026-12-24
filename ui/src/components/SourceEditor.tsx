@@ -1,175 +1,254 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import CodeMirror from "@uiw/react-codemirror";
+import { css } from "@codemirror/lang-css";
+import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { IndentIncrease, Loader2, WrapText } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { codeMirrorEditExtensions } from "@/lib/codemirror";
-import {
-  lineMarking,
-  markLines,
-  selectedLinesListener,
-  type SelectedLines,
-} from "@/lib/codemirrorLines";
-import { languageForContentType } from "@/components/renderers/registry";
-import {
-  formatErrorMessage,
-  formatForEditor,
-  formatParserFor,
-  overflowsEditor,
-  type FormatParser,
-} from "@/lib/sourceFormat";
+import { Copy, Search as SearchIcon, Sparkles, WrapText } from "lucide-react";
+
+import { BarButton, EditorBar, EditorStrip, FindRow, type EditorSaying } from "@/components/ui/code-bar";
+import { codeMirrorExtensions } from "@/lib/codemirror";
+import { lineMarking, linePicking, markLines, selectedLinesListener, type SelectedLines } from "@/lib/codemirrorLines";
+import { sourceLanguage, type SourceLanguage } from "@/lib/documentLanguage";
+import { editorLook } from "@/lib/documentLook";
+import { goToLine, markMistake, mistakeMark } from "@/lib/documentMark";
+import { CHECKED_UP_TO, checkedFor, findMistake, type Mistake } from "@/lib/documentMistakes";
+import { searching, type Search } from "@/lib/documentSearch";
+import { useFindRow } from "@/lib/useFindRow";
+import { useLatest } from "@/lib/useLatest";
+import { tidy } from "@/lib/documentTidy";
+import { formatBytes } from "@/lib/format";
+import { formatErrorMessage, overflowsEditor } from "@/lib/sourceFormat";
+import { useCopy } from "@/lib/useCopy";
+import { cn } from "@/lib/utils";
+import { plural } from "@/lib/values";
+
+/** What a page can ask of the editor. */
+export interface SourceEditorHandle {
+  focus: () => void;
+  goToLine: (line: number) => void;
+}
 
 interface SourceEditorProps {
   content: string;
   contentType: string;
   fileName?: string;
   onChange: (value: string) => void;
-  /** markedLines are lines to mark and scroll to, as the script page's Flow
-   * tab asks for when a card is opened (#1906). */
+  /** Lines to mark and scroll to, as the script page's Flow tab asks for when a
+   * card is opened (#1906). */
   markedLines?: number[];
-  /** onSelectLines reports the lines the reader selects, or null. */
+  /** Reports the lines the reader selects, or null. */
   onSelectLines?: (lines: SelectedLines | null) => void;
+  /** To read, not to write in. */
+  readOnly?: boolean;
+  /** Runs on ⌘S, where the page has a Save. */
+  onSave?: () => void;
+  /** Makes a press on a line, or Enter, choose it: for pointing at lines, in a text that is only read. */
+  onPickLine?: (line: number) => void;
+  /** More actions of the page, after its own. */
+  tools?: ReactNode;
+  /** Fills the box it is in, without a border of its own. */
+  fill?: boolean;
+  ref?: Ref<SourceEditorHandle>;
 }
 
+const FILL = { className: "absolute inset-0", height: "100%" };
+const OWN_HEIGHT = { minHeight: "300px", maxHeight: "calc(100dvh - 280px)" };
+const BASIC = { searchKeymap: false, lintKeymap: false, highlightSelectionMatches: false, syntaxHighlighting: false } as const;
+
 /**
- * The editable source view.
+ * A file's text, to read or to write in: find and replace, tidying up, and the
+ * first mistake named with its line. What it is written in comes from the
+ * shared table of file types, so the editor and the viewer always agree.
  *
- * The language comes from the shared renderer registry, so the editor and the
- * read-only viewer always agree on what a content type is. JSON additionally
- * gets a parse linter: an edit that breaks the document is flagged in the
- * gutter while typing, rather than saving cleanly and failing later in the
- * viewer.
- *
- * Above the editor are Wrap and, for families with a formatter, Format
- * (#1839). Wrap changes only the display. It is on when the document first
- * lays out wider than the editor, which is how an agent's single-line HTML
- * arrives, and the reader's choice after that. Format replaces the buffer
- * with a reindented one as an ordinary edit: the document is dirty, undo
- * restores it, and nothing is stored until Save.
+ * Tidying is an ordinary edit: the document is changed, undo takes it back, and
+ * nothing is stored until the page saves it.
  */
-export function SourceEditor({
-  content,
-  contentType,
-  fileName,
-  onChange,
-  markedLines,
-  onSelectLines,
-}: SourceEditorProps) {
+export function SourceEditor({ content, contentType, fileName, onChange, markedLines, onSelectLines, readOnly, onSave, onPickLine, tools, fill = false, ref }: SourceEditorProps) {
+  const canWrite = !readOnly;
+  const picking = onPickLine !== undefined;
   const viewRef = useRef<EditorView | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
-  const parser = formatParserFor(contentType, fileName);
-
+  const goRef = useRef<HTMLButtonElement>(null);
+  const language = useMemo(() => sourceLanguage(contentType, fileName), [contentType, fileName]);
   const { wrap, toggleWrap, decideWrap } = useOpeningWrap(viewRef, hostRef, content);
-  const { status, runFormat, clearStatus } = useFormat(viewRef, parser);
+  const mistake = useMistake(viewRef, content, language, canWrite);
+  const [saying, setSaying] = useState<EditorSaying | null>(null);
+  const { tidying, runTidy } = useTidy(viewRef, language.tidy, setSaying);
+  const find = useFindRow(viewRef, canWrite, (text) => setSaying({ text }));
+  const extensions = useExtensions({ language, fileName, canWrite, wrap, onSelectLines, onSearch: find.setSearch, onPickLine });
+  const go = (line: number) => viewRef.current && goToLine(viewRef.current, line);
 
-  // The selection callback is read through a ref so a new function from the
-  // parent does not rebuild the editor's extensions.
-  const onSelectRef = useRef(onSelectLines);
+  useImperativeHandle(ref, () => ({ focus: () => viewRef.current?.focus(), goToLine: go }));
+  useEffect(() => () => { viewRef.current = null; }, []);
   useEffect(() => {
-    onSelectRef.current = onSelectLines;
-  }, [onSelectLines]);
-
-  const extensions = useMemo(() => {
-    const base = [
-      ...codeMirrorEditExtensions(languageForContentType(contentType, fileName)),
-      lineMarking(),
-      selectedLinesListener((lines) => onSelectRef.current?.(lines)),
-    ];
-    return wrap ? [...base, EditorView.lineWrapping] : base;
-  }, [contentType, fileName, wrap]);
-
-  useEffect(() => {
-    const view = viewRef.current;
-    if (view && markedLines) markLines(view, markedLines);
-  }, [markedLines]);
-
-  const handleChange = useCallback(
-    (value: string) => {
-      clearStatus();
-      onChange(value);
-    },
-    [clearStatus, onChange],
-  );
-
-  const isDark =
-    typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+    // A line that was just pressed is in view: the text must not jump under the pointer.
+    if (viewRef.current && markedLines) markLines(viewRef.current, markedLines, !picking);
+  }, [markedLines, picking]);
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 pt-1">
-          <FormatStatusText status={status} />
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {parser && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={runFormat}
-              disabled={status.state === "running"}
-              title="Reindent the source. Nothing is saved until you click Save."
-            >
-              {status.state === "running" ? <Loader2 className="animate-spin" /> : <IndentIncrease />}
-              Format
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant={wrap ? "secondary" : "outline"}
-            size="xs"
-            onClick={toggleWrap}
-            aria-pressed={wrap}
-          >
-            <WrapText />
-            Wrap
-          </Button>
-        </div>
-      </div>
-      <div ref={hostRef}>
+    <div ref={find.boxRef} onKeyDown={(e) => onShortcut(e, { f: find.show, s: onSave })} className={cn("flex min-h-0 min-w-0 flex-col bg-card", fill ? "flex-1" : "overflow-hidden rounded-md border")}>
+      <Bar viewRef={viewRef} find={find} wrap={wrap} onWrap={toggleWrap} empty={!content.trim()} say={setSaying} tools={tools}
+        tidying={tidying} onTidy={canWrite && language.tidy && (() => (mistake ? goRef.current?.focus() : void runTidy()))} />
+      {find.open && <FindRow search={find.search} onLook={find.look} onStep={find.step} onClose={find.hide} onReplace={canWrite ? find.replace : undefined} />}
+      <div ref={hostRef} className={cn("min-h-0 [--editor-size:var(--size-code)] max-md:[--editor-size:var(--size-field)]", fill && "relative flex-1")}>
         <CodeMirror
           value={content}
           extensions={extensions}
-          theme={isDark ? "dark" : "light"}
-          onChange={handleChange}
+          theme="none"
+          basicSetup={BASIC}
+          editable={canWrite || picking}
+          onChange={(value) => {
+            setSaying(null);
+            onChange(value);
+          }}
           onCreateEditor={(view) => {
             viewRef.current = view;
+            markMistake(view, mistake);
             if (markedLines) markLines(view, markedLines);
             decideWrap();
           }}
-          className="rounded-md border text-sm"
-          minHeight="300px"
-          maxHeight="calc(100vh - 200px)"
+          {...(fill ? FILL : OWN_HEIGHT)}
         />
       </div>
+      <Strip content={content} language={language} canWrite={canWrite} mistake={mistake} saying={saying} goRef={goRef} onGo={go} />
     </div>
   );
 }
 
-/**
- * Wrap state for the editor. It is undecided (and unwrapped) until the editor
- * is first laid out with a width, which for an editor mounted in a hidden
- * Source tab is when the tab is first shown. At that point it opens wrapped
- * when the longest line is wider than the text area. A click on Wrap decides
- * it for good.
- */
-function useOpeningWrap(
-  viewRef: RefObject<EditorView | null>,
-  hostRef: RefObject<HTMLDivElement | null>,
-  content: string,
-) {
-  const [wrap, setWrap] = useState<boolean | null>(null);
-  const contentRef = useRef(content);
+interface BarProps {
+  viewRef: RefObject<EditorView | null>;
+  find: ReturnType<typeof useFindRow>;
+  wrap: boolean;
+  onWrap: () => void;
+  empty: boolean;
+  say: (saying: EditorSaying) => void;
+  tools?: ReactNode;
+  tidying: boolean;
+  /** Where a mistake is already named, tidying goes to it: it would stop there. */
+  onTidy?: false | (() => void);
+}
+
+function Bar({ viewRef, find, wrap, onWrap, empty, say, tools, tidying, onTidy }: BarProps) {
+  return (
+    <EditorBar label="Code">
+      <BarButton ref={find.buttonRef} aria-expanded={find.open} onClick={find.open ? find.hide : find.show}>
+        <SearchIcon aria-hidden />Find<kbd aria-hidden className="ml-1 font-mono text-xs text-muted-foreground max-md:hidden">⌘F</kbd>
+      </BarButton>
+      {onTidy && <BarButton disabled={tidying || empty} onClick={onTidy}><Sparkles aria-hidden />Tidy up</BarButton>}
+      <BarButton aria-pressed={wrap} aria-label="Wrap lines" onClick={onWrap}><WrapText aria-hidden /><span>Wrap<span className="max-md:hidden"> lines</span></span></BarButton>
+      {tools}
+      <span className="flex-1" />
+      <CopyAll viewRef={viewRef} empty={empty} onRefused={() => say({ text: "It could not be copied. It is selected, so copy it yourself.", failed: true })} />
+    </EditorBar>
+  );
+}
+
+/** Runs what a page or the editor has for ⌘ and a letter. The browser keeps the rest. */
+function onShortcut(e: KeyboardEvent, runs: Record<string, (() => void) | undefined>) {
+  const run = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey ? runs[e.key] : undefined;
+  if (!run) return;
+  e.preventDefault();
+  run();
+}
+
+/** Copies the whole file. Where the browser refuses, the text is left selected. */
+function CopyAll({ viewRef, empty, onRefused }: { viewRef: RefObject<EditorView | null>; empty: boolean; onRefused: () => void }) {
+  const { copied, copy } = useCopy();
+  const refused = useLatest(onRefused);
   useEffect(() => {
-    contentRef.current = content;
-  }, [content]);
+    const view = viewRef.current;
+    if (copied !== "no" || !view) return;
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+    view.focus();
+    refused.current();
+  }, [viewRef, copied, refused]);
+  return <BarButton done={copied === "yes" && "Copied"} disabled={empty} onClick={() => copy(viewRef.current?.state.doc.toString() ?? "")}><Copy aria-hidden />Copy</BarButton>;
+}
+
+interface ExtensionInput {
+  language: SourceLanguage;
+  fileName?: string;
+  canWrite: boolean;
+  wrap: boolean;
+  onSelectLines?: (lines: SelectedLines | null) => void;
+  onSearch: (search: Search) => void;
+  onPickLine?: (line: number) => void;
+}
+
+function useExtensions({ language, fileName = "Source", canWrite, wrap, onSelectLines, onSearch, onPickLine }: ExtensionInput): Extension[] {
+  const select = useLatest(onSelectLines);
+  const pick = useLatest(onPickLine);
+  const picking = onPickLine !== undefined;
+  return useMemo(() => [
+    ...(language.mode === "css" ? [css()] : codeMirrorExtensions(language.mode)),
+    editorLook(),
+    mistakeMark(),
+    lineMarking(),
+    selectedLinesListener((lines) => select.current?.(lines)),
+    searching(onSearch),
+    EditorView.contentAttributes.of({ "aria-label": fileName ?? "File content", tabindex: "0", ...(canWrite ? {} : { "aria-readonly": "true", inputmode: "none" }) }),
+    ...(picking ? [linePicking((line) => pick.current?.(line))] : []),
+    ...(canWrite ? [] : [EditorState.readOnly.of(true)]),
+    ...(wrap ? [EditorView.lineWrapping] : []),
+  ], [language, select, pick, picking, onSearch, fileName, canWrite, wrap]);
+}
+
+interface StripInput {
+  content: string;
+  language: SourceLanguage;
+  canWrite: boolean;
+  mistake: Mistake | null;
+  saying: EditorSaying | null;
+  goRef: Ref<HTMLButtonElement>;
+  onGo: (line: number) => void;
+}
+
+function Strip({ content, language, canWrite, mistake, saying, goRef, onGo }: StripInput) {
+  const checked = content.length > CHECKED_UP_TO ? "Too large to check for mistakes while you type" : checkedFor(language);
+  return (
+    <EditorStrip
+      mistake={mistake}
+      goRef={goRef}
+      onGo={onGo}
+      saying={saying ?? (canWrite ? { text: checked } : null)}
+      about={aboutText(content, language)}
+      keys={canWrite ? "Tab indents. Esc, then Tab, moves on." : undefined}
+    />
+  );
+}
+
+function aboutText(content: string, language: SourceLanguage): string {
+  const lines = content ? content.split("\n").length : 0;
+  return `${language.name} · ${plural(lines, "line")} · ${formatBytes(new Blob([content]).size)}`;
+}
+
+/** The first mistake in the text, on its line in the editor too. */
+function useMistake(viewRef: RefObject<EditorView | null>, content: string, language: SourceLanguage, canWrite: boolean) {
+  const text = useDeferredValue(content);
+  const mistake = useMemo(() => (canWrite && text.length <= CHECKED_UP_TO ? findMistake(text, language) : null), [text, language, canWrite]);
+  useEffect(() => {
+    if (viewRef.current) markMistake(viewRef.current, mistake);
+  }, [viewRef, mistake]);
+  return mistake;
+}
+
+/**
+ * Whether long lines wrap. It is undecided (and off) until the editor is first
+ * laid out with a width, which for one in a hidden tab is when the tab is first
+ * shown. Then it opens wrapped when the longest line is wider than the text
+ * area, which is how an agent's page in a single line arrives. The button
+ * decides it for good.
+ */
+function useOpeningWrap(viewRef: RefObject<EditorView | null>, hostRef: RefObject<HTMLDivElement | null>, content: string) {
+  const [wrap, setWrap] = useState<boolean | null>(null);
+  const contentRef = useLatest(content);
 
   const decideWrap = useCallback(() => {
     const view = viewRef.current;
     if (!view) return;
     const opens = opensWrapped(view, contentRef.current);
     if (opens !== null) setWrap((current) => current ?? opens);
-  }, [viewRef]);
+  }, [viewRef, contentRef]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -181,15 +260,11 @@ function useOpeningWrap(
   }, [hostRef, wrap, decideWrap]);
 
   const toggleWrap = useCallback(() => setWrap((current) => !current), []);
-
   return { wrap: wrap ?? false, toggleWrap, decideWrap };
 }
 
-/**
- * Whether the editor should open wrapped, or null while it has no width to
- * judge by. The text area is the scroller's width less the line-number
- * gutter.
- */
+/** Whether the editor should open wrapped, or null while it has no width to
+ * judge by. The text area is the scroller's width less the line numbers. */
 function opensWrapped(view: EditorView, text: string): boolean | null {
   const width = view.scrollDOM.clientWidth;
   if (width <= 0) return null;
@@ -197,76 +272,33 @@ function opensWrapped(view: EditorView, text: string): boolean | null {
   return overflowsEditor(text, view.defaultCharacterWidth, width - gutters);
 }
 
-type FormatStatus =
-  | { state: "idle" }
-  | { state: "running" }
-  | { state: "unchanged" }
-  | { state: "error"; message: string };
-
-const IDLE: FormatStatus = { state: "idle" };
-
-const CHANGED_WHILE_FORMATTING =
-  "The source changed while it was being formatted, so the result was discarded. Format again.";
-
 /**
- * The Format action. The result goes into the editor as one transaction over
- * the whole document, so the editor's own change listener reports it (the
- * document becomes dirty) and undo takes it back. A failure leaves the buffer
- * untouched.
+ * Tidying up. The result goes into the editor as one change over the whole
+ * document, so the editor's own listener reports it and undo takes it back. A
+ * failure leaves the text as it was.
  */
-function useFormat(viewRef: RefObject<EditorView | null>, parser: FormatParser | undefined) {
-  const [status, setStatus] = useState<FormatStatus>(IDLE);
+function useTidy(viewRef: RefObject<EditorView | null>, how: SourceLanguage["tidy"], say: (saying: EditorSaying | null) => void) {
+  const [tidying, setTidying] = useState(false);
 
-  useEffect(
-    () => () => {
-      viewRef.current = null;
-    },
-    [viewRef],
-  );
-
-  const runFormat = useCallback(async () => {
-    const view = viewRef.current;
-    if (!view || !parser) return;
+  const attempt = async (view: EditorView, by: NonNullable<SourceLanguage["tidy"]>): Promise<EditorSaying | null> => {
     const before = view.state.doc.toString();
-    setStatus({ state: "running" });
+    const after = await tidy(before, by);
+    // The editor went away while the text was being tidied.
+    if (viewRef.current !== view) return null;
+    if (view.state.doc.toString() !== before) return { text: "The text changed while it was being tidied, so nothing was tidied. Try again.", failed: true };
+    if (after === before) return { text: by === "python" ? "No spacing to tidy. Nothing was changed." : "Already tidy. Nothing was changed." };
+    view.dispatch({ changes: { from: 0, to: before.length, insert: after }, userEvent: "input.tidy" });
+    return { text: "Tidied. Not saved yet." };
+  };
 
-    let formatted: string;
-    try {
-      formatted = await formatForEditor(before, parser);
-    } catch (err) {
-      setStatus({ state: "error", message: formatErrorMessage(err) });
-      return;
-    }
-
-    if (viewRef.current !== view || view.state.doc.toString() !== before) {
-      setStatus({ state: "error", message: CHANGED_WHILE_FORMATTING });
-      return;
-    }
-    if (formatted === before) {
-      setStatus({ state: "unchanged" });
-      return;
-    }
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
-    setStatus(IDLE);
-  }, [viewRef, parser]);
-
-  const clearStatus = useCallback(() => {
-    setStatus((current) => (current.state === "running" ? current : IDLE));
-  }, []);
-
-  return { status, runFormat, clearStatus };
-}
-
-function FormatStatusText({ status }: { status: FormatStatus }) {
-  if (status.state === "error") {
-    return (
-      <span role="alert" className="text-xs text-destructive">
-        {status.message}
-      </span>
-    );
-  }
-  if (status.state === "unchanged") {
-    return <span className="text-xs text-muted-foreground">Already formatted</span>;
-  }
-  return null;
+  const runTidy = async () => {
+    const view = viewRef.current;
+    if (!view || !how) return;
+    setTidying(true);
+    say({ text: "Tidying…" });
+    const result = await attempt(view, how).catch((err: unknown): EditorSaying => ({ text: formatErrorMessage(err), failed: true }));
+    setTidying(false);
+    say(result);
+  };
+  return { tidying, runTidy };
 }

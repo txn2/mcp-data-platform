@@ -42,8 +42,8 @@ export function CreatedKeyBanner({
           className={cn(
             "shrink-0",
             copied
-              ? "bg-emerald-600 text-white hover:bg-emerald-600"
-              : "bg-amber-600 text-white hover:bg-amber-700",
+              ? "bg-ok text-white hover:bg-ok"
+              : "bg-warn text-white hover:bg-warn",
           )}
         >
           {copied ? (

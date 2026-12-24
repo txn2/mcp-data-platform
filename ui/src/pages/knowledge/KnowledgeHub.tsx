@@ -275,17 +275,16 @@ export function KnowledgeHub({
 
   return (
     <div className="space-y-6">
-      {/* The primary tab bar is the page's only underline bar: the levels below
-          it are pill bars (SubTabBar), so the three tiers of navigation read as
-          a hierarchy rather than three identical rows. */}
+      {/* The levels below these tabs are choices (SubTabBar), so that they
+          do not read as more parts of the page. */}
       <Tabs value={tab} onValueChange={(v) => selectTab(v as Tab)} className="gap-6">
-        <TabsList variant="line" className="w-full justify-start border-b">
+        <TabsList>
           {TABS.filter((t) => t.key === "knowledge" || portal.memory).map((t) => (
-            <TabsTrigger key={t.key} value={t.key} className="flex-none px-4 py-2">
+            <TabsTrigger key={t.key} value={t.key}>
               {t.label}
               {t.key === "insights" && pendingReviews > 0 && (
                 <span
-                  className="rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold text-primary"
+                  className="rounded-full bg-selected px-1.5 text-xs font-semibold text-link"
                   aria-label={`${pendingReviews} insights awaiting review`}
                 >
                   {pendingReviews}

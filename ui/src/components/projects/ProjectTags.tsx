@@ -13,7 +13,7 @@ export function ProjectTags({ refs, onNavigate }: { refs: ProjectRef[] | undefin
         <button
           key={r.id}
           type="button"
-          className="rounded-full border px-1.5 text-[11px] leading-5 text-muted-foreground hover:text-foreground"
+          className="rounded-full border px-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"
           onClick={(e) => {
             e.stopPropagation();
             onNavigate(`/projects/${encodeURIComponent(r.id!)}`);
@@ -23,7 +23,7 @@ export function ProjectTags({ refs, onNavigate }: { refs: ProjectRef[] | undefin
         </button>
       ))}
       {more > 0 && (
-        <span className="text-[11px] text-muted-foreground" title={refs.slice(2).map((r) => r.name).join(", ")}>
+        <span className="text-xs text-muted-foreground" title={refs.slice(2).map((r) => r.name).join(", ")}>
           +{more}
         </span>
       )}

@@ -5,12 +5,11 @@ import { DEFAULT_ASSET_SORT, DEFAULT_COLLECTION_SORT } from "@/components/listSo
 import { AssetTable } from "./AssetTable";
 import { AssetFilterBar } from "./AssetFilterBar";
 import { CollectionTable } from "@/pages/collections/browse/CollectionTable";
-import { SectionIntro } from "@/components/patterns/SectionIntro";
 import type { ProjectListing } from "@/components/projects/ProjectListing";
 import { renderWithQuery } from "@/test/applicationHarness";
 
 // #2723: below 768px the lists are rows a person can read, the filters fold
-// behind a Filters button, and the section intro starts collapsed.
+// behind a Filters button.
 
 const wide = window.innerWidth;
 beforeEach(() => {
@@ -182,23 +181,5 @@ describe("Collections on a phone (#2723)", () => {
     expect(within(row).queryByText("a")).toBeNull();
     fireEvent.click(within(row).getByRole("button"));
     expect(onNavigate).toHaveBeenCalledWith("/collections/c1");
-  });
-});
-
-describe("The section intro on a phone (#2723)", () => {
-  it("starts collapsed, opens on a tap and remembers it", () => {
-    const store: Record<string, string> = {};
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store[k] ?? null,
-      setItem: (k: string, v: string) => { store[k] = v; },
-      removeItem: (k: string) => { delete store[k]; },
-    });
-    const { unmount } = render(<SectionIntro route="/assets" />);
-    fireEvent.click(screen.getByRole("button", { name: /About this page/ }));
-    expect(screen.getByRole("region", { name: /is for/ })).toBeTruthy();
-    unmount();
-    render(<SectionIntro route="/assets" />);
-    expect(screen.queryByRole("button", { name: /About this page/ })).toBeNull();
-    vi.unstubAllGlobals();
   });
 });

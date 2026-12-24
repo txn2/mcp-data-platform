@@ -2,6 +2,8 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Button } from "./components/ui/button";
+import { DownloadLink, TooLargeToShow, ViewerIn, ViewerOpening, ViewerSays } from "./components/ui/viewer";
 import { ContentRenderer } from "./components/renderers/ContentRenderer";
 import { resolveRenderer } from "./components/renderers/registry";
 import { AssetLinkContext, contentAssetLinks, portalAssetHref, type AssetLinkFollower } from "./lib/assetLinks";
@@ -12,6 +14,8 @@ import { AssetLinkContext, contentAssetLinks, portalAssetHref, type AssetLinkFol
 const MarkdownRenderer = lazy(() =>
   import("./components/renderers/MarkdownRenderer").then((m) => ({ default: m.MarkdownRenderer })),
 );
+
+const PlainText = lazy(() => import("./components/renderers/PlainText").then((m) => ({ default: m.PlainText })));
 
 // The standalone download (#2530) is offered for an HTML or JSX asset only,
 // so it loads behind its own boundary: the entry chunk stays React and the
@@ -44,24 +48,15 @@ function ShareDownload({ downloadURL, name, contentType, slot }: {
   return slot ? createPortal(button, slot) : button;
 }
 
-const ViewerLoading = () => (
-  <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
-    Loading viewer...
-  </div>
-);
-
 /**
  * Shown when the renderer fails to arrive. The page around it still carries
- * the asset's name, description and download link, so this says what is
- * missing rather than replacing the page with an error.
+ * the asset's name and description, so this says what is missing rather than
+ * replacing the page with an error.
  */
 const ViewerFailed = () => (
-  <div style={{ padding: "3rem 1rem", textAlign: "center" }}>
-    <p style={{ fontSize: "0.875rem", fontWeight: 500 }}>The preview could not be loaded.</p>
-    <p style={{ fontSize: "0.875rem", opacity: 0.6, marginTop: "0.25rem" }}>
-      Reloading this page may fix it. The download link below still works.
-    </p>
-  </div>
+  <ViewerSays error title="The preview could not be loaded" actions={<Button type="button" onClick={() => window.location.reload()}>Try again</Button>}>
+    Your connection may have dropped. The file itself was not changed.
+  </ViewerSays>
 );
 
 /**
@@ -72,7 +67,7 @@ const ViewerFailed = () => (
 function guarded(children: ReactNode): ReactNode {
   return (
     <ErrorBoundary fallback={<ViewerFailed />}>
-      <Suspense fallback={<ViewerLoading />}>{children}</Suspense>
+      <Suspense fallback={<ViewerOpening />}>{children}</Suspense>
     </ErrorBoundary>
   );
 }
@@ -92,67 +87,28 @@ const SOURCE_LABELS: Partial<Record<string, string>> = {
  * graph, a Vega-Lite spec -- with that source one toggle away, as the asset
  * page has it.
  */
-function WithSourceToggle({ label, content, children }: { label: string; content: string; children: ReactNode }) {
+function WithSourceToggle({ label, content, name, children }: { label: string; content: string; name?: string; children: ReactNode }) {
   const [showSource, setShowSource] = useState(false);
   return (
     <>
-      <div className="flex justify-end mb-2">
-        <button
-          type="button"
-          onClick={() => setShowSource(!showSource)}
-          className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors"
-        >
+      <div className="mb-2 flex justify-end">
+        <Button type="button" variant="outline" onClick={() => setShowSource(!showSource)}>
           {showSource ? "View Rendered" : label}
-        </button>
+        </Button>
       </div>
       {showSource
-        ? <pre className="rounded-lg border bg-card p-6 text-sm overflow-auto whitespace-pre-wrap">{content}</pre>
+        ? guarded(<PlainText text={content} fileName={name} />)
         : guarded(children)}
     </>
   );
 }
 
-function formatBytesSimple(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
-
 function TooLargeMessage({ sizeBytes, downloadURL, name, contentType }: { sizeBytes: number; downloadURL?: string; name?: string; contentType?: string }) {
-  const standalone = !!downloadURL && downloadsStandalone(contentType ?? "", name);
-  return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1rem", padding: "5rem 1rem", textAlign: "center" }}>
-      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.5 }}>
-        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/>
-      </svg>
-      <div>
-        <p style={{ fontSize: "1.125rem", fontWeight: 500 }}>Asset too large to preview</p>
-        <p style={{ fontSize: "0.875rem", opacity: 0.6, marginTop: "0.25rem" }}>
-          This file is {formatBytesSimple(sizeBytes)}.
-        </p>
-      </div>
-      {standalone && downloadURL && (
-        <ShareDownload downloadURL={downloadURL} name={name ?? "document"} contentType={contentType ?? ""} slot={null} />
-      )}
-      {!standalone && downloadURL && (
-        <a
-          href={downloadURL}
-          download={name || true}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: "0.5rem",
-            padding: "0.5rem 1rem", borderRadius: "0.375rem",
-            backgroundColor: "var(--accent, #3b82f6)", color: "#fff",
-            fontSize: "0.875rem", fontWeight: 500, textDecoration: "none",
-          }}
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Download
-        </a>
-      )}
-    </div>
-  );
+  const type = contentType ?? "";
+  const download = downloadURL && (downloadsStandalone(type, name)
+    ? <ShareDownload downloadURL={downloadURL} name={name ?? "document"} contentType={type} slot={null} />
+    : <DownloadLink url={downloadURL} name={name} />);
+  return <TooLargeToShow size={sizeBytes} limit={resolveRenderer({ contentType: type, fileName: name }).inlineLimit ?? 0} actions={download} />;
 }
 
 // Read content from embedded JSON (injected by Go template).
@@ -177,7 +133,7 @@ if (dataEl) {
         content: serveFromURL ? undefined : content,
       });
       const viewer = entry.kind === "markdown"
-        ? <MarkdownRenderer content={content} />
+        ? <MarkdownRenderer content={content} fileName={name} />
         : (
             <ContentRenderer
               contentType={contentType}
@@ -194,9 +150,11 @@ if (dataEl) {
         : null;
       createRoot(root).render(
         <AssetLinkContext.Provider value={shareLinkFollower(serveFromURL ? "" : content)}>
-          {sourceLabel
-            ? <WithSourceToggle label={sourceLabel} content={content}>{viewer}</WithSourceToggle>
-            : guarded(viewer)}
+          <ViewerIn download="viewer">
+            {sourceLabel
+              ? <WithSourceToggle label={sourceLabel} content={content} name={name}>{viewer}</WithSourceToggle>
+              : guarded(viewer)}
+          </ViewerIn>
           {download}
         </AssetLinkContext.Provider>,
       );

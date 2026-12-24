@@ -117,6 +117,7 @@ export function MyAssetsPage({ onNavigate }: Props) {
         total={browse.total}
         filters={browse.filters}
         query={browse.query}
+        onNavigate={onNavigate}
       />
 
       {projects.scoped ? (

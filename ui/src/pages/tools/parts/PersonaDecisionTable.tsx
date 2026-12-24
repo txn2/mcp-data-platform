@@ -41,7 +41,7 @@ export function PersonaDecisionTable({ personas }: { personas: ToolPersonaAccess
                 {p.source}
                 {!p.connection_allowed && (
                   <span
-                    className="ml-1 text-amber-700 dark:text-amber-400"
+                    className="ml-1 text-warn"
                     title="Tool rule allows but the persona's connection rules deny this tool's connection. End-to-end the call would be denied."
                   >
                     · connection denied

@@ -86,7 +86,7 @@ function StateBadge({ op, failed }: { op: IntegrationOverview; failed: boolean }
 function LastRunFailed({ op }: { op: IntegrationOverview }) {
   const b = op.binding!;
   return (
-    <Alert className="rounded-none border-x-0 border-t-0 border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10">
+    <Alert className="rounded-none border-x-0 border-t-0 border-warn bg-warn-surface">
       <AlertTitle>The script failed{b.last_finished_at ? ` at ${when(b.last_finished_at)}` : ""}. Every item in that call is marked failed.</AlertTitle>
       <AlertDescription className="space-y-1">
         {b.last_error && <pre className="whitespace-pre-wrap break-words font-mono text-xs">{b.last_error}</pre>}
@@ -381,7 +381,7 @@ function PickerBody(p: {
         ))}
       </fieldset>
       {p.choice && p.needsApproval && (
-        <div className="space-y-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm dark:border-emerald-500/30 dark:bg-emerald-500/10">
+        <div className="space-y-2 rounded-md border border-ok bg-muted p-3 text-sm">
           <p>
             Version {p.choice.version} defines {p.op.function}(req). It has not been approved for handlers.
           </p>

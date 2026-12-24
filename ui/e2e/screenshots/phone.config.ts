@@ -21,7 +21,7 @@ const PORT = Number(process.env["E2E_PORT"] ?? 5273);
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "phone.spec.ts",
+  testMatch: ["phone.spec.ts", "phonefit.spec.ts"],
   timeout: 120_000,
   use: {
     baseURL: `http://localhost:${PORT}`,

@@ -195,7 +195,7 @@ function OpLines({ title, ops }: { title: string; ops: APIChangeOp[] }) {
   if (ops.length === 0) return null;
   return (
     <div>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
       <ul className="mt-1 space-y-0.5">
         {ops.map((op) => (
           <li key={op.id} className="text-xs">

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { useCreateView, useViews, type SavedView } from "@/api/portal/hooks/views";
 import { AssetsTabs } from "@/components/AssetsTabs";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ export function ViewsPage({ onNavigate }: { onNavigate: (path: string) => void }
       <AssetsTabs active="views" onNavigate={onNavigate} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">Views</h1>
+          <PageTitle>Views</PageTitle>
           <p className="text-sm text-muted-foreground">
             Views are saved filters. They stay current as assets are added, and show each person only what they can open.
           </p>

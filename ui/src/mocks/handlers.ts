@@ -1495,7 +1495,7 @@ export const handlers = [
       brand_name: mockSystemInfo.brand_name,
       brand_url: mockSystemInfo.brand_url,
       version_url: mockSystemInfo.version_url,
-      oidc_button_label: "", // empty -> portal falls back to the default "Sign in with OIDC"
+      oidc_button_label: "", // empty -> portal falls back to the default "Sign in with your work account"
       portal_logo: mockSystemInfo.portal_logo,
       portal_logo_light: mockSystemInfo.portal_logo_light,
       portal_logo_dark: mockSystemInfo.portal_logo_dark,
@@ -3494,7 +3494,7 @@ export const handlers = [
     r.status = "declined";
     return HttpResponse.json(r);
   }),
-  ...(["assets", "collections", "prompts"] as const).flatMap((kind) => [
+  ...(["assets", "collections", "prompts", "resources"] as const).flatMap((kind) => [
     http.get(`${PORTAL_BASE}/${kind}/:id/access-request`, ({ params }) => {
       const known =
         (kind === "assets" && mockAssets.some((a) => a.id === params.id)) ||
@@ -3504,7 +3504,7 @@ export const handlers = [
     }),
     http.post(`${PORTAL_BASE}/${kind}/:id/access-requests`, ({ params }) => {
       const now = new Date();
-      const targetType = { assets: "asset", collections: "collection", prompts: "prompt" } as const;
+      const targetType = { assets: "asset", collections: "collection", prompts: "prompt", resources: "resource" } as const;
       const created: AccessRequest = {
         id: `ar-${mockAccessRequests.length + 1}`,
         target_type: targetType[kind],

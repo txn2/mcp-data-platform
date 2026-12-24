@@ -107,6 +107,7 @@ export function PromptCreateForm({
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">Content (Markdown)</Label>
           <MarkdownEditor
+            label="Content"
             value={form.content}
             onChange={(next) => setForm((prev) => withContent(prev, next))}
             minHeight="12rem"

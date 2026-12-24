@@ -57,7 +57,7 @@ vi.mock("@/api/tables/hooks", async (importOriginal) => {
   };
 });
 
-import { confirmLeave, hasUnsavedChanges } from "@/lib/navigationGuard";
+import { hasUnsavedChanges } from "@/lib/navigationGuard";
 import { AdminWebhookRoutes } from "./AdminWebhookRoutes";
 import { AttachmentRepair } from "./MailboxSection";
 import { WebhookDetailPage } from "./WebhookDetailPage";
@@ -448,8 +448,7 @@ describe("WebhookEditor", () => {
     render(<WebhookEditor name="email-events" onBack={vi.fn()} onSaved={onSaved} />);
     expect(hasUnsavedChanges()).toBe(false);
     fireEvent.change(screen.getByLabelText(/Keep raw events/), { target: { value: "2" } });
-    expect(confirmLeave()).toBe(false);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(hasUnsavedChanges()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     const { onSuccess } = h.update.mock.calls[0]![1] as { onSuccess: (s: unknown) => void };
     let unsavedOnLeaving = true;

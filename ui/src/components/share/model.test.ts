@@ -1,26 +1,26 @@
-import { changeNote, removedText } from "./model";
+import { removedText } from "./model";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import type { Share } from "@/api/portal/types";
 import {
   accessEnds,
+  endOf,
+  expiresIn,
+  tooMany,
+  whoOpens,
+  wider,
   generalMode,
   groupShares,
   guestNote,
-  highlight,
-  initials,
   isGeneralLink,
   MAX_EMAILED,
   opened,
   sharedWith,
   tellThem,
-  tintFor,
-  TINTS,
-  toldAfter,
 } from "./model";
-import { postedWhere } from "./PostedToChannels";
-import { destinations } from "./ChannelView";
+import { postedWhere } from "./postedWhere";
+import { destinations } from "./destinations";
 
 const NOW = Date.parse("2026-10-25T12:00:00Z");
 
@@ -73,8 +73,8 @@ describe("the dialog's words (#2291)", () => {
   });
 
   it("counts opens and recipients the way a person says them", () => {
-    expect(opened(0)).toBe("");
-    expect(opened(1)).toBe("opened once");
+    expect(opened(0)).toBe("not opened yet");
+    expect(opened(1)).toBe("opened 1 time");
     expect(opened(4)).toBe("opened 4 times");
     expect(sharedWith(["Ann"])).toBe("Shared with Ann");
     expect(sharedWith(["Ann", "Bo"])).toBe("Shared with Ann and 1 other");
@@ -82,20 +82,38 @@ describe("the dialog's words (#2291)", () => {
   });
 
   it("tells a guest's sharer what the guest gets, a file's differently", () => {
-    expect(guestNote(["d@x.org"], false)).toBe(
-      "d@x.org doesn’t have an account. They’ll get an email with a link to view it. Guests can view but not edit.",
-    );
-    expect(guestNote(["d@x.org", "e@x.org"], true)).toMatch(/^2 people don’t have an account\. They’ll get an email, and can open it once they have an account\./);
+    expect(guestNote(["d@x.org"], false)).toBe("d@x.org has no account here. They get an email with a link, and can only view.");
+    expect(guestNote(["d@x.org", "e@x.org"], true)).toBe("2 of these addresses have no account here. They get an email, and can open this once they have an account.");
+    expect(guestNote(["d@x.org"], false, true)).toContain("Everyone else on the list can edit.");
   });
 
-  it("marks a person by their initials in a tint that stays theirs", () => {
-    expect(initials("Fiona May Field", "f@example.com")).toBe("FF");
-    expect(initials("Fiona", "f@example.com")).toBe("F");
-    expect(initials("", "dana@example.org")).toBe("D");
-    expect(tintFor("fiona@example.com")).toBe(tintFor("fiona@example.com"));
-    expect(TINTS).toContain(tintFor("anyone"));
-    expect(highlight("Finance", "fin")).toEqual(["", "Fin", "ance"]);
-    expect(highlight("Finance", "zz")).toEqual(["Finance", "", ""]);
+  it("never says that fewer people can open the link than can", () => {
+    expect(whoOpens("public", { alone: true, general: true })).toBe("Anyone who gets this link can open it, without signing in.");
+    expect(whoOpens("authenticated", { alone: true, general: true })).toBe("Anyone with an account here can open this link.");
+    expect(whoOpens("none", { alone: false, general: true })).toBe("Only the people and personas above can open this link.");
+    expect(whoOpens("none", { alone: true, general: false })).toBe("Only you can open this link. Add someone first.");
+  });
+
+  it("counts the posted and older links that let in more than General access", () => {
+    const groups = { posts: [share({ access_mode: "public" }), share({})], otherLinks: [share({ access_mode: "public" })] };
+    expect(wider(groups, "none")).toEqual({ public: 2, authenticated: 1 });
+    expect(wider(groups, "authenticated")).toEqual({ public: 2, authenticated: 0 });
+    expect(wider(groups, "public")).toEqual({ public: 0, authenticated: 0 });
+  });
+
+  it("keeps a link that has ended in view until there is another", () => {
+    const old = share({ id: "ended", access_mode: "public", expires_at: "2026-10-24T00:00:00Z" });
+    expect(groupShares([old], NOW)).toMatchObject({ link: undefined, ended: { id: "ended" }, otherLinks: [] });
+    expect(groupShares([old, share({ id: "new" })], NOW)).toMatchObject({ link: { id: "new" }, ended: undefined });
+    expect(groupShares([{ ...old, revoked: true }], NOW).ended).toBeUndefined();
+  });
+
+  it("sends an end as the length of time the server takes", () => {
+    expect(expiresIn({ after: "168h", date: "" }, NOW)).toBe("168h");
+    const at = new Date(NOW + 90 * 60_000);
+    const local = new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    expect(expiresIn({ after: "date", date: local }, NOW)).toBe("5400s");
+    expect(endOf({ after: "date", date: "" }, NOW)).toBeNull();
   });
 });
 
@@ -156,29 +174,16 @@ describe("Tell them (#2906)", () => {
   });
 
   it("says who a share tells and how", () => {
-    expect(tellThem([{ name: "Ann" }], true)).toBe("They get it in their Inbox, and by email where their own settings allow.");
-    expect(tellThem([{ name: "Finance", count: 12 }], true)).toBe(
-      "All 12 people in Finance get it in their Inbox, and by email where their own settings allow.",
-    );
-    expect(tellThem([{ name: "Solo", count: 1 }], true)).toBe(
-      "All 1 person in Solo get it in their Inbox, and by email where their own settings allow.",
-    );
-    expect(tellThem([{ name: "Everyone", count: 260 }], true)).toBe(
-      "All 260 people in Everyone get it in their Inbox. Email goes to 200 of them at most, so 60 or more see it in their Inbox only.",
-    );
-    expect(tellThem([{ name: "Ann" }, { name: "Finance", count: 12 }], true)).toBe(
-      "They get it in their Inbox, and by email where their own settings allow.",
-    );
-    expect(tellThem([{ name: "Ann" }], false)).toBe("Nobody is told. They find it in Shared with me.");
+    expect(tellThem({ people: 1, guests: 0 }, true)).toBe("They will be notified in their Inbox, and by email if they have email turned on.");
+    expect(tellThem({ people: 260, guests: 0 }, true)).toBe("Up to 260 people get it in their Inbox. Email goes to the first 200, if they have email turned on.");
+    expect(tellThem({ people: 1, guests: 1 }, true)).toBe("They get an email. Guests have no Inbox here.");
+    expect(tellThem({ people: 1, guests: 0 }, false)).toBe("They are not told. They find it under Shared with me.");
+    expect(tellThem({ people: 2, guests: 1 }, false)).toContain("A guest needs the email");
   });
 
-  it("says after the share who was told", () => {
-    expect(toldAfter([{ name: "Ann" }], true)).toBe("Ann was told.");
-    expect(toldAfter([{ name: "Finance", count: 40 }], true)).toBe("All 40 people were told.");
-    expect(toldAfter([{ name: "Solo", count: 1 }], true)).toBe("The 1 person was told.");
-    expect(toldAfter([{ name: "Ann" }, { name: "Bo" }], true)).toBe("Everyone was told.");
-    expect(toldAfter([{ name: "Ann" }], false)).toBe("");
-    expect(toldAfter([], true)).toBe("");
+  it("adds 50 at a time", () => {
+    expect(tooMany(50)).toBe("");
+    expect(tooMany(52)).toBe("You can add 50 at a time. Take 2 off the list, or add a persona.");
   });
 });
 
@@ -190,9 +195,5 @@ describe("what a change of access says (#2947)", () => {
       "Removed Lee. They can still open this: they own it; anyone with its link can.",
     );
     expect(removedText("Lee", { status: "revoked", unchecked: true })).toContain("could not be checked");
-  });
-  it("marks only a lowering", () => {
-    expect(changeNote("Lee", "viewer", "editor")).toEqual({ text: "Lee can view this now. Saving changes that to Can edit.", lowers: false });
-    expect(changeNote("Lee", "editor", "viewer").lowers).toBe(true);
   });
 });

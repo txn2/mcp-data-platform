@@ -129,15 +129,15 @@ function Row({
             <Badge
               key={b.text}
               variant="outline"
-              className={cn("text-[10px]", b.tone === "warn" && "border-amber-500/40 text-amber-700 dark:text-amber-400")}
+              className={cn("text-xs", b.tone === "warn" && "border-warn text-warn")}
             >
               {b.text}
             </Badge>
           ))}
         </div>
-        <p className="truncate text-[11px] text-muted-foreground">{row.detail}</p>
+        <p className="truncate text-xs text-muted-foreground">{row.detail}</p>
       </div>
-      <span className={cn("text-[11px]", row.usable ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
+      <span className={cn("text-xs", row.usable ? "text-ok" : "text-muted-foreground")}>
         {row.decision}
       </span>
       <div role="group" aria-label={`Rule for ${row.name}`} className="flex overflow-hidden rounded border">
@@ -152,7 +152,7 @@ function Row({
               title={blocked ? `Blocked by deny pattern ${blockedBy}` : undefined}
               onClick={() => onRule(r)}
               className={cn(
-                "px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-50",
+                "px-2 py-0.5 text-xs disabled:cursor-not-allowed disabled:opacity-50",
                 rule === r ? "bg-muted font-medium" : "hover:bg-muted/50",
               )}
             >
@@ -162,7 +162,7 @@ function Row({
         })}
       </div>
       {blockedBy && (
-        <span className="w-full text-[10px] text-muted-foreground sm:w-auto">Blocked by deny pattern {blockedBy}</span>
+        <span className="w-full text-xs text-muted-foreground sm:w-auto">Blocked by deny pattern {blockedBy}</span>
       )}
     </li>
   );
@@ -233,11 +233,11 @@ function PatternList({
   return (
     <div>
       <p className="text-xs font-medium">{label}</p>
-      {help && <p className="text-[10px] text-muted-foreground">{help}</p>}
+      {help && <p className="text-xs text-muted-foreground">{help}</p>}
       <ul className="mt-1 flex flex-wrap gap-1">
-        {patterns.length === 0 && <li className="text-[11px] italic text-muted-foreground">None.</li>}
+        {patterns.length === 0 && <li className="text-xs italic text-muted-foreground">None.</li>}
         {patterns.map((p) => (
-          <li key={p} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+          <li key={p} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
             {p}
             {!disabled && (
               <button type="button" aria-label={`Remove ${p}`} onClick={() => onChange(patterns.filter((x) => x !== p))}>

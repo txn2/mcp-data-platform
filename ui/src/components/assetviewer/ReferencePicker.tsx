@@ -81,11 +81,11 @@ export function RefPicker({
               onError(null);
             }}
           >
-            <TabsList className="h-7">
-              <TabsTrigger value="resource" className="text-xs">
+            <TabsList look="choice">
+              <TabsTrigger value="resource">
                 Files
               </TabsTrigger>
-              <TabsTrigger value="asset" className="text-xs">
+              <TabsTrigger value="asset">
                 Assets
               </TabsTrigger>
             </TabsList>

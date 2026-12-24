@@ -27,7 +27,7 @@ import { SharedWithMe } from "./resources/browser/SharedWithMe";
 import { ResourcesPage } from "./resources/ResourcesPage";
 import { FeedbackPanel } from "@/components/feedback/FeedbackPanel";
 
-// A list that did not load says so and offers Retry; it never says there is
+// A list that did not load says so and offers to try again; it never says there is
 // nothing there (#3545). Each page is drawn over its real queries and a server
 // that fails, then one that answers.
 
@@ -89,7 +89,7 @@ afterEach(() => {
 });
 
 describe("a list that failed to load (#3545)", () => {
-  it.each(PAGES)("%s says so and offers Retry, and never says it is empty", async (_name, title, node) => {
+  it.each(PAGES)("%s says so and offers to try again, and never says it is empty", async (_name, title, node) => {
     show(node());
     const alert = (await screen.findByText(title)).closest("[role=alert]") as HTMLElement;
     expect(document.body.textContent).not.toMatch(EMPTY);
@@ -98,11 +98,11 @@ describe("a list that failed to load (#3545)", () => {
     await waitFor(() => expect(fetched.mock.calls.length).toBeGreaterThan(before));
   });
 
-  it("shows Trash once Retry reaches the server", async () => {
+  it("shows Trash once trying again reaches the server", async () => {
     show(<TrashPage onNavigate={go} />);
     await screen.findByText("Trash could not be loaded");
     fetched.mockImplementation(() => Response.json({ items: [], total: 0, retention_days: 12 }));
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/Trash is empty\. .* for 12 days/)).toBeInTheDocument();
   });
 });

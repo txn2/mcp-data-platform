@@ -34,7 +34,7 @@ function Addresses({ account }: { account: Account }) {
           {all.map((a) => (
             <li key={a} className="flex flex-wrap items-center gap-2 py-2">
               <span className="font-mono">{a}</span>
-              {a === account.primary_email && <Badge variant="info">Primary</Badge>}
+              {a === account.primary_email && <Badge variant="secondary">Primary</Badge>}
               {addedOn(a) && (
                 <span className="text-xs text-muted-foreground">
                   Added by an administrator on{" "}

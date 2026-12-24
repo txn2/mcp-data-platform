@@ -147,7 +147,7 @@ export const applicationRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       await page.getByRole("button", { name: "Add parts" }).click();
-      await page.getByRole("dialog", { name: "Add parts to intake" }).getByText("Already part of").waitFor();
+      await page.getByRole("dialog", { name: "Add parts to intake" }).getByText("Already part of").first().waitFor();
     },
   },
   // The Approvals queue (#2494): a pending request for a form's public use,

@@ -23,10 +23,7 @@ catalogs, and the activity of everyone using it.
 
 ## The tour
 
-Every screen the portal serves is covered here, in the order the sidebar lists
-them. The sidebar opens with Assets and Resources, set apart from the rest;
-Collections and Shared With Me are reached from Assets. Every other section
-follows in alphabetical order.
+Every screen the portal serves is covered here.
 
 **Your work**
 
@@ -68,40 +65,21 @@ platform are documented alongside them:
 [Provenance](../server/provenance.md) and
 [Registered Tables](../server/registered-tables.md).
 
-## What each section is for
+## Finding your way
 
-Every reader-facing section opens with a description of itself: one line beside
-the section's own icon, and a fuller paragraph behind a disclosure. The
-distinction between an asset and a resource is the whole
-[content model](../concepts/content-model.md), and it is not readable from a
-tab strip and a filter bar.
+The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. **More** opens **All sections**: every section of the portal by subject (Your work, What people make, What is known), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred. Administrators also have **Admin**, which opens the administration pages by subject.
 
-A section you have never opened shows the full description. Close it and the
-one-line description remains; the choice is remembered per section, so a
-section you have closed opens closed the next time and every other section
-still introduces itself. Knowledge draws its line rather than writing it: the
-Memory to Insight to Knowledge pipeline is its summary.
+Beside the bar, a section with more than one page has a panel that lists them. It can be hidden, stays hidden, and comes back with the button at the top of the page. On a narrower window it opens over the page instead.
 
-![Assets](../images/screenshots/light/user-assets-intro-collapsed-light.webp#only-light)![Assets](../images/screenshots/dark/user-assets-intro-collapsed-dark.webp#only-dark)
+The search field at the top, also opened with ⌘K or Ctrl K, finds pages of the portal by name and things by what they are called or say. Enter opens the full results at `/search`, and Back returns to them.
 
-![Prompts](../images/screenshots/light/user-prompts-intro-collapsed-light.webp#only-light)![Prompts](../images/screenshots/dark/user-prompts-intro-collapsed-dark.webp#only-dark)
+The first time you open a section, a line under its name says what it is for. Close it and it stays closed; the question mark at the top opens it again.
 
-![Scripts](../images/screenshots/light/user-scripts-intro-collapsed-light.webp#only-light)![Scripts](../images/screenshots/dark/user-scripts-intro-collapsed-dark.webp#only-dark)
+Your picture at the top right opens the account menu: who you are signed in as, **Profile**, **Settings**, the look (as on this device, light or dark), the version and what is new in it, and **Sign out**.
 
-![Resources](../images/screenshots/light/user-resources-intro-collapsed-light.webp#only-light)![Resources](../images/screenshots/dark/user-resources-intro-collapsed-dark.webp#only-dark)
+On a phone the sections and search are in a bar at the bottom, and everything else is under **More**.
 
-![Scratch Tables](../images/screenshots/light/user-scratch-tables-intro-collapsed-light.webp#only-light)![Scratch Tables](../images/screenshots/dark/user-scratch-tables-intro-collapsed-dark.webp#only-dark)
-
-![Feedback](../images/screenshots/light/user-feedback-intro-collapsed-light.webp#only-light)![Feedback](../images/screenshots/dark/user-feedback-intro-collapsed-dark.webp#only-dark)
-
-![Knowledge](../images/screenshots/light/user-knowledge-intro-collapsed-light.webp#only-light)![Knowledge](../images/screenshots/dark/user-knowledge-intro-collapsed-dark.webp#only-dark)
-
-![APIs](../images/screenshots/light/user-apis-intro-collapsed-light.webp#only-light)![APIs](../images/screenshots/dark/user-apis-intro-collapsed-dark.webp#only-dark)
-
-![Activity](../images/screenshots/light/user-activity-intro-collapsed-light.webp#only-light)![Activity](../images/screenshots/dark/user-activity-intro-collapsed-dark.webp#only-dark)
-
-The expanded form of each is on that section's own page, above. Settings has no
-intro: it is controls, not a place things live.
+Leaving a page with unsaved changes asks first. When the connection is lost, a line says so over the page, which stays as it is, and when the platform was updated, a line offers to load the new version.
 
 What a section tells a person and what
 [`platform_info` tells an agent](../concepts/content-model.md#what-the-agent-is-told)
@@ -141,11 +119,11 @@ The portal is served at `/portal/`. Authentication is required — use the same 
 
 ### Branding
 
-Name the deployment once with `portal.brand_name` and the portal follows it everywhere: the sidebar and browser tab read **`<brand_name>` Portal** ("ACME" gives "ACME Portal"), and the same brand names the public viewer header, the branded denial pages, and the built-in MCP Apps. A brand that already ends in "Portal" is used as-is rather than doubled. `portal.title` overrides the composed title outright, for a deployment whose portal is called something other than its brand.
+Name the deployment once with `portal.brand_name` and the portal follows it everywhere: the top bar and browser tab read **`<brand_name>` Portal** ("ACME" gives "ACME Portal"), and the same brand names the public viewer header, the branded denial pages, and the built-in MCP Apps. A brand that already ends in "Portal" is used as-is rather than doubled. `portal.title` overrides the composed title outright, for a deployment whose portal is called something other than its brand.
 
 `portal.brand_name` and `portal.brand_url` fall back to `brand_name` / `brand_url` in the `mcpapps.apps.platform-info.config` block, so a deployment that branded its MCP App keeps that brand without repeating it — and it keeps its current title, because only a brand named in the `portal` block composes the title. The `portal` block wins when both are set, and is the one to use: it needs no MCP Apps configuration at all, and its brand is written into the built-in apps that name none of their own. An `mcpapps` block the operator has disabled contributes nothing.
 
-With `portal.brand_url` set, the sidebar brand mark — logo and name together — becomes a link to the brand's own site, opening in a new tab so a reader mid-task does not lose the portal to it. Unset, the mark is inert markup rather than a link to nowhere.
+With `portal.brand_url` set, the account menu links to the brand's own site, which opens in a new tab. The logo and name in the top bar lead to Home.
 
 Customize the logo via `portal.logo`, `portal.logo_light`, and `portal.logo_dark`. The portal picks the theme-appropriate logo automatically:
 

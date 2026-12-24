@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { useAttributeGroups, useAttributeWork, type AttributeDefinition, type AttributeGroup, type AttributeKind, type AttributeReason, type AttributeWork, type AttributeWorkItem } from "@/api/portal/hooks/attributes";
 import { ManagersLock, PersonText } from "@/components/attributes/AttributeValues";
 import { attributeRef, formatDay, KINDS, refusalText, VALUE_ID } from "@/components/attributes/attributeFormat";
@@ -106,9 +107,9 @@ export function AllWorkPage({ route, onNavigate }: { route: string; onNavigate: 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
           <Crumb group={group} label={label} managers={attribute?.visibility === "managers"} />
-          <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          <PageTitle>
             <Heading attribute={attribute} text={text} label={label} />
-          </h1>
+          </PageTitle>
           <p className="text-sm text-muted-foreground">All work with this {inSentence(label)} that you can open.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">

@@ -31,15 +31,15 @@ afterEach(() => {
 });
 
 describe("a settings section that failed to load (#3541)", () => {
-  it.each(SETTINGS_SECTIONS.map((s) => s.id))("%s says so, offers Retry and cannot be saved", async (id) => {
+  it.each(SETTINGS_SECTIONS.map((s) => s.id))("%s says so, offers to try again and cannot be saved", async (id) => {
     respond.mockImplementation(() => json({ detail: "the database is away" }, 503));
     page(<AdminSettingsPage route={settingsSectionPath(id)} onNavigate={() => {}} />);
-    await screen.findByRole("button", { name: "Retry" });
+    await screen.findByRole("button", { name: "Try again" });
     expect(screen.getByRole("alert")).toBeInTheDocument();
     for (const save of screen.queryAllByRole("button", { name: /save/i })) expect(save).toBeDisabled();
     expect(screen.queryByText("Loading...")).toBeNull();
     const before = respond.mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(respond.mock.calls.length).toBeGreaterThan(before));
     expect(respond.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
   });

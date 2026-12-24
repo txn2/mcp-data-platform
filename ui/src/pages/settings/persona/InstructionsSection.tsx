@@ -46,6 +46,7 @@ function TextSetting({
         ))}
       </div>
       <MarkdownEditor
+        label={label}
         value={text}
         onChange={(v) => (mode === "replace" ? onChange("", v) : onChange(v, ""))}
         minHeight="140px"

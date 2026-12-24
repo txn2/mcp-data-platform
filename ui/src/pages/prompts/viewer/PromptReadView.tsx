@@ -41,7 +41,7 @@ export function PromptReadView({
             <Detail label="Tags" className="md:col-span-2">
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 {prompt.tags.map((t) => (
-                  <Badge key={t} variant="muted" className="text-[11px]">
+                  <Badge key={t} variant="muted" className="text-xs">
                     {t}
                   </Badge>
                 ))}
@@ -55,7 +55,7 @@ export function PromptReadView({
 
       {/* The content, as it renders and as it is stored. */}
       <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-        <TabsList>
+        <TabsList look="choice">
           <TabsTrigger value="preview">
             <Eye /> Preview
           </TabsTrigger>

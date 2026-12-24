@@ -51,7 +51,7 @@ export function KPIRow({
   });
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]">
       <MetricTile
         label="Total Calls"
         value={stat(overview, (o) => o.total_calls.toLocaleString())}

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 // A client that registered itself through /oauth/register is not one an
@@ -297,7 +297,7 @@ func (*Server) renderConsent(w http.ResponseWriter, status int, redirectURI stri
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", consentCSP(redirectURI, page.Brand))
 	w.WriteHeader(status)
-	if err := consentTemplate.Execute(w, page); err != nil {
+	if err := consentFrame.Execute(w, page.framed()); err != nil {
 		slog.Warn("oauth: rendering the consent page failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
@@ -340,78 +340,42 @@ func redirectOrigin(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// Parsed once; the template is constant.
-var consentTemplate = template.Must(template.New("consent").Parse(consentHTML))
+// consentMark is the mark shown for a deployment with no logo.
+const consentMark = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg>`
 
-// consentHTML is the consent page and the ended page, per the approved
-// mockups: the deployment's mark and name, who is signed in, where the person
-// is sent and what the client calls itself, then Deny and Allow.
-const consentHTML = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<title>{{if .Ended}}This request has ended{{else}}Connect an application{{end}} · {{.Brand.Title}}</title>
-<style>
-:root{--bg:#f1f5f9;--card:#fff;--fg:#020817;--muted:#5f6b7d;--border:#d9e1ec;--accent:#2563eb;--on-accent:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#020817;--card:#131a26;--fg:#f8fafc;--muted:#a3b0c2;--border:#1e293b;--accent:#60a5fa;--on-accent:#0f172a}}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-.wrap{min-height:100vh;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:32px 16px}
-main{width:100%;max-width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px;display:flex;flex-direction:column;gap:24px}
-.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600}
-.brand img{height:28px;width:auto}
-.brand svg{stroke:var(--accent)}
-.logo-dark{display:none}
-@media (prefers-color-scheme:dark){.logo-light{display:none}.logo-dark{display:inline}}
-h1{margin:0;font-size:22px;line-height:1.3;font-weight:650}
-p{margin:0;font-size:14px;line-height:1.5}
-.muted{color:var(--muted)}
-dl{margin:0;display:flex;flex-direction:column;gap:16px;border:1px solid var(--border);border-radius:8px;padding:16px}
-dl div{display:flex;flex-direction:column;gap:4px}
-dt{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-dd{margin:0}
-.dest{font-size:18px;font-weight:600;word-break:break-word}
-.uri{font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);word-break:break-all}
-.name{font-size:15px}
-.note{font-size:12px;color:var(--muted)}
-.none{font-style:italic;color:var(--muted)}
-form{margin:0;display:flex;gap:12px;justify-content:flex-end}
-button{min-height:44px;padding:0 20px;border-radius:8px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
-.deny{border:1px solid var(--border);background:var(--card);color:var(--fg)}
-.allow{border:1px solid var(--accent);background:var(--accent);color:var(--on-accent)}
-@media (max-width:480px){.wrap{padding:0;align-items:stretch}main{border:0;border-radius:0;padding:32px 16px}form{flex-direction:column-reverse}button{min-height:48px;font-size:16px}}
-</style>
-</head>
-<body>
-<div class="wrap">
-<main>
-<div class="brand">{{if .Brand.LogoLight}}<img class="logo-light" src="{{.Brand.LogoLight}}" alt=""><img class="logo-dark" src="{{.Brand.LogoDark}}" alt="">{{else}}<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg>{{end}}<span>{{.Brand.Title}}</span></div>
-{{if .Ended}}
-<div style="display:flex;flex-direction:column;gap:8px">
-<h1>This request has ended</h1>
-<p class="muted">It was already answered, it is more than 10 minutes old, or it was opened in another browser. Nothing was connected.</p>
-</div>
+// consentFrame is the consent page and the ended page: who is signed in, where
+// the person is sent and what the client calls itself, then Deny and Allow.
+// The two answers look the same, so the page does not lean on either, and Deny
+// comes first, so it is what Enter answers.
+var consentFrame = pageframe.New(`{{define "head"}}<meta name="referrer" content="no-referrer">{{end}}{{if .Ended}}<h1>This request has ended</h1>
+<p>It was already answered, it is more than 10 minutes old, or it was opened in another browser. Nothing was connected.</p>
 <p>Go back to the application and start connecting again.</p>
-{{else}}
-<div style="display:flex;flex-direction:column;gap:8px">
-<h1>Connect an application to your account?</h1>
-<p class="muted">You are signed in as <strong style="color:var(--fg)">{{.Email}}</strong>.</p>
-</div>
-<dl>
-<div><dt>Sends you back to</dt><dd class="dest">{{.Destination}}</dd><dd class="uri">{{.RedirectURI}}</dd></div>
-<div><dt>Calls itself</dt>{{if .ClientName}}<dd class="name">{{.ClientName}}</dd><dd class="note">The application chose this name. The platform has not checked it.</dd>{{else}}<dd class="name none">No name given</dd>{{end}}</div>
+{{else}}<h1>Connect an application to your account?</h1>
+<p>You are signed in as <strong>{{.Email}}</strong>.</p>
+<dl class="facts">
+<div><dt>Sends you back to</dt><dd><strong>{{.Destination}}</strong></dd><dd class="mono">{{.RedirectURI}}</dd></div>
+<div><dt>Calls itself</dt>{{if .ClientName}}<dd><strong>{{.ClientName}}</strong></dd><dd class="quiet">The application chose this name. The platform has not checked it.</dd>{{else}}<dd>No name given</dd>{{end}}</div>
 </dl>
 <p>If you allow it, this application can use the tools your role allows, as you, until its access ends or an administrator removes it.</p>
-<p class="muted">Allow only an application you just asked to connect. If you did not, choose Deny.</p>
+<p>Allow only an application you just asked to connect. If you did not, choose Deny.</p>
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="consent_id" value="{{.ConsentID}}">
-<button class="deny" type="submit" name="decision" value="deny">Deny</button>
-<button class="allow" type="submit" name="decision" value="allow">Allow</button>
-</form>
-{{end}}
-</main>
+<div class="actions">
+<button class="btn" type="submit" name="decision" value="deny">Deny</button>
+<button class="btn" type="submit" name="decision" value="allow">Allow</button>
 </div>
-</body>
-</html>
-`
+</form>
+{{end}}`)
+
+// framed is the page in the deployment's frame.
+func (p consentPage) framed() pageframe.Page {
+	title := "Connect an application"
+	if p.Ended {
+		title = "This request has ended"
+	}
+	brand := pageframe.Brand{Name: p.Brand.Title, LogoLight: p.Brand.LogoLight, LogoDark: p.Brand.LogoDark}
+	if brand.LogoLight == "" {
+		brand.Logo = pageframe.Markup(consentMark)
+	}
+	return pageframe.Page{Title: title + " · " + p.Brand.Title, Brand: brand, Body: p}
+}

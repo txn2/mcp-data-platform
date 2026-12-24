@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StarButton } from "./StarButton";
-import { FavoritesNav } from "@/components/layout/sidebar/FavoritesNav";
+import { FavoritesPanel } from "@/components/layout/nav/panels";
 import { recordOpen } from "@/api/portal/hooks/library";
 
-// The star and the sidebar list read and write the favorites routes (#2504);
+// The star and the favorites panel read and write the favorites routes (#2504);
 // fetch is stubbed so the requests they make are what is checked.
 
 const calls: { method: string; url: string; body?: string }[] = [];
@@ -36,7 +36,7 @@ function renderWith(ui: React.ReactElement) {
 describe("StarButton", () => {
   it("stars an item that is not a favorite", async () => {
     renderWith(<StarButton kind="asset" id="a1" />);
-    const btn = await screen.findByRole("button", { name: "Add to favorites" });
+    const btn = await screen.findByRole("button", { name: "Star. Add to favorites" });
     fireEvent.click(btn);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.url.endsWith("/favorites/asset/a1"))).toBe(true));
   });
@@ -53,24 +53,43 @@ describe("StarButton", () => {
   });
 });
 
-describe("FavoritesNav", () => {
-  it("lists the favorites and opens one", async () => {
+describe("the favorites panel", () => {
+  it("lists every favorite by what it is and opens one", async () => {
     favorites = [
       { kind: "asset", id: "a1", name: "Churn dashboard", at: "2026-11-19T00:00:00Z" },
       { kind: "collection", id: "c1", name: "Finance reports", at: "2026-11-19T00:00:00Z" },
     ];
-    const onNavigate = vi.fn();
-    renderWith(<FavoritesNav onNavigate={onNavigate} />);
-    fireEvent.click(await screen.findByText("Finance reports"));
-    expect(onNavigate).toHaveBeenCalledWith("/collections/c1");
-    fireEvent.click(screen.getByText("Churn dashboard"));
-    expect(onNavigate).toHaveBeenCalledWith("/assets/a1");
+    const onGo = vi.fn();
+    renderWith(<FavoritesPanel at="/" onGo={onGo} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Finance reports/ }));
+    expect(onGo).toHaveBeenCalledWith("/collections/c1");
+    fireEvent.click(screen.getByRole("button", { name: /^Churn dashboard/ }));
+    expect(onGo).toHaveBeenCalledWith("/assets/a1");
   });
 
-  it("renders nothing with no favorites", async () => {
-    const { container } = renderWith(<FavoritesNav onNavigate={vi.fn()} />);
-    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
-    expect(container.textContent).toBe("");
+  it("finds one among many, and says when nothing has the words", async () => {
+    favorites = Array.from({ length: 9 }, (_, i) => ({ kind: "asset", id: `a${i}`, name: `Report ${i}`, at: "2026-11-19T00:00:00Z" }));
+    renderWith(<FavoritesPanel at="/" onGo={vi.fn()} />);
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Find a favorite" }), { target: { value: "report 7" } });
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zebra" } });
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing has “zebra” in it.");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(9);
+  });
+
+  it("says how to get one when there are none", async () => {
+    renderWith(<FavoritesPanel at="/" onGo={vi.fn()} />);
+    expect(await screen.findByText("No favorites yet")).toBeInTheDocument();
+  });
+
+  it("says that they could not be loaded, and tries again", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    renderWith(<FavoritesPanel at="/" onGo={vi.fn()} />);
+    expect(await screen.findByText("Your favorites could not be loaded")).toBeInTheDocument();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ items: [] }), { status: 200 })));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No favorites yet")).toBeInTheDocument();
   });
 });
 

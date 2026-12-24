@@ -18,7 +18,7 @@ vi.mock("@/stores/auth", () => ({
 }));
 
 import type { Thread } from "@/api/portal/types";
-import { applyFormat, ReplyComposer } from "./ReplyComposer";
+import { ReplyComposer } from "./ReplyComposer";
 
 const thread = {
   id: "t1", kind: "question", target_type: "asset", asset_id: "a1", author_id: "b", author_email: "b@example.com",
@@ -36,22 +36,31 @@ beforeEach(() => {
 });
 
 describe("ReplyComposer (#2532)", () => {
-  it("opens at least 150px tall, resizable, and expands", () => {
-    render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} />);
-    const box = screen.getByLabelText("Reply");
-    expect(box.className).toContain("min-h-[150px]");
-    expect(box.className).toContain("resize-y");
-    fireEvent.click(screen.getByRole("button", { name: "Expand the reply box" }));
-    expect(screen.getByLabelText("Reply").className).toContain("min-h-[360px]");
-  });
-
-  it("formats from the toolbar", () => {
-    render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} />);
-    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
-    expect(screen.getByLabelText("Reply")).toHaveValue("**bold**");
-    for (const name of ["Italic", "Code", "Link", "List", "Mention"]) {
+  it("is one line until something is written, then has its formatting and buttons", () => {
+    render(<ReplyComposer threadId="t1" thread={thread} mayResolve />);
+    expect(screen.getByLabelText("Reply")).toHaveAttribute("rows", "1");
+    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "bold" } });
+    for (const name of ["Bold", "Italic", "Code", "Link", "List", "Preview", "Reply", "Reply and resolve"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
+  });
+
+  it("opens a closed thread again for someone who may, and says what happens for everyone else", () => {
+    append.mockImplementation((_input, opts: { onSuccess: () => void }) => opts.onSuccess());
+    const closed = { ...thread, status: "resolved" } as Thread;
+    const { unmount } = render(<ReplyComposer threadId="t1" thread={closed} mayResolve />);
+    expect(screen.getByText("This is closed. A reply opens it again.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "still off" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(update).toHaveBeenCalledWith({ id: "t1", status: "open" });
+    unmount();
+    update.mockReset();
+    render(<ReplyComposer threadId="t1" thread={closed} mayResolve={false} />);
+    expect(screen.getByText("This is closed. Your reply is added, and it stays closed.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "still off" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("replies and resolves for a moderator, writing the comment and the resolution", () => {
@@ -72,50 +81,11 @@ describe("ReplyComposer (#2532)", () => {
     expect(screen.queryByRole("button", { name: "Reply and resolve" })).toBeNull();
   });
 
-  it("wraps a selection, and puts a list marker on each line", () => {
-    const bold = { label: "Bold", icon: () => null, before: "**", after: "**", placeholder: "bold" } as never;
-    expect(applyFormat("make this loud", 10, 14, bold)).toEqual({ text: "make this **loud**", start: 12, end: 16 });
-    const list = { label: "List", icon: () => null, before: "- ", after: "", placeholder: "item", line: true } as never;
-    expect(applyFormat("a\nb", 0, 3, list).text).toBe("- a\n- b");
-  });
-});
-
-// #2705: on a phone's sheet the box waits as one row so the comments get the
-// sheet, and opens with its toolbar, tabs and buttons when tapped.
-describe("ReplyComposer on a phone's sheet", () => {
-  it("is one Reply row until tapped, then opens without the expand control", () => {
-    const onOpen = vi.fn();
-    render(<ReplyComposer threadId="t1" thread={thread} mayResolve collapsible onOpen={onOpen} />);
-    expect(screen.queryByLabelText("Reply")).toBeNull();
-    expect(screen.queryByRole("toolbar", { name: "Formatting" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reply and resolve" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Reply…" }));
-    expect(onOpen).toHaveBeenCalled();
-    expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Write" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reply and resolve" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Expand the reply box" })).toBeNull();
-    expect(screen.getByLabelText("Reply").className).toContain("min-h-20");
-  });
-
-  it("folds back once the reply is posted", () => {
-    append.mockImplementation((_input, opts: { onSuccess: () => void }) => opts.onSuccess());
-    render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} collapsible />);
-    fireEvent.click(screen.getByRole("button", { name: "Reply…" }));
-    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "week 45 too" } });
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
-    expect(append).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Reply…" })).toBeInTheDocument();
-  });
-
-  it("folds back when left empty, and opens with a draft", () => {
-    const { unmount } = render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} collapsible />);
-    fireEvent.click(screen.getByRole("button", { name: "Reply…" }));
-    fireEvent.blur(screen.getByLabelText("Reply"), { relatedTarget: document.body });
-    expect(screen.getByRole("button", { name: "Reply…" })).toBeInTheDocument();
+  it("keeps a reply that was started for when the thread is opened again", () => {
+    const { unmount } = render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} />);
+    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "half written" } });
     unmount();
-    sessionStorage.setItem("thread-reply-draft:t1", "half written");
-    render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} collapsible />);
+    render(<ReplyComposer threadId="t1" thread={thread} mayResolve={false} />);
     expect(screen.getByLabelText("Reply")).toHaveValue("half written");
   });
 });

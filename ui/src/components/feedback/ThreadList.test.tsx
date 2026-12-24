@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ThreadWithMeta } from "@/api/portal/types";
 import { ThreadList } from "./ThreadList";
+
+vi.mock("@/api/portal/hooks", () => ({ useDirectoryNames: () => ({ "dana@example.com": "Dana Fox" }) }));
 
 function thread(overrides: Partial<ThreadWithMeta> = {}): ThreadWithMeta {
   return {
@@ -40,7 +42,8 @@ describe("ThreadList", () => {
     expect(screen.getByText("We don't use that term")).toBeInTheDocument();
     expect(screen.queryByText("We call these practitioners.")).not.toBeInTheDocument();
     expect(screen.getByText("The totals are off by one.")).toBeInTheDocument();
-    expect(screen.getByText("dana@example.com")).toBeInTheDocument();
+    expect(screen.getByText("Dana Fox")).toBeInTheDocument();
+    expect(screen.getByText("sme@example.com")).toBeInTheDocument();
     expect(screen.queryByText(/untitled/i)).not.toBeInTheDocument();
   });
 
@@ -48,5 +51,38 @@ describe("ThreadList", () => {
     render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[thread({ kind: "rating" })]} />);
     // The kind badge and the heading line both read Rating.
     expect(screen.getAllByText("Rating")).toHaveLength(2);
+  });
+
+  const many = Array.from({ length: 27 }, (_x, i) => thread({ id: `m${i}`, first_message: `Point ${i}`, requires_resolution: i < 2 }));
+
+  it("shows the open ones first, counts both, and finds by words", () => {
+    render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[...many, thread({ id: "c", status: "wont_fix", first_message: "Settled" })]} />);
+    expect(screen.getByLabelText("Open 27")).toBeChecked();
+    expect(screen.getByText("2 need closing")).toBeInTheDocument();
+    expect(screen.queryByText("Settled")).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(20);
+    fireEvent.click(screen.getByRole("button", { name: "Show 7 more" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(27);
+    fireEvent.click(screen.getByLabelText("Closed 1"));
+    expect(screen.getByText("Settled")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nowhere" } });
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing matches “nowhere”.");
+  });
+
+  it("counts nothing while there are older threads it has not read", () => {
+    render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={many} hasMore />);
+    expect(screen.getByLabelText("Open")).toBeChecked();
+    expect(screen.queryByText(/need closing/)).toBeNull();
+  });
+
+  it("says what an owner and a reader can do when nothing has been said", () => {
+    const add = vi.fn();
+    const { rerender } = render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[]} owner onAdd={add} />);
+    expect(screen.getByText(/You can also leave a note yourself/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add feedback" }));
+    expect(add).toHaveBeenCalled();
+    rerender(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[]} />);
+    expect(screen.getByText(/The owner is told, and answers here/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

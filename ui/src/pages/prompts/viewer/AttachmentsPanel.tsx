@@ -80,7 +80,7 @@ function PanelTitle({ count }: { count: number }) {
     <span className="flex items-center gap-2">
       <Paperclip className="size-4 text-muted-foreground" />
       Attached materials
-      {count > 0 && <Badge variant="muted" className="text-[11px]">{count}</Badge>}
+      {count > 0 && <Badge variant="muted" className="text-xs">{count}</Badge>}
     </span>
   );
 }
@@ -241,9 +241,9 @@ function AttachmentRow({ attachment, promptId, canEdit, isFirst, isLast, order, 
 function BrokenLabel({ resourceId }: { resourceId: string }) {
   return (
     <div className="flex items-start gap-2" data-testid="attachment-broken">
-      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />
       <div className="min-w-0">
-        <p className="text-sm text-amber-600 dark:text-amber-400">Missing resource</p>
+        <p className="text-sm text-warn">Missing resource</p>
         <p className="truncate text-xs text-muted-foreground">
           {resourceId} was deleted. Agents running this prompt are told the material is
           unavailable. Detach it or upload a replacement.
@@ -298,7 +298,7 @@ function ScopeChip({ scope, scopeId }: { scope?: string; scopeId?: string }) {
   if (!scope) return null;
   const label = scope === "persona" && scopeId ? `persona: ${scopeId}` : scope;
   return (
-    <Badge variant={SCOPE_VARIANTS[scope] ?? "muted"} className="text-[11px]">
+    <Badge variant={SCOPE_VARIANTS[scope] ?? "muted"} className="text-xs">
       {label}
     </Badge>
   );

@@ -1,7 +1,10 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { FileDown, LayoutGrid, Presentation } from "lucide-react";
-import { DECK_FRAME_ATTR, isSlideDeck, overviewMessage } from "@/lib/deck";
+import { ArrowLeft, ArrowRight, FileDown, LayoutGrid, Presentation } from "lucide-react";
+import { Button, IconButton } from "@/components/ui/button";
+import { ProgressBar } from "@/components/ui/job";
+import { Note } from "@/components/ui/say";
+import { DECK_FRAME_ATTR, deckMoveMessage, isSlideDeck, overviewMessage, type DeckMove } from "@/lib/deck";
 import { downloadPdf } from "@/lib/pdfExport";
 import { withEmbedPolicy, withVideoCards } from "@/lib/videoCards";
 import { useFrameOpener, withAssetLinks } from "@/lib/assetLinks";
@@ -18,9 +21,6 @@ import { DocActionsContext, type DocAction } from "./docActions";
 function fullscreenAvailable(): boolean {
   return typeof document !== "undefined" && document.fullscreenEnabled === true;
 }
-
-const CONTROL =
-  "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors disabled:opacity-50";
 
 interface Props {
   content: string;
@@ -64,9 +64,10 @@ interface Props {
  * sandbox. The control is offered on every HTML asset, because the viewer
  * cannot tell a deck from a dashboard and fullscreening either is harmless.
  *
- * Overview asks the runtime for its grid of every slide, through the message
- * API the runtime listens on by default; it is offered only where the document
- * names the served runtime, since nothing else answers. Export PDF downloads
+ * Previous slide, Next slide and All slides ask the runtime to move or to show
+ * its grid of every slide, through the message API the runtime listens on by
+ * default; they are offered only where the document names the served runtime,
+ * since nothing else answers. Export PDF downloads
  * the document printed by the platform's renderer (#1983): its own colors and
  * backgrounds, and for a deck one page per slide at its last build step. A
  * browser's own print would drop the backgrounds unless the reader asked for
@@ -125,6 +126,9 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
     frame.focus();
   }, []);
 
+  // As for the grid: the message carries a method name and nothing else.
+  const turn = (to: DeckMove) => iframeRef.current?.contentWindow?.postMessage(deckMoveMessage(to), "*");
+
   const exportPdf = useCallback(() => {
     if (!pdfUrl) return;
     setExporting(true);
@@ -140,8 +144,8 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
   const actions = useMemo<DocAction[]>(() => {
     const out: DocAction[] = [];
     if (canPresent) out.push({ id: "present", label: "Present", icon: Presentation, onSelect: present });
-    if (deck) out.push({ id: "overview", label: "Overview", icon: LayoutGrid, onSelect: overview });
-    if (pdfUrl) out.push({ id: "export-pdf", label: exporting ? "Exporting…" : "Export PDF", icon: FileDown, onSelect: exportPdf, disabled: exporting });
+    if (deck) out.push({ id: "slides", label: "All slides", icon: LayoutGrid, onSelect: overview });
+    if (pdfUrl) out.push({ id: "export-pdf", label: exporting ? "Making the PDF…" : "Export PDF", icon: FileDown, onSelect: exportPdf, disabled: exporting });
     return out;
   }, [canPresent, deck, pdfUrl, exporting, present, overview, exportPdf]);
   useEffect(() => {
@@ -150,63 +154,25 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
     return () => register([]);
   }, [register, actions]);
 
-  const controls = register ? (
-    exportError && (
-      <span role="alert" className="text-sm text-destructive">
-        {exportError}
-      </span>
-    )
-  ) : (
+  const controls = !register && (canPresent || pdfUrl) && (
     <>
-      {canPresent && (
-        <button
-          type="button"
-          onClick={present}
-          className={CONTROL}
-          title="Show this document fullscreen, with the keyboard focused on it"
-        >
-          <Presentation className="size-4" aria-hidden="true" />
-          Present
-        </button>
-      )}
-      {deck && (
-        <button
-          type="button"
-          onClick={overview}
-          className={CONTROL}
-          title="Show every slide at once; press again, or pick a slide, to return"
-        >
-          <LayoutGrid className="size-4" aria-hidden="true" />
-          Overview
-        </button>
-      )}
-      {pdfUrl && (
-        <button
-          type="button"
-          onClick={exportPdf}
-          disabled={exporting}
-          className={CONTROL}
-          title={
-            deck
-              ? "Download a PDF with one page per slide, in the deck's own colors"
-              : "Download this document as a PDF, as it looks on screen"
-          }
-        >
-          <FileDown className="size-4" aria-hidden="true" />
-          {exporting ? "Exporting…" : "Export PDF"}
-        </button>
-      )}
-      {exportError && (
-        <span role="alert" className="text-sm text-destructive">
-          {exportError}
-        </span>
-      )}
+      {canPresent && <Button type="button" variant="outline" onClick={present} title="Show this document fullscreen, with the keyboard focused on it"><Presentation aria-hidden />Present</Button>}
+      {pdfUrl && <Button type="button" variant="outline" disabled={exporting} onClick={exportPdf} title={deck ? "Download a PDF with one page per slide, in the deck's own colors" : "Download this document as a PDF, as it looks on screen"}><FileDown aria-hidden />Export PDF</Button>}
     </>
   );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {placeControls(controls, controlsSlot)}
+      <ExportSaid exporting={exporting} error={exportError} onRetry={exportPdf} />
+      {/* A phone has no room for the row: a swipe turns the slides there. */}
+      {deck && !register && (
+        <div role="group" aria-label="Slides" className="flex flex-wrap items-center gap-1">
+          <IconButton label="Previous slide" onClick={() => turn("prev")}><ArrowLeft aria-hidden /></IconButton>
+          <IconButton label="Next slide" onClick={() => turn("next")}><ArrowRight aria-hidden /></IconButton>
+          <Button type="button" variant="ghost" onClick={overview}><LayoutGrid aria-hidden />All slides</Button>
+        </div>
+      )}
       <iframe
         ref={iframeRef}
         sandbox={ASSET_FRAME_SANDBOX}
@@ -217,6 +183,18 @@ export function HtmlRenderer({ content, controlsSlot, pdfUrl }: Props) {
         title="HTML Preview"
       />
     </div>
+  );
+}
+
+/** How the PDF is coming along, above the page it is made of. */
+function ExportSaid({ exporting, error, onRetry }: { exporting: boolean; error: string | null; onRetry: () => void }) {
+  if (exporting) return <div role="status"><Note>Making the PDF. This can take a minute.<ProgressBar share={null} label="Making the PDF" className="mt-2" /></Note></div>;
+  if (!error) return null;
+  return (
+    <Note tone="error" title="The PDF could not be made.">
+      {error}
+      <div className="mt-2"><Button type="button" variant="outline" onClick={onRetry}>Try again</Button></div>
+    </Note>
   );
 }
 

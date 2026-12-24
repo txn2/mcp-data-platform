@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -321,7 +319,7 @@ func (a *Access) Handoff(w http.ResponseWriter, r *http.Request) {
 	viewer, err := a.Session(r)
 	if err != nil || viewer == nil {
 		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
-		http.Redirect(w, r, epformpage.LoginURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the request URI is only its URL-encoded return_to value
+		http.Redirect(w, r, epform.LoginURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the request URI is only its URL-encoded return_to value
 		return
 	}
 	code, err := epform.SignViewerFor(a.handoffKey(), siteHandoffScopeFor(route.SiteID, host, state), epform.Viewer{
@@ -426,44 +424,7 @@ func (a *Access) signOut(w http.ResponseWriter, r *http.Request) {
 	a.page(w, r, http.StatusOK, signedOutView{Next: strings.TrimSuffix(a.PortalURL, pathSep) + portalLogoutPath})
 }
 
-// signInView, noAccessView and signedOutView are the only pages a site's own
-// address answers to someone it does not open for.
-type signInView struct{ Host, Target string }
-
-// signedOutView names where the page goes next, read from configuration and
-// never from the request.
-type signedOutView struct{ Next string }
-
-type noAccessView struct {
-	Host, Email string
-	Unverified  bool
-}
-
-var (
-	signInPage = template.Must(template.New("signin").Parse(pageHead + `<title>Sign in to open this site</title>` + pageOpen +
-		`<h1>Sign in to open this site</h1><p class="m">{{.Host}}</p>` +
-		`<p>This site is private. Sign in with your platform account; you come back here afterwards.</p>` +
-		`<a class="go" href="` + pathSiteSignIn + `?path={{.Target}}">Sign in</a>` + pageClose))
-	noAccessPage = template.Must(template.New("noaccess").Parse(pageHead + `<title>No access to this site</title>` + pageOpen +
-		`<h1>You don't have access to this site</h1><p class="m">{{.Host}}</p>` +
-		`{{if .Unverified}}<p>You are signed in as {{.Email}}, and your sign-in provider has not verified that email address. Ask your administrator to verify it, then sign in again.</p>` +
-		`{{else}}<p>You are signed in as {{.Email}}, and this address is not shared with you. Ask the person who sent you the link to share it with this account.</p>{{end}}` +
-		`<form method="post" action="` + pathSiteSignOut + `"><button>Use another account</button></form>` + pageClose))
-	signedOutPage = template.Must(template.New("signedout").Parse(pageHead + `<meta http-equiv="refresh" content="0;url={{.Next}}"><title>Signing out</title>` + pageOpen +
-		`<h1>Signing out</h1><p>This site has forgotten your sign-in.</p><a class="go" href="{{.Next}}">Continue</a>` + pageClose))
-)
-
-const (
-	pageHead = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">` +
-		`<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font:14px/20px system-ui,sans-serif;background:#fff;color:#0f172a}` +
-		`main{width:100%;max-width:420px;padding:24px;border:1px solid #e2e8f0;border-radius:8px;box-sizing:border-box}h1{font-size:18px;line-height:24px;font-weight:600;margin:0 0 16px}p{margin:0 0 16px;color:#64748b;overflow-wrap:anywhere}.m{font-family:ui-monospace,monospace}` +
-		`button,.go{display:block;width:100%;height:36px;padding:0;border:0;border-radius:6px;background:#2563eb;color:#fff;font:inherit;font-weight:500;line-height:36px;text-align:center;text-decoration:none;cursor:pointer}` +
-		`@media (prefers-color-scheme:dark){body{background:#020617;color:#f8fafc}main{border-color:#1e293b}p{color:#94a3b8}}</style>`
-	pageOpen  = `</head><body><main>`
-	pageClose = `</main></body></html>`
-)
-
-func (*Access) page(w http.ResponseWriter, r *http.Request, status int, view any) {
+func (*Access) page(w http.ResponseWriter, r *http.Request, status int, view sitePage) {
 	h := w.Header()
 	h.Set(hdrType, htmlType)
 	h.Set(hdrCache, noStore)
@@ -473,24 +434,9 @@ func (*Access) page(w http.ResponseWriter, r *http.Request, status int, view any
 	if r.Method == http.MethodHead {
 		return
 	}
-	if err := pageTemplate(view).Execute(w, view); err != nil && !errors.Is(err, http.ErrHandlerTimeout) {
+	frame, page := view.framed()
+	if err := frame.Execute(w, page); err != nil && !errors.Is(err, http.ErrHandlerTimeout) {
 		slog.WarnContext(r.Context(), "sites: writing a sign-in page failed", logKeyError, logsan.SanitizeForLog(err.Error()))
-	}
-}
-
-// pageTemplate is the page a view is written with.
-func pageTemplate(view any) *template.Template {
-	switch view.(type) {
-	case noAccessView:
-		return noAccessPage
-	case signedOutView:
-		return signedOutPage
-	case notFoundView:
-		return notFoundPage
-	case offlineView:
-		return offlinePage
-	default:
-		return signInPage
 	}
 }
 
@@ -516,12 +462,6 @@ func notPublished(w http.ResponseWriter, r *http.Request, host string) {
 	h.Set(hdrNosniff, nosniff)
 	(*Access)(nil).page(w, r, http.StatusNotFound, notFoundView{Host: host})
 }
-
-type notFoundView struct{ Host string }
-
-var notFoundPage = template.Must(template.New("notfound").Parse(pageHead + `<title>Nothing is published here</title>` + pageOpen +
-	`<h1>Nothing is published here</h1><p class="m">{{.Host}}</p>` +
-	`<p>Check the address, or ask whoever sent it for the current link.</p>` + pageClose))
 
 // AppIdentity is an application environment's own sign-in (#2878,
 // appidentity.Service): its paths on the application's addresses, and who

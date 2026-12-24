@@ -90,7 +90,7 @@ function Modes({
           className={cn(
             "border",
             mode === m.value
-              ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/10 hover:text-primary"
+              ? "border-primary/30 bg-selected text-link hover:bg-selected hover:text-link"
               : "text-muted-foreground",
           )}
         >

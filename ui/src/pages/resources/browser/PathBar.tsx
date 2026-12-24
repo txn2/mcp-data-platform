@@ -31,7 +31,7 @@ export interface CrumbDrop {
 }
 
 const iconButton =
-  "grid h-7 min-w-7 place-items-center rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35";
+  "grid size-control place-items-center md:h-7 md:w-auto md:min-w-7 rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35";
 
 /**
  * The bar across the top of the file manager (#1872): Back, Forward and Up, the
@@ -138,14 +138,14 @@ export function PathBar({
           const at = parts.slice(0, i + 1).join("/");
           return (
             <span key={at} className="flex min-w-0 items-center gap-0.5">
-              <span className="text-muted-foreground/60">/</span>
+              <span className="text-muted-foreground">/</span>
               <Crumb label={seg} path={at} onOpen={onOpen} drop={drop} />
             </span>
           );
         })}
         {query && (
           <>
-            <span className="text-muted-foreground/60">/</span>
+            <span className="text-muted-foreground">/</span>
             <span className="truncate px-1 text-muted-foreground">Search: &ldquo;{query}&rdquo;</span>
           </>
         )}
@@ -193,7 +193,7 @@ function GroupHead({ root, confined }: { root: ResourceRoot; confined?: boolean 
   return (
     <>
       <span className="px-1 text-muted-foreground">{groupHead(root).slice(1)}</span>
-      <span className="text-muted-foreground/60">/</span>
+      <span className="text-muted-foreground">/</span>
     </>
   );
 }

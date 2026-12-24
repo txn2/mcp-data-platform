@@ -148,7 +148,7 @@ function Figures({ totals }: { totals: TrafficTotals }) {
     ["Over the limit", count(totals.refused)],
   ];
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" data-testid="traffic-figures">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]" data-testid="traffic-figures">
       {items.map(([label, value]) => (
         <div key={label} className="rounded-lg border bg-card p-3">
           <p className="text-xs text-muted-foreground">{label}</p>

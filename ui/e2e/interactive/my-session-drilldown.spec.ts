@@ -34,9 +34,10 @@ test.describe("A reader can open a call in their own session", () => {
     await expect(drawer).toBeVisible();
     // What the timeline entry does not carry, which is the reason the
     // drill-down exists.
-    await expect(drawer.getByText("Parameters")).toBeVisible();
-    await expect(drawer.getByText("Event ID")).toBeVisible();
-    await expect(drawer.getByText("Duration")).toBeVisible();
+    await expect(drawer.getByRole("heading", { name: "What was sent" })).toBeVisible();
+    await expect(drawer.getByText(/took \d/)).toBeVisible();
+    await drawer.getByRole("button", { name: "Show technical details" }).click();
+    await expect(drawer.getByText("Record", { exact: true })).toBeVisible();
     await expect(drawer.getByText("Persona")).toBeVisible();
   });
 
@@ -45,7 +46,7 @@ test.describe("A reader can open a call in their own session", () => {
     await page.locator("tbody tr").first().click();
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("button", { name: /Replay/ })).toHaveCount(0);
+    await expect(drawer.getByRole("button", { name: /Run again/ })).toHaveCount(0);
   });
 
   test("another user's event is not found, not refused", async ({ page }) => {

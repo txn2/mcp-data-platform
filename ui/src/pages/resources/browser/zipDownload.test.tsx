@@ -184,7 +184,7 @@ describe("downloadZip", () => {
     );
     stubFetch((url) => (url.endsWith("/zip-links") ? json(link()) : new Response("", { status: 410 })));
     expect(await downloadZip(zipSelection(root, "", picked), picked, () => undefined)(() => undefined)).toBe(
-      "Download failed: the platform answered 410.",
+      "It is no longer here. Reload the page to see what is.",
     );
     expect(saved.blobs).toEqual([]);
   });
@@ -194,9 +194,14 @@ function fakeDownload(over: Partial<Download> = {}): Download {
   return {
     name: "",
     key: "",
+    kind: "file",
     progress: null,
     busy: false,
     failure: null,
+    lost: false,
+    waitUntil: null,
+    saved: null,
+    cancel: vi.fn(),
     run: vi.fn(async () => undefined),
     retry: vi.fn(),
     dismiss: vi.fn(),
@@ -341,7 +346,7 @@ describe("the controls", () => {
     expect(zip.start).toHaveBeenCalled();
   });
 
-  it("shows Preparing… while the zip is made", () => {
+  it("shows that it runs while the zip is made", () => {
     render(
       <PreviewPane
         picked={picked}
@@ -352,7 +357,7 @@ describe("the controls", () => {
         actions={{ ...actions, zip: controls({ progress: { phase: "preparing" } }) }}
       />,
     );
-    expect(screen.getByTestId("download")).toHaveTextContent("Preparing…");
+    expect(screen.getByTestId("download")).toHaveTextContent("Downloading…");
     expect(screen.getByText("Move to...")).toBeInTheDocument();
   });
 

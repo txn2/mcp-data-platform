@@ -78,16 +78,9 @@ export function ToolDetail({ toolName, tab, onTabChange }: ToolDetailProps) {
         onValueChange={(v) => onTabChange(v as ToolDetailTab)}
         className="min-h-0 flex-1 gap-0"
       >
-        <TabsList
-          variant="line"
-          className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 border-b p-0"
-        >
+        <TabsList>
           {tabs.map((t) => (
-            <TabsTrigger
-              key={t}
-              value={t}
-              className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-            >
+            <TabsTrigger key={t} value={t}>
               {TAB_LABELS[t]}
             </TabsTrigger>
           ))}

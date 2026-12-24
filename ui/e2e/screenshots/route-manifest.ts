@@ -8,7 +8,6 @@ import { adminResourceRoutes, userResourceRoutes } from "./route-resources";
 import { drawerRoutes } from "./route-drawers";
 import { scratchTableRoutes } from "./route-scratch-tables";
 import { apiBrowserAdminRoutes, apiBrowserUserRoutes } from "./route-apis";
-import { sectionIntroRoutes } from "./route-section-intros";
 import { assetFeedbackRoutes } from "./route-feedback-sheet";
 import { adminCatalogRoutes, knowledgeCatalogRoutes } from "./route-catalog";
 import { adminSecretRoutes } from "./route-secrets";
@@ -33,6 +32,7 @@ import {
   waitForCollectionThumbnails,
 } from "./route-actions-tools";
 import { type ScreenshotRoute } from "./route-types";
+import { appears } from "./helpers/appears";
 
 export type { ScreenshotRoute };
 
@@ -120,7 +120,7 @@ export const routes: ScreenshotRoute[] = [
         .getByRole("main")
         .getByRole("button", { name: /Feedback/ })
         .first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(500);
       }
@@ -164,7 +164,7 @@ export const routes: ScreenshotRoute[] = [
       // of an empty prompt. The search box is absent on the insights/memory
       // tabs, so this no-ops there.
       const search = page.getByPlaceholder(/Search all knowledge/i);
-      if (await search.isVisible().catch(() => false)) {
+      if (await appears(search)) {
         await search.fill("revenue");
         await page.waitForTimeout(900);
       }
@@ -207,7 +207,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New Prompt')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -220,7 +220,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const tab = page.getByRole("tab", { name: /^Library/ }).first();
-      if (await tab.isVisible()) {
+      if (await appears(tab)) {
         await tab.click();
         await page.waitForTimeout(600);
       }
@@ -233,7 +233,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('Collections')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -259,7 +259,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('Diff vs current')").last();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -307,13 +307,19 @@ export const routes: ScreenshotRoute[] = [
   ...assetViewerRoutes,
   ...channelRoutes,
   {
+    // Everything that matches some words, with the kinds beside it (#3291).
+    slug: "search",
+    path: "/portal/search?q=revenue",
+    category: "user",
+  },
+  {
     // Per-user settings: email notification preferences (#631).
     slug: "settings",
     path: "/portal/settings",
     category: "user",
   },
   {
-    // Who the portal is signed in as (#2215), opened from the sidebar footer.
+    // Who the portal is signed in as (#2215), opened from the account menu.
     slug: "profile",
     path: "/portal/profile",
     category: "user",
@@ -529,7 +535,7 @@ export const routes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New catalog')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -541,7 +547,7 @@ export const routes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('Add Key')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -553,7 +559,7 @@ export const routes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New Prompt')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -567,7 +573,6 @@ export const routes: ScreenshotRoute[] = [
   // Last in the manifest, and each one restores the expanded default, so
   // nothing earlier in the run is captured in a state these left behind.
   // =========================================================================
-  ...sectionIntroRoutes,
 ];
 
 /**

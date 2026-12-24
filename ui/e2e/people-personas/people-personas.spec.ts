@@ -17,9 +17,9 @@ function env(name: string): string {
 
 async function open(page: Page, email: string): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("PEOPLE_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   await expect(key).toHaveCount(0);
   await page.goto(`/portal/admin/users/${encodeURIComponent(email)}`);
 }

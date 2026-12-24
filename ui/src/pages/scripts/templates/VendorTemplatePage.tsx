@@ -71,7 +71,7 @@ function Touches({ t }: { t: VendorTemplate }) {
                 key={n.id}
                 className={cn(
                   "flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm",
-                  outside.has(n.id) && "border-amber-500/60 bg-amber-500/5",
+                  outside.has(n.id) && "border-warn bg-warn-surface",
                 )}
               >
                 <code>{n.title}</code>

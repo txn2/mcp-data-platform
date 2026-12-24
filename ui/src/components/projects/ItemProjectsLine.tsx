@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { FolderKanban } from "lucide-react";
 import { useItemProjects, useItemsProjects, type ProjectKind, type ProjectRef } from "@/api/portal/hooks/projects";
@@ -23,10 +24,10 @@ export function ItemProjectsLine({ kind, id, name, onNavigate }: { kind: Project
       <FolderKanban className="size-3.5" aria-hidden />
       <span>{projects.length === 0 ? "In no project" : "Projects"}</span>
       <ProjectTags refs={projects.map((p) => ({ id: p.id, name: p.name }))} onNavigate={onNavigate} />
-      <button type="button" className="text-primary hover:underline" onClick={() => setAdding(true)}>
+      <Button type="button" variant="link" size="xs" className="px-0" onClick={() => setAdding(true)}>
         Add to project
-      </button>
-      {adding && <AddToProjectDialog kind={kind} items={[{ id, name }]} onClose={() => setAdding(false)} />}
+      </Button>
+      {adding && <AddToProjectDialog kind={kind} items={[{ id, name }]} onClose={() => setAdding(false)} onNavigate={onNavigate} />}
     </div>
   );
 }

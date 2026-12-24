@@ -45,7 +45,7 @@ export function BulkResultPanel({
               <span className={names.has(s.asset_id) && s.reason !== REASON_HIDDEN ? "" : "text-muted-foreground"}>
                 {skippedLabel(s.asset_id, s.reason, names)}
               </span>
-              <span className="text-right text-orange-800 dark:text-orange-300">{s.reason}</span>
+              <span className="text-right text-warn">{s.reason}</span>
             </li>
           ))}
         </ul>

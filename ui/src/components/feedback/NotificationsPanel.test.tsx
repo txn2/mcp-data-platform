@@ -112,7 +112,8 @@ describe("NotificationsPanel (#2906)", () => {
     show(history({ total: 45 }));
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
     expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 2, per_page: 20, unread: false, category: "" });
-    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "mention" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Kind" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("option", { name: "Mentions" }));
     expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 1, per_page: 20, unread: false, category: "mention" });
     fireEvent.click(screen.getByRole("button", { name: /Unread/ }));
     expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 1, per_page: 20, unread: true, category: "mention" });

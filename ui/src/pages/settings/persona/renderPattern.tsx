@@ -6,7 +6,7 @@ export function renderPattern(p: string) {
     <span key={i}>
       {part}
       {i < arr.length - 1 && (
-        <span className="text-violet-600 dark:text-violet-400">*</span>
+        <span className="text-link">*</span>
       )}
     </span>
   ));

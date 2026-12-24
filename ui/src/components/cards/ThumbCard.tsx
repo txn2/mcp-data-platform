@@ -50,7 +50,7 @@ export function ThumbCard({
     >
       <button type="button" onClick={onClick}>
         {aspect !== null && (
-          <div className={cn("w-full bg-muted", aspect)}>
+          <div className={cn("relative w-full bg-muted", aspect)}>
             {thumbnailSrc && !broken ? (
               <TileImg
                 src={thumbnailSrc}
@@ -70,12 +70,13 @@ export function ThumbCard({
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
-                <Icon className="size-8 text-muted-foreground/30" />
+                <Icon className="size-8 text-muted-foreground" />
               </div>
             )}
+            {overlay}
           </div>
         )}
-        {overlay}
+        {aspect === null && overlay}
         <div className={cn("w-full p-4", bodyClassName)}>{children}</div>
       </button>
     </Card>

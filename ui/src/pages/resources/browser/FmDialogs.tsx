@@ -43,6 +43,7 @@ export function FmDialogs({
   moveLibraries,
   canFile,
   onClose,
+  onNavigate,
   onDone,
   onShare,
   onNewLink,
@@ -58,6 +59,7 @@ export function FmDialogs({
   moveLibraries: ResourceRoot[];
   canFile: (root: ResourceRoot, path: string) => boolean;
   onClose: () => void;
+  onNavigate: (path: string) => void;
   /** A dialog that finished cleanly, with what the toast says about it. */
   onDone: (message?: string) => void;
   /** Opens the share dialog on a file "Upload and share" just uploaded. */
@@ -66,7 +68,7 @@ export function FmDialogs({
   onNewLink?: () => void;
 }) {
   if (!dialog) return null;
-  const alone = standaloneDialog(dialog, onClose, onNewLink);
+  const alone = standaloneDialog(dialog, onClose, onNavigate, onNewLink);
   if (alone) return alone;
   const paths = folders.map((f) => f.path);
   switch (dialog.kind) {
@@ -135,7 +137,7 @@ export function FmDialogs({
 }
 
 /** The dialogs that need nothing of the selection or the folder's data, or null. */
-function standaloneDialog(dialog: NonNullable<FmDialog>, onClose: () => void, onNewLink?: () => void) {
+function standaloneDialog(dialog: NonNullable<FmDialog>, onClose: () => void, onNavigate: (path: string) => void, onNewLink?: () => void) {
   switch (dialog.kind) {
     case "share":
       return <ShareDialog target={{ type: "resource", id: dialog.resourceId }} open onOpenChange={(o) => !o && onClose()} />;
@@ -146,7 +148,7 @@ function standaloneDialog(dialog: NonNullable<FmDialog>, onClose: () => void, on
     case "permissions":
       return <PermissionsDialog folder={dialog.folder} onClose={onClose} />;
     case "project":
-      return <AddToProjectDialog kind="resource" items={dialog.files} onClose={onClose} />;
+      return <AddToProjectDialog kind="resource" items={dialog.files} onClose={onClose} onNavigate={onNavigate} />;
     default:
       return null;
   }

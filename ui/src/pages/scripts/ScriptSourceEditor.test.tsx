@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import type { ScriptContract, ScriptParam } from "@/api/portal/hooks/scripts";
 import { ApiError } from "@/api/portal/client";
-import { confirmLeave, hasUnsavedChanges } from "@/lib/navigationGuard";
+import { hasUnsavedChanges } from "@/lib/navigationGuard";
 import { ScriptSourceEditor } from "./ScriptSourceEditor";
 
 // The editor's own behaviour is what matters here: what a save submits, and
@@ -159,8 +159,7 @@ describe("ScriptSourceEditor: saving", () => {
     expect(hasUnsavedChanges()).toBe(false);
     const type = (value: string) => fireEvent.change(screen.getByLabelText("Source text"), { target: { value } });
     type("print(1)\n");
-    expect(confirmLeave()).toBe(false);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(hasUnsavedChanges()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Revert" }));
     expect(hasUnsavedChanges()).toBe(false);
     type("print(2)\n");

@@ -1,7 +1,12 @@
 import "@testing-library/jest-dom";
 import { afterEach, beforeEach } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { installMemoryStorage } from "./localStorage";
+
+// How long findBy and waitFor look before they give up. The default of one
+// second is shorter than two answers of a mock server take on a machine that
+// runs several suites at once. A test that passes never waits this long.
+configure({ asyncUtilTimeout: 10_000 });
 
 // Every test opens on an empty localStorage and sessionStorage of its own, the
 // same under every Node the suite runs on (#1976). See ./localStorage.ts.

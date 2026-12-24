@@ -186,6 +186,7 @@ function AdminPromptFields({
       <div className="space-y-1.5">
         <Label className="text-xs text-muted-foreground">Content</Label>
         <MarkdownEditor
+          label="Content"
           value={form.content}
           onChange={(v) => setForm(withContent(form, v))}
           minHeight="10rem"
@@ -277,7 +278,7 @@ function AdminPromptFields({
             aria-pressed={form.enabled}
             className="px-2 text-xs font-normal text-muted-foreground"
           >
-            {form.enabled ? <ToggleRight className="text-emerald-500" /> : <ToggleLeft />}
+            {form.enabled ? <ToggleRight className="text-ok" /> : <ToggleLeft />}
             {form.enabled ? "Enabled" : "Disabled"}
           </Button>
         </div>

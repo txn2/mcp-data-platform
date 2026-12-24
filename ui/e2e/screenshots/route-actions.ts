@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { openResourceNamed, openTopLevelFolder } from "./route-actions-library";
+import { appears } from "./helpers/appears";
 
 /**
  * Capture actions that more than one route in the manifest performs, or that
@@ -22,7 +23,7 @@ export async function openShareDialog(page: Page): Promise<void> {
 export async function openShareDialogAccessMenu(page: Page): Promise<void> {
   await openShareDialog(page);
   await page.getByRole("button", { name: /^General access:/ }).click();
-  await page.getByRole("menuitem", { name: /Only people added/ }).waitFor();
+  await page.getByRole("menuitemradio", { name: /Only people added/ }).waitFor();
   await page.waitForTimeout(300);
 }
 
@@ -87,40 +88,41 @@ export async function openAssetVersionPicker(page: Page): Promise<void> {
 
 /**
  * openShareDialogPublicLink shows the Share view of an asset whose general
- * link anyone can open: the warning-tinted mode, the forwarded sentence, the
- * date the link stops working and Copy link promoted (#2291).
+ * link anyone can open: what is asked first, what the link does, and the date
+ * it stops working (#2291).
  */
 export async function openShareDialogPublicLink(page: Page): Promise<void> {
   await openShareDialog(page);
   await page.getByRole("button", { name: /^General access:/ }).click();
-  await page.getByRole("menuitem", { name: /Anyone with the link/ }).click();
-  await page.getByText("No sign-in needed. Anyone it’s forwarded to can open it too.").waitFor();
+  await page.getByRole("menuitemradio", { name: /Anyone with the link/ }).click();
+  await page.getByRole("dialog", { name: "Let anyone with the link open this?" }).getByRole("button", { name: "Turn on" }).click();
+  await page.getByText("No sign-in. Anyone the link is forwarded to can open it.").waitFor();
   await page.waitForTimeout(300);
 }
 
 /**
  * openShareDialogWithRecipient searches for a person and a guest and adds
- * both, the Adding people state: the chips, the guest note, Send an email and
- * the message box (#2291).
+ * both, the Adding people state: who was chosen, what a guest can do, Tell them
+ * and the message (#2291).
  */
 export async function openShareDialogWithRecipient(page: Page): Promise<void> {
   await openShareDialog(page);
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Add people or groups" }).fill("sarah");
-  await page.getByRole("option", { name: /Sarah Chen/ }).click();
-  await dialog.getByRole("combobox", { name: "Add more" }).fill("lee@partner.example");
+  await dialog.getByRole("combobox", { name: "People, personas or an email address" }).fill("emily");
+  await page.getByRole("option", { name: /Emily Watson/ }).click();
+  await dialog.getByRole("combobox", { name: "People, personas or an email address" }).fill("lee@partner.example");
   await page.getByRole("option", { name: /lee@partner\.example/ }).click();
-  await dialog.getByPlaceholder("Add a message (optional)").fill("The Q3 numbers you asked about.");
+  await dialog.getByLabel("Message").fill("The Q3 numbers you asked about.");
   await page.waitForTimeout(300);
 }
 
 /**
  * openShareDialogSearching types two letters into the Share view's box, the
- * state that lists the matching groups and people (#2291).
+ * state that lists the matching personas and people (#2291).
  */
 export async function openShareDialogSearching(page: Page): Promise<void> {
   await openShareDialog(page);
-  await page.getByRole("dialog").getByRole("combobox", { name: "Add people or groups" }).fill("da");
+  await page.getByRole("dialog").getByRole("combobox", { name: "People, personas or an email address" }).fill("da");
   await page.getByRole("listbox").waitFor();
   await page.waitForTimeout(400);
 }
@@ -132,12 +134,12 @@ export async function openShareDialogSearching(page: Page): Promise<void> {
  */
 export async function openFeedbackMentionComposer(page: Page): Promise<void> {
   const btn = page.getByRole("main").getByRole("button", { name: /Feedback/ }).first();
-  if (!(await btn.isVisible())) return;
+  if (!(await appears(btn))) return;
   await btn.click();
-  const newBtn = page.getByRole("button", { name: "New", exact: true });
-  if (!(await newBtn.isVisible())) return;
+  const newBtn = page.getByRole("button", { name: "Add", exact: true });
+  if (!(await appears(newBtn))) return;
   await newBtn.click();
-  await page.getByPlaceholder("Describe your feedback").fill("cc @marcus");
+  await page.getByPlaceholder("Write your feedback").fill("cc @marcus");
   await page.waitForTimeout(500);
 }
 
@@ -149,12 +151,12 @@ export async function openFeedbackMentionComposer(page: Page): Promise<void> {
 export async function openKnowledgeGraph(page: Page): Promise<void> {
   await page
     .getByRole("button", { name: "Graph" })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(600);
   await page
     .getByRole("application", { name: "Knowledge graph" })
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(400);
 }
@@ -170,11 +172,11 @@ export async function openKnowledgeGraph(page: Page): Promise<void> {
 export async function openInsightReviewDrawer(page: Page): Promise<void> {
   await page
     .getByRole("tab", { name: /Review queue/i })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(400);
   const row = page.locator("table tbody tr").first();
-  await row.click({ timeout: 3_000 }).catch(() => {});
+  await row.click({ timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(600);
 }
 
@@ -192,14 +194,14 @@ async function openInsightReviewClaim(page: Page, claim: RegExp): Promise<void> 
   await page.waitForTimeout(300);
   await page
     .getByRole("tab", { name: /Review queue/i })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(400);
   await page
     .locator("table tbody tr")
     .filter({ hasText: claim })
     .first()
-    .click({ timeout: 3_000 });
+    .click({ timeout: 10_000 });
   await page.waitForTimeout(600);
 }
 
@@ -237,7 +239,7 @@ export async function openKnowledgeGraphCorpus(page: Page): Promise<void> {
   await openKnowledgeGraph(page);
   await page
     .getByRole("button", { name: "Whole corpus" })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(900);
 }
@@ -264,7 +266,7 @@ export async function openResourceLifecycle(page: Page): Promise<void> {
   // capture identical to the first.
   await page
     .getByTestId("resource-used-by-prompts")
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -284,13 +286,13 @@ export async function openResourceMove(page: Page): Promise<void> {
   // one whose audience is about to widen, and the global fixture is already
   // where the widest move would land.
   await openResourceNamed(page, "Query Templates", "person:marcus-engineer");
-  await page.getByRole("button", { name: "Edit" }).first().click({ timeout: 3_000 });
-  await page.getByRole("combobox", { name: "Top-level folder" }).click({ timeout: 3_000 });
-  await page.getByRole("option", { name: "Global" }).click({ timeout: 3_000 });
+  await page.getByRole("button", { name: "Edit" }).first().click({ timeout: 10_000 });
+  await page.getByRole("combobox", { name: "Top-level folder" }).click({ timeout: 10_000 });
+  await page.getByRole("option", { name: "Global" }).click({ timeout: 10_000 });
   // Waited on rather than timed out: the note appears only once the selection
   // differs from where the file is, so a swallowed click would publish the
   // dialog captioned as a move with no move selected in it.
-  await page.getByTestId("library-move-note").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByTestId("library-move-note").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(400);
 }
 
@@ -311,8 +313,8 @@ export async function openPersonaScopeTab(page: Page): Promise<void> {
  * collection owned by someone else (#1292).
  */
 export async function openCollectionDetailsDialog(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Edit details" }).click({ timeout: 3_000 });
-  await page.getByLabel("Name").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("button", { name: "Edit details" }).click({ timeout: 10_000 });
+  await page.getByLabel("Name").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(400);
 }
 
@@ -331,7 +333,7 @@ export async function openCollectionDetailsDialog(page: Page): Promise<void> {
  * otherwise fail on.
  */
 async function frameSidebarSection(page: Page, section: Locator, mustShow?: Locator): Promise<void> {
-  await section.waitFor({ state: "visible", timeout: 5_000 });
+  await section.waitFor({ state: "visible", timeout: 10_000 });
   await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
   if (!mustShow) {
     await page.waitForTimeout(500);
@@ -358,9 +360,9 @@ async function frameSidebarSection(page: Page, section: Locator, mustShow?: Loca
  */
 export async function showTablesPanel(page: Page): Promise<void> {
   const panel = page.getByTestId("tables-panel");
-  await panel.waitFor({ state: "visible", timeout: 5_000 });
+  await panel.waitFor({ state: "visible", timeout: 10_000 });
   const registration = page.locator('[data-testid^="table-registration-"]').last();
-  const shown = await registration.isVisible().catch(() => false);
+  const shown = await appears(registration);
   await frameSidebarSection(page, panel, shown ? registration : undefined);
 }
 
@@ -390,8 +392,8 @@ export async function openGlossaryResourceTables(page: Page): Promise<void> {
  */
 export async function openTableRegisterForm(page: Page): Promise<void> {
   await openGlossaryResourceTables(page);
-  await page.getByRole("button", { name: "Register", exact: true }).first().click({ timeout: 3_000 });
-  await page.getByLabel("Connection").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("button", { name: "Register", exact: true }).first().click({ timeout: 10_000 });
+  await page.getByLabel("Connection").waitFor({ state: "visible", timeout: 10_000 });
   // The control that submits the form is what a capture of a form has to
   // contain, and it is the last thing in it (#1617).
   await frameSidebarSection(
@@ -420,10 +422,10 @@ export async function openStoreListResourceTables(page: Page): Promise<void> {
  */
 export async function openTableRepairOffer(page: Page): Promise<void> {
   await openStoreListResourceTables(page);
-  await page.getByRole("button", { name: "Register", exact: true }).first().click({ timeout: 3_000 });
-  await page.getByLabel("Connection").waitFor({ state: "visible", timeout: 5_000 });
-  await page.getByRole("button", { name: "Register", exact: true }).last().click({ timeout: 3_000 });
-  await page.getByTestId("table-repair-button").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("button", { name: "Register", exact: true }).first().click({ timeout: 10_000 });
+  await page.getByLabel("Connection").waitFor({ state: "visible", timeout: 10_000 });
+  await page.getByRole("button", { name: "Register", exact: true }).last().click({ timeout: 10_000 });
+  await page.getByTestId("table-repair-button").waitFor({ state: "visible", timeout: 10_000 });
   // The refusal and the offer of the correction, whole: this capture is read
   // for the sentence saying what is wrong with the file.
   await frameSidebarSection(
@@ -439,8 +441,8 @@ export async function openTableRepairOffer(page: Page): Promise<void> {
  */
 export async function openTableRepaired(page: Page): Promise<void> {
   await openTableRepairOffer(page);
-  await page.getByTestId("table-repair-button").click({ timeout: 3_000 });
-  await page.getByTestId("table-repair-notice").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByTestId("table-repair-button").click({ timeout: 10_000 });
+  await page.getByTestId("table-repair-notice").waitFor({ state: "visible", timeout: 10_000 });
   await frameSidebarSection(
     page,
     page.getByTestId("tables-panel"),
@@ -462,6 +464,6 @@ export async function openCorrectedVersion(page: Page): Promise<void> {
   // rendered without the summary is the defect this capture documents.
   await page
     .getByTestId("resource-version-summary-2")
-    .waitFor({ state: "visible", timeout: 5_000 });
+    .waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(300);
 }

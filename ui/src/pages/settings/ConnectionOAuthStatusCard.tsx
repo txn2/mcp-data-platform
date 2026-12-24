@@ -136,11 +136,11 @@ function Inner({ kind, name }: { kind: string; name: string }) {
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             OAuth status
           </span>
-          <Badge variant="muted" className="rounded font-mono text-[11px]">
+          <Badge variant="muted" className="rounded font-mono text-xs">
             authorization_code
           </Badge>
           {status?.pkce_off && (
-            <Badge variant="warning" className="rounded text-[11px]">
+            <Badge variant="warning" className="rounded text-xs">
               PKCE off
             </Badge>
           )}

@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
 import { routes, excludedRoutes } from "./route-manifest";
+import { KNOWN_ROUTES, PROJECT_TABS, SITE_TABS, isKnownRoute } from "../../src/lib/portalRoutes";
+import { SETTINGS_SECTIONS } from "../../src/pages/settings/settingsSections";
 
 function readSource(rel: string): string {
   return fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
@@ -55,6 +57,30 @@ describe("route manifest sync", () => {
       missing,
       `Routes in AppShell pageTitles missing from screenshot manifest: ${missing.join(", ")}. Add entries to route-manifest.ts (or to excludedRoutes if intentionally not captured).`,
     ).toEqual([]);
+  });
+
+  // Every address the portal knows is captured, and nothing else is (#3268).
+  const captured = routes.map((r) => bareRoute(r.path));
+
+  it("covers every page the portal has an address for", () => {
+    expect(KNOWN_ROUTES.filter((r) => !captured.includes(r))).toEqual([]);
+  });
+
+  it("covers every section of Settings", () => {
+    // /admin/settings opens the first.
+    const [, ...rest] = SETTINGS_SECTIONS.map((s) => `/admin/settings/${s.id}`);
+    expect(rest.filter((r) => !captured.includes(r))).toEqual([]);
+  });
+
+  it("covers every tab of a site and of a project", () => {
+    // The first tab of a site is its own address.
+    const uncovered = (section: string, tabs: readonly string[]) => tabs.filter((t) => !captured.some((r) => new RegExp(`^/${section}/[^/]+/${t}$`).test(r)));
+    expect(uncovered("sites", SITE_TABS.slice(1))).toEqual([]);
+    expect(uncovered("projects", PROJECT_TABS)).toEqual([]);
+  });
+
+  it("captures no address the portal does not know", () => {
+    expect(captured.filter((r) => !isKnownRoute(r))).toEqual([]);
   });
 
   it("has no duplicate slugs", () => {

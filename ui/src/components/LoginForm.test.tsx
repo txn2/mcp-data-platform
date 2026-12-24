@@ -3,13 +3,17 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 // Hold the branding payload the mocked hook returns, so each test can vary it.
 const { branding } = vi.hoisted(() => ({
-  branding: { value: null as unknown, loading: false },
+  branding: { value: null as unknown, loading: false, refetch: async () => {} },
 }));
 vi.mock("@/api/portal/hooks", () => ({
-  useBranding: () => ({ data: branding.value, isLoading: branding.loading }),
+  useBranding: () => ({ data: branding.value, isLoading: branding.loading, refetch: branding.refetch }),
 }));
 
 import { LoginForm } from "./LoginForm";
+import { useAuthStore } from "@/stores/auth";
+
+const ACCOUNT = "Sign in with your work account";
+const keyField = () => screen.queryByLabelText("Access key");
 
 // jsdom has no matchMedia; LoginForm reads it for theme detection.
 beforeEach(() => {
@@ -28,14 +32,14 @@ describe("LoginForm OIDC button label", () => {
   it("shows the default label when no override is configured", () => {
     branding.value = { oidc_enabled: true };
     render(<LoginForm />);
-    expect(screen.getByText("Sign in with OIDC")).toBeInTheDocument();
+    expect(screen.getByText(ACCOUNT)).toBeInTheDocument();
   });
 
   it("shows the configured override label instead of the default", () => {
     branding.value = { oidc_enabled: true, oidc_button_label: "Sign in with ACME Keycloak" };
     render(<LoginForm />);
     expect(screen.getByText("Sign in with ACME Keycloak")).toBeInTheDocument();
-    expect(screen.queryByText("Sign in with OIDC")).not.toBeInTheDocument();
+    expect(screen.queryByText(ACCOUNT)).not.toBeInTheDocument();
   });
 });
 
@@ -77,16 +81,16 @@ describe("LoginForm login redirect", () => {
     expect(replace).toHaveBeenCalledWith(
       "/portal/auth/login?return_to=" + encodeURIComponent("/portal/assets/a1"),
     );
-    expect(screen.queryByPlaceholderText("X-API-Key")).not.toBeInTheDocument();
-    expect(screen.queryByText("Sign in with OIDC")).not.toBeInTheDocument();
+    expect(keyField()).not.toBeInTheDocument();
+    expect(screen.queryByText(ACCOUNT)).not.toBeInTheDocument();
   });
 
   it("says it opens an approval request, and signs in back to it (#3174)", () => {
     branding.value = { oidc_enabled: true, login_redirect: false, portal_tagline: "Acme data" };
     visit("/portal/approvals/apr_7f2c");
     render(<LoginForm />);
-    expect(screen.getByText("Sign in to open this approval request.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with OIDC" }));
+    expect(screen.getByText("After that the approval request opens.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: ACCOUNT }));
     expect(window.location.href).toBe("/portal/auth/login?return_to=" + encodeURIComponent("/portal/approvals/apr_7f2c"));
   });
 
@@ -102,8 +106,8 @@ describe("LoginForm login redirect", () => {
     visit("/portal/", "?error=access_denied");
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.getByText("Access was denied by the identity provider.")).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText("X-API-Key")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("You were not signed in. Your organization’s sign-in stopped before the end.");
+    expect(keyField()).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(window.location.href).toBe("/portal/auth/login?return_to=" + encodeURIComponent("/portal/"));
@@ -115,8 +119,8 @@ describe("LoginForm login redirect", () => {
     visit("/portal/", "?login=api_key");
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.getByPlaceholderText("X-API-Key")).toBeInTheDocument();
-    expect(screen.getByText("Sign in with OIDC")).toBeInTheDocument();
+    expect(keyField()).toBeInTheDocument();
+    expect(screen.getByText(ACCOUNT)).toBeInTheDocument();
   });
 
   it("ignores ?login=api_key when the key form is turned off", () => {
@@ -124,7 +128,7 @@ describe("LoginForm login redirect", () => {
     visit("/portal/", "?login=api_key");
     render(<LoginForm />);
     expect(replace).toHaveBeenCalledTimes(1);
-    expect(screen.queryByPlaceholderText("X-API-Key")).not.toBeInTheDocument();
+    expect(keyField()).not.toBeInTheDocument();
   });
 
   it("leaves the login screen unchanged with the setting off", () => {
@@ -132,9 +136,9 @@ describe("LoginForm login redirect", () => {
     visit("/portal/assets/a1");
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.getByText("Sign in with OIDC")).toBeInTheDocument();
-    expect(screen.getByText("or use an API key")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("X-API-Key")).toBeInTheDocument();
+    expect(screen.getByText(ACCOUNT)).toBeInTheDocument();
+    expect(screen.getByText("I have an access key")).toBeInTheDocument();
+    expect(keyField()).toBeInTheDocument();
   });
 
   it("draws nothing to sign in with until branding has answered", () => {
@@ -143,6 +147,81 @@ describe("LoginForm login redirect", () => {
     visit("/portal/");
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.queryByPlaceholderText("X-API-Key")).not.toBeInTheDocument();
+    expect(keyField()).not.toBeInTheDocument();
+  });
+
+  it("does not trust the code in the address for its words", () => {
+    branding.value = { oidc_enabled: true };
+    visit("/portal/", "?error=constructor");
+    render(<LoginForm />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong on the way back from your organization.");
+    expect(document.body).not.toHaveTextContent("constructor");
+    expect(window.location.search).toBe("");
+  });
+
+  it("neither asks for a sign-in nor redirects while the portal does not answer", () => {
+    branding.value = { oidc_enabled: true, login_redirect: true };
+    visit("/portal/");
+    useAuthStore.setState({ problem: "down" });
+    render(<LoginForm />);
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading")).toHaveTextContent("cannot be reached just now");
+    expect(screen.queryByText(ACCOUNT)).not.toBeInTheDocument();
+    useAuthStore.setState({ problem: "" });
+  });
+
+  it("says that a try again came to nothing", async () => {
+    branding.value = null;
+    visit("/portal/");
+    const checkSession = vi.fn(async () => {});
+    const before = useAuthStore.getState().checkSession;
+    useAuthStore.setState({ problem: "failed", checkSession });
+    render(<LoginForm />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Still not. Try again in a few minutes.")).toBeInTheDocument();
+    expect(checkSession).toHaveBeenCalledWith({ quiet: true });
+    useAuthStore.setState({ problem: "", checkSession: before });
+  });
+});
+
+describe("LoginForm access key", () => {
+  const before = useAuthStore.getState().loginApiKey;
+  beforeEach(() => {
+    branding.value = { oidc_enabled: false };
+    branding.loading = false;
+  });
+  afterEach(() => useAuthStore.setState({ loginApiKey: before }));
+
+  const type = (text: string) => fireEvent.change(keyField()!, { target: { value: text } });
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Sign in with the key" }));
+
+  it("asks for a key before it sends anything", () => {
+    const loginApiKey = vi.fn();
+    useAuthStore.setState({ loginApiKey });
+    render(<LoginForm />);
+    type("   ");
+    send();
+    expect(loginApiKey).not.toHaveBeenCalled();
+    expect(screen.getAllByText("Type or paste the key first.").length).toBeGreaterThan(0);
+  });
+
+  it("keeps a refused key, says why, and takes the reason away when the key changes", async () => {
+    const loginApiKey = vi.fn(async () => { throw new Error("This key does not work."); });
+    useAuthStore.setState({ loginApiKey });
+    render(<LoginForm />);
+    type("  secret-1  ");
+    send();
+    expect((await screen.findAllByText("This key does not work.")).length).toBeGreaterThan(0);
+    expect(loginApiKey).toHaveBeenCalledWith("secret-1");
+    expect(keyField()).toHaveValue("  secret-1  ");
+    expect(keyField()).toHaveFocus();
+    type("secret-2");
+    expect(screen.queryByText("This key does not work.")).not.toBeInTheDocument();
+  });
+
+  it("gives the field no name, so no address or form can carry the key", () => {
+    render(<LoginForm />);
+    expect(keyField()).not.toHaveAttribute("name");
+    expect(keyField()).toHaveAttribute("autocomplete", "off");
   });
 });

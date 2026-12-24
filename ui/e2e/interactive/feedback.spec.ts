@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { authenticate } from "../screenshots/helpers/auth";
-import { sectionIntroFor } from "../../src/components/patterns/sectionIntros";
+import { portalNavItems } from "../../src/components/layout/nav/navItems";
 
 // Interactive coverage for the feedback thread UI. Runs against MSW with seeded
 // threads on ast-001 (asset) and a standalone channel. Exercises: opening the
@@ -8,7 +8,7 @@ import { sectionIntroFor } from "../../src/components/patterns/sectionIntros";
 // status, and the standalone channel page.
 
 // The asset-viewer toolbar Feedback button (scoped to main so it never matches
-// the sidebar "Feedback" nav entry).
+// an entry of the bar).
 function toolbarFeedback(page: Page) {
   return page.getByRole("main").getByRole("button", { name: /Feedback/ }).first();
 }
@@ -17,7 +17,7 @@ async function openAssetFeedback(page: Page): Promise<void> {
   await authenticate(page);
   await page.goto("/portal/assets/ast-001");
   await toolbarFeedback(page).click();
-  await expect(page.getByRole("heading", { name: "Asset feedback" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Feedback", exact: true })).toBeVisible();
 }
 
 test.describe("Feedback panel", () => {
@@ -28,16 +28,16 @@ test.describe("Feedback panel", () => {
 
   test("creates a new thread", async ({ page }) => {
     await openAssetFeedback(page);
-    await page.getByRole("button", { name: "New", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "New feedback" })).toBeVisible();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Add feedback" })).toBeVisible();
 
-    await page.getByPlaceholder("Describe your feedback").fill("The y-axis label is misspelled.");
+    await page.getByPlaceholder("Write your feedback").fill("The y-axis label is misspelled.");
 
     const [resp] = await Promise.all([
       page.waitForResponse(
         (r) => r.url().includes("/threads") && r.request().method() === "POST",
       ),
-      page.getByRole("button", { name: /Post feedback/ }).click(),
+      page.getByRole("button", { name: "Post", exact: true }).click(),
     ]);
     expect(resp.status()).toBe(201);
 
@@ -50,8 +50,8 @@ test.describe("Feedback panel", () => {
   // Cmd/Ctrl+Enter while Enter is a new line.
   test("starts a thread with no title field and sends it with Ctrl+Enter", async ({ page }) => {
     await openAssetFeedback(page);
-    await page.getByRole("button", { name: "New", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "New feedback" })).toBeVisible();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Add feedback" })).toBeVisible();
     await expect(page.getByLabel(/Title/)).toHaveCount(0);
 
     const message = page.getByRole("textbox", { name: "Message" });
@@ -69,7 +69,7 @@ test.describe("Feedback panel", () => {
     expect(resp.status()).toBe(201);
     expect(resp.request().postDataJSON()).not.toHaveProperty("title");
 
-    await page.getByRole("button", { name: "Back to list" }).click();
+    await page.getByRole("button", { name: "Back to the list" }).click();
     await expect(page.getByText("The legend hides the last series.")).toBeVisible();
   });
 
@@ -80,7 +80,7 @@ test.describe("Feedback panel", () => {
     // Timeline of the seeded correction is visible.
     await expect(page.getByText(/active practitioners/)).toBeVisible();
 
-    await page.getByPlaceholder("Reply…").fill("Fixed in section 2 as well.");
+    await page.getByPlaceholder("Reply").fill("Fixed in section 2 as well.");
     await Promise.all([
       page.waitForResponse(
         (r) => r.url().includes("/events") && r.request().method() === "POST",
@@ -92,34 +92,38 @@ test.describe("Feedback panel", () => {
     // Moderator status control in the header (#2532): a menu where each
     // status says what it means.
     await page.getByRole("button", { name: /^Status: / }).click();
-    await expect(page.getByText("Done. Leaves every worklist.")).toBeVisible();
+    await expect(page.getByText("Done. No more reminders")).toBeVisible();
     await Promise.all([
       page.waitForResponse(
         (r) => r.url().includes("/threads/") && r.request().method() === "PATCH",
       ),
-      page.getByRole("menuitem", { name: /Acknowledged/ }).click(),
+      page.getByRole("menuitem", { name: /^Seen/ }).click(),
     ]);
     // The change is a line, not a message card, and carries its Undo.
-    const line = page.locator('[data-testid^="timeline-line-"]', { hasText: "marked Acknowledged" });
+    const line = page.locator('[data-testid^="timeline-line-"]', { hasText: "set this to Seen" });
     await expect(line).toBeVisible();
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/undo") && r.request().method() === "POST"),
       line.getByRole("button", { name: "Undo" }).click(),
     ]);
     await expect(line).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Status: / })).not.toHaveAccessibleName("Status: Acknowledged");
+    await expect(page.getByRole("button", { name: /^Status: / })).not.toHaveAccessibleName("Status: Seen");
   });
 
-  // #2532: the reply box opens at least 150px tall.
-  test("opens the reply box at least 150px tall with its formatting toolbar", async ({ page }) => {
+  // The reply box is one line until something is written (#3299), then has its
+  // formatting, and grows with its text.
+  test("the reply box grows from one line, with its formatting, once something is written", async ({ page }) => {
     await openAssetFeedback(page);
     await page.getByText("We don't use that term").click();
     const box = page.getByRole("textbox", { name: "Reply" });
-    expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(150);
-    await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+    const before = (await box.boundingBox())!.height;
+    expect(before).toBeLessThanOrEqual(48);
+    await expect(page.getByRole("button", { name: "Bold" })).toHaveCount(0);
+    await box.fill("One.\nTwo.\nThree.\nFour.\nFive.");
+    await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(before * 2);
+    await expect(page.getByRole("button", { name: "Bold" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reply and resolve" })).toBeVisible();
   });
-
 });
 
 // The Inbox (#617, renamed from Feedback by #1798): full-width, opening on
@@ -129,9 +133,8 @@ test.describe("Inbox page", () => {
   test("Recent tab lists activity across my items", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/feedback#recent");
-    // The page's positioning line is the section intro's now (#1570).
-    await expect(page.getByTestId("section-intro")).toContainText(
-      sectionIntroFor("/feedback")!.summary,
+    await expect(page.getByTestId("about-this-page")).toContainText(
+      portalNavItems.find((i) => i.path === "/feedback")!.purpose,
     );
     // Recent's rows carry the target's display label and the thread's title,
     // or for a thread without one its first message (#2513).
@@ -181,10 +184,10 @@ test.describe("Inbox page", () => {
     await page.getByRole("button", { name: /New feedback/ }).click();
     await expect(page.getByText(/Posting to the General channel/)).toBeVisible();
 
-    await page.getByPlaceholder("Describe your feedback").fill("Please add a data dictionary.");
+    await page.getByPlaceholder("Write your feedback").fill("Please add a data dictionary.");
     const [resp] = await Promise.all([
       page.waitForResponse((r) => r.url().includes("/threads") && r.request().method() === "POST"),
-      page.getByRole("button", { name: /Post feedback/ }).click(),
+      page.getByRole("button", { name: "Post", exact: true }).click(),
     ]);
     expect(resp.status()).toBe(201);
     // Lands on the General tab with the posted thread open in the slide-over;
@@ -198,11 +201,11 @@ test.describe("Inbox page", () => {
 test.describe("Mentions", () => {
   test("type-ahead offers the audience and inserts a mention token", async ({ page }) => {
     await openAssetFeedback(page);
-    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
 
-    const message = page.getByPlaceholder("Describe your feedback");
+    const message = page.getByPlaceholder("Write your feedback");
     await message.fill("cc @marcus");
-    await expect(page.getByRole("listbox", { name: "Mention a teammate" })).toBeVisible();
+    await expect(page.getByRole("listbox", { name: "People" })).toBeVisible();
     await page.getByRole("option", { name: /Marcus Johnson/ }).click();
 
     await expect(message).toHaveValue("cc @marcus.johnson(example.com) ");
@@ -211,10 +214,10 @@ test.describe("Mentions", () => {
 
   test("warns that someone without access will not be notified", async ({ page }) => {
     await openAssetFeedback(page);
-    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
 
     await page
-      .getByPlaceholder("Describe your feedback")
+      .getByPlaceholder("Write your feedback")
       .fill("@outside.contractor(example.com) please look");
     await expect(page.getByText(/not among the people this item is shared with/)).toBeVisible();
   });

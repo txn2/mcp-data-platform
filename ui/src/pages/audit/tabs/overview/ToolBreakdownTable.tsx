@@ -54,7 +54,7 @@ export function ToolBreakdownTable({
                   {formatRate(d.success_rate)}
                 </td>
                 <td
-                  className={`py-1 pl-3 text-right tabular-nums ${holds > 0 ? "text-blue-600 dark:text-blue-400" : "text-muted-foreground"}`}
+                  className={`py-1 pl-3 text-right tabular-nums ${holds > 0 ? "text-link" : "text-muted-foreground"}`}
                 >
                   {holds.toLocaleString()}
                 </td>
@@ -78,7 +78,7 @@ function formatRate(rate: number): string {
 }
 
 function successClass(rate: number): string {
-  if (rate >= 0.95) return "text-emerald-600 dark:text-emerald-400";
-  if (rate >= 0.8) return "text-amber-600 dark:text-amber-400";
-  return "text-red-600 dark:text-red-400";
+  if (rate >= 0.95) return "text-ok";
+  if (rate >= 0.8) return "text-warn";
+  return "text-destructive";
 }

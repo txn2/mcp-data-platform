@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { AssetsTabs } from "@/components/AssetsTabs";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +39,7 @@ export function DuplicatesPage({ onNavigate }: Props) {
       <AssetsTabs active="duplicates" onNavigate={onNavigate} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">Possible duplicates</h1>
+          <PageTitle>Possible duplicates</PageTitle>
           <p className="text-sm text-muted-foreground">
             Groups of your assets whose content is nearly the same. Keep one and deprecate or delete the others, or
             dismiss the group.

@@ -18,16 +18,16 @@ describe("the routing cell (#2659)", () => {
     render(<RoutingCell routing={{ status: "pending", message: "" }} onRetry={vi.fn()} />);
     expect(screen.getByText("Pending")).toBeInTheDocument();
     expect(screen.getByText("Waiting for the routing script")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
-  it("shows the script's message for ready and failed, and Retry on a failure", () => {
+  it("shows the script's message for ready and failed, and Try again on a failure", () => {
     const onRetry = vi.fn();
     render(<RoutingCell routing={{ status: "failed", message: "DNS does not point at the ingress yet", checked_at: at }} onRetry={onRetry} />);
     expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.getByText("DNS does not point at the ingress yet")).toBeInTheDocument();
     expect(screen.getByText(/^checked /)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
@@ -104,7 +104,7 @@ describe("the Domains tab's Routing column (#2659)", () => {
     expect(screen.getAllByRole("columnheader", { name: "Routing" })).toHaveLength(2);
     const domainRow = screen.getByText("handbook.example.com").closest("tr")!;
     expect(within(domainRow).getByText("The site routing script failed")).toBeInTheDocument();
-    expect(within(domainRow).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(domainRow).getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.getByText("routed")).toBeInTheDocument();
   });
 });

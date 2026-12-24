@@ -37,11 +37,11 @@ function DeprecatedBanner({ status }: { status: AssetStatus }) {
     <div
       role="note"
       data-testid="asset-deprecated-banner"
-      className="flex flex-col gap-0.5 rounded-md border border-orange-200 bg-orange-50 px-3 py-2.5 text-sm dark:border-orange-900 dark:bg-orange-950/60"
+      className="flex flex-col gap-0.5 rounded-md border border-warn bg-warn-surface px-3 py-2.5 text-sm"
     >
-      <b className="font-semibold text-orange-800 dark:text-orange-300">Deprecated</b>
-      {status.note && <span className="text-orange-950 dark:text-orange-100">{status.note}</span>}
-      <span className="text-xs text-orange-900 dark:text-orange-200">
+      <b className="font-semibold text-warn">Deprecated</b>
+      {status.note && <span className="text-warn">{status.note}</span>}
+      <span className="text-xs text-warn">
         Marked by {status.set_by}
         {on ? `, ${on}` : ""}
       </span>

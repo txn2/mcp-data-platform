@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 const EXT: Record<string, [string, string]> = {
   pdf: ["PDF", "#c8453b"],
   md: ["MD", "#4f6a8f"],
-  csv: ["CSV", "#2e8a57"],
-  tsv: ["TSV", "#2e8a57"],
+  csv: ["CSV", "#277a4c"],
+  tsv: ["TSV", "#277a4c"],
   xlsx: ["XLS", "#1f7a45"],
   xls: ["XLS", "#1f7a45"],
   png: ["PNG", "#8a55c4"],
@@ -17,10 +17,10 @@ const EXT: Record<string, [string, string]> = {
   jpeg: ["JPG", "#8a55c4"],
   gif: ["GIF", "#8a55c4"],
   webp: ["WEBP", "#8a55c4"],
-  svg: ["SVG", "#b3702a"],
+  svg: ["SVG", "#9c5f20"],
   json: ["JSON", "#6c7a1f"],
   jsonl: ["JSONL", "#6c7a1f"],
-  html: ["HTML", "#c2572f"],
+  html: ["HTML", "#b84f28"],
   txt: ["TXT", "#6b7280"],
   sql: ["SQL", "#2f6fae"],
   parquet: ["PQT", "#2f6fae"],
@@ -39,7 +39,7 @@ export function ExtBadge({ filename, className }: { filename: string; className?
     <span
       aria-hidden
       className={cn(
-        "grid h-[18px] w-[30px] shrink-0 place-items-center rounded-[3px] font-mono text-[9.5px] font-semibold tracking-[.02em] text-white",
+        "grid h-[18px] w-[30px] shrink-0 place-items-center rounded-[3px] font-mono text-xs font-semibold tracking-[.02em] text-white",
         className,
       )}
       style={{ background: color }}

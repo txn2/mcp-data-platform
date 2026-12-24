@@ -82,6 +82,14 @@ describe("the asset viewer on a phone", () => {
     expect(screen.queryByText(/Shared \(Editor\)/)).not.toBeInTheDocument();
   });
 
+  it("has the star in More on a reader's own page, and none on an administrator's", () => {
+    const { unmount } = renderViewer({ collectable: true });
+    expect(openMore().getByRole("menuitem", { name: "Add to favorites" })).toBeInTheDocument();
+    unmount();
+    renderViewer();
+    expect(openMore().queryByRole("menuitem", { name: /favorites/ })).not.toBeInTheDocument();
+  });
+
   it("puts the version picker in More > Versions, not on the row", () => {
     const onSelectVersion = vi.fn();
     renderViewer({ versions, onSelectVersion, selectedVersion: null });

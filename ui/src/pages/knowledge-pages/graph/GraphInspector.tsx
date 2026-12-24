@@ -160,7 +160,7 @@ function InspectorHeader({ node }: { node: KnowledgeGraphNode }) {
           reader cannot tell what the node IS, copy it, or look it up anywhere
           else. Selectable and wrapped rather than truncated. */}
       {!node.page && (
-        <p className="mt-1 select-text break-all font-mono text-[10px] leading-tight text-muted-foreground">
+        <p className="mt-1 select-text break-all font-mono text-xs leading-tight text-muted-foreground">
           {node.id}
         </p>
       )}

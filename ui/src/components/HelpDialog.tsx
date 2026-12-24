@@ -1,44 +1,49 @@
-import { type ReactNode } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { type ReactNode, useId } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+
+const NEEDS_CONTENTS = 3;
+
+export interface HelpSection {
+  title?: string;
+  text: ReactNode;
+}
 
 export interface HelpDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  // Body renders the dialog content. Callers pass a JSX tree (sections,
-  // tables, code blocks, etc.) rather than a fixed shape so the same
-  // primitive serves every help surface in the app.
-  children: ReactNode;
+  /** Help in parts. More than three are listed at the top, with a way to each. */
+  sections?: HelpSection[];
+  /** Help that is not in parts, such as a table. */
+  children?: ReactNode;
 }
 
-// HelpDialog is the read-only sibling of PromptDialog. No form, no
-// confirm/cancel pair, just titled content the operator can dismiss.
-// Used to keep dense reference material (auth-mode comparison tables,
-// mTLS setup walkthroughs, etc.) out of inline form prose so the form
-// itself stays scannable.
-//
-// It is the capped shape: reference material runs long, and the title has to
-// stay in view while the reader scrolls it.
-export function HelpDialog({ open, onOpenChange, title, children }: HelpDialogProps) {
+/** Longer help than fits under a field. There is nothing to answer, so a press on the page behind closes it. */
+export function HelpDialog({ open, onOpenChange, title, sections = [], children }: HelpDialogProps) {
+  const id = useId();
+  const listed = sections.length > NEEDS_CONTENTS;
+  const close = () => onOpenChange(false);
+  const goTo = (i: number) => {
+    const heading = document.getElementById(`${id}-${i}`);
+    heading?.focus();
+    heading?.scrollIntoView({ block: "start" });
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        capped
-        className="max-w-2xl"
-        aria-describedby={undefined}
-      >
-        <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm leading-relaxed">
-          {children}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <Sheet open={open} onClose={close} title={title} dirty={false} startAt="title" className="md:max-w-2xl" footer={<Button type="button" variant="outline" onClick={close}>Close</Button>}>
+      {listed && (
+        <nav aria-label="In this help" className="grid justify-items-start rounded-md border px-3 py-2">
+          {sections.map((s, i) => s.title && <Button key={s.title} type="button" variant="link" wrap className="px-0 md:min-h-7 md:py-0.5" onClick={() => goTo(i)}>{s.title}</Button>)}
+        </nav>
+      )}
+      {sections.map((s, i) => (
+        <section key={s.title ?? i} className="max-w-[62ch] leading-relaxed">
+          {s.title && <h3 id={`${id}-${i}`} tabIndex={-1} className="mb-1 scroll-mt-1 text-base font-semibold outline-none">{s.title}</h3>}
+          <div>{s.text}</div>
+        </section>
+      ))}
+      {children && <div className="leading-relaxed">{children}</div>}
+    </Sheet>
   );
 }

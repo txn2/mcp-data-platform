@@ -57,9 +57,8 @@ export interface SheetsError {
 }
 
 /**
- * Rows asked for at once. The server reads up to 1000; the shared table draws
- * at most MAX_DISPLAY_ROWS, so a page is that many and nothing fetched is
- * left undrawn.
+ * Rows asked for at once. The server reads up to 1000. The table draws fewer
+ * than this at a time and asks for more as the reader goes on.
  */
 export const PAGE_ROWS = 500;
 
@@ -87,14 +86,14 @@ export function columnLetter(col: number): string {
   return out;
 }
 
-/** The row-number column, keyed apart from any header a sheet holds. */
-export const ROW_NUMBER = "#";
 /** The column a sheet's comments are read in, when it has any. */
 export const COMMENTS = "Comments";
 
 export interface Grid {
   columns: string[];
   rows: Record<string, unknown>[];
+  /** The number each row has in the sheet. */
+  numbers: number[];
 }
 
 /**
@@ -110,24 +109,24 @@ export function gridOf(sheet: SheetInfo, page: SheetRow[], header: string[] | nu
   const notes = commentsByRow(sheet.comments ?? []);
   const body = header && sheet.header_row > 0 ? page.filter((r) => r.n > sheet.header_row) : page;
   const rows = body.map((r) => {
-    const row: Record<string, unknown> = { [ROW_NUMBER]: r.n };
+    const row: Record<string, unknown> = {};
     names.forEach((name, i) => {
       row[name] = r.cells[i] ?? "";
     });
     if (notes.size > 0) row[COMMENTS] = (notes.get(r.n) ?? []).join("\n");
     return row;
   });
-  return { columns: [ROW_NUMBER, ...names, ...(notes.size > 0 ? [COMMENTS] : [])], rows };
+  return { columns: [...names, ...(notes.size > 0 ? [COMMENTS] : [])], rows, numbers: body.map((r) => r.n) };
 }
 
 /** The name of each of `width` columns, by the header's cell or the letter. */
-function columnNames(width: number, header: string[] | null): string[] {
-  const taken = new Set<string>([ROW_NUMBER, COMMENTS]);
+export function columnNames(width: number, header: string[] | null): string[] {
+  const taken = new Set<string>([COMMENTS]);
   const names: string[] = [];
   for (let c = 1; c <= width; c++) {
     const letter = columnLetter(c);
     const cell = header ? (header[c - 1] ?? "").trim() : "";
-    let name = cell || letter;
+    let name = cell || `Column ${letter}`;
     if (taken.has(name)) name = `${name} (${letter})`;
     taken.add(name);
     names.push(name);

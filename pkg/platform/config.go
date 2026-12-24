@@ -439,7 +439,7 @@ type PortalConfig struct {
 	BrandURL        string `yaml:"brand_url"`         // brand home page the portal's brand mark links to; falls back to the mcpapps platform-info brand_url
 	VersionURL      string `yaml:"version_url"`       // optional link target for the version number in the portal header (e.g. a changelog)
 	Tagline         string `yaml:"tagline"`           // login-screen subtitle (default: "Sign in to access the platform.")
-	OIDCButtonLabel string `yaml:"oidc_button_label"` // login-screen SSO button text (default: "Sign in with OIDC")
+	OIDCButtonLabel string `yaml:"oidc_button_label"` // login-screen SSO button text (default: "Sign in with your work account")
 	Logo            string `yaml:"logo"`              // URL to logo (fallback for both themes)
 	LogoLight       string `yaml:"logo_light"`        // URL to logo for light theme
 	LogoDark        string `yaml:"logo_dark"`         // URL to logo for dark theme

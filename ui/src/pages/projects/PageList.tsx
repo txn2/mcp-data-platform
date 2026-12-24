@@ -142,7 +142,7 @@ function Found({ match }: { match?: Snippet }) {
   return (
     <span className="block text-xs font-normal text-muted-foreground" data-testid="description-match">
       {match.before}
-      <mark className="rounded-sm bg-amber-200/60 px-0.5 text-foreground dark:bg-amber-400/30">{match.match}</mark>
+      <mark className="rounded-sm bg-warn-surface px-0.5 text-foreground">{match.match}</mark>
       {match.after}
     </span>
   );

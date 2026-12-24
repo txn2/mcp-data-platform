@@ -63,7 +63,7 @@ export function JobsSection({
             ...JOB_STATUSES.map((s) => ({ value: s, label: s })),
           ]}
         />
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           routine reconciler syncs are collapsed
         </span>
       </div>

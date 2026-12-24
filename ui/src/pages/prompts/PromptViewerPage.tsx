@@ -2,14 +2,11 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
-import { MessageSquare } from "lucide-react";
 import { useMarkReadAbout, useMyPrompts, useUpdateMyPrompt, useDeleteMyPrompt, useCreateAsset, useSharedPrompts } from "@/api/portal/hooks";
 import { KnowledgeBacklinks } from "@/components/knowledge/KnowledgeBacklinks";
 import { useAuthStore } from "@/stores/auth";
 import { ShareDialog } from "@/components/ShareDialog";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { EmptyState } from "@/components/patterns/EmptyState";
-import { Button } from "@/components/ui/button";
 import { validatePromptName, isPromptNameConflict } from "./promptName";
 import type { Prompt } from "@/api/admin/types";
 import { argumentsToSave, withArgument, withContent } from "./promptArguments";
@@ -26,7 +23,7 @@ import { AttachmentsPanel } from "./viewer/AttachmentsPanel";
 import { usePromotionRequest } from "./viewer/usePromotionRequest";
 import { editFormOf, type EditForm, type ViewMode } from "./viewer/types";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
-import { NoAccess } from "@/components/access/RequestAccessPanel";
+import { NoAccess } from "@/pages/gate/ItemNoAccess";
 
 interface Props {
   promptId: string;
@@ -178,22 +175,7 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
   if (!prompt) {
     // A prompt this reader cannot open offers a request to its owner (#2090).
     return (
-      <NoAccess
-        type="prompt"
-        id={promptId}
-        notFound={
-          <EmptyState
-            icon={MessageSquare}
-            action={
-              <Button variant="outline" size="sm" onClick={onBack}>
-                Back
-              </Button>
-            }
-          >
-            Prompt not found
-          </EmptyState>
-        }
-      />
+      <NoAccess type="prompt" id={promptId} onNavigate={onNavigate} />
     );
   }
 

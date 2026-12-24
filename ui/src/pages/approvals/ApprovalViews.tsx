@@ -52,9 +52,9 @@ export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
 export function DecidedNote({ request: r }: { request: ApprovalRequest }) {
   const tone =
     r.status === "approved"
-      ? "border-green-200 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100"
+      ? "border-ok bg-muted text-ok"
       : r.status === "denied"
-        ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100"
+        ? "border-destructive bg-error-surface text-destructive"
         : "bg-muted";
   const withdrawn = r.status === "withdrawn";
   const by = withdrawn ? "" : r.decided_by ? ` by ${r.decided_by}` : "";

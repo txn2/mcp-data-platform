@@ -175,9 +175,9 @@ export function Outcome({ outcome: o, who }: { outcome: TestOutcome; who: string
   const failed = o.handlers.some((h) => h.outcome === "error");
   const headline = headlineOf(o, who);
   const tones: Record<string, string> = {
-    danger: "bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-300",
-    warning: "bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300",
-    success: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300",
+    danger: "bg-error-surface text-destructive",
+    warning: "bg-warn-surface text-warn",
+    success: "bg-muted text-ok",
     muted: "bg-muted",
   };
   return (

@@ -76,7 +76,7 @@ describe("MyAPIKeys: what a person is shown", () => {
     render(<MyAPIKeys />);
     expect(screen.getByText(/failed to load your api keys/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(refetch).toHaveBeenCalled();
   });
 

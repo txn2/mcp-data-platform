@@ -257,7 +257,7 @@ describe("the Archive view", () => {
   it("pages, and goes to the last page there is when the one asked for is past the end", async () => {
     const sent = serve(board(true), { "GET /work-archive": page(true, { total: 120 }), "GET /work-archive?offset=150": page(true, { items: [], total: 120, offset: 150 }) });
     show("?view=archive&offset=150");
-    expect(await screen.findByText("Page 3 of 3")).toBeTruthy();
+    expect(await screen.findByText(/^101.120 of 120$/)).toBeTruthy();
     await waitFor(() => expect(at()).toBe("/projects/prj_web/work?view=archive&offset=100"));
     fireEvent.click(await screen.findByRole("button", { name: "Previous page" }));
     await waitFor(() => expect(sent.some((r) => r.path === "/work-archive?offset=50")).toBe(true));

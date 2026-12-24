@@ -205,7 +205,7 @@ function Explainer({ site, onHide }: { site: Site; onHide: () => void }) {
         <ol className="grid gap-4 md:grid-cols-3">
           {STEPS.map(([title, body], i) => (
             <li key={title} className="flex items-start gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-selected text-sm font-semibold text-link" aria-hidden>
                 {i + 1}
               </span>
               <div className="space-y-1">

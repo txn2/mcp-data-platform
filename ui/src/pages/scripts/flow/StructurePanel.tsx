@@ -121,7 +121,7 @@ export function BoxDetail({ graph, source, onShowLines, run, id }: Props & { id:
 function Heading({ kind, title, caption }: { kind: string; title: string; caption?: string }) {
   return (
     <div>
-      <div className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{kind}</div>
+      <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{kind}</div>
       <h4 className="font-mono font-medium break-words">{title}</h4>
       {caption && <p className="mt-2 text-xs">{caption}</p>}
     </div>
@@ -168,7 +168,7 @@ export function OtherCalls({ run }: { run: ScriptRunFlow }) {
               <summary className={cn("cursor-pointer font-mono break-words", g.failed > 0 && "text-destructive")}>
                 {callGroupText(g)}
               </summary>
-              <ul className="mt-1 max-h-48 space-y-0.5 overflow-auto pl-3 font-mono text-[11px] text-muted-foreground">
+              <ul className="mt-1 max-h-48 space-y-0.5 overflow-auto pl-3 font-mono text-xs text-muted-foreground">
                 {g.calls.map((c, i) => (
                   <li key={i}>
                     {formatDuration(c.duration_ms)}

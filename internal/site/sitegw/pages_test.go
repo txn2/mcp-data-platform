@@ -20,7 +20,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -663,7 +662,7 @@ func TestHandoff_APersonNotSignedInIsSentToTheLogin(t *testing.T) {
 			query := handoffQuery(appShop, hostShop, "/cart", stateValue)
 			rec := ph.handoff(query)
 			assert.Equal(t, http.StatusFound, rec.Code)
-			assert.Equal(t, epformpage.LoginURL(HandoffPath+"?"+query.Encode()), rec.Header().Get(headerLoc))
+			assert.Equal(t, epform.LoginURL(HandoffPath+"?"+query.Encode()), rec.Header().Get(headerLoc))
 		})
 	}
 }

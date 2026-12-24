@@ -207,7 +207,7 @@ function RunSummary({ run }: { run: ScriptRunFlow }) {
       </h4>
       {run.cause && <p className="text-xs">Cause: {run.cause}</p>}
       {run.error && (
-        <pre className="max-h-40 overflow-auto rounded-md border border-destructive/40 bg-destructive/5 p-2 font-mono text-[11px] whitespace-pre-wrap">
+        <pre className="max-h-40 overflow-auto rounded-md border border-destructive/40 bg-destructive/5 p-2 font-mono text-xs whitespace-pre-wrap">
           {run.error}
         </pre>
       )}
@@ -343,7 +343,7 @@ function NodeDetail({
   return (
     <div className="space-y-3">
       <div>
-        <div className="text-[11px] font-bold tracking-wider uppercase" style={{ color: ROLE_COLOR[node.role] }}>
+        <div className="text-xs font-bold tracking-wider uppercase" style={{ color: ROLE_COLOR[node.role] }}>
           {ROLE_LABEL[node.role]}
         </div>
         <h4 className="font-medium break-words">{node.title}</h4>
@@ -422,7 +422,7 @@ function GroupDetail({
   return (
     <div className="space-y-3">
       <div>
-        <div className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">Function</div>
+        <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">Function</div>
         <h4 className="font-mono font-medium break-words">{group.label}</h4>
         {group.caption && <p className="mt-2 text-xs">{group.caption}</p>}
       </div>
@@ -450,7 +450,7 @@ function ParamDetail({ graph, name }: { graph: ScriptFlow; name: string }) {
   return (
     <div className="space-y-3">
       <div>
-        <div className="text-[11px] font-bold tracking-wider uppercase" style={{ color: ROLE_COLOR.input }}>
+        <div className="text-xs font-bold tracking-wider uppercase" style={{ color: ROLE_COLOR.input }}>
           Parameter
         </div>
         <h4 className="font-mono font-medium">{p.name}</h4>

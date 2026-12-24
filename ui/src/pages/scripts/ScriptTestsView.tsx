@@ -121,7 +121,7 @@ function TestReport({
           {report.tests.map((t) => (
             <li key={t.name} className="flex items-start gap-3 px-3 py-2 text-sm">
               {t.passed ? (
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label="passed" />
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" aria-label="passed" />
               ) : (
                 <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="failed" />
               )}

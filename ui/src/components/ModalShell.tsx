@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { useEscapeToClose } from "@/hooks/useEscapeToClose";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+
+import { Scrolls } from "@/components/ui/scrolls";
+import { useOpenedFrom } from "@/lib/openedFrom";
 import { cn } from "@/lib/utils";
 import {
   modalNaturalClass,
@@ -8,16 +11,8 @@ import {
   modalRowClass,
 } from "@/lib/modal";
 
-/**
- * The hand-rolled half of the portal's modals: the overlays that are not built
- * on Radix Dialog. They take their geometry from `lib/modal`, which is the same
- * geometry `components/ui/dialog.tsx` gives every Radix dialog, so the two
- * routes cannot drift.
- *
- * Re-exported here because these were this file's exports before the geometry
- * moved below both routes; callers that reach for the classes directly still
- * find them where they always were.
- */
+// The frame of the modals that draw their own heading, on pages not yet
+// redesigned. A new one uses ui/sheet.
 export { modalNaturalClass, modalOverlayClass, modalPanelClass, modalRowClass };
 
 /** The props both shapes share. */
@@ -60,51 +55,45 @@ interface ShellProps extends CommonProps {
   bodyClass?: string;
 }
 
-/**
- * Shell is the one implementation behind both exported shapes. They differ in
- * the panel class and whether the content sits in a scrolling body, and in
- * nothing else -- so the overlay contract (the backdrop that does not dismiss,
- * Escape and the state that refuses it, the dialog role) is written once and cannot be
- * given to one shape and forgotten for the other. `lib/modal` does the same for
- * the geometry, below both this file and the Radix route.
- */
-function Shell({
-  onClose,
-  width = "max-w-lg",
-  label,
-  busy = false,
-  capped = false,
-  header,
-  footer,
-  bodyClass,
-  children,
-}: ShellProps) {
-  useEscapeToClose(onClose, busy);
-
+/** Both shapes: they differ in the panel, and in whether its middle scrolls. */
+function Shell({ onClose, width = "max-w-lg", label, busy = false, capped = false, header, footer, bodyClass, children }: ShellProps) {
+  const opened = useOpenedFrom();
+  const escape = (e: KeyboardEvent) => {
+    e.preventDefault();
+    // While text is being composed, Escape is for the list of candidates.
+    if (!busy && !e.isComposing) onClose();
+  };
   return (
-    <div data-testid="modal-overlay" className={modalOverlayClass}>
-      <div className={modalRowClass}>
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={label}
-          data-testid="modal-panel"
-          className={capped ? modalPanelClass(width) : modalNaturalClass(width)}
-        >
-          {capped ? (
-            <>
-              {header}
-              <div className={cn("min-h-0 flex-1 overflow-y-auto", bodyClass)}>
-                {children}
-              </div>
-              {footer}
-            </>
-          ) : (
-            children
-          )}
-        </div>
-      </div>
-    </div>
+    <DialogPrimitive.Root open>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay data-testid="modal-overlay" className={modalOverlayClass}>
+          <div className={modalRowClass}>
+            <DialogPrimitive.Content
+              aria-label={label}
+              aria-labelledby={undefined}
+              aria-describedby={undefined}
+              data-testid="modal-panel"
+              className={cn(capped ? modalPanelClass(width) : modalNaturalClass(width), "outline-none")}
+              onOpenAutoFocus={(e) => { e.preventDefault(); opened.remember(); (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[autofocus], input:not([type=hidden]):not(:disabled), textarea")?.focus(); }}
+              onCloseAutoFocus={(e) => { e.preventDefault(); opened.goBack(); }}
+              onEscapeKeyDown={escape}
+              onPointerDownOutside={(e) => e.preventDefault()}
+              onInteractOutside={(e) => e.preventDefault()}
+            >
+              {/* Radix asks for a title of its own; the page draws the heading, and the label names it. */}
+              <DialogPrimitive.Title hidden />
+              {capped ? (
+                <>
+                  {header}
+                  <Scrolls label="Content" className={cn("min-h-0 flex-1", bodyClass)}>{children}</Scrolls>
+                  {footer}
+                </>
+              ) : children}
+            </DialogPrimitive.Content>
+          </div>
+        </DialogPrimitive.Overlay>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
@@ -125,16 +114,8 @@ export function ModalScroll(props: CommonProps) {
 }
 
 /**
- * ModalShell is the centered-modal container for the portal's hand-rolled
- * overlays -- the ones not built on Radix Dialog. It owns the backdrop, the
- * scroll behavior, and the height cap, so a modal only has to describe its
- * content.
- *
- * It is deliberately not a Radix wrapper: a dialog that wants the focus trap
- * and the full ARIA wiring uses `components/ui/dialog.tsx`, which takes the
- * same geometry from `lib/modal`. What it does not leave to Radix is Escape --
- * `hooks/useEscapeToClose` gives every hand-rolled overlay a way out that does
- * not need a pointer, because that is not optional.
+ * The frame that keeps a header and a footer in view while the middle scrolls.
+ * It holds the cursor while it is open and gives it back when it closes.
  */
 export function ModalShell(props: Omit<ShellProps, "capped">) {
   return <Shell {...props} capped />;

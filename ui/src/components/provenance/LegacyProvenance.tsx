@@ -62,7 +62,7 @@ export function LegacyProvenance({
                       {formatToolName(call.tool_name)}
                     </span>
                     <span
-                      className="shrink-0 text-[11px] text-muted-foreground"
+                      className="shrink-0 text-xs text-muted-foreground"
                       title={new Date(call.timestamp).toLocaleString()}
                     >
                       {relativeTime(call.timestamp)}

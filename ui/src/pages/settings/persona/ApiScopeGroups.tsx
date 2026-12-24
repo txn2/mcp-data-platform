@@ -112,14 +112,14 @@ export function ApiScopeGroups({
               handlers={handlers}
             />
             {conn.operations.length === 0 ? (
-              <p className="py-2 text-[11px] italic text-muted-foreground">
+              <p className="py-2 text-xs italic text-muted-foreground">
                 No catalog is loaded for this connection, so it exposes no
                 operation to select. Write a path pattern in the rule editor
                 instead.
               </p>
             ) : (
               visible.length === 0 && (
-                <p className="py-2 text-[11px] italic text-muted-foreground">
+                <p className="py-2 text-xs italic text-muted-foreground">
                   No operation matches the current filter.
                 </p>
               )
@@ -173,11 +173,11 @@ function ConnectionHeader({
         <h4 className="shrink-0 text-xs font-semibold uppercase tracking-wider">
           {conn.name}
         </h4>
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+        <span className="shrink-0 font-mono text-xs text-muted-foreground">
           {reachable}/{conn.operations.length} reachable
         </span>
         {conn.base_url && (
-          <span className="hidden min-w-0 truncate font-mono text-[10px] text-muted-foreground lg:inline">
+          <span className="hidden min-w-0 truncate font-mono text-xs text-muted-foreground lg:inline">
             {conn.base_url}
           </span>
         )}
@@ -191,7 +191,7 @@ function ConnectionHeader({
             size="xs"
             onClick={() => handlers.setConnection(conn.name, bucket)}
             title={`Add a rule that ${bucket === "allow" ? "allows" : "denies"} every method and path on ${conn.name}`}
-            className={cn("h-5 px-1.5 font-mono text-[10px]", BUCKET_TINT[bucket].text)}
+            className={cn("h-5 px-1.5 font-mono text-xs", BUCKET_TINT[bucket].text)}
           >
             + {bucket} all
           </Button>
@@ -262,19 +262,19 @@ function OperationRow({
           every row: the icon carries the decision and the rail carries the
           rule. The one thing the icon cannot say is that a denial came from
           the rule set rather than from a rule, so that keeps its note. */}
-      <span className="min-w-0 flex-[2] truncate font-mono text-[11px]">{op.path}</span>
+      <span className="min-w-0 flex-[2] truncate font-mono text-xs">{op.path}</span>
       {op.summary && (
-        <span className="hidden min-w-0 flex-1 truncate text-[11px] text-muted-foreground lg:inline">
+        <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground lg:inline">
           {op.summary}
         </span>
       )}
       {blockedBy && (
-        <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400">
+        <span className="shrink-0 rounded bg-warn-surface px-1.5 py-0.5 text-xs text-warn">
           {blockedBy}
         </span>
       )}
       {decision === "deny" && !rule && (
-        <span className="hidden shrink-0 text-[10px] italic text-muted-foreground lg:inline">
+        <span className="hidden shrink-0 text-xs italic text-muted-foreground lg:inline">
           no rule admits it
         </span>
       )}
@@ -290,7 +290,7 @@ function OperationRow({
               e.stopPropagation();
               handlers.setOperation(connection, op, bucket);
             }}
-            className={cn("h-5 px-1.5 font-mono text-[10px]", BUCKET_TINT[bucket].action)}
+            className={cn("h-5 px-1.5 font-mono text-xs", BUCKET_TINT[bucket].action)}
           >
             {bucket}
           </Button>

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { GatewayActionBar, GatewayRulesDrawer } from "../GatewayActions";
 import { ConnectionTestButton, canTestConnection } from "./ConnectionTestButton";
 import { ConnectionOAuthStatusCard } from "../ConnectionOAuthStatusCard";
-import { CONFIG_LABELS, kindColor, kindLabel } from "./constants";
+import { CONFIG_LABELS, kindLabel } from "./constants";
 import { shadowedOAuthKeys, storedOAuthGrant } from "./oauthVocabulary";
 import { GatewayHealthDetail, NoCatalogNotice } from "./HealthBadges";
 import { lacksCatalog } from "./connectionFilter";
@@ -61,7 +61,7 @@ function ConfigRows({
             >
               {displayLabel ?? key}
               {displayLabel && (
-                <span className="ml-1 font-mono text-[10px] opacity-50">{key}</span>
+                <span className="ml-1 font-mono text-xs opacity-50">{key}</span>
               )}
             </span>
             <span
@@ -76,7 +76,7 @@ function ConfigRows({
             {isShadowed && (
               <Badge
                 variant="outline"
-                className="shrink-0 gap-1 text-[10px]"
+                className="shrink-0 gap-1 text-xs"
                 title={`Not in use: the canonical key overrides ${key}. Open the editor and save to remove it.`}
               >
                 <EyeOff className="size-3" />
@@ -142,7 +142,7 @@ export function ConnectionViewer({
             <h2 className="text-lg font-semibold">{connection.name}</h2>
             {/* Kind is a category, not a status, so it carries its own tint
                 from the shared kind palette on an outline badge. */}
-            <Badge variant="outline" className={kindColor(connection.kind)}>
+            <Badge variant="secondary">
               {kindLabel(connection.kind)}
             </Badge>
             {isWaiting(connection) && <WaitingBadge />}

@@ -155,7 +155,7 @@ test.describe("The viewer fits a phone screen", () => {
     }
     await row.getByRole("button", { name: "More" }).click();
     for (const name of ["Download", "Save to My Assets"]) {
-      await expectOnScreen(name, await page.getByRole("menuitem", { name }).boundingBox());
+      await expectOnScreen(name, await page.getByRole("menuitem", { name, exact: true }).boundingBox());
     }
   });
 
@@ -183,15 +183,15 @@ test.describe("The viewer fits a phone screen", () => {
 
 // On a phone an asset opens with one title block and one toolbar row, and its
 // content opens edge to edge (#2390, #2601). ast-deck is an HTML document, the
-// type whose own controls (Present, Overview, Export PDF) wrapped onto a row of
+// type whose own controls (Present, All slides, Export PDF) wrapped onto a row of
 // their own; the asset is the reader's own, so Share is a button and Download,
 // Add to collection and Delete are in More.
 test.describe("An asset on a phone (#2390, #2601)", () => {
   test("is a title block and one toolbar row, with the rest in More", async ({ page }) => {
     await openAtPhoneWidth(page, "/portal/assets/ast-deck");
     await expect(page.getByTestId("phone-title")).toBeVisible();
-    // The section's name in the app header, and no platform version.
-    await expect(page.locator("header h1")).toHaveText("Assets");
+    // The one main heading is the asset's name, without its badges, and no platform version.
+    await expect(page.locator("h1")).toHaveText("Q3 Regional Review");
     await expect(page.locator("header").getByText(/^v\d+\./)).toHaveCount(0);
     await expectToolbarOnScreen(page);
     const row = page.getByTestId("phone-toolbar");
@@ -203,8 +203,8 @@ test.describe("An asset on a phone (#2390, #2601)", () => {
     expect(frame, "the document is not drawn").not.toBeNull();
     expect(frame!.y, "the content starts too far down the screen").toBeLessThanOrEqual(210);
     await row.getByRole("button", { name: "More" }).click();
-    for (const name of ["Present", "Export PDF", "Download", "Delete"]) {
-      await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    for (const name of ["Present", "All slides", "Export PDF", "Download", "Delete"]) {
+      await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByRole("menuitem", { name: /Versions/ })).toBeVisible();
   });

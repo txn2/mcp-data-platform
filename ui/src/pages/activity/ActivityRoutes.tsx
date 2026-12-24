@@ -79,9 +79,9 @@ export function ActivityRoutes({
       }}
       className="gap-6"
     >
-      <TabsList variant="line" className="w-full justify-start border-b">
+      <TabsList>
         {TABS.map((t) => (
-          <TabsTrigger key={t.key} value={t.key} className="flex-none px-4 py-2">
+          <TabsTrigger key={t.key} value={t.key}>
             {t.label}
           </TabsTrigger>
         ))}

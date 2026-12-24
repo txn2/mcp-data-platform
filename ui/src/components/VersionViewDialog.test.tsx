@@ -34,26 +34,28 @@ function panel(versions: AssetVersion[], contentType = "text/markdown") {
 }
 
 async function view(n: number) {
-  fireEvent.click(screen.getByRole("button", { name: `View v${n}` }));
-  return screen.findByRole("dialog", { name: `orders-summary.md, version ${n}` });
+  fireEvent.click(screen.getByRole("button", { name: `Open version ${n}` }));
+  return screen.findByRole("dialog", { name: `Version ${n}` });
 }
 
 describe("viewing a version", () => {
   it("opens an older version's text, and reads only that version", async () => {
     panel([version(5), version(2)]);
     const dialog = await view(2);
-    expect(await within(dialog).findByTestId("version-source")).toHaveTextContent("# Orders body of 2");
-    expect(dialog).toHaveTextContent("lee@example.com · Change 2");
+    expect(await within(dialog).findByRole("heading", { name: "Orders" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("body of 2");
+    expect(dialog).toHaveTextContent("lee@example.com");
+    expect(dialog).toHaveTextContent("Change 2");
     expect(asked).toEqual(["/api/v1/portal/assets/a1/versions/2/content"]);
   });
 
-  it("renders it under Preview", async () => {
+  it("opens on the page, with the code one press away", async () => {
     panel([version(5), version(2)]);
     const dialog = await view(2);
-    await within(dialog).findByTestId("version-source");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Preview" }));
     expect(await within(dialog).findByRole("heading", { name: "Orders" })).toBeInTheDocument();
     expect(within(dialog).queryByTestId("version-source")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Code" }));
+    expect(within(dialog).getByTestId("version-source")).toHaveTextContent("# Orders");
   });
 
   it("copies the text", async () => {
@@ -61,33 +63,44 @@ describe("viewing a version", () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     panel([version(5), version(2)]);
     const dialog = await view(2);
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Copy text" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: /^Copy text/ }));
     expect(writeText).toHaveBeenCalledWith("# Orders\n\nbody of 2");
   });
 
-  it("goes on to the comparison with the current version", async () => {
+  it("goes on to what changed in it, and comes back", async () => {
     panel([version(5), version(2)]);
-    fireEvent.click(within(await view(2)).getByRole("button", { name: "Compare with current" }));
-    expect(await screen.findByTestId("version-compare")).toBeInTheDocument();
-    expect(screen.queryByTestId("version-view")).toBeNull();
+    fireEvent.click(within(await view(5)).getByRole("button", { name: "What changed" }));
+    const compare = await screen.findByRole("dialog", { name: "Compare versions" });
+    fireEvent.click(within(compare).getByRole("button", { name: "Done" }));
+    expect(screen.queryByTestId("version-compare")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Version 5" })).toBeInTheDocument();
   });
 
-  it("offers no comparison of the current version with itself", async () => {
+  it("goes to the older and the newer one from here", async () => {
+    panel([version(5), version(2)]);
+    const dialog = await view(5);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Older version" }));
+    expect(screen.getByRole("dialog", { name: "Version 2" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Older version" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers no comparison where nothing came before", async () => {
     panel([version(4)]);
-    expect(within(await view(4)).queryByRole("button", { name: "Compare with current" })).toBeNull();
+    expect(within(await view(4)).queryByRole("button", { name: "What changed" })).toBeNull();
   });
 
   it("opens a version that holds part of its content, saying so", async () => {
     panel([version(5), version(2, { metadata: { truncated: true, limit_applied: 250, limit_unit: "pages" } })]);
     const dialog = await view(2);
-    expect(dialog).toHaveTextContent("Incomplete: truncated at 250 pages");
-    expect(within(dialog).queryByRole("button", { name: "Compare with current" })).toBeNull();
+    expect(dialog).toHaveTextContent("This version is incomplete. The export that made it stopped at its page limit of 250.");
+    expect(within(dialog).queryByRole("button", { name: "What changed" })).toBeNull();
   });
 
   it("offers the download of a version too large to show, and never reads it", async () => {
     panel([version(5), version(2, { size_bytes: 900_000_000 })]);
     const dialog = await view(2);
-    expect(within(dialog).getByTestId("version-too-large")).toHaveTextContent("Too large to show");
+    expect(within(dialog).getByTestId("version-too-large")).toHaveTextContent("Too large to show here");
+    expect(within(dialog).getAllByRole("button", { name: /Download/ })).toHaveLength(1);
     expect(asked).toEqual([]);
   });
 
@@ -98,9 +111,10 @@ describe("viewing a version", () => {
     await waitFor(() => expect(dialog).toHaveTextContent("Version 2 could not be read."));
   });
 
-  it("is not offered for an asset that is not text", () => {
-    panel([version(5), version(2)], "application/pdf");
-    expect(screen.queryByRole("button", { name: "View v2" })).toBeNull();
+  it("says when a version was saved with nothing in it", async () => {
+    panel([version(5), version(2, { size_bytes: 0 })]);
+    expect(await view(2)).toHaveTextContent("This version is emptyIt was saved with nothing in it.");
+    expect(asked).toEqual([]);
   });
 });
 
@@ -120,8 +134,9 @@ describe("viewing a resource's version", () => {
 
   it("reads the text from the resource's own route", async () => {
     const onClose = of("text/csv", "locations.csv");
-    const dialog = await screen.findByRole("dialog", { name: "locations.csv, version 7" });
-    expect(await within(dialog).findByTestId("version-source")).toHaveTextContent("body of 7");
+    const dialog = await screen.findByRole("dialog", { name: "Version 7" });
+    fireEvent.click(await within(dialog).findByRole("radio", { name: "Code" }));
+    expect(within(dialog).getByTestId("version-source")).toHaveTextContent("body of 7");
     expect(asked).toEqual(["/api/v1/resources/r1/versions/7/content"]);
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]!);
     expect(onClose).toHaveBeenCalled();

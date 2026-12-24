@@ -17,7 +17,7 @@ export function InFlightPanel({ jobs }: { jobs: IndexJob[] }) {
       {running.map((j) => (
         <li key={j.id} className="flex items-center justify-between gap-2 text-sm">
           <span className="flex min-w-0 items-center gap-2">
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-500" />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-link" />
             <span className="truncate font-mono text-xs">
               {j.source_kind}/{j.source_id}
             </span>

@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { AuditEvent } from "@/api/admin/types";
 import { StatusBadge } from "@/components/cards/StatusBadge";
 import { EventDrawer } from "@/components/EventDrawer";
+import { stepsIn } from "@/lib/stepsIn";
+import { When } from "@/components/ui/values";
 import { formatToolName } from "@/lib/formatToolName";
 
 interface RecentErrorsListProps {
@@ -33,9 +35,7 @@ export function RecentErrorsList({ events, onNavigate, titleMap }: RecentErrorsL
                 {e.error_message || "Unknown error"}
               </p>
             </div>
-            <span className="shrink-0 text-muted-foreground">
-              {new Date(e.timestamp).toLocaleTimeString()}
-            </span>
+            <When at={e.timestamp} className="shrink-0 text-muted-foreground" />
           </div>
         ))}
       </div>
@@ -43,6 +43,7 @@ export function RecentErrorsList({ events, onNavigate, titleMap }: RecentErrorsL
         <EventDrawer
           sessionPath={(id) => `/admin/sessions/${encodeURIComponent(id)}`}
           event={selectedEvent}
+          steps={stepsIn(events.map((e) => e.id), selectedEvent.id, (id) => setSelectedEvent(events.find((e) => e.id === id) ?? null))}
           onClose={() => setSelectedEvent(null)}
           onNavigate={onNavigate}
         />

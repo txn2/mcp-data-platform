@@ -15,11 +15,11 @@ test.describe("A path the portal has no page for", () => {
     await authenticate(page);
     await page.goto("/portal/nonesuch");
 
-    await expect(page.getByText("There is no page at this address.")).toBeVisible();
-    await expect(page.getByText("/nonesuch")).toBeVisible();
+    await expect(page.getByText("There is no page at this address")).toBeVisible();
+    await expect(page.getByText("/portal/nonesuch")).toBeVisible();
     // The title is what the header used to get wrong: an unmatched path fell
     // back to "Assets", so a missing page carried the name of a real section.
-    await expect(page.getByRole("heading", { name: "Not found", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "There is no page at this address", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Assets", level: 1 })).toHaveCount(0);
   });
 
@@ -27,9 +27,9 @@ test.describe("A path the portal has no page for", () => {
     await authenticate(page);
     await page.goto("/portal/nonesuch");
 
-    await page.getByRole("button", { name: "Go to your assets" }).click();
-    await expect(page).toHaveURL(/\/portal\/assets$/);
-    await expect(page.getByRole("heading", { name: "Assets", level: 1 })).toBeVisible();
+    await page.getByRole("link", { name: "Go to Home" }).click();
+    await expect(page).toHaveURL(/\/portal\/$/);
+    await expect(page.getByText("There is no page at this address")).toHaveCount(0);
   });
 
   // The reported path. /portal/assets/ rendered the chrome, the title "Assets",
@@ -41,7 +41,7 @@ test.describe("A path the portal has no page for", () => {
 
     await expect(page).toHaveURL(/\/portal\/assets$/);
     await expect(page.getByRole("heading", { name: "Assets", level: 1 })).toBeVisible();
-    await expect(page.getByText("There is no page at this address.")).toHaveCount(0);
+    await expect(page.getByText("There is no page at this address")).toHaveCount(0);
   });
 
   // A redirect that pushed a history entry would leave the redirecting path
@@ -91,6 +91,6 @@ test.describe("A path the portal has no page for", () => {
 
     await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
     await expect(page.getByRole("heading", { name: "Daily Sales Report" })).toBeVisible();
-    await expect(page.getByText("There is no page at this address.")).toHaveCount(0);
+    await expect(page.getByText("There is no page at this address")).toHaveCount(0);
   });
 });

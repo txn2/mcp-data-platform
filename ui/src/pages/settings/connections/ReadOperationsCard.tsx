@@ -76,7 +76,7 @@ function OperationRow({ connectionName, op, catalog, readOnly }: { connectionNam
   const on = new Date(op.added_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   return (
     <li className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-      <Badge variant="info">{op.method}</Badge>
+      <Badge variant="secondary">{op.method}</Badge>
       <code className="min-w-0 font-mono text-xs break-all">{op.path}</code>
       {known && <span className="text-xs text-muted-foreground">{known.operation_id}</span>}
       {!known && catalog.length > 0 && <Badge variant="warning">Not in the catalog</Badge>}
@@ -151,7 +151,7 @@ function FromCatalog({ catalog, added, op, onOp }: { catalog: APIRouteOperation[
                 className={cn("flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50", keyOf(op) === keyOf(c) && "bg-primary/10")}
                 onClick={() => onOp({ method: c.method.toUpperCase(), path: c.path })}
               >
-                <Badge variant="info">{c.method.toUpperCase()}</Badge>
+                <Badge variant="secondary">{c.method.toUpperCase()}</Badge>
                 <code className="min-w-0 font-mono text-xs break-all">{c.path}</code>
                 <span className="ml-auto text-xs text-muted-foreground">{c.operation_id}</span>
               </button>

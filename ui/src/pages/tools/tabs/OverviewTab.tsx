@@ -131,7 +131,7 @@ function DescriptionSection({ detail }: { detail: ToolDetail }) {
         </p>
       )}
       {update.isSuccess && !editing && (
-        <p className="mt-1 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+        <p className="mt-1 inline-flex items-center gap-1 text-xs text-ok">
           <Check className="size-3" /> Description saved.
         </p>
       )}

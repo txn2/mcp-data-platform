@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { useProject, type ProjectView } from "@/api/portal/hooks/projects";
 import { usePlaceName } from "@/lib/goBack";
 import { PROJECT_TABS } from "@/lib/portalRoutes";
@@ -146,7 +147,7 @@ function ProjectHeader({ view, onNavigate }: { view: ProjectView; onNavigate: (p
       </nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">{view.name}</h1>
+          <PageTitle>{view.name}</PageTitle>
           <Badge variant={view.status === "archived" ? "secondary" : "default"}>{view.status === "archived" ? "Archived" : "Active"}</Badge>
           {headerChoices(view).map((c) => (
             <Badge key={c.key} variant="outline">

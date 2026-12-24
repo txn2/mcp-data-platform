@@ -7,7 +7,7 @@ description: "Your own settings: which kinds of notification are emailed and whe
 
 ![Settings: email by kind of notification](../images/screenshots/light/user-settings-light.webp#only-light)![Settings: email by kind of notification](../images/screenshots/dark/user-settings-dark.webp#only-dark)
 
-The Settings page (user section of the sidebar) holds per-user preferences.
+The Settings page, opened from the account menu, holds your own preferences.
 The **Notifications** section decides which notifications are also emailed
 (#2906): everything you are told stays in your Inbox for 90 days by default,
 whatever you choose here. Each kind (Shares, Feedback, Mentions, Approvals,
@@ -24,7 +24,7 @@ reaches your Inbox. See [User notification preferences](../server/notifications.
 
 ![Profile: the account this session is signed in as](../images/screenshots/light/user-profile-light.webp#only-light)![Profile: the account this session is signed in as](../images/screenshots/dark/user-profile-dark.webp#only-dark)
 
-The sidebar's footer names the account you are signed in as, above **Sign Out**: your email (or user ID for an account with none) beside an avatar of its initials, or the avatar alone with the account in its tooltip when the sidebar is collapsed (#2215). It opens **Profile** (`/portal/profile`), which shows your email, user ID, persona, roles, whether you are an administrator, and whether you signed in with single sign-on or an API key, with a **Sign Out** button. It changes nothing about the account and shows no token or key.
+Your picture at the top right opens the account menu, which names the account you are signed in as: your email, or your user ID for an account with none (#2215). It opens **Profile** (`/portal/profile`), which shows your email, user ID, persona, roles, whether you are an administrator, and whether you signed in with single sign-on or an API key, with a **Sign out** button. It changes nothing about the account and shows no token or key.
 
 ## API Keys
 

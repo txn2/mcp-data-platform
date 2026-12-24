@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { SEGMENT, SEGMENTS } from "@/components/ui/segments";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedOption<T extends string> {
@@ -12,11 +14,10 @@ export interface SegmentedOption<T extends string> {
   text?: string;
 }
 
-// SegmentedControl is the one shape a small "which way do I want this shown"
-// switch takes: adjacent ui/button faces in a bordered trough, the chosen one
-// filled. It is a set of toggles rather than a tablist because nothing below it
-// is a tab panel — the same content is being redrawn, so each face states its
-// own pressed status and keeps its button role.
+/**
+ * A small switch between ways of showing the same thing. Each choice is a
+ * button that says whether it is on: nothing under it is a tab.
+ */
 export function SegmentedControl<T extends string>({
   label,
   value,
@@ -32,30 +33,23 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn("flex shrink-0 gap-0.5 rounded-md border p-0.5", className)}
-    >
+    <div role="group" aria-label={label} className={cn(SEGMENTS, "shrink-0", className)}>
       {options.map((opt) => {
         const Icon = opt.icon;
-        const active = opt.value === value;
-        // An icon with no words needs the label as its accessible name; with
-        // words, the words are the name and the label is only hover copy.
+        // With words, the words are the name and the label is only hover copy.
         const iconOnly = !!Icon && !opt.text;
         return (
           <Button
             key={opt.value}
             type="button"
-            variant={active ? "secondary" : "ghost"}
-            size={iconOnly ? "icon-sm" : "xs"}
-            aria-pressed={active}
+            variant="ghost"
+            aria-pressed={opt.value === value}
             aria-label={iconOnly ? opt.label : undefined}
             title={opt.label}
             onClick={() => onChange(opt.value)}
-            className={cn(!active && "text-muted-foreground")}
+            className={cn(SEGMENT, "aria-pressed:bg-selected aria-pressed:text-link")}
           >
-            {Icon && <Icon />}
+            {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
             {opt.text}
           </Button>
         );

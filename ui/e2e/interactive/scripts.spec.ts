@@ -80,7 +80,8 @@ test.describe("Portal script pages", () => {
     // The sections in the order somebody debugging a script reads them, with
     // the run history directly under the code it is explained by (#1406).
     // Owner is last, and is the administrator's — the mock caller is one.
-    await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    // The headings inside About are the script's own words.
+    await expect(page.locator("h2:not(.prose h2)")).toHaveText([
       "Details",
       // The attribute group the mock's script holds (#3157).
       "Review",

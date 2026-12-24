@@ -1,32 +1,18 @@
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
-import { axisTick, seriesOrder } from "./axes";
 import type { TimeseriesBucket } from "@/api/admin/types";
-import { ChartSkeleton } from "./ChartSkeleton";
-import { formatDuration } from "@/lib/formatDuration";
+import { Chart, type ChartSeries } from "@/components/ui/chart-plot";
+import { total } from "@/lib/chart";
+import { momentsFrom, RANGES } from "@/lib/chartTime";
 
-// TimeseriesSeries describes one line to plot. Callers that want
-// something other than the default success/error split (e.g. a single
-// request-rate line) pass their own series config.
 export interface TimeseriesSeries {
   dataKey: keyof TimeseriesBucket;
   name: string;
-  stroke: string;
+  /** @deprecated The chart gives each series its color. */
+  stroke?: string;
 }
 
-// DEFAULT_SERIES is the success/error split used by every existing
-// caller (MCP activity dashboards). Kept as the default so this change
-// is backward-compatible.
 const DEFAULT_SERIES: TimeseriesSeries[] = [
-  { dataKey: "success_count", name: "Success", stroke: "hsl(142, 76%, 36%)" },
-  { dataKey: "error_count", name: "Errors", stroke: "hsl(0, 84%, 60%)" },
+  { dataKey: "success_count", name: "Success" },
+  { dataKey: "error_count", name: "Errors" },
 ];
 
 interface TimeseriesChartProps {
@@ -34,72 +20,38 @@ interface TimeseriesChartProps {
   isLoading: boolean;
   height?: number;
   preset?: "1h" | "6h" | "24h" | "7d";
-  /** Lines to plot. Defaults to the success/error split. */
+  /** One is drawn as a rate, a line whose average is said. Several are parts of a
+   * whole, drawn as bars. Defaults to the success and error split. */
   series?: TimeseriesSeries[];
+  title?: string;
 }
 
-function formatTick(iso: string, preset?: string) {
-  const d = new Date(iso);
-  switch (preset) {
-    case "7d":
-      return d.toLocaleDateString([], { month: "short", day: "numeric" });
-    case "24h":
-      return d.toLocaleTimeString([], { hour: "numeric" });
-    default:
-      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
-}
-
-export function TimeseriesChart({
-  data,
-  isLoading,
-  height = 250,
-  preset,
-  series = DEFAULT_SERIES,
-}: TimeseriesChartProps) {
-  if (isLoading || !data) return <ChartSkeleton height={height} />;
-
-  const nonZeroCount = data.filter((d) => d.count > 0).length;
-  const showDots = nonZeroCount > 0 && nonZeroCount <= 10;
-
+/** Counts, or one rate, over time, in a box its page has drawn. */
+export function TimeseriesChart({ data, isLoading, height = 200, preset, series = DEFAULT_SERIES, title = "Activity over time" }: TimeseriesChartProps) {
+  const { moments, step } = momentsFrom((data ?? []).map((b) => b.bucket));
+  const rate = series.length === 1;
+  const period = preset ? `Last ${preset === "1h" ? "hour" : RANGES[preset].label}` : "In all";
+  const drawn = series.map((s, i): ChartSeries => {
+    const values = (data ?? []).map((b) => Number(b[s.dataKey] ?? 0));
+    return {
+      name: s.name,
+      tone: s.dataKey === "error_count" ? "error" : i === 0 ? 1 : 2,
+      values,
+      overall: rate ? total(values) / Math.max(1, values.length) : undefined,
+    };
+  });
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-        <XAxis
-          dataKey="bucket"
-          tickFormatter={(v) => formatTick(v as string, preset)}
-          tick={axisTick}
-        />
-        <YAxis
-          tick={axisTick}
-        />
-        <Tooltip
-          itemSorter={seriesOrder}
-          labelFormatter={(v) => new Date(v as string).toLocaleString()}
-          formatter={(value, name) => {
-            if (name === "avg_duration_ms") return [formatDuration(Number(value)), "Avg Duration"];
-            return [value, name];
-          }}
-          contentStyle={{
-            backgroundColor: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: "0.375rem",
-            fontSize: "0.75rem",
-          }}
-        />
-        {series.map((s) => (
-          <Line
-            key={s.dataKey}
-            type="monotone"
-            dataKey={s.dataKey}
-            stroke={s.stroke}
-            strokeWidth={2}
-            dot={showDots ? { r: 3 } : false}
-            name={s.name}
-          />
-        ))}
-      </LineChart>
-    </ResponsiveContainer>
+    <Chart
+      bare
+      title={title}
+      kind={rate ? "lines" : "bars"}
+      moments={moments}
+      step={step}
+      period={rate ? `${period}, on average` : period}
+      series={drawn}
+      height={height}
+      loading={isLoading || !data}
+      nothing={{ word: "nothing", all: "Nothing happened in this time." }}
+    />
   );
 }

@@ -99,7 +99,7 @@ function MarkLookedAt({ scriptId, runId }: { scriptId: string; runId: string }) 
           Cancel
         </Button>
         {mark.isError && (
-          <span role="alert" className="text-xs text-red-700 dark:text-red-300">
+          <span role="alert" className="text-xs text-destructive">
             {mark.error.message}
           </span>
         )}

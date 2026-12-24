@@ -371,7 +371,7 @@ function GlobalWritesRow({ persona, blocked }: { persona: string; blocked: boole
           </div>
         ))}
         {blocked ? (
-          <p className="text-xs text-amber-700 dark:text-amber-300">
+          <p className="text-xs text-warn">
             Not in effect: this persona's Resources level does not allow uploads, which no grant overrides.
           </p>
         ) : (

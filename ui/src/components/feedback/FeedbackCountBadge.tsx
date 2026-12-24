@@ -13,9 +13,9 @@ export function FeedbackCountBadge({ count, className }: Props) {
   if (!count || count <= 0) return null;
   return (
     <Badge
-      variant="info"
+      variant="secondary"
       title={`${count} open feedback ${count === 1 ? "thread" : "threads"}`}
-      className={cn("px-1.5 text-[11px]", className)}
+      className={cn("px-1.5 text-xs", className)}
     >
       <MessageCircle />
       {count}

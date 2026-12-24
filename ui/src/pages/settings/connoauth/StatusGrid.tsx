@@ -11,9 +11,9 @@ export function StatusGrid({ status }: { status: ConnectionOAuthStatus }) {
       label: "Token",
       value: status.token_acquired ? "acquired" : "not yet acquired",
       icon: status.token_acquired ? (
-        <Check className="h-3 w-3 text-emerald-500" />
+        <Check className="h-3 w-3 text-ok" />
       ) : (
-        <AlertCircle className="h-3 w-3 text-amber-500" />
+        <AlertCircle className="h-3 w-3 text-warn" />
       ),
     },
     {

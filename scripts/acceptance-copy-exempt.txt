@@ -4,3 +4,5 @@
 manage_resource action=create	internal/toolwrite names a call as tool + " " + arg + "=" + verb (toolwrite.go), the refused_write.call issue 1664 asserts
 Nothing was deleted	internal/portal/resourcebatch composes the refusal as the reason + ". Nothing was " + done (resourcebatch.go), the delete refusal issue 3081 asserts
  is required	internal/platformfeedback composes the missing field as field + " is required for kind=improvement" (improvement.go), the refusal issue 2885 asserts
+Title	the column of the CSV file issue 1774 registers, which the refusal names back; the access page had a field of that name
+<meta name="robots" content="noindex">	the not-found page of the site issue 3085 publishes, which its own files hold; the platform pages have one in internal/pageframe/frame.html

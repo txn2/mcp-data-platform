@@ -87,9 +87,9 @@ function VisibilityStatement({ detail }: { detail: ToolDetail }) {
   return (
     <div className="flex items-start gap-3">
       {hidden ? (
-        <EyeOff className="mt-0.5 size-5 text-amber-600 dark:text-amber-400" />
+        <EyeOff className="mt-0.5 size-5 text-warn" />
       ) : (
-        <Eye className="mt-0.5 size-5 text-emerald-600 dark:text-emerald-400" />
+        <Eye className="mt-0.5 size-5 text-ok" />
       )}
       <div className="flex-1">
         <p className="text-sm font-medium">
@@ -116,7 +116,7 @@ function VisibilityStatement({ detail }: { detail: ToolDetail }) {
 
 function Mono({ children }: { children: React.ReactNode }) {
   return (
-    <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">{children}</code>
+    <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{children}</code>
   );
 }
 

@@ -32,23 +32,23 @@ export function LibraryToolbar({
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Tabs value={tab} onValueChange={(v) => onTabChange(v as Tab)}>
-        <TabsList>
+        <TabsList look="choice">
           <TabsTrigger value="mine">
             My Prompts
-            <Badge variant="muted" className="text-[11px]">
+            <Badge variant="muted" className="text-xs">
               {mineCount}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="library">
             Library
-            <Badge variant="muted" className="text-[11px]">
+            <Badge variant="muted" className="text-xs">
               {libraryCount}
             </Badge>
           </TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <div className="relative max-w-md flex-1">
+      <div className="relative max-w-md flex-1 max-md:order-last max-md:max-w-none max-md:basis-full">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={search}

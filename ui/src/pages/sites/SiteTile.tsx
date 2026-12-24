@@ -67,7 +67,7 @@ function TilePlaceholder({ size, name, placeholder }: { size: TileSize; name: st
       title={card ? undefined : placeholder?.why}
       data-testid={`site-tile-placeholder-${name}`}
     >
-      <span className={cn("leading-tight", card ? "text-sm font-medium" : "text-[10px] text-muted-foreground")}>{placeholder?.label}</span>
+      <span className={cn("leading-tight", card ? "text-sm font-medium" : "text-xs text-muted-foreground")}>{placeholder?.label}</span>
       {card && <span className="text-xs text-muted-foreground">{placeholder?.why}</span>}
     </div>
   );

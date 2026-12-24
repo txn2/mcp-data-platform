@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { ThreadEvent } from "@/api/portal/types";
 
 const mutate = vi.fn();
 let state: { isPending: boolean; isError: boolean; error: Error | null };
@@ -11,71 +10,67 @@ vi.mock("@/api/portal/hooks", () => ({
 
 import { CaptureInsightPanel } from "./CaptureInsightPanel";
 
-const events = (body: string) => [{ body } as ThreadEvent];
 const longText = "a".repeat(4357);
-const button = () => screen.getByRole("button", { name: /Capture as insight|Capturing/ });
-const field = () => screen.getByLabelText("Insight text");
+const onClose = vi.fn();
+const show = (text: string) => render(<CaptureInsightPanel threadId="t1" text={text} onClose={onClose} />);
+const button = () => screen.getByRole("button", { name: "Send to Knowledge" });
+const field = () => screen.getByLabelText<HTMLTextAreaElement>("What was learned?");
 
 beforeEach(() => {
   mutate.mockClear();
+  onClose.mockClear();
   state = { isPending: false, isError: false, error: null };
 });
 
 describe("CaptureInsightPanel", () => {
-  it("is a plain button when the default text fits, and sends no text", () => {
-    render(<CaptureInsightPanel threadId="t1" events={events("a correction worth keeping")} loading={false} />);
-    expect(screen.queryByLabelText("Insight text")).toBeNull();
+  it("starts with what was said, and sends the text as it stands in the box", () => {
+    show("a correction worth keeping");
+    expect(field()).toHaveValue("a correction worth keeping");
     fireEvent.click(button());
-    expect(mutate).toHaveBeenCalledWith({ threadId: "t1" });
+    expect(mutate).toHaveBeenCalledWith({ threadId: "t1", content: "a correction worth keeping" }, expect.anything());
   });
 
-  it("holds the button until the events have loaded", () => {
-    render(<CaptureInsightPanel threadId="t1" events={undefined} loading />);
-    expect((button() as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("offers the button when the events could not be read, leaving the answer to the server", () => {
-    render(<CaptureInsightPanel threadId="t1" title="A title for it" events={undefined} loading={false} />);
-    expect((button() as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("prefills the field with the whole text over the limit, says why and blocks the capture", () => {
-    render(<CaptureInsightPanel threadId="t1" events={events(longText)} loading={false} />);
-    expect((field() as HTMLTextAreaElement).value).toBe(longText);
-    expect(screen.getByText("4,357 of 4,000 bytes")).toBeTruthy();
-    expect(screen.getByText("357 bytes over the limit. Shorten the text to capture this.")).toBeTruthy();
-    expect((button() as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(button());
+  it("keeps the whole text over the limit, says why and blocks the sending", () => {
+    show(longText);
+    expect(field()).toHaveValue(longText);
+    expect(screen.getByText("4,357 of 4,000")).toBeInTheDocument();
+    expect(screen.getByText("357 too many. Shorten it to send it.")).toBeInTheDocument();
+    expect(button()).toBeDisabled();
+    fireEvent.submit(field().closest("form")!);
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("sends the shortened text and keeps the field while it does", () => {
-    render(<CaptureInsightPanel threadId="t1" events={events(longText)} loading={false} />);
+  it("sends the shortened text", () => {
+    show(longText);
     fireEvent.change(field(), { target: { value: "the part worth keeping" } });
-    expect(screen.getByText("The insight is created from this text.")).toBeTruthy();
     fireEvent.click(button());
-    expect(mutate).toHaveBeenCalledWith({ threadId: "t1", content: "the part worth keeping" });
-    expect(screen.getByLabelText("Insight text")).toBeTruthy();
+    expect(mutate).toHaveBeenCalledWith({ threadId: "t1", content: "the part worth keeping" }, expect.anything());
   });
 
-  it("blocks text under the minimum, so an empty field never means the default", () => {
-    render(<CaptureInsightPanel threadId="t1" events={events(longText)} loading={false} />);
+  it("blocks text under the minimum, so an empty field never means the server's own choice", () => {
+    show(longText);
     fireEvent.change(field(), { target: { value: "" } });
-    expect(screen.getByText("Write at least 10 bytes.")).toBeTruthy();
-    expect((button() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Write at least 10 characters.")).toBeInTheDocument();
+    expect(button()).toBeDisabled();
   });
 
-  it("disables the field and the button while capturing", () => {
+  it("disables the field while it is sent, and says so", () => {
     state = { isPending: true, isError: false, error: null };
-    render(<CaptureInsightPanel threadId="t1" events={events(longText.slice(0, 4000) + longText)} loading={false} />);
-    expect((field() as HTMLTextAreaElement).disabled).toBe(true);
-    expect(screen.getByRole("button", { name: "Capturing…" })).toBeTruthy();
+    show("a correction worth keeping");
+    expect(field()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sending…" })).toBeInTheDocument();
   });
 
   it("shows the server's message for a refusal and keeps the text", () => {
     state = { isPending: false, isError: true, error: new Error("content must be at most 4000 bytes (got 4357)") };
-    render(<CaptureInsightPanel threadId="t1" events={events(longText)} loading={false} />);
-    expect(screen.getByRole("alert").textContent).toBe("content must be at most 4000 bytes (got 4357)");
-    expect((field() as HTMLTextAreaElement).value).toBe(longText);
+    show("a correction worth keeping");
+    expect(screen.getByRole("alert")).toHaveTextContent("content must be at most 4000 bytes (got 4357)");
+    expect(field()).toHaveValue("a correction worth keeping");
+  });
+
+  it("closes on Cancel", () => {
+    show("a correction worth keeping");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
   });
 });

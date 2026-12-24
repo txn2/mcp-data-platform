@@ -180,6 +180,7 @@ nav:
       - Middleware: reference/middleware.md
       - Tuning and Scaling: reference/tuning-and-scaling.md
       - Development Rules: reference/development-rules.md
+      - Writing for the Portal: reference/portal-writing.md
     - Go Library:
       - Overview: library/overview.md
       - Quick Start: library/quickstart.md

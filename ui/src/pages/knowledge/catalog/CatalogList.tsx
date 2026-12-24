@@ -104,18 +104,18 @@ export function CatalogList({ onOpen }: { onOpen: (ref: string) => void }) {
                   className="flex w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted/50"
                 >
                   <span className="truncate text-sm font-medium">{r.name}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">{r.path}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">{r.path}</span>
                   {r.description && (
                     <span className="line-clamp-2 text-xs text-muted-foreground">
                       {markdownToPlainText(r.description)}
                     </span>
                   )}
                   <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                       {r.connection}
                     </span>
                     {(r.tags ?? []).slice(0, 4).map((t) => (
-                      <span key={t} className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">
+                      <span key={t} className="rounded bg-selected px-1.5 py-0.5 text-xs text-link">
                         {t}
                       </span>
                     ))}

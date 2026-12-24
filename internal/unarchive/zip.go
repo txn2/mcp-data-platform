@@ -234,9 +234,22 @@ func (g *guard) Read(p []byte) (int, error) {
 		g.err = readFailure(g.member, err)
 	}
 	if g.err != nil {
-		return n, g.err
+		return n - int(min(g.excess(), int64(n))), g.err
 	}
 	return n, err //nolint:wrapcheck // io.EOF is returned as itself
+}
+
+// excess is how many of the bytes read so far lie past the member or the total
+// limit. The read that crosses a limit hands over only what comes before it.
+func (g *guard) excess() int64 {
+	var over int64
+	if g.max >= 0 {
+		over = g.n - g.max
+	}
+	if g.maxTotal >= 0 {
+		over = max(over, *g.total-g.maxTotal)
+	}
+	return max(over, 0)
 }
 
 // overRatio reports a stream that has expanded past its ratio, once it is past

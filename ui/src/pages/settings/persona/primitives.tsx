@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // stacks a dozen labelled controls, so labels are small caps rather than the
 // body-sized default.
 const labelClass =
-  "mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground";
+  "mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground";
 
 export function Section({
   title,
@@ -45,14 +45,14 @@ export function Section({
             ) : (
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
             ))}
-          <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {title}
           </h3>
         </div>
         {meta}
       </div>
       {description && (!collapsible || open) && (
-        <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+        <p className="mb-2 text-xs leading-snug text-muted-foreground">
           {description}
         </p>
       )}

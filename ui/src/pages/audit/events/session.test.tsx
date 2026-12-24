@@ -76,22 +76,13 @@ describe("the session in the event drawer", () => {
   });
 
   it("stays plain text when the caller names no destination", () => {
-    const { container } = render(
-      <EventDrawer event={event()} onClose={vi.fn()} onNavigate={vi.fn()} />,
-    );
-    const buttons = [...container.querySelectorAll("button")].map((b) => b.textContent);
-    expect(buttons).not.toContain(SESSION_ID);
+    render(<EventDrawer event={event()} onClose={vi.fn()} onNavigate={vi.fn()} />);
+    expect(screen.getByText(SESSION_ID).closest("a, button")).toBeNull();
   });
 
   it("stays plain text where there is nowhere to navigate", () => {
-    const { container } = render(
-      <EventDrawer event={event()} onClose={vi.fn()} />,
-    );
-    const buttons = [...container.querySelectorAll("button")].map(
-      (b) => b.textContent,
-    );
-    expect(buttons).not.toContain(SESSION_ID);
-    expect(screen.getByText(SESSION_ID)).toBeTruthy();
+    render(<EventDrawer event={event()} onClose={vi.fn()} />);
+    expect(screen.getByText(SESSION_ID).closest("a, button")).toBeNull();
   });
 });
 

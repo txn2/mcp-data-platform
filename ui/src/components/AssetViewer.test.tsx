@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ContentFetchError } from "@/lib/contentFetch";
@@ -266,7 +266,7 @@ describe("AssetViewer knowledge page references", () => {
 });
 
 describe("AssetViewer content that failed to load (#1874)", () => {
-  it("names the status with Retry and Download instead of the loading indicator", () => {
+  it("names the status with Try again and Download instead of the loading indicator", () => {
     const onRetry = vi.fn();
     renderViewer({
       asset: markdownAsset({ content_type: "text/csv", name: "d.csv", size_bytes: 5 * 1024 * 1024 }),
@@ -275,10 +275,10 @@ describe("AssetViewer content that failed to load (#1874)", () => {
       onRetryContent: onRetry,
       contentUrl: "/api/v1/portal/assets/a1/content",
     });
-    expect(screen.getByText("Could not load this file")).toBeInTheDocument();
+    expect(screen.getByText("This file could not be loaded")).toBeInTheDocument();
     expect(screen.getByText(/HTTP 403/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Download/ })).toHaveAttribute("href", "/api/v1/portal/assets/a1/content");
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
@@ -288,7 +288,7 @@ describe("AssetViewer content that failed to load (#1874)", () => {
       content: undefined,
       contentUrl: "/api/v1/portal/assets/a1/content",
     });
-    expect(screen.getByText("Too large to preview")).toBeInTheDocument();
+    expect(screen.getByText("Too large to show here")).toBeInTheDocument();
   });
 });
 
@@ -330,5 +330,38 @@ describe("AssetViewer sharing (#2241)", () => {
   it("offers Share to an owner whose persona allows it", () => {
     renderViewer({});
     expect(screen.getByRole("button", { name: /^share$/i })).toBeInTheDocument();
+  });
+});
+
+describe("going back to an earlier version from the version list", () => {
+  const versions = [3, 2, 1].map((n) => ({
+    id: `v${n}`, asset_id: "a1", version: n, s3_key: `k${n}`, s3_bucket: "b", content_type: "text/markdown",
+    size_bytes: 4, created_by: "owner@example.com", change_summary: "", created_at: "2026-06-01T00:00:00Z",
+  }));
+
+  function openMenu(props: Record<string, unknown>) {
+    renderViewer({ asset: markdownAsset({ current_version: 3, published_version: 2 }), versions, ...props });
+    fireEvent.click(screen.getByTitle("Show details"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "More for version 1" }), { key: "Enter" });
+  }
+
+  it("asks the server for it, and stays open when the server refuses", async () => {
+    const mutate = vi.fn((_: unknown, on: { onSuccess: () => void; onError: (e: Error) => void }) => on.onError(new Error("500")));
+    openMenu({ isOwner: true, revertMutation: { mutate, isPending: false } });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Go back to this version/ }));
+    const question = await screen.findByRole("dialog", { name: "Go back to version 1?" });
+    expect(question).toHaveTextContent("Visitors go on seeing version 2 until you publish another one.");
+    fireEvent.click(within(question).getByRole("button", { name: "Go back" }));
+    expect(await within(question).findByRole("alert")).toHaveTextContent("nothing was changed");
+    expect(mutate.mock.calls[0]![0]).toEqual({ assetId: "a1", version: 1 });
+    mutate.mockImplementation((_, on) => on.onSuccess());
+    fireEvent.click(within(question).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+  });
+
+  it("is not offered to someone who can only read the asset", async () => {
+    openMenu({ isOwner: false, sharePermission: "viewer", revertMutation: stubMutation() });
+    expect(await screen.findByRole("menuitem", { name: /Compare with current/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Go back/ })).not.toBeInTheDocument();
   });
 });

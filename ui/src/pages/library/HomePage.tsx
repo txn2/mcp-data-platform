@@ -39,12 +39,6 @@ export function HomePage({ onNavigate }: Props) {
 
   return (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">Home</h1>
-        <p className="text-sm text-muted-foreground">
-          What you opened, what you starred, the sites shared with you, and what is waiting on you.
-        </p>
-      </div>
       <SharedSitesSection />
       <div className="grid gap-4 md:grid-cols-2">
         <HomeSection

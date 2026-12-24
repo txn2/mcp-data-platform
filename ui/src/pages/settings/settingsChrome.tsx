@@ -1,6 +1,6 @@
-import { Save, Check, AlertCircle, RefreshCw, XCircle } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Loading, Note } from "@/components/ui/say";
+import { When } from "@/components/ui/values";
 import { LoadFailed } from "@/components/patterns/LoadFailed";
 import { cn } from "@/lib/utils";
 
@@ -9,10 +9,8 @@ import { cn } from "@/lib/utils";
 // Every section states those things the same way, so they are written once
 // here rather than per card.
 
-// A banner spans the full width of the card it sits in, so it drops the
-// Alert's own rounding and side borders and keeps only the rule that separates
-// it from the row below.
-const bannerClass = "rounded-none border-x-0 border-t-0 px-5 py-2.5 text-xs";
+// A banner spans the full width of the card it sits in.
+const bannerClass = "rounded-none px-5";
 
 export function ErrorBanner({
   message,
@@ -22,47 +20,32 @@ export function ErrorBanner({
   onRetry?: () => void;
 }) {
   return (
-    <Alert variant="destructive" className={bannerClass}>
-      <XCircle />
-      {/* AlertDescription restates text-sm, so a banner that wants the
-          settings area's smaller scale has to say so on the description
-          itself, not only on the Alert. */}
-      <AlertDescription className="flex w-full flex-row items-center gap-2 text-xs">
-        <span className="flex-1">{message}</span>
-        {onRetry && (
-          <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
-            <RefreshCw />
-            Retry
-          </Button>
-        )}
-      </AlertDescription>
-    </Alert>
+    <Note tone="error" className={bannerClass}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1">{message}</span>
+        {onRetry && <Button type="button" variant="outline" onClick={onRetry}>Try again</Button>}
+      </div>
+    </Note>
   );
 }
 
 // WarningBanner states a condition that is saved and accepted but leaves the
 // section unable to do its job. It never blocks an edit.
-export function WarningBanner({
-  children,
-  className,
-  ...props
-}: React.ComponentProps<typeof Alert>) {
+export function WarningBanner({ children, className, ...props }: React.ComponentProps<"div">) {
   return (
-    <Alert variant="warning" className={cn(bannerClass, className)} {...props}>
-      <AlertCircle />
-      <AlertDescription className="text-xs">{children}</AlertDescription>
-    </Alert>
+    <div {...props}>
+      <Note tone="warn" className={cn(bannerClass, className)}>{children}</Note>
+    </div>
   );
 }
 
-// ReadOnlyBanner explains why the section cannot be edited, and what to change
-// to make it editable -- never a bare refusal.
+// ReadOnlyBanner explains why the section cannot be edited, and who can change
+// that -- never a bare refusal.
 export function ReadOnlyBanner() {
   return (
-    <WarningBanner>
-      Configuration is read-only: no database configured. Set{" "}
-      <code className="font-mono">database.dsn</code> to enable editing.
-    </WarningBanner>
+    <Note className={bannerClass}>
+      <b>Nothing here can be changed.</b> This platform has no database to save settings in. The person who installed it can add one with <code className="font-mono text-code">database.dsn</code> in the configuration file.
+    </Note>
   );
 }
 
@@ -82,26 +65,8 @@ export function SaveButton({
   disabled?: boolean;
 }) {
   return (
-    <Button
-      type="button"
-      size="sm"
-      onClick={onSave}
-      disabled={!dirty || saving || disabled}
-      className={cn(saveSuccess && "bg-emerald-600 text-white hover:bg-emerald-600")}
-    >
-      {saveSuccess ? (
-        <>
-          <Check />
-          Saved
-        </>
-      ) : saving ? (
-        "Saving..."
-      ) : (
-        <>
-          <Save />
-          Save
-        </>
-      )}
+    <Button type="button" onClick={onSave} disabled={!dirty || saving || disabled} busy={saving && "Saving…"} done={saveSuccess && "Saved"}>
+      Save
     </Button>
   );
 }
@@ -117,9 +82,9 @@ export function UpdatedByMeta({
 }) {
   if (!updatedBy) return null;
   return (
-    <span className="text-xs text-muted-foreground">
-      Updated by {updatedBy}
-      {updatedAt && ` · ${new Date(updatedAt).toLocaleDateString()}`}
+    <span className="text-xs text-muted-foreground wrap-anywhere">
+      Last saved by {updatedBy}
+      {updatedAt && <>, <When at={updatedAt} /></>}
     </span>
   );
 }
@@ -127,7 +92,7 @@ export function UpdatedByMeta({
 // UnsavedChangesBanner is the standing reminder that the form differs from
 // what the server holds.
 export function UnsavedChangesBanner() {
-  return <WarningBanner className="py-1.5">You have unsaved changes</WarningBanner>;
+  return <WarningBanner>You have unsaved changes</WarningBanner>;
 }
 
 // SettingsWait stands where a section's form will be until its saved value has
@@ -144,7 +109,7 @@ export function SettingsWait({
   failed: boolean;
   onRetry: () => void;
 }) {
-  if (!failed) return <p className="text-sm text-muted-foreground">Loading...</p>;
+  if (!failed) return <Loading />;
   return (
     <LoadFailed title={`${what} could not be loaded`} onRetry={onRetry}>
       Nothing here can be changed until they are.

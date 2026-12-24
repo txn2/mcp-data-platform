@@ -361,7 +361,7 @@ function TreeRow({
       data-testid={`tree-node-${root.key}:${path}`}
       className={cn(
         "flex h-[26px] cursor-pointer items-center gap-1 rounded-[5px] pr-2 select-none hover:bg-accent/60",
-        "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
         here && "bg-primary/10 hover:bg-primary/15",
         over && "bg-primary/20 outline-1 outline-dashed outline-primary",
       )}
@@ -392,7 +392,7 @@ function TreeRow({
       <Icon className="size-4 shrink-0 text-[hsl(217_30%_55%)] dark:text-[hsl(217_30%_68%)]" />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       {count !== undefined && count > 0 && (
-        <span className="text-[11px] text-muted-foreground tabular-nums">{count}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
       )}
     </div>
   );

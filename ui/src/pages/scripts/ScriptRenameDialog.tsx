@@ -142,7 +142,7 @@ function RenameEffects({ preview: p }: { preview: ScriptRenamePreview }) {
           ))}
         </ul>
       </div>
-      <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+      <div className="rounded-md border border-warn bg-warn-surface p-3 text-warn">
         <p className="mb-1.5 text-sm font-semibold">What changes</p>
         <ul className="list-disc space-y-1 pl-4 text-xs">
           {p.changes.map((c) => (

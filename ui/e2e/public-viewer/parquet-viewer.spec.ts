@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 // These cases open the pyarrow fixture from the acceptance suite as a portal
 // asset, as a managed resource and through a public share link, and hold what
 // each shows -- the schema with the type each column registers as, the file's
-// facts, the first rows, a later row group on paging -- and that every read of
+// facts, the rows of its first and of a later row group -- and that every read of
 // the file carried a Range header, so nothing fetched it whole.
 //
 // Everything is created here through the REST API and removed afterwards, so
@@ -90,10 +90,18 @@ async function assertRanged(requests: Request[]): Promise<void> {
   }
 }
 
-/** What every surface shows of the fixture, and paging to its second row group. */
+/** What every surface shows of the fixture: the rows of both its row groups, then its columns. */
 async function assertViewer(page: Page): Promise<void> {
+  const rows = page.getByTestId("parquet-rows");
+  await expect(rows).toBeVisible({ timeout: 30_000 });
+  await expect(rows.getByRole("button", { name: /^Open row/ })).toHaveCount(4);
+  await expect(rows).toContainText("alpha");
+  // Held by the second row group alone, which is read by a range of its own.
+  await expect(rows).toContainText("9,007,199,254,740,993");
+
+  await page.getByText("Columns", { exact: true }).click();
   const schema = page.getByTestId("parquet-schema");
-  await expect(schema).toBeVisible({ timeout: 30_000 });
+  await expect(schema).toBeVisible();
   for (const text of ["amount", "DECIMAL(12,2)", "TIMESTAMP(6)", "ARRAY(VARCHAR)", 'ROW("a" BIGINT, "n" VARCHAR)']) {
     await expect(schema).toContainText(text);
   }
@@ -101,16 +109,8 @@ async function assertViewer(page: Page): Promise<void> {
 
   const facts = page.getByTestId("parquet-facts");
   await expect(facts).toContainText("Rows4");
-  await expect(facts).toContainText("Row groups2");
+  await expect(facts).toContainText("2 row groups");
   await expect(facts).toContainText("parquet-cpp-arrow");
-
-  const rows = page.getByTestId("parquet-rows");
-  await expect(rows.getByRole("button", { name: /^Open row/ })).toHaveCount(2);
-  await expect(rows).toContainText("alpha");
-  await page.getByRole("button", { name: "Next row group" }).click();
-  await expect(rows).toContainText("Row group 2 of 2");
-  await expect(rows.getByRole("button", { name: /^Open row/ })).toHaveCount(2);
-  await expect(rows).toContainText("9007199254740993");
 }
 
 test.describe("the Parquet viewer", () => {
@@ -140,16 +140,16 @@ test.describe("the Parquet viewer", () => {
 
 /** Signs the SPA in with the API key, the portal's own sign-in form. */
 async function signIn(page: Page): Promise<void> {
-  await page.goto(`${PORTAL}/portal/`);
+  await page.goto(`${PORTAL}/portal/?login=api_key`);
   const nav = page.locator("nav");
-  const key = page.getByPlaceholder("X-API-Key");
+  const key = page.getByLabel("Access key", { exact: true });
   const which = await Promise.race([
     nav.waitFor({ state: "visible", timeout: 20_000 }).then(() => "nav" as const),
     key.waitFor({ state: "visible", timeout: 20_000 }).then(() => "login" as const),
   ]);
   if (which === "login") {
     await key.fill(API_KEY);
-    await page.getByRole("button", { name: "Sign in with API key" }).click();
+    await page.getByRole("button", { name: "Sign in with the key" }).click();
     await nav.waitFor({ state: "visible", timeout: 15_000 });
   }
 }

@@ -164,6 +164,7 @@ function ReadVersion({ file, version, versions }: { file: ApprovalFile; version:
           versions={versions}
           currentVersion={versions[0]?.version ?? version.version}
           pair={{ from: other.version, to: version.version }}
+          waiting={version.version}
           onClose={() => setOpen(null)}
         />
       )}

@@ -1,31 +1,33 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { sayCount } from "@/lib/values";
 import { cn } from "@/lib/utils";
 
-// Pager is the one page-through control for a bounded list: the range it is
-// showing on the left, previous/next around the page position on the right.
-// Every list that pages had been restating the same two disabled-at-the-ends
-// buttons; this fixes the wording ("Showing 1-25 of 30"), the labels screen
-// readers hear, and the disabled behaviour in one place.
-//
-// `page` is 1-based and the page count is derived, so a caller only tracks the
-// page it is on. Callers render it only when there is more than one page.
+/**
+ * The pages of a list: which rows these are of how many, and the way to the
+ * others. `page` starts at 1. Draw it only when there is more than one page.
+ */
 export function Pager({
   page,
   perPage,
   total,
   atLeast = false,
+  failed = false,
   onPage,
+  label = "Pages",
   className,
 }: {
   page: number;
   perPage: number;
   total: number;
-  // atLeast says the total is a count that stopped at a cap: there are at
-  // least that many, and the pages run to the cap (#2272).
+  /** The count stopped at `total`: there are more, and the pages end there (#2272). */
   atLeast?: boolean;
+  /** The page asked for did not load, and this one is still shown. */
+  failed?: boolean;
   onPage: (page: number) => void;
+  /** Names it, where a page has more than one. */
+  label?: string;
   className?: string;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / perPage));
@@ -34,44 +36,14 @@ export function Pager({
   const last = Math.min(current * perPage, total);
 
   return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-2 text-xs text-muted-foreground",
-        className,
-      )}
-    >
-      <span className="tabular-nums">
-        Showing {first}&ndash;{last} of {total.toLocaleString()}
-        {atLeast && "+"}
+    <nav aria-label={label} className={cn("flex flex-wrap items-center gap-2", className)}>
+      <span className="min-w-0 flex-1 text-muted-foreground tabular-nums max-md:basis-full">
+        {sayCount(first)}&ndash;{sayCount(last)} of {atLeast && "more than "}{sayCount(total)}
       </span>
-      <div className="flex items-center gap-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          aria-label="Previous page"
-          disabled={current <= 1}
-          onClick={() => onPage(current - 1)}
-        >
-          <ChevronLeft />
-          Prev
-        </Button>
-        <span className="px-1 tabular-nums">
-          Page {current} of {pageCount.toLocaleString()}
-          {atLeast && "+"}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          aria-label="Next page"
-          disabled={current >= pageCount}
-          onClick={() => onPage(current + 1)}
-        >
-          Next
-          <ChevronRight />
-        </Button>
-      </div>
-    </div>
+      {failed && <span role="alert" className="text-destructive max-md:basis-full">The next page did not load. Try again.</span>}
+      <IconButton label="First page" variant="outline" disabled={current <= 1} onClick={() => onPage(1)}><ChevronsLeft aria-hidden /></IconButton>
+      <Button type="button" variant="outline" aria-label="Previous page" disabled={current <= 1} onClick={() => onPage(current - 1)}><ChevronLeft aria-hidden />Previous</Button>
+      <Button type="button" variant="outline" aria-label="Next page" disabled={current >= pageCount} onClick={() => onPage(current + 1)}>Next<ChevronRight aria-hidden /></Button>
+    </nav>
   );
 }

@@ -26,9 +26,11 @@ async function watchLoginScreen(page: Page): Promise<{ seen: boolean }> {
   await page.addInitScript(() => {
     const report = () => (window as unknown as { __loginScreenDrawn: () => void }).__loginScreenDrawn();
     const check = () => {
-      if (document.querySelector('input[placeholder="X-API-Key"]')) report();
+      for (const l of document.querySelectorAll("label")) {
+        if (l.textContent?.startsWith("Access key")) report();
+      }
       for (const b of document.querySelectorAll("button")) {
-        if (/^Sign in with/.test(b.textContent?.trim() ?? "")) report();
+        if (b.textContent?.trim() === "Sign in with your work account") report();
       }
     };
     new MutationObserver(check).observe(document, { childList: true, subtree: true });
@@ -53,7 +55,7 @@ test("criterion 1: a signed-out asset page goes to the identity provider and com
 
   await signInAtIdP(page);
   await page.waitForURL((u) => u.pathname === asset);
-  await expect(page.locator('input[placeholder="X-API-Key"]')).toHaveCount(0);
+  await expect(page.getByLabel("Access key", { exact: true })).toHaveCount(0);
 });
 
 test("criterion 2: an expired session goes to the identity provider", async ({ page, context }) => {
@@ -82,10 +84,10 @@ test("criterion 3: a refused sign-in shows the error and redirects only when ask
   });
 
   await page.goto("/portal/?error=access_denied");
-  await expect(page.getByText("Access was denied by the identity provider.")).toBeVisible();
+  await expect(page.getByText("Your organization’s sign-in stopped before the end.")).toBeVisible();
   const again = page.getByRole("button", { name: "Try again" });
   await expect(again).toBeVisible();
-  await expect(page.locator('input[placeholder="X-API-Key"]')).toHaveCount(0);
+  await expect(page.getByLabel("Access key", { exact: true })).toHaveCount(0);
   // Long enough for a redirect the page would make on its own to have started.
   await page.waitForLoadState("networkidle");
   expect(logins, "the portal went back to the identity provider unasked").toEqual([]);
@@ -97,13 +99,13 @@ test("criterion 3: a refused sign-in shows the error and redirects only when ask
 
 test("criterion 4: ?login=api_key offers the key form and a valid key signs in", async ({ page }) => {
   await page.goto("/portal/?login=api_key");
-  const field = page.locator('input[placeholder="X-API-Key"]');
+  const field = page.getByLabel("Access key", { exact: true });
   await expect(field).toBeVisible();
   expect(IDP_LOGIN.test(page.url())).toBe(false);
 
   await field.fill(env("LOGIN_REDIRECT_API_KEY"));
   const me = page.waitForResponse((r) => r.url().endsWith("/api/v1/portal/me") && r.request().headers()["x-api-key"] !== undefined);
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   expect((await me).status()).toBe(200);
   await expect(field).toHaveCount(0);
   expect(new URL(page.url()).pathname.startsWith("/portal")).toBe(true);
@@ -116,11 +118,11 @@ test("criterion 5: ?login=api_key goes to the identity provider when the key for
   expect(screen.seen, "the key form was drawn although allow_api_key_login is false").toBe(false);
 });
 
-test("criterion 6: with the setting off the login screen is unchanged", async ({ page }) => {
+test("criterion 6: with the setting off the login screen offers both ways in", async ({ page }) => {
   await page.goto(`/portal/assets/${env("LOGIN_REDIRECT_ASSET_ID")}`);
-  await expect(page.getByRole("button", { name: /^Sign in with/ }).first()).toBeVisible();
-  await expect(page.getByText("or use an API key")).toBeVisible();
-  await expect(page.locator('input[placeholder="X-API-Key"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with your work account" }).first()).toBeVisible();
+  await page.getByText("I have an access key").click();
+  await expect(page.getByLabel("Access key", { exact: true })).toBeVisible();
   expect(IDP_LOGIN.test(page.url())).toBe(false);
 });
 
@@ -137,7 +139,8 @@ test("criterion 2499: Sign out ends the session and the identity provider's", as
 
   const logout = page.waitForRequest((r) => new URL(r.url()).pathname === "/portal/auth/logout");
   const endSession = page.waitForRequest((r) => /\/protocol\/openid-connect\/logout/.test(r.url()));
-  await page.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByRole("button", { name: /^Your account/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await logout;
   await endSession;
 
@@ -146,7 +149,7 @@ test("criterion 2499: Sign out ends the session and the identity provider's", as
   // replica's port, so the page lands on whichever sign-in that portal draws:
   // the identity provider's form when it redirects, its own login screen when
   // it does not. Either way the user is asked to sign in, not signed back in.
-  const signIn = page.locator("#username").or(page.getByRole("button", { name: /^Sign in with/ }).first());
+  const signIn = page.locator("#username").or(page.getByRole("button", { name: "Sign in with your work account" }).first());
   await expect(signIn).toBeVisible();
   expect(new URL(page.url()).pathname.startsWith("/portal/auth/callback"), "the identity provider signed the user back in").toBe(false);
 

@@ -33,7 +33,7 @@ function VerifiedSection({ asset }: { asset: Pick<Asset, "verification"> }) {
   if (!v) return null;
   return (
     <div className="border-t pt-4" data-testid="asset-verified-detail">
-      <div className="flex flex-col gap-0.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm dark:border-blue-900 dark:bg-blue-950/60">
+      <div className="flex flex-col gap-0.5 rounded-md border border-primary bg-selected px-3 py-2.5 text-sm">
         <span>
           <b className="font-semibold">Verified</b> by {v.verified_by}
           {shortDate(v.verified_at) ? ` · ${shortDate(v.verified_at)}` : ""} · version {v.verified_version}

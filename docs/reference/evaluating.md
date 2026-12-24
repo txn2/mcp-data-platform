@@ -6,8 +6,8 @@ This project measures those things directly, and this page collects the measurem
 
 ## How the usual signals apply here
 
-- **One maintainer.** The project has one maintainer, and agents do most of the implementation. The question a contributor count stands in for is whether the project could continue without that person. Here the engineering knowledge is in the repository: the gates are code, every rule in [`CLAUDE.md`](https://github.com/txn2/mcp-data-platform/blob/main/CLAUDE.md) is written down with the incident that caused it, tests are named by the issue they hold, and [Development Rules](development-rules.md) says which gate enforces each rule, with `TestEveryRuleIsClassified` failing when that list drifts. An agent picking up maintenance works under the same gates.
-- **Few review comments on GitHub.** Review happens before a commit, not in the pull request thread. Each change gets a correctness review, then a separate security review read from an attacker's side, and only then runs `make verify`, which runs the gates CI runs. A human reviews every line before it is committed. A pull request with no review comments still went through review; GitHub shows the result of it.
+- **One maintainer.** The project has one maintainer, and agents do most of the implementation. The question a contributor count stands in for is whether the project could continue without that person. Here the engineering knowledge is in the repository: the gates are code, every rule in [`CLAUDE.md`](https://github.com/txn2/mcp-data-platform/blob/main/CLAUDE.md) is written down, tests are named by the issue they hold, and [Development Rules](development-rules.md) says which gate enforces each rule, with `TestEveryRuleIsClassified` failing when that list drifts. An agent picking up maintenance works under the same gates.
+- **Few review comments on GitHub.** Review happens before a commit, not in the pull request thread. Each change gets a correctness review, then a separate security review read from an attacker's side, and only then runs `make verify`, which runs the gates CI runs. The maintainer decides what a release holds before work on it starts, and nothing is merged before its checks are green. A pull request with no review comments still went through review; GitHub shows the result of it.
 - **Frequent releases.** Every tag passes the same gates as every pull request, plus release rules of its own (see [Releases](#releases)). Frequent releases here are small changes through the full gate set.
 - **Many contributors are not a measure of testing.** A lot of widely trusted infrastructure is maintained by one person or a very small team. SQLite is the standard example: a few developers, no outside contributions, and a test suite that is the reason people trust it. Where a direct measure of testing, review and documentation exists, the proxy for it adds little.
 
@@ -39,15 +39,15 @@ This project measures those things directly, and this page collects the measurem
 | Claim | Evidence |
 |---|---|
 | Tickets get acceptance tests that call the platform through a real MCP client against a running server: more than 600 files in `test/acceptance`. | [`test/acceptance/`](https://github.com/txn2/mcp-data-platform/tree/main/test/acceptance) (`issue_<n>_test.go`), counted by `make posture-check` |
-| A change is blocked unless every changed acceptance test has a recorded passing run. A test that is missing, skipped or failed counts the same. | `make acceptance-check`; `CLAUDE.md` rule 6 |
-| Every MCP tool a change registers needs an acceptance test that calls it through the real client, and the server refuses to start when it lists a tool it cannot serve. | `make acceptance-check`; `CLAUDE.md` rule 6 |
-| The acceptance test sends every JSON form a parameter's schema admits, because one release passed its tests with an object and failed for clients that sent a string. | `CLAUDE.md` rule 6; the `// Wire forms:` comment each acceptance file carries |
+| A change is blocked unless every changed acceptance test has a recorded passing run. A test that is missing, skipped or failed counts the same. | `make acceptance-check`; `CLAUDE.md` "Criteria before code" |
+| Every MCP tool a change registers needs an acceptance test that calls it through the real client, and the server refuses to start when it lists a tool it cannot serve. | `make acceptance-check`; `CLAUDE.md` "Criteria before code" |
+| The acceptance test sends every JSON form a parameter's schema admits, because one release passed its tests with an object and failed for clients that sent a string. | `CLAUDE.md` "Tests that can fail"; the `// Wire forms:` comment each acceptance file carries |
 
 ## Security process
 
 | Claim | Evidence |
 |---|---|
-| A threat model is written before code for any change that touches untrusted input, secrets, authorization, encryption, or what is stored, logged or served. | `CLAUDE.md` "Security Design Before Code" |
+| A threat model is written before code for any change that touches untrusted input, secrets, authorization, encryption, or what is stored, logged or served. | `CLAUDE.md` "Trace every secret" |
 | Every place a secret must never reach becomes an acceptance test that searches that place for the secret, as written and encoded. | same section, item 2 |
 | No release tag, candidate or final, can be cut while an issue labeled `security` is open. | [`scripts/release-tag.py`](https://github.com/txn2/mcp-data-platform/blob/main/scripts/release-tag.py) `check`, run by the release workflow and `make release-tag-check` |
 | The audit sanitizer cannot fall out of step with the list of keys encrypted at rest. | `TestSanitizeParametersCoversEveryEncryptedKey` ([`pkg/audit/sanitize_test.go`](https://github.com/txn2/mcp-data-platform/blob/main/pkg/audit/sanitize_test.go)) |
@@ -59,9 +59,9 @@ This project measures those things directly, and this page collects the measurem
 
 | Claim | Evidence |
 |---|---|
-| Every change gets a correctness review and then a separate security review, before `make verify`. | `CLAUDE.md` "Security Design Before Code", item 3 |
+| Every change gets a correctness review and then a separate security review, before `make verify`. | `CLAUDE.md` "Read it as an attacker" |
 | `make verify` runs the gates CI runs, cheapest first, and is the gate a change passes locally before it is committed. | `make verify`; `TestVerifyRunsTheCheapestStepFirst` ([`test/gates/verify_order_test.go`](https://github.com/txn2/mcp-data-platform/blob/main/test/gates/verify_order_test.go)) |
-| A human reviews and approves every line before it is committed. | `CLAUDE.md` rule 7 |
+| The maintainer decides what each release holds: its tickets, the answers to open questions and the approved mockups. Work outside a planned release is committed by a person. Nothing is merged before its checks are green. | `CLAUDE.md` "Epics run to release" |
 | Each development rule is classified as enforced by a named gate or as a human step, and the list cannot drift from `CLAUDE.md`. | [Development Rules](development-rules.md); `TestEveryRuleIsClassified` ([`test/gates/claude_rules_test.go`](https://github.com/txn2/mcp-data-platform/blob/main/test/gates/claude_rules_test.go)) |
 
 ## Releases

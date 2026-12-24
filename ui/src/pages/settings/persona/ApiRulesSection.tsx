@@ -64,14 +64,14 @@ export function ApiRulesSection({
     <Section
       title="API Endpoint Rules"
       meta={
-        <span className="font-mono text-[10px] text-muted-foreground">
+        <span className="font-mono text-xs text-muted-foreground">
           {rules.length}
         </span>
       }
       description="Each rule narrows one API connection by method and path. A connection no rule names keeps full access, so adding a rule for one connection does not close the others."
     >
       {rules.length === 0 ? (
-        <p className="text-[11px] italic text-muted-foreground">No rules.</p>
+        <p className="text-xs italic text-muted-foreground">No rules.</p>
       ) : (
         <div className="space-y-1">
           {rules.map((rule, i) => (
@@ -88,7 +88,7 @@ export function ApiRulesSection({
       <AddRuleForm connectionNames={connectionNames} onAdd={onAdd} />
       {rules.some((r) => r.action !== "deny") && (
         <Alert variant="warning" className="mt-2 px-2 py-1.5">
-          <AlertDescription className="text-[10px]">
+          <AlertDescription className="text-xs">
             An allow rule closes the rest of the connection it names: once any
             rule names a connection, an operation must match an allow rule to be
             reachable.
@@ -122,13 +122,13 @@ function RuleChip({
       )}
     >
       <span className="min-w-0 flex-1 space-y-0.5 text-left">
-        <span className="block truncate font-mono text-[11px]">
+        <span className="block truncate font-mono text-xs">
           {renderPattern(rule.connection)}
         </span>
-        <span className="block truncate font-mono text-[10px] opacity-80">
+        <span className="block truncate font-mono text-xs opacity-80">
           {rule.methods?.length ? rule.methods.join(" ") : "any method"}
         </span>
-        <span className="block truncate font-mono text-[10px] opacity-80">
+        <span className="block truncate font-mono text-xs opacity-80">
           {rule.paths?.length
             ? rule.paths.map((p, i) => (
                 <span key={p}>
@@ -196,7 +196,7 @@ function AddRuleForm({
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="mt-2 w-full text-[11px]"
+        className="mt-2 w-full text-xs"
       >
         <Plus />
         Add rule
@@ -214,7 +214,7 @@ function AddRuleForm({
         list={listID}
         placeholder="connection, e.g. crm-*"
         aria-label="Rule connection"
-        className="h-7 px-2 font-mono text-[11px]"
+        className="h-7 px-2 font-mono text-xs"
       />
       <datalist id={listID}>
         {sortNames(connectionNames).map((n) => (
@@ -227,7 +227,7 @@ function AddRuleForm({
         onChange={(e) => setMethods(e.target.value)}
         placeholder="methods, blank for any"
         aria-label="Rule methods"
-        className="h-7 px-2 font-mono text-[11px]"
+        className="h-7 px-2 font-mono text-xs"
       />
       <Input
         type="text"
@@ -235,16 +235,16 @@ function AddRuleForm({
         onChange={(e) => setPaths(e.target.value)}
         placeholder="paths, blank for any"
         aria-label="Rule paths"
-        className="h-7 px-2 font-mono text-[11px]"
+        className="h-7 px-2 font-mono text-xs"
       />
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         A path is matched against the path a call reaches and the path its
         operation declares, so <code className="font-mono">/v1/orders/{"{id}"}</code>{" "}
         governs that one operation. <code className="font-mono">*</code> does not
         cross a <code className="font-mono">/</code>.
       </p>
       <Select value={action} onValueChange={(v) => setAction(v as Bucket)}>
-        <SelectTrigger className="h-7 text-[11px]" aria-label="Rule action">
+        <SelectTrigger className="h-7 text-xs" aria-label="Rule action">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

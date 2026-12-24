@@ -1,5 +1,11 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+// The sizes theme.css adds to Tailwind's own. Without them a caller's h-8 would
+// not replace a component's h-control, and text-field would read as a color.
+const twMerge = extendTailwindMerge({
+  extend: { theme: { spacing: ["control", "field"], text: ["code", "field"] } },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

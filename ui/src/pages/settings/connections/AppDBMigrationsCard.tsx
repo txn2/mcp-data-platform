@@ -46,11 +46,11 @@ function MigrationRow({ m }: { m: AppDBMigration }) {
         <div>{m.name}</div>
         <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground">SQL</summary>
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono text-[11px]">
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono text-xs">
             {m.up}
           </pre>
           {m.down && (
-            <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono text-[11px]">
+            <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono text-xs">
               {m.down}
             </pre>
           )}
@@ -164,7 +164,7 @@ function UnheldSchemas({ schemas }: { schemas?: AppDBUnheldSchema[] }) {
           <li key={u.schema} className="space-y-1">
             <div className="font-mono text-xs">{u.schema}</div>
             <div className="flex items-start gap-2">
-              <pre className="min-w-0 flex-1 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono text-[11px]">
+              <pre className="min-w-0 flex-1 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono text-xs">
                 {u.add_part}
               </pre>
               <CopyButton text={u.add_part} label={`Copy the call that adds ${u.schema}`} />

@@ -298,6 +298,7 @@ internal/dbobs	shared
 internal/docread	shared
 internal/editdist	shared
 internal/egressguard	shared
+internal/emailframe	shared
 internal/exportasync	shared
 internal/exportstream	shared
 internal/exporttrunc	shared
@@ -335,6 +336,7 @@ internal/objectobs	shared
 internal/opranking	shared
 internal/opsobs	shared
 internal/outbound	shared
+internal/pageframe	shared
 internal/pagenext	shared
 internal/pagepassage	shared
 internal/pagewalk	shared

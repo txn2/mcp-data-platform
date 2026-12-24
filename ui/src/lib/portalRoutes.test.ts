@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
-import { canonicalRoute, isAdminRoute, isKnownRoute, PROJECT_TABS, redirectFor } from "./portalRoutes";
+import { canonicalRoute, isAdminRoute, isInSection, isKnownRoute, KNOWN_ROUTES, PROJECT_TABS, redirectFor } from "./portalRoutes";
 
 describe("isKnownRoute", () => {
   it("recognizes a section index and its detail alike", () => {
@@ -139,6 +139,7 @@ describe("isAdminRoute", () => {
 describe("the routes the shell renders", () => {
   const SOURCES = [
     "../components/layout/AppShell.tsx",
+    "../components/layout/PortalPages.tsx",
     "../components/layout/AdminPages.tsx",
     "../pages/activity/ActivityRoutes.tsx",
     "../pages/activity/routes.ts",
@@ -164,15 +165,20 @@ describe("the routes the shell renders", () => {
       .replace(/^\/\^/, "")
       .replace(/\$\/$/, "")
       .replace(/\\\//g, "/")
+      .replace(/\(\?:([^()]*(?:\([^()]*\))?[^()]*)\)\?/g, "$1")
       .replace(/\(\[\^\/\]\+\)|\(\.\+\)|\[\^\/\]\+|\.\+/g, "sample");
   }
 
   const literals = new Set<string>();
   const samples = new Set<string>();
+  const sections = new Set<string>();
   for (const source of SOURCES) {
     const text = read(source);
     // `route === "/x"`, and the route constants the Activity section exports.
     for (const m of text.matchAll(/route === "(\/[^"]*)"/g)) literals.add(m[1]!);
+    // The shell's own table: `at: "/x"` for one address, `under("/x")` for a section.
+    for (const m of text.matchAll(/\bat: "(\/[^"]*)"/g)) literals.add(m[1]!);
+    for (const m of text.matchAll(/\bunder\(([^)]*)\)/g)) for (const path of m[1]!.matchAll(/"(\/[^"]*)"/g)) sections.add(path[1]!);
     // The admin section resolves an exact path through a keyed table rather
     // than a run of comparisons, so its keys are routes too.
     for (const m of text.matchAll(/^\s*\["(\/[^"]*)",/gm)) literals.add(m[1]!);
@@ -184,12 +190,17 @@ describe("the routes the shell renders", () => {
   }
 
   it("finds the routes it is checking, so an empty pass cannot look green", () => {
-    expect(literals.size).toBeGreaterThan(20);
-    expect(samples.size).toBeGreaterThan(8);
+    expect(literals.size).toBeGreaterThan(30);
+    expect(samples.size).toBeGreaterThan(12);
+    expect(sections.size).toBeGreaterThan(6);
   });
 
   it.each([...literals].sort())("renders %s, so the table knows it", (route) => {
     expect(isKnownRoute(route)).toBe(true);
+  });
+
+  it.each([...sections].sort())("knows an address under %s", (section) => {
+    expect(KNOWN_ROUTES.some((r) => isInSection(r, section)) || isKnownRoute(`${section}/sample/sample/sample`)).toBe(true);
   });
 
   it.each([...samples].sort())("renders %s, so the table knows it", (route) => {

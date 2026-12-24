@@ -205,12 +205,12 @@ if echo "$CHANGED_FILES" | grep -qE '^docs/llms(-full)?\.txt$'; then
     llms_touched=1
 fi
 
-# If docs were updated but llms.txt wasn't, that's its own warning (CLAUDE.md item 11).
+# If docs were updated but llms.txt wasn't, that's its own warning (CLAUDE.md, Keep the docs true).
 if [ "$docs_touched" -eq 1 ] && [ "$llms_touched" -eq 0 ]; then
     docs_md_touched=$(echo "$CHANGED_FILES" | grep -cE '^docs/.*\.md$' || true)
     if [ "$docs_md_touched" -gt 0 ]; then
         echo "WARNING: docs/*.md files changed but docs/llms.txt and docs/llms-full.txt were not updated."
-        echo "  Per CLAUDE.md item 11, LLM-readable files must be kept in sync."
+        echo "  LLM-readable files must be kept in sync."
         echo ""
     fi
 fi

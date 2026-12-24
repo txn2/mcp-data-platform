@@ -40,7 +40,7 @@ function CoverageLine({ summary }: { summary: IndexKindSummary }) {
             <span className="text-muted-foreground">Vectors: </span>
             {cov.indexed.toLocaleString()} indexed
           </span>
-          <span className="text-emerald-500">in sync</span>
+          <span className="text-ok">in sync</span>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
@@ -60,7 +60,7 @@ function CoverageLine({ summary }: { summary: IndexKindSummary }) {
           <span className="text-muted-foreground">Vectors: </span>
           {cov.indexed.toLocaleString()} / {cov.expected.toLocaleString()} indexed
         </span>
-        <span className={complete ? "text-emerald-500" : "text-muted-foreground"}>{text}</span>
+        <span className={complete ? "text-ok" : "text-muted-foreground"}>{text}</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
@@ -139,7 +139,7 @@ export function KindCard({
 
       <CoverageLine summary={summary} />
 
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>{syncedText(summary)}</span>
         <span>
           now: <span className="text-foreground">{nowText(summary)}</span>
@@ -158,7 +158,7 @@ export function KindCard({
           One number, one place. */}
       {showStates && (
         <div className="border-t pt-2">
-          <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">
             Units by last run
           </div>
           <div className="grid grid-cols-3 gap-1 text-center text-xs">
@@ -167,12 +167,12 @@ export function KindCard({
                 <div className="font-semibold tabular-nums" style={{ color: STATUS_COLORS[s] }}>
                   {summary[s].toLocaleString()}
                 </div>
-                <div className="text-[10px] text-muted-foreground">{s}</div>
+                <div className="text-xs text-muted-foreground">{s}</div>
               </div>
             ))}
           </div>
           {summary.failed > 0 && (
-            <div className="mt-1 text-[10px] text-destructive">
+            <div className="mt-1 text-xs text-destructive">
               {summary.failed.toLocaleString()} unit{summary.failed === 1 ? "" : "s"} need attention
             </div>
           )}

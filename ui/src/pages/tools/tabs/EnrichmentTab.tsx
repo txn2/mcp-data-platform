@@ -51,7 +51,7 @@ export function EnrichmentTab({ detail }: { detail: ToolDetail }) {
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
         Cross-enrichment rules attached to this tool on connection{" "}
-        <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
           {connection}
         </code>
         .

@@ -5,7 +5,7 @@ import { formatBytes } from "@/lib/format";
  * an HTML or JSX asset's standalone file are read here with their progress
  * reported, then handed to the browser. The browser's own download bar
  * appears only once the whole file is handed to it, so until then the control
- * that started the download is the only thing that says it is running.
+ * that started the download and its card are the only things that say it runs.
  */
 
 /**
@@ -37,12 +37,18 @@ export async function readBody(res: Response, onBytes: (received: number) => voi
   const reader = res.body.getReader();
   const parts: BlobPart[] = [];
   let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value as BlobPart);
-    received += value.byteLength;
-    onBytes(received);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value as BlobPart);
+      received += value.byteLength;
+      onBytes(received);
+    }
+  } catch (err) {
+    // Nobody wants the rest: a stopped download no longer uses the connection.
+    void reader.cancel().catch(() => {});
+    throw err;
   }
   return new Blob(parts, { type });
 }
@@ -61,7 +67,7 @@ export const PROGRESS_INTERVAL_MS = 100;
  * Opens a download and reads its body, reporting progress: preparing until the
  * platform answers when preparing is set, downloading from the start
  * otherwise. A refused answer is returned unread, so the caller can read why
- * from it.
+ * from it. A report that throws ends the download, which is how one is stopped.
  */
 export async function fetchWithProgress(open: () => Promise<Response>, report: (p: DownloadProgress) => void, preparing = false): Promise<Fetched> {
   report(preparing ? { phase: "preparing" } : { phase: "downloading", received: 0, total: null });
@@ -97,9 +103,27 @@ export async function fetchWithProgress(open: () => Promise<Response>, report: (
   }
 }
 
-/** What a failed download says: the status the platform answered, or that it was not reached. */
+const LOST = "Your connection dropped. Check that you are online, then try again.";
+const REFUSED: Record<number, string> = {
+  401: "You are signed out. Sign in again, then try again.",
+  403: "Downloading is turned off for your account. Ask an administrator if you need a copy.",
+  404: "It is no longer here. Reload the page to see what is.",
+  410: "It is no longer here. Reload the page to see what is.",
+};
+
+/** Why a download did not finish, and what to do: the status it was refused with, or null when there was no answer. */
 export function failureMessage(status: number | null): string {
-  return status === null ? "Download failed: the platform could not be reached." : `Download failed: the platform answered ${status}.`;
+  if (status === null) return LOST;
+  return REFUSED[status] ?? "Something went wrong on our side. Try again in a minute. If it keeps happening, tell an administrator.";
+}
+
+const SOON = 30;
+
+/** The seconds to wait after too many downloads at once, null when that is not what was wrong. */
+export function secondsToWait(got: Fetched): number | null {
+  if (got.ok || got.status !== 429) return null;
+  const n = Number(got.res?.headers.get("Retry-After"));
+  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : SOON;
 }
 
 /** The share read, 0 to 100, null while preparing or when the size is not known. */
@@ -108,19 +132,28 @@ export function percent(p: DownloadProgress): number | null {
   return Math.min(100, Math.floor((p.received / p.total) * 100));
 }
 
-/** What a running download's control says: "Preparing…", "Downloading 42%" or "Downloading 12.4 MB". */
-export function progressLabel(p: DownloadProgress): string {
-  if (p.phase === "preparing") return "Preparing…";
+/** Which of an asset's two files is downloaded, or any other file. */
+export type DownloadKind = "offline" | "original" | "file";
+
+/** What a running download's card says: "Preparing the file…", "Downloading, 42%" or "Downloading…". */
+export function progressTitle(p: DownloadProgress): string {
+  if (p.phase === "preparing") return "Preparing the file…";
   const share = percent(p);
-  if (share !== null) return `Downloading ${share}%`;
-  return p.received > 0 ? `Downloading ${formatBytes(p.received)}` : "Downloading…";
+  return share === null ? "Downloading…" : `Downloading, ${share}%`;
 }
 
-/** The bytes behind the label: "12.4 MB of 29.6 MB", or "12.4 MB so far" when the size is not known. */
-export function progressDetail(p: DownloadProgress): string {
-  if (p.phase === "preparing") return "Making one file that opens offline";
+/** What is under it: the bytes so far, or what takes the time. */
+export function progressDetail(p: DownloadProgress, kind: DownloadKind = "file"): string {
+  if (p.phase === "preparing") return kind === "offline" ? "Putting the pictures and other parts into one file. This usually takes under a minute. You can keep reading." : "You can keep reading.";
   if (p.total) return `${formatBytes(p.received)} of ${formatBytes(p.total)}`;
-  return p.received > 0 ? `${formatBytes(p.received)} so far` : "Waiting for the platform";
+  return p.received > 0 ? `${formatBytes(p.received)} so far. Full size unknown.` : "You can keep reading.";
+}
+
+/** What is said of a file that was saved whole. */
+export function savedDetail(bytes: number, kind: DownloadKind): string {
+  if (kind === "original") return "This is the original file. Its pictures and data may need the internet.";
+  if (bytes === 0) return "It is empty, so the file is too.";
+  return kind === "offline" ? `${formatBytes(bytes)}. It opens in any browser, without the internet.` : `${formatBytes(bytes)}.`;
 }
 
 /** Saves a blob under a file name through a temporary link. */

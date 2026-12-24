@@ -1,3 +1,4 @@
+import { ViewerIn } from "@/components/ui/viewer";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { DocActionsContext, type DocAction } from "@/components/renderers/docActions";
 import { PhoneToolbar, type PhoneViewer } from "./PhoneToolbar";
@@ -85,7 +86,7 @@ export function AssetContentView({
   phone,
 }: AssetContentViewProps) {
   // The end of the control row, where an HTML document's own controls
-  // (Present, Overview, Export PDF) render rather than on a row of their own
+  // (Present, All slides, Export PDF) render rather than on a row of their own
   // (#1769). Held as state so the renderer re-renders once the row exists.
   const [controlsSlot, setControlsSlot] = useState<HTMLElement | null>(null);
   // On a phone the content opens edge to edge (#2390). A link with ?view=full
@@ -322,17 +323,19 @@ function CurrentContent({
         </div>
       )}
       {!showEditor && (
-        <ContentRenderer
-          contentType={asset.content_type}
-          content={hasChanges ? editedContent : asText(content)}
-          fileName={asset.name}
-          // Unsaved edits are not what the stored document's routes serve, so
-          // nothing is exported from them until they are saved (#1983).
-          contentUrl={storedContentUrl(hasChanges, media.src || contentUrl)}
-          sizeBytes={asset.size_bytes}
-          controlsSlot={controlsSlot}
-          onEdit={editInPlace(canEditSource, onSourceChange)}
-        />
+        <ViewerIn download="place">
+          <ContentRenderer
+            contentType={asset.content_type}
+            content={hasChanges ? editedContent : asText(content)}
+            fileName={asset.name}
+            // Unsaved edits are not what the stored document's routes serve, so
+            // nothing is exported from them until they are saved (#1983).
+            contentUrl={storedContentUrl(hasChanges, media.src || contentUrl)}
+            sizeBytes={asset.size_bytes}
+            controlsSlot={controlsSlot}
+            onEdit={editInPlace(canEditSource, onSourceChange)}
+          />
+        </ViewerIn>
       )}
     </>
   );

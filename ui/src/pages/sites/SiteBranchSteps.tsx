@@ -43,7 +43,7 @@ export function branchSteps(c: BranchCheck): BranchStep[] {
   ];
 }
 
-const MARK: Record<StepState, string> = { done: "text-green-600 dark:text-green-400", todo: "text-amber-500", next: "text-muted-foreground" };
+const MARK: Record<StepState, string> = { done: "text-ok", todo: "text-warn", next: "text-muted-foreground" };
 
 /** BranchSteps lists an open branch's steps, from a check already read. */
 export function BranchSteps({ check }: { check: BranchCheck }) {

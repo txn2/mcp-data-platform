@@ -142,7 +142,7 @@ function FormField({
         {name}
         {required && !bound && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
-      <p className="mb-1 text-[11px] text-muted-foreground">{prop.description}</p>
+      <p className="mb-1 text-xs text-muted-foreground">{prop.description}</p>
       {name === "connection" ? (
         <ConnectionField
           required={required}
@@ -206,7 +206,7 @@ function ConnectionField({
       />
       {none && (
         <Alert variant="warning" className="mt-1 px-2 py-1.5">
-          <AlertDescription className="text-[11px]">
+          <AlertDescription className="text-xs">
             No {kind} connections registered. Add one in Settings to invoke this
             tool.
           </AlertDescription>

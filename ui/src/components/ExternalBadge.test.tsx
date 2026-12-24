@@ -31,7 +31,7 @@ describe("the share picker", () => {
       { email: "ann@example.com", first_name: "Ann", confirmed: true },
     ];
     render(<UserPicker value="" onChange={vi.fn()} />);
-    fireEvent.focus(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("combobox"));
     const options = screen.getAllByRole("option");
     expect(within(options[0]!).getByText("External")).toBeTruthy();
     expect(within(options[1]!).queryByText("External")).toBeNull();
@@ -75,6 +75,7 @@ describe("the audit drawer", () => {
     personas.list = [];
     const e = { ...event("sales"), personas: ["sales", "support"], allowed_by: "support", signed_in_email: "dr@example.com" };
     render(<EventDrawer event={e} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show technical details" }));
     expect(screen.getByText("sales, support")).toBeTruthy();
     expect(screen.getByText("Allowed by support")).toBeTruthy();
     expect(screen.getByText("Signed in as dr@example.com")).toBeTruthy();

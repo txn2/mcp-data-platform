@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import type { TextQuoteAnchor } from "@/api/portal/types";
-
-const CONTEXT_LEN = 32;
-const MAX_QUOTE = 400;
+import { quoteFrom } from "./passages";
 
 // closestAnchorable walks up from a node to the nearest element marked
 // data-feedback-anchorable (the markdown/plaintext content containers).
@@ -25,28 +23,7 @@ function buildTextQuote(): TextQuoteAnchor | null {
   const container = closestAnchorable(sel.anchorNode);
   if (!container || !closestAnchorable(sel.focusNode)) return null;
 
-  // Cap the quote first, then derive prefix/suffix relative to the *capped*
-  // quote so exact/prefix/suffix stay internally consistent even for long
-  // selections. prefix/suffix come from the first occurrence of the quote; for
-  // a phrase that repeats this may describe the wrong instance, but the exact
-  // quote is still captured and re-resolution/highlighting is a later
-  // enhancement, so first-match is acceptable here.
-  const quote = exact.slice(0, MAX_QUOTE);
-  return { type: "text_quote", exact: quote, ...quoteContext(container, quote) };
-}
-
-// quoteContext is the little surrounding text that lets a quote be found again,
-// taken from the first occurrence of the quote in the container.
-function quoteContext(
-  container: HTMLElement,
-  quote: string,
-): Pick<TextQuoteAnchor, "prefix" | "suffix"> {
-  const full = container.textContent ?? "";
-  const idx = full.indexOf(quote);
-  if (idx < 0) return {};
-  const prefix = full.slice(Math.max(0, idx - CONTEXT_LEN), idx);
-  const suffix = full.slice(idx + quote.length, idx + quote.length + CONTEXT_LEN);
-  return { ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}) };
+  return quoteFrom(container, exact);
 }
 
 // useTextQuoteAnchor tracks the most recent text selection made inside any

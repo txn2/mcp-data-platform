@@ -17,8 +17,8 @@ export const RUNTIME_PATH = "/portal/vendor/reveal/reveal.js";
 /** The attribute that marks the frame a slide deck is drawn in. */
 export const DECK_FRAME_ATTR = "data-slide-deck";
 
-/** A direction the runtime moves through its slides. */
-export type DeckMove = "left" | "right" | "up" | "down";
+/** A way the runtime moves through its slides: a direction, or to the one before or after in reading order. */
+export type DeckMove = "left" | "right" | "up" | "down" | "prev" | "next";
 
 /** Whether the document loads the served slide runtime. */
 export function isSlideDeck(content: string): boolean {

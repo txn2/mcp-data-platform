@@ -119,7 +119,7 @@ function NameCell({ row, chip }: { row: PortalScriptRow; chip: boolean }) {
         <HandlerTypeBadges types={row.handler_types} omit={endpoint ? ["endpoint"] : []} oneLine />
         <ListedProjects id={script.id} name={name} inline />
         {endpoint && (
-          <span className="inline-flex max-w-[50%] min-w-0 items-center gap-1 rounded border bg-background px-1.5 text-[11px] text-foreground">
+          <span className="inline-flex max-w-[50%] min-w-0 items-center gap-1 rounded border bg-background px-1.5 text-xs text-foreground">
             <EndpointText path={endpoint.path} />
             {!endpoint.enabled && <span className="shrink-0 text-muted-foreground">· Off</span>}
             <MoreCount count={(row.endpoints?.length ?? 0) - 1} />
@@ -152,7 +152,7 @@ export function KindIcon({ library }: { library: boolean }) {
           data-kind={library ? "library" : "script"}
           className={cn(
             "mt-0.5 inline-flex size-[22px] items-center justify-center rounded-md",
-            library ? "bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300" : "bg-muted text-muted-foreground",
+            library ? "bg-selected text-link" : "bg-muted text-muted-foreground",
           )}
         >
           <Icon className="size-[15px]" aria-hidden />
@@ -283,11 +283,11 @@ export function EndpointCell({ row }: { row: PortalScriptRow }) {
 
 // RUN_DOT is a run status as a colored dot, beside the status in words.
 const RUN_DOT: Record<ReturnType<typeof runStatusVariant>, string> = {
-  success: "bg-green-500",
-  danger: "bg-red-500",
-  info: "bg-blue-500",
-  warning: "bg-amber-500",
-  muted: "bg-slate-400 dark:bg-slate-600",
+  success: "bg-ok",
+  danger: "bg-destructive",
+  info: "bg-primary",
+  warning: "bg-warn",
+  muted: "bg-muted-foreground",
 };
 
 /** RunDot is a run's status as a dot, for the listing and the phone list. */

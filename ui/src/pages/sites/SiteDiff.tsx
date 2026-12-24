@@ -12,9 +12,9 @@ type Row = { kind: "same" | "added" | "removed" | "hunk"; text: string };
 function rowClass(kind: Row["kind"]): string {
   switch (kind) {
     case "added":
-      return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+      return "bg-muted text-ok";
     case "removed":
-      return "bg-red-500/10 text-red-700 dark:text-red-300";
+      return "bg-error-surface text-destructive";
     case "hunk":
       return "bg-muted text-muted-foreground";
     default:

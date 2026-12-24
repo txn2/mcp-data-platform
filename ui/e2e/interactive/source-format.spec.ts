@@ -9,7 +9,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 // inline <style> and <script> included. These run in a browser because the
 // claims are about what a browser does: the editor's width decides whether it
 // opens wrapped, the Preview is what must not change when the source is
-// formatted, and Format checks its own HTML output by laying both versions out.
+// formatted, and Tidy up checks its own HTML output by laying both versions out.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) =>
@@ -75,14 +75,14 @@ test("a single-line report opens wrapped in Source, with nothing written", async
 
   await viewToggle(page).getByRole("button", { name: "Source" }).click();
 
-  await expect(page.getByRole("button", { name: "Wrap" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Wrap lines" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".cm-content")).toHaveClass(/cm-lineWrapping/);
   // Wrapped: nothing runs past the right edge.
   const overflow = await editor(page).locator(".cm-scroller").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 
   // Unwrapping is the reader's choice, and it is the one-line document again.
-  await page.getByRole("button", { name: "Wrap" }).click();
+  await page.getByRole("button", { name: "Wrap lines" }).click();
   await expect(page.locator(".cm-content")).not.toHaveClass(/cm-lineWrapping/);
   const unwrapped = await editor(page).locator(".cm-scroller").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(unwrapped).toBeGreaterThan(1000);
@@ -95,7 +95,7 @@ test("a single-line report opens wrapped in Source, with nothing written", async
   expect(writes).toHaveLength(0);
 });
 
-test("Format reindents the report, Save stores it, and the preview renders the same", async ({ page }) => {
+test("Tidy up reindents the report, Save stores it, and the preview renders the same", async ({ page }) => {
   const writes = recordContentWrites(page);
   const prettier = recordPrettierLoads(page);
   await openReport(page);
@@ -103,10 +103,10 @@ test("Format reindents the report, Save stores it, and the preview renders the s
 
   await viewToggle(page).getByRole("button", { name: "Source" }).click();
   await expect(editor(page)).toBeVisible();
-  // The formatter is not part of the page until Format is pressed.
+  // The formatter is not part of the page until Tidy up is pressed.
   expect(prettier).toHaveLength(0);
 
-  await page.getByRole("button", { name: "Format" }).click();
+  await page.getByRole("button", { name: "Tidy up" }).click();
 
   // The doctype is a line of its own now; the stored body below shows the rest.
   await expect(page.locator(".cm-line").first()).toHaveText("<!DOCTYPE html>");
@@ -134,10 +134,10 @@ test("Format reindents the report, Save stores it, and the preview renders the s
   await expect(viewToggle(page).getByRole("button", { name: "Preview" })).toHaveAttribute("aria-pressed", "true");
   await expectReportRendered(page);
   const after = await previewShot(page);
-  expect(after.equals(before), "the preview changed after Format + Save").toBe(true);
+  expect(after.equals(before), "the preview changed after Tidy up and Save").toBe(true);
 });
 
-test("Format refuses output that would display differently, and leaves the buffer", async ({ page }) => {
+test("Tidy up refuses output that would display differently, and leaves the buffer", async ({ page }) => {
   const writes = recordContentWrites(page);
   await openReport(page);
   await viewToggle(page).getByRole("button", { name: "Source" }).click();
@@ -146,35 +146,35 @@ test("Format refuses output that would display differently, and leaves the buffe
   // reflows its text; the render check sees the difference.
   const whitespace = fixture("whitespace.html");
   await replaceBuffer(page, whitespace);
-  await page.getByRole("button", { name: "Format" }).click();
+  await page.getByRole("button", { name: "Tidy up" }).click();
 
   await expect(page.getByRole("alert")).toContainText("would change how this document's text displays");
   await expect(page.locator(".cm-line")).toHaveCount(whitespace.split("\n").length);
   expect(writes).toHaveLength(0);
 });
 
-test("Format leaves unparseable HTML as it was and names the problem", async ({ page }) => {
+test("Tidy up leaves unparseable HTML as it was and names the problem", async ({ page }) => {
   await openReport(page);
   await viewToggle(page).getByRole("button", { name: "Source" }).click();
 
   await replaceBuffer(page, "<p>unclosed</div>");
-  await page.getByRole("button", { name: "Format" }).click();
+  await page.getByRole("button", { name: "Tidy up" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Unexpected closing tag");
   await expect(page.locator(".cm-line")).toHaveCount(1);
   await expect(page.locator(".cm-line").first()).toHaveText("<p>unclosed</div>");
 });
 
-test("undo takes a Format back, and the document is unchanged again", async ({ page }) => {
+test("undo takes Tidy up back, and the document is unchanged again", async ({ page }) => {
   const writes = recordContentWrites(page);
   await openReport(page);
   await viewToggle(page).getByRole("button", { name: "Source" }).click();
 
-  await page.getByRole("button", { name: "Format" }).click();
+  await page.getByRole("button", { name: "Tidy up" }).click();
   await expect(page.locator(".cm-line").first()).toHaveText("<!DOCTYPE html>");
   await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
   // Wrapping in between is a change of display, not of history.
-  await page.getByRole("button", { name: "Wrap" }).click();
+  await page.getByRole("button", { name: "Wrap lines" }).click();
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+z");

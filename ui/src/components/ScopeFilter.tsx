@@ -105,7 +105,7 @@ export function ScopeFilter<T extends string = Scope>({
       activationMode="manual"
       onValueChange={(v) => onChange(v as T)}
     >
-      <TabsList aria-label={label}>
+      <TabsList look="choice" aria-label={label}>
         {options.map((opt) => (
           <TabsTrigger
             key={opt.value}

@@ -155,7 +155,7 @@ export function DetailListAddButton({
         onClick();
         pane?.open();
       }}
-      className={cn("w-full", active && "bg-primary/10 text-primary hover:bg-primary/10")}
+      className={cn("w-full", active && "bg-selected text-link hover:bg-selected")}
     >
       <Plus />
       {label}

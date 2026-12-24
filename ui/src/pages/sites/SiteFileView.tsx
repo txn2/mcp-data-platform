@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { goBack } from "@/lib/goBack";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download } from "lucide-react";
@@ -11,6 +12,7 @@ import { useContentUrl } from "@/lib/useContentUrl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ViewerIn } from "@/components/ui/viewer";
 import { Failure } from "./SiteParts";
 
 // Every site file, and every file of a release, opens in the portal's own
@@ -64,7 +66,7 @@ export function SiteFileViewer({ site, path, release, contentType, actions }: { 
         </Button>
       </div>
       <div className="min-w-0 overflow-hidden rounded border">
-        {media.error ? <Failure text={`The file could not be read (${media.error.message}).`} /> : media.src ? <ContentRenderer contentType={contentType} fileName={name} contentUrl={media.src} /> : <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
+        {media.error ? <Failure text={`The file could not be read (${media.error.message}).`} /> : media.src ? <ViewerIn download="place"><ContentRenderer contentType={contentType} fileName={name} contentUrl={media.src} /></ViewerIn> : <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
       </div>
     </div>
   );
@@ -74,7 +76,7 @@ export function SiteFileViewer({ site, path, release, contentType, actions }: { 
 export function ViewSourceTabs({ view, onChange }: { view: "view" | "source"; onChange: (v: "view" | "source") => void }) {
   return (
     <Tabs value={view} onValueChange={(v) => onChange(v as "view" | "source")}>
-      <TabsList>
+      <TabsList look="choice">
         <TabsTrigger value="view">View</TabsTrigger>
         <TabsTrigger value="source">Source</TabsTrigger>
       </TabsList>
@@ -147,10 +149,10 @@ function ReleaseFileHeader({ site, number, path, contentType, onBack }: { site: 
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Release {number}
       </button>
-      <h1 className="flex flex-wrap items-center gap-2 break-all font-mono text-lg font-semibold">
+      <PageTitle className="flex flex-wrap items-center gap-2 break-all font-mono text-lg font-semibold">
         {path}
         <Badge variant="muted">Release {number}</Badge>
-      </h1>
+      </PageTitle>
       <p className="text-xs text-muted-foreground">
         {site.name} · {contentType.split(";")[0] || "file"} · read-only
       </p>

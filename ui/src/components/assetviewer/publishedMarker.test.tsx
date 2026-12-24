@@ -64,12 +64,12 @@ describe("version picker", () => {
 describe("Versions panel", () => {
   it("marks the published version", () => {
     render(<VersionHistoryPanel versions={versions} currentVersion={5} isLoading={false} publishedVersion={3} />);
-    expect(screen.getByTestId("version-published-3")).toHaveTextContent("Published");
+    expect(screen.getByTestId("version-published-3")).toHaveTextContent("What visitors see");
     expect(screen.queryByTestId("version-published-5")).toBeNull();
   });
 
   it("marks none when no version is given", () => {
     render(<VersionHistoryPanel versions={versions} currentVersion={5} isLoading={false} />);
-    expect(screen.queryByText("Published")).toBeNull();
+    expect(screen.queryByText("What visitors see")).toBeNull();
   });
 });

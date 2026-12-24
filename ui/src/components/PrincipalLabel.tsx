@@ -33,7 +33,7 @@ export function PrincipalLabel({
 
   return (
     <span className={cn("flex items-center gap-1.5 overflow-hidden", className)} title={full}>
-      <Badge variant="muted" className="shrink-0 px-1.5 py-0 text-[10px] tracking-wide uppercase">
+      <Badge variant="muted" className="shrink-0 px-1.5 py-0 text-xs tracking-wide uppercase">
         {principal.kind}
       </Badge>
       <span className="min-w-0 truncate">{principalDetail(principal)}</span>

@@ -63,17 +63,17 @@ function renderModal(admin: boolean, destination: ScopeTarget | null) {
 
 // fillDraft supplies the three fields rejectDraft requires, so the submit
 // reaches the upload rather than stopping at local validation.
-function fillDraft(container: HTMLElement) {
+function fillDraft() {
   fireEvent.change(screen.getByLabelText("Display Name"), { target: { value: "Q4 export" } });
   fireEvent.change(screen.getByLabelText("Description"), { target: { value: "the export" } });
-  const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+  const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
   fireEvent.change(fileInput, {
     target: { files: [new File(["a,b\n1,2\n"], "export.csv", { type: "text/csv" })] },
   });
 }
 
-async function submitAndReadAlert(container: HTMLElement): Promise<string> {
-  fillDraft(container);
+async function submitAndReadAlert(): Promise<string> {
+  fillDraft();
   fireEvent.click(screen.getByRole("button", { name: "Upload" }));
   const alert = await screen.findByRole("alert");
   await waitFor(() => expect(alert.textContent).toContain(REFUSED));
@@ -89,9 +89,9 @@ afterEach(() => {
 describe("how the upload dialog names the library it failed to write to", () => {
   it("names the caller's own library, not their subject identifier", async () => {
     signIn();
-    const { container } = renderModal(false, { scope: "user", scope_id: SUBJECT });
+    renderModal(false, { scope: "user", scope_id: SUBJECT });
 
-    const text = await submitAndReadAlert(container);
+    const text = await submitAndReadAlert();
 
     expect(text).toContain("My Resources");
     // The defect: the identifier reached the dialog and stood in for the
@@ -101,16 +101,16 @@ describe("how the upload dialog names the library it failed to write to", () => 
 
   it("names the global library by its name", async () => {
     signIn({ is_admin: true, roles: ["admin"] });
-    const { container } = renderModal(true, null);
+    renderModal(true, null);
 
-    const text = await submitAndReadAlert(container);
+    const text = await submitAndReadAlert();
 
     expect(text).toContain("Global");
   });
 
   it("names each addressed library on the administrator's fan-out", async () => {
     signIn({ is_admin: true, roles: ["admin"] });
-    const { container } = renderModal(true, null);
+    renderModal(true, null);
 
     fireEvent.click(screen.getByRole("combobox", { name: "Scope" }));
     fireEvent.click(await screen.findByRole("option", { name: "User" }));
@@ -118,7 +118,7 @@ describe("how the upload dialog names the library it failed to write to", () => 
       target: { value: "one@example.com, two@example.com" },
     });
 
-    const text = await submitAndReadAlert(container);
+    const text = await submitAndReadAlert();
 
     // Both halves of a fan-out are reported, so both have to be identifiable.
     expect(text).toContain("one@example.com's resources");
@@ -127,9 +127,9 @@ describe("how the upload dialog names the library it failed to write to", () => 
 
   it("names a persona library the caller was sent to", async () => {
     signIn({ persona: "finance", write_persona_folders: ["finance"] });
-    const { container } = renderModal(false, { scope: "persona", scope_id: "finance" });
+    renderModal(false, { scope: "persona", scope_id: "finance" });
 
-    const text = await submitAndReadAlert(container);
+    const text = await submitAndReadAlert();
 
     expect(text).toContain("finance");
     expect(text).not.toContain(SUBJECT);
@@ -167,10 +167,10 @@ describe("the persona folder the dialog does not offer", () => {
 describe("the size ceiling the upload dialog states and enforces", () => {
   // pickFile puts a file of the given size in the chooser without allocating
   // it: only the reported size is read.
-  function pickFile(container: HTMLElement, size: number) {
+  function pickFile(size: number) {
     const file = new File(["x"], "big.csv", { type: "text/csv" });
     Object.defineProperty(file, "size", { value: size });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
   }
 
@@ -190,11 +190,11 @@ describe("the size ceiling the upload dialog states and enforces", () => {
 
   it("accepts a file the raised ceiling admits, which the old constant refused", async () => {
     signIn({ max_upload_bytes: 262144000 });
-    const { container } = renderModal(false, { scope: "user", scope_id: SUBJECT });
+    renderModal(false, { scope: "user", scope_id: SUBJECT });
 
     fireEvent.change(screen.getByLabelText("Display Name"), { target: { value: "Q4 export" } });
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "the export" } });
-    pickFile(container, 200 * 1024 * 1024);
+    pickFile(200 * 1024 * 1024);
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
 
     // It reaches the server, which is what the stubbed API refuses. A local
@@ -205,11 +205,11 @@ describe("the size ceiling the upload dialog states and enforces", () => {
 
   it("refuses past the raised ceiling by naming that deployment's number", async () => {
     signIn({ max_upload_bytes: 262144000 });
-    const { container } = renderModal(false, { scope: "user", scope_id: SUBJECT });
+    renderModal(false, { scope: "user", scope_id: SUBJECT });
 
     fireEvent.change(screen.getByLabelText("Display Name"), { target: { value: "Q4 export" } });
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "the export" } });
-    pickFile(container, 262144000 + 1);
+    pickFile(262144000 + 1);
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
 
     const alert = await screen.findByRole("alert");
@@ -264,9 +264,9 @@ describe("the search field on the upload dialog", () => {
   it("leaves the choice to the deployment by default", async () => {
     signIn();
     const sent = captureForm();
-    const { container } = render2();
+    render2();
     expect(screen.getByRole("combobox", { name: "Search" }).textContent).toContain("Default");
-    fillDraft(container);
+    fillDraft();
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(sent.form()).not.toBeNull());
     expect(sent.form()!.get("index")).toBeNull();
@@ -275,10 +275,10 @@ describe("the search field on the upload dialog", () => {
   it("sends the uploader's choice ahead of the file", async () => {
     signIn();
     const sent = captureForm();
-    const { container } = render2();
+    render2();
     fireEvent.click(screen.getByRole("combobox", { name: "Search" }));
     fireEvent.click(await screen.findByRole("option", { name: "Not indexed" }));
-    fillDraft(container);
+    fillDraft();
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(sent.form()).not.toBeNull());
     const keys = [...sent.form()!.keys()];

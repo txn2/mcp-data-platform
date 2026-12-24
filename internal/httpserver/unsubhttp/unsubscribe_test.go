@@ -309,3 +309,21 @@ func TestUnsubscribeHandlerReportsStoreFailure(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Contains(t, w.Body.String(), "could not be recorded")
 }
+
+// TestUnsubscribeHandler_EscapesTheAddress: the address comes from a signed
+// link, and is still written as text, on the question and on the answer.
+func TestUnsubscribeHandler_EscapesTheAddress(t *testing.T) {
+	const bad = `<script>alert(1)</script>`
+	h := &UnsubscribeHandler{Prefs: newMemPrefsStore(), Key: []byte("k"), BrandName: bad}
+	tok := UnsubToken(h.Key, bad+"@example.com")
+	for name, req := range map[string]*http.Request{
+		"question": unsubRequest(tok), "question, one kind": unsubRequestFor(tok, notification.CategoryShare),
+		"answer": confirmRequest(tok), "answer, one kind": confirmRequestFor(tok, notification.CategoryShare, scopeCategory),
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, name)
+		assert.NotContains(t, rec.Body.String(), "<script", name)
+		assert.GreaterOrEqual(t, strings.Count(rec.Body.String(), "&lt;script&gt;"), 2, name)
+	}
+}

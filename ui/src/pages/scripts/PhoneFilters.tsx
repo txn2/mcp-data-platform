@@ -12,7 +12,7 @@ export function PhoneFilters({ active, onClear, children }: { active: number; on
       <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} className="h-9 shrink-0">
         <SlidersHorizontal />
         Filters
-        {active > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{active}</span>}
+        {active > 0 && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{active}</span>}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

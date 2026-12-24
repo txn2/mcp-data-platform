@@ -1,6 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { useSignoff } from "@/api/portal/hooks";
 import { Badge } from "@/components/ui/badge";
+import { Note } from "@/components/ui/say";
 
 /** signoffNote says who the count is out of: the owner and the people the item is shared with. */
 export function signoffNote(stakeholders: number): string {
@@ -17,30 +18,31 @@ export function SignoffBadge({
   targetType,
   id,
   enabled = true,
-  withNote = false,
 }: {
   targetType: "assets" | "collections";
   id: string;
   enabled?: boolean;
-  /** Says under the badge who the count is out of, where an item's threads are listed. */
-  withNote?: boolean;
 }) {
   const { data } = useSignoff(targetType, id, enabled);
   if (!data || data.stakeholders <= 1) return null;
   const complete = data.signed_off >= data.stakeholders;
   const note = signoffNote(data.stakeholders);
-  const badge = (
+  return (
     <Badge variant={complete ? "success" : "muted"} className="font-normal" title={note}>
       <CheckCircle2 /> Signed off by {data.signed_off} of {data.stakeholders}
     </Badge>
   );
-  if (!withNote) return badge;
-  return (
-    <div className="space-y-0.5">
-      {badge}
-      <p className="text-xs text-muted-foreground">{note}</p>
-    </div>
-  );
+}
+
+/** Who has approved an item, over its threads; or who is against it, while that thread is open. */
+export function SignoffNote({ targetType, id, against }: { targetType: "assets" | "collections"; id: string; against?: string }) {
+  const { data } = useSignoff(targetType, id);
+  if (!data || data.stakeholders <= 1) return null;
+  const { signed_off: yes, stakeholders: all } = data;
+  const count = `${yes} of ${all} people have approved this.`;
+  if (against) return <Note tone="warn" title={`${against} declined this.`}>{count}</Note>;
+  if (yes >= all) return <Note title={`All ${all} people have approved this.`} />;
+  return <Note title={count}>{signoffNote(all)}</Note>;
 }
 
 /** signoffTargetOf is the sign-off route an item's threads take, or null for one with no sign-off. */

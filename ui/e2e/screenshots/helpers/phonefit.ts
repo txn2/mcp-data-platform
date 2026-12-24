@@ -9,6 +9,12 @@ export interface Offender {
   width: number;
 }
 
+/** What is looked for on every page. "smallTarget": something to press under 44
+ * by 44 pixels, links inside a sentence excepted. "smallText": text under 12
+ * pixels. "table": a table still drawn as one, unless it says it is a grid of
+ * data. "hiddenAction": a table row whose buttons are all past the edge. */
+export type Look = "smallTarget" | "smallText" | "table" | "hiddenAction";
+
 /** What the phone-width pass reads from a page (#2463). */
 export interface PhoneFit {
   /** The page-level scroll containers (the document, the body, the portal's
@@ -19,12 +25,12 @@ export interface PhoneFit {
   /** The outermost elements that reach past the screen's edge without a box
    * of their own that scrolls or clips them: what makes the page scroll. */
   offenders: Offender[];
-  /** Whether the page offers a way to open the navigation (the header's menu
-   * button, or the sidebar shown). */
+  /** Whether the page offers a way to open the navigation: the bar of sections
+   * shown. */
   navigation: boolean;
-  /** Visible buttons and links smaller than 24 by 24 CSS pixels, the WCAG 2.2
-   * target-size minimum, counted and the first few named, for review. */
-  smallTargets: { count: number; examples: string[] };
+  /** What a page rebuilt for the new look has none of (#3268), the first few
+   * of each named. PHONE marks those asked only below 768 pixels. */
+  found: Record<Look, string[]>;
 }
 
 /** measurePhoneFit reads what makes a page fit, or not fit, a phone's width.
@@ -116,24 +122,61 @@ export async function measurePhoneFit(page: Page): Promise<PhoneFit> {
     }
 
     function navigation(): boolean {
-      if (document.querySelector('[aria-label="Open navigation"]')) return true;
       return Array.from(document.querySelectorAll("nav")).some((n) => n.getBoundingClientRect().width > 0);
     }
 
-    function smallTargets() {
-      const examples: string[] = [];
-      let count = 0;
-      for (const el of Array.from(document.querySelectorAll("main button, main a[href], main [role=button], header button"))) {
-        const r = el.getBoundingClientRect();
-        if (!visible(el, r) || r.right < 0 || r.left > vw || (r.width >= 24 && r.height >= 24)) continue;
-        count++;
-        if (examples.length < 6) {
-          const text = (el.textContent ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 30);
-          examples.push(`${describe(el)} ${Math.round(r.width)}x${Math.round(r.height)} "${text}"`);
-        }
-      }
-      return { count, examples };
+    /** The first few of what a look finds, named. */
+    const named = (els: Element[]) => els.slice(0, 6).map((el) => {
+      const r = el.getBoundingClientRect();
+      const text = (el.textContent?.trim() || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").slice(0, 30);
+      return `${describe(el)} ${Math.round(r.width)}x${Math.round(r.height)} "${text}"`;
+    });
+    const shown = (selector: string) => Array.from(document.querySelectorAll(selector)).filter((el) => visible(el, el.getBoundingClientRect()));
+
+    /** A link among words, which cannot be made taller without spreading the lines. */
+    function inSentence(el: Element): boolean {
+      if (el.tagName !== "A" && el.getAttribute("data-variant") !== "link") return false;
+      const words = (el.parentElement?.textContent ?? "").trim().length - (el.textContent ?? "").trim().length;
+      return getComputedStyle(el).display.startsWith("inline") && words > 0;
     }
+
+    /** Where a press lands: a box's label is pressed with it, and an ::after may reach past the element. */
+    function pressed(el: Element): { width: number; height: number } {
+      const box = (el.closest("label") ?? el).getBoundingClientRect();
+      const after = getComputedStyle(el, "::after");
+      const grown = (own: number, more: string) => (after.content === "none" || after.position !== "absolute" ? own : Math.max(own, parseFloat(more) || 0));
+      return { width: grown(box.width, after.width), height: grown(box.height, after.height) };
+    }
+
+    function smallTargets(): Element[] {
+      const pressable = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=checkbox], [role=switch], [role=menuitem]";
+      return shown(pressable).filter((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.right < 0 || r.left > vw || el.closest("[aria-hidden=true], [inert]") || inSentence(el)) return false;
+        const { width, height } = pressed(el);
+        return width < 43.5 || height < 43.5;
+      });
+    }
+
+    function smallText(): Element[] {
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const found = new Set<Element>();
+      while (walk.nextNode()) {
+        const el = walk.currentNode.parentElement;
+        // A drawing is scaled as a whole, and a count on an icon is said in the button's name.
+        if (!el || !walk.currentNode.textContent?.trim() || el.closest("svg, [aria-hidden=true], .sr-only, script, style, noscript")) continue;
+        if (parseFloat(getComputedStyle(el).fontSize) < 11.9 && visible(el, el.getBoundingClientRect())) found.add(el);
+      }
+      return Array.from(found);
+    }
+
+    const tables = shown("table").filter((t) => !t.closest("[data-grid]"));
+    const hiddenActions = () =>
+      tables.flatMap((t) => Array.from(t.querySelectorAll("tbody tr"))).filter((row) => {
+        const buttons = Array.from(row.querySelectorAll("button, a[href]"));
+        return buttons.length > 0 && buttons.every((b) => b.getBoundingClientRect().left > vw - 8);
+      });
+    const phone = vw < 768;
 
     // The element walk is the costly part, so it runs only to explain a page
     // that does scroll sideways.
@@ -143,7 +186,12 @@ export async function measurePhoneFit(page: Page): Promise<PhoneFit> {
       dialogsTooWide: dialogsTooWide(),
       offenders: overflowing.length > 0 ? offenders() : [],
       navigation: navigation(),
-      smallTargets: smallTargets(),
+      found: {
+        smallTarget: phone ? named(smallTargets()) : [],
+        smallText: named(smallText()),
+        table: phone ? named(tables) : [],
+        hiddenAction: phone ? named(hiddenActions()) : [],
+      },
     };
   });
 }

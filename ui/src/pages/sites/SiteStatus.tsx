@@ -85,8 +85,8 @@ function RedirectText({ env }: { env: SiteEnvironment }) {
 }
 
 const STATUS_TONE = {
-  offline: "border-red-300 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10",
-  redirect: "border-amber-300 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10",
+  offline: "border-destructive bg-error-surface",
+  redirect: "border-warn bg-warn-surface",
 } as const;
 
 /** What an offline or redirecting environment shows on its card, with Bring online. */

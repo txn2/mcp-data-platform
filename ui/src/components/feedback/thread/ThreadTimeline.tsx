@@ -1,411 +1,230 @@
 import { useState } from "react";
-import type {
-  FeedbackTarget,
-  ThreadEvent,
-  ThreadStatus,
-} from "@/api/portal/types";
-import {
-  useDeleteThreadEvent,
-  useDirectoryNames,
-  useEditThreadEvent,
-} from "@/api/portal/hooks";
-import { useAuthStore } from "@/stores/auth";
+import type { FeedbackTarget, ThreadEvent, ThreadStatus } from "@/api/portal/types";
+import { useDeleteThreadEvent, useDirectoryNames, useEditThreadEvent } from "@/api/portal/hooks";
+import { Pencil, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Loading, Note } from "@/components/ui/say";
+import { PersonPicture, When } from "@/components/ui/values";
+import { useAuthStore } from "@/stores/auth";
+import { whyNot } from "@/lib/discussion";
+import { plural } from "@/lib/values";
 import { CommentBody } from "../CommentBody";
+import { useDraft, useLeave } from "../draftGuard";
 import { MentionTextarea } from "../MentionTextarea";
-import { STATUS_LABEL, formatRelative } from "../meta";
-import { STATUS_DOT, isStatusEvent } from "./StatusMenu";
+import { STATUS_LABEL } from "../meta";
+import { Stars } from "../Stars";
+import { isStatusEvent } from "./StatusMenu";
 
-// What each non-comment timeline event says it did. Statuses and ratings carry
-// a value, so they are derived below; everything else is a fixed phrase.
-const EVENT_SUMMARY: Record<string, string> = {
-  approval: "approved",
-  rejection: "rejected",
-  validation_request: "requested validation",
-  validation_result: "recorded a validation result",
-  insight_linked: "linked an insight",
-  changeset_linked: "linked a changeset",
-};
+/** Up to here a conversation is shown whole. Beyond it, the first message and the last ones. */
+const WHOLE = 12;
+const LAST = 10;
 
-// eventSummary renders a one-line label for non-comment timeline events.
-function eventSummary(e: ThreadEvent): string | null {
-  if (e.event_type === "status_change" || e.event_type === "resolution") {
-    const next = (e.metadata?.["new_status"] as string) ?? "";
-    if (!next) return "changed status";
-    return `changed status to ${STATUS_LABEL[next as ThreadStatus] ?? next}`;
-  }
-  if (e.event_type === "rating") {
-    return e.rating == null ? "left a rating" : `rated ${e.rating}/5`;
-  }
-  return EVENT_SUMMARY[e.event_type] ?? null;
+/** What became of the thread in Knowledge is said once, under the conversation. */
+const SAID_ELSEWHERE = new Set(["insight_linked", "changeset_linked"]);
+
+const DEEDS: Record<string, string> = { approval: "approved this", rejection: "declined this", rating: "rated this", validation_request: "asked if this is fixed" };
+
+function statusDeed(e: ThreadEvent): string {
+  const next = e.metadata?.["new_status"] as ThreadStatus | undefined;
+  if (next === "resolved" || (!next && e.event_type === "resolution")) return "resolved this";
+  return next ? `set this to ${STATUS_LABEL[next] ?? next}` : "changed the status";
 }
 
-// recordedMentions returns the addresses the server recorded as delivered
-// mentions for an event. Anything else in the body was not delivered and must
-// not render as a chip.
-function recordedMentions(e: ThreadEvent): string[] {
+/** What a person did, where it is not a message. */
+function deed(e: ThreadEvent): string {
+  if (isStatusEvent(e)) return statusDeed(e);
+  if (e.event_type === "visibility_change") return e.metadata?.["to"] === "shared" ? "let visitors see this" : "hid this from visitors";
+  return DEEDS[e.event_type] ?? "changed this";
+}
+
+/** The people the server told about a message. Any other name in it is text. */
+function told(e: ThreadEvent): string[] {
   const raw = e.metadata?.["mentions"];
-  return Array.isArray(raw)
-    ? raw.filter((m): m is string => typeof m === "string")
-    : [];
+  return Array.isArray(raw) ? raw.filter((m): m is string => typeof m === "string") : [];
 }
 
-// Only a comment is a message a person can change (#2514): every other event
-// records a decision or a link, and the server refuses to change one.
-function isChangeable(e: ThreadEvent): boolean {
-  return e.event_type === "comment" && !e.deleted_at;
-}
+const SAYS = new Set(["comment", "approval", "rejection", "rating"]);
+/** A message has a card. A decision without words is a line between them. */
+const isMessage = (e: ThreadEvent) => e.event_type === "comment" || (SAYS.has(e.event_type) && Boolean(e.body?.trim())) || e.event_type === "rating";
 
-// ThreadTimeline is the thread's record (#2532): each message a card with its
-// author's name, and each status, resolution or visibility change a thin line
-// between them, visibly not a message. A message's author can edit and delete
-// it; canRemoveAny (the target's owner or editor, or an administrator) can
-// delete any message. The status change the reader may still undo carries an
-// Undo (undoableId). The server decides all of it; these only decide what is
-// offered.
-export function ThreadTimeline({
-  events,
-  isLoading,
-  threadId,
-  target,
-  canRemoveAny = false,
-  undoableId,
-  onUndo,
-  undoing = false,
-  flow = false,
-}: {
+interface TimelineProps {
   events: ThreadEvent[] | undefined;
   isLoading: boolean;
+  /** Left out where the thread is only read. */
   threadId?: string;
   target?: FeedbackTarget;
+  /** Whether the reader may delete what others wrote. */
   canRemoveAny?: boolean;
+  /** The status change the reader can still take back. */
   undoableId?: string | null;
   onUndo?: (eventId: string) => void;
   undoing?: boolean;
-  /** flow lays the timeline into a surface that scrolls as a whole (#2705). */
-  flow?: boolean;
-}) {
-  const me = useAuthStore((s) => s.user);
-  const myEmail = (me?.email ?? "").toLowerCase();
-  const names = useDirectoryNames(
-    (events ?? []).map((e) => e.author_email).filter(Boolean),
-  );
-  const nameOf = (email: string) => names[email.toLowerCase()] || email;
+}
+
+/**
+ * ThreadTimeline is what was said and decided, in order (#2532). Only a comment
+ * can be changed, by whoever wrote it (#2514). The server decides all of it;
+ * this only decides what is offered.
+ */
+export function ThreadTimeline({ events, isLoading, ...rest }: TimelineProps) {
+  const [all, setAll] = useState(false);
+  const mine = (useAuthStore((s) => s.user?.email) ?? "").toLowerCase();
+  const shown = (events ?? []).filter((e) => !SAID_ELSEWHERE.has(e.event_type));
+  const names = useDirectoryNames(shown.map((e) => e.author_email).filter(Boolean));
+  const fold = !all && shown.length > WHOLE;
+  const hidden = shown.length - 1 - LAST;
+
+  const row = (e: ThreadEvent) => {
+    const email = e.author_email.toLowerCase();
+    return <Entry key={e.id} event={e} own={mine !== "" && email === mine} known={names[email]} {...rest} />;
+  };
   return (
-    <div className={flow ? "space-y-3 p-3" : "flex-1 space-y-3 overflow-auto p-3"} data-testid="thread-timeline">
-      {isLoading && (
-        <p className="text-xs text-muted-foreground">Loading timeline…</p>
-      )}
-      {(events ?? []).map((e) => {
-        const mine = myEmail !== "" && e.author_email.toLowerCase() === myEmail;
-        return isLineEvent(e) ? (
-          <TimelineLine
-            key={e.id}
-            event={e}
-            name={mine ? "You" : nameOf(e.author_email)}
-            onUndo={undoableId === e.id ? onUndo : undefined}
-            undoing={undoing}
-          />
-        ) : (
-          <TimelineEvent
-            key={e.id}
-            event={e}
-            name={nameOf(e.author_email)}
-            threadId={threadId}
-            target={target}
-            canEdit={canEditEvent(threadId, mine, e)}
-            canDelete={canEditEvent(threadId, mine || canRemoveAny, e)}
-          />
-        );
-      })}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5" data-testid="thread-timeline">
+      {isLoading && <Loading />}
+      {fold ? (
+        <>
+          {row(shown[0]!)}
+          <Button type="button" variant="ghost" className="w-fit text-link" onClick={() => setAll(true)}>Show {plural(hidden, "earlier reply", "earlier replies")}</Button>
+          {shown.slice(-LAST).map(row)}
+        </>
+      ) : shown.map(row)}
     </div>
   );
 }
 
-/** canEditEvent reports a changeable message the reader is allowed to change. */
-function canEditEvent(threadId: string | undefined, allowed: boolean, e: ThreadEvent): boolean {
-  return Boolean(threadId) && allowed && isChangeable(e);
+interface EntryProps extends Omit<TimelineProps, "events" | "isLoading"> {
+  event: ThreadEvent;
+  own: boolean;
+  /** Their name, where the directory has one. */
+  known?: string;
 }
 
-/** isLineEvent is an event drawn as a line between messages, not a card. */
-function isLineEvent(e: ThreadEvent): boolean {
-  return isStatusEvent(e) || e.event_type === "visibility_change";
+const canChange = (e: ThreadEvent) => e.event_type === "comment" && !e.deleted_at;
+
+/** One thing that happened: a message, an answer or a decision. */
+function Entry({ event: e, own, known, undoableId, onUndo, undoing, threadId, target, canRemoveAny }: EntryProps) {
+  const name = own ? "You" : known || e.author_email;
+  if (e.event_type === "validation_result") return <Answer event={e} name={name} />;
+  if (!isMessage(e)) return <Line event={e} name={name} onUndo={undoableId === e.id ? onUndo : undefined} undoing={undoing} />;
+  const mayChange = threadId !== undefined && canChange(e);
+  return <Message event={e} name={name} known={known} threadId={threadId} target={target} own={own} canEdit={mayChange && own} canDelete={mayChange && Boolean(own || canRemoveAny)} />;
 }
 
-// TimelineLine is a status, resolution or visibility change: a dot and "Name
-// marked Status", centered between the messages, with its Undo while the
-// reader may still take it back.
-function TimelineLine({
-  event: e,
-  name,
-  onUndo,
-  undoing,
-}: {
+/** What was decided, between the messages, with its Undo while there is one. */
+function Line({ event: e, name, onUndo, undoing }: { event: ThreadEvent; name: string; onUndo?: (eventId: string) => void; undoing?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-testid={`timeline-line-${e.id}`}>
+      <span className="wrap-anywhere"><bdi>{name}</bdi> {deed(e)} · <When at={e.created_at} /></span>
+      {onUndo && <Button type="button" variant="link" disabled={undoing} onClick={() => onUndo(e.id)}>Undo</Button>}
+    </div>
+  );
+}
+
+/** Whether what was wrong is fixed, by whoever said it was wrong (#603). */
+function Answer({ event: e, name }: { event: ThreadEvent; name: string }) {
+  if (e.metadata?.["result"] === "disputed") return <Note tone="warn" title={`${name} ${name === "You" ? "say" : "says"} this is still wrong.`}>{e.body && <>“{e.body}”</>}</Note>;
+  return <Note>{name} confirmed that this is fixed.</Note>;
+}
+
+const NOT_SAVED = { title: "Throw away your changes?", text: "The message stays as it was." };
+
+interface MessageProps {
   event: ThreadEvent;
   name: string;
-  onUndo?: (eventId: string) => void;
-  undoing: boolean;
-}) {
-  const next = e.metadata?.["new_status"] as ThreadStatus | undefined;
+  /** The name their picture is drawn from. */
+  known?: string;
+  threadId?: string;
+  target?: FeedbackTarget;
+  own: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+function Message(props: MessageProps) {
+  const { event: e, name, known, threadId, target, own } = props;
+  const [doing, setDoing] = useState<"" | "editing" | "deleting">("");
+  const done = () => setDoing("");
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid={`timeline-line-${e.id}`}>
-      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-      <span aria-hidden="true" className={cn("size-1.5 rounded-full", lineDot(next))} />
-      <span>
-        <span className="font-medium text-foreground">{name}</span> <LineWhat event={e} next={next} /> ·{" "}
-        {formatRelative(e.created_at)}
-      </span>
-      {onUndo && (
-        <button
-          type="button"
-          className="font-medium text-primary hover:underline"
-          disabled={undoing}
-          onClick={() => onUndo(e.id)}
-        >
-          Undo
-        </button>
-      )}
-      <span aria-hidden="true" className="h-px flex-1 bg-border" />
+    <div className="flex gap-2.5" data-testid={`timeline-card-${e.id}`}>
+      <span className="pt-0.5"><PersonPicture name={known} email={e.author_email || "?"} /></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-h-6 items-start gap-1.5">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+            <b className="min-w-0 truncate font-semibold" title={e.author_email}><bdi>{name}</bdi></b>
+            <span className="text-xs text-muted-foreground"><When at={e.created_at} />{e.edited_at && !e.deleted_at && " · edited"}</span>
+          </span>
+          {doing !== "editing" && <MessageMenu {...props} onDo={setDoing} />}
+        </div>
+        {doing === "editing" && threadId && target ? <EditMessage threadId={threadId} event={e} target={target} onDone={done} /> : <Said event={e} />}
+      </div>
+      {doing === "deleting" && threadId && <DeleteMessage threadId={threadId} eventId={e.id} own={own} onClose={done} />}
     </div>
   );
 }
 
-function lineDot(next: ThreadStatus | undefined): string {
-  return (next && STATUS_DOT[next]) || "bg-muted-foreground";
+function MessageMenu({ name, own, canEdit, canDelete, onDo }: MessageProps & { onDo: (what: "editing" | "deleting") => void }) {
+  if (!canDelete) return null;
+  return (
+    <span className="-my-1.5">
+      <ActionMenu
+        label={own ? "More for your message" : `More for ${name}’s message`}
+        groups={canEdit ? [[{ id: "edit", label: "Edit", icon: Pencil, onSelect: () => onDo("editing") }]] : []}
+        destructive={[{ id: "delete", label: "Delete", icon: Trash2, onSelect: () => onDo("deleting") }]}
+      />
+    </span>
+  );
 }
 
-/** LineWhat says what a line's change did. */
-function LineWhat({ event: e, next }: { event: ThreadEvent; next: ThreadStatus | undefined }) {
-  if (e.event_type === "visibility_change") {
-    return <>made it {e.metadata?.["to"] === "shared" ? "visible to everyone it is shared with" : "internal"}</>;
-  }
+/** The words of a message, or that they were deleted. */
+function Said({ event: e }: { event: ThreadEvent }) {
+  if (e.deleted_at) return <p className="text-muted-foreground italic">Message deleted</p>;
   return (
     <>
-      marked <strong className="text-foreground">{next ? (STATUS_LABEL[next] ?? next) : "a new status"}</strong>
+      {e.rating != null && <Stars value={e.rating} />}
+      {e.body && <CommentBody body={e.body} mentions={told(e)} />}
     </>
   );
 }
 
-function initials(name: string): string {
-  const words = name
-    .replace(/@.*/, "")
-    .split(/[\s._-]+/)
-    .filter(Boolean);
-  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "?";
-}
-
-function TimelineEvent({
-  event: e,
-  name,
-  threadId,
-  target,
-  canEdit,
-  canDelete,
-}: {
-  event: ThreadEvent;
-  name: string;
-  threadId?: string;
-  target?: FeedbackTarget;
-  canEdit: boolean;
-  canDelete: boolean;
-}) {
-  const [editing, setEditing] = useState(false);
-  return (
-    <div
-      className="flex gap-2.5 rounded-lg border p-3 text-sm"
-      data-testid={`timeline-card-${e.id}`}
-    >
-      <span
-        aria-hidden="true"
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground"
-      >
-        {initials(name)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <EventHeader event={e} name={name} />
-        {editing && threadId ? (
-          <EditMessage
-            threadId={threadId}
-            event={e}
-            target={target}
-            onDone={() => setEditing(false)}
-          />
-        ) : (
-          <EventBody event={e} />
-        )}
-        {!editing && threadId && (canEdit || canDelete) && (
-          <MessageActions
-            threadId={threadId}
-            eventId={e.id}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            onEdit={() => setEditing(true)}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-// EventHeader says who did what and when, and that a message was edited. A
-// comment needs no verb; any other event says what it did.
-function EventHeader({ event: e, name }: { event: ThreadEvent; name: string }) {
-  const summary = e.event_type === "comment" ? null : eventSummary(e);
-  return (
-    <p className="text-xs text-muted-foreground">
-      <span className="font-medium text-foreground" title={e.author_email}>
-        {name}
-      </span>{" "}
-      {summary ? `${summary} · ` : "· "}
-      {formatRelative(e.created_at)}
-      {e.edited_at && !e.deleted_at && (
-        <span title={new Date(e.edited_at).toLocaleString()}>
-          {" "}
-          · edited {formatRelative(e.edited_at)}
-        </span>
-      )}
-    </p>
-  );
-}
-
-// EventBody is the message's text, or its place when it was deleted.
-function EventBody({ event: e }: { event: ThreadEvent }) {
-  if (e.deleted_at) {
-    return (
-      <p className="mt-0.5 text-xs italic text-muted-foreground">
-        Message deleted
-      </p>
-    );
-  }
-  if (!e.body) return null;
-  return (
-    <CommentBody
-      body={e.body}
-      mentions={recordedMentions(e)}
-      className="mt-0.5"
-    />
-  );
-}
-
-function EditMessage({
-  threadId,
-  event,
-  target,
-  onDone,
-}: {
-  threadId: string;
-  event: ThreadEvent;
-  target?: FeedbackTarget;
-  onDone: () => void;
-}) {
+function EditMessage({ threadId, event, target, onDone }: { threadId: string; event: ThreadEvent; target: FeedbackTarget; onDone: () => void }) {
   const edit = useEditThreadEvent();
+  const leave = useLeave();
   const [text, setText] = useState(event.body ?? "");
+  useDraft(text !== (event.body ?? "") ? NOT_SAVED : null);
   const save = (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!text.trim()) return;
-    edit.mutate(
-      { threadId, eventId: event.id, body: text.trim() },
-      { onSuccess: onDone },
-    );
+    if (text.trim() && !edit.isPending) edit.mutate({ threadId, eventId: event.id, body: text.trim() }, { onSuccess: onDone });
   };
   return (
-    <form onSubmit={save} className="mt-1 space-y-1">
-      {target ? (
-        <MentionTextarea
-          target={target}
-          value={text}
-          onChange={setText}
-          rows={3}
-          aria-label="Edit message"
-          className="resize-y"
-        />
-      ) : (
-        <textarea
-          value={text}
-          onChange={(ev) => setText(ev.target.value)}
-          rows={3}
-          aria-label="Edit message"
-          className="w-full resize-y rounded-md border bg-background px-2 py-1 text-sm"
-        />
-      )}
-      {edit.isError && (
-        <p className="text-xs text-destructive">Failed to save the message.</p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!text.trim() || edit.isPending}
-        >
-          {edit.isPending ? "Saving…" : "Save"}
-        </Button>
+    <form onSubmit={save} className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-2">
+      <MentionTextarea target={target} value={text} onChange={setText} rows={3} aria-label="Edit message" />
+      {edit.isError && <p role="alert" className="text-destructive">It was not saved: {whyNot(edit.error)} The message stays as it was.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!text.trim()} busy={edit.isPending && "Saving…"}>Save</Button>
+        <Button type="button" variant="outline" disabled={edit.isPending} onClick={() => leave(onDone)}>Cancel</Button>
       </div>
     </form>
   );
 }
 
-function MessageActions({
-  threadId,
-  eventId,
-  canEdit,
-  canDelete,
-  onEdit,
-}: {
-  threadId: string;
-  eventId: string;
-  canEdit: boolean;
-  canDelete: boolean;
-  onEdit: () => void;
-}) {
+function DeleteMessage({ threadId, eventId, own, onClose }: { threadId: string; eventId: string; own: boolean; onClose: () => void }) {
   const del = useDeleteThreadEvent();
-  const [confirming, setConfirming] = useState(false);
   return (
-    <div className="mt-0.5 flex items-center gap-2 text-xs">
-      {canEdit && (
-        <button
-          type="button"
-          className="text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-        >
-          Edit
-        </button>
-      )}
-      {canDelete && !confirming && (
-        <button
-          type="button"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={() => setConfirming(true)}
-        >
-          Delete
-        </button>
-      )}
-      {confirming && (
-        <>
-          <span className="text-muted-foreground">Delete this message?</span>
-          <button
-            type="button"
-            className="text-destructive"
-            disabled={del.isPending}
-            onClick={() => del.mutate({ threadId, eventId })}
-          >
-            Delete
-          </button>
-          <button
-            type="button"
-            className="text-muted-foreground"
-            onClick={() => setConfirming(false)}
-          >
-            Cancel
-          </button>
-        </>
-      )}
-      {del.isError && (
-        <span className="text-destructive">Failed to delete the message.</span>
-      )}
-    </div>
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      destructive
+      title={own ? "Delete your message?" : "Delete this message?"}
+      description="It is deleted for everyone. This cannot be undone."
+      confirmLabel="Delete message"
+      loading={del.isPending}
+      error={del.isError ? `It was not deleted: ${whyNot(del.error)}` : null}
+      onConfirm={() => del.mutate({ threadId, eventId }, { onSuccess: onClose })}
+    />
   );
 }
+
+/** How many messages a thread has, not counting deleted ones. */
+export const countMessages = (events: ThreadEvent[] | undefined): number => (events ?? []).filter((e) => isMessage(e) && !e.deleted_at).length;

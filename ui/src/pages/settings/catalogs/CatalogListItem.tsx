@@ -35,7 +35,7 @@ export function CatalogListItem({
       <span className="flex w-full items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm">{catalog.display_name}</span>
         {showVersion && catalog.version && (
-          <Badge variant="muted" className="font-mono text-[10px]">
+          <Badge variant="muted" className="font-mono text-xs">
             v{catalog.version}
           </Badge>
         )}

@@ -433,6 +433,8 @@ func TestWriteOAuthError_EscapesUpstreamControlledMsg(t *testing.T) {
 	assert.Contains(t, body, "&lt;script&gt;")
 	assert.Contains(t, body, "&amp;")
 	assert.Contains(t, body, "&#34;") // html/template uses numeric entity for "
+	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "default-src 'none'", "the page runs no script")
+	assert.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
 }
 
 func TestTrimOAuthBody(t *testing.T) {

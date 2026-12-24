@@ -75,8 +75,8 @@ test.describe("A resource has an address", () => {
     await authenticate(page);
     await page.goto("/portal/resources/res-nonesuch");
 
-    await expect(page.getByTestId("resource-not-found")).toBeVisible();
-    await expect(page.getByText("There is no page at this address.")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "This resource is not here", level: 1 })).toBeVisible();
+    await expect(page.getByText("There is no page at this address")).toHaveCount(0);
   });
 
   test("the page's own Back arrow returns to the folder as it was left", async ({ page }) => {

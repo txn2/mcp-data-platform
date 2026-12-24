@@ -14,6 +14,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Longer than one wait of src/test/setup.ts, so a wait that gives up says what it looked for.
+    testTimeout: 30_000,
     // Exclude Playwright specs from vitest. They live under e2e/
     // and use @playwright/test, which throws when picked up by
     // vitest's runner ("test.describe() called here"). Vitest

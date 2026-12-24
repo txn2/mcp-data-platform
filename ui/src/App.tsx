@@ -5,17 +5,13 @@ import { LoginForm } from "@/components/LoginForm";
 import { AccessDenied } from "@/components/AccessDenied";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { retryRead } from "@/lib/retryRead";
+import { SignedOut } from "@/pages/gate/SignedOut";
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: (failureCount, error) => {
-        // Don't retry on 401 — the session is expired.
-        if (error && "status" in error && (error as { status: number }).status === 401) {
-          return false;
-        }
-        return failureCount < 1;
-      },
+      retry: retryRead,
       staleTime: 10_000,
     },
   },
@@ -39,7 +35,14 @@ function AuthGate() {
     );
   }
 
-  if (user) return <AppShell />;
+  if (user) {
+    return (
+      <>
+        <AppShell />
+        <SignedOut />
+      </>
+    );
+  }
   // Authenticated but unmapped is checked before the login form: both states
   // have a null user, and offering sign-in to someone the IdP already accepted
   // just loops them back here.

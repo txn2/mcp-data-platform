@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useScrollStop } from "@/hooks/useScrollStop";
 import { cn } from "@/lib/utils";
 
 /**
@@ -112,11 +113,13 @@ export function PageArea({ children }: { children: ReactNode }) {
   }, []);
   const sheet = useMemo(() => ({ size, setSize }), [size, setSize]);
   const keyboard = useKeyboardHeight();
+  const main = useRef<HTMLElement>(null);
+  useScrollStop(main);
   return (
     <ItemPanelSlot.Provider value={slot}>
       <PanelSheet.Provider value={sheet}>
         <div className="group/page relative flex min-h-0 flex-1 flex-col lg:flex-row">
-          <main className="min-h-0 min-w-0 flex-1 overflow-auto bg-background p-3 sm:p-6">{children}</main>
+          <main ref={main} className="min-h-0 min-w-0 flex-1 overflow-auto bg-background p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring sm:p-6">{children}</main>
           <div
             ref={setSlot}
             data-item-panel=""

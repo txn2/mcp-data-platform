@@ -425,7 +425,7 @@ tuning:
 #   version_url: "https://acme.example.com/changelog"         # optional link for the header version number; served unauthenticated, so use a publicly disclosable URL
 #   title: "My Data Platform"                                 # overrides the brand-composed title (default: "<brand_name> Portal", or "MCP Data Platform" with no brand)
 #   tagline: "Sign in to access the platform."                # login-screen subtitle (default: "Sign in to access the platform.")
-#   oidc_button_label: "Sign in with ACME Keycloak"           # login-screen SSO button text (default: "Sign in with OIDC")
+#   oidc_button_label: "Sign in with ACME Keycloak"           # login-screen SSO button text (default: "Sign in with your work account")
 #   logo: https://example.com/logo.svg                        # logo URL, used if no light/dark specified
 #   logo_light: https://example.com/logo-dark.svg             # logo for light theme
 #   logo_dark: https://example.com/logo-white.svg             # logo for dark theme

@@ -32,7 +32,7 @@ const marcus = {
 // value the way the real forms do.
 function Harness({ initial = "" }: { initial?: string }) {
   const [value, setValue] = useState(initial);
-  return <MentionTextarea target={target} value={value} onChange={setValue} aria-label="Reply" />;
+  return <MentionTextarea target={target} value={value} onChange={setValue} aria-label="Reply" tools />;
 }
 
 // The picker opens off a debounced query, so tests advance timers after typing.
@@ -147,15 +147,14 @@ describe("MentionTextarea preview (#2214)", () => {
     expect(preview.querySelector("strong")).toHaveTextContent("Done");
     expect(screen.getByText("@Marcus Johnson")).toBeInTheDocument();
     expect(screen.getByLabelText("Reply")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep writing" }));
     expect(screen.queryByTestId("comment-preview")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Reply")).toBeVisible();
   });
 
-  it("says when there is nothing to preview", () => {
+  it("offers no preview while there is nothing to see", () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
-    expect(screen.getByText("Nothing to preview.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
   });
 });
 

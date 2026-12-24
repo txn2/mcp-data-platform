@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, MoreHorizontal } from "lucide-react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { ApiError } from "@/api/portal/client";
 import { useCollection } from "@/api/portal/hooks/collections";
 import {
@@ -102,7 +103,7 @@ function Header({
             <ChevronLeft className="size-3" />
             Views
           </button>
-          <h1 className="text-xl font-semibold">{view.name}</h1>
+          <PageTitle>{view.name}</PageTitle>
           {view.description && <p className="text-sm text-muted-foreground">{view.description}</p>}
           <Whose view={view} />
         </div>
@@ -208,7 +209,7 @@ function Filters({ view }: { view: SavedView }) {
         ))}
       </ul>
       {hidden && (
-        <p className="rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" data-testid="hidden-collection">
+        <p className="rounded-md border border-warn bg-warn-surface px-3 py-2 text-sm text-warn" data-testid="hidden-collection">
           This view filters on a collection you cannot open, so it shows nothing from it. Ask the view&rsquo;s owner if you expected results.
         </p>
       )}
@@ -280,7 +281,7 @@ export function Failure({ text, onRetry }: { text: string; onRetry: () => void }
 function ViewNotFound({ onNavigate }: { onNavigate: (path: string) => void }) {
   return (
     <div className="mx-auto max-w-md space-y-3 py-16 text-center" data-testid="view-not-found">
-      <h1 className="text-lg font-semibold">View not found</h1>
+      <PageTitle>View not found</PageTitle>
       <p className="text-sm text-muted-foreground">It may have been deleted, the link may be wrong, or it is not shared with you.</p>
       <Button variant="outline" onClick={() => onNavigate("/views")}>Back to Views</Button>
     </div>

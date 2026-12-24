@@ -9,6 +9,8 @@ import {
   SessionDetailView,
   TIMELINE_PER_PAGE,
 } from "@/pages/sessions/SessionDetailView";
+import { stepsIn } from "@/lib/stepsIn";
+import type { SessionTimelineEntry } from "@/api/admin/types";
 import { SessionTimeline } from "@/pages/sessions/SessionTimeline";
 
 // MySessionDetailPage is one of the reader's own sessions opened: what it did,
@@ -34,9 +36,6 @@ export function MySessionDetailPage({
 }) {
   const [page, setPage] = useState(1);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  // The drawer reads the event itself, scoped to the caller: the timeline
-  // entry carries no parameters and no error text (#1797).
-  const { data: selectedEvent } = useMyAuditEvent(selectedEventId);
   const { data, isLoading, error } = useMySession(
     sessionId,
     page,
@@ -91,17 +90,31 @@ export function MySessionDetailPage({
           />
         </SectionCard>
       )}
-      {selectedEvent && (
-        <EventDrawer
-          event={selectedEvent}
-          onClose={() => setSelectedEventId(null)}
-          onNavigate={onNavigate}
-          // No Replay: it reads the tool catalogue, which is an
-          // administrator's read. No sessionPath either -- the reader is on
-          // that session, so the link would lead back to this page.
-          replayable={false}
-        />
+      {selectedEventId && (
+        <MySessionCall id={selectedEventId} listed={data?.timeline ?? []} onOpen={setSelectedEventId} onNavigate={onNavigate} />
       )}
     </div>
+  );
+}
+
+/** One call of the session. The timeline carries no parameters and no error text, so it is read by itself. */
+function MySessionCall({ id, listed, onOpen, onNavigate }: {
+  id: string;
+  listed: SessionTimelineEntry[];
+  onOpen: (id: string | null) => void;
+  onNavigate: (path: string) => void;
+}) {
+  const { data: event } = useMyAuditEvent(id);
+  if (!event) return null;
+  return (
+    <EventDrawer
+      event={event}
+      steps={stepsIn(listed.map((e) => e.event_id), id, onOpen)}
+      onClose={() => onOpen(null)}
+      onNavigate={onNavigate}
+      // No replay: it reads the tool catalogue, which is an administrator's
+      // read. No session link: the reader is on that session.
+      replayable={false}
+    />
   );
 }

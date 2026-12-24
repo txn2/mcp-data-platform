@@ -1,92 +1,33 @@
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import { Sparkline } from "./Sparkline";
+import { FigureCard } from "@/components/ui/figure";
+import type { Change } from "@/lib/chart";
 
-// Delta direction relative to the previous period. "up" is not inherently
-// good; callers pass `goodDirection` so the color reflects whether the
-// movement is healthy (e.g. rising errors is bad, rising success is good).
 export interface MetricTileProps {
   label: string;
   value: string;
-  // Series for the inline sparkline (chronological). Optional: omitted hides it.
+  /** @deprecated A line without a scale says less than the change in words. */
   spark?: number[];
-  // Percentage change vs the previous period, already computed (e.g. 0.12 = +12%).
+  /** How the newer half of the time differs from the older, 0.12 for 12% more. */
   delta?: number;
-  // Which delta direction is "good" - controls the trend color.
+  /** Which way is good news. */
   goodDirection?: "up" | "down" | "neutral";
-  // Accent for the sparkline/value (status color for error tiles, etc.).
+  /** @deprecated A number has no color of its own. */
   accent?: string;
+  /** @deprecated Every figure has the same weight. */
   emphasize?: boolean;
-  // One line under the value saying what it counts.
+  /** One line under the value saying what it counts. */
   detail?: string;
 }
 
-function formatDelta(delta: number): string {
-  const pct = Math.round(delta * 100);
-  if (pct === 0) return "0%";
-  return `${pct > 0 ? "+" : ""}${pct}%`;
+function changeOf(delta: number, good: MetricTileProps["goodDirection"]): Change {
+  const percent = Math.round(Math.abs(delta) * 100);
+  if (percent === 0) return { text: "The same as in the first half" };
+  const direction = delta > 0 ? "up" : "down";
+  const tone = good === "neutral" || !good ? undefined : direction === good ? "ok" : "bad";
+  return { text: `${percent > 999 ? "much" : `${percent}%`} ${delta > 0 ? "more" : "less"} than in the first half`, direction, tone };
 }
 
-export function MetricTile({
-  label,
-  value,
-  spark,
-  delta,
-  goodDirection = "neutral",
-  accent = "hsl(var(--primary))",
-  emphasize = false,
-  detail,
-}: MetricTileProps) {
-  const hasDelta = delta !== undefined && Number.isFinite(delta);
-  const rising = hasDelta && delta! > 0.005;
-  const falling = hasDelta && delta! < -0.005;
-  const flat = hasDelta && !rising && !falling;
-
-  // Map movement to good/bad color via goodDirection.
-  let trendClass = "text-muted-foreground";
-  if (goodDirection !== "neutral" && (rising || falling)) {
-    const good =
-      (goodDirection === "up" && rising) || (goodDirection === "down" && falling);
-    trendClass = good ? "text-emerald-400" : "text-red-400";
-  }
-
-  const TrendIcon = rising ? ArrowUpRight : falling ? ArrowDownRight : Minus;
-
-  const hasSpark = !!spark && spark.length > 1;
-  const valueStyle = emphasize ? { color: accent } : undefined;
-
-  return (
-    <div className="flex flex-col gap-1 overflow-hidden rounded-lg border bg-card p-3">
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        {hasDelta && (
-          <span className={`flex shrink-0 items-center gap-0.5 text-xs tabular-nums ${trendClass}`}>
-            <TrendIcon className="h-3 w-3" />
-            {formatDelta(delta!)}
-          </span>
-        )}
-      </div>
-
-      {hasSpark ? (
-        // Value sits above a full-width sparkline (which never competes for
-        // horizontal space); both pinned to the bottom of the tile.
-        <div className="flex flex-1 flex-col justify-end gap-1">
-          <span className="tabular-nums text-2xl font-semibold" style={valueStyle}>
-            {value}
-          </span>
-          <div className="h-6 w-full overflow-hidden">
-            <Sparkline data={spark} stroke={accent} filled showDot />
-          </div>
-        </div>
-      ) : (
-        // No trend series: center a larger number so the tile is not empty.
-        <div className="flex flex-1 items-center">
-          <span className="tabular-nums text-3xl font-semibold" style={valueStyle}>
-            {value}
-          </span>
-        </div>
-      )}
-      {detail && <span className="text-[11px] text-muted-foreground">{detail}</span>}
-      {flat && <span className="sr-only">no change</span>}
-    </div>
-  );
+/** A figure whose number is already written and whose change is already known. */
+export function MetricTile({ label, value, delta, goodDirection, detail }: MetricTileProps) {
+  const known = delta !== undefined && Number.isFinite(delta);
+  return <FigureCard label={label} shown={value} of={detail} change={known ? changeOf(delta, goodDirection) : undefined} />;
 }

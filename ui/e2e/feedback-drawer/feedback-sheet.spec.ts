@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // #2705: an asset's feedback on a phone. The panel is a sheet under the item;
-// with a thread open and the reply box folded to one row, the comments get
-// most of the sheet, the sheet can be made full size and back, and replying
+// with a thread open over a reply box of one line, the comments get most of
+// the sheet, the sheet can be made full size and back, and replying
 // keeps the reply and its buttons on screen. Run against the dev stack by
 // test/acceptance/issue_2705_test.go, which files the thread FEEDBACK_LONG_MARKER
 // names on FEEDBACK_ASSET with at least three comments of several lines each.
@@ -20,9 +20,9 @@ const PHONES = [
 
 async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("FEEDBACK_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -31,7 +31,8 @@ async function openLongThread(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
   await page.getByRole("main").getByRole("button", { name: /Feedback/ }).first().click();
   await page.getByRole("button", { name: new RegExp(env("FEEDBACK_LONG_MARKER")) }).first().click();
-  await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
+  await expect(page.getByTestId("thread-timeline")).toBeVisible();
 }
 
 interface Measure {
@@ -58,12 +59,12 @@ function measure(page: Page): Promise<Measure> {
 }
 
 for (const [label, viewport] of PHONES) {
-  test(`sheet ${label}: the comments get most of the sheet with the reply box folded`, async ({ page }) => {
+  test(`sheet ${label}: the comments get most of the sheet over a reply box of one line`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await signInWithKey(page);
     await openLongThread(page);
-    await expect(page.getByRole("button", { name: "Reply…" })).toBeVisible();
-    await expect(page.getByRole("toolbar", { name: "Formatting" })).toHaveCount(0);
+    await expect(page.getByLabel("Reply", { exact: true })).toHaveAttribute("rows", "1");
+    await expect(page.getByRole("button", { name: "Bold" })).toHaveCount(0);
 
     const m = await measure(page);
     expect(m.timeline, `the timeline shows ${m.timeline}px of a ${m.sheet}px sheet`).toBeGreaterThanOrEqual(m.sheet * 0.5);
@@ -81,7 +82,7 @@ for (const [label, viewport] of PHONES) {
     await expect(page.locator("[data-item-panel]")).toHaveAttribute("data-sheet-size", "full");
     const full = (await measure(page)).sheet;
     expect(full).toBeGreaterThan(before);
-    await page.getByRole("button", { name: "Back to list" }).click();
+    await page.getByRole("button", { name: "Back to the list" }).click();
     await page.getByRole("button", { name: new RegExp(env("FEEDBACK_LONG_MARKER")) }).first().click();
     await expect(page.locator("[data-item-panel]")).toHaveAttribute("data-sheet-size", "full");
     await page.getByRole("button", { name: "Make the feedback sheet smaller" }).first().click();
@@ -92,24 +93,21 @@ for (const [label, viewport] of PHONES) {
     await page.setViewportSize(viewport);
     await signInWithKey(page);
     await openLongThread(page);
-    await page.getByRole("button", { name: "Reply…" }).click();
     const reply = page.getByLabel("Reply", { exact: true });
     await reply.fill("Week 45 too, please.");
     await expect(reply).toBeInViewport();
     await expect(page.getByRole("button", { name: "Reply", exact: true })).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Expand the reply box" })).toHaveCount(0);
     const last = page.getByTestId("thread-timeline").locator(":scope > *").last();
     await expect(last).toBeInViewport({ ratio: 0.1 });
   });
 }
 
-test("sheet 1280: beside the page the panel is a full-height column with the reply box open", async ({ page }) => {
+test("sheet 1280: beside the page the panel is a full-height column with the reply box in view", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInWithKey(page);
   await openLongThread(page);
   await expect(page.getByTestId("sheet-handle")).toHaveCount(0);
   await expect(page.getByLabel("Reply", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Expand the reply box" })).toBeVisible();
   const panel = (await page.locator("[data-item-panel]").boundingBox())!;
   expect(panel.width).toBeLessThan(500);
 });

@@ -6,6 +6,7 @@ import { EventDrawer } from "@/components/EventDrawer";
 import type { AuditEvent, AuditSortColumn, SortOrder } from "@/api/admin/types";
 import { EventFilters, dayEnd, dayStart, type EventFilterState } from "../events/EventFilters";
 import { EventsTable } from "../events/EventsTable";
+import { stepsIn } from "@/lib/stepsIn";
 import { ExportNote, useEventExport } from "../events/EventExport";
 
 const PER_PAGE = 20;
@@ -128,6 +129,7 @@ export function EventsTab({ onNavigate }: { onNavigate?: (path: string) => void 
         <EventDrawer
           sessionPath={(id) => `/admin/sessions/${encodeURIComponent(id)}`}
           event={selectedEvent}
+          steps={data && stepsIn(data.data.map((e) => e.id), selectedEvent.id, (id) => setSelectedEvent(data.data.find((e) => e.id === id) ?? null))}
           onClose={() => setSelectedEvent(null)}
           onNavigate={onNavigate}
         />

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   DownloadButton,
   NOTICES_HEADER,
@@ -79,9 +79,9 @@ describe("DownloadButton", () => {
   it("saves the standalone file with no dialog when nothing was left out", async () => {
     fetchMock.mockResolvedValue(new Response("<html></html>", { status: 200 }));
     render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="deck.html" contentType="text/html" />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
     await waitFor(() => expect(clicked).toEqual(["deck.html"]));
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/portal/assets/a1/standalone", { credentials: "include", headers: {} });
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/portal/assets/a1/standalone", expect.objectContaining({ credentials: "include", headers: {} }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -89,11 +89,13 @@ describe("DownloadButton", () => {
     const notices = encodeURIComponent(JSON.stringify([{ url: "http://127.0.0.1/x.png", reason: "could not be fetched: refused" }]));
     fetchMock.mockResolvedValue(new Response("<html></html>", { status: 200, headers: { [NOTICES_HEADER]: notices } }));
     render(<DownloadButton contentUrl="/portal/view/tok/content" name="dash.jsx" contentType="text/jsx" />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
-    expect(await screen.findByText("Downloaded")).toBeTruthy();
-    expect(screen.getByText(/127\.0\.0\.1\/x\.png/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    const card = await screen.findByTestId("download-status");
+    expect(card).toHaveTextContent("Downloaded, with parts missing");
+    expect(card).toHaveTextContent("1 part could not be put in the file. It shows only when you are online.");
+    fireEvent.click(within(card).getByRole("button", { name: "What is missing?" }));
+    expect(within(card).getByRole("list", { name: "Missing parts" })).toHaveTextContent("127.0.0.1/x.png");
     expect(clicked).toEqual(["dash.html"]);
-    expect(screen.queryByRole("button", { name: /download source/i })).toBeNull();
   });
 
   it("offers the source as stored when the asset reads platform data, and Cancel saves nothing", async () => {
@@ -101,8 +103,8 @@ describe("DownloadButton", () => {
       new Response(JSON.stringify({ error: "platform_data", reasons: ["it embeds a form, which submits to the platform"] }), { status: 409 }),
     );
     render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="survey.html" contentType="text/html" />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
-    expect(await screen.findByText("This asset reads data from the platform")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(await screen.findByText("An offline copy would not work")).toBeTruthy();
     expect(screen.getByText(/embeds a form/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -110,18 +112,63 @@ describe("DownloadButton", () => {
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ reasons: ["x"] }), { status: 409 }));
     fetchMock.mockResolvedValueOnce(new Response("<html>stored</html>", { status: 200 }));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
-    await act(async () => fireEvent.click(await screen.findByRole("button", { name: /download source/i })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Get the original file" })));
     await waitFor(() => expect(clicked).toEqual(["survey.html"]));
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/v1/portal/assets/a1/content?source=stored", { credentials: "include", headers: {} });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/v1/portal/assets/a1/content?source=stored", expect.objectContaining({ credentials: "include", headers: {} }));
   });
 
   it("says why a JSX asset did not build", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "build_failed", reasons: ['imports "lodash"'] }), { status: 422 }));
     render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="a.jsx" contentType="text/jsx" />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
-    expect(await screen.findByText("Could not make a standalone file")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(await screen.findByText("The offline copy could not be made")).toBeTruthy();
     expect(screen.getByText(/lodash/)).toBeTruthy();
+  });
+
+  it("says a page with data would have no numbers, and one too large that it is", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ reasons: ["it calls an endpoint, which answers it only from the platform"] }), { status: 409 }));
+    render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="a.jsx" contentType="text/jsx" />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(await screen.findByText("An offline copy would have no numbers")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fetchMock.mockResolvedValueOnce(new Response("too large", { status: 413 }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(await screen.findByText("Too large for one file")).toBeTruthy();
+  });
+
+  it("stops when it is canceled: nothing is saved, and it can be started again", async () => {
+    let signal: AbortSignal | undefined;
+    let answer!: (r: Response) => void;
+    fetchMock.mockImplementationOnce((_: string, init: RequestInit) => {
+      signal = init.signal!;
+      return new Promise<Response>((resolve) => (answer = resolve));
+    });
+    render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="deck.html" contentType="text/html" />);
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(signal!.aborted).toBe(true);
+    expect(screen.queryByTestId("download-status")).toBeNull();
+    // An answer that was already on its way is dropped.
+    await act(async () => answer(new Response("<html></html>", { status: 200 })));
+    expect(clicked).toEqual([]);
+    fetchMock.mockResolvedValueOnce(new Response("<html></html>", { status: 200 }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    await waitFor(() => expect(clicked).toEqual(["deck.html"]));
+  });
+
+  it("counts down after too many downloads, and then lets it be tried again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fetchMock.mockResolvedValueOnce(new Response("busy", { status: 429, headers: { "Retry-After": "2" } }));
+    render(<DownloadButton contentUrl="/portal/view/tok/content" name="deck.html" contentType="text/html" />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(await screen.findByText("Too many downloads at once", { selector: "[aria-hidden]" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByText("You can try again now.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    vi.useRealTimers();
   });
 
   it("sends the page's own read headers", async () => {
@@ -134,44 +181,45 @@ describe("DownloadButton", () => {
         authHeaders={() => ({ "X-API-Key": "k" })}
       />,
     );
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/portal/assets/a1/standalone", { credentials: "include", headers: { "X-API-Key": "k" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/portal/assets/a1/standalone", expect.objectContaining({ headers: { "X-API-Key": "k" } }));
   });
 
-  // #2614: a failure is a toast with Try again, not silence.
+  // #2614: a failure has Try again, not silence.
   it("says when the platform could not be reached, and Try again starts it over", async () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="a.html" contentType="text/html" />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
     const toast = await screen.findByTestId("download-failure");
-    expect(toast).toHaveTextContent("Download failed: the platform could not be reached.");
+    expect(toast).toHaveTextContent("Your connection dropped. Check that you are online, then try again.");
     fetchMock.mockResolvedValueOnce(new Response("<html></html>", { status: 200 }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     await waitFor(() => expect(clicked).toEqual(["a.html"]));
     expect(screen.queryByTestId("download-failure")).toBeNull();
   });
 
-  it("names the status a standalone file was refused with", async () => {
+  it("says what to do when the server failed, and offers the original file", async () => {
     fetchMock.mockResolvedValue(new Response("boom", { status: 500 }));
     render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="a.html" contentType="text/html" />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /download/i })));
-    expect(await screen.findByTestId("download-failure")).toHaveTextContent("Download failed: the platform answered 500.");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    expect(await screen.findByTestId("download-failure")).toHaveTextContent("Something went wrong on our side. Try again in a minute.");
+    expect(screen.getByRole("button", { name: "Get the original file" })).toBeEnabled();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: /download/i })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("button", { name: "Download" })).not.toHaveAttribute("aria-disabled");
   });
 
-  it("says Preparing… until the platform answers, and a second click starts nothing", async () => {
+  it("says it is preparing until the platform answers, and a second click starts nothing", async () => {
     let answer!: (r: Response) => void;
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
     render(<DownloadButton contentUrl="/api/v1/portal/assets/a1/content" name="deck.html" contentType="text/html" />);
-    fireEvent.click(screen.getByRole("button", { name: /download/i }));
-    const busy = await screen.findByRole("button", { name: /Preparing…/ });
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    const busy = await screen.findByRole("button", { name: "Downloading…" });
     expect(busy).toHaveAttribute("aria-disabled", "true");
-    expect(busy).toHaveAttribute("title", "Making one file that opens offline");
+    expect(screen.getByTestId("download-status")).toHaveTextContent("Preparing the file…");
     fireEvent.click(busy);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => answer(new Response("<html></html>", { status: 200 })));
     await waitFor(() => expect(clicked).toEqual(["deck.html"]));
-    expect(screen.getByRole("button", { name: /download/i })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("button", { name: "Download" })).not.toHaveAttribute("aria-disabled");
   });
 });

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useProjectCounts, useProjects, type ProjectKind, type ProjectSummary } from "@/api/portal/hooks/projects";
@@ -51,10 +52,10 @@ export function ProjectFilter({ kind, value, onChange }: { kind?: ProjectKind; v
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={`Project: ${current}`} className={cn("inline-flex h-9 items-center gap-1 rounded-md border bg-background px-3 text-sm", value.project && "border-primary text-primary")}>
+        <Button type="button" variant="outline" aria-label={`Project: ${current}`} className={cn("font-normal", value.project && "border-primary text-link")}>
           Project: {current}
-          <ChevronDown className="size-4" />
-        </button>
+          <ChevronDown aria-hidden />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 p-2">
         <Input type="search" aria-label="Find a project" placeholder="Find a project" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} className="mb-2 h-8" />

@@ -30,6 +30,7 @@ vi.mock("@/stores/auth", () => ({
 
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ThreadDetail } from "./ThreadDetail";
+import { Toasts } from "@/components/ui/toast";
 import {
   useMarkReadAbout,
   useThread,
@@ -80,7 +81,7 @@ describe("ThreadDetail marks what it opens read (#2906)", () => {
 });
 
 describe("ThreadDetail knowledge chain", () => {
-  it("renders the insight and changeset chain when the thread is linked", () => {
+  it("says where in Knowledge a thread ended up", () => {
     mockUseThread.mockReturnValue({ data: baseThread({ insight_id: "ins_abc123def456" }) } as never);
     mockUseThreadChain.mockReturnValue({
       data: {
@@ -101,20 +102,17 @@ describe("ThreadDetail knowledge chain", () => {
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.getByText("Knowledge chain")).toBeInTheDocument();
-    expect(screen.getByText("update_description")).toBeInTheDocument();
-    expect(
-      screen.getByText("urn:li:dataset:(urn:li:dataPlatform:trino,hive.sales.churn,PROD)"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Now part of Knowledge.")).toBeInTheDocument();
+    expect(screen.getByText("It was added to hive.sales.churn.")).toBeInTheDocument();
   });
 
-  it("shows no chain panel for a thread without an insight", () => {
+  it("says nothing of Knowledge for a thread without an insight", () => {
     mockUseThread.mockReturnValue({ data: baseThread() } as never);
     mockUseThreadChain.mockReturnValue({ data: undefined, isLoading: false } as never);
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.queryByText("Knowledge chain")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Knowledge/)).not.toBeInTheDocument();
   });
 
   it("notes when a linked insight has produced no changes yet", () => {
@@ -126,7 +124,8 @@ describe("ThreadDetail knowledge chain", () => {
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.getByText(/no catalog changes applied/i)).toBeInTheDocument();
+    expect(screen.getByText("Sent to Knowledge.")).toBeInTheDocument();
+    expect(screen.getByText(/A reviewer will check it/)).toBeInTheDocument();
   });
 });
 
@@ -142,9 +141,13 @@ describe("ThreadDetail validation control (#603)", () => {
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.getByText(/your validation was requested/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /validate/i }));
+    expect(screen.getByText("Is this fixed?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, it is fixed" }));
     expect(respond).toHaveBeenCalledWith({ threadId: "t1", result: "validated", reason: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "No, still wrong" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /What is still wrong/ }), { target: { value: "It is off by one." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(respond).toHaveBeenLastCalledWith({ threadId: "t1", result: "disputed", reason: "It is off by one." });
   });
 
   it("hides the control when the viewer is not the author", () => {
@@ -155,49 +158,41 @@ describe("ThreadDetail validation control (#603)", () => {
     } as never);
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
-    expect(screen.queryByText(/your validation was requested/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Is this fixed?")).not.toBeInTheDocument();
   });
 });
 
-// #2705: on a phone's sheet the subject and comments scroll as one surface,
-// the timeline has no scroll box of its own, and the reply box is one row.
-describe("ThreadDetail on a phone's sheet", () => {
-  it("scrolls the subject and timeline as one surface over a collapsed reply row", () => {
+// #2705: the messages and what comes of them scroll as one surface, over a
+// reply box of one line, on a sheet and beside the page.
+describe("ThreadDetail, one surface that scrolls", () => {
+  it("scrolls the conversation over a reply box of one line", () => {
     mockUseThread.mockReturnValue({ data: baseThread({ status: "open" }) } as never);
     const sheet = { size: "default" as const, setSize: vi.fn() };
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} sheet={sheet} onClose={() => {}} />);
     const scroll = screen.getByTestId("thread-scroll");
     expect(scroll.className).toContain("overflow-auto");
-    expect(scroll.contains(screen.getByText(/sme@example.com ·/))).toBe(true);
+    expect(scroll.contains(screen.getByTestId("thread-timeline"))).toBe(true);
     expect(screen.getByTestId("thread-timeline").className).not.toContain("overflow-auto");
-    expect(screen.getByRole("button", { name: "Reply…" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Reply")).toBeNull();
-    expect(screen.getByTestId("thread-sheet-row")).toBeInTheDocument();
+    expect(scroll.contains(screen.getByLabelText("Reply"))).toBe(false);
+    expect(screen.getByLabelText("Reply")).toHaveAttribute("rows", "1");
+    expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
-  it("follows the comments with what may be done with the thread, which beside the page comes first", () => {
+  it("follows the messages with what came of the thread", () => {
     mockUseThread.mockReturnValue({ data: baseThread({ insight_id: "ins_1" }) } as never);
-    mockUseThreadChain.mockReturnValue({
-      data: { thread_id: "t1", insight_id: "ins_1", changesets: [] },
-      isLoading: false,
-    } as never);
-    const sheet = { size: "default" as const, setSize: vi.fn() };
-    const { unmount } = render(
-      <ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} sheet={sheet} onClose={() => {}} />,
-    );
-    const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING);
-    expect(after(screen.getByText("Knowledge chain"), screen.getByTestId("thread-timeline"))).toBe(true);
-    unmount();
+    mockUseThreadChain.mockReturnValue({ data: { thread_id: "t1", insight_id: "ins_1", changesets: [] }, isLoading: false } as never);
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
-    expect(after(screen.getByTestId("thread-timeline"), screen.getByText("Knowledge chain"))).toBe(true);
+    const after = screen.getByText("Sent to Knowledge.").compareDocumentPosition(screen.getByTestId("thread-timeline"));
+    expect(after & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
-  it("beside the page keeps the timeline's own scroll and the open reply box", () => {
-    mockUseThread.mockReturnValue({ data: baseThread({ status: "open" }) } as never);
+  it("keeps the way back when a thread could not be loaded", () => {
+    const refetch = vi.fn();
+    mockUseThread.mockReturnValue({ data: undefined, isError: true, isFetching: false, status: "error", error: new Error("no"), refetch } as never);
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
-    expect(screen.getByTestId("thread-scroll").className).toBe("contents");
-    expect(screen.getByTestId("thread-timeline").className).toContain("overflow-auto");
-    expect(screen.getByLabelText("Reply").className).toContain("min-h-[150px]");
+    expect(screen.getByRole("button", { name: "Back to the list" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalled();
   });
 });
 
@@ -211,11 +206,15 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
   }
 
+  const openMore = () => fireEvent.pointerDown(screen.getByRole("button", { name: "More for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+
   it("asks the author to validate, and shows a refusal in the server's words", () => {
     const ask = vi.fn();
     mockUseRequestValidation.mockReturnValue({ mutate: ask, isPending: false, error: null } as never);
     showThread({ permissions: { request_validation: true } });
-    fireEvent.click(screen.getByRole("button", { name: "Ask sme@example.com to validate" }));
+    openMore();
+    expect(screen.getByText("sme@example.com gets a message")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Ask if it is fixed/ }));
     expect(ask).toHaveBeenCalledWith("t1");
     cleanup();
     mockUseRequestValidation.mockReturnValue({
@@ -228,8 +227,10 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
   });
 
   it("offers no ask to someone the thread does not allow it", () => {
-    showThread({ permissions: { request_validation: false } });
-    expect(screen.queryByRole("button", { name: /to validate/ })).toBeNull();
+    showThread({ author_email: "viewer@example.com", permissions: { request_validation: false } });
+    openMore();
+    expect(screen.getByRole("menuitem", { name: /Copy link/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Ask if it is fixed/ })).toBeNull();
   });
 
   it("says who a pending validation waits on, and since when", () => {
@@ -237,11 +238,13 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     showThread({ validation_state: "pending", permissions: { request_validation: true } }, [
       { id: "e1", thread_id: "t1", event_type: "validation_request", author_id: "o1", author_email: "owner@example.com", created_at: asked },
     ]);
-    const time = new Date(asked).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     expect(screen.getByTestId("validation-waiting")).toHaveTextContent(
-      `Waiting for sme@example.com to validate, asked at ${time}. It is in their Waiting on you list.`,
+      "Waiting for sme@example.com to say if it is fixed. It is in their Waiting on you list.",
     );
-    expect(screen.queryByRole("button", { name: /to validate/ })).toBeNull();
+    const line = screen.getByTestId("timeline-line-e1");
+    expect(line).toHaveTextContent("owner@example.com asked if this is fixed");
+    expect(line.querySelector("time")).toHaveAttribute("datetime", "2026-06-04T19:05:00.000Z");
+    expect(screen.queryByRole("button", { name: "More for this thread" })).toBeNull();
   });
 
   it("lets someone on the General feedback list change a General thread's status, and says why", () => {
@@ -267,9 +270,10 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     expect(update).toHaveBeenCalledWith({ id: "t1", status: "resolved" }, expect.anything());
     const at = "2026-06-04T19:20:00Z";
     const opts = update.mock.calls[0]?.[1] as { onSuccess: (r: unknown) => void };
+    render(<Toasts />);
     act(() => opts.onSuccess({ status_notice: { author: true, others: 2, at } }));
     const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    expect(screen.getByText(`Resolved. ann@example.com and 2 other people in this thread are told at ${time}.`)).toBeInTheDocument();
+    expect(screen.getByText(`Set to Resolved. ann@example.com and 2 other people in this thread are told at ${time}.`)).toBeInTheDocument();
   });
 });
 
@@ -286,12 +290,12 @@ describe("ThreadDetail of a discussion that is only read (#3575)", () => {
   };
 
   it("offers its author no reply, edit, status change or validation", () => {
-    expect(show(false).join(" ")).toMatch(/Edit.*Delete/);
+    expect(show(false)).toContain("More for your message");
     expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0);
     cleanup();
     const buttons = show(true);
     expect(screen.getByText("The vendor said no.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(buttons).toEqual(["Back to list"]);
+    expect(buttons.filter((b) => !/^(Jun|\d)/.test(b))).toEqual(["Back to the list"]);
   });
 });

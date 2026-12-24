@@ -13,7 +13,7 @@ async function openDailySales(page: Page): Promise<void> {
   await authenticate(page);
   await page.goto("/portal/knowledge/catalog");
   await page.getByPlaceholder(tableSearch).fill("daily");
-  await page.getByRole("button", { name: /daily_sales/ }).click();
+  await page.getByRole("main").getByRole("button", { name: /daily_sales/ }).click();
   await expect(page.getByRole("heading", { name: "daily_sales" })).toBeVisible();
 }
 
@@ -62,7 +62,7 @@ test.describe("Catalog curation", () => {
     await expect(page.getByRole("heading", { name: "Store Day" })).toBeVisible();
 
     await page.getByRole("tab", { name: "Tables", exact: true }).click();
-    await page.getByRole("button", { name: /daily_sales/ }).click();
+    await page.getByRole("main").getByRole("button", { name: /daily_sales/ }).click();
     await page.getByRole("button", { name: "Edit column sale_date" }).click();
     await page.getByLabel("Add glossary term on sale_date").fill("store");
     await page.getByRole("button", { name: /Store Day/ }).click();

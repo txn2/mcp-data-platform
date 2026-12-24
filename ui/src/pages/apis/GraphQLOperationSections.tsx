@@ -14,7 +14,7 @@ import type {
 /** SECTION_HEADING matches the OpenAPI sections' label styling, so the two
  * formats read as one pane rather than two. */
 const SECTION_HEADING =
-  "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
+  "text-xs font-semibold uppercase tracking-wide text-muted-foreground";
 
 /** ArgumentRow is one argument: what it is called, whether a document must
  * supply it, its type, and the default the schema declares. */
@@ -24,21 +24,21 @@ function ArgumentRow({ argument }: { argument: GraphQLArgument }) {
       <div className="flex flex-wrap items-baseline gap-x-2">
         <code className="font-mono text-[12px]">{argument.name}</code>
         {argument.required ? (
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-destructive">
+          <span className="text-xs font-semibold uppercase tracking-wide text-destructive">
             required
           </span>
         ) : (
-          <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="text-xs uppercase tracking-wide text-muted-foreground">
             optional
           </span>
         )}
-        <code className="font-mono text-[11px] text-muted-foreground">{argument.type}</code>
+        <code className="font-mono text-xs text-muted-foreground">{argument.type}</code>
       </div>
       {argument.description && (
-        <p className="mt-0.5 text-[11px] text-muted-foreground">{argument.description}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{argument.description}</p>
       )}
       {argument.default && (
-        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground/80">
+        <p className="mt-0.5 font-mono text-xs text-muted-foreground">
           default {argument.default}
         </p>
       )}
@@ -77,7 +77,7 @@ function InputTypesSection({ detail }: { detail: APIOperationDetail }) {
             <code className="font-mono text-[12px]">{t.name}</code>
           </div>
           {t.description && (
-            <p className="text-[11px] text-muted-foreground">{t.description}</p>
+            <p className="text-xs text-muted-foreground">{t.description}</p>
           )}
           <ul className="divide-y rounded-md border">
             {(t.fields ?? []).map((f) => (
@@ -98,15 +98,15 @@ function FieldNodeRow({ node }: { node: GraphQLFieldNode }) {
     <li>
       <div className="flex flex-wrap items-baseline gap-x-2 py-0.5">
         <code className="font-mono text-[12px]">{node.name}</code>
-        <code className="font-mono text-[11px] text-muted-foreground">{node.type}</code>
+        <code className="font-mono text-xs text-muted-foreground">{node.type}</code>
         {node.deprecated && (
-          <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="text-xs uppercase tracking-wide text-muted-foreground">
             deprecated
           </span>
         )}
       </div>
       {node.description && (
-        <p className="text-[11px] text-muted-foreground">{node.description}</p>
+        <p className="text-xs text-muted-foreground">{node.description}</p>
       )}
       {node.fields && node.fields.length > 0 && (
         <ul className="ml-3 border-l pl-3">
@@ -128,7 +128,7 @@ function ReturnShapeSection({ detail }: { detail: APIOperationDetail }) {
       <h4 className={SECTION_HEADING}>
         Returns
         {detail.return_type && (
-          <code className="ml-2 font-mono text-[11px] normal-case tracking-normal">
+          <code className="ml-2 font-mono text-xs normal-case tracking-normal">
             {detail.return_type}
           </code>
         )}
@@ -151,13 +151,13 @@ function DocumentSection({ detail }: { detail: APIOperationDetail }) {
   return (
     <div className="space-y-1">
       <h4 className={SECTION_HEADING}>Document</h4>
-      <pre className="overflow-x-auto rounded-md border px-3 py-2 font-mono text-[11px]">
+      <pre className="overflow-x-auto rounded-md border px-3 py-2 font-mono text-xs">
         {detail.graphql_skeleton}
       </pre>
       {detail.graphql_variables && (
         <>
           <h4 className={SECTION_HEADING}>Variables</h4>
-          <pre className="overflow-x-auto rounded-md border px-3 py-2 font-mono text-[11px]">
+          <pre className="overflow-x-auto rounded-md border px-3 py-2 font-mono text-xs">
             {detail.graphql_variables}
           </pre>
         </>

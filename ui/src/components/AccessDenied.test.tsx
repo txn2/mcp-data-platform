@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 // Hold the branding payload the mocked hook returns, so each test can vary it.
 const { branding } = vi.hoisted(() => ({ branding: { value: null as unknown } }));
 vi.mock("@/api/portal/hooks", () => ({
-  useBranding: () => ({ data: branding.value }),
+  useBranding: () => ({ data: branding.value, isLoading: false, refetch: async () => {} }),
 }));
 
 import { AccessDenied } from "./AccessDenied";
@@ -26,9 +26,10 @@ afterEach(() => {
 });
 
 describe("AccessDenied", () => {
-  it("explains that the account maps to no persona", () => {
+  it("says that signing in worked and access is what is missing", () => {
     render(<AccessDenied />);
-    expect(screen.getByText(/not assigned to a persona/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You do not have access yet" })).toBeInTheDocument();
+    expect(screen.getByText(/Nobody has given this account access/)).toBeInTheDocument();
   });
 
   // Naming the refused account is the whole point: it is what the person has to
@@ -48,9 +49,9 @@ describe("AccessDenied", () => {
 
   // Offering sign-in would loop the caller through an identity provider that
   // already accepted them; the way out is a different account.
-  it("offers sign out rather than sign in", () => {
+  it("offers another account rather than sign in", () => {
     render(<AccessDenied />);
-    expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use another account" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^sign in/i })).not.toBeInTheDocument();
   });
 
@@ -59,7 +60,7 @@ describe("AccessDenied", () => {
     useAuthStore.setState({ logout });
     render(<AccessDenied />);
 
-    fireEvent.click(screen.getByRole("button", { name: /sign out/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Use another account" }));
 
     expect(logout).toHaveBeenCalledTimes(1);
   });
@@ -73,5 +74,39 @@ describe("AccessDenied", () => {
   it("falls back to the default title with no branding", () => {
     render(<AccessDenied />);
     expect(screen.getByText("MCP Data Platform")).toBeInTheDocument();
+  });
+
+  describe("looking again", () => {
+    const answer = (status: number, body: unknown) => vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status }));
+    const look = () => fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+
+    beforeEach(() => useAuthStore.setState({ accessDenied: true, authMethod: "cookie", user: null }));
+    afterEach(() => useAuthStore.setState({ user: null }));
+
+    it("says so when nothing changed", async () => {
+      answer(403, { email: "nobody@example.com" });
+      render(<AccessDenied />);
+      look();
+      expect(await screen.findByRole("status")).toHaveTextContent("Still no access. Looked just now.");
+    });
+
+    it("goes in only when the person goes on", async () => {
+      answer(200, { user_id: "u1", roles: [], is_admin: false });
+      render(<AccessDenied />);
+      look();
+      const on = await screen.findByRole("button", { name: "Go on" });
+      await waitFor(() => expect(screen.getByRole("heading", { name: "You have access now" })).toHaveFocus());
+      expect(useAuthStore.getState().user).toBeNull();
+      fireEvent.click(on);
+      expect(useAuthStore.getState().user?.user_id).toBe("u1");
+    });
+
+    it("does not call it a refusal when nobody answered", async () => {
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+      render(<AccessDenied />);
+      look();
+      expect(await screen.findByRole("status")).toHaveTextContent("Could not look. Try again.");
+      expect(useAuthStore.getState().accessDenied).toBe(true);
+    });
   });
 });

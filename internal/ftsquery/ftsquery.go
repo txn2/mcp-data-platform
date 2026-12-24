@@ -92,9 +92,13 @@ func Prefixes(text string) string {
 	return strings.Join(words, " & ")
 }
 
-// PrefixQuery is the tsquery of Prefixes' text bound at param, stemmed as the
-// english configuration stems a stored text, so "quarterly:*" matches the
-// lexeme "quarter" a stored "Quarterly" became and "quart:*" matches it too.
+// PrefixQuery is the tsquery of Prefixes' text bound at param. Each word
+// matches as the english configuration stems it, so "quarterly:*" matches the
+// lexeme "quarter" a stored "Quarterly" became, or as it was typed: stemming
+// changes the letters of a word still being typed ("phy" becomes "phi"), which
+// then starts none of the words it is the start of (#3582). A word english
+// leaves out ("the") is left out, since no stored text holds it.
 func PrefixQuery(param string) string {
-	return "to_tsquery('english', " + param + ")"
+	return "(SELECT string_agg('(' || to_tsquery('english', w)::text || ' | ' || to_tsquery('simple', w)::text || ')', ' & ')::tsquery" +
+		" FROM unnest(string_to_array(" + param + "::text, ' & ')) AS w WHERE numnode(to_tsquery('english', w)) > 0)"
 }

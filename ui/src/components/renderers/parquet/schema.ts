@@ -14,6 +14,8 @@ import { sortNames } from "@/lib/sortByName";
 
 export interface ParquetColumn {
   name: string;
+  /** What it holds, in a word: "Whole number". */
+  kind: string;
   /** The physical type, then its annotation, as the file declares them. */
   parquetType: string;
   nullable: boolean;
@@ -56,6 +58,7 @@ export function parquetColumns(metadata: Pick<FileMetaData, "schema">): ParquetC
     const mapped = safeColumnType(node, byLower);
     return {
       name: node.el.name,
+      kind: inWords(node),
       parquetType: describe(node),
       nullable: node.el.repetition_type !== "REQUIRED",
       trinoType: "type" in mapped ? mapped.type : null,
@@ -88,6 +91,28 @@ function safeFieldType(node: Node): Mapped {
   } catch (err) {
     return { refused: err instanceof Error ? err.message : String(err) };
   }
+}
+
+const ANNOTATION_WORDS: Record<string, string> = {
+  STRING: "Text", UTF8: "Text", ENUM: "Text", JSON: "JSON", UUID: "Identifier",
+  DECIMAL: "Number", FLOAT16: "Number", DATE: "Date",
+  TIMESTAMP: "Date and time", TIMESTAMP_MILLIS: "Date and time", TIMESTAMP_MICROS: "Date and time",
+  TIME: "Time", TIME_MILLIS: "Time", TIME_MICROS: "Time", INTERVAL: "Length of time",
+  LIST: "List", MAP: "Names and values", MAP_KEY_VALUE: "Names and values",
+};
+
+const PHYSICAL_WORDS: Record<string, string> = {
+  BOOLEAN: "Yes or no", INT32: "Whole number", INT64: "Whole number", INT96: "Date and time",
+  FLOAT: "Number", DOUBLE: "Number", BYTE_ARRAY: "Bytes", FIXED_LEN_BYTE_ARRAY: "Bytes",
+};
+
+/** What a field holds, for someone who does not know Parquet. */
+export function inWords(node: Node): string {
+  const el = node.el;
+  const known = ANNOTATION_WORDS[el.logical_type?.type ?? el.converted_type ?? ""];
+  if (known) return known;
+  if (node.children.length > 0 || !el.type) return `Group: ${node.children.map((c) => c.el.name).join(", ")}`;
+  return PHYSICAL_WORDS[el.type] ?? el.type;
 }
 
 /** What a field is in the file: a group's annotation, or a leaf's physical and logical type. */

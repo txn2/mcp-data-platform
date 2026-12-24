@@ -27,7 +27,7 @@ import { AssetMarkBanner } from "@/components/assetmarks/AssetMarkBanner";
 import { isTruncated } from "@/lib/truncation";
 import { useAuthStore } from "@/stores/auth";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
-import { useStandaloneDownload } from "@/components/StandaloneDownload";
+import { isStandaloneType, standaloneUrlFor, useStandaloneDownload } from "@/components/StandaloneDownload";
 import { authHeaders } from "@/api/portal/client";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import type { PhoneViewer } from "./assetviewer/PhoneToolbar";
@@ -149,14 +149,7 @@ export function AssetViewer({
     });
   }, [asset, copyMutation, onNavigate]);
 
-  // An HTML or JSX asset downloads as one self-contained file (#2530);
-  // anything else as the content route serves it.
-  const standalone = useStandaloneDownload(authHeaders);
-  const startDownload = standalone.start;
-  const handleDownload = useCallback(() => {
-    if (!asset) return;
-    void startDownload(contentUrl, asset.name, asset.content_type);
-  }, [asset, contentUrl, startDownload]);
+  const { standalone, handleDownload, onOriginal } = useAssetDownload(asset, contentUrl);
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -241,7 +234,8 @@ export function AssetViewer({
       {standalone.dialog}
       <ViewerLayout
         onBack={onBack}
-        title={<AssetTitle asset={asset} />}
+        title={asset.name}
+        marks={<AssetMarks asset={asset} />}
         phoneHeader
         sidebarOpen={detailsOpen}
         onSidebarOpenChange={setDetailsOpen}
@@ -264,6 +258,7 @@ export function AssetViewer({
             copyMutation={portal.assets === "own" ? copyMutation : undefined}
             onDelete={() => setDeleteModalOpen(true)}
             onDownload={handleDownload}
+            onOriginal={onOriginal}
             downloadProgress={standalone.progress}
             onCopyToMyAssets={handleCopyToMyAssets}
             onShare={() => setShareOpen(true)}
@@ -292,6 +287,7 @@ export function AssetViewer({
             updateMutation={updateMutation}
             isOwner={isOwner}
             isSharedEditor={isSharedEditor}
+            revertMutation={revertMutation}
             detailRows={detailRows}
             sessionPath={sessionPath}
             resourcePath={resourcePath}
@@ -344,10 +340,12 @@ export function AssetViewer({
             ownsAssets: portal.assets === "own",
             copyMutation,
             extra: phoneToolbarExtra,
+            star: collectable ? asset.id : undefined,
             detailsOpen,
             onShare: () => setShareOpen(true),
             onToggleDetails: () => setDetailsOpen((open) => !open),
             onDownload: handleDownload,
+            onOriginal,
             downloadBusy: standalone.busy,
             onAddToCollection: addToCollection.onOpen,
             onAddToProject: () => setAddingToProject(true),
@@ -359,7 +357,7 @@ export function AssetViewer({
 
       <ShareDialog assetId={asset.id} open={shareOpen} onOpenChange={setShareOpen} />
       <AddToCollection action={addToCollection} assetId={asset.id} onNavigate={onNavigate} />
-      {addingToProject && <AddToProjectDialog kind="asset" items={[{ id: asset.id, name: asset.name }]} onClose={() => setAddingToProject(false)} />}
+      {addingToProject && <AddToProjectDialog kind="asset" items={[{ id: asset.id, name: asset.name }]} onClose={() => setAddingToProject(false)} onNavigate={onNavigate} />}
 
       <AssetViewerModals
         asset={asset}
@@ -386,16 +384,14 @@ export function AssetViewer({
   );
 }
 
-/** AssetTitle is the asset's name, with the Incomplete mark beside it for a cut
- * export: marked where the file is opened, not only in the details panel,
- * which starts closed (#2057). */
-function AssetTitle({ asset }: { asset: Pick<Asset, "name" | "tags" | "status" | "verification"> }) {
+/** AssetMarks are the badges beside the asset's name, which every reader sees
+ * (#2502, #2503). A cut export is marked where the file is opened, not only in
+ * the details panel, which starts closed (#2057). */
+function AssetMarks({ asset }: { asset: Pick<Asset, "tags" | "status" | "verification"> }) {
   return (
     <>
-      {asset.name}
-      {isTruncated(asset.tags) && <IncompleteBadge className="ml-2 align-middle" />}
-      {/* Status and Verified (#2502, #2503): every reader sees them. */}
-      <AssetMarkBadges asset={asset} className="ml-2" />
+      {isTruncated(asset.tags) && <IncompleteBadge />}
+      <AssetMarkBadges asset={asset} />
     </>
   );
 }
@@ -427,7 +423,7 @@ function PhoneSubtitle({
   const parts: ReactNode[] = [];
   if (!isOwner) {
     parts.push(
-      <span key="share" className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+      <span key="share" className="inline-flex items-center gap-1.5 text-warn">
         <span aria-hidden className="size-1.5 rounded-full bg-current" />
         Shared with you · {sharePermission === "editor" ? "Editor" : "Viewer"}
       </span>,
@@ -438,7 +434,7 @@ function PhoneSubtitle({
   if (viewingVersion) {
     parts.push(<span key="version">Viewing v{viewingVersion} of {asset.current_version}, read-only</span>);
   } else if (hasChanges) {
-    parts.push(<span key="dirty" className="text-amber-700 dark:text-amber-400">Unsaved changes</span>);
+    parts.push(<span key="dirty" className="text-warn">Unsaved changes</span>);
   } else if (saveStatus === "saved") {
     parts.push(<span key="saved">Saved</span>);
   } else if (saveStatus === "error") {
@@ -467,6 +463,20 @@ function updatedOn(iso: string): string {
 /** phoneViewer is what a phone's toolbar gets from the page (#2601): Share
  * for an owner whose persona shares, and the page's Feedback, on the row; the
  * rest in More, each only where the desktop offers it. */
+/**
+ * An HTML or JSX asset downloads as one self-contained file (#2530), and its
+ * original is offered beside it; anything else as the content route serves it.
+ */
+function useAssetDownload(asset: Asset | undefined, contentUrl: string) {
+  const standalone = useStandaloneDownload(authHeaders);
+  const { start, original } = standalone;
+  const handleDownload = useCallback(() => {
+    if (asset) void start(contentUrl, asset.name, asset.content_type);
+  }, [asset, contentUrl, start]);
+  const two = !!asset && isStandaloneType(asset.content_type, asset.name) && !!standaloneUrlFor(contentUrl);
+  return { standalone, handleDownload, onOriginal: two ? () => void original(contentUrl, asset.name) : undefined };
+}
+
 function phoneViewer(p: {
   isOwner: boolean;
   sharePermission?: SharePermission;
@@ -474,10 +484,13 @@ function phoneViewer(p: {
   ownsAssets: boolean;
   copyMutation?: { isPending?: boolean };
   extra?: ReactNode;
+  /** The asset, on the page of its reader: an administrator's has no star. */
+  star?: string;
   detailsOpen: boolean;
   onShare: () => void;
   onToggleDetails: () => void;
   onDownload?: () => void;
+  onOriginal?: () => void;
   downloadBusy?: boolean;
   onAddToCollection?: () => void;
   onAddToProject?: () => void;
@@ -500,7 +513,9 @@ function phoneViewer(p: {
       detailsOpen: p.detailsOpen,
       onToggleDetails: p.onToggleDetails,
       onDownload: p.onDownload,
+      onOriginal: p.onOriginal,
       downloadBusy: p.downloadBusy,
+      star: p.star,
       onAddToCollection: p.onAddToCollection,
       onAddToProject: p.onAddToProject,
       onCopyToMyAssets: copies ? p.onCopyToMyAssets : undefined,

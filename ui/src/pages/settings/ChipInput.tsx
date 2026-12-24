@@ -28,7 +28,7 @@ export function ChipInput({
   return (
     <div className="flex flex-wrap gap-1 rounded-md border bg-transparent p-1.5 focus-within:ring-2 focus-within:ring-ring dark:bg-input/30">
       {values.map((v) => (
-        <Badge key={v} variant="muted" className="gap-1 rounded font-mono text-[10px]">
+        <Badge key={v} variant="muted" className="gap-1 rounded font-mono text-xs">
           {v}
           <Button
             type="button"
@@ -62,7 +62,7 @@ export function ChipInput({
           if (draft.trim()) onAdd(draft);
         }}
         placeholder={values.length === 0 ? placeholder : ""}
-        className="min-w-[80px] flex-1 bg-transparent text-[11px] outline-none placeholder:text-muted-foreground"
+        className="min-w-[80px] flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
       />
     </div>
   );

@@ -120,7 +120,7 @@ export function SharedCaching({ value, onChange }: { value: number; onChange: (n
 // FoldersWaiting says a change of folders waits in Approvals.
 export function FoldersWaiting({ env, prefixes, approval }: { env: string; prefixes: string[]; approval?: { id: string } }) {
   return (
-    <div role="status" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950">
+    <div role="status" className="space-y-1 rounded-md border border-warn bg-warn-surface p-2 text-sm">
       <p className="font-medium">
         Changing the folder behind {prefixes.join(" and ")} in {env} is waiting for approval
       </p>

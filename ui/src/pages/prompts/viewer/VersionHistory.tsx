@@ -103,14 +103,14 @@ function VersionRow({
   return (
     <li className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
       <span className="w-8 font-mono text-xs font-semibold">v{v.version}</span>
-      <Badge variant={versionStatusVariants[v.status]} className="text-[11px]">{v.status}</Badge>
-      {isCurrent && <Badge variant="info" className="text-[11px]">current</Badge>}
+      <Badge variant={versionStatusVariants[v.status]} className="text-xs">{v.status}</Badge>
+      {isCurrent && <Badge variant="info" className="text-xs">current</Badge>}
       <span className="text-xs text-muted-foreground">
         {v.author || "unknown"} · {new Date(v.created_at).toLocaleDateString()}
       </span>
       {v.approved_by && (
         <span
-          className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
+          className="inline-flex items-center gap-1 text-xs text-ok"
           title={v.approved_at ? `Approved ${new Date(v.approved_at).toLocaleString()}` : "Approved"}
         >
           <BadgeCheck className="size-3.5" />
@@ -156,7 +156,7 @@ function VersionDiff({
         <span className="font-medium text-foreground">
           v{from.version} → v{currentVersion} (current)
         </span>
-        <span className="text-emerald-600 dark:text-emerald-400">+{stats.added}</span>
+        <span className="text-ok">+{stats.added}</span>
         <span className="text-destructive">-{stats.removed}</span>
         {stats.added === 0 && stats.removed === 0 && <span>content identical</span>}
         <Button
@@ -175,11 +175,11 @@ function VersionDiff({
             key={i}
             className={cn(
               "px-4 break-words whitespace-pre-wrap",
-              l.kind === "added" && "bg-green-500/10 text-green-600 dark:text-green-400",
-              l.kind === "removed" && "bg-red-500/10 text-red-500 dark:text-red-400",
+              l.kind === "added" && "bg-muted text-ok",
+              l.kind === "removed" && "bg-error-surface text-destructive",
             )}
           >
-            <span className="inline-block w-4 text-muted-foreground/70 select-none">
+            <span className="inline-block w-4 text-muted-foreground select-none">
               {l.kind === "added" ? "+" : l.kind === "removed" ? "-" : " "}
             </span>
             {l.text}

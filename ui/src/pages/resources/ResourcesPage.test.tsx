@@ -614,12 +614,13 @@ describe("deleting a folder, while its files are counted (#1887)", () => {
     heldListing();
     deleteWeekly();
     fireEvent.keyDown(screen.getByTestId("listing"), { key: "Backspace", metaKey: true });
-    fireEvent.click(within(screen.getByTestId("selection-bar")).getByRole("button", { name: "Delete" }));
+    // The page behind an open dialog is out of use, so its button is asked for by its own bar.
+    fireEvent.click(within(screen.getByTestId("selection-bar")).getByRole("button", { name: "Delete", hidden: true }));
     expect(fetchJSON.mock.calls.filter(([path]) => (path as string).startsWith("?"))).toHaveLength(1);
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
-  it("shows a failed count inside the dialog, and Retry counts again", async () => {
+  it("shows a failed count inside the dialog, and Try again counts again", async () => {
     const pending = heldListing();
     deleteWeekly();
     await act(async () => pending[0]!.reject(new Error("the listing timed out")));
@@ -627,7 +628,7 @@ describe("deleting a folder, while its files are counted (#1887)", () => {
     expect(within(dialog).getByTestId("delete-count-error").textContent).toContain("the listing timed out");
     expect(confirm()).toBeDisabled();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
     expect(within(dialog).getByTestId("delete-counting")).toBeTruthy();
     await act(async () => pending[1]!.resolve({ resources: [file("f-w38", "data/weekly", "w38.csv")], total: 1 }));
     expect(screen.queryByTestId("delete-count-error")).toBeNull();

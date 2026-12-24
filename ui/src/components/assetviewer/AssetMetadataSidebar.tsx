@@ -25,6 +25,8 @@ import { AssetMarksSidebar } from "@/components/assetmarks/AssetMarksSidebar";
 import type { RetentionMode } from "./AssetRetentionField";
 import type { MutationLike } from "./types";
 
+type RevertMutation = MutationLike<{ assetId: string; version: number }>;
+
 interface AssetMetadataSidebarProps {
   asset: Asset;
   editing: boolean;
@@ -56,6 +58,7 @@ interface AssetMetadataSidebarProps {
   }>;
   isOwner: boolean;
   isSharedEditor: boolean;
+  revertMutation?: RevertMutation;
   detailRows?: { label: string; value: ReactNode }[];
   /** Where the session that produced this asset opens, when the reader can. */
   sessionPath?: (sessionId: string) => string;
@@ -123,6 +126,7 @@ export function AssetMetadataSidebar({
   updateMutation,
   isOwner,
   isSharedEditor,
+  revertMutation,
   detailRows,
   sessionPath,
   resourcePath,
@@ -272,6 +276,7 @@ export function AssetMetadataSidebar({
             versions={versions}
             loading={versionsLoading ?? false}
             published={publishedFor(asset, isOwner, isSharedEditor)}
+            revertMutation={isOwner || isSharedEditor ? revertMutation : undefined}
             onNavigate={onNavigate}
           />
         </>
@@ -287,6 +292,7 @@ function Versions({
   versions,
   loading,
   published,
+  revertMutation,
   onNavigate,
 }: {
   asset: Asset;
@@ -295,6 +301,8 @@ function Versions({
   /** Readers are served the published version as the newest, so only the owner
    * and editors see it marked (#2510). */
   published?: number;
+  /** Makes an earlier version the current one; left out for a reader. */
+  revertMutation?: RevertMutation;
   onNavigate?: (path: string) => void;
 }) {
   const kept = versions ?? [];
@@ -310,6 +318,7 @@ function Versions({
         publishedVersion={published}
         approvals={approvals}
         onNavigate={onNavigate}
+        goBack={revertMutation && { run: (version) => new Promise((resolve, reject) => revertMutation.mutate({ assetId: asset.id, version }, { onSuccess: () => resolve(), onError: reject })) }}
       />
     </div>
   );

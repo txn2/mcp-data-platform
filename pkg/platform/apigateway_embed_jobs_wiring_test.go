@@ -256,7 +256,7 @@ func TestWireAPIGatewayEmbedJobsFromDB_WithCatalogStore(t *testing.T) {
 }
 
 // TestWireAPIGatewayEmbedJobsFromDB_ToolEnumeratorSeam is the end-to-end
-// integration test for the tool-enumeration seam (CLAUDE.md rule 5): it drives
+// integration test for the tool-enumeration seam: it drives
 // the real WireAPIGatewayEmbedJobsFromDB wiring against a live MCP server, then
 // reaches the tools source the assembled queue registered and enumerates it.
 // This proves platformToolEnumerator and the excluded search tool actually reach
@@ -309,7 +309,7 @@ func TestWireAPIGatewayEmbedJobsFromDB_ToolEnumeratorSeam(t *testing.T) {
 }
 
 // TestWireAPIGatewayEmbedJobsFromDB_ScriptIndexProducerSeam is the end-to-end
-// integration test for the managed-script index seam (CLAUDE.md rule 5). The
+// integration test for the managed-script index seam. The
 // producer is created inside the script tool layer, carried to the queue as one
 // element of Config.Producers, and bound only because the scripts consumer
 // registered. A unit test on either end would pass with the two never meeting;

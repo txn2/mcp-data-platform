@@ -100,8 +100,8 @@ export function heldNote(answer: CertificateCheck): string {
 }
 
 const MUTED = "text-muted-foreground";
-const RED = "text-red-700 dark:text-red-300";
-const AMBER = "text-amber-700 dark:text-amber-300";
+const RED = "text-destructive";
+const AMBER = "text-warn";
 
 // linesOf is what the cell says under its badge, each with its colour.
 function linesOf(c: Certificate | undefined, checking: boolean): { text: string; tone: string }[] {

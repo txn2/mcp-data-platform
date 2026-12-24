@@ -103,7 +103,7 @@ function PrepareBanner({ detail, onReview }: { detail: ApplicationDetail; onRevi
   const c = detail.prepare!;
   return (
     <div
-      className="flex flex-col gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-50"
+      className="flex flex-col gap-2 rounded-lg border border-primary bg-selected p-3 text-sm text-link"
       data-testid="prepare-banner"
     >
       <span>

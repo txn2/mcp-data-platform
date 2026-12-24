@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Fail when a structure table that may only shrink grew since the merge base (#3202, #3203).
 
-Three tables under test/structure/testdata record what the tree carries today:
+Tables under test/structure/testdata record what the tree carries today:
 
   import_ceilings.tsv     ordinary packages importing more than 15 others
   area_exceptions.tsv     imports that go against the order of the product areas
   suppression_counts.tsv  lint suppressions in production code, by linter
+
+and ui/eslint-suppressions.json what the portal's lint found when a rule was
+added and still finds, by rule (#3267): controls drawn by hand among them, and
+ui/e2e/screenshots/page-exceptions.json what the phone-width pass still allows a
+page that is not rebuilt yet (#3268).
 
 The tests in test/structure hold each table equal to the tree. That alone only
 records growth: a change that adds an import and edits the table passes, as
@@ -18,6 +23,7 @@ its first version and passes.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +34,9 @@ TABLES = "test/structure/testdata/"
 CEILINGS = TABLES + "import_ceilings.tsv"
 EXCEPTIONS = TABLES + "area_exceptions.tsv"
 SUPPRESSIONS = TABLES + "suppression_counts.tsv"
+UI_SUPPRESSIONS = "ui/eslint-suppressions.json"
+ONE_OFF = "local/no-one-off-control"
+PAGE_EXCEPTIONS = "ui/e2e/screenshots/page-exceptions.json"
 IMPORTS = TABLES + "allowed_internal_imports.txt"
 
 
@@ -109,7 +118,38 @@ def suppressions_grew(_base: str, old: str, new: str) -> list[str]:
     ]
 
 
-CHECKS = ((CEILINGS, ceilings_grew), (EXCEPTIONS, exceptions_grew), (SUPPRESSIONS, suppressions_grew))
+def by_rule(text: str) -> dict[str, dict[str, int]]:
+    """The portal's suppressed lint findings: rule, then file, then how many."""
+    found: dict[str, dict[str, int]] = {}
+    for file, rules in json.loads(text or "{}").items():
+        for rule, entry in rules.items():
+            found.setdefault(rule, {})[file] = entry["count"]
+    return found
+
+
+def ui_suppressions_grew(_base: str, old: str, new: str) -> list[str]:
+    """Compared by rule, so a file that moved keeps its findings. A rule the
+    merge base does not list was added by the branch, with what it found."""
+    before, found = by_rule(old), []
+    for rule, files in by_rule(new).items():
+        was, now = sum(before.get(rule, {}).values()), sum(files.values())
+        if rule not in before or now <= was:
+            continue
+        more = ", ".join(f for f, n in files.items() if n > before[rule].get(f, 0))
+        found.append(f"{rule}: {now} findings, {was} at the merge base ({more}). Fix what the lint reports; its message names the part to use.")
+    return found
+
+
+def page_exceptions_grew(_base: str, old: str, new: str) -> list[str]:
+    before = json.loads(old or "{}")
+    return [
+        f"{page}: {', '.join(more)}. Fix the page; what the phone-width pass found names the element."
+        for page, looks in json.loads(new or "{}").items()
+        if (more := [look for look in looks if look not in before.get(page, [])])
+    ]
+
+
+CHECKS = ((CEILINGS, ceilings_grew), (EXCEPTIONS, exceptions_grew), (SUPPRESSIONS, suppressions_grew), (UI_SUPPRESSIONS, ui_suppressions_grew), (PAGE_EXCEPTIONS, page_exceptions_grew))
 
 
 def main() -> int:
@@ -127,6 +167,10 @@ def main() -> int:
                 print(f"  {line}")
     if not failed:
         print("OK ratchet-check: no import ceiling, area exception or suppression count rose")
+    left = sum(by_rule(work_text(UI_SUPPRESSIONS)).get(ONE_OFF, {}).values())
+    print(f"  {left} controls and formats made in place are left in the portal")
+    pages = json.loads(work_text(PAGE_EXCEPTIONS) or "{}")
+    print(f"  {len(pages)} pages are still allowed {sum(map(len, pages.values()))} things a page of the new look has not")
     return int(failed)
 
 

@@ -1,25 +1,22 @@
 package appidentity
 
 import (
-	"html/template"
 	"net/http"
 	"net/url"
+
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 // view is one page a person sees on the application's address while signing
 // in or out: what happened, in a sentence, and where to go next.
 type view struct {
-	Host, Heading, Message, LinkText, Link, Note string
+	Host, Heading, Message, LinkText, Link string
 }
 
-var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Heading}}</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#f1f5f9;color:#0f172a}
-main{max-width:32rem;margin:12vh auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:1.5rem}
-h1{font-size:1.25rem;margin:0 0 .75rem}p{line-height:1.5}.host,.note{font-size:.8rem;color:#475569}a{color:#1d4ed8}</style>
-</head><body><main><p class="host">{{.Host}}</p><h1>{{.Heading}}</h1><p>{{.Message}}</p>
-{{if .Link}}<p><a href="{{.Link}}">{{.LinkText}}</a></p>{{end}}{{if .Note}}<p class="note">{{.Note}}</p>{{end}}</main></body></html>`))
+var viewPage = pageframe.New(`<h1>{{.Heading}}</h1>
+<p>{{.Message}}</p>
+{{if .Link}}<div class="actions"><a class="btn" href="{{.Link}}">{{.LinkText}}</a></div>{{end}}
+`)
 
 // pagePolicy lets the page draw itself and nothing else.
 const pagePolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -33,7 +30,7 @@ func page(w http.ResponseWriter, status int, v view) {
 	h.Set("Content-Security-Policy", pagePolicy)
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
-	_ = pageTemplate.Execute(w, v)
+	_ = viewPage.Execute(w, pageframe.Page{Title: v.Heading, Brand: pageframe.Brand{Name: v.Host}, Body: v})
 }
 
 func viewRefused(message string, t Target) view {

@@ -15,7 +15,7 @@ import { CollectionSection } from "./viewer/CollectionSection";
 import { CollectionViewerActions } from "./viewer/CollectionViewerActions";
 import { type ThumbSize } from "./viewer/thumbSize";
 import { useAuthStore } from "@/stores/auth";
-import { NoAccess } from "@/components/access/RequestAccessPanel";
+import { NoAccess } from "@/pages/gate/ItemNoAccess";
 import { RecordOpen } from "@/components/library/RecordOpen";
 import { MarkReadAbout } from "@/components/feedback/MarkReadAbout";
 import { StarButton } from "@/components/library/StarButton";
@@ -56,15 +56,7 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
     // A collection this reader cannot open offers a request to its owner
     // (#2090).
     return (
-      <NoAccess
-        type="collection"
-        id={collectionId}
-        notFound={
-          <EmptyState icon={FolderOpen}>
-            <p className="font-medium">Collection not found</p>
-          </EmptyState>
-        }
-      />
+      <NoAccess type="collection" id={collectionId} onNavigate={onNavigate} />
     );
   }
 

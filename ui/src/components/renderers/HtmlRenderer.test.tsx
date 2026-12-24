@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { HtmlRenderer } from "./HtmlRenderer";
 import { DocActionsContext, type DocAction } from "./docActions";
 import { useAuthStore } from "@/stores/auth";
@@ -76,21 +76,23 @@ describe("HtmlRenderer", () => {
     document.body.appendChild(slot);
     const { container, unmount } = render(<HtmlRenderer content={DECK} controlsSlot={slot} />);
     expect(slot.querySelector("button")).not.toBeNull();
-    expect(container.querySelector("button")).toBeNull();
+    // The slides are turned beside the frame. Present and Export PDF are the page's.
+    expect(within(slot).getByRole("button", { name: "Present" })).toBeInTheDocument();
+    expect(within(container).queryByRole("button", { name: "Present" })).toBeNull();
     unmount();
     slot.remove();
 
     const inline = render(<HtmlRenderer content={DECK} pdfUrl="/api/v1/portal/assets/a1/pdf" />);
     const buttons = inline.container.querySelectorAll("button");
-    expect(buttons.length).toBe(3);
+    expect([...buttons].map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Present", "Export PDF", "Previous slide", "Next slide", "All slides"]);
     // The controls come before the frame in the document, so a reader tabbing
     // through the page reaches them first.
     expect(buttons[0]!.compareDocumentPosition(presentedFrame(inline.container)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("offers Overview only for a document on the served runtime, and asks the runtime for it by message", () => {
+  it("offers All slides only for a document on the served runtime, and asks the runtime for it by message", () => {
     const { container, unmount } = render(<HtmlRenderer content={DASHBOARD} />);
-    expect(screen.queryByRole("button", { name: /overview/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All slides" })).toBeNull();
     unmount();
 
     const deck = render(<HtmlRenderer content={DECK} />);
@@ -98,10 +100,13 @@ describe("HtmlRenderer", () => {
     const postMessage = vi.spyOn(frame.contentWindow!, "postMessage");
     const focus = vi.spyOn(frame, "focus");
 
-    fireEvent.click(screen.getByRole("button", { name: /overview/i }));
+    fireEvent.click(screen.getByRole("button", { name: "All slides" }));
 
     expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ method: "toggleOverview", args: [] }), "*");
     expect(focus).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({ method: "next", args: [] }), "*");
     expect(container.querySelector("iframe")).toBeNull();
   });
 
@@ -234,7 +239,7 @@ describe("HtmlRenderer links (#2501)", () => {
 // #2601: on a phone the asset page takes the document's own controls as data,
 // for its More menu, and the renderer draws no buttons of its own.
 describe("HtmlRenderer handing its controls to the page", () => {
-  it("registers Present, Overview and Export PDF and renders none of them", () => {
+  it("registers Present, All slides and Export PDF and renders none of them", () => {
     enableFullscreen();
     const register = vi.fn();
     render(
@@ -243,8 +248,9 @@ describe("HtmlRenderer handing its controls to the page", () => {
       </DocActionsContext.Provider>,
     );
     const last = register.mock.calls[register.mock.calls.length - 1]![0] as DocAction[];
-    expect(last.map((a) => a.label)).toEqual(["Present", "Overview", "Export PDF"]);
+    expect(last.map((a) => a.label)).toEqual(["Present", "All slides", "Export PDF"]);
     expect(screen.queryByRole("button", { name: /present/i })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Slides" })).toBeNull();
     expect(screen.queryByRole("button", { name: /export pdf/i })).toBeNull();
   });
 

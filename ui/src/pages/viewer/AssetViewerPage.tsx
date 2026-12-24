@@ -1,10 +1,7 @@
 import { useState } from "react";
-import { FileQuestion } from "lucide-react";
 import { useAsset, useMarkReadAbout, useAssetContent, useUpdateAsset, useDeleteAsset, useUpdateAssetContent, useCopyAsset, useAssetVersions, useRevertVersion, useVersionContent } from "@/api/portal/hooks";
 import { AssetViewer } from "@/components/AssetViewer";
-import { NoAccess } from "@/components/access/RequestAccessPanel";
-import { EmptyState } from "@/components/patterns/EmptyState";
-import { Button } from "@/components/ui/button";
+import { NoAccess } from "@/pages/gate/ItemNoAccess";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { SharedPageLink } from "@/components/share/SharedPageLink";
 import { mySessionPath } from "@/pages/activity/routes";
@@ -59,15 +56,7 @@ export function AssetViewerPage({ assetId, onNavigate, onBack }: Props) {
   // An asset this reader cannot open offers a request to its owner (#2090).
   if (!isLoading && !asset) {
     return (
-      <NoAccess
-        type="asset"
-        id={assetId}
-        notFound={
-          <EmptyState icon={FileQuestion} action={<Button variant="outline" size="sm" onClick={onBack}>Back</Button>}>
-            <p className="font-medium">Asset not found</p>
-          </EmptyState>
-        }
-      />
+      <NoAccess type="asset" id={assetId} onNavigate={onNavigate} />
     );
   }
 
@@ -142,14 +131,11 @@ export function AssetViewerPage({ assetId, onNavigate, onBack }: Props) {
         // A phone's one-row toolbar takes Feedback as an icon with its count;
         // the shared page is an item of its More menu there (#2601).
         phoneToolbarExtra={
-          <>
-            <StarButton kind="asset" id={assetId} variant="icon" />
-            <FeedbackButton
-              target={{ type: "asset", id: assetId, version: asset?.current_version }}
-              canModerate={isOwner || sharePermission === "editor"}
-              compact
-            />
-          </>
+          <FeedbackButton
+            target={{ type: "asset", id: assetId, version: asset?.current_version }}
+            canModerate={isOwner || sharePermission === "editor"}
+            compact
+          />
         }
         // Status and Verify take a row of their own on a phone (#2502, #2503).
         phoneMarkControls={markControls}

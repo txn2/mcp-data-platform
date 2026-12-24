@@ -122,7 +122,7 @@ describe("AdminSettingsPage: loading and loaded states", () => {
     } as unknown as ReturnType<typeof useSMTPSettings>);
 
     render(<AdminSettingsPage route="/admin/settings" onNavigate={() => {}} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("smtp.example.com")).not.toBeInTheDocument();
   });
 
@@ -140,10 +140,10 @@ describe("AdminSettingsPage: loading and loaded states", () => {
     // a button showing the option's label, not a native select carrying the
     // stored value.
     expect(screen.getByRole("combobox", { name: /TLS mode/ })).toHaveTextContent("STARTTLS");
-    expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Last saved by admin@example.com/)).toBeInTheDocument();
   });
 
-  it("says the settings could not be loaded, offers Retry and no Save", () => {
+  it("says the settings could not be loaded, offers to try again and no Save", () => {
     const refetch = vi.fn();
     mockUseSMTPSettings.mockReturnValue({
       data: undefined,
@@ -154,7 +154,7 @@ describe("AdminSettingsPage: loading and loaded states", () => {
 
     render(<AdminSettingsPage route="/admin/settings" onNavigate={() => {}} />);
     expect(screen.getByText("These settings could not be loaded")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(refetch).toHaveBeenCalled();
   });
 });
@@ -241,7 +241,7 @@ describe("AdminSettingsPage: read-only file mode", () => {
 
     render(<AdminSettingsPage route="/admin/settings" onNavigate={() => {}} />);
 
-    expect(screen.getByText(/Configuration is read-only/)).toBeInTheDocument();
+    expect(screen.getByText("Nothing here can be changed.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Send test/ })).not.toBeInTheDocument();
   });

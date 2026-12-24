@@ -51,8 +51,8 @@ for (const scheme of ["light", "dark"] as const) {
 
     for (const [width, layout] of [
       [1440, "wide"],
-      [1280, "medium"],
-      [900, "narrow"],
+      [1100, "medium"],
+      [780, "narrow"],
     ] as const) {
       test(`at ${width}px every row is two lines, Environments and every arrow are on the card, nothing scrolls`, async ({ page }) => {
         await openAt(page, width);

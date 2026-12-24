@@ -200,17 +200,17 @@ function ProducedRow({
           <span className="truncate">{displayName(item)}</span>
           <Badge
             variant={item.created ? "default" : "secondary"}
-            className="shrink-0 text-[10px]"
+            className="shrink-0 text-xs"
           >
             {item.created ? "created" : "modified"}
           </Badge>
           {item.deleted && (
-            <Badge variant="muted" className="shrink-0 text-[10px]">
+            <Badge variant="muted" className="shrink-0 text-xs">
               deleted
             </Badge>
           )}
           {elsewhere && (
-            <Badge variant="outline" className="shrink-0 text-[10px]">
+            <Badge variant="outline" className="shrink-0 text-xs">
               owned by {item.owner_email}
             </Badge>
           )}

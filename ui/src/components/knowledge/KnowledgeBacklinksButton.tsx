@@ -46,7 +46,7 @@ export function KnowledgeBacklinksButton({
       {compact ? (
         <Button type="button" variant="outline" size="icon-sm" onClick={() => setOpen(true)} title={summary} aria-label={summary} className="relative">
           <BookOpen />
-          <span aria-hidden className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+          <span aria-hidden className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
             {pages.length}
           </span>
         </Button>
@@ -54,7 +54,7 @@ export function KnowledgeBacklinksButton({
         <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} title={summary}>
           <BookOpen />
           Referenced by
-          <Badge className="px-1.5 text-[11px]">{pages.length}</Badge>
+          <Badge className="px-1.5 text-xs">{pages.length}</Badge>
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>

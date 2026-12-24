@@ -63,7 +63,7 @@ describe("ConnectionAlertCard: loaded state", () => {
     expect(screen.getByDisplayValue("24")).toBeInTheDocument();
     expect(screen.getByText("platform-admin@example.com")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Last saved by admin@example.com/)).toBeInTheDocument();
     expect(screen.getByText(/email by their own settings for Connections\./)).toBeInTheDocument();
   });
 
@@ -76,10 +76,10 @@ describe("ConnectionAlertCard: loaded state", () => {
     } as unknown as ReturnType<typeof useConnectionAlert>);
 
     render(<ConnectionAlertCard isReadOnly={false} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 
-  it("says the settings could not be loaded, offers Retry and no Save", () => {
+  it("says the settings could not be loaded, offers to try again and no Save", () => {
     const refetch = vi.fn();
     mockUseAlert.mockReturnValue({
       data: undefined,
@@ -90,7 +90,7 @@ describe("ConnectionAlertCard: loaded state", () => {
 
     render(<ConnectionAlertCard isReadOnly={false} />);
     expect(screen.getByText("These settings could not be loaded")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(refetch).toHaveBeenCalled();
   });
 });

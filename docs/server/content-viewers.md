@@ -211,24 +211,24 @@ content type renders identically wherever it is opened.
 
 | Family | Types | Viewer | Editor |
 |---|---|---|---|
-| JSON | `application/json` | Collapsible tree with search across keys and values, match count and jump-to-match, JSONPath breadcrumb with copy-path and copy-value, type-aware values, and raw/formatted/tree views. Virtualized. | CodeMirror with JSON mode and a parse-error gutter |
-| JSON Lines | `application/x-ndjson` | A **Table \| Records** toggle. Table reads the file as the table an export is: the union of the records' keys as columns, in the order first seen, sortable and searchable, a nested value shown as one-line JSON and read in full in the row dialog. Records is one expandable row per record, each opening into the JSON viewer, for an event log whose records differ in shape. The file opens on Table when every line is an object of scalars or flat values and the records carry most of the columns, and on Records otherwise | CodeMirror |
-| Tabular | `text/csv`, `text/tab-separated-values` | Sortable, searchable table; a row opens its record in a dialog | CodeMirror |
-| Images | `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif`, ... | Zoom and pan, checkerboard backing for transparency, dimensions and size readout, fit/actual-size toggle | None |
-| SVG | `image/svg+xml` | Sanitized inline render | Source editor |
+| JSON | `application/json` | An **Outline** that opens and closes, with a search across names and values, a match count and the way to each match, the path of the chosen value with **Copy path** and **Copy value**, and **As written** for the text itself. Virtualized. | CodeMirror with JSON mode and a parse-error gutter |
+| JSON Lines | `application/x-ndjson` | A **Table \| Records** choice. Table reads the file as the table an export is: the union of the records' keys as columns, in the order first seen, sortable and searchable, a nested value shown as one-line JSON and read in full in the row dialog. Records is one expandable row per record, each opening into the JSON viewer, for an event log whose records differ in shape. The file opens on Table when every line is an object of scalars or flat values and the records carry most of the columns, and on Records otherwise | CodeMirror |
+| Tabular | `text/csv`, `text/tab-separated-values` | Sortable table, 200 rows at a time, with a search over every row; a row opens its record in a dialog. Title rows above the column names are named and left out of the headings, and **First row is the header** switches the headings off | CodeMirror |
+| Images | `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif`, ... | Smaller and larger, **Fit** and **Actual size**, dragging to move, checkerboard backing for transparency, dimensions and size | None |
+| SVG | `image/svg+xml` | Sanitized inline render, with the same size controls as an image | Source editor |
 | Graphviz graph | `text/vnd.graphviz` (`.dot`) | Laid out in the browser by Graphviz compiled to WebAssembly, with the engine the source's `layout=` names (dot by default). The drawing is cleaned before it is placed: links are unwrapped to their content, `<image>`, `<script>` and `<foreignObject>` are removed, and no `href` or `on*` attribute survives, so a node's `URL="javascript:..."` draws as a plain node. Graphviz's default black ink and white page take the reader's scheme; a color the source chose is kept. A share page has a **View DOT** toggle (#2303) | Source editor |
 | Vega-Lite chart | `application/vnd.vegalite+json` (`.vl.json`) | Drawn by Vega with expressions interpreted (`vega-interpreter`, `ast: true`), so the share page's policy needs no `'unsafe-eval'`. Every load goes through one gate: a link is never followed, and data or an image loads only from a declared reference, by its `/portal/refs/` path on the page's own origin; a spec that names anything else draws with a notice naming what was refused. Selections work, the embed's action menu is off, and the chart follows the reader's light or dark scheme. A share page has a **View Spec** toggle (#2296) | Source editor (JSON) |
 | D2 diagram | `text/vnd.d2` (`.d2`) | Rendered to SVG by the platform with D2's Go library and its dagre layout (`internal/d2render`), on request from the content route (`?render=svg`, `&theme=dark` for the dark drawing), bounded by source size, a 10-second timeout and two renders at once, and cached by source. D2's browser build loads its layout engine with `new Function` in a `blob:` worker, which the share page's policy forbids, so the server renders for every surface: the asset page, both kinds of share link, the tile and the PDF. The SVG is cleaned before it is placed: links are unwrapped, nothing that runs survives, a stylesheet or attribute naming an outside address loses it, and an `<image>` stays only when it names the reference route, pointed at the page's own origin. D2's logs are discarded, so a source never reaches the platform's. The drawing is the saved source's; an edit is drawn once saved. A share page has a **View D2** toggle (#2302) | Source editor |
 | Excalidraw scene | `application/vnd.excalidraw+json` (`.excalidraw`) | Drawn in the portal by Excalidraw (`@excalidraw/excalidraw`, lazy-loaded). A reader with edit access edits the scene where it is drawn, and the page's **Save** writes a new version through `PUT /api/v1/portal/assets/{id}/content`, held to the same save check, so history and diff read it like any asset; embedding a web page is refused in the editor. A viewer-only reader and every share see it read-only. The tile is the scene exported to SVG, light and dark. Excalidraw fetches its handwriting fonts from its CDN. A share page has a **View Scene** toggle (#2306) | Edited in place; source editor (JSON) |
-| Lottie animation | `application/vnd.lottie+json` (`.lottie.json`), and a dotLottie archive `application/zip+dotlottie` (`.lottie`, uploaded as a managed resource) | Played by `lottie-web`'s light build, which has no expression support, so no part of an animation is evaluated as script, with play, pause and a frame scrubber. An image is kept only when it is inline (a `data:` URL, or a file inside the archive turned into one); a font path is dropped. A dotLottie archive is unpacked in the browser (`fflate`), refused past 64 MiB expanded. The tile is the last frame. A Lottie JSON upload is detected by its top-level `fr`, `ip`, `op`, `layers` and `v`, and a zip uploaded under a `.lottie` name as a dotLottie archive (#2308) | Source editor (JSON); a dotLottie archive is not editable |
+| Lottie animation | `application/vnd.lottie+json` (`.lottie.json`), and a dotLottie archive `application/zip+dotlottie` (`.lottie`, uploaded as a managed resource) | Played by `lottie-web`'s light build, which has no expression support, so no part of an animation is evaluated as script, with play, pause and a position slider that says how many seconds in it is. An image is kept only when it is inline (a `data:` URL, or a file inside the archive turned into one); a font path is dropped. A dotLottie archive is unpacked in the browser (`fflate`), refused past 64 MiB expanded. The tile is the last frame. A Lottie JSON upload is detected by its top-level `fr`, `ip`, `op`, `layers` and `v`, and a zip uploaded under a `.lottie` name as a dotLottie archive (#2308) | Source editor (JSON); a dotLottie archive is not editable |
 | Audio | `audio/mpeg`, `audio/wav`, `audio/ogg`, `audio/mp4`, `audio/flac` | Native player with seek | None |
 | Video | `video/mp4`, `video/webm`, `video/ogg` | Native player with seek | None |
-| Parquet | `application/vnd.apache.parquet` | Read by byte range from the content URL, never whole (#1833) -- and the platform answers each of those ranges by reading that range from the store, not the object: a schema panel naming each column's Parquet type, whether it is nullable and the Trino type a registration declares it as (or why a registration refuses it); the file's row count, row groups, size, compression and writer; and the rows of one row group at a time, in the table the CSV viewer draws, with the download beside it | None |
-| PDF | `application/pdf` | PDF.js viewer over the content URL — page navigation, zoom, find and text selection — with a download fallback. NOT the browser's plugin: that honoured the document's `/OpenAction`, so a file exported with "print on open" raised the print dialog at its reader (#1783) | None |
-| Markup | `text/html`, `text/jsx`, `text/markdown` | Sandboxed / sanitized renderers; an HTML asset is framed as `srcdoc`, filling the page under the control row, with Present (fullscreen), Overview (a deck's grid of every slide, asked of the runtime by message) and Export PDF (a download of the document printed by the platform's renderer in its own colors, one page per slide for a deck at each slide's last build step, from `GET .../pdf` beside the content route, #1983) on that row, which is how a slide deck on the served reveal.js runtime is presented (#1767, #1769) | Source editor |
+| Parquet | `application/vnd.apache.parquet` | Read by byte range from the content URL, never whole (#1833) -- and the platform answers each of those ranges by reading that range from the store, not the object: **Rows**, in the table the CSV viewer draws, read as they are reached, with a search over the whole file or, for a large one, over the first rows it names; and **Columns**, with the file's row count, row groups, size, compression and writer, and each column's kind, its Parquet type, whether it can be empty and the Trino type a registration declares it as (or why a registration refuses it). The download is beside both | None |
+| PDF | `application/pdf` | PDF.js viewer over the content URL — a page number to type or step, zoom, find and text selection — with a download fallback. A document with a password asks for it; the password stays in the browser and is not saved. NOT the browser's plugin: that honoured the document's `/OpenAction`, so a file exported with "print on open" raised the print dialog at its reader (#1783) | None |
+| Markup | `text/html`, `text/jsx`, `text/markdown` | Sandboxed / sanitized renderers; an HTML asset is framed as `srcdoc`, filling the page under the control row, with Present (fullscreen) and Export PDF (a download of the document printed by the platform's renderer in its own colors, one page per slide for a deck at each slide's last build step, from `GET .../pdf` beside the content route, #1983) on that row, and for a deck Previous slide, Next slide and All slides (a grid of every slide, asked of the runtime by message) in a row over the frame, which is how a slide deck on the served reveal.js runtime is presented (#1767, #1769) | Source editor |
 | Structured text | `application/xml`, `application/yaml` | CodeMirror, read-only, with folding and a wrap toggle | CodeMirror |
 | Code and logs | `application/sql`, `text/x-python`, `text/javascript`, `text/plain` | CodeMirror, read-only, with line numbers and a wrap toggle | CodeMirror |
-| Excel workbook | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Its sheets, read from the content route's `?sheets=1` answer and never fetched whole (#2952): a tab per sheet in workbook order with its row count, a hidden sheet listed last and marked Hidden (a picker in place of the tabs on a phone); the sheet's rows 500 at a time in the table the CSV viewer draws, with search, sorting and the row dialog, numbered as the sheet numbers them and with Previous and Next between pages; values as Excel displays them; the header row the server guesses past title rows, which can be switched off for column letters; each cell comment in a Comments column of its row. An empty sheet says it holds no values, and a workbook that cannot be read (protected with a password, damaged, past a size limit) shows the reason. The download is always beside it | None |
+| Excel workbook | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Its sheets, read from the content route's `?sheets=1` answer and never fetched whole (#2952): a tab per sheet in workbook order with its row count, a hidden sheet listed last and marked Hidden (a picker in place of the tabs on a phone); the sheet's rows in the table the CSV viewer draws, with search, sorting and the row dialog, numbered as the sheet numbers them; values as Excel displays them; the header row the server guesses past title rows, which can be switched off for column letters; each cell comment in a Comments column of its row. An empty sheet says it holds no values, and a workbook that cannot be read (protected with a password, damaged, past a size limit) shows the reason. The download is always beside it | None |
 | Anything else | | Metadata card naming the type and size, with a download action | None |
 
 A workbook's sheets are read by the server, never handed to the browser whole
@@ -244,9 +244,10 @@ Media types are never edited: the platform stores audio, video and images, it
 does not transcode them.
 
 The source editor has a **Wrap** toggle, on from the start when the longest line
-is wider than the editor, and **Format** for HTML, JSON, JSX and JavaScript,
-YAML and Markdown (JSON Lines has none: reindenting it would no longer be one
-record per line). Format runs Prettier in the browser. Its core and plugins are
+is wider than the editor, and **Tidy up** for HTML, CSS, JSON, JSX and
+JavaScript, YAML, Markdown and scripts (JSON Lines has none: reindenting it
+would no longer be one record per line). For a script it only fixes spaces and
+tabs; for the rest it runs Prettier in the browser. Its core and plugins are
 chunks fetched on the first click, so they add nothing to the portal bundle or
 to the editor's own chunk. The result replaces the buffer as an unsaved edit,
 and nothing is stored until Save. HTML is formatted under Prettier's CSS
@@ -254,7 +255,7 @@ whitespace rules, so `<pre>` and `<textarea>` bodies and touching inline runs
 are kept as written. Prettier cannot see a page's own stylesheet, though, so
 before the result is accepted, both versions are laid out in an offscreen frame
 with scripts disabled and their rendered text compared. When the text differs,
-as it does for an element styled `white-space: pre`, Format refuses and leaves
+as it does for an element styled `white-space: pre`, Tidy up refuses and leaves
 the buffer as it was. Input that does not parse is refused the same way, with
 the parser's message and position.
 
@@ -316,8 +317,8 @@ over such a file serves null for those columns. The dialog distinguishes the two
 rather than drawing both as a blank.
 
 **The parser's own complaints are shown.** A file holding records that do not
-have the header's fields carries a note under the table saying how many end
-early and how many carry extra. The viewer used to read the parsed rows and
+have the header's fields carries a note over the table saying how many end
+early and how many carry extra, and the extra values are in the row dialog. The viewer used to read the parsed rows and
 discard the parse errors, so such a file looked complete here while a
 registration over it named the same records.
 
@@ -344,8 +345,9 @@ between 2 MB and 32 MB was never fetched and never refused, and the viewer
 waited on it forever.
 
 A content read that ends without a body, an error status or a dropped
-connection, shows **Could not load this file** with the status, a **Retry**
-button and the **Download** link, rather than the loading indicator.
+connection, shows **This file could not be loaded** with **Try again** and
+**Download**, and the status under the technical details, rather than the
+loading indicator.
 
 ![A CSV asset registered as a queryable table](../images/screenshots/light/user-asset-table-light.webp#only-light)![A CSV asset registered as a queryable table](../images/screenshots/dark/user-asset-table-dark.webp#only-dark)
 

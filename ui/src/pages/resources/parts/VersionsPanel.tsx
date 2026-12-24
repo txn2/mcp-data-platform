@@ -108,7 +108,7 @@ function VersionRow({
         </p>
       )}
       {truncationOf(v.metadata) && (
-        <p className="text-amber-800 dark:text-amber-300" data-testid={`resource-version-incomplete-${v.version}`}>
+        <p className="text-warn" data-testid={`resource-version-incomplete-${v.version}`}>
           {truncationLabel(truncationOf(v.metadata))}
         </p>
       )}

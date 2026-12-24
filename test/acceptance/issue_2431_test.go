@@ -30,18 +30,19 @@ import (
 
 const issue2431Purpose = "Acceptance #2431: an embedded form in a tile and a PDF."
 
-// The card's colors (internal/endpoint/epform/card.go): its background and
-// the button's accent, in each scheme.
+// The card's colors: the portal's --card and --primary (ui/src/theme.css), in
+// each scheme.
 var (
 	issue2431LightBG     = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-	issue2431LightAccent = color.RGBA{R: 0x25, G: 0x63, B: 0xeb, A: 0xff}
-	issue2431DarkBG      = color.RGBA{R: 0x11, G: 0x18, B: 0x27, A: 0xff}
-	issue2431DarkAccent  = color.RGBA{R: 0x60, G: 0xa5, B: 0xfa, A: 0xff}
+	issue2431LightAccent = color.RGBA{R: 0x0a, G: 0x74, B: 0x89, A: 0xff}
+	issue2431DarkBG      = color.RGBA{R: 0x1b, G: 0x1f, B: 0x25, A: 0xff}
+	issue2431DarkAccent  = color.RGBA{R: 0x3d, G: 0xb6, B: 0xc9, A: 0xff}
 )
 
-// issue2431Accent matches the light accent as a PDF fill: 0x25 0x63 0xeb as
-// fractions of 255, written by Chrome without the leading zero.
-var issue2431Accent = regexp.MustCompile(`0?\.145\d* 0?\.388\d* 0?\.92[12]\d* (rg|sc|scn)`)
+// issue2431Accent matches the light accent as a PDF fill. Chrome writes the
+// color as the theme computes it, not rounded to 255ths, and without the
+// leading zero.
+var issue2431Accent = regexp.MustCompile(`0?\.(039|040)\d* 0?\.(454|455)\d* 0?\.(536|537)\d* (rg|sc|scn)`)
 
 // saveFormAsset2431 saves an asset of contentType whose whole page is the
 // form's frame, and returns its id.

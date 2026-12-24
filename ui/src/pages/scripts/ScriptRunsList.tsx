@@ -222,7 +222,7 @@ function RunRow({
           <LookedAtBadge run={run} />
         </span>
         {run.error && (
-          <div className="mt-1 text-xs break-words whitespace-pre-wrap text-red-700 dark:text-red-300">
+          <div className="mt-1 text-xs break-words whitespace-pre-wrap text-destructive">
             {run.error}
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { AssetsTabs } from "@/components/AssetsTabs";
 import { Button } from "@/components/ui/button";
 import { useDeprecateAsset, useTrashAsset, useUnused, type UnusedItem } from "@/api/portal/hooks/library";
@@ -58,7 +59,7 @@ export function UnusedPage({ onNavigate }: Props) {
       <AssetsTabs active="unused" onNavigate={onNavigate} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">Unused</h1>
+          <PageTitle>Unused</PageTitle>
           <p className="text-sm text-muted-foreground">
             Your assets nobody has opened in the period. Low use can also mean an asset is hard to find.
           </p>

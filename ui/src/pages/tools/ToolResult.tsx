@@ -112,7 +112,7 @@ function BlockLabel({ className, children }: { className?: string; children: Rea
   return (
     <p
       className={cn(
-        "mb-1.5 text-[11px] font-medium tracking-wide uppercase text-muted-foreground",
+        "mb-1.5 text-xs font-medium tracking-wide uppercase text-muted-foreground",
         className,
       )}
     >

@@ -166,7 +166,7 @@ function Owner({ email, withAddress }: { email: string; withAddress: boolean }) 
       role="img"
       aria-label={email}
       title={email}
-      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground"
+      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
     >
       {initials(email)}
     </span>
@@ -220,7 +220,7 @@ function Marked({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <mark className="rounded-sm bg-yellow-100 text-inherit dark:bg-yellow-900">{text.slice(at, at + q.length)}</mark>
+      <mark className="rounded-sm bg-warn-surface text-inherit">{text.slice(at, at + q.length)}</mark>
       {text.slice(at + q.length)}
     </>
   );

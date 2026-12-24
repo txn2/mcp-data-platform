@@ -454,7 +454,7 @@ describe("ScriptDetailPage: the details", () => {
   it("orders the sections for the person debugging the script", () => {
     renderPage();
     const sections = screen
-      .getAllByRole("heading", { level: 3 })
+      .getAllByRole("heading", { level: 2 })
       .map((h) => h.textContent);
     expect(sections).toEqual([
       "Details",
@@ -599,7 +599,7 @@ describe("ScriptDetailPage: what an owner may read", () => {
     renderPage();
 
     expect(screen.getByRole("button", { name: "Delete script" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Delete" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Delete" })).toBeInTheDocument();
   });
 
   // The state a script carries between runs is read with its runs (#1537): the
@@ -657,7 +657,7 @@ describe("ScriptDetailPage: what an owner may read", () => {
     // It comes after everything the owner reads and does (#1406), and before
     // the delete, which is last on the page for every reader (#1575).
     expect(
-      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
     ).toEqual([
       "Details",
       "Handlers",
@@ -1058,7 +1058,7 @@ describe("ScriptDetailPage: a library", () => {
   it("carries no schedule, runs, outputs, state or run access, and says who loads it", () => {
     renderLibrary();
 
-    const sections = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const sections = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(sections).toEqual(["Details", "About", "Used by", "Delete"]);
   });
 

@@ -1,130 +1,139 @@
-import { ReactNode, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
 import { Button } from "@/components/ui/button";
-import { AlertCircle, AlertTriangle } from "lucide-react";
+import { Sheet } from "@/components/ui/sheet";
+import { TextField } from "@/components/ui/text-field";
+import { hasOwnBox, sayDoing, typedRight, wordToType } from "@/lib/question";
+import { sayCount } from "@/lib/values";
+
+const FIRST = 5;
 
 export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Names the thing: Delete “Store reports”? `nameInTitle` writes the name. */
   title: string;
+  /** What happens, and whether it can be brought back. */
   description?: ReactNode;
+  /** Repeats the action: "Delete collection". */
   confirmLabel?: string;
   cancelLabel?: string;
+  /** What the button says while it runs, when the label's first word does not give it. */
+  busyLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  /** Why the last try failed, and what is still true. */
   error?: ReactNode;
-  onConfirm: () => void | Promise<void>;
+  /** The name of the thing. One too long for a title gets a box of its own. */
+  name?: string;
+  /** What else it touches, by name. */
+  affected?: { label: string; items: string[] };
+  /** Gone for good, with something in it: `name` is typed before the button works. */
+  typeName?: boolean;
+  /** It cannot be done now. The description says why and what to do, and there is no button for it. */
+  blocked?: boolean;
+  /** A third answer, for a question with two ways to go on. */
+  other?: { label: string; onPress: () => void };
+  /** A promise that is refused keeps the question open and says why. */
+  onConfirm?: () => void | Promise<void>;
 }
 
-// ConfirmDialog replaces window.confirm with a real Radix-backed modal.
-// Use destructive=true for delete-style actions to surface the
-// warning icon and a red confirm button.
-//
-// Contract: onConfirm may be async. The dialog disables Escape and
-// overlay-click while a confirm is in flight (either driven by the
-// caller's `loading` prop or by the dialog's own internal busy
-// state), so an operator can't dismiss the dialog mid-mutation.
-// Failures thrown from onConfirm are caught and logged; callers
-// surface the message via the `error` prop which renders inline
-// above the action buttons so the operator sees it while the
-// dialog is still open (a parent-banner error would be invisible
-// behind the Radix overlay).
-export function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
-  destructive = false,
-  loading = false,
-  error,
-  onConfirm,
-}: ConfirmDialogProps) {
-  const [busy, setBusy] = useState(false);
-  const inFlight = busy || loading;
+/** The first few by name, and the rest one press away. */
+function Affected({ label, items }: { label: string; items: string[] }) {
+  const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const more = items.length > FIRST;
+  const showAll = () => {
+    setAll(true);
+    list.current?.focus();
+  };
+  return (
+    <div className="grid min-w-0 justify-items-start gap-1.5 text-foreground">
+      <span className="font-semibold">{label}{more && ` (${sayCount(items.length)})`}</span>
+      <ul ref={list} tabIndex={0} aria-label={label} className="max-h-45 w-full overflow-y-auto rounded-md border px-2.5 py-1">
+        {(all ? items : items.slice(0, FIRST)).map((item, i) => <li key={`${i}-${item}`} className="truncate py-1" title={item}>{item}</li>)}
+      </ul>
+      {more && !all && <Button type="button" variant="link" className="px-0" onClick={showAll}>Show all {sayCount(items.length)}</Button>}
+    </div>
+  );
+}
 
-  const handleConfirm = async () => {
-    if (inFlight) return;
+/** Runs what was confirmed once at a time, and keeps what a refused promise said. */
+function useRun(open: boolean, loading: boolean, onConfirm: ConfirmDialogProps["onConfirm"]) {
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState("");
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    if (open) return;
+    setRefused("");
+    setTyped("");
+  }, [open]);
+  const running = busy || loading;
+  const run = async () => {
+    if (running || !onConfirm) return;
     setBusy(true);
+    setRefused("");
     try {
       await onConfirm();
     } catch (err) {
-      // Caller owns error surfacing; log so the rejection isn't silent.
-      console.error("ConfirmDialog onConfirm rejected:", err);
+      setRefused(err instanceof Error && err.message ? err.message : "That did not work.");
     } finally {
       setBusy(false);
     }
   };
+  return { running, refused, run, typed, setTyped };
+}
 
-  const blockCloseWhileBusy = (e: Event) => {
-    if (inFlight) e.preventDefault();
-  };
-
+/**
+ * The one question asked before something is done that matters. The title names
+ * the thing, the button repeats the action, and the cursor starts on the answer
+ * that changes nothing. It stays while the work runs, so the result is seen,
+ * and a failure is said in it with a way to try again.
+ */
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = "Confirm", cancelLabel, busyLabel, destructive = false, loading = false, error, name, affected, typeName = false, blocked = false, other, onConfirm }: ConfirmDialogProps) {
+  const { running, refused, run, typed, setTyped } = useRun(open, loading, onConfirm);
+  const safe = useRef<HTMLButtonElement>(null);
+  const failure = running ? null : error || refused;
+  const waits = typeName && !typedRight(typed, name ?? "");
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-w-md"
-        // No corner dismiss: every other way out of this dialog is refused
-        // while a confirm is in flight, and Radix's Close would not be, so an
-        // operator could abandon the dialog mid-mutation through that one gap.
-        showCloseButton={false}
-        aria-describedby={description ? "confirm-description" : undefined}
-        onEscapeKeyDown={blockCloseWhileBusy}
-        onPointerDownOutside={blockCloseWhileBusy}
-        onInteractOutside={blockCloseWhileBusy}
-      >
-        <DialogHeader className="flex-row items-start gap-3 text-left sm:text-left">
-          {destructive && (
-            <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-destructive"
-              aria-hidden
-            />
-          )}
-          <div className="min-w-0 flex-1">
-            <DialogTitle>{title}</DialogTitle>
-            {description && (
-              <DialogDescription id="confirm-description" className="mt-1">
-                {description}
-              </DialogDescription>
-            )}
-          </div>
-        </DialogHeader>
-
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertDescription className="break-words">{error}</AlertDescription>
-          </Alert>
-        )}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={inFlight}
-          >
-            {cancelLabel}
+    <Sheet
+      kind="question"
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title={title}
+      busy={running}
+      safe={safe}
+      failure={failure}
+      onSubmit={blocked ? undefined : () => void run()}
+      footer={
+        <>
+          <Button ref={safe} type="button" variant="outline" className="max-md:order-last" disabled={running} onClick={() => onOpenChange(false)}>
+            {cancelLabel ?? (blocked ? "Close" : "Cancel")}
           </Button>
-          <Button
-            type="button"
-            variant={destructive ? "destructive" : "default"}
-            onClick={handleConfirm}
-            disabled={inFlight}
-          >
-            {inFlight ? "Working…" : confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          {other && <Button type="button" variant="outline" disabled={running} onClick={other.onPress}>{other.label}</Button>}
+          {!blocked && <Act destructive={destructive} running={running} failed={Boolean(failure)} off={waits} label={confirmLabel} doing={busyLabel ?? sayDoing(confirmLabel)} />}
+        </>
+      }
+    >
+      {hasOwnBox(name) && <p className="rounded-md border px-2.5 py-2 text-foreground">{name}</p>}
+      {description && <div>{description}</div>}
+      {affected && affected.items.length > 0 && <Affected {...affected} />}
+      {typeName && name !== undefined && <TextField label={`To go on, type “${wordToType(name)}”`} required value={typed} onChange={(v) => { if (!running) setTyped(v); }} />}
+    </Sheet>
+  );
+}
+
+function Act({ destructive, running, failed, off, label, doing }: { destructive: boolean; running: boolean; failed: boolean; off: boolean; label: string; doing: string }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const ran = useRef(false);
+  // The buttons were off while it ran, so the cursor comes back to this one.
+  useEffect(() => {
+    if (ran.current && !running && failed) button.current?.focus();
+    ran.current = running;
+  }, [running, failed]);
+  return (
+    <Button ref={button} type="submit" variant={destructive ? "destructive" : "default"} busy={running && doing} disabled={running || off}>
+      {failed ? "Try again" : label}
+    </Button>
   );
 }

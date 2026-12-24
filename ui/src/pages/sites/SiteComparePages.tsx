@@ -152,8 +152,8 @@ function PageRow({ page: p, size, onView }: { page: PageChange; size: string; on
       </div>
       {p.excerpt && (
         <div className="overflow-hidden rounded border font-mono text-xs">
-          <Lines lines={p.excerpt.from} sign="−" label="Before" className="bg-red-500/10 text-red-700 dark:text-red-300" />
-          <Lines lines={p.excerpt.to} sign="+" label="After" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" />
+          <Lines lines={p.excerpt.from} sign="−" label="Before" className="bg-error-surface text-destructive" />
+          <Lines lines={p.excerpt.to} sign="+" label="After" className="bg-muted text-ok" />
         </div>
       )}
       {p.note && <p className="text-xs text-muted-foreground">{p.note}</p>}

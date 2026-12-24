@@ -151,7 +151,7 @@ export function WorkWithin({ view, query, onNavigate }: { view: ProjectView; que
             type="button"
             aria-pressed={kind === k}
             onClick={() => setKind(k)}
-            className={`rounded-full border px-2.5 py-0.5 text-xs ${kind === k ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"}`}
+            className={`rounded-full border px-2.5 py-0.5 text-xs ${kind === k ? "border-primary bg-selected text-link" : "text-muted-foreground"}`}
           >
             {k === "all" ? "All" : KIND_LABEL[k as keyof typeof KIND_LABEL]} {k === "all" ? all.length : all.filter((it) => it.kind === k).length}
           </button>

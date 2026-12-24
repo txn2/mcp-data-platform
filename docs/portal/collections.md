@@ -45,7 +45,7 @@ Click any asset card to open it in the asset viewer:
 Collections use the same sharing system as individual assets:
 
 - **Links**: time-limited token URL, opening for signed-in users or, by explicit choice, for anyone
-- **User shares**: share with specific email addresses, restricted to that recipient, with Viewer or Editor permission. The email field suggests known teammates as you type (name + email, with an "Invited" badge for people an admin pre-added who have not signed in yet); you can still type any email that is not in the directory
+- **User shares**: share with specific email addresses, restricted to that recipient, with Viewer or Editor permission. The box suggests personas and known teammates as you type, and says which of them have not signed in yet; an email address that is not in the directory can be invited as a guest
 - **Share management**: view active shares with their access mode, copy links, revoke access
 
 Each person or persona holds one share of a collection (#3187). Sharing again with somebody who has access changes what they can do instead of adding a second share, and they are told only when it lets them edit. Removing somebody says what still lets them open the collection: a persona they are in, or a link.

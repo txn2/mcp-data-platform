@@ -107,9 +107,9 @@ test("access panel: the portal grants and revokes with the email out of the path
   const accessPath = `/api/v1/portal/sites/${site}/access`;
 
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("SITE_ACCESS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   // The key is kept for this tab only once it has been validated.
   await expect(key).toHaveCount(0);
   await page.goto(`/portal/sites/${site}/access`);
@@ -120,6 +120,9 @@ test("access panel: the portal grants and revokes with the email out of the path
   await box.fill(email);
   await expect(dialog.getByRole("option", { name: new RegExp(email.replace(/[.+]/g, "\\$&")) })).toBeVisible();
   await box.press("Enter");
+  // The list stays open for the next person. Escape closes the list alone.
+  await box.press("Escape");
+  await expect(dialog).toBeVisible();
   const dev = dialog.getByRole("checkbox", { name: "dev" });
   if (!(await dev.isChecked())) await dev.check();
   const put = page.waitForRequest((r) => r.method() === "PUT" && new URL(r.url()).pathname === accessPath);

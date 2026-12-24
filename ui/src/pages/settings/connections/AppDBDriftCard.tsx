@@ -37,7 +37,7 @@ function Differences({ diffs }: { diffs: AppDBDifference[] }) {
           <span className="text-muted-foreground">{d.kind}</span>{" "}
           <span className="font-mono">{d.object}</span>
           {d.change === "changed" && (
-            <div className="ml-4 font-mono text-[11px] text-muted-foreground">
+            <div className="ml-4 font-mono text-xs text-muted-foreground">
               <div>live: {d.live}</div>
               <div>migrations: {d.expected}</div>
             </div>

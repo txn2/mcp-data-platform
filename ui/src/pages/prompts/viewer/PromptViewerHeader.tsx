@@ -128,7 +128,7 @@ function ViewActions({
   return (
     <>
       <Button variant="outline" size="sm" onClick={onCopyContent} title="Copy prompt content">
-        {copied ? <Check className="text-emerald-500" /> : <Copy />}
+        {copied ? <Check className="text-ok" /> : <Copy />}
         {copied ? "Copied" : "Copy"}
       </Button>
       <FeedbackButton target={{ type: "prompt", id: prompt.id }} canModerate={isOwner} />
@@ -155,7 +155,7 @@ function ViewActions({
           size="sm"
           onClick={onRequestPromotion}
           title="Request an admin promote this prompt to a shared scope"
-          className="border-amber-500/30 text-amber-600 hover:bg-amber-500/10 dark:text-amber-300"
+          className="border-warn text-warn hover:bg-warn-surface"
         >
           <ArrowUpCircle /> Request Promotion
         </Button>

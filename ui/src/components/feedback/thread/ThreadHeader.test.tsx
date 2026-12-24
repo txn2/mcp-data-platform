@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { Thread } from "@/api/portal/types";
 
 let external = false;
+const mutate = vi.fn();
 vi.mock("@/api/portal/hooks", () => ({
-  useUpdateThread: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateThread: () => ({ mutate, isPending: false, isError: false }),
 }));
 vi.mock("@/hooks/usePortalAccess", () => ({
   usePortalAccess: () => ({ external }),
@@ -13,59 +14,68 @@ vi.mock("@/hooks/usePortalAccess", () => ({
 import { ThreadHeader } from "./ThreadHeader";
 
 const thread = { id: "t1", kind: "correction", status: "open", visibility: "internal" } as Thread;
-const show = (mayModerate: boolean) =>
-  render(<ThreadHeader thread={thread} mayModerate={mayModerate} deleting={false} onBack={vi.fn()} onDelete={vi.fn()} />);
+type Over = Partial<Parameters<typeof ThreadHeader>[0]>;
+const show = (over: Over = {}) => render(<ThreadHeader thread={thread} mayModerate onBack={vi.fn()} onDelete={vi.fn<() => void>()} {...over} />);
+const openMore = () => fireEvent.pointerDown(screen.getByRole("button", { name: "More for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+const item = (name: RegExp) => screen.queryByRole("menuitem", { name });
 
 beforeEach(() => {
   external = false;
+  mutate.mockReset();
 });
 
 describe("ThreadHeader", () => {
-  it("shows a moderator the visibility once, as the labelled choice", () => {
-    show(true);
-    expect(screen.getByRole("radiogroup", { name: "Visibility" })).toBeTruthy();
-    expect(screen.getAllByText("Internal")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Delete thread" })).toBeTruthy();
+  it("names the kind and says where it stands", () => {
+    show();
+    expect(screen.getByRole("heading", { name: "Correction" })).toBeInTheDocument();
+    expect(screen.getByText("Open")).toBeInTheDocument();
   });
 
-  it("shows someone who cannot change it the badge and no choice", () => {
-    show(false);
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.getAllByText("Internal")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Delete thread" })).toBeNull();
+  it("asks before visitors can read a thread, and does not ask to hide it again", () => {
+    const { unmount } = show({ messages: 4 });
+    openMore();
+    fireEvent.click(item(/Let visitors see it/)!);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Anyone with a link to this item can read all 4 messages");
+    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Let visitors see it" }));
+    expect(mutate).toHaveBeenCalledWith({ id: "t1", visibility: "shared" }, expect.anything());
+    unmount();
+    show({ thread: { ...thread, visibility: "shared" } });
+    openMore();
+    fireEvent.click(item(/Hide from visitors/)!);
+    expect(mutate).toHaveBeenLastCalledWith({ id: "t1", visibility: "internal" }, expect.anything());
   });
 
-  it("shows an external moderator the badge and no choice", () => {
+  it("says whether it must be closed, and deletes, from the menu", () => {
+    const onDelete = vi.fn<() => void>();
+    show({ onDelete });
+    openMore();
+    fireEvent.click(item(/It must be closed/)!);
+    expect(mutate).toHaveBeenCalledWith({ id: "t1", requires_resolution: true }, expect.anything());
+    openMore();
+    fireEvent.click(item(/Delete/)!);
+    expect(onDelete).toHaveBeenCalled();
+  });
+
+  it("offers an external moderator no choice of who sees it", () => {
     external = true;
-    show(true);
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.getAllByText("Internal")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Delete thread" })).toBeTruthy();
-  });
-});
-
-// #2705: on a phone's sheet the thread's row is the panel's header, with
-// Visibility and Delete in More, the sheet's size button and close.
-describe("ThreadHeader on a phone's sheet", () => {
-  const sheet = { size: "default" as const, setSize: vi.fn() };
-  const showSheet = (mayModerate: boolean) =>
-    render(
-      <ThreadHeader thread={thread} mayModerate={mayModerate} deleting={false} onBack={vi.fn()} onDelete={vi.fn()} sheet={sheet} onClose={vi.fn()} />,
-    );
-
-  it("is one row with More, the size button and close, and no visibility row", () => {
-    showSheet(true);
-    expect(screen.getByTestId("thread-sheet-row")).toBeTruthy();
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete thread" })).toBeNull();
-    expect(screen.getByRole("button", { name: "More for this thread" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Make the feedback sheet bigger" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Close feedback" })).toBeTruthy();
+    show();
+    openMore();
+    expect(item(/visitors/)).toBeNull();
+    expect(item(/Delete/)).toBeInTheDocument();
   });
 
-  it("offers no More to someone who may not moderate, and shows the visibility badge", () => {
-    showSheet(false);
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
-    expect(screen.getAllByText("Internal")).toHaveLength(1);
+  it("offers no menu to someone who only reads", () => {
+    show({ mayModerate: false, onDelete: undefined });
+    expect(screen.queryByRole("button", { name: "More for this thread" })).toBeNull();
+  });
+
+  // #2705: on a phone's sheet the row also closes the panel. The handle above
+  // it changes the size.
+  it("closes the panel from a sheet", () => {
+    const onClose = vi.fn();
+    show({ sheet: { size: "full", setSize: vi.fn() }, onClose });
+    fireEvent.click(screen.getByRole("button", { name: "Close feedback" }));
+    expect(onClose).toHaveBeenCalled();
   });
 });

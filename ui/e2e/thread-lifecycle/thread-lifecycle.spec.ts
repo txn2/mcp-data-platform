@@ -17,9 +17,9 @@ function env(name: string): string {
 
 async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("THREAD_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -36,13 +36,17 @@ test.beforeEach(async ({ page }) => {
 
 test("the owner asks the author to validate from the thread", async ({ page }) => {
   await openAssetFeedback(page);
-  await page.getByTestId("feedback-panel").getByRole("button", { name: new RegExp(env("THREAD_BODY")) }).click();
+  const panel = page.getByTestId("feedback-panel");
+  // The panel opens on Open; the thread is resolved.
+  await panel.getByText(/^Closed/).click();
+  await panel.getByRole("button", { name: new RegExp(env("THREAD_BODY")) }).click();
   const asked = page.waitForResponse(
     (r) => r.url().endsWith(`/api/v1/portal/threads/${env("THREAD_ID")}/validation-request`) && r.ok(),
   );
-  await page.getByRole("button", { name: `Ask ${env("THREAD_AUTHOR")} to validate` }).click();
+  await page.getByRole("button", { name: "More for this thread" }).click();
+  await page.getByRole("menuitem", { name: /^Ask if it is fixed/ }).click();
   await asked;
-  await expect(page.getByTestId("validation-waiting")).toContainText(`Waiting for ${env("THREAD_AUTHOR")} to validate`);
+  await expect(page.getByTestId("validation-waiting")).toContainText(/^Waiting for .+ to say if it is fixed/);
 });
 
 test("the author validates from Waiting on you", async ({ page }) => {
@@ -56,13 +60,13 @@ test("the author validates from Waiting on you", async ({ page }) => {
 test("the sign-off shows where the asset's threads are listed", async ({ page }) => {
   await openAssetFeedback(page);
   const panel = page.getByTestId("feedback-panel");
-  await expect(panel.getByText("Signed off by 2 of 5")).toBeVisible();
+  await expect(panel.getByText("2 of 5 people have approved this.")).toBeVisible();
   await expect(panel.getByText("The owner and the 4 people it is shared with.", { exact: false })).toBeVisible();
   // An item shared with nobody has no sign-off: its owner alone is not one.
   await page.goto(`/portal/assets/${env("THREAD_UNSHARED")}`);
   await page.getByRole("button", { name: /^Feedback/ }).click();
   await expect(page.getByTestId("feedback-panel")).toBeVisible();
-  await expect(page.getByTestId("feedback-panel").getByText(/Signed off by/)).toHaveCount(0);
+  await expect(page.getByTestId("feedback-panel").getByText(/people have approved this/)).toHaveCount(0);
 });
 
 test("a knowledge page's thread is in Recent", async ({ page }) => {

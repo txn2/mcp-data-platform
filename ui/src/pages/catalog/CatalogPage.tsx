@@ -56,16 +56,9 @@ export function CatalogPage({ initialTab }: { initialTab?: string }) {
   );
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-4">
-      <TabsList
-        variant="line"
-        className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 border-b p-0"
-      >
+      <TabsList>
         {TABS.map((t) => (
-          <TabsTrigger
-            key={t.key}
-            value={t.key}
-            className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-          >
+          <TabsTrigger key={t.key} value={t.key}>
             {t.label}
           </TabsTrigger>
         ))}

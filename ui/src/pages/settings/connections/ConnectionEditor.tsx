@@ -101,7 +101,7 @@ export function ConnectionEditor({
             // Save confirmation is a transient success state on the button
             // itself, so the confirmation lands where the click did.
             className={cn(
-              saveSuccess && "bg-emerald-600 text-white hover:bg-emerald-600",
+              saveSuccess && "bg-ok text-white hover:bg-ok",
             )}
           >
             {saveSuccess ? (
@@ -229,6 +229,7 @@ export function ConnectionEditor({
         <div className="space-y-1.5">
           <Label className="text-xs">Description</Label>
           <MarkdownEditor
+            label="Description"
             value={description}
             onChange={setDescription}
             minHeight="160px"

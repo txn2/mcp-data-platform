@@ -55,7 +55,7 @@ export function SectionIndex({ active }: { active: SectionID | null }) {
       {SECTION_GROUPS.map((group, i) => (
         <div key={group.label ?? i}>
           {group.label && (
-            <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {group.label}
             </p>
           )}
