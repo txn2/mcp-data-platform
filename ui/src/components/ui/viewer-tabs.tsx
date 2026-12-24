@@ -29,7 +29,8 @@ export function ViewerTabs({ label, tabs, value, onChange, focus = false }: {
 }) {
   const phone = useIsMobile();
   const chosen = React.useRef<HTMLButtonElement>(null);
-  React.useEffect(() => {
+  // With the drawing itself: a key pressed before the cursor is back would be lost.
+  React.useLayoutEffect(() => {
     if (!focus) return;
     chosen.current?.focus();
     chosen.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });

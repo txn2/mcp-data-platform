@@ -74,6 +74,20 @@ const requests = (page: Page) => page.evaluate(() => (window as unknown as { __d
 const clickAnyway = (l: Locator) => l.dispatchEvent("click");
 
 /**
+ * Measures in the page how long after the latest click a control is disabled,
+ * so the time a slow machine takes to make the click is not counted.
+ */
+const timeClicks = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { __took?: number };
+  let clicked = 0;
+  document.addEventListener("click", () => { clicked = performance.now(); w.__took = undefined; }, true);
+  new MutationObserver((changes) => {
+    const off = (n: Node) => n instanceof Element && n.matches('[aria-disabled="true"], [disabled]');
+    if (clicked && w.__took === undefined && changes.some((c) => off(c.target) || [...c.addedNodes].some(off))) w.__took = performance.now() - clicked;
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "disabled"] });
+});
+
+/**
  * Runs a gated four-piece download through control: disabled within 500 ms of
  * the click, its card rising piece by piece, a second click starting nothing,
  * and the file saved, the control back to Download and the card saying so at
@@ -81,10 +95,10 @@ const clickAnyway = (l: Locator) => l.dispatchEvent("click");
  */
 async function downloadsWithProgress(page: Page, control: Locator, start: () => Promise<void>): Promise<void> {
   const saved = page.waitForEvent("download");
-  const clicked = Date.now();
+  await timeClicks(page);
   await start();
-  await expect(control).toBeDisabled({ timeout: 500 });
-  expect(Date.now() - clicked).toBeLessThan(1500);
+  await expect(control).toBeDisabled();
+  expect(await page.evaluate(() => (window as unknown as { __took?: number }).__took)).toBeLessThan(500);
   const card = page.getByTestId("download-status");
   await expect(card).toContainText("Downloading, 0%");
   await clickAnyway(control);

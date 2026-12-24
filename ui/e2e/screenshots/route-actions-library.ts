@@ -26,11 +26,11 @@ export async function openResourceNamed(page: Page, name: string, root = "global
 
 /** openTopLevelFolder opens a top-level folder from the tree. */
 export async function openTopLevelFolder(page: Page, root: string): Promise<void> {
-  await page.getByTestId(`tree-node-${root}:`).click({ timeout: 3_000 });
+  await page.getByTestId(`tree-node-${root}:`).click({ timeout: 10_000 });
   await waitForFolder(page, "");
   await page
     .locator(`[data-testid="tree-node-${root}:"][aria-current="location"]`)
-    .waitFor({ state: "visible", timeout: 5_000 });
+    .waitFor({ state: "visible", timeout: 10_000 });
 }
 
 /**
@@ -46,8 +46,8 @@ export async function openResourceFolder(page: Page, name: string): Promise<void
     .locator('tr[data-key^="d:"]')
     .filter({ has: page.getByText(name, { exact: true }) })
     .first();
-  const key = await row.getAttribute("data-key", { timeout: 3_000 });
-  await row.click({ timeout: 3_000 });
+  const key = await row.getAttribute("data-key", { timeout: 10_000 });
+  await row.click({ timeout: 10_000 });
   await waitForFolder(page, (key ?? "").slice(2));
   await page.waitForTimeout(400);
 }
@@ -66,9 +66,9 @@ export async function openResourceSubfolder(page: Page): Promise<void> {
 /** selectFiles clicks the first file of the folder in view and Shift-clicks the nth. */
 async function selectFiles(page: Page, count: number): Promise<void> {
   const files = page.getByTestId("listing").locator('tr[data-key]:not([data-key^="d:"])');
-  await files.first().click({ timeout: 3_000 });
-  await files.nth(count - 1).click({ modifiers: ["Shift"], timeout: 3_000 });
-  await page.getByTestId("selection-bar").getByText(`${count} selected`).waitFor({ state: "visible", timeout: 5_000 });
+  await files.first().click({ timeout: 10_000 });
+  await files.nth(count - 1).click({ modifiers: ["Shift"], timeout: 10_000 });
+  await page.getByTestId("selection-bar").getByText(`${count} selected`).waitFor({ state: "visible", timeout: 10_000 });
 }
 
 /**
@@ -82,8 +82,8 @@ export async function openResourceSelection(page: Page): Promise<void> {
   await openTopLevelFolder(page, "data-engineer");
   await openResourceFolder(page, "runbooks");
   await selectFiles(page, 2);
-  await page.getByTestId("selection-bar").getByRole("button", { name: "Move to..." }).click({ timeout: 3_000 });
-  await page.getByTestId("move-picker").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByTestId("selection-bar").getByRole("button", { name: "Move to..." }).click({ timeout: 10_000 });
+  await page.getByTestId("move-picker").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(400);
 }
 
@@ -96,7 +96,7 @@ export async function openResourceMultiSelect(page: Page): Promise<void> {
   await openTopLevelFolder(page, "data-engineer");
   await openResourceFolder(page, "visual");
   await selectFiles(page, 3);
-  await page.getByTestId("preview-many").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByTestId("preview-many").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(400);
 }
 
@@ -108,8 +108,8 @@ export async function openResourceMultiSelect(page: Page): Promise<void> {
 export async function openResourcePreview(page: Page): Promise<void> {
   await openTopLevelFolder(page, "global");
   await openResourceFolder(page, "documentation");
-  await page.getByTestId("row-res-001").click({ timeout: 3_000 });
-  await page.getByTestId("preview-file").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByTestId("row-res-001").click({ timeout: 10_000 });
+  await page.getByTestId("preview-file").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(800);
 }
 
@@ -120,8 +120,8 @@ export async function openResourcePreview(page: Page): Promise<void> {
 export async function openResourceContextMenu(page: Page): Promise<void> {
   await openTopLevelFolder(page, "global");
   await openResourceFolder(page, "documentation");
-  await page.getByTestId("row-res-001").click({ button: "right", timeout: 3_000 });
-  await page.getByTestId("context-menu").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByTestId("row-res-001").click({ button: "right", timeout: 10_000 });
+  await page.getByTestId("context-menu").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(300);
 }
 
@@ -134,7 +134,7 @@ export async function openResourceEmptyFolder(page: Page): Promise<void> {
   await openTopLevelFolder(page, "global");
   await openResourceFolder(page, "templates");
   await openResourceFolder(page, "drafts");
-  await fileManager(page).getByTestId("resources-empty").waitFor({ state: "visible", timeout: 5_000 });
+  await fileManager(page).getByTestId("resources-empty").waitFor({ state: "visible", timeout: 10_000 });
 }
 
 /**

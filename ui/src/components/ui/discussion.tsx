@@ -408,17 +408,25 @@ export function Conversation({ entry, talk, find, hour, now, draft, onDraft }: C
   const card = React.useRef<HTMLDivElement>(null);
   const settled = Boolean(resolved);
   const shown = !settled || open;
+  // Whoever settles it has the cursor on a button that goes. The one line it
+  // becomes takes the cursor when it is there, however late the answer comes.
+  const settledHere = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!settled || !settledHere.current) return;
+    settledHere.current = false;
+    card.current?.querySelector<HTMLElement>("[data-row]")?.focus();
+  }, [settled]);
   return (
     <div ref={card} className={cn("grid grid-cols-[minmax(0,1fr)] gap-2.5 rounded-md border", settled ? "px-2 py-0.5" : "px-3 py-2.5")}>
       {settled && <Settled entry={entry} open={open} hour={hour} onOpen={() => setOpen(!open)} />}
       {shown && messages.map((m) => <Said key={m.id} message={m} names={talk?.names} find={find} now={now} />)}
-      {shown && talk && <Answer entry={entry} talk={talk} settled={settled} draft={draft} onDraft={onDraft} card={card} />}
+      {shown && talk && <Answer entry={entry} talk={talk} settled={settled} draft={draft} onDraft={onDraft} onSettling={(on) => { settledHere.current = on; }} />}
     </div>
   );
 }
 
 /** Answering a conversation and settling it. */
-function Answer({ entry, talk, settled, draft, onDraft, card }: { entry: HistoryEntry; talk: Talk; settled: boolean; draft: string; onDraft: (text: string) => void; card: React.RefObject<HTMLElement | null> }) {
+function Answer({ entry, talk, settled, draft, onDraft, onSettling }: { entry: HistoryEntry; talk: Talk; settled: boolean; draft: string; onDraft: (text: string) => void; onSettling: (on: boolean) => void }) {
   const [answering, setAnswering] = React.useState(false);
   const [state, setState] = React.useState<"" | "busy">("");
   const [failed, setFailed] = React.useState("");
@@ -435,11 +443,10 @@ function Answer({ entry, talk, settled, draft, onDraft, card }: { entry: History
   const settle = () => {
     setState("busy");
     setFailed("");
-    const el = card.current;
+    onSettling(true);
     talk.onResolve(entry.id).then(
-      // The conversation is one line now, which takes the cursor.
-      () => { setState(""); requestAnimationFrame(() => el?.querySelector<HTMLElement>("[data-row]")?.focus()); },
-      (e: unknown) => { setState(""); setFailed(whyNot(e)); },
+      () => setState(""),
+      (e: unknown) => { onSettling(false); setState(""); setFailed(whyNot(e)); },
     );
   };
   return (

@@ -1,14 +1,15 @@
 import type { Page } from "@playwright/test";
 import { type ScreenshotRoute } from "./route-types";
+import { appears } from "./helpers/appears";
 
 /** openPersona selects a persona and jumps to one section of its page (#2257). */
 async function openPersona(page: Page, displayName: string, section?: string): Promise<void> {
   const persona = page.locator(`text=${displayName}`).first();
-  if (await persona.isVisible()) await persona.click();
+  if (await appears(persona)) await persona.click();
   await page.waitForTimeout(600);
   if (section) {
     const link = page.getByRole("navigation", { name: "Persona sections" }).getByRole("link", { name: section });
-    if (await link.isVisible()) await link.click();
+    if (await appears(link)) await link.click();
     await page.waitForTimeout(600);
   }
 }
@@ -25,7 +26,7 @@ export const adminPersonaRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const de = page.locator("text=Data Engineer").first();
-      if (await de.isVisible()) await de.click();
+      if (await appears(de)) await de.click();
       await page.waitForTimeout(500);
     },
   },
@@ -42,7 +43,7 @@ export const adminPersonaRoutes: ScreenshotRoute[] = [
       // Select an operation so the rail shows the rule that decided it, which
       // is the half of the surface an empty trace panel does not document.
       const op = page.locator('[aria-label="GET /v1/invoices"]').first();
-      if (await op.isVisible()) await op.click();
+      if (await appears(op)) await op.click();
       await page.waitForTimeout(400);
     },
   },
@@ -69,10 +70,10 @@ export const adminPersonaRoutes: ScreenshotRoute[] = [
     beforeCapture: async (page) => {
       await openPersona(page, "Store Manager");
       const external = page.getByLabel(/External people/).first();
-      if (await external.isVisible()) await external.click();
+      if (await appears(external)) await external.click();
       await page.waitForTimeout(800);
       const link = page.getByRole("navigation", { name: "Persona sections" }).getByRole("link", { name: "Portal access" });
-      if (await link.isVisible()) await link.click();
+      if (await appears(link)) await link.click();
       await page.waitForTimeout(600);
     },
   },
@@ -85,7 +86,7 @@ export const adminPersonaRoutes: ScreenshotRoute[] = [
       await openPersona(page, "Data Engineer");
       await page.waitForTimeout(600);
       const del = page.getByRole("button", { name: "Delete" }).first();
-      if (await del.isVisible()) await del.click();
+      if (await appears(del)) await del.click();
       await page.waitForTimeout(500);
     },
   },
@@ -95,7 +96,7 @@ export const adminPersonaRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New Persona')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }

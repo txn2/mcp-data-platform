@@ -5,6 +5,7 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 
 import { MOBILE_BREAKPOINT } from "@/hooks/useIsMobile"
+import { cursorIsFree } from "@/lib/openedFrom"
 import { cn } from "@/lib/utils"
 
 function DropdownMenu({
@@ -37,6 +38,7 @@ function DropdownMenuContent({
   sideOffset = 4,
   onPointerDownCapture,
   onPointerUpCapture,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   // Radix chooses the item a press is released on, even when the press began on
@@ -49,6 +51,11 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e)
+          // What was chosen may have taken the cursor while the menu faded out.
+          if (!cursorIsFree()) e.preventDefault()
+        }}
         onPointerDownCapture={(e) => {
           pressed.current = true
           onPointerDownCapture?.(e)

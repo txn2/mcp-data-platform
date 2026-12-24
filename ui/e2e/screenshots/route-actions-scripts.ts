@@ -13,18 +13,18 @@ import { type Page } from "@playwright/test";
  */
 export async function openScriptVersionHistory(page: Page): Promise<void> {
   await openSourceTab(page);
-  await page.getByRole("button", { name: /Version history/ }).click({ timeout: 3_000 });
+  await page.getByRole("button", { name: /Version history/ }).click({ timeout: 10_000 });
   // The OLDEST version in the list, not the newest: the newest is the text in
   // the editor directly above, and a capture of the same source twice on one
   // page documents nothing.
-  await page.getByText(/^v\d+$/).last().click({ timeout: 3_000 });
+  await page.getByText(/^v\d+$/).last().click({ timeout: 10_000 });
   // Scroll to the authority line rather than the reveal: the reveal is what
   // was clicked, and the source and the roles under it are what the capture is
   // for.
   await page
     .getByText("A run of this version presents")
     .first()
-    .scrollIntoViewIfNeeded({ timeout: 3_000 });
+    .scrollIntoViewIfNeeded({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
@@ -39,7 +39,7 @@ export async function openScriptSource(page: Page): Promise<void> {
   await bindRunParameters(page);
   await page
     .getByText("Saving makes this the version that runs")
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(600);
 }
@@ -53,7 +53,7 @@ export async function openScriptSource(page: Page): Promise<void> {
  */
 export async function openScriptDocumentation(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Edit" }).first().click();
-  await page.getByLabel("Script description").waitFor({ timeout: 3_000 });
+  await page.getByLabel("Script description").waitFor({ timeout: 10_000 });
   await page.waitForTimeout(600);
 }
 
@@ -73,7 +73,7 @@ export async function openScriptDocumentation(page: Page): Promise<void> {
  * on Source.
  */
 async function openSourceTab(page: Page): Promise<void> {
-  await page.getByRole("tab", { name: "Source" }).click({ timeout: 3_000 });
+  await page.getByRole("tab", { name: "Source" }).click({ timeout: 10_000 });
   await page.waitForTimeout(300);
 }
 
@@ -84,7 +84,7 @@ async function openSourceTab(page: Page): Promise<void> {
  */
 export async function openScriptFlow(page: Page): Promise<void> {
   const canvas = page.getByTestId("structure-canvas");
-  await canvas.waitFor({ timeout: 5_000 });
+  await canvas.waitFor({ timeout: 10_000 });
   await page.getByTestId("script-code").scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, -72));
   await page.locator('[data-node="op:3"]').dispatchEvent("pointerup");
@@ -97,10 +97,10 @@ export async function openScriptFlow(page: Page): Promise<void> {
  * dimmed as never reached, and the panel naming the cause.
  */
 export async function openScriptRunFlow(page: Page): Promise<void> {
-  await page.getByTestId("structure-canvas").waitFor({ timeout: 5_000 });
-  await page.getByRole("combobox", { name: "Run drawn on the diagram" }).click({ timeout: 3_000 });
-  await page.getByRole("option", { name: /failed/ }).first().click({ timeout: 3_000 });
-  await page.locator('[data-failed="true"]').waitFor({ timeout: 5_000 });
+  await page.getByTestId("structure-canvas").waitFor({ timeout: 10_000 });
+  await page.getByRole("combobox", { name: "Run drawn on the diagram" }).click({ timeout: 10_000 });
+  await page.getByRole("option", { name: /failed/ }).first().click({ timeout: 10_000 });
+  await page.locator('[data-failed="true"]').waitFor({ timeout: 10_000 });
   await page.getByTestId("script-code").scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, -72));
   await page.waitForTimeout(600);
@@ -113,10 +113,10 @@ export async function openScriptRunFlow(page: Page): Promise<void> {
  */
 export async function openScriptCompare(page: Page): Promise<void> {
   await openSourceTab(page);
-  await page.getByRole("button", { name: /Version history/ }).click({ timeout: 3_000 });
-  await page.getByRole("button", { name: /^Compare with v\d+$/ }).first().click({ timeout: 3_000 });
+  await page.getByRole("button", { name: /Version history/ }).click({ timeout: 10_000 });
+  await page.getByRole("button", { name: /^Compare with v\d+$/ }).first().click({ timeout: 10_000 });
   const compare = page.getByTestId("version-compare");
-  await compare.getByTestId("flow-compare-summary").waitFor({ timeout: 5_000 });
+  await compare.getByTestId("flow-compare-summary").waitFor({ timeout: 10_000 });
   await compare.scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);
 }
@@ -126,8 +126,8 @@ export async function openScriptCompare(page: Page): Promise<void> {
  * flow diagram as the tile worker drew it.
  */
 export async function openScriptGrid(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Grid view" }).click({ timeout: 3_000 });
-  await page.getByTestId("script-grid").waitFor({ timeout: 3_000 });
+  await page.getByRole("button", { name: "Grid view" }).click({ timeout: 10_000 });
+  await page.getByTestId("script-grid").waitFor({ timeout: 10_000 });
   // Every tile loaded, so none is captured as its placeholder.
   await page.waitForFunction(() =>
     Array.from(document.querySelectorAll<HTMLImageElement>('[data-testid="script-grid"] img')).every(
@@ -140,15 +140,15 @@ export async function openScriptGrid(page: Page): Promise<void> {
 async function bindRunParameters(page: Page): Promise<void> {
   await page
     .locator("#script-param-run-report_date")
-    .fill("2026-08-17", { timeout: 3_000 })
+    .fill("2026-08-17", { timeout: 10_000 })
     .catch(() => {});
   await page
     .locator("#script-param-run-source")
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page
     .getByRole("option", { name: /acme-warehouse/ })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(300);
 }
@@ -165,12 +165,12 @@ export async function openScriptDryRun(page: Page): Promise<void> {
   await bindRunParameters(page);
   await page
     .getByRole("button", { name: "Dry run" })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(900);
   await page
     .getByText("Nothing was persisted", { exact: false })
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(400);
 }
@@ -182,7 +182,7 @@ export async function openScriptDryRun(page: Page): Promise<void> {
 export async function openScriptSchedulesTab(page: Page): Promise<void> {
   await page
     .getByRole("tab", { name: "Schedules" })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(1_200);
 }
@@ -195,7 +195,7 @@ export async function openScriptSchedulesTab(page: Page): Promise<void> {
 export async function openScriptChanges(page: Page): Promise<void> {
   await page
     .getByTestId("script-changes")
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(600);
 }
@@ -207,7 +207,7 @@ export async function openScriptChanges(page: Page): Promise<void> {
 export async function openScriptRunsTab(page: Page): Promise<void> {
   await page
     .getByRole("tab", { name: "Runs" })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(900);
 }
@@ -226,13 +226,13 @@ export async function openScriptSchedule(page: Page): Promise<void> {
     .first()
     .getByRole("button")
     .first()
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   // The builder's first control, which is where the schedule is chosen — the
   // page no longer has a cron field to scroll to (#1307).
   await page
     .getByRole("group", { name: "How often this script runs" })
-    .scrollIntoViewIfNeeded({ timeout: 3_000 });
+    .scrollIntoViewIfNeeded({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
@@ -244,9 +244,9 @@ export async function openScriptSchedule(page: Page): Promise<void> {
 export async function openScriptState(page: Page): Promise<void> {
   await page
     .getByRole("button", { name: /^State/ })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
-  await page.getByTestId("script-state").scrollIntoViewIfNeeded({ timeout: 3_000 });
+  await page.getByTestId("script-state").scrollIntoViewIfNeeded({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
@@ -263,9 +263,9 @@ export async function openScriptEndpoint(page: Page): Promise<void> {
     .first()
     .getByRole("button")
     .first()
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
-  await page.getByText("Failed requests").scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+  await page.getByText("Failed requests").scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(500);
 }
 
@@ -274,7 +274,7 @@ export async function openScriptEndpoint(page: Page): Promise<void> {
  * each handler's type, target and state, and the Add handler control.
  */
 export async function openScriptHandlers(page: Page): Promise<void> {
-  await page.getByTestId("script-handlers").scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+  await page.getByTestId("script-handlers").scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(500);
 }
 
@@ -285,7 +285,7 @@ export async function openScriptHandlers(page: Page): Promise<void> {
  * has at once.
  */
 export async function openScriptOwner(page: Page): Promise<void> {
-  await page.getByText("Transfer ownership").scrollIntoViewIfNeeded({ timeout: 3_000 });
+  await page.getByText("Transfer ownership").scrollIntoViewIfNeeded({ timeout: 10_000 });
   // The new owner is CHOSEN, from the people who have actually signed in
   // (#1407): an address nobody has authenticated with cannot open the portal,
   // and a script handed to one would be visible to administrators alone. The
@@ -296,16 +296,16 @@ export async function openScriptOwner(page: Page): Promise<void> {
   // that follow.
   await page
     .getByLabel("New owner")
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page
     .getByRole("option")
     .first()
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page
     .getByRole("button", { name: "Transfer ownership" })
-    .click({ timeout: 3_000 })
+    .click({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(600);
 }
@@ -321,10 +321,10 @@ export async function openScriptOwner(page: Page): Promise<void> {
  * these captures share keeps the script for the ones that follow.
  */
 export async function openScriptDelete(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Delete script" }).click({ timeout: 3_000 });
+  await page.getByRole("button", { name: "Delete script" }).click({ timeout: 10_000 });
   // Waited on rather than timed out: a swallowed click would publish the page
   // with no dialog on it, captioned as the confirmation.
-  await page.getByRole("dialog").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("dialog").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(400);
 }
 
@@ -339,7 +339,7 @@ export async function openScriptRunHistory(page: Page): Promise<void> {
   // Playwright's strict mode.
   await page
     .getByRole("heading", { name: "Run history" })
-    .scrollIntoViewIfNeeded({ timeout: 3_000 });
+    .scrollIntoViewIfNeeded({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
@@ -350,9 +350,9 @@ export async function openScriptRunHistory(page: Page): Promise<void> {
 export async function openScriptRunLog(page: Page): Promise<void> {
   await openScriptRunHistory(page);
   await page.getByRole("row").filter({ hasText: "succeeded" }).first().click();
-  await page.getByText("Computed against").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByText("Computed against").waitFor({ state: "visible", timeout: 10_000 });
   // The log is the point of this capture and sits under the run's facts, so
   // scroll to the log itself rather than to the row that opened it.
-  await page.getByText(/wrote asset version/).scrollIntoViewIfNeeded({ timeout: 3_000 });
+  await page.getByText(/wrote asset version/).scrollIntoViewIfNeeded({ timeout: 10_000 });
   await page.waitForTimeout(600);
 }

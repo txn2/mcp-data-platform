@@ -30,9 +30,9 @@ export function CaptureInsightPanel({ threadId, text: start, onClose }: Props) {
   const check = checkInsightText(text);
   const ids = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  // After the menu it was opened from has closed, which puts the cursor on its button.
+  // Once the menu it was opened from lets go of the cursor.
   useEffect(() => {
-    const t = setTimeout(() => box.current?.focus(), 50);
+    const t = setTimeout(() => box.current?.focus());
     return () => clearTimeout(t);
   }, []);
   return (

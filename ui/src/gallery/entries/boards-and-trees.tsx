@@ -27,7 +27,11 @@ function useNotice() {
   return { notify, notice, open: (what: string) => setSaid({ text: `This would open “${what}”.` }) };
 }
 
-const wait = () => new Promise((done) => setTimeout(done, 300));
+/** The answer takes a while, and for as long as a test holds it back with data-hold on the page. */
+const wait = async () => {
+  do await new Promise((done) => setTimeout(done, 300));
+  while ("hold" in document.documentElement.dataset);
+};
 
 /** Stands in for the server: it takes a while, and says no to the first move when asked to. */
 function useOrder<T extends Placed>(start: T[], refuses?: string) {

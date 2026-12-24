@@ -26,7 +26,7 @@ export function useOpenedFrom() {
  * to may have taken it already, as the title of the next page does. A window
  * under the closed one holds the cursor on its frame until it is given a place.
  */
-function cursorIsFree(closing?: Element | null): boolean {
+export function cursorIsFree(closing?: Element | null): boolean {
   const at = document.activeElement;
   return !at || at === document.body || Boolean(closing?.contains(at)) || at.matches('[role="dialog"], [role="alertdialog"]');
 }

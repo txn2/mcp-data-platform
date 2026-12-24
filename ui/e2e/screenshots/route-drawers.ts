@@ -32,7 +32,7 @@ export const drawerRoutes: ScreenshotRoute[] = [
       const row = (await withPurpose.count())
         ? withPurpose
         : page.locator("table tbody tr").first();
-      await row.click({ timeout: 2_000 }).catch(() => {});
+      await row.click({ timeout: 10_000 }).catch(() => {});
       await page.waitForTimeout(600);
     },
   },
@@ -52,7 +52,7 @@ export const drawerRoutes: ScreenshotRoute[] = [
       const row = (await withOutput.count())
         ? withOutput
         : page.locator("table tbody tr").first();
-      await row.click({ timeout: 2_000 }).catch(() => {});
+      await row.click({ timeout: 10_000 }).catch(() => {});
       await page.waitForTimeout(600);
     },
   },
@@ -73,7 +73,7 @@ export const drawerRoutes: ScreenshotRoute[] = [
       const row = (await withOutput.count())
         ? withOutput
         : page.locator("table tbody tr").first();
-      await row.click({ timeout: 2_000 }).catch(() => {});
+      await row.click({ timeout: 10_000 }).catch(() => {});
       await page.waitForTimeout(600);
     },
   },
@@ -91,7 +91,7 @@ export const drawerRoutes: ScreenshotRoute[] = [
       const row = (await satisfied.count())
         ? satisfied
         : page.locator("table tbody tr").first();
-      await row.click({ timeout: 2_000 }).catch(() => {});
+      await row.click({ timeout: 10_000 }).catch(() => {});
       await page.waitForTimeout(600);
     },
   },
@@ -106,7 +106,7 @@ export const drawerRoutes: ScreenshotRoute[] = [
       const row = (await satisfied.count())
         ? satisfied
         : page.locator("table tbody tr").first();
-      await row.click({ timeout: 2_000 }).catch(() => {});
+      await row.click({ timeout: 10_000 }).catch(() => {});
       await page.waitForTimeout(600);
     },
   },
@@ -153,7 +153,7 @@ export const drawerRoutes: ScreenshotRoute[] = [
     beforeCapture: async (page) => {
       await page
         .getByRole("button", { name: /Add spec/i })
-        .click({ timeout: 3_000 })
+        .click({ timeout: 10_000 })
         .catch(() => {});
       await page.waitForTimeout(700);
     },

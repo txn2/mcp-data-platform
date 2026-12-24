@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { DownloadLink, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
 import { formatBytes } from "@/lib/format";
 
@@ -24,8 +24,10 @@ export function VideoRenderer(props: MediaRendererProps) {
  */
 function MediaFrame({ contentUrl, fileName, sizeBytes, kind }: MediaRendererProps & { kind: "audio" | "video" }) {
   const [failed, setFailed] = useState(false);
+  // A file can fail before the page is drawn, when nobody hears its error event.
+  const failedAlready = useCallback((el: HTMLMediaElement | null) => { if (el?.error) setFailed(true); }, []);
   const name = fileName || (kind === "audio" ? "Audio" : "Video");
-  const player = { src: contentUrl, controls: true, preload: "metadata", "aria-label": name, onError: () => setFailed(true) } as const;
+  const player = { src: contentUrl, controls: true, preload: "metadata", "aria-label": name, onError: () => setFailed(true), ref: failedAlready } as const;
   return (
     <ViewerFrame still name={name} download={<DownloadLink url={contentUrl} name={fileName} short />} foot={sizeBytes ? <span>{formatBytes(sizeBytes)}</span> : undefined} bodyClass="grid place-items-center p-4">
       {failed ? (

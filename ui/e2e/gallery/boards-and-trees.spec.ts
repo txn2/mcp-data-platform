@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+/** Holds back the answers of the gallery's stand-in server, so what shows meanwhile can be read at any speed. */
+const hold = (page: Page, on: boolean) => page.evaluate((h) => { document.documentElement.toggleAttribute("data-hold", h); }, on);
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/portal/gallery/boards-and-trees");
   await page.getByRole("heading", { name: "Boards, trees and sections", exact: true }).waitFor();
@@ -55,9 +58,11 @@ test("a card is dragged before another one", async ({ page }) => {
 
 test("a refused move goes back, and the reason stays on the card until it is answered", async ({ page }) => {
   const board = specimen(page, "A move that is refused");
+  await hold(page, true);
   await cards(page, "A move that is refused", "To Do").first().getByRole("button", { name: /^Move or open/ }).click();
   await page.getByRole("menuitem", { name: "To Backlog" }).click();
   await expect(cards(page, "A move that is refused", "Backlog").last()).toContainText("STORE-41");
+  await hold(page, false);
 
   const back = cards(page, "A move that is refused", "To Do").first();
   await expect(back).toContainText("It went back to To Do. Jordan Lee changed its day a moment ago, so look at it first.");
@@ -215,11 +220,14 @@ test("sections move, are named and are removed, and an item is taken out and put
 
 test("a refusal that nobody would see is also said where they are", async ({ page }) => {
   const board = specimen(page, "A move that is refused");
+  await hold(page, true);
   await cards(page, "A move that is refused", "To Do").first().getByRole("button", { name: /^Move or open/ }).click();
   await page.getByRole("menuitem", { name: "To Backlog" }).click();
-  await page.waitForTimeout(100);
+  await expect(cards(page, "A move that is refused", "Backlog").last().getByRole("button", { name: "Count the till at the back door once", exact: true })).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
   const elsewhere = specimen(page, "Sections to read").getByRole("button", { name: "Store numbers", exact: true });
   await elsewhere.focus();
+  await hold(page, false);
   await expect(board.getByText("“Count the till at the back door once” went back. The reason stands on it.")).toBeAttached();
   await expect(elsewhere).toBeFocused();
 });

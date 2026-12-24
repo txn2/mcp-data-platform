@@ -38,6 +38,7 @@ func TestTypedSearch_RealDB_MatchesTheStartsOfWords(t *testing.T) {
 		{ID: "asset_revenue", Name: "Quarterly revenue", Description: "Revenue by quarter."},
 		{ID: "asset_margin", Name: "Quarterly margin", Description: "Margin by quarter."},
 		{ID: "asset_quart", Name: "Quart measures", Description: "Liquid measures."},
+		{ID: "asset_physical", Name: "Physical inventory", Description: "The count on hand."},
 		{ID: "asset_gross", Name: "Gross margin", Description: "Margin before costs."},
 	} {
 		a.OwnerID, a.OwnerEmail, a.ContentType = realdbOwner, "u@example.com", "text/html"
@@ -57,6 +58,11 @@ func TestTypedSearch_RealDB_MatchesTheStartsOfWords(t *testing.T) {
 	assert.Equal(t, []string{"asset_margin"}, ids, "every word narrows")
 	ids, _ = typedIDs(t, store, "quarterly")
 	assert.ElementsMatch(t, []string{"asset_revenue", "asset_margin"}, ids, "a whole word still finds what it found")
+
+	for _, text := range []string{"phy", "physical", "phy inventory", "the phy", "inventory phy"} {
+		ids, _ = typedIDs(t, store, text)
+		assert.Equal(t, []string{"asset_physical"}, ids, "typed %q: a word still being typed is matched by its own letters (#3582)", text)
+	}
 
 	for _, text := range []string{`"quart"`, "quart:", "quart*", "quart & margin", "quart | margin", `'`, `\`, "!(:*)"} {
 		_, _, err := store.rank(ctx, portaldomain.AssetFilter{Owner: portaldomain.NewAssetOwner(realdbOwner, "")}, rankQuery{text: text, limit: 50, typed: true})

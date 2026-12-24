@@ -462,7 +462,8 @@ test.describe("a share link on a phone", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
     const frame = await page.locator(".content iframe").first().boundingBox();
     expect(frame!.width).toBeGreaterThan(PHONE.width - 24);
-    expect(frame!.height).toBeGreaterThan(PHONE.height - 100);
+    // Above the deck are one line with its name and Close, and the deck's own bar.
+    expect(frame!.height).toBeGreaterThan(PHONE.height - 130);
     await expect(artifactFrame(page).getByText("Presenting from the portal").first()).toBeVisible();
 
     await page.goBack();

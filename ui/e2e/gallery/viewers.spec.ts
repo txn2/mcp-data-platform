@@ -5,7 +5,11 @@ const part = (page: Page, name: string) => page.locator(`[data-specimen="${name}
 test.beforeEach(async ({ page }) => {
   await page.goto("/portal/gallery/viewers");
   await expect(part(page, "Table (CSV)").getByRole("columnheader", { name: "Store" })).toBeVisible();
+  // Every viewer is on this one page, which the development server sends as
+  // well over a thousand files. The PDF is the last to come.
+  await expect(part(page, "PDF").getByText("of 3")).toBeVisible({ timeout: 60_000 });
 });
+test.describe.configure({ timeout: 120_000 });
 
 test("every row of a file is reached, and a search looks through all of them", async ({ page }) => {
   const table = part(page, "Table (CSV)");

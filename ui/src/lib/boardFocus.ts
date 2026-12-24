@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
  * button that may be gone. */
 const MENU_GONE = [30, 200];
 
+/** Not a menu that is open: that is the next one, and moving the cursor would scroll it away. */
 const isLost = () => {
   const at = document.activeElement;
-  return !at || at === document.body || at.closest('[role="menu"]') !== null;
+  return !at || at === document.body || at.closest('[role="menu"]:not([data-state="open"])') !== null;
 };
 
 /**

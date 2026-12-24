@@ -168,13 +168,13 @@ async function drawAndSave(page: Page) {
   await expect(page.getByText("v2 (current)")).toBeVisible();
 }
 
-/** Pauses the animation and moves it to its tenth frame. */
+/** Pauses the animation and moves it to its first second. */
 async function playback(page: Page) {
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
   const slider = page.getByRole("slider", { name: "Position" });
-  await slider.fill("10");
-  await expect(slider).toHaveValue("10");
+  await slider.fill("1");
+  await expect(slider).toHaveValue("1");
   await expect(page.getByText(/^\d+\.\d of \d+\.\d s$/)).toBeVisible();
 }
 

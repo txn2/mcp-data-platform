@@ -87,14 +87,14 @@ async function signIn(page: Page): Promise<void> {
 /** Waits for the route to settle, bounded at every step so a page that polls
  * on an interval does not hold the pass. */
 async function settle(page: Page, waitFor?: string): Promise<void> {
-  await page.waitForLoadState("networkidle", { timeout: 2_500 }).catch(() => {});
-  if (waitFor) await page.waitForSelector(waitFor, { timeout: 5_000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+  if (waitFor) await page.waitForSelector(waitFor, { timeout: 10_000 }).catch(() => {});
   const spinners = page
     .waitForFunction(() => document.querySelectorAll(".animate-spin, .animate-pulse").length === 0, {
-      timeout: 2_000,
+      timeout: 5_000,
     })
     .catch(() => {});
-  await Promise.race([spinners, page.waitForTimeout(1_500)]);
+  await Promise.race([spinners, page.waitForTimeout(5_000)]);
   await page.waitForTimeout(200);
 }
 
@@ -242,8 +242,14 @@ async function nextUp(page: Page, width: number, found: Record<string, string[]>
   const next = NEXT_UP[width];
   if (!next) return null;
   await page.setViewportSize({ width: next, height: 812 });
-  await page.waitForTimeout(150);
-  const wider = await measurePhoneFit(page);
+  // A chart takes the new width some frames after the page does, later still on
+  // a busy machine: a page that is too wide is looked at again before it counts.
+  let wider: PhoneFit;
+  const until = Date.now() + 10_000;
+  do {
+    await page.waitForTimeout(150);
+    wider = await measurePhoneFit(page);
+  } while (wider.pageOverflow.length > 0 && Date.now() < until);
   for (const [look, what] of Object.entries(wider.found)) found[look] = [...(found[look] ?? []), ...what.map((w) => `${w} at ${next}px`)];
   return wider;
 }

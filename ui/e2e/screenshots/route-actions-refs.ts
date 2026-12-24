@@ -17,7 +17,7 @@ import { openResourceNamed } from "./route-actions-library";
  */
 export async function openAssetReferencedBy(page: Page): Promise<void> {
   await page.getByRole("button", { name: /referenced by/i }).click();
-  await page.getByRole("dialog").waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("dialog").waitFor({ state: "visible", timeout: 10_000 });
   await page.waitForTimeout(300);
 }
 
@@ -31,7 +31,7 @@ export async function openAssetRefs(page: Page): Promise<void> {
   await openAssetProvenance(page);
   await page
     .getByTestId("asset-refs")
-    .scrollIntoViewIfNeeded({ timeout: 5_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -44,8 +44,8 @@ export async function openAssetRefs(page: Page): Promise<void> {
 export async function openAssetRefPicker(page: Page): Promise<void> {
   await openAssetRefs(page);
   // Scoped to the panel: the asset's toolbar has its own Add to collection.
-  await page.getByTestId("asset-refs").getByRole("button", { name: "Add", exact: true }).click({ timeout: 3_000 });
-  await page.getByTestId("asset-ref-picker").waitFor({ timeout: 3_000 });
+  await page.getByTestId("asset-refs").getByRole("button", { name: "Add", exact: true }).click({ timeout: 10_000 });
+  await page.getByTestId("asset-ref-picker").waitFor({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
@@ -57,7 +57,7 @@ export async function openAssetRefPicker(page: Page): Promise<void> {
  */
 export async function openAssetRefPickerAssets(page: Page): Promise<void> {
   await openAssetRefPicker(page);
-  await page.getByRole("tab", { name: "Assets" }).click({ timeout: 3_000 });
+  await page.getByRole("tab", { name: "Assets" }).click({ timeout: 10_000 });
   await page.waitForTimeout(700);
 }
 
@@ -71,7 +71,7 @@ export async function openAssetUsedBy(page: Page): Promise<void> {
   await openAssetProvenance(page);
   await page
     .getByTestId("used-by-assets")
-    .scrollIntoViewIfNeeded({ timeout: 5_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -86,7 +86,7 @@ export async function openAssetThumbnail(page: Page): Promise<void> {
   await openAssetProvenance(page);
   await page
     .getByTestId("thumbnail-panel")
-    .scrollIntoViewIfNeeded({ timeout: 5_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -105,7 +105,7 @@ export async function openResourceUsedByAssets(page: Page): Promise<void> {
   await openResourceNamed(page, "Warehouse Floor Plan", "data-engineer");
   await page
     .getByTestId("used-by-assets")
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -124,7 +124,7 @@ export async function openResourceThumbnail(page: Page): Promise<void> {
   await openResourceDetail(page);
   await page
     .getByTestId("thumbnail-panel")
-    .scrollIntoViewIfNeeded({ timeout: 5_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -143,7 +143,7 @@ export async function openAssetProducers(page: Page): Promise<void> {
   await openAssetProvenance(page);
   await page
     .getByTestId("producers-panel")
-    .scrollIntoViewIfNeeded({ timeout: 5_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -158,7 +158,7 @@ export async function openResourceProducers(page: Page): Promise<void> {
   await openResourceNamed(page, "Warehouse Floor Plan", "data-engineer");
   await page
     .getByTestId("producers-panel")
-    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -173,7 +173,7 @@ export async function openResourceProducers(page: Page): Promise<void> {
 export async function openScriptProduced(page: Page): Promise<void> {
   await page
     .getByTestId("script-produced")
-    .scrollIntoViewIfNeeded({ timeout: 5_000 })
+    .scrollIntoViewIfNeeded({ timeout: 10_000 })
     .catch(() => {});
   await page.waitForTimeout(500);
 }

@@ -110,7 +110,9 @@ func TestPrefixes_ReadsTypedTextAsWords(t *testing.T) {
 	if got := Prefixes(long); len(got) != len("word:*")*32+len(" & ")*31 {
 		t.Errorf("Prefixes read more than %d words: %q", maxPrefixWords, got)
 	}
-	if PrefixQuery("$3") != "to_tsquery('english', $3)" {
-		t.Error(PrefixQuery("$3"))
+	for _, part := range []string{"to_tsquery('english', w)", "to_tsquery('simple', w)", "unnest(string_to_array($3::text, ' & '))"} {
+		if !strings.Contains(PrefixQuery("$3"), part) {
+			t.Errorf("PrefixQuery does not read %q: %s", part, PrefixQuery("$3"))
+		}
 	}
 }

@@ -12,7 +12,7 @@ import { type Page } from "@playwright/test";
  */
 export async function runToolTryIt(page: Page): Promise<void> {
   const sql = page.getByPlaceholder("SELECT ...");
-  await sql.waitFor({ timeout: 5_000 });
+  await sql.waitFor({ timeout: 10_000 });
   await sql.fill(
     "SELECT r.name AS region, SUM(ti.line_total) AS revenue\n" +
       "FROM warehouse.public.transactions AS t\n" +

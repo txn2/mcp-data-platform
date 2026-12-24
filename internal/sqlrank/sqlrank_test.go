@@ -8,6 +8,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 )
 
 // The query text and vector are numbered after the candidates' own
@@ -71,10 +73,12 @@ func TestBlend(t *testing.T) {
 func TestBuildRanked_TypedSearchMatchesWordStarts(t *testing.T) {
 	base := Ranking{Candidates: "SELECT id, name, embedding, fts, headline FROM t WHERE owner_id = $1", Args: []any{"u1"}, FTS: "fts", Headline: "headline", QueryText: `revenue "quart"`, Limit: 5, Prefix: true}
 
+	starts := ftsquery.PrefixQuery("$3")
+
 	lexical, args := BuildRanked(base)
 	assert.Equal(t, []any{"u1", `revenue "quart"`, "revenue:* & quart:*"}, args)
-	assert.Contains(t, lexical, "WHERE c.fts @@ to_tsquery('english', $3)", "every word, whole or a start")
-	assert.Contains(t, lexical, "THEN 0.5 + ts_rank_cd(c.fts, plainto_tsquery('english', $2), 33) / 2 ELSE ts_rank_cd(c.fts, to_tsquery('english', $3), 33) / 2", "whole words above starts")
+	assert.Contains(t, lexical, "WHERE c.fts @@ "+starts, "every word, whole or a start")
+	assert.Contains(t, lexical, "THEN 0.5 + ts_rank_cd(c.fts, plainto_tsquery('english', $2), 33) / 2 ELSE ts_rank_cd(c.fts, "+starts+", 33) / 2", "whole words above starts")
 	assert.NotContains(t, lexical, `"quart"`, "no caller text in the statement")
 
 	hybrid := base
@@ -82,7 +86,7 @@ func TestBuildRanked_TypedSearchMatchesWordStarts(t *testing.T) {
 	sql, args := BuildRanked(hybrid)
 	assert.Len(t, args, 4)
 	assert.Contains(t, sql, "embedding <=> $4")
-	assert.Contains(t, sql, "fts @@ to_tsquery('english', $3) AS prefixed, headline @@ to_tsquery('english', $3) AS prefixed_head")
+	assert.Contains(t, sql, "fts @@ "+starts+" AS prefixed, headline @@ "+starts+" AS prefixed_head")
 	assert.Contains(t, sql, "CASE WHEN prefixed_head THEN 0.3 WHEN prefixed THEN 0.25 END) AS lexical")
 	assert.Contains(t, sql, "WHERE c.prefixed OR 0.")
 	assert.Less(t, prefixHeadline, 1.0/headlineWeight, "a start in the title ranks below the whole words in the text")
@@ -91,10 +95,10 @@ func TestBuildRanked_TypedSearchMatchesWordStarts(t *testing.T) {
 	none.QueryText = `" : * &`
 	sql, args = BuildRanked(none)
 	assert.Len(t, args, 2, "text with no word binds no prefix query")
-	assert.NotContains(t, sql, "to_tsquery('english', $3)")
+	assert.NotContains(t, sql, "string_to_array(")
 
 	agent := base
 	agent.Prefix = false
 	sql, _ = BuildRanked(agent)
-	assert.NotContains(t, sql, "to_tsquery('english', $3)", "an agent's search is unchanged")
+	assert.NotContains(t, sql, "string_to_array(", "an agent's search is unchanged")
 }

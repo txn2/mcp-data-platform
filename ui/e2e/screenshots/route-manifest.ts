@@ -32,6 +32,7 @@ import {
   waitForCollectionThumbnails,
 } from "./route-actions-tools";
 import { type ScreenshotRoute } from "./route-types";
+import { appears } from "./helpers/appears";
 
 export type { ScreenshotRoute };
 
@@ -119,7 +120,7 @@ export const routes: ScreenshotRoute[] = [
         .getByRole("main")
         .getByRole("button", { name: /Feedback/ })
         .first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(500);
       }
@@ -163,7 +164,7 @@ export const routes: ScreenshotRoute[] = [
       // of an empty prompt. The search box is absent on the insights/memory
       // tabs, so this no-ops there.
       const search = page.getByPlaceholder(/Search all knowledge/i);
-      if (await search.isVisible().catch(() => false)) {
+      if (await appears(search)) {
         await search.fill("revenue");
         await page.waitForTimeout(900);
       }
@@ -206,7 +207,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New Prompt')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -219,7 +220,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const tab = page.getByRole("tab", { name: /^Library/ }).first();
-      if (await tab.isVisible()) {
+      if (await appears(tab)) {
         await tab.click();
         await page.waitForTimeout(600);
       }
@@ -232,7 +233,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('Collections')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -258,7 +259,7 @@ export const routes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('Diff vs current')").last();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -534,7 +535,7 @@ export const routes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New catalog')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -546,7 +547,7 @@ export const routes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('Add Key')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }
@@ -558,7 +559,7 @@ export const routes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       const btn = page.locator("button:has-text('New Prompt')").first();
-      if (await btn.isVisible()) {
+      if (await appears(btn)) {
         await btn.click();
         await page.waitForTimeout(600);
       }

@@ -69,7 +69,9 @@ go/sql-injection pkg/audit/postgres/store.go:201
 # added signInSecrets (15 lines above), then from 507 to 512 when #3249 added an
 # import and the refusal of a client that is not registered yet (5 lines
 # above); same sink, same exchange, unchanged.
-go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:512
+# Line moved 512 -> 510 by #3289, which draws the error page above it from the
+# shared page frame. The flagged statement itself is unchanged.
+go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:510
 
 # request-forgery on the requests of a client registration (#3249): the first
 # request to the MCP server, and the registration itself. The MCP server's

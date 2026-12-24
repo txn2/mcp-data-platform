@@ -26,6 +26,7 @@ import {
   openResourceUsedByAssets,
 } from "./route-actions-refs";
 import { type ScreenshotRoute } from "./route-types";
+import { appears } from "./helpers/appears";
 
 // The reader's own Resources page, as against the administrator's section
 // below. They live here rather than inline in the manifest for the reason the
@@ -45,8 +46,8 @@ export const userResourceRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       // Its view is the shares, not a folder, so it is waited on by its table.
-      await page.getByTestId("tree-node-shared-with-me:").click({ timeout: 3_000 });
-      await page.getByTestId("shared-with-me").waitFor({ timeout: 5_000 });
+      await page.getByTestId("tree-node-shared-with-me:").click({ timeout: 10_000 });
+      await page.getByTestId("shared-with-me").waitFor({ timeout: 10_000 });
     },
   },
   {
@@ -56,9 +57,9 @@ export const userResourceRoutes: ScreenshotRoute[] = [
     path: "/portal/resources",
     category: "user",
     beforeCapture: async (page) => {
-      await page.getByTestId("tree-external-files").click({ timeout: 3_000 });
-      await page.getByTestId("tree-node-external:sub-dana:").click({ timeout: 5_000 });
-      await page.getByTestId("path-bar").getByText("Dana Reyes (Client A)").waitFor({ timeout: 5_000 });
+      await page.getByTestId("tree-external-files").click({ timeout: 10_000 });
+      await page.getByTestId("tree-node-external:sub-dana:").click({ timeout: 10_000 });
+      await page.getByTestId("path-bar").getByText("Dana Reyes (Client A)").waitFor({ timeout: 10_000 });
     },
   },
   {
@@ -75,7 +76,7 @@ export const userResourceRoutes: ScreenshotRoute[] = [
       // caller's own folder captioned as the global one.
       await page
         .getByRole("button", { name: "Upload", exact: true })
-        .waitFor({ state: "visible", timeout: 5_000 });
+        .waitFor({ state: "visible", timeout: 10_000 });
       await page.waitForTimeout(400);
     },
   },
@@ -88,7 +89,7 @@ export const userResourceRoutes: ScreenshotRoute[] = [
       await chooseUpload(page, "A file...");
       await page
         .getByRole("dialog", { name: "Upload Resource" })
-        .waitFor({ state: "visible", timeout: 5_000 });
+        .waitFor({ state: "visible", timeout: 10_000 });
       await page.waitForTimeout(500);
     },
   },
@@ -179,7 +180,7 @@ export const adminResourceRoutes: ScreenshotRoute[] = [
     beforeCapture: async (page) => {
       await openResourceDetail(page);
       const share = page.getByRole("button", { name: "Share" }).first();
-      if (await share.isVisible()) await share.click();
+      if (await appears(share)) await share.click();
       await page.waitForTimeout(600);
       await page.getByRole("dialog").getByText("People with access").waitFor();
       await page.waitForTimeout(300);

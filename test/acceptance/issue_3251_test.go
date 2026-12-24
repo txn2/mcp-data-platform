@@ -77,6 +77,19 @@ func TestIssue3251_TheStartOfAWordFindsTheAsset(t *testing.T) {
 	}
 }
 
+// TestIssue3251_AStartEndingInYFindsTheAsset holds #3582: English stemming
+// reads a final y as i, and what a person has typed so far can end in one.
+func TestIssue3251_AStartEndingInYFindsTheAsset(t *testing.T) {
+	admin := connect(t)
+	w := "zxby" + word3251()
+	id := saveAsset2502(t, admin, "Physical inventory "+w, "text/markdown", "# Physical inventory "+w+"\n", nil)
+	for _, q := range []string{"zxby " + w, "phy " + w, "phy inventory " + w} {
+		if ids, _ := search3251(t, admin, q, "mine"); !slices.Contains(ids, id) {
+			t.Errorf("searching %q did not list Physical inventory: %v", q, ids)
+		}
+	}
+}
+
 func TestIssue3251_AWholeWordRanksAboveItsStart(t *testing.T) {
 	admin := connect(t)
 	a := seed3251(t, admin)
