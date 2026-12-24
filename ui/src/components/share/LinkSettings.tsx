@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Share } from "@/api/portal/types";
 import { Button } from "@/components/ui/button";
 import { CheckField } from "@/components/ui/choice-field";
+import { Scrolls } from "@/components/ui/scrolls";
 import { TextAreaField } from "@/components/ui/text-field";
 import { sayDay } from "@/lib/accessDay";
 import { useGuard, useSend } from "./frame";
@@ -97,7 +98,7 @@ function NoticeEditor({ link, isPublic, busy, onEdit, onChange }: Props) {
       {(text.trim() || ends) && (
         <div className="grid min-w-0 gap-1">
           <span className="text-xs text-muted-foreground">Readers will see</span>
-          <div className="max-h-40 overflow-y-auto rounded-md border bg-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">{[text.trim(), ends].filter(Boolean).join("\n")}</div>
+          <Scrolls label="Readers will see" className="max-h-40 rounded-md border bg-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">{[text.trim(), ends].filter(Boolean).join("\n")}</Scrolls>
         </div>
       )}
       <Buttons busy={busy} onCancel={() => onEdit(null)} />

@@ -8,6 +8,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code";
 import { ShowAs, useCopyText } from "@/components/ui/document-parts";
 import { LoadingRows, Note, Say } from "@/components/ui/say";
+import { Scrolls } from "@/components/ui/scrolls";
 import { Sheet } from "@/components/ui/sheet";
 import { byAddress, useVersionDownload, VERSION_WINDOW, VersionMade, VersionTags, type WhoMade } from "@/components/ui/versions";
 import { formatBytes } from "@/lib/format";
@@ -57,7 +58,7 @@ export function VersionViewDialog({ file, version: first, onClose, versions = []
               <VersionTags version={version} marks={{ current: currentVersion, published: publishedVersion }} />
               <VersionMade version={version} whoOf={whoOf} />
             </div>
-            {version.change_summary && <p className="max-h-21 overflow-y-auto wrap-anywhere">{version.change_summary}</p>}
+            {version.change_summary && <Scrolls label="What changed" className="max-h-21 wrap-anywhere">{version.change_summary}</Scrolls>}
           </div>
           <Steps versions={versions} at={n} onStep={setVersion} />
         </div>

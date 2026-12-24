@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button, IconButton } from "./button";
 import { Form } from "./form";
 import { Note } from "./say";
+import { Scrolls } from "./scrolls";
 
 /** One fact beside a page: its name above, its value below, and at most one small button. */
 export function SideFact({ label, children, button }: { label: string; children: React.ReactNode; button?: React.ReactNode }) {
@@ -145,7 +146,7 @@ function Clash<V>({ by, theirs, saving, onMine, onTheirs }: { by: string; theirs
   return (
     <div role="alert">
       <Note tone="warn" title={`${by} changed this while you were editing`}>
-        <div className="my-1 max-h-40 overflow-y-auto">{said || "They removed it."}</div>
+        <Scrolls label="What they wrote" className="my-1 max-h-40">{said || "They removed it."}</Scrolls>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" busy={saving && "Saving…"} onClick={onMine}>Keep mine</Button>
           <Button type="button" variant="outline" disabled={saving} onClick={onTheirs}>Use theirs</Button>

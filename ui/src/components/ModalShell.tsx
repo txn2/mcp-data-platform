@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 
+import { Scrolls } from "@/components/ui/scrolls";
 import { useOpenedFrom } from "@/lib/openedFrom";
 import { cn } from "@/lib/utils";
 import {
@@ -84,7 +85,7 @@ function Shell({ onClose, width = "max-w-lg", label, busy = false, capped = fals
               {capped ? (
                 <>
                   {header}
-                  <div className={cn("min-h-0 flex-1 overflow-y-auto", bodyClass)}>{children}</div>
+                  <Scrolls label="Content" className={cn("min-h-0 flex-1", bodyClass)}>{children}</Scrolls>
                   {footer}
                 </>
               ) : children}

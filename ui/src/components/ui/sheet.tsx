@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowLeft, Check, X, type LucideIcon } from "lucide-react";
 
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useScrollStop } from "@/hooks/useScrollStop";
 import { useOpenedFrom } from "@/lib/openedFrom";
 import { placeForToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -212,9 +213,10 @@ type InsideProps = Pick<SheetProps, "icon" | "title" | "about" | "steps" | "onSu
 };
 
 function Inside({ icon: Icon, title, about, steps, onSubmit, footer, failure, body, heading, onLeave, children }: InsideProps) {
+  useScrollStop(body, "Content");
   const inside = (
     <>
-      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto px-5 pt-1 pb-5 max-md:px-4">{children}</div>
+      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto px-5 pt-1 pb-5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring max-md:px-4">{children}</div>
       <ToastPlace />
       {(footer || failure) && (
         <div className="border-t px-5 py-3 max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -269,9 +271,10 @@ function ToastPlace() {
 type AskedProps = Omit<InsideProps, "icon" | "about" | "steps" | "onLeave"> & { id: string };
 
 function Asked({ id, title, onSubmit, footer, failure, body, heading, children }: AskedProps) {
+  useScrollStop(body, "Content");
   const inside = (
     <>
-      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-5 pt-1.5 pb-1">
+      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-5 pt-1.5 pb-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
         {failure && <div role="alert" className="rounded-md bg-error-surface px-3 py-2 wrap-anywhere">{failure}</div>}
         <div id={id} className="grid grid-cols-[minmax(0,1fr)] gap-3 text-soft-foreground wrap-anywhere">{children}</div>
       </div>

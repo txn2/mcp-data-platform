@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RadioField } from "@/components/ui/choice-field";
 import { SizeField } from "@/components/ui/quantity-field";
+import { Scrolls } from "@/components/ui/scrolls";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
 import { LONG_NAME, type GalleryEntry } from "../types";
@@ -130,7 +131,7 @@ function Older() {
 export const dialogs: GalleryEntry = {
   id: "dialogs",
   title: "Dialogs and sheets",
-  covers: ["sheet", "dialog"],
+  covers: ["sheet", "dialog", "scrolls"],
   use: "To add or change something small enough not to need its own page. The title says what will happen, and the button repeats it.",
   avoid: "Never open one dialog from another. More than about eight fields, or anything people link to, is a page. The older dialog is for pages not yet redesigned.",
   specimens: [
@@ -138,6 +139,7 @@ export const dialogs: GalleryEntry = {
     { name: "Several steps", show: () => <UploadLink /> },
     { name: "A short question", show: () => <CloseItem /> },
     { name: "Beside the page", show: () => <EditDetails /> },
+    { name: "Long text in a small box", show: () => <Scrolls label="Notice" className="max-h-24 max-w-90 rounded-md border bg-muted px-3 py-2">{"Every store is listed with its sales, returns and exchanges for the week. ".repeat(8)}</Scrolls> },
     { name: "On pages not yet redesigned", show: () => <Older /> },
   ],
 };

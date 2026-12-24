@@ -93,3 +93,11 @@ for (const [opener, width] of [["New project", 390], ["Close W-142", 390], ["Edi
     if (process.env.GALLERY_SHOTS) await page.screenshot({ path: `${process.env.GALLERY_SHOTS}/open-${opener.replace(/\W+/g, "-")}-${width}.png` });
   });
 }
+
+test("long text in a small box scrolls with the keys", async ({ page }) => {
+  await page.goto("/portal/gallery/dialogs");
+  const box = page.getByRole("group", { name: "Notice" });
+  await box.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
