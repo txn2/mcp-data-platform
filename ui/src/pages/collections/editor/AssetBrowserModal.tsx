@@ -109,7 +109,7 @@ export function AssetBrowserModal({
                     />
                   ) : (
                     <div className="flex h-6 w-8 items-center justify-center rounded bg-muted">
-                      <FileText className="size-3 text-muted-foreground/50" />
+                      <FileText className="size-3 text-muted-foreground" />
                     </div>
                   )}
                 </TableCell>

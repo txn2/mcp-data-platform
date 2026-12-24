@@ -33,8 +33,8 @@ function asset(over: Partial<Asset> = {}): Asset {
   };
 }
 
-function tileSrc(container: HTMLElement): string {
-  return container.querySelector("img")?.getAttribute("src") ?? "";
+function tileSrc(): string {
+  return document.querySelector("img")?.getAttribute("src") ?? "";
 }
 
 describe("AssetBrowserModal thumbnails (#1468)", () => {
@@ -44,17 +44,17 @@ describe("AssetBrowserModal thumbnails (#1468)", () => {
 
   it("asks for the light capture in light mode", () => {
     useThemeStore.setState({ theme: "light" });
-    const { container } = render(
+    render(
       <AssetBrowserModal assets={[asset()]} onAdd={vi.fn()} onClose={vi.fn()} />,
     );
-    expect(tileSrc(container)).toBe("/api/v1/portal/assets/ast-1/thumbnail?c=4");
+    expect(tileSrc()).toBe("/api/v1/portal/assets/ast-1/thumbnail?c=4");
   });
 
   it("asks for the dark capture in dark mode", () => {
     useThemeStore.setState({ theme: "dark" });
-    const { container } = render(
+    render(
       <AssetBrowserModal assets={[asset()]} onAdd={vi.fn()} onClose={vi.fn()} />,
     );
-    expect(tileSrc(container)).toBe("/api/v1/portal/assets/ast-1/thumbnail?variant=dark&c=4");
+    expect(tileSrc()).toBe("/api/v1/portal/assets/ast-1/thumbnail?variant=dark&c=4");
   });
 });

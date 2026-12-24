@@ -1,0 +1,975 @@
+{
+  "admin-admin-api-catalogs": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-api-reference": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "admin-admin-apis": [
+    "smallTarget"
+  ],
+  "admin-admin-assets": [
+    "table"
+  ],
+  "admin-admin-audit-apigateway": [
+    "smallTarget"
+  ],
+  "admin-admin-audit-delivery": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-audit-event-detail": [
+    "table"
+  ],
+  "admin-admin-audit-events": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-audit-health": [
+    "table"
+  ],
+  "admin-admin-audit-indexing": [
+    "axe:color-contrast",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-audit-mcp": [
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-call-detail": [
+    "smallTarget"
+  ],
+  "admin-admin-calls": [
+    "table"
+  ],
+  "admin-admin-catalog": [
+    "table"
+  ],
+  "admin-admin-catalog-documents": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-catalog-import": [
+    "table"
+  ],
+  "admin-admin-collections": [
+    "table"
+  ],
+  "admin-admin-connection-create": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-edit": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-connection-graphql-no-schema": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-graphql-schema": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-jwt-bearer": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-oauth": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-oauth-shadowed": [
+    "axe:color-contrast",
+    "smallTarget"
+  ],
+  "admin-admin-connection-signed-jwt": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-token-lifetime": [
+    "smallTarget"
+  ],
+  "admin-admin-connection-waiting": [
+    "smallTarget"
+  ],
+  "admin-admin-connections": [
+    "smallTarget"
+  ],
+  "admin-admin-dashboard": [
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-domains": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-endpoint-detail": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-endpoints": [
+    "table"
+  ],
+  "admin-admin-handlers": [
+    "table"
+  ],
+  "admin-admin-key-create": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-keys": [
+    "axe:color-contrast",
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-oauth-clients": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-persona-api-routes": [
+    "axe:nested-interactive",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-persona-create": [
+    "axe:nested-interactive",
+    "smallTarget"
+  ],
+  "admin-admin-persona-delete": [
+    "table"
+  ],
+  "admin-admin-persona-external": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-persona-portal": [
+    "axe:nested-interactive",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-persona-summary": [
+    "axe:nested-interactive",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-personas": [
+    "axe:nested-interactive",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-platform-feedback": [
+    "smallTarget"
+  ],
+  "admin-admin-platform-feedback-empty": [
+    "smallTarget"
+  ],
+  "admin-admin-platform-feedback-long": [
+    "table"
+  ],
+  "admin-admin-platform-feedback-post": [
+    "table"
+  ],
+  "admin-admin-prompt-create": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-prompts": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-resources": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-script-detail": [
+    "axe:nested-interactive",
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-script-owner": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-script-runs": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-script-schedules": [
+    "axe:label-content-name-mismatch",
+    "smallTarget"
+  ],
+  "admin-admin-scripts": [
+    "smallTarget"
+  ],
+  "admin-admin-secret-edit": [
+    "smallTarget"
+  ],
+  "admin-admin-secret-new": [
+    "smallTarget"
+  ],
+  "admin-admin-secret-waiting": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-secrets": [
+    "smallTarget"
+  ],
+  "admin-admin-session-detail": [
+    "table"
+  ],
+  "admin-admin-sessions": [
+    "table"
+  ],
+  "admin-admin-settings": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-access-requests": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-api-changes": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-application-databases": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-approvals-queue": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-attributes": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-settings-bot-checks": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-settings-channels": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-connection-alert": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-draft-limits": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-embed-hosts": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-file-scanner": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-general-feedback": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-integrations": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-knowledge-review": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-maps": [
+    "axe:aria-progressbar-name",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-settings-personas": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-platform-feedback": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-references": [
+    "axe:definition-list",
+    "smallTarget"
+  ],
+  "admin-admin-settings-refused-addresses": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-resources": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-run-failures": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-sites": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-settings-storage": [
+    "smallTarget"
+  ],
+  "admin-admin-settings-webhook-alerts": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-storage": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-admin-tags": [
+    "table"
+  ],
+  "admin-admin-tools-enrichment": [
+    "table"
+  ],
+  "admin-admin-tools-overview": [
+    "axe:scrollable-region-focusable",
+    "table"
+  ],
+  "admin-admin-tools-tryit": [
+    "axe:label",
+    "axe:scrollable-region-focusable",
+    "table"
+  ],
+  "admin-admin-tools-visibility": [
+    "table"
+  ],
+  "admin-admin-users": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-webhook-detail": [
+    "axe:scrollable-region-focusable",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "admin-admin-webhook-mailbox": [
+    "table"
+  ],
+  "admin-admin-webhook-mailbox-edit": [
+    "smallTarget"
+  ],
+  "admin-admin-webhook-new": [
+    "smallTarget"
+  ],
+  "admin-admin-webhooks": [
+    "axe:aria-prohibited-attr",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "admin-catalog-spec-modal": [
+    "hiddenAction",
+    "table"
+  ],
+  "admin-knowledge-insight-conflict": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-knowledge-insight-detail": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-knowledge-insight-no-estimate": [
+    "table"
+  ],
+  "admin-knowledge-insight-observed": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-corrected-version": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-detail": [
+    "axe:scrollable-region-focusable",
+    "axe:target-size",
+    "smallTarget",
+    "smallText"
+  ],
+  "admin-resource-folder": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-lifecycle": [
+    "axe:scrollable-region-focusable",
+    "axe:target-size",
+    "smallTarget",
+    "smallText"
+  ],
+  "admin-resource-multi-select-move": [
+    "smallTarget"
+  ],
+  "admin-resource-producers": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "admin-resource-search": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-share": [
+    "axe:target-size"
+  ],
+  "admin-resource-table": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-table-register": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-table-repair-offer": [
+    "table"
+  ],
+  "admin-resource-table-repaired": [
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-thumbnail": [
+    "axe:scrollable-region-focusable",
+    "axe:target-size",
+    "smallTarget",
+    "smallText"
+  ],
+  "admin-resource-tree": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "admin-resource-used-by-assets": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "admin-scratch-tables-reconcile": [
+    "smallTarget",
+    "table"
+  ],
+  "user-activity": [
+    "smallTarget"
+  ],
+  "user-apis": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "user-apis-call-snippet": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "user-application-add-environment": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-add-parts": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-add-parts-sites": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-detail": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-diagram-large": [
+    "axe:label-content-name-mismatch",
+    "axe:target-size",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-diagram-large-automation": [
+    "axe:label-content-name-mismatch",
+    "axe:target-size",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-diagram-large-table": [
+    "axe:label-content-name-mismatch",
+    "axe:target-size",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-diagram-table-view": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-prepare": [
+    "axe:scrollable-region-focusable",
+    "hiddenAction",
+    "table"
+  ],
+  "user-application-prepare-banner": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-application-promote": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-applications": [
+    "smallTarget"
+  ],
+  "user-approvals": [
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "user-asset-csv": [
+    "table"
+  ],
+  "user-asset-feedback": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-detail": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-mention": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-sheet-full": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-sheet-list": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-sheet-more": [
+    "axe:aria-hidden-focus"
+  ],
+  "user-asset-feedback-sheet-new": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-sheet-replying": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-sheet-small-thread": [
+    "smallTarget"
+  ],
+  "user-asset-feedback-sheet-thread": [
+    "smallTarget"
+  ],
+  "user-asset-markdown": [
+    "table"
+  ],
+  "user-asset-provenance-call": [
+    "table"
+  ],
+  "user-asset-table": [
+    "table"
+  ],
+  "user-asset-versions": [
+    "axe:aria-hidden-focus"
+  ],
+  "user-assets-bulk-selected": [
+    "axe:label-content-name-mismatch",
+    "axe:nested-interactive"
+  ],
+  "user-assets-duplicates": [
+    "smallTarget"
+  ],
+  "user-assets-shared": [
+    "axe:label-content-name-mismatch",
+    "axe:nested-interactive"
+  ],
+  "user-assets-trash": [
+    "smallTarget"
+  ],
+  "user-assets-unused": [
+    "smallTarget"
+  ],
+  "user-assets-view-board": [
+    "smallTarget"
+  ],
+  "user-assets-views": [
+    "smallTarget"
+  ],
+  "user-attribute-work": [
+    "smallTarget"
+  ],
+  "user-collection-edit": [
+    "smallTarget"
+  ],
+  "user-collection-view": [
+    "smallTarget"
+  ],
+  "user-collections": [
+    "axe:label-content-name-mismatch"
+  ],
+  "user-home": [
+    "smallTarget"
+  ],
+  "user-knowledge-catalog-column-edit": [
+    "axe:definition-list",
+    "axe:label-content-name-mismatch",
+    "smallTarget",
+    "table"
+  ],
+  "user-knowledge-catalog-dataset": [
+    "axe:definition-list",
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-knowledge-catalog-glossary-term": [
+    "smallTarget"
+  ],
+  "user-knowledge-graph": [
+    "axe:label-content-name-mismatch",
+    "smallTarget"
+  ],
+  "user-knowledge-graph-corpus": [
+    "axe:label-content-name-mismatch",
+    "smallTarget"
+  ],
+  "user-knowledge-insights": [
+    "smallTarget"
+  ],
+  "user-knowledge-memory": [
+    "smallTarget"
+  ],
+  "user-knowledge-review": [
+    "table"
+  ],
+  "user-my-assets": [
+    "axe:label-content-name-mismatch",
+    "axe:nested-interactive"
+  ],
+  "user-my-call-detail": [
+    "smallTarget"
+  ],
+  "user-my-calls": [
+    "table"
+  ],
+  "user-my-session-detail": [
+    "table"
+  ],
+  "user-my-sessions": [
+    "table"
+  ],
+  "user-my-work": [
+    "smallTarget"
+  ],
+  "user-profile": [
+    "smallTarget"
+  ],
+  "user-project-details": [
+    "axe:label",
+    "smallTarget"
+  ],
+  "user-project-knowledge": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-project-knowledge-list": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-project-link": [
+    "smallTarget",
+    "table"
+  ],
+  "user-project-overview": [
+    "smallTarget",
+    "table"
+  ],
+  "user-project-resources": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-project-team": [
+    "smallTarget",
+    "table"
+  ],
+  "user-project-timeline": [
+    "smallTarget"
+  ],
+  "user-project-work": [
+    "axe:aria-prohibited-attr",
+    "smallTarget",
+    "smallText"
+  ],
+  "user-project-work-archive": [
+    "axe:aria-prohibited-attr",
+    "smallTarget",
+    "smallText"
+  ],
+  "user-project-work-archive-card": [
+    "smallTarget",
+    "smallText"
+  ],
+  "user-project-work-archive-closed": [
+    "smallTarget",
+    "smallText"
+  ],
+  "user-project-work-archived-item": [
+    "smallTarget",
+    "smallText"
+  ],
+  "user-project-work-item": [
+    "axe:select-name",
+    "smallTarget"
+  ],
+  "user-project-work-list": [
+    "smallTarget",
+    "smallText",
+    "table"
+  ],
+  "user-projects": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-projects-filtered": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-projects-new": [
+    "smallTarget"
+  ],
+  "user-prompt-version-diff": [
+    "table"
+  ],
+  "user-prompt-view-library": [
+    "table"
+  ],
+  "user-resource-upload": [
+    "table"
+  ],
+  "user-resources": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "user-resources-context-menu": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "user-resources-empty-folder": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-resources-external-files": [
+    "smallTarget",
+    "table"
+  ],
+  "user-resources-global": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "user-resources-multi-select": [
+    "axe:target-size",
+    "smallTarget",
+    "table"
+  ],
+  "user-resources-preview": [
+    "axe:scrollable-region-focusable",
+    "axe:target-size",
+    "smallTarget",
+    "smallText"
+  ],
+  "user-resources-shared-with-me": [
+    "smallTarget",
+    "table"
+  ],
+  "user-scratch-table-detail": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "user-scratch-table-follow-failed": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "user-scratch-table-long-name": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "user-scratch-table-stale": [
+    "axe:scrollable-region-focusable",
+    "smallTarget"
+  ],
+  "user-scratch-tables": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-changes": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-compare": [
+    "axe:label-content-name-mismatch",
+    "axe:nested-interactive",
+    "smallTarget",
+    "table"
+  ],
+  "user-script-delete": [
+    "table"
+  ],
+  "user-script-detail": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-documentation": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-dry-run": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-endpoint": [
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "user-script-flow": [
+    "axe:label-content-name-mismatch",
+    "axe:nested-interactive",
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "user-script-flow-run": [
+    "axe:label-content-name-mismatch",
+    "smallTarget",
+    "table"
+  ],
+  "user-script-handlers": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-produced": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-run-log": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-runs": [
+    "axe:label-content-name-mismatch",
+    "smallTarget",
+    "table"
+  ],
+  "user-script-schedule-paused": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-source": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-state": [
+    "smallTarget",
+    "table"
+  ],
+  "user-script-versions": [
+    "axe:nested-interactive",
+    "axe:scrollable-region-focusable",
+    "smallTarget",
+    "table"
+  ],
+  "user-scripts": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-scripts-empty": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-scripts-grid": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-scripts-runs": [
+    "smallTarget",
+    "table"
+  ],
+  "user-scripts-schedules": [
+    "axe:label-content-name-mismatch",
+    "smallTarget"
+  ],
+  "user-settings": [
+    "smallTarget"
+  ],
+  "user-site-access": [
+    "hiddenAction",
+    "table"
+  ],
+  "user-site-branches": [
+    "smallTarget"
+  ],
+  "user-site-domains": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-environments": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-files": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-site-history": [
+    "hiddenAction",
+    "table"
+  ],
+  "user-site-media": [
+    "hiddenAction",
+    "smallTarget",
+    "table"
+  ],
+  "user-site-release": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-release-typecheck-clean": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-release-typecheck-over-limit": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-release-typecheck-unsupported": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-release-typecheck-waiting": [
+    "smallTarget",
+    "table"
+  ],
+  "user-site-releases": [
+    "axe:label-content-name-mismatch"
+  ],
+  "user-site-traffic": [
+    "smallTarget",
+    "table"
+  ],
+  "user-sites": [
+    "axe:target-size",
+    "smallTarget"
+  ],
+  "user-sites-empty": [
+    "smallTarget"
+  ],
+  "user-sites-previews-off": [
+    "axe:target-size",
+    "smallTarget"
+  ]
+}

@@ -119,4 +119,4 @@ export function Field({
 
 /** The look of a box a person types in. */
 export const boxClass =
-  "h-field w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default disabled:border-dashed disabled:bg-background disabled:text-muted-foreground aria-invalid:border-destructive";
+  "h-field w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-field text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default disabled:border-dashed disabled:bg-background disabled:text-muted-foreground aria-invalid:border-destructive";

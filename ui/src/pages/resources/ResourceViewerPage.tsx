@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { FileQuestion, Pencil, Share2, Trash2 } from "lucide-react";
+import { Pencil, Share2, Trash2 } from "lucide-react";
 import { useResource } from "@/api/resources/hooks";
 import { useSharedResources } from "@/api/resources/shares";
-import { NoAccess } from "@/components/access/RequestAccessPanel";
+import { NoAccess } from "@/pages/gate/ItemNoAccess";
 import { ShareDialog } from "@/components/ShareDialog";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { DownloadControl } from "@/components/download/DownloadControl";
 import { DownloadStatus } from "@/components/download/DownloadStatus";
 import { type Download, useDownload } from "@/components/download/useDownload";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { EmptyState } from "@/components/patterns/EmptyState";
 import { Button } from "@/components/ui/button";
 import { ViewerLayout } from "@/components/viewer/ViewerLayout";
 import { useAuthStore } from "@/stores/auth";
@@ -40,7 +39,7 @@ interface Props {
    * today, the script or the session that wrote this file (#1569). Absent
    * leaves a producer named without being linked.
    */
-  onNavigate?: (path: string) => void;
+  onNavigate: (path: string) => void;
   /** Where a script that wrote this file opens, per surface. */
   scriptPath?: (scriptId: string) => string;
   /** Where a session that wrote this file opens, per surface. */
@@ -80,7 +79,7 @@ export function ResourceViewerPage({
   }
 
   if (!resource) {
-    return <Unopened resourceId={resourceId} onBack={onBack} />;
+    return <NoAccess type="resource" id={resourceId} onNavigate={onNavigate} />;
   }
 
   const ScopeIcon = scopeIcon(resource.scope);
@@ -190,32 +189,6 @@ function useFileRights(resource: Resource | undefined, ready: boolean) {
     (resource.uploader_sub !== "" && resource.uploader_sub === currentUser?.user_id) ||
     canWriteScope(currentUser, { scope: resource.scope, scope_id: resource.scope_id });
   return { canModify, canEdit: canModify || sharedAs === "editor", showShare: canModify && (canShare || external) };
-}
-
-/**
- * Unopened is the page for a file the caller cannot open: a request to its
- * owner (#2258), or not found when there is no such file.
- */
-function Unopened({ resourceId, onBack }: { resourceId: string; onBack: () => void }) {
-  return (
-    <NoAccess
-      type="resource"
-      id={resourceId}
-      notFound={
-        <EmptyState
-          icon={FileQuestion}
-          data-testid="resource-not-found"
-          action={
-            <Button variant="outline" size="sm" onClick={onBack}>
-              Back
-            </Button>
-          }
-        >
-          <p className="font-medium">Resource not found</p>
-        </EmptyState>
-      }
-    />
-  );
 }
 
 /** ResourceActions is the file page's action row. */

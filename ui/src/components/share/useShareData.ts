@@ -79,6 +79,8 @@ export function useShareData(kind: ShareKind, id: string, lists = true) {
   return {
     shares: (query.data ?? []) as Share[],
     isLoading: query.isLoading,
+    failed: query.isError,
+    retry: () => { void query.refetch(); },
     grant,
     revoke: (shareId: string): Promise<RemovedShare | undefined> =>
       kind === "resource" ? revokeFile.mutateAsync(shareId).then(() => undefined) : revoke.mutateAsync(shareId),

@@ -90,7 +90,7 @@ function Fact({ label, mono, children }: { label: string; mono?: boolean; childr
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn("min-w-0 [overflow-wrap:anywhere]", mono && "font-mono text-[11.5px]")}>{children}</dd>
+      <dd className={cn("min-w-0 [overflow-wrap:anywhere]", mono && "font-mono text-xs")}>{children}</dd>
     </>
   );
 }
@@ -168,7 +168,7 @@ function OneFile({
                     key={t}
                     type="button"
                     title={`Show every file tagged ${t}`}
-                    className="rounded-full border px-1.5 text-[11px] leading-[17px] text-muted-foreground hover:bg-accent"
+                    className="rounded-full border px-1.5 text-xs leading-[17px] text-muted-foreground hover:bg-accent"
                     onClick={() => actions.onTagFilter(t)}
                   >
                     {t}
@@ -299,7 +299,7 @@ function CopyLinkMenu({ onCopy }: { onCopy: (expires: DownloadExpiry) => void })
         <DropdownMenuItem onSelect={() => onCopy("single_download")}>Single download</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onCopy("6h")}>For 6 hours</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <p className="px-2 py-1 text-[11.5px] leading-snug text-muted-foreground">
+        <p className="px-2 py-1 text-xs leading-snug text-muted-foreground">
           Anyone with the link can download this file with no sign-in. A single download ends after the first download, or in
           an hour.
         </p>

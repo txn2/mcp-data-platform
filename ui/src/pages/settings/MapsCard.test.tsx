@@ -156,7 +156,7 @@ describe("MapsCard", () => {
     mockHooks(undefined, { isLoading: false, error: new Error("down") });
     render(<MapsCard />);
     expect(screen.getByText("These settings could not be loaded")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(refetch).toHaveBeenCalled();
   });
 });

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /**
  * The content families the portal distinguishes when it shows what an asset is.
  * A family, not a media type: `text/csv` and `application/csv` are one thing to
- * a reader, and the icon and the tint have to agree about which.
+ * a reader, and both get the same icon.
  */
 type Family = "tabular" | "component" | "markup" | "image" | "text" | "other";
 
@@ -16,18 +16,6 @@ const FAMILY_ICON: Record<Family, LucideIcon> = {
   image: Image,
   text: FileText,
   other: File,
-};
-
-// The families ride ui/badge's semantic variants rather than restating tints.
-// Six families over five variants means the tint narrows the guess and the icon
-// settles it; nothing here is a status, so no family takes `danger`.
-const FAMILY_VARIANT: Record<Family, "success" | "info" | "warning" | "secondary" | "outline" | "muted"> = {
-  tabular: "success",
-  component: "info",
-  markup: "warning",
-  image: "secondary",
-  text: "outline",
-  other: "muted",
 };
 
 /** Substrings of the media types that hold a table: CSV, Parquet, an Excel workbook. */
@@ -49,9 +37,8 @@ export function contentTypeIcon(contentType: string): LucideIcon {
 }
 
 /**
- * ContentTypeBadge is the pill naming what an asset is. It carries the raw
- * media type as its text — the reader who cares wants the exact string — and
- * the family only in its tint.
+ * ContentTypeBadge names what an asset is, by its media type. It is a kind and
+ * not a state, so it has no color or shape of a status.
  */
 export function ContentTypeBadge({
   contentType,
@@ -62,7 +49,7 @@ export function ContentTypeBadge({
 }) {
   return (
     <Badge
-      variant={FAMILY_VARIANT[contentTypeFamily(contentType)]}
+      variant="secondary"
       className={cn("px-1.5", className)}
     >
       {contentType}

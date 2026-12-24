@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useFilterGroups, type AttributeGroup, type AttributeKind } from "@/api/portal/hooks/attributes";
@@ -27,10 +28,10 @@ export function AttributeFilter({ kind, terms, onChange }: { kind?: AttributeKin
   return (
     <DropdownMenu open={open} onOpenChange={close}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className={cn("inline-flex h-9 shrink-0 items-center gap-1 rounded-md border bg-background px-3 text-sm", terms.length > 0 && "border-primary text-primary")}>
+        <Button type="button" variant="outline" className={cn("font-normal", terms.length > 0 && "border-primary text-link")}>
           Attributes{terms.length > 0 && `: ${terms.length}`}
-          <ChevronDown className="size-4" />
-        </button>
+          <ChevronDown aria-hidden />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 overflow-visible p-2">
         {/* The menu's own letter keys and Tab would otherwise take what is typed here. */}

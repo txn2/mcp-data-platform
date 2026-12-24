@@ -1,9 +1,9 @@
 import { DownloadButton } from "@/components/StandaloneDownload";
 import { authHeaders } from "@/api/portal/client";
-import { AlertTriangle, Code, Eye, FileWarning, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { Code, Eye, RotateCcw, Save } from "lucide-react";
 import type { Asset, AssetVersion } from "@/api/portal/types";
-import { EmptyState } from "@/components/patterns/EmptyState";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
+import { resolveRenderer } from "@/components/renderers/registry";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,8 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { FileNotLoaded, TooLargeToShow } from "@/components/ui/viewer";
 import { contentErrorLabel } from "@/lib/contentFetch";
-import { formatBytes } from "@/lib/format";
 import type { ViewMode } from "./types";
 
 const VIEW_OPTIONS = [
@@ -205,27 +205,13 @@ export function SaveControls({
  * replaces the single 2 MB threshold that used to refuse every large asset
  * regardless of how its viewer works.
  */
-export function TooLarge({
-  asset,
-  sizeBytes,
-  contentUrl,
-}: {
-  asset: Asset;
-  sizeBytes: number;
-  contentUrl: string;
-}) {
+export function TooLarge({ asset, sizeBytes, contentUrl }: { asset: Asset; sizeBytes: number; contentUrl: string }) {
   return (
-    <EmptyState
-      icon={FileWarning}
-      className="py-20"
-      action={<DownloadButton contentUrl={contentUrl} name={asset.name} contentType={asset.content_type} authHeaders={authHeaders} />}
-    >
-      <p className="text-lg font-medium text-foreground">Too large to preview</p>
-      <p className="mt-1">
-        This file is {formatBytes(sizeBytes)}, past the inline preview limit for{" "}
-        {asset.content_type}.
-      </p>
-    </EmptyState>
+    <TooLargeToShow
+      size={sizeBytes}
+      limit={resolveRenderer({ contentType: asset.content_type, fileName: asset.name }).inlineLimit ?? 0}
+      actions={<DownloadButton contentUrl={contentUrl} name={asset.name} contentType={asset.content_type} authHeaders={authHeaders} />}
+    />
   );
 }
 
@@ -246,23 +232,10 @@ export function ContentLoadError({
   onRetry?: () => void;
 }) {
   return (
-    <EmptyState
-      icon={AlertTriangle}
-      className="py-20"
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          {onRetry && (
-            <Button variant="outline" onClick={onRetry}>
-              <RefreshCw />
-              Retry
-            </Button>
-          )}
-          <DownloadButton contentUrl={contentUrl} name={asset.name} contentType={asset.content_type ?? ""} authHeaders={authHeaders} />
-        </div>
-      }
-    >
-      <p className="text-lg font-medium text-foreground">Could not load this file</p>
-      <p className="mt-1">The content request failed ({contentErrorLabel(error)}).</p>
-    </EmptyState>
+    <FileNotLoaded
+      details={contentErrorLabel(error)}
+      onRetry={onRetry}
+      actions={<DownloadButton contentUrl={contentUrl} name={asset.name} contentType={asset.content_type ?? ""} variant="outline" authHeaders={authHeaders} />}
+    />
   );
 }

@@ -10,13 +10,13 @@ afterEach(cleanup);
 // column can hold.
 const UNNAMED_COLUMN = "region,,units\nWest,x,10\nEast,y,20\n";
 
-/** The active head shows a direction chevron; an idle one shows the neutral pair. */
+/** How the column says it is sorted. */
 function sortState(headerName: string): "asc" | "desc" | "none" {
   const head = screen.getByRole("columnheader", {
     name: new RegExp(headerName || "^$"),
   });
-  if (head.querySelector(".lucide-chevron-up")) return "asc";
-  if (head.querySelector(".lucide-chevron-down")) return "desc";
+  if (head.getAttribute("aria-sort") === "ascending") return "asc";
+  if (head.getAttribute("aria-sort") === "descending") return "desc";
   return "none";
 }
 
@@ -25,21 +25,21 @@ describe("CsvRenderer sort indicator", () => {
     render(<CsvRenderer content={UNNAMED_COLUMN} />);
 
     const heads = screen.getAllByRole("columnheader");
-    expect(heads).toHaveLength(3);
+    // The row's number, then the three columns of the file.
+    expect(heads).toHaveLength(4);
     for (const head of heads) {
-      expect(head.querySelector(".lucide-chevron-up")).toBeNull();
-      expect(head.querySelector(".lucide-chevron-down")).toBeNull();
+      expect(["ascending", "descending"]).not.toContain(head.getAttribute("aria-sort"));
     }
   });
 
   it("marks only the clicked column, and flips it on a second click", () => {
     render(<CsvRenderer content={UNNAMED_COLUMN} />);
 
-    fireEvent.click(screen.getByRole("columnheader", { name: /region/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^region/i }));
     expect(sortState("region")).toBe("asc");
     expect(sortState("units")).toBe("none");
 
-    fireEvent.click(screen.getByRole("columnheader", { name: /region/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^region/i }));
     expect(sortState("region")).toBe("desc");
   });
 });
@@ -74,7 +74,12 @@ describe("reading a row that does not fit its cells", () => {
   it("opens the record from the keyboard", async () => {
     render(<CsvRenderer content={WIDE} />);
 
-    fireEvent.keyDown(firstRow(), { key: "Enter" });
+    const row = firstRow();
+    expect(row.tagName).toBe("BUTTON");
+    row.focus();
+    expect(row).toHaveFocus();
+    // Enter on a button is a press, which the browser makes a click of.
+    fireEvent.click(row, { detail: 0 });
     expect(await screen.findByTestId("row-detail-fields")).toBeTruthy();
   });
 
@@ -117,7 +122,7 @@ describe("reading a row that does not fit its cells", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Next row" }));
     expect(screen.getByTestId("row-detail-fields").textContent).toContain(
-      "not in this row",
+      "missing",
     );
   });
 });
@@ -130,13 +135,13 @@ describe("what the parser found wrong with the file's shape", () => {
     render(<CsvRenderer content={"a,b,c\n1,2,3\n4,5\n6,7\n"} />);
 
     const notice = screen.getByTestId("csv-shape-notice");
-    expect(notice.textContent).toContain("2 rows end before the last column");
+    expect(notice.textContent).toContain("Rows 2 and 3 have too few values.");
   });
 
   it("says how many rows carry more fields than the header names", () => {
     render(<CsvRenderer content={"a,b\n1,2\n3,4,5\n"} />);
     expect(screen.getByTestId("csv-shape-notice").textContent).toContain(
-      "1 row has more fields than the header names",
+      "Row 2 has one too many values.",
     );
   });
 

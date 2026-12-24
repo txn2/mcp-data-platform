@@ -84,7 +84,6 @@ describe("HomePage (#2504)", () => {
     const onNavigate = vi.fn();
     renderWith(<HomePage onNavigate={onNavigate} />);
 
-    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
     fireEvent.click(screen.getByText("Q3 revenue by region"));
     expect(onNavigate).toHaveBeenCalledWith("/assets/a1");
     fireEvent.click(screen.getByText("Finance reports"));

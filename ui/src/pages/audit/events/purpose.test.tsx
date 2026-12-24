@@ -91,15 +91,14 @@ describe("purpose in the audit events table", () => {
 });
 
 describe("purpose in the event drawer", () => {
-  it("shows the full purpose above the parameters", () => {
-    const { container } = render(
-      <EventDrawer event={event()} onClose={vi.fn()} />,
-    );
+  it("shows the full purpose among the facts, under what was sent", () => {
+    render(<EventDrawer event={event()} onClose={vi.fn()} />);
     expect(screen.getByText("Purpose")).toBeTruthy();
     expect(screen.getByText(PURPOSE)).toBeTruthy();
 
-    const text = container.textContent ?? "";
-    expect(text.indexOf("Purpose")).toBeLessThan(text.indexOf("Parameters"));
+    const text = screen.getByRole("dialog").textContent ?? "";
+    expect(text.indexOf("What was sent")).toBeGreaterThan(-1);
+    expect(text.indexOf("What was sent")).toBeLessThan(text.indexOf("Purpose"));
   });
 
   it("omits the section entirely when no purpose was stated", () => {

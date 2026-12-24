@@ -63,7 +63,7 @@ func targets() runner {
 
 func fixture() *http.ServeMux {
 	mux := http.NewServeMux()
-	(&Handler{Runner: targets(), BaseURL: "https://data.example.com", ViewerKey: viewerKey, Session: session, SignIn: LoginURL}).Mount(mux)
+	(&Handler{Runner: targets(), BaseURL: "https://data.example.com", ViewerKey: viewerKey, Session: session, SignIn: epform.LoginURL}).Mount(mux)
 	return mux
 }
 
@@ -170,7 +170,7 @@ func TestPage_AuthenticatedFormSignsIn(t *testing.T) {
 
 	framed := get(mux, "/forms/members", fetchDest, "iframe")
 	require.Equal(t, http.StatusOK, framed.Code)
-	assert.Equal(t, LoginURL("/forms/members"), pageConfig(t, framed.Body.String()).SignIn)
+	assert.Equal(t, epform.LoginURL("/forms/members"), pageConfig(t, framed.Body.String()).SignIn)
 
 	refused := get(mux, "/forms/members", sessionHeader, "refused", fetchDest, "document")
 	require.Equal(t, http.StatusOK, refused.Code, "a refused session is not sent to sign in again")
@@ -228,7 +228,7 @@ func (p previews) Owner(_ context.Context, id string) (string, error) {
 // refused to anyone else; a browser with no session is sent to sign in.
 func TestPreview(t *testing.T) {
 	mux := http.NewServeMux()
-	h := &Handler{Runner: targets(), BaseURL: "https://data.example.com", ViewerKey: viewerKey, Session: session, SignIn: LoginURL, Previews: previews{}}
+	h := &Handler{Runner: targets(), BaseURL: "https://data.example.com", ViewerKey: viewerKey, Session: session, SignIn: epform.LoginURL, Previews: previews{}}
 	h.Mount(mux)
 
 	rec := get(mux, "/forms/_preview/fp1", sessionHeader, "ann")
@@ -271,4 +271,20 @@ func TestPage_PublicFormSignsASignedInViewer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ann@example.com", v.Email)
 	assert.Empty(t, pageConfig(t, get(mux, "/forms/open").Body.String()).Viewer, "no session, no viewer")
+}
+
+// TestPage_ConfigurationClosesNoScript: the configuration is written inside a
+// script element, and no value in it can end that element.
+func TestPage_ConfigurationClosesNoScript(t *testing.T) {
+	const bad = `</script><script>alert(1)</script>`
+	draw := func(v string) string {
+		var b strings.Builder
+		require.NoError(t, page.Execute(&b, map[string]any{
+			"Config": config{Endpoint: v, URL: v, SignIn: v, Refused: v, Viewer: v}, "Solver": "/s.js", "Script": ScriptPath,
+		}))
+		return b.String()
+	}
+	body := draw(bad)
+	assert.Equal(t, strings.Count(draw("x"), "</script"), strings.Count(body, "</script"))
+	assert.Equal(t, bad, pageConfig(t, body).Refused)
 }

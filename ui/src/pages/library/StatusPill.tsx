@@ -2,8 +2,8 @@ import { cn } from "@/lib/utils";
 
 const STYLES: Record<string, string> = {
   draft: "bg-muted text-muted-foreground",
-  published: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  deprecated: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200",
+  published: "bg-muted text-ok",
+  deprecated: "bg-warn-surface text-warn",
 };
 
 const LABELS: Record<string, string> = { draft: "Draft", published: "Published", deprecated: "Deprecated" };

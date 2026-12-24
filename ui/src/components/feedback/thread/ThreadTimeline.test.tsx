@@ -54,6 +54,18 @@ function show(events: ThreadEvent[], canRemoveAny = false) {
   );
 }
 
+// What a message's own menu offers, opened: nothing when it has no menu.
+function offered(): string[] {
+  const more = screen.queryByRole("button", { name: /^More for/ });
+  if (!more) return [];
+  fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: "mouse" });
+  return screen.getAllByRole("menuitem").map((i) => i.textContent ?? "");
+}
+function choose(name: string) {
+  offered();
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
 beforeEach(() => {
   editMutate.mockReset();
   deleteMutate.mockReset();
@@ -65,32 +77,28 @@ afterEach(cleanup);
 describe("ThreadTimeline message changes", () => {
   it("offers the author edit and delete on their own comment", () => {
     show([event()]);
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(offered()).toEqual(["Edit", "Delete"]);
   });
 
   it("offers nothing on someone else's comment", () => {
     show([event({ author_email: "other@example.com" })]);
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(offered()).toEqual([]);
   });
 
   it("offers the target's owner delete but not edit on someone else's comment", () => {
     show([event({ author_email: "other@example.com" })], true);
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(offered()).toEqual(["Delete"]);
   });
 
   it("never offers to change an approval", () => {
     show([event({ event_type: "approval", body: undefined })], true);
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(offered()).toEqual([]);
   });
 
   it("shows a deleted message in its place, with no text and no actions", () => {
     show([event({ body: undefined, deleted_at: "2026-11-02T10:00:00Z" })]);
     expect(screen.getByText("Message deleted")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(offered()).toEqual([]);
   });
 
   it("marks an edited message", () => {
@@ -100,7 +108,7 @@ describe("ThreadTimeline message changes", () => {
 
   it("saves an edit", () => {
     show([event()]);
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    choose("Edit");
     fireEvent.change(screen.getByLabelText("Edit message"), {
       target: { value: "the Q4 total is wrong" },
     });
@@ -113,7 +121,7 @@ describe("ThreadTimeline message changes", () => {
 
   it("cancels an edit", () => {
     show([event()]);
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    choose("Edit");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("the total is wrong")).toBeInTheDocument();
     expect(editMutate).not.toHaveBeenCalled();
@@ -121,18 +129,16 @@ describe("ThreadTimeline message changes", () => {
 
   it("asks before deleting", () => {
     show([event()]);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(screen.getByText("Delete this message?")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(deleteMutate).toHaveBeenCalledWith({
-      threadId: "t1",
-      eventId: "evt_1",
-    });
+    choose("Delete");
+    expect(screen.getByText("Delete your message?")).toBeInTheDocument();
+    expect(deleteMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete message" }));
+    expect(deleteMutate).toHaveBeenCalledWith({ threadId: "t1", eventId: "evt_1" }, expect.anything());
   });
 
   it("offers nothing without a thread to change", () => {
     render(<ThreadTimeline events={[event()]} isLoading={false} />);
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(offered()).toEqual([]);
   });
 });
 
@@ -155,9 +161,31 @@ describe("ThreadTimeline lines and cards (#2532)", () => {
     expect(screen.getByTestId("timeline-card-evt_1")).toHaveTextContent("the total is wrong");
     expect(screen.queryByTestId("timeline-card-evt_2")).toBeNull();
     const line = screen.getByTestId("timeline-line-evt_2");
-    expect(line).toHaveTextContent("You marked Acknowledged");
+    expect(line).toHaveTextContent("You set this to Seen");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalledWith("evt_2");
   });
-});
 
+  it("folds the middle of a long conversation away until it is asked for", () => {
+    render(<ThreadTimeline events={Array.from({ length: 30 }, (_x, i) => event({ id: `e${i}`, body: `Reply ${i}` }))} isLoading={false} />);
+    expect(screen.getAllByTestId(/^timeline-card/)).toHaveLength(11);
+    expect(screen.getByText("Reply 0")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 19 earlier replies" }));
+    expect(screen.getAllByTestId(/^timeline-card/)).toHaveLength(30);
+  });
+
+  it("says a rating in stars, and who answered whether it is fixed", () => {
+    render(
+      <ThreadTimeline
+        isLoading={false}
+        events={[
+          event({ event_type: "rating", rating: 4, body: undefined }),
+          event({ id: "v", event_type: "validation_result", author_email: "sam@example.com", body: "Still three.", metadata: { result: "disputed" } }),
+        ]}
+      />,
+    );
+    expect(screen.getByRole("img", { name: "4 of 5 stars" })).toBeInTheDocument();
+    expect(screen.getByText("sam@example.com says this is still wrong.")).toBeInTheDocument();
+    expect(screen.getByText("“Still three.”")).toBeInTheDocument();
+  });
+});

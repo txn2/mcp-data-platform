@@ -6,8 +6,8 @@ import { bytes, bytesParts, firstThreshold, levelOf } from "./healthFormat";
 // and the settings, and three small charts over the last seven days of the
 // samples the health loop kept.
 
-const LEVEL_STROKE = { "": "stroke-primary", warning: "stroke-amber-500", critical: "stroke-red-500" } as const;
-const LEVEL_FILL = { "": "bg-primary", warning: "bg-amber-500", critical: "bg-red-500" } as const;
+const LEVEL_STROKE = { "": "stroke-primary", warning: "stroke-warn", critical: "stroke-destructive" } as const;
+const LEVEL_FILL = { "": "bg-primary", warning: "bg-warn", critical: "bg-destructive" } as const;
 
 /** Sparkline draws values as a line; one value or none draws nothing. */
 export function Sparkline({

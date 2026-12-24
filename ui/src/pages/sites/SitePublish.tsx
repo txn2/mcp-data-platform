@@ -146,7 +146,7 @@ function PublishFields({
         </Alert>
       )}
       <Tabs value={form.source} onValueChange={(v) => set({ source: v as PublishForm["source"] })}>
-        <TabsList className="h-auto flex-wrap">
+        <TabsList look="choice">
           <TabsTrigger value="upload">Upload</TabsTrigger>
           <TabsTrigger value="resources">Archive in Resources</TabsTrigger>
           <TabsTrigger value="bucket">Bucket prefix</TabsTrigger>

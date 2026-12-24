@@ -277,11 +277,11 @@ function Changes({ release: r }: { release: SiteRelease }) {
     <div className="flex flex-col gap-0.5" data-testid="release-changes-count">
       {c ? (
         <span className="text-sm tabular-nums">
-          <span className="text-emerald-700 dark:text-emerald-300">+{c.added}</span>
+          <span className="text-ok">+{c.added}</span>
           {"  "}
-          <span className="text-blue-700 dark:text-blue-300">~{c.changed}</span>
+          <span className="text-link">~{c.changed}</span>
           {"  "}
-          <span className="text-red-700 dark:text-red-300">−{c.removed}</span>
+          <span className="text-destructive">−{c.removed}</span>
         </span>
       ) : (
         <span className="text-sm">—</span>

@@ -35,10 +35,10 @@ func ruleTitle(s string) string {
 }
 
 // isRuleSection reports whether a CLAUDE.md heading's numbered items are
-// rules: a CRITICAL section, Code Standards and AI Verification Requirements.
-// Other numbered lists (the middleware order) describe the system.
+// rules: Principles, whose groups are headings below it, or a CRITICAL section.
+// Another numbered list describes the system.
 func isRuleSection(heading string) bool {
-	return strings.Contains(heading, "CRITICAL") || heading == "Code Standards" || heading == "AI Verification Requirements"
+	return strings.Contains(heading, "CRITICAL") || heading == "Principles"
 }
 
 // claudeRules returns the title of every numbered rule and CRITICAL section
@@ -240,7 +240,7 @@ func fromImage(rest string) (image, stage string) {
 	return "", stage
 }
 
-// TestDependenciesArePinnedByDigest is CLAUDE.md's Pinned Dependencies rule:
+// TestDependenciesArePinnedByDigest is the check behind "Pin what comes from outside":
 // every GitHub Action a workflow uses is pinned to a commit, and every image a
 // Dockerfile builds from or a compose file runs is pinned to a digest.
 func TestDependenciesArePinnedByDigest(t *testing.T) {
@@ -302,7 +302,7 @@ func TestDependenciesArePinnedByDigest(t *testing.T) {
 // +---+ border. A directory tree (├── └──) is not a diagram and passes.
 var boxDrawingRE = regexp.MustCompile(`[┌┐┘╔╗╝╭╮╯]|\+-{3,}\+`)
 
-// TestDocsDrawDiagramsInMermaid is CLAUDE.md's Diagrams rule: no tracked
+// TestDocsDrawDiagramsInMermaid is part of "Keep the docs true": no tracked
 // Markdown file draws a box in characters.
 func TestDocsDrawDiagramsInMermaid(t *testing.T) {
 	files := trackedFiles(t, "*.md")
@@ -322,7 +322,7 @@ func TestDocsDrawDiagramsInMermaid(t *testing.T) {
 
 // maxRootClaudeBytes bounds the root CLAUDE.md, which loads into every
 // request in this repository (#2957).
-const maxRootClaudeBytes = 20000
+const maxRootClaudeBytes = 8000
 
 // TestRootClaudeMdStaysScoped fails when the root CLAUDE.md passes
 // maxRootClaudeBytes, naming where new text belongs. The root holds the rules

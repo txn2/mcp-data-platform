@@ -185,7 +185,7 @@ export function IdentityProviderDialog({ detail, env, current, pagesDomain, onCl
 
 function WaitingNotice({ env, waiting }: { env: string; waiting: ApplicationIdentityResult }) {
   return (
-    <div role="status" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950">
+    <div role="status" className="space-y-2 rounded-lg border border-warn bg-warn-surface p-3 text-sm">
       <p className="font-semibold">Waiting for approval</p>
       <p>{env} requires approval, so naming its identity provider waits in Approvals until an administrator decides. Nothing changes until then.</p>
       {waiting.approval && (

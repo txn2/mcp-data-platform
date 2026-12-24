@@ -12,10 +12,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"html/template"
 	"net/http"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -76,45 +76,15 @@ func canonicalEmail(email string) string {
 // have no account and no session. When Confirm is set it renders a form
 // whose single button POSTs back to the same URL (the token rides the query
 // string), turning the opt-out into a deliberate click.
-var unsubPage = template.Must(template.New("unsub").Parse(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>{{.Title}} - {{.Brand}}</title>
-<style>
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-       background: #f4f5f7; color: #1a1d21; margin: 0; display: flex; min-height: 100vh;
-       align-items: center; justify-content: center; }
-.card { background: #fff; border: 1px solid #e2e4e8; border-radius: 8px; padding: 32px;
-        max-width: 420px; margin: 16px; text-align: center; }
-h1 { font-size: 17px; margin: 0 0 10px; }
-p { font-size: 14px; color: #4a4f57; line-height: 1.5; margin: 0; }
-.brand { font-size: 13px; font-weight: 700; margin-bottom: 18px; }
-form { margin: 18px 0 0; }
-button { padding: 10px 18px; border: 0; border-radius: 6px; background: #2563eb; color: #fff;
-         font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; }
-button.secondary { background: #fff; color: #1a1d21; border: 1px solid #c9ccd2; }
-form + form { margin-top: 10px; }
-.note { margin-top: 18px; font-size: 13px; }
-</style>
-</head>
-<body>
-<div class="card">
-<div class="brand">{{.Brand}}</div>
-<h1>{{.Title}}</h1>
+var unsubPage = pageframe.New(`<h1>{{.Title}}</h1>
 <p>{{.Message}}</p>
-{{range .Actions}}<form method="post"><input type="hidden" name="scope" value="{{.Scope}}"><button type="submit"{{if .Secondary}} class="secondary"{{end}}>{{.Label}}</button></form>{{end}}
-{{if .Settings}}<p class="note">Change any kind in Settings &gt; Notifications after signing in.</p>{{end}}
-</div>
-</body>
-</html>
-`))
+{{if .Actions}}<div class="actions">{{range .Actions}}<form method="post"><input type="hidden" name="scope" value="{{.Scope}}"><button type="submit" class="btn{{if not .Secondary}} primary{{end}}">{{.Label}}</button></form>{{end}}</div>{{end}}
+{{if .Settings}}<p class="quiet">Change any kind in Settings &gt; Notifications after signing in.</p>{{end}}
+`)
 
 // unsubPageData is the template context for unsubPage.
 type unsubPageData struct {
-	Brand, Title, Message string
+	Title, Message string
 	// Actions are the buttons the page offers, each a POST to the same URL.
 	Actions []unsubAction
 	// Settings adds the line naming where every kind is changed.
@@ -285,12 +255,14 @@ func (h *UnsubscribeHandler) renderPage(w http.ResponseWriter, status int, title
 // render writes one page. form-action 'self' admits exactly the confirmation
 // form's same-URL POST under the otherwise deny-all policy.
 func (h *UnsubscribeHandler) render(w http.ResponseWriter, status int, data unsubPageData) {
-	data.Brand = h.BrandName
-	if data.Brand == "" {
-		data.Brand = "Data Platform"
+	brand := h.BrandName
+	if brand == "" {
+		brand = "Data Platform"
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = unsubPage.Execute(w, data)
+	_ = unsubPage.Execute(w, pageframe.Page{
+		Title: data.Title + " - " + brand, Brand: pageframe.Brand{Name: brand}, Body: data,
+	})
 }

@@ -9,7 +9,7 @@ import { HandlerTypeBadge, HandlerTypeBadges } from "./HandlerTypeBadge";
 afterEach(cleanup);
 
 describe("HandlerTypeBadge", () => {
-  it("names each type in the filter's words, each in a variant of its own", () => {
+  it("names each type in the filter's words", () => {
     const { container } = render(
       <>
         <HandlerTypeBadge type="endpoint" />
@@ -20,8 +20,8 @@ describe("HandlerTypeBadge", () => {
     );
     const badges = Array.from(container.querySelectorAll("[data-slot=badge]"));
     expect(badges.map((b) => b.textContent)).toEqual(["Endpoint", "Form", "Schedule", "Webhook"]);
-    const variants = badges.map((b) => b.getAttribute("data-variant"));
-    expect(new Set(variants).size).toBe(4);
+    // A type is not a state, so none is drawn as one.
+    expect(new Set(badges.map((b) => b.getAttribute("data-variant")))).toEqual(new Set(["secondary"]));
   });
 
   it("passes its class on", () => {

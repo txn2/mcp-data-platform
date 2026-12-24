@@ -41,13 +41,13 @@ export function lineMarking(): Extension {
   return [markedLines, markedTheme];
 }
 
-/** markLines marks lines and scrolls the first of them into view. */
-export function markLines(view: EditorView, lines: number[]) {
+/** markLines marks lines, and scrolls the first of them into view unless told not to. */
+export function markLines(view: EditorView, lines: number[], scroll = true) {
   const first = lines.filter((n) => n >= 1 && n <= view.state.doc.lines).sort((a, b) => a - b)[0];
   view.dispatch({
     effects: [
       setMarkedLines.of(lines),
-      ...(first ? [EditorView.scrollIntoView(view.state.doc.line(first).from, { y: "center" })] : []),
+      ...(first && scroll ? [EditorView.scrollIntoView(view.state.doc.line(first).from, { y: "center" })] : []),
     ],
   });
 }
@@ -74,5 +74,21 @@ export function selectedLinesListener(onSelect: (lines: SelectedLines | null) =>
       from: u.state.doc.lineAt(range.from).number,
       to: u.state.doc.lineAt(range.to).number,
     });
+  });
+}
+
+/** linePicking reports the line that is pressed, in the text or by its number,
+ * and the line of the cursor on Enter. */
+export function linePicking(onPick: (line: number) => void): Extension {
+  return EditorView.domEventHandlers({
+    click(e, view) {
+      onPick(view.state.doc.lineAt(view.lineBlockAtHeight(e.clientY - view.documentTop).from).number);
+      return false;
+    },
+    keydown(e, view) {
+      if (e.key !== "Enter") return false;
+      onPick(view.state.doc.lineAt(view.state.selection.main.head).number);
+      return true;
+    },
   });
 }

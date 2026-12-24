@@ -18,7 +18,7 @@ export function ArgumentsPanel({ args }: { args: Prompt["arguments"] }) {
     <SectionCard
       title={`Arguments (${args.length})`}
       action={
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {required} required <span className="opacity-50">·</span> {optional} optional
         </span>
       }
@@ -35,7 +35,7 @@ export function ArgumentsPanel({ args }: { args: Prompt["arguments"] }) {
                     </code>
                     <Badge
                       variant={a.required ? "danger" : "muted"}
-                      className="px-1.5 text-[10px] tracking-wide uppercase"
+                      className="px-1.5 text-xs tracking-wide uppercase"
                     >
                       {a.required ? "required" : "optional"}
                     </Badge>

@@ -23,6 +23,7 @@ import {
   MasterDetail,
 } from "./MasterDetail";
 import { emptyText, ToolPersonasHeader, useToolPersonas } from "./personasForTool";
+import { plural } from "@/lib/values";
 import { resolvePortal } from "@/lib/portalAccess";
 
 function emptyDraft(): PersonaDraft {
@@ -110,18 +111,17 @@ function PersonaRow({ persona: p }: { persona: ListedPersona }) {
       <span className="flex items-center gap-1.5">
         <span className="truncate text-sm font-medium">{p.display_name}</span>
         {/* Where the persona is defined decides whether an edit persists, so
-            the source rides the same info/muted pair the rest of the admin
-            surfaces use for "database" vs "file". */}
+            the row says it. */}
         {p.source && (
-          <Badge variant={p.source === "file" ? "muted" : "info"} className="rounded px-1">
+          <Badge variant="secondary" className="rounded px-1">
             {p.source === "file" ? "file" : "database"}
           </Badge>
         )}
       </span>
       <span className="truncate font-mono text-xs text-muted-foreground">{p.name}</span>
       <span className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-        <span>{p.roles.length} roles</span>
-        <span>{p.tool_count} tools</span>
+        <span>{plural(p.roles.length, "role")}</span>
+        <span>{plural(p.tool_count, "tool")}</span>
       </span>
     </>
   );

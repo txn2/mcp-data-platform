@@ -109,7 +109,7 @@ function ProducerRow({
         ) : (
           <span className="min-w-0 truncate text-xs">{displayName(producer)}</span>
         )}
-        <Badge variant={producer.created ? "default" : "secondary"} className="shrink-0 text-[10px]">
+        <Badge variant={producer.created ? "default" : "secondary"} className="shrink-0 text-xs">
           {producer.created ? "created" : "modified"}
         </Badge>
       </div>

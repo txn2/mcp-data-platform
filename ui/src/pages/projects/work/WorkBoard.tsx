@@ -293,7 +293,7 @@ function CardChips({ item }: { item: WorkItem }) {
   );
 }
 
-const WARN = "bg-amber-500/15 text-amber-700 dark:text-amber-400";
+const WARN = "bg-warn-surface text-warn";
 const DANGER = "bg-destructive/10 text-destructive";
 
 /** StateChips is what a Blocked card waits on and how a Closed one ended. */
@@ -322,7 +322,7 @@ function StateChips({ item }: { item: WorkItem }) {
 function OutcomeChip({ outcome }: { outcome: string }) {
   const done = outcome === "done";
   return (
-    <span className={`${CHIP} bg-muted ${done ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}`}>
+    <span className={`${CHIP} bg-muted ${done ? "text-ok" : "text-muted-foreground"}`}>
       {done ? <Check className="size-3" aria-hidden="true" /> : <X className="size-3" aria-hidden="true" />}
       {done ? "Done" : "Dropped"}
     </span>
@@ -334,7 +334,7 @@ export function Avatar({ email, size = 18 }: { email?: string; size?: number }) 
   const style = { width: size, height: size, fontSize: Math.round(size * 0.45) };
   if (!email) return <span title="No assignee" aria-label="No assignee" style={style} className="inline-flex flex-none rounded-full border border-dashed border-muted-foreground" />;
   return (
-    <span title={email} aria-label={person(email)} style={style} className="inline-flex flex-none items-center justify-center rounded-full bg-primary/15 font-medium text-primary">
+    <span title={email} aria-label={person(email)} style={style} className="inline-flex flex-none items-center justify-center rounded-full bg-selected font-medium text-link">
       {initials(email)}
     </span>
   );

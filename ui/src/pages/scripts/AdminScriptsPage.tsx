@@ -51,38 +51,20 @@ export function AdminScriptsPage({
     <Tabs value={tab} onValueChange={choose} className="gap-4">
       {/* Five questions, five tabs: what exists, when it fires, what has
           been running, what answers HTTP, and what starts each one. */}
-      <TabsList
-        variant="line"
-        className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 overflow-x-auto border-b p-0"
-      >
-        <TabsTrigger
-          value="scripts"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+      <TabsList>
+        <TabsTrigger value="scripts">
           Automations
         </TabsTrigger>
-        <TabsTrigger
-          value="schedules"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+        <TabsTrigger value="schedules">
           Schedules
         </TabsTrigger>
-        <TabsTrigger
-          value="runs"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+        <TabsTrigger value="runs">
           Runs
         </TabsTrigger>
-        <TabsTrigger
-          value="endpoints"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+        <TabsTrigger value="endpoints">
           Endpoints
         </TabsTrigger>
-        <TabsTrigger
-          value="handlers"
-          className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-        >
+        <TabsTrigger value="handlers">
           Handlers
         </TabsTrigger>
       </TabsList>

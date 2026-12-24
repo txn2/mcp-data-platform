@@ -1,29 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  useDeleteThread,
+  useDirectoryNames,
   useMarkReadAbout,
   useRequestValidation,
   useThread,
   useThreadEvents,
   useUndoStatusChange,
   useUpdateThread,
-  useDeleteThread,
 } from "@/api/portal/hooks";
 import type { Thread, ThreadEvent, ThreadStatus } from "@/api/portal/types";
 import { useAuthStore } from "@/stores/auth";
 import type { PanelSheetState } from "@/components/layout/PageArea";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { toldText } from "@/components/inbox/waitingText";
-import { ShareToast, useShareToast } from "@/components/share/ShareToast";
+import { toast } from "@/lib/toast";
+import { Loading, NotLoaded, Note } from "@/components/ui/say";
+import { whyNot } from "@/lib/discussion";
+import { readFailed } from "@/lib/readFailed";
+import { Quote } from "./Quote";
 import { targetOfThread } from "./targetFilter";
-import { STATUS_LABEL } from "./meta";
+import { needsClosing, STATUS_LABEL } from "./meta";
+import { useGone } from "./useMarks";
+import { lastSaid } from "./thread/captureContent";
 import { CaptureInsightPanel } from "./thread/CaptureInsightPanel";
 import { KnowledgeChainPanel } from "./thread/KnowledgeChainPanel";
 import { ReplyComposer } from "./thread/ReplyComposer";
 import { StatusMenu, undoableStatusEvent } from "./thread/StatusMenu";
 import { DeleteThreadDialog } from "./thread/DeleteThreadDialog";
-import { ThreadHeader, ThreadSubject } from "./thread/ThreadHeader";
-import { ThreadTimeline } from "./thread/ThreadTimeline";
+import { ThreadHeader } from "./thread/ThreadHeader";
+import { countMessages, ThreadTimeline } from "./thread/ThreadTimeline";
 import { ValidationPanel } from "./thread/ValidationPanel";
 
 interface Props {
@@ -31,12 +36,10 @@ interface Props {
   canModerate: boolean;
   onBack: () => void;
   onDeleted: () => void;
-  // sheet is set while the panel is a sheet under the item (#2705): the
-  // thread's row is the panel's header, the subject, panels and comments
-  // scroll as one surface, and the reply box waits as one "Reply…" row.
+  /** Set while the panel is a sheet under the item (#2705). */
   sheet?: PanelSheetState | null;
   onClose?: () => void;
-  // readOnly offers no reply, edit or status change: the panel says why (#3575).
+  /** Offers no reply, edit or status change: the panel says why (#3575). */
   readOnly?: boolean;
 }
 
@@ -61,122 +64,30 @@ function canApplyKnowledge(me: Viewer): boolean {
 function useThreadPermissions(thread: Thread | undefined, canModerate: boolean, readOnly?: boolean) {
   const me = useAuthStore((s) => s.user);
   const isAuthor = isThreadAuthor(me, thread);
-  if (readOnly) return { isAuthor, mayModerate: false, mayChangeStatus: false, canApply: false };
+  if (readOnly) return { isAuthor, mayModerate: false, mayChangeStatus: false, canApply: false, owns: false };
   const mayModerate = canModerate || me?.is_admin === true || isAuthor;
   return {
     isAuthor,
     mayModerate,
     mayChangeStatus: mayModerate || thread?.permissions?.change_status === true,
     canApply: canApplyKnowledge(me),
+    owns: canModerate || me?.is_admin === true,
   };
 }
 
-/** askedAt is when the waiting validation request was made: the last one on the timeline. */
-function askedAt(events: ThreadEvent[] | undefined): string {
-  const asked = [...(events ?? [])].reverse().find((e) => e.event_type === "validation_request");
-  return asked ? new Date(asked.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-}
-
-/**
- * ValidationAsk is asking the author to confirm a resolution, from the thread
- * (#2908), and, once asked, who it waits on. The server refuses asking
- * someone who can no longer open what the thread is about, and says so.
- */
-function ValidationAsk({ thread, events, isAuthor }: { thread: Thread; events: ThreadEvent[] | undefined; isAuthor: boolean }) {
-  const ask = useRequestValidation();
-  if (thread.validation_state === "pending" && !isAuthor) {
-    const at = askedAt(events);
-    return (
-      <p className="border-b bg-muted/40 px-3 py-2 text-xs text-muted-foreground" data-testid="validation-waiting">
-        Waiting for {thread.author_email} to validate{at ? `, asked at ${at}` : ""}. It is in their Waiting on you list.
-      </p>
-    );
-  }
-  if (!thread.permissions?.request_validation) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-      <Button size="xs" variant="outline" disabled={ask.isPending} onClick={() => ask.mutate(thread.id)}>
-        Ask {thread.author_email} to validate
-      </Button>
-      {ask.error && (
-        <p role="alert" className="text-xs text-destructive">
-          {ask.error.message}
-        </p>
-      )}
-    </div>
-  );
-}
-
-// Capturing is offered only where it can land: an unlinked correction or
-// suggestion, to someone who can apply knowledge.
+/** Sending to Knowledge is offered only where the server takes it: a correction or a suggestion, not sent yet. */
 function offersCapture(thread: Thread, canApply: boolean): boolean {
   if (thread.insight_id || !canApply) return false;
   return thread.kind === "correction" || thread.kind === "suggestion";
 }
 
-/**
- * GeneralListNote says why a person on the General feedback list can change a
- * General thread's status (#2908); an administrator or the author knows why.
- */
-function GeneralListNote({ thread, isAuthor }: { thread: Thread; isAuthor: boolean }) {
-  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
-  const onList = thread.target_type === "standalone" && thread.permissions?.change_status === true;
-  if (!onList || isAuthor || isAdmin) return null;
-  return (
-    <p className="border-b px-3 py-2 text-xs text-muted-foreground" data-testid="general-list-note">
-      You are on the General feedback list, so you can change its status.
-    </p>
-  );
+/** Whoever wrote a thread may delete it until someone has answered. Its owner always may. */
+function mayDelete(rights: Rights, events: ThreadEvent[] | undefined): boolean {
+  if (rights.owns) return true;
+  return rights.mayModerate && rights.isAuthor && events !== undefined && countMessages(events) <= 1;
 }
 
-/** ThreadPanels is what may be done with the thread beyond replying: capture
- * it as an insight, follow the knowledge it led to, or validate it. */
-function ThreadPanels({
-  thread,
-  events,
-  loading,
-  canApply,
-  isAuthor,
-  readOnly,
-}: {
-  thread: Thread;
-  events: ThreadEvent[] | undefined;
-  loading: boolean;
-  canApply: boolean;
-  isAuthor: boolean;
-  readOnly?: boolean;
-}) {
-  if (readOnly) return thread.insight_id ? <KnowledgeChainPanel threadId={thread.id} insightId={thread.insight_id} /> : null;
-  return (
-    <>
-      <GeneralListNote thread={thread} isAuthor={isAuthor} />
-      {offersCapture(thread, canApply) && (
-        <CaptureInsightPanel key={thread.id} threadId={thread.id} title={thread.title} events={events} loading={loading} />
-      )}
-      {thread.insight_id && <KnowledgeChainPanel threadId={thread.id} insightId={thread.insight_id} />}
-      {thread.validation_state === "pending" && isAuthor && <ValidationPanel threadId={thread.id} />}
-      <ValidationAsk thread={thread} events={events} isAuthor={isAuthor} />
-    </>
-  );
-}
-
-/** scrollToEnd brings the newest comment's last lines above the reply box:
- * once the box has opened, and again once an on-screen keyboard has shrunk
- * the sheet. It aligns the last comment, not the end of the surface, since on
- * a sheet what may be done with the thread follows the comments. */
-function scrollToEnd(el: HTMLElement | null) {
-  const toEnd = () => {
-    if (!el) return;
-    const last = el.querySelector('[data-testid="thread-timeline"] > :last-child');
-    if (!last) {
-      el.scrollTop = el.scrollHeight;
-      return;
-    }
-    el.scrollTop += last.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
-  };
-  requestAnimationFrame(toEnd);
-  setTimeout(toEnd, 350);
-}
+type Rights = ReturnType<typeof useThreadPermissions>;
 
 /** useNow ticks every 15 seconds so an Undo goes away when its window ends. */
 function useNow(): number {
@@ -193,13 +104,12 @@ function useNow(): number {
  * notice saying what changed with an Undo, and the same Undo on the line the
  * change wrote, while the server would still allow it.
  */
-function useStatusChange(threadId: string, events: ThreadEvent[] | undefined, thread: Thread | undefined) {
+function useStatusChange(threadId: string, events: ThreadEvent[] | undefined, author: string) {
   const update = useUpdateThread();
   const undo = useUndoStatusChange();
   const latestEvents = useRef(events);
   latestEvents.current = events;
   const myEmail = useAuthStore((s) => s.user?.email ?? "");
-  const toast = useShareToast();
   const now = useNow();
   const undoableId = undoableStatusEvent(events, myEmail, now)?.id ?? null;
   const undoLatest = useCallback(() => {
@@ -214,106 +124,184 @@ function useStatusChange(threadId: string, events: ThreadEvent[] | undefined, th
       { id: threadId, status },
       {
         onSuccess: (res) =>
-          toast.show(`${STATUS_LABEL[status]}. ${toldText(res.status_notice, thread?.author_email ?? "")}`, undoLatest),
+          toast({ text: `Set to ${STATUS_LABEL[status]}. ${toldText(res.status_notice, author)}`, undo: undoLatest }),
       },
     );
-  return { update, undo, toast, undoableId, change };
+  return { update, undo, undoableId, change };
 }
 
-/** timelineRights is what the reader may do on the timeline: nothing when it is only read. */
-function timelineRights<T extends object>(readOnly: boolean | undefined, rights: T): Partial<T> {
-  return readOnly ? {} : rights;
-}
-
-/** Reply is the reply box, absent where the discussion is only read. */
-function Reply({ readOnly, ...props }: React.ComponentProps<typeof ReplyComposer> & { readOnly?: boolean }) {
-  return readOnly ? null : <ReplyComposer {...props} />;
-}
-
-export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, onClose, readOnly }: Props) {
-  const { data: thread } = useThread(threadId);
-  useMarkReadAbout(thread ? threadId : undefined);
-  const { data: events, isLoading } = useThreadEvents(threadId);
-  const del = useDeleteThread();
-  const [askingDelete, setAskingDelete] = useState(false);
-  const { isAuthor, mayModerate, mayChangeStatus, canApply } = useThreadPermissions(thread, canModerate, readOnly);
-  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
-  const status = useStatusChange(threadId, events, thread);
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  if (!thread) {
-    return <div className="p-4 text-sm text-muted-foreground">Loading…</div>;
-  }
-
+/** What a reader should know before the conversation: the passage it is about, who can see it, and what the owner is asked. */
+function About({ thread }: { thread: Thread }) {
   return (
-    <div className="relative flex h-full flex-col">
-      <ThreadHeader
-        thread={thread}
-        mayModerate={mayModerate}
-        deleting={del.isPending}
-        onBack={onBack}
-        onDelete={() => setAskingDelete(true)}
-        statusControl={
-          mayChangeStatus ? (
-            <StatusMenu status={thread.status} disabled={status.update.isPending} onChange={status.change} />
-          ) : undefined
-        }
-        sheet={sheet}
-        onClose={onClose}
-      />
-      {askingDelete && (
-        <DeleteThreadDialog
-          thread={thread}
-          events={events}
-          deleting={del.isPending}
-          failed={del.isError}
-          onClose={() => {
-            setAskingDelete(false);
-            del.reset();
-          }}
-          onConfirm={() => del.mutate(threadId, { onSuccess: onDeleted })}
-        />
+    <>
+      <AboutPassage thread={thread} />
+      {thread.title && <h3 className="font-semibold wrap-anywhere">{thread.title}</h3>}
+      <p className="text-xs text-muted-foreground empty:hidden">
+        {thread.visibility === "shared" && <b className="font-semibold">Visitors with a link can see this conversation. </b>}
+        {needsClosing(thread) && "The owner must close it."}
+      </p>
+    </>
+  );
+}
+
+function AboutPassage({ thread }: { thread: Thread }) {
+  const quote = thread.anchor?.type === "text_quote" ? thread.anchor : undefined;
+  const gone = useGone(quote);
+  return quote ? <Quote text={quote.exact} whole gone={gone} /> : null;
+}
+
+/** Why someone who neither wrote a General thread nor runs the platform can change its status (#2908). */
+function OnTheList({ thread, isAuthor }: { thread: Thread; isAuthor: boolean }) {
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
+  if (thread.target_type !== "standalone" || !thread.permissions?.change_status || isAuthor || isAdmin) return null;
+  return <p className="text-xs text-muted-foreground" data-testid="general-list-note">You are on the General feedback list, so you can change its status.</p>;
+}
+
+const lastOf = (events: ThreadEvent[] | undefined, type: ThreadEvent["event_type"]) => {
+  const found = (events ?? []).filter((e) => e.event_type === type);
+  return found[found.length - 1];
+};
+
+/** What comes of a thread: whether it is fixed, and what became of it in Knowledge. */
+function Outcome({ thread, events, rights, names, readOnly }: { thread: Thread; events: ThreadEvent[] | undefined; rights: Rights; names: Record<string, string>; readOnly?: boolean }) {
+  const asker = askedBy(events);
+  const waiting = thread.validation_state === "pending" && !readOnly;
+  return (
+    <>
+      {thread.insight_id && <KnowledgeChainPanel threadId={thread.id} />}
+      {waiting && rights.isAuthor && <ValidationPanel threadId={thread.id} askedBy={asker && nameOf(names, asker)} />}
+      {waiting && !rights.isAuthor && <div data-testid="validation-waiting"><Note>Waiting for {nameOf(names, thread.author_email)} to say if it is fixed. It is in their Waiting on you list.</Note></div>}
+    </>
+  );
+}
+
+const nameOf = (names: Record<string, string>, email: string) => names[email.toLowerCase()] || email;
+
+/** One conversation: what was said and decided, what came of it, and the box to answer in. */
+export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, onClose, readOnly }: Props) {
+  const read = useThread(threadId);
+  const thread = read.data;
+  useMarkReadAbout(thread ? threadId : undefined);
+  const box = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  const loaded = thread !== undefined;
+  // The title the cursor was on is drawn again once the thread is here.
+  useEffect(() => {
+    if (loaded && held.current && !box.current?.contains(document.activeElement)) box.current?.querySelector<HTMLElement>("[data-panel-title]")?.focus();
+  }, [loaded]);
+  return (
+    <div ref={box} onFocus={() => { held.current = true; }} className="relative flex h-full min-h-0 flex-col">
+      {thread ? (
+        <Conversation key={thread.id} {...{ thread, canModerate, onBack, onDeleted, sheet, onClose, readOnly }} />
+      ) : (
+        <>
+          <ThreadHeader mayModerate={false} onBack={onBack} sheet={sheet} onClose={onClose} />
+          <div className="p-3 md:p-4">{readFailed(read) ? <NotLoaded small what="This conversation" onRetry={() => void read.refetch()} /> : <Loading />}</div>
+        </>
       )}
-      {status.undo.isError && (
-        <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
-          <AlertDescription>{status.undo.error.message}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* On a sheet one surface scrolls; beside the page the timeline does. */}
-      <div ref={scrollRef} className={sheet ? "min-h-0 flex-1 overflow-auto" : "contents"} data-testid="thread-scroll">
-        <ThreadSubject thread={thread} />
-
-        {/* On a sheet the comments come first: what may be done with the
-            thread follows the conversation rather than pushing it down. */}
-        {!sheet && (
-          <ThreadPanels thread={thread} events={events} loading={isLoading} canApply={canApply} isAuthor={isAuthor} readOnly={readOnly} />
-        )}
-
-        <ThreadTimeline
-          events={events}
-          isLoading={isLoading}
-          {...timelineRights(readOnly, { threadId, canRemoveAny: canModerate || isAdmin, undoableId: status.undoableId })}
-          target={targetOfThread(thread)}
-          onUndo={(eventId) => status.undo.mutate({ threadId, eventId })}
-          undoing={status.undo.isPending}
-          flow={Boolean(sheet)}
-        />
-
-        {sheet && (
-          <ThreadPanels thread={thread} events={events} loading={isLoading} canApply={canApply} isAuthor={isAuthor} readOnly={readOnly} />
-        )}
-      </div>
-
-      <Reply
-        readOnly={readOnly}
-        threadId={threadId}
-        thread={thread}
-        mayResolve={mayChangeStatus}
-        collapsible={Boolean(sheet)}
-        onOpen={() => scrollToEnd(scrollRef.current)}
-      />
-      <ShareToast toast={status.toast.toast} onDismiss={status.toast.dismiss} />
     </div>
   );
+}
+
+/** Brings the last message above the reply box: once the box has grown, and
+ * again once an on-screen keyboard has made the sheet smaller. */
+function lastAboveBox(el: HTMLElement | null) {
+  const toEnd = () => {
+    const last = el?.querySelector('[data-testid="thread-timeline"] > :last-child');
+    if (el && last) el.scrollTop += last.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+  };
+  requestAnimationFrame(toEnd);
+  setTimeout(toEnd, 350);
+}
+
+/** Brings the newest message into view once the reader's own reply is there. */
+function useFollow(count: number, onSheet: boolean) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const following = useRef(false);
+  useEffect(() => {
+    if (!following.current || !scroll.current) return;
+    following.current = false;
+    scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [count]);
+  return { scroll, follow: () => { following.current = true; }, writing: () => { if (onSheet) lastAboveBox(scroll.current); } };
+}
+
+/** The open question of the thread's menu, if there is one. */
+type Doing = "" | "deleting" | "learning";
+
+const askedBy = (events: ThreadEvent[] | undefined) => lastOf(events, "validation_request")?.author_email;
+
+const peopleIn = (thread: Thread, events: ThreadEvent[] | undefined) => [thread.author_email, askedBy(events) ?? ""].filter(Boolean);
+
+function Conversation({ thread, canModerate, onBack, onDeleted, sheet, onClose, readOnly }: Omit<Props, "threadId"> & { thread: Thread }) {
+  const eventsRead = useThreadEvents(thread.id);
+  const events = eventsRead.data;
+  const names = useDirectoryNames(peopleIn(thread, events));
+  const rights = useThreadPermissions(thread, canModerate, readOnly);
+  const author = nameOf(names, thread.author_email);
+  const status = useStatusChange(thread.id, events, author);
+  const ask = useRequestValidation();
+  const [doing, setDoing] = useState<Doing>("");
+  const { scroll, follow, writing } = useFollow(events?.length ?? 0, !!sheet);
+  const stop = () => setDoing("");
+  const offers = offersOf(thread, events, rights, readOnly);
+  const learning = doing === "learning";
+
+  return (
+    <>
+      <ThreadHeader
+        thread={thread}
+        mayModerate={rights.mayModerate}
+        messages={countMessages(events)}
+        {...{ onBack, sheet, onClose }}
+        onDelete={offers.remove && (() => setDoing("deleting"))}
+        onLearn={offers.learn && (() => setDoing("learning"))}
+        ask={offers.ask && { name: author, onAsk: () => ask.mutate(thread.id) }}
+        statusControl={rights.mayChangeStatus && <StatusMenu status={thread.status} disabled={status.update.isPending} onChange={status.change} />}
+      />
+      <Deleting open={doing === "deleting"} thread={thread} events={events} onClose={stop} onDeleted={onDeleted} />
+
+      <div ref={scroll} className="grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] gap-3.5 overflow-auto px-3 py-3 md:px-4" data-testid="thread-scroll">
+        <About thread={thread} />
+        <OnTheList thread={thread} isAuthor={rights.isAuthor} />
+        {[status.undo, status.update, ask].map((did, i) => <NotChanged key={i} error={did.error} />)}
+        <Said thread={thread} read={eventsRead} rights={rights} status={status} readOnly={readOnly} />
+        <Outcome thread={thread} events={events} rights={rights} names={names} readOnly={readOnly} />
+        {learning && <CaptureInsightPanel threadId={thread.id} text={lastSaid(thread.title, events)} onClose={stop} />}
+      </div>
+
+      {offers.reply && !learning && <ReplyComposer threadId={thread.id} thread={thread} mayResolve={rights.mayChangeStatus} onPosted={follow} onWrite={writing} />}
+    </>
+  );
+}
+
+/** What the thread's menu offers this reader, beyond changing who sees it. */
+const offersOf = (thread: Thread, events: ThreadEvent[] | undefined, rights: Rights, readOnly?: boolean) => ({
+  reply: !readOnly,
+  remove: mayDelete(rights, events),
+  learn: events !== undefined && offersCapture(thread, rights.canApply),
+  ask: !readOnly && thread.validation_state !== "pending" && thread.permissions?.request_validation === true,
+});
+
+const NotChanged = ({ error }: { error: Error | null }) => (error ? <Note tone="error">It was not changed: {whyNot(error)}</Note> : null);
+
+/** The messages, or that they could not be read. */
+function Said({ thread, read, rights, status, readOnly }: { thread: Thread; read: ReturnType<typeof useThreadEvents>; rights: Rights; status: ReturnType<typeof useStatusChange>; readOnly?: boolean }) {
+  if (readFailed(read)) return <NotLoaded small what="This conversation" onRetry={() => void read.refetch()} />;
+  return (
+    <ThreadTimeline
+      events={read.data}
+      isLoading={read.isLoading}
+      {...(readOnly ? {} : { threadId: thread.id, canRemoveAny: rights.owns, undoableId: status.undoableId })}
+      target={targetOfThread(thread)}
+      onUndo={(eventId) => status.undo.mutate({ threadId: thread.id, eventId })}
+      undoing={status.undo.isPending}
+    />
+  );
+}
+
+function Deleting({ open, thread, events, onClose, onDeleted }: { open: boolean; thread: Thread; events: ThreadEvent[] | undefined; onClose: () => void; onDeleted: () => void }) {
+  const del = useDeleteThread();
+  if (!open) return null;
+  return <DeleteThreadDialog thread={thread} events={events} deleting={del.isPending} failed={del.isError} onClose={onClose} onConfirm={() => del.mutate(thread.id, { onSuccess: onDeleted })} />;
 }

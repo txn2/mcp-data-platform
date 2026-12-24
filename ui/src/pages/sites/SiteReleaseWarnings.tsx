@@ -11,7 +11,7 @@ export function ReleaseWarnings({ site, release, onNavigate }: { site: string; r
   if (warnings.length === 0) return null;
   return (
     <SectionCard
-      className="border-amber-300 dark:border-amber-800"
+      className="border-warn"
       data-testid="release-warnings"
       title={
         <span className="flex items-center gap-2">

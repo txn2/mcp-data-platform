@@ -140,6 +140,7 @@ export function SortableSection({
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Description (markdown)</Label>
             <MarkdownEditor
+              label={`Description of ${section.title || "this section"}`}
               value={section.description}
               onChange={(v) => onUpdate(index, "description", v)}
               placeholder="Section description..."

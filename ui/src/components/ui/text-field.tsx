@@ -75,7 +75,7 @@ export function TextField({
       {prefix === undefined ? (
         input(boxClass)
       ) : (
-        <div className="flex min-w-0 rounded-md border border-input bg-card focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-ring has-aria-invalid:border-destructive has-disabled:border-dashed has-disabled:bg-background">
+        <div className="flex min-w-0 rounded-md border border-input bg-card focus-within:outline-2 focus-within:outline-solid focus-within:outline-offset-1 focus-within:outline-ring has-aria-invalid:border-destructive has-disabled:border-dashed has-disabled:bg-background">
           <span className="flex max-w-3/5 items-center truncate pl-2.5 text-muted-foreground">{prefix}</span>
           {input("h-field min-w-15 flex-1 bg-transparent pr-2.5 pl-px text-field outline-none disabled:text-muted-foreground")}
         </div>

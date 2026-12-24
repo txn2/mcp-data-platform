@@ -84,9 +84,9 @@ export function ToolsList({
         ) : (
           groups.map(([groupName, items]) => (
             <div key={groupName}>
-              <div className="sticky top-0 z-10 border-b bg-muted px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="sticky top-0 z-10 border-b bg-muted px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {groupName}{" "}
-                <span className="ml-1 text-muted-foreground/70">
+                <span className="ml-1 text-muted-foreground">
                   ({items.length})
                 </span>
               </div>
@@ -103,9 +103,9 @@ export function ToolsList({
                     )}
                   >
                     {isHidden ? (
-                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     ) : (
-                      <Eye className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div
@@ -116,7 +116,7 @@ export function ToolsList({
                       >
                         {formatToolName(t.name, t.title)}
                       </div>
-                      <div className="truncate text-[11px] text-muted-foreground">
+                      <div className="truncate text-xs text-muted-foreground">
                         {t.kind}
                       </div>
                     </div>

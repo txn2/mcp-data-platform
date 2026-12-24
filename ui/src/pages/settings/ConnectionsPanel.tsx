@@ -14,7 +14,7 @@ import { Cable } from "lucide-react";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { GatewayRulesDrawer } from "./GatewayActions";
 import { useLinkedRules } from "./rulesAddress";
-import { DISCARD_PROMPT, useUnsavedChangesGuard } from "@/lib/navigationGuard";
+import { askToLeave, useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { AVAILABLE_KINDS, kindLabel } from "./connections/constants";
@@ -161,21 +161,23 @@ export function ConnectionsPanel({ onNavigate }: { onNavigate: (path: string) =>
 
   const handleSelect = useCallback(
     (c: EffectiveConnection) => {
-      if (dirty && !window.confirm(DISCARD_PROMPT)) return;
-      closeRules();
-      setSelectedKey(`${c.kind}/${c.name}`);
-      setMode("view");
-      setDirty(false);
+      askToLeave(() => {
+        closeRules();
+        setSelectedKey(`${c.kind}/${c.name}`);
+        setMode("view");
+        setDirty(false);
+      });
     },
-    [dirty, closeRules],
+    [closeRules],
   );
 
   const handleCreate = useCallback(() => {
-    if (dirty && !window.confirm(DISCARD_PROMPT)) return;
-    setSelectedKey(null);
-    setMode("create");
-    setDirty(false);
-  }, [dirty]);
+    askToLeave(() => {
+      setSelectedKey(null);
+      setMode("create");
+      setDirty(false);
+    });
+  }, []);
 
   const handleEdit = useCallback(() => {
     setMode("edit");

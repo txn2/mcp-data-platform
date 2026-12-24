@@ -38,8 +38,8 @@ export function InfiniteFooter({ hasMore, isLoadingMore, onLoadMore }: Props) {
       {/* Sentinel: observed to auto-load the next page on scroll. */}
       <div ref={sentinelRef} aria-hidden="true" className="h-px" />
       <div className="flex justify-center pt-1">
-        <Button type="button" variant="outline" onClick={onLoadMore} disabled={isLoadingMore}>
-          {isLoadingMore ? "Loading more…" : "Load more"}
+        <Button type="button" variant="outline" onClick={onLoadMore} busy={isLoadingMore && "Loading more…"}>
+          Load more
         </Button>
       </div>
     </>

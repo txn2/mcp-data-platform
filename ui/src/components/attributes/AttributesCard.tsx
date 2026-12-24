@@ -75,12 +75,13 @@ function Groups({ card, kind, id, narrow, onNavigate }: CardProps) {
 /** Box is a group's card, or its section in a side panel. */
 function Box({ narrow, title, action, children }: { narrow?: boolean; title: string; action?: React.ReactNode; children: React.ReactNode }) {
   const heading = useId();
+  const Heading = narrow ? "h3" : "h2";
   return (
     <section aria-labelledby={heading} className={narrow ? "space-y-2" : "space-y-4 rounded-xl border bg-card p-5"}>
       <div className="flex items-center justify-between gap-2">
-        <h3 id={heading} className={narrow ? "text-sm font-medium" : "text-[15px] font-semibold"}>
+        <Heading id={heading} className={narrow ? "text-sm font-medium" : "text-base font-semibold"}>
           {title}
-        </h3>
+        </Heading>
         {action}
       </div>
       {children}

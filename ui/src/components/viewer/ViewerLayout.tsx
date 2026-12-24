@@ -4,12 +4,15 @@ import { PageHeader } from "@/components/patterns/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useOwnHeading } from "@/lib/pageHeading";
 
 interface ViewerLayoutProps {
   /** Where the reader came from, offered as the header's Back link. */
   onBack: () => void;
   /** What this record is called. */
   title: ReactNode;
+  /** Badges beside the title, which are no part of the name. */
+  marks?: ReactNode;
   /** The identity line under the title: where the record sits, and what file
    * it holds. */
   subtitle?: ReactNode;
@@ -51,6 +54,7 @@ interface ViewerLayoutProps {
 export function ViewerLayout({
   onBack,
   title,
+  marks,
   subtitle,
   actions,
   sidebar,
@@ -79,11 +83,12 @@ export function ViewerLayout({
           viewport with its own padding under the content. */}
       <div data-testid="viewer-content" className="flex min-w-0 flex-1 flex-col gap-3">
         {compact ? (
-          <PhoneTitle onBack={onBack} title={title} subtitle={subtitle} />
+          <PhoneTitle onBack={onBack} title={title} marks={marks} subtitle={subtitle} />
         ) : (
           <DesktopHeader
             onBack={onBack}
             title={title}
+            marks={marks}
             subtitle={subtitle}
             actions={actions}
             toggle={sidebar ? <DetailsToggle open={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)} phone={isMobile} /> : null}
@@ -107,12 +112,15 @@ export function ViewerLayout({
 function PhoneTitle({
   onBack,
   title,
+  marks,
   subtitle,
 }: {
   onBack: () => void;
   title: ReactNode;
+  marks?: ReactNode;
   subtitle?: ReactNode;
 }) {
+  useOwnHeading();
   return (
     <div className="-ml-2 flex items-start gap-1" data-testid="phone-title">
       <Button
@@ -126,9 +134,10 @@ function PhoneTitle({
         <ArrowLeft />
       </Button>
       <div className="min-w-0 pt-1">
-        <h2 className="line-clamp-2 text-[17px] leading-[22px] font-semibold break-words">
+        <h1 className="line-clamp-2 text-lg font-semibold break-words">
           {title}
-        </h2>
+        </h1>
+        {marks && <div className="mt-1 flex flex-wrap items-center gap-2">{marks}</div>}
         {subtitle && (
           <div className="mt-1 text-xs leading-4 text-muted-foreground">
             {subtitle}
@@ -144,12 +153,14 @@ function PhoneTitle({
 function DesktopHeader({
   onBack,
   title,
+  marks,
   subtitle,
   actions,
   toggle,
 }: {
   onBack: () => void;
   title: ReactNode;
+  marks?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
   toggle: ReactNode;
@@ -157,7 +168,8 @@ function DesktopHeader({
   return (
     <PageHeader
       onBack={onBack}
-      title={<span className="min-w-0 truncate">{title}</span>}
+      title={title}
+      marks={marks}
       subtitle={subtitle}
       actions={
         <>

@@ -4,30 +4,26 @@ import * as Slot from "@radix-ui/react-slot";
 
 import { cn } from "@/lib/utils";
 
+const STATUS = "rounded-none px-0 text-foreground before:size-2.25 before:shrink-0 before:content-[''] has-[>svg]:before:hidden";
+
 const badgeVariants = cva(
-  "inline-flex w-fit max-w-full shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex w-fit max-w-full shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-1.75 py-0.5 text-xs leading-4 font-normal whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
-        secondary:
-          "bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
-        destructive:
-          "bg-destructive-fill text-white focus-visible:ring-destructive-fill/20 dark:bg-destructive-fill/60 dark:focus-visible:ring-destructive-fill/40 [a&]:hover:bg-destructive-fill/90",
-        outline:
-          "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-        ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 [a&]:hover:underline",
-        // Semantic tints shared by the app's status wrappers (StatusBadge,
-        // PromptStatusBadge, ...), with explicit dark treatments: solid tints
-        // read as blocks on a dark surface, so dark uses translucent fills.
-        success:
-          "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300",
-        warning:
-          "bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300",
-        danger: "bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-300",
-        info: "bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
-        muted: "bg-muted text-muted-foreground",
+        default: "bg-selected font-semibold text-link",
+        secondary: "border-border bg-muted text-foreground [a&]:hover:border-input",
+        destructive: "bg-destructive-fill text-destructive-foreground",
+        outline: "border-border text-foreground [a&]:hover:bg-accent",
+        ghost: "[a&]:hover:bg-accent",
+        link: "text-link underline-offset-4 [a&]:hover:underline",
+        // A status is a shape and a word, never a colored box (lib/status has
+        // the words). An icon, where there is one, is the shape.
+        success: cn(STATUS, "before:rounded-full before:bg-ok [&>svg]:text-ok"),
+        warning: cn(STATUS, "before:bg-warn before:[clip-path:polygon(50%_0,100%_100%,0_100%)] [&>svg]:text-warn"),
+        danger: cn(STATUS, "before:scale-[.86] before:rotate-45 before:rounded-[1px] before:bg-destructive [&>svg]:text-destructive"),
+        info: cn(STATUS, "before:rounded-full before:border-2 before:border-primary [&>svg]:text-link"),
+        muted: "border-border bg-muted text-muted-foreground",
       },
     },
     defaultVariants: {

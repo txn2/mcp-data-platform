@@ -12,7 +12,7 @@ export interface Option<V extends string = string> {
   reason?: string;
 }
 
-const tick = "mt-0.5 size-4 shrink-0 cursor-pointer accent-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default";
+const tick = "mt-0.5 size-4 shrink-0 cursor-pointer accent-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default";
 const line = "flex min-h-11 cursor-pointer items-start gap-2 py-3 has-disabled:cursor-default has-disabled:text-muted-foreground md:min-h-0 md:py-1";
 const none = () => "";
 
@@ -128,7 +128,7 @@ export function SegmentField<V extends string>({ value, onChange, options, ...fi
     <Field {...field} id={id} message={message} group>
       <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} className="flex w-fit max-w-full flex-wrap overflow-hidden rounded-md border border-input">
         {options.map((o) => (
-          <label key={o.value} className="flex h-control min-w-11 cursor-pointer items-center justify-center border-l border-l-border bg-card px-3 first:border-l-0 has-checked:bg-selected has-checked:font-medium has-checked:text-link has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-default has-disabled:opacity-55">
+          <label key={o.value} className="flex h-control min-w-11 cursor-pointer items-center justify-center border-l border-l-border bg-card px-3 first:border-l-0 has-checked:bg-selected has-checked:font-medium has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-default has-disabled:opacity-55">
             <input type="radio" name={name} id={o.value === value ? id : undefined} className="sr-only" disabled={control.disabled} checked={o.value === value} onChange={() => onChange(o.value)} />
             {o.label}
           </label>
@@ -186,7 +186,7 @@ export function SwitchField({ label, help, reason, error, value, onChange, busy,
           aria-checked={value}
           aria-labelledby={`${id}-label`}
           aria-busy={busy || undefined}
-          className="group flex h-control min-w-22 shrink-0 cursor-pointer items-center gap-2 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-55"
+          className="group flex h-control min-w-22 shrink-0 cursor-pointer items-center gap-2 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring disabled:cursor-default disabled:opacity-55"
           onClick={() => !busy && onChange(!value)}
         >
           <span aria-hidden className="relative h-5 w-8.5 shrink-0 rounded-full bg-input transition-colors group-aria-busy:opacity-60 group-aria-checked:bg-primary">

@@ -25,10 +25,10 @@ import { cn } from "@/lib/utils";
  * Side drawers (full-height panels pinned to an edge) are a different shape
  * and do not use this -- see `patterns/DrawerShell`.
  */
-const MODAL_OVERLAY = "fixed inset-0 z-50 overflow-y-auto bg-black/50";
+const MODAL_OVERLAY = "fixed inset-0 z-50 overflow-y-auto bg-scrim";
 const MODAL_ROW = "flex min-h-full items-start justify-center p-4";
 const MODAL_PANEL =
-  "my-auto flex max-h-[calc(100vh-2rem)] w-full flex-col rounded-lg border bg-card shadow-lg";
+  "my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-md border bg-card shadow-lg";
 
 /** modalOverlayClass is the scrolling backdrop. */
 export const modalOverlayClass = MODAL_OVERLAY;

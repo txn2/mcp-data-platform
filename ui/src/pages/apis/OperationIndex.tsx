@@ -116,12 +116,12 @@ export function OperationIndex({
         ) : (
           groups.map((group) => (
             <div key={group.key}>
-              <div className="sticky top-0 z-10 flex items-baseline gap-1 border-b bg-muted px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="sticky top-0 z-10 flex items-baseline gap-1 border-b bg-muted px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 <span className="truncate">
                   {group.spec ? `${group.spec} / ` : ""}
                   {group.tag}
                 </span>
-                <span className="text-muted-foreground/70">({group.operations.length})</span>
+                <span className="text-muted-foreground">({group.operations.length})</span>
               </div>
               {group.operations.map((op) => {
                 // A deep link may carry the operation and not the spec, which
@@ -145,7 +145,7 @@ export function OperationIndex({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-mono text-[12px]">{op.path}</span>
                       {op.summary && (
-                        <span className="block truncate text-[11px] text-muted-foreground">
+                        <span className="block truncate text-xs text-muted-foreground">
                           {op.summary}
                         </span>
                       )}

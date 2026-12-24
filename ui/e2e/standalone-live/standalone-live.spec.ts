@@ -73,7 +73,7 @@ async function clickDownload(page: Page, surface: Surface): Promise<void> {
   if (surface === "asset" || surface === "auth") {
     await page.getByRole("button", { name: "Download", exact: true }).first().click();
   } else {
-    await page.locator("#content-actions").getByRole("button", { name: "Download" }).click();
+    await page.locator("#content-actions").getByRole("button", { name: "Download", exact: true }).click();
   }
 }
 
@@ -169,16 +169,16 @@ for (const c of CASES) {
       const cookies = (await page.context().cookies()).map((k) => k.value);
       if (c.check === "dialog") {
         await clickDownload(page, surface);
-        const dialog = page.getByRole("dialog");
-        await expect(dialog.getByText("This asset reads data from the platform")).toBeVisible();
+        const dialog = page.getByRole("dialog", { name: /^An offline copy would/ });
+        await expect(dialog.getByText(/^An offline copy would (have no numbers|not work)$/)).toBeVisible();
         if (c.screenshots && surface === "asset") {
           // The dialog fades in; the picture is taken once it is fully drawn.
           await expect(dialog).toHaveCSS("opacity", "1");
           await page.screenshot({ path: path.join(OUT, "dialog-light.png") });
           const darkPage = await open(browser, c, surface, true);
           await clickDownload(darkPage, surface);
-          const darkDialog = darkPage.getByRole("dialog");
-          await expect(darkDialog.getByText("This asset reads data from the platform")).toBeVisible();
+          const darkDialog = darkPage.getByRole("dialog", { name: /^An offline copy would/ });
+          await expect(darkDialog.getByText(/^An offline copy would (have no numbers|not work)$/)).toBeVisible();
           await expect(darkDialog).toHaveCSS("opacity", "1");
           await darkPage.screenshot({ path: path.join(OUT, "dialog-dark.png") });
           await darkPage.context().close();
@@ -192,7 +192,7 @@ for (const c of CASES) {
 
         await clickDownload(page, surface);
         const wait = page.waitForEvent("download");
-        await page.getByRole("dialog").getByRole("button", { name: "Download source" }).click();
+        await page.getByRole("dialog", { name: /^An offline copy would/ }).getByRole("button", { name: "Get the original file" }).click();
         const dl = await wait;
         const file = path.join(OUT, `${c.label}-${surface}-source-${dl.suggestedFilename()}`);
         await dl.saveAs(file);

@@ -37,7 +37,7 @@ export function EditorHeader({
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {isReadOnly && (
-          <Badge variant="muted" className="rounded text-[10px] uppercase tracking-wider">
+          <Badge variant="muted" className="rounded text-xs uppercase tracking-wider">
             Read only
           </Badge>
         )}
@@ -69,7 +69,7 @@ export function EditorHeader({
           size="sm"
           onClick={onSave}
           disabled={saveDisabled}
-          className={cn(saveSuccess && "bg-emerald-600 text-white hover:bg-emerald-600")}
+          className={cn(saveSuccess && "bg-ok text-white hover:bg-ok")}
         >
           {saveSuccess ? (
             <>

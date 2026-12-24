@@ -651,16 +651,9 @@ func TestDenyRendersLogoOnlyImplementor(t *testing.T) {
 	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
 
 	body := w.Body.String()
-	assert.Contains(t, body, implImg, "the implementor logo must render with no name configured")
-	assert.Contains(t, body, `class="brand muted-brand"`, "the implementor block must render")
-	// The platform brand also uses brand-name, so constrain the search to the
-	// implementor block: an empty name must emit no span at all.
-	implBlock := body
-	if before, _, found := strings.Cut(body, `<div class="spacer">`); found {
-		implBlock = before
-	}
-	assert.NotContains(t, implBlock, `<span class="brand-name">`,
-		"an empty implementor name must not produce a brand-name span")
+	_, foot, _ := strings.Cut(body, "<footer>")
+	assert.Contains(t, foot, implImg, "the implementor logo must render with no name configured")
+	assert.NotContains(t, foot, "Run by", "an empty implementor name must not be written")
 	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "https://img.example.net",
 		"a page whose policy admits the logo's origin is a page that renders it")
 }
@@ -681,12 +674,20 @@ func TestDenyRendersNameOnlyImplementor(t *testing.T) {
 	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
 
 	body := w.Body.String()
-	assert.Contains(t, body, `<span class="brand-name">ACME Corp</span>`,
-		"the implementor name must render with no logo configured")
-	implBlock := body
-	if before, _, found := strings.Cut(body, `<div class="spacer">`); found {
-		implBlock = before
-	}
-	assert.NotContains(t, implBlock, `class="brand-logo"`,
-		"an empty implementor logo must not produce a logo slot")
+	_, foot, _ := strings.Cut(body, "<footer>")
+	assert.Contains(t, foot, "Run by ACME Corp", "the implementor name must render with no logo configured")
+	assert.NotContains(t, foot, "<img", "an empty implementor logo must not produce a logo")
+}
+
+// TestDenyEscapesWhatThePageIsGiven: the landing page has one script, its
+// own, whatever the address, the token and the configured texts hold.
+func TestDenyEscapesWhatThePageIsGiven(t *testing.T) {
+	const bad = `"><script>alert(1)</script>`
+	svc := New(Config{BaseURL: "https://portal.example.com", Brand: Brand{Name: bad, URL: bad, ImplementorName: bad, ImplementorURL: bad}})
+	rec := httptest.NewRecorder()
+	svc.Deny(rec, denyReq("?link=invalid"), Denial{Status: http.StatusForbidden, Message: bad, Token: bad, SignedInEmail: bad})
+	body := rec.Body.String()
+	assert.LessOrEqual(t, strings.Count(body, "<script"), 1)
+	assert.NotContains(t, body, "<script>alert(1)")
+	assert.Contains(t, body, "&lt;script&gt;")
 }

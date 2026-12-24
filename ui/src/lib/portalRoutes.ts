@@ -52,10 +52,12 @@ export const SITE_ROUTES = {
 
 // KNOWN_ROUTES are the paths the shell renders a page for exactly. A section
 // with a detail view lists its index here and its detail pattern below.
-const KNOWN_ROUTES: readonly string[] = [
+export const KNOWN_ROUTES: readonly string[] = [
   "/",
   "/assets",
   "/unused",
+  // Everything that matches some words, or an attribute (#3291).
+  "/search",
   "/duplicates",
   "/trash",
   "/views",
@@ -302,12 +304,12 @@ export function redirectFor(path: string): string | null {
 }
 
 /**
- * Routes that auto-collapse the sidebar: the detail, viewer and editor views,
+ * Routes that hide the docked panel: the detail, viewer and editor views,
  * where the content wants the width of the page.
  *
  * The resource shapes are matched by their own predicate rather than listed
  * here: browsing the library is a route under /resources too, and it is a list
- * page that keeps its sidebar (#1530).
+ * page that keeps its panel (#1530).
  */
 const COLLAPSING_ROUTES: readonly RegExp[] = [
   /^\/assets\/.+$/,
@@ -319,7 +321,7 @@ const COLLAPSING_ROUTES: readonly RegExp[] = [
 ];
 
 /**
- * True when this route wants the sidebar out of its way.
+ * True when this route wants the panel out of its way.
  *
  * The path arrives with its query string and hash (readPath keeps both), and
  * every pattern here is anchored, so they are stripped first or a deep link
@@ -351,7 +353,7 @@ export function isResourceViewerRoute(route: string): boolean {
  * A folder is a route under /resources that is not one file, which is what
  * separates it from the viewer: the two shapes are disjoint by construction
  * (#1530), and a caller that matched only on the prefix would head a folder
- * "Resource" and collapse the sidebar over it.
+ * "Resource" and hide the panel over it.
  */
 export function isResourceLibraryRoute(route: string): boolean {
   return (

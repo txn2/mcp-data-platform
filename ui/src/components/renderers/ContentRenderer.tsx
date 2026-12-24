@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { BinaryRenderer } from "./BinaryRenderer";
 import { resolveRenderer, type Resolution } from "./registry";
 import { pdfURLFor } from "@/lib/pdfExport";
+import { ViewerIn, ViewerOpening } from "@/components/ui/viewer";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 
 // Every family's viewer loads on demand. Only the registry, which decides
@@ -14,6 +15,7 @@ import { usePortalAccess } from "@/hooks/usePortalAccess";
 // JSX transformer, the CSV parser and the diagram engine as well.
 const JsonRenderer = lazy(() => import("./JsonRenderer").then((m) => ({ default: m.JsonRenderer })));
 const NdjsonRenderer = lazy(() => import("./NdjsonRenderer").then((m) => ({ default: m.NdjsonRenderer })));
+const PlainText = lazy(() => import("./PlainText").then((m) => ({ default: m.PlainText })));
 const CodeRenderer = lazy(() => import("./CodeRenderer").then((m) => ({ default: m.CodeRenderer })));
 const ImageRenderer = lazy(() => import("./ImageRenderer").then((m) => ({ default: m.ImageRenderer })));
 const AudioRenderer = lazy(() => import("./MediaRenderer").then((m) => ({ default: m.AudioRenderer })));
@@ -61,10 +63,6 @@ interface Props {
   onEdit?: (text: string) => void;
 }
 
-const Loading = () => (
-  <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">Loading viewer...</div>
-);
-
 /**
  * Renders a piece of content with the viewer its family calls for.
  *
@@ -85,16 +83,17 @@ export function ContentRenderer({ contentType, content, fileName, contentUrl, si
   // the PDF route refuses the rest.
   const { download } = usePortalAccess();
 
-  if (entry.source === "url") {
-    return renderFromURL(entry, { fileName, contentUrl, sizeBytes });
-  }
-  return renderFromText(entry, content ?? "", {
-    fileName,
-    controlsSlot,
-    pdfUrl: download ? pdfURLFor(contentUrl) : undefined,
-    contentUrl,
-    onEdit,
-  });
+  const file = useMemo(() => (contentUrl ? { url: contentUrl, name: fileName } : undefined), [contentUrl, fileName]);
+  const view = entry.source === "url"
+    ? renderFromURL(entry, { fileName, contentUrl, sizeBytes })
+    : renderFromText(entry, content ?? "", {
+        fileName,
+        controlsSlot,
+        pdfUrl: download ? pdfURLFor(contentUrl) : undefined,
+        contentUrl,
+        onEdit,
+      });
+  return <ViewerIn file={file}>{view}</ViewerIn>;
 }
 
 interface URLProps {
@@ -127,10 +126,10 @@ function renderFromURL(entry: Resolution, { fileName, contentUrl, sizeBytes }: U
     pdf: <PdfRenderer {...common} />,
     parquet: <ParquetRenderer {...common} />,
     workbook: <WorkbookRenderer {...common} />,
-    dotlottie: <LottieRenderer contentUrl={contentUrl} />,
+    dotlottie: <LottieRenderer contentUrl={contentUrl} fileName={fileName} />,
   };
 
-  return <Suspense fallback={<Loading />}>{media[entry.kind] ?? card}</Suspense>;
+  return <Suspense fallback={<ViewerOpening />}>{media[entry.kind] ?? card}</Suspense>;
 }
 
 /** What a family that renders from text is handed. */
@@ -153,13 +152,13 @@ const TEXT_VIEWERS: Partial<Record<Resolution["kind"], (p: TextViewProps) => Rea
   code: ({ entry, text, fileName }) => <CodeRenderer content={text} language={entry.language} fileName={fileName} />,
   table: ({ entry, text, fileName }) => <CsvRenderer content={text} fileName={fileName} delimiter={entry.delimiter} />,
   jsx: ({ text }) => <JsxRenderer content={text} />,
-  svg: ({ text }) => <SvgRenderer content={text} />,
-  markdown: ({ text }) => <MarkdownRenderer content={text} />,
-  graphviz: ({ text }) => <GraphvizRenderer content={text} />,
-  vegalite: ({ text }) => <VegaLiteRenderer content={text} />,
-  d2: ({ text, contentUrl }) => <D2Renderer content={text} contentUrl={contentUrl} />,
-  excalidraw: ({ text, onEdit }) => <ExcalidrawRenderer content={text} onEdit={onEdit} />,
-  lottie: ({ text }) => <LottieRenderer content={text} />,
+  svg: ({ text, fileName }) => <SvgRenderer content={text} fileName={fileName} />,
+  markdown: ({ text, fileName }) => <MarkdownRenderer content={text} fileName={fileName} />,
+  graphviz: ({ text, fileName }) => <GraphvizRenderer content={text} fileName={fileName} />,
+  vegalite: ({ text, fileName }) => <VegaLiteRenderer content={text} fileName={fileName} />,
+  d2: ({ text, contentUrl, fileName }) => <D2Renderer content={text} contentUrl={contentUrl} fileName={fileName} />,
+  excalidraw: ({ text, onEdit, fileName }) => <ExcalidrawRenderer content={text} onEdit={onEdit} fileName={fileName} />,
+  lottie: ({ text, fileName }) => <LottieRenderer content={text} fileName={fileName} />,
   html: ({ text, controlsSlot, pdfUrl }) => <HtmlRenderer content={text} controlsSlot={controlsSlot} pdfUrl={pdfUrl} />,
 };
 
@@ -167,14 +166,7 @@ const TEXT_VIEWERS: Partial<Record<Resolution["kind"], (p: TextViewProps) => Rea
 function renderFromText(entry: Resolution, text: string, opts: Omit<TextViewProps, "entry" | "text">): ReactNode {
   const view = TEXT_VIEWERS[entry.kind];
   if (view) {
-    return <Suspense fallback={<Loading />}>{view({ entry, text, ...opts })}</Suspense>;
+    return <Suspense fallback={<ViewerOpening />}>{view({ entry, text, ...opts })}</Suspense>;
   }
-  return (
-    <pre
-      data-feedback-anchorable
-      className="overflow-auto whitespace-pre-wrap rounded-lg border bg-card p-6 text-sm"
-    >
-      {text}
-    </pre>
-  );
+  return <Suspense fallback={<ViewerOpening />}><PlainText text={text} fileName={opts.fileName} /></Suspense>;
 }

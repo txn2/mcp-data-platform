@@ -15,9 +15,9 @@ function env(name: string): string {
 
 async function open(page: Page, path: string): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("LISTS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   await expect(key).toHaveCount(0);
   await page.goto(path);
 }
@@ -34,16 +34,16 @@ test("approvals says how many there are and reaches the last one", async ({ page
   await open(page, "/portal/approvals");
   await page.getByLabel("Status").selectOption("denied");
   await expect(page.getByTestId("approvals-total")).toHaveText("135 requests");
-  await expect(page.getByText("Page 1 of 6")).toBeVisible();
+  await expect(page.getByText("1–25 of 135", { exact: true })).toBeVisible();
   for (let n = 2; n <= 6; n++) {
     await page.getByRole("button", { name: "Next page" }).click();
-    await expect(page.getByText(`Page ${n} of 6`)).toBeVisible();
+    await expect(page.getByText(`${(n - 1) * 25 + 1}–${Math.min(n * 25, 135)} of 135`, { exact: true })).toBeVisible();
   }
   await expect(page.getByTestId(`approval-${env("LISTS_OLDEST")}`)).toBeVisible();
 
   await page.getByLabel("Type").selectOption({ label: "Applications" });
   await expect(page.getByTestId("approvals-total")).toHaveText("130 requests");
-  await expect(page.getByText("Page 1 of 6")).toBeVisible();
+  await expect(page.getByText("1–25 of 130", { exact: true })).toBeVisible();
   await page.getByLabel("Type").selectOption({ label: "Calls" });
   await expect(page.getByTestId("approvals-total")).toHaveText("5 requests");
   await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);

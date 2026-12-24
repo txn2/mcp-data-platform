@@ -49,7 +49,7 @@ function ChipList({
       {chips.map((c) => (
         <span
           key={c.key}
-          className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary"
+          className="inline-flex items-center gap-1 rounded-full bg-selected px-2 py-0.5 text-xs text-link"
         >
           {c.label}
           {canEdit && (
@@ -242,7 +242,7 @@ export function OwnersEditor({
           <div key={`${o.owner}/${o.type ?? ""}`} className="flex items-center gap-2 text-sm">
             <span>{o.owner}</span>
             {o.type && (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                 {o.type.replace(/_/g, " ")}
               </span>
             )}

@@ -368,7 +368,7 @@ export function DeleteDialog({
           <AlertDescription className="flex items-center justify-between gap-2">
             <span>The files inside could not be counted: {countError}</span>
             <Button size="sm" variant="outline" onClick={onRetry}>
-              Retry
+              Try again
             </Button>
           </AlertDescription>
         </Alert>

@@ -10,7 +10,7 @@ Home has up to five sections, one column on a phone:
 
 - **Sites shared with you** — The site environments shared with you, by your address or your persona, each with its address and an **Open** link that opens it in a new tab, where the site signs you in. An environment its managers took offline is marked **Offline** with their message and no link. Only what a share opens for you is listed: not a site's other environments and not who else it is shared with. With nothing shared, the section is not shown. It is how an external person, who has no Sites area, finds a site they were given (#2718).
 - **Recent** — The assets and collections you opened in the portal, newest first. Opening an asset or collection page records it; an open is counted once even if the page reports it twice while it loads.
-- **Favorites** — What you starred. The same list sits at the bottom of the sidebar (and of the menu drawer on a phone).
+- **Favorites** — What you starred. The same list opens from **Favorites** in the bar, and from **More** on a phone.
 - **My drafts** — Your assets whose status is Draft, with a link to all of them in Assets. A person who owns no assets (an external person, whose assets are the ones shared with them) does not get this section (#2724).
 - **Waiting on you** — The newest of what needs you to act (approval and access requests, feedback, mentions, validations, insights to review), with the Inbox's count, read from the same list as the Inbox's Waiting on you tab (#2907). Each opens where it lives (a thread in the Inbox) and **Inbox** opens the rest.
 

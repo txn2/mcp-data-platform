@@ -54,7 +54,7 @@ export function ScriptCodeCard({
     <Card className="gap-3 py-4" data-testid="script-code">
       <Tabs value={tab} onValueChange={(v) => setTab(v as CodeTab)}>
         <CardHeader className="px-4">
-          <TabsList aria-label="Script">
+          <TabsList look="choice" aria-label="Script">
             <TabsTrigger value="flow">Flow</TabsTrigger>
             <TabsTrigger value="source">Source</TabsTrigger>
             {tests && <TabsTrigger value="tests">Tests</TabsTrigger>}

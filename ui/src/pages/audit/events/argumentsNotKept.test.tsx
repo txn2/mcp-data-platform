@@ -39,24 +39,24 @@ describe("a call whose arguments were not kept", () => {
   it("says so in the event, shows what was kept, and offers no replay", () => {
     render(<EventDrawer event={event} onClose={vi.fn()} onNavigate={vi.fn()} />);
     const note = screen.getByTestId("arguments-not-kept");
-    expect(note).toHaveTextContent("Arguments not kept");
-    expect(note).toHaveTextContent("The translate connection does not keep what callers send.");
-    expect(screen.getByText(/"operation_id": "translateText"/)).toBeInTheDocument();
-    expect(screen.getByText("Replay is not offered: there are no arguments to fill in.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Replay in Inspector/ })).not.toBeInTheDocument();
+    expect(note).toHaveTextContent("The request was not recorded.");
+    expect(note).toHaveTextContent("The translate connection is set not to record it.");
+    expect(screen.getByText("translateText")).toBeInTheDocument();
+    expect(screen.getByText("It cannot be run again, because the request was not recorded.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Run again/ })).not.toBeInTheDocument();
   });
 
   it("says nothing of replay where none is offered, as on the reader's own session", () => {
     render(<EventDrawer event={event} onClose={vi.fn()} onNavigate={vi.fn()} replayable={false} />);
     expect(screen.getByTestId("arguments-not-kept")).toBeInTheDocument();
-    expect(screen.queryByText(/Replay is not offered/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot be run again/)).not.toBeInTheDocument();
   });
 
   it("shows neither the note nor parameters for a call that sent nothing", () => {
     render(<EventDrawer event={{ ...event, arguments_not_kept: undefined, parameters: undefined }} onClose={vi.fn()} onNavigate={vi.fn()} />);
     expect(screen.queryByTestId("arguments-not-kept")).not.toBeInTheDocument();
-    expect(screen.queryByText("Parameters")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Replay in Inspector/ })).toBeInTheDocument();
+    expect(screen.getByText("Nothing was sent. This tool needs no details.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Run again/ })).toBeInTheDocument();
   });
 
   it("says so on the call's record", () => {
@@ -67,7 +67,7 @@ describe("a call whose arguments were not kept", () => {
       reuse_count: 0, created_at: "2026-12-18T14:20:00Z",
     };
     render(<CallDetailView record={record} />);
-    expect(screen.getByTestId("arguments-not-kept")).toHaveTextContent("The translate connection does not keep what callers send.");
+    expect(screen.getByTestId("arguments-not-kept")).toHaveTextContent("The translate connection is set not to record it.");
     cleanup();
     render(<CallDetailView record={{ ...record, arguments_not_kept: undefined }} />);
     expect(screen.queryByTestId("arguments-not-kept")).not.toBeInTheDocument();

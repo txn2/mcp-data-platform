@@ -24,6 +24,10 @@ describe("what the question says (#3550)", () => {
 });
 
 describe("deleting a thread (#3550)", () => {
+  const chooseDelete = async () => {
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+  };
   let refuse = false;
   const deletes: string[] = [];
   beforeEach(() => {
@@ -49,12 +53,12 @@ describe("deleting a thread (#3550)", () => {
   it("deletes nothing on the first click or on Cancel, and deletes once it is agreed to", async () => {
     const onDeleted = vi.fn();
     renderWithQuery(<ThreadDetail threadId="t1" canModerate onBack={vi.fn()} onDeleted={onDeleted} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
+    await chooseDelete();
     const dialog = screen.getByRole("dialog", { name: "Delete this thread?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(deletes).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete thread" }));
+    await chooseDelete();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete thread" }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
     expect(deletes).toHaveLength(1);
@@ -64,7 +68,7 @@ describe("deleting a thread (#3550)", () => {
     refuse = true;
     const onDeleted = vi.fn();
     renderWithQuery(<ThreadDetail threadId="t1" canModerate onBack={vi.fn()} onDeleted={onDeleted} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
+    await chooseDelete();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete thread" }));
     expect(await screen.findByText("The thread was not deleted. Try again.")).toBeInTheDocument();
     expect(onDeleted).not.toHaveBeenCalled();

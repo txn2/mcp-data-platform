@@ -53,7 +53,7 @@ export function DNSInstructions({ text, guide, emptyNote, compact }: { text?: st
 
 function Instructions({ text, prompt, compact }: { text: string; prompt?: string; compact: boolean }) {
   return (
-    <section aria-label="DNS instructions" className={`rounded-lg border border-blue-500/30 bg-blue-500/5 ${compact ? "px-3 py-2" : "px-4 py-3"}`}>
+    <section aria-label="DNS instructions" className={`rounded-lg border border-primary bg-selected ${compact ? "px-3 py-2" : "px-4 py-3"}`}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">DNS instructions</h3>
         {prompt && <CopyPrompt prompt={prompt} />}

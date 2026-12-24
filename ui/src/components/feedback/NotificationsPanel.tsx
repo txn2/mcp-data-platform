@@ -10,9 +10,12 @@ import {
 import { FilterChip } from "@/components/FilterChip";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatSince, portalPath, threadOfLink } from "@/components/inbox/waitingText";
 
 const PER_PAGE = 20;
+/** A choice needs a value of its own: none is taken for nothing chosen. */
+const ALL_KINDS = "all";
 
 /**
  * NotificationsPanel is the Inbox's Notifications tab (#2512, #2906):
@@ -181,22 +184,13 @@ function Filters({
     <div className="flex flex-wrap items-center gap-1.5 border-b px-5 py-3">
       <FilterChip label="All" active={!unreadOnly} onClick={() => onUnread(false)} />
       <FilterChip label="Unread" count={unread} active={unreadOnly} onClick={() => onUnread(true)} />
-      <label htmlFor="notification-kind" className="ml-2 text-xs text-muted-foreground">
-        Kind
-      </label>
-      <select
-        id="notification-kind"
-        className="h-8 rounded-md border bg-background px-2 text-sm"
-        value={category}
-        onChange={(e) => onCategory(e.target.value)}
-      >
-        <option value="">All kinds</option>
-        {NOTIFICATION_CATEGORIES.map((c) => (
-          <option key={c.value} value={c.value}>
-            {c.plural}
-          </option>
-        ))}
-      </select>
+      <Select value={category || ALL_KINDS} onValueChange={(c) => onCategory(c === ALL_KINDS ? "" : c)}>
+        <SelectTrigger aria-label="Kind" className="w-auto md:ml-2"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL_KINDS}>All kinds</SelectItem>
+          {NOTIFICATION_CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.plural}</SelectItem>)}
+        </SelectContent>
+      </Select>
       {unread > 0 && (
         <Button
           type="button"
@@ -238,10 +232,11 @@ function NotificationRow({ item, onOpen }: { item: NotificationItem; onOpen: () 
   const detail = [item.excerpt, item.persona ? `You are in ${item.persona}.` : ""].filter(Boolean).join(" ");
   return (
     <li>
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={onOpen}
-        className="flex w-full items-start justify-between gap-3 px-5 py-3 text-left hover:bg-accent/40"
+        className="h-auto w-full items-start justify-between gap-3 rounded-none border-0 px-5 py-3 text-left font-normal whitespace-normal focus-visible:-outline-offset-2"
         data-testid={`notification-${item.id}`}
       >
         <span className="min-w-0 space-y-0.5">
@@ -261,7 +256,7 @@ function NotificationRow({ item, onOpen }: { item: NotificationItem; onOpen: () 
             <span className={buttonVariants({ variant: "outline", size: "xs" })}>Open report</span>
           )}
         </span>
-      </button>
+      </Button>
     </li>
   );
 }

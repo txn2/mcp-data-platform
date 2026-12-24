@@ -69,7 +69,7 @@ Every entry is a candidate for the drop rule, so each connection resolves agains
 
 ## Managing catalogs in the portal
 
-The **API Catalogs** page lives in the admin sidebar alongside Connections. It shows every catalog grouped by `name` with each version listed underneath. Selecting a catalog opens an editor that lets you rename, update the display name and description, clone to a new version, or delete (delete is refused while any connection still references the catalog).
+The **API Catalogs** page is one of the administration pages, beside Connections. It shows every catalog grouped by `name` with each version listed underneath. Selecting a catalog opens an editor that lets you rename, update the display name and description, clone to a new version, or delete (delete is refused while any connection still references the catalog).
 
 ![Admin API Catalogs](../images/screenshots/light/admin-admin-api-catalogs-light.webp#only-light)![Admin API Catalogs](../images/screenshots/dark/admin-admin-api-catalogs-dark.webp#only-dark)
 

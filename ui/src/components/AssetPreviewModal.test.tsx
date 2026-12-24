@@ -28,23 +28,23 @@ describe("AssetPreviewModal", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     open(40 * 1024 * 1024);
-    expect(screen.getByText(/Too large to preview/)).toBeInTheDocument();
+    expect(screen.getByText(/Too large to show here/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Download/ })).toHaveAttribute("href", "/api/v1/portal/assets/a1/content");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("names a failed read's status and reads again on Retry", async () => {
+  it("names a failed read's status and reads again on Try again", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response("", { status: 500 }))
       .mockResolvedValueOnce(new Response(CSV, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     open(12);
-    expect(await screen.findByText(/HTTP 500/)).toBeInTheDocument();
+    expect(await screen.findByText(/HTTP 500/, { ignore: false })).toBeInTheDocument();
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Download/ })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(await screen.findByText("west")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

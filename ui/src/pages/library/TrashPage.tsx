@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { AssetsTabs } from "@/components/AssetsTabs";
 import { readFailed } from "@/lib/readFailed";
 import { LoadFailed } from "@/components/patterns/LoadFailed";
@@ -62,7 +63,7 @@ export function TrashPage({ onNavigate }: Props) {
       <AssetsTabs active="trash" onNavigate={onNavigate} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">Trash</h1>
+          <PageTitle>Trash</PageTitle>
           <p className="text-sm text-muted-foreground">
             Assets and collections you deleted. Each is purged for good on the date shown
             {days !== undefined && ` (${days} days after deletion on this deployment)`}. Restoring brings back its
@@ -127,7 +128,7 @@ function RowActions({
 function RestoredNotice({ item, onNavigate }: { item: TrashItem | null; onNavigate: (path: string) => void }) {
   if (!item) return null;
   return (
-    <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+    <div role="status" className="rounded-lg border border-ok bg-muted px-3 py-2 text-sm text-ok">
       "{item.name}" is back in {item.kind === "collection" ? "Collections" : "Assets"}.{" "}
       <button type="button" className="font-semibold underline" onClick={() => onNavigate(itemPath(item))}>
         Open it
@@ -211,7 +212,7 @@ function TrashRow({
       <td className="px-3 py-2 text-muted-foreground">{kindLabel(item)}</td>
       {everyone && <td className="px-3 py-2 text-muted-foreground">{item.owner_email}</td>}
       <td className="px-3 py-2 text-muted-foreground">{shortDate(item.deleted_at)}</td>
-      <td className={purgeOn.soon ? "px-3 py-2 font-medium text-amber-700 dark:text-amber-400" : "px-3 py-2"}>
+      <td className={purgeOn.soon ? "px-3 py-2 font-medium text-warn" : "px-3 py-2"}>
         {purgeOn.text}
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">

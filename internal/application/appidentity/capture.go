@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 // PathCapture is where a person confirms, on the application's own address,
@@ -193,21 +193,14 @@ type captureView struct {
 	Confirmed                                        bool
 }
 
-var captureTemplate = template.Must(template.New("capture").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Page captures of {{.Application}}</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#f1f5f9;color:#0f172a}
-main{max-width:32rem;margin:12vh auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:1.5rem}
-h1{font-size:1.25rem;margin:0 0 .75rem}p{line-height:1.5}.host,.note{font-size:.8rem;color:#475569}
-dt{font-size:.8rem;color:#475569}dd{margin:0 0 .75rem;overflow-wrap:anywhere}
-button{font:inherit;font-weight:500;padding:.5rem 1rem;border:0;border-radius:6px;background:#1d4ed8;color:#fff;cursor:pointer}</style>
-</head><body><main><p class="host">{{.Host}}</p>
-{{if .Confirmed}}<h1>Your account is confirmed</h1><p>Page captures you ask for here are drawn as this account while it is signed in. You can close this page.</p>
-{{else}}<h1>Use this account for page captures?</h1><p>Page captures you ask for here, or an agent asks for as you, will show what this account sees.</p>{{end}}
-<dl><dt>Account in {{.Application}}</dt><dd>{{.Person}} ({{.Issuer}})</dd><dt>Platform account</dt><dd>{{.User}}</dd></dl>
-{{if .Confirmed}}<p class="note">Stop using it in the portal, where you capture a page of the site.</p>
-{{else}}<form method="post" action="` + PathCapture + `"><input type="hidden" name="` + fieldAccount + `" value="{{.Account}}"><button>Confirm</button></form>{{end}}
-</main></body></html>`))
+var captureFrame = pageframe.New(`{{if .Confirmed}}<h1>Your account is confirmed</h1>
+<p>Page captures you ask for here are drawn as this account while it is signed in. You can close this page.</p>
+{{else}}<h1>Use this account for page captures?</h1>
+<p>Page captures you ask for here, or an agent asks for as you, will show what this account sees.</p>{{end}}
+<dl class="facts"><div><dt>Account in {{.Application}}</dt><dd>{{.Person}} ({{.Issuer}})</dd></div><div><dt>Platform account</dt><dd>{{.User}}</dd></div></dl>
+{{if .Confirmed}}<p class="quiet">Stop using it in the portal, where you capture a page of the site.</p>
+{{else}}<div class="actions"><form method="post" action="` + PathCapture + `"><input type="hidden" name="` + fieldAccount + `" value="{{.Account}}"><button type="submit" class="btn primary">Confirm</button></form></div>{{end}}
+`)
 
 // capturePolicy lets the page draw itself and post its own form.
 const capturePolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -220,7 +213,7 @@ func capturePage(w http.ResponseWriter, status int, v captureView) {
 	// A window the site's own page opened cannot read or press this one.
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	w.WriteHeader(status)
-	_ = captureTemplate.Execute(w, v)
+	_ = captureFrame.Execute(w, pageframe.Page{Title: "Page captures of " + v.Application, Brand: pageframe.Brand{Name: v.Host}, Body: v})
 }
 
 // person is who the session names.

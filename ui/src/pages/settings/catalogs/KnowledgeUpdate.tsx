@@ -109,8 +109,8 @@ function PageDiff({ name, before, after }: { name: string; before: string; after
             key={i}
             className={cn(
               "whitespace-pre",
-              l.kind === "added" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              l.kind === "removed" && "bg-red-500/10 text-red-700 dark:text-red-300",
+              l.kind === "added" && "bg-muted text-ok",
+              l.kind === "removed" && "bg-error-surface text-destructive",
             )}
           >
             {l.kind === "added" ? "+ " : l.kind === "removed" ? "- " : "  "}

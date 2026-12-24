@@ -95,7 +95,7 @@ These tabs are backed by the portal catalog API at `/api/v1/portal/catalog`, lis
 
 ## Insights
 
-The review pipeline for insights, which are the only memories that cross between users. A pending-review count is badged on the sidebar Knowledge item and the Insights tab so reviewers notice work without opening it.
+The review pipeline for insights, which are the only memories that cross between users. A pending-review count is shown on Knowledge in the bar and the Insights tab so reviewers notice work without opening it.
 
 - **Your insights** - The insights captured from your sessions, with status (pending, approved, applied, rejected) and relevance search
 - **Review queue** (`apply_knowledge` holders) - Every user's captured insights. Approving and rejecting curates which insights are worth promoting; the actual promotion into durable knowledge happens when you ask your agent to run `apply_knowledge`, whose synthesize step gathers the approved insights and writes business and domain facts to knowledge pages and technical and entity facts to the catalog

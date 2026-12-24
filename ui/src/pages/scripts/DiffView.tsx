@@ -31,13 +31,13 @@ function diffLineClass(line: string): string {
     return "text-muted-foreground";
   }
   if (line.startsWith("@@")) {
-    return "text-blue-600 dark:text-blue-300";
+    return "text-link";
   }
   if (line.startsWith("+")) {
-    return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    return "bg-muted text-ok";
   }
   if (line.startsWith("-")) {
-    return "bg-red-500/10 text-red-700 dark:text-red-300";
+    return "bg-error-surface text-destructive";
   }
   return "text-muted-foreground";
 }

@@ -42,7 +42,7 @@ export function PromptReviewQueue() {
 
   return (
     <SectionCard
-      className="border-amber-500/30 bg-amber-500/5"
+      className="border-warn bg-warn-surface"
       title={
         <span className="flex items-center gap-2">
           Pending promotion requests
@@ -119,7 +119,7 @@ function RequestedScope({ prompt: p }: { prompt: Prompt }) {
     );
   }
   return (
-    <Badge variant="outline" className="text-purple-600 dark:text-purple-300">
+    <Badge variant="secondary">
       <Users /> Persona: {(p.requested_personas ?? []).join(", ") || "—"}
     </Badge>
   );

@@ -18,7 +18,7 @@ async function shareWith(address: string) {
   const dialog = await screen.findByRole("dialog", { name: "Share marketing" });
   const box = within(dialog).getByRole("combobox", { name: "Name, email or persona" });
   fireEvent.change(box, { target: { value: address } });
-  await waitFor(() => expect(within(dialog).getByRole("option", { name: new RegExp(address.replace(/\./g, "\\.")) })).toBeInTheDocument());
+  await waitFor(() => expect(within(dialog).getByRole("option", { name: new RegExp(`^Add ${address.replace(/\./g, "\\.")}`) })).toBeInTheDocument());
   fireEvent.keyDown(box, { key: "Enter" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
 }

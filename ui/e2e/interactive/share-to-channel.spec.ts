@@ -38,23 +38,23 @@ const postedThrough = (page: import("@playwright/test").Page) =>
 
 test("a double click on Post sends one post, and a second post takes choosing again", async ({ page }) => {
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: /^Share|^Post to a channel/ });
   await dialog.getByRole("button", { name: "Post to a channel" }).click();
   await dialog.getByRole("combobox", { name: "Channel" }).click();
-  await page.getByRole("option", { name: /#town-square · Mattermost/ }).click();
-  await expect(dialog.getByText(/everyone in this channel sees the preview image/i)).toBeVisible();
+  await page.getByRole("option", { name: /#town-square.*Mattermost/ }).click();
+  await expect(dialog.getByText(/everyone in the channel sees the title and picture/i)).toBeVisible();
 
-  await dialog.getByRole("button", { name: "Post", exact: true }).dblclick();
-  await expect(dialog.getByTestId("share-toast")).toContainText("Posted to #town-square");
-  await expect(dialog.getByRole("combobox", { name: "Add people or groups" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Post to #town-square" }).dblclick();
+  await expect(page.locator("[data-slot=toast]")).toContainText("Posted to #town-square");
+  await expect(dialog.getByRole("combobox", { name: "People, personas or an email address" })).toBeVisible();
   expect(await posts(page)).toBe(1);
 
   await dialog.getByRole("button", { name: "Post to a channel" }).click();
   await expect(dialog.getByRole("button", { name: "Post", exact: true })).toBeDisabled();
   await dialog.getByRole("combobox", { name: "Channel" }).click();
-  await page.getByRole("option", { name: /#ops-alerts · Mattermost/ }).click();
-  await dialog.getByRole("button", { name: "Post", exact: true }).click();
-  await expect(dialog.getByTestId("share-toast")).toContainText("Posted to #ops-alerts");
+  await page.getByRole("option", { name: /#ops-alerts.*Mattermost/ }).click();
+  await dialog.getByRole("button", { name: "Post to #ops-alerts" }).click();
+  await expect(page.locator("[data-slot=toast]")).toContainText("Posted to #ops-alerts");
   expect(await posts(page)).toBe(2);
 });
 
@@ -63,15 +63,15 @@ test("a double click on Post sends one post, and a second post takes choosing ag
 // through that channel (#2770).
 test("a bot two channels share offers each of its chat channels once", async ({ page }) => {
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: /^Share|^Post to a channel/ });
   await dialog.getByRole("button", { name: "Post to a channel" }).click();
   await dialog.getByRole("combobox", { name: "Channel" }).click();
-  await expect(page.getByRole("option", { name: /· Mattermost/ })).toHaveCount(2);
-  await expect(page.getByRole("option", { name: /#ops-alerts · Mattermost/ })).toHaveCount(1);
-  await expect(page.getByRole("option", { name: /#town-square · Mattermost/ })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /Mattermost/ })).toHaveCount(2);
+  await expect(page.getByRole("option", { name: /#ops-alerts.*Mattermost/ })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /#town-square.*Mattermost/ })).toHaveCount(1);
 
-  await page.getByRole("option", { name: /#ops-alerts · Mattermost/ }).click();
-  await dialog.getByRole("button", { name: "Post", exact: true }).click();
-  await expect(dialog.getByTestId("share-toast")).toContainText("Posted to #ops-alerts");
+  await page.getByRole("option", { name: /#ops-alerts.*Mattermost/ }).click();
+  await dialog.getByRole("button", { name: "Post to #ops-alerts" }).click();
+  await expect(page.locator("[data-slot=toast]")).toContainText("Posted to #ops-alerts");
   expect(await postedThrough(page)).toEqual(["ops-alerts-mm"]);
 });

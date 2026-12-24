@@ -240,6 +240,7 @@ export function CollectionEditorPage({ collectionId, onBack, onNavigate }: Props
       <div className="space-y-1.5">
         <Label>Description</Label>
         <MarkdownEditor
+          label="Description"
           value={description}
           onChange={setDescription}
           placeholder="Describe this collection (supports markdown)..."

@@ -2,6 +2,7 @@ package sitegw
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -103,4 +104,26 @@ func TestServe_TheAccessCheckRunsBeforeTheStatus(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Planned work")
 	assertNoRelease(t, rec)
+}
+
+// TestSitePages_EscapeEveryValue puts markup in every value a site's page
+// shows.
+func TestSitePages_EscapeEveryValue(t *testing.T) {
+	const bad = `"><script>alert(1)</script>`
+	var a *Access
+	for name, v := range map[string]sitePage{
+		"sign in": signInView{Host: bad, Target: bad}, "no access": noAccessView{Host: bad, Email: bad},
+		"unverified": noAccessView{Host: bad, Email: bad, Unverified: true}, "signing out": signedOutView{Next: "/" + bad},
+		"nothing here": notFoundView{Host: bad}, "offline": offlineView{Site: bad, Message: bad, BackAt: bad},
+	} {
+		rec := httptest.NewRecorder()
+		a.page(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody), http.StatusOK, v)
+		assert.NotContains(t, rec.Body.String(), "<script", name)
+		assert.NotContains(t, rec.Body.String(), `"">`, name)
+	}
+	for _, v := range []sitePage{signedOutView{Next: "javascript:alert(1)"}} {
+		rec := httptest.NewRecorder()
+		a.page(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody), http.StatusOK, v)
+		assert.NotContains(t, rec.Body.String(), `href="javascript:`)
+	}
 }

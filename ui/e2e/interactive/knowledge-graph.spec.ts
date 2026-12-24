@@ -25,7 +25,7 @@ function node(page: Page, name: string) {
 }
 
 function inspector(page: Page) {
-  return page.getByRole("complementary");
+  return page.getByRole("main").getByRole("complementary");
 }
 
 /**
@@ -157,7 +157,7 @@ test.describe("Knowledge graph", () => {
 
     // Level 2 is the detail's PageHeader title; the body's own `# Fiscal
     // Calendar` renders as the level-1 heading inside the article.
-    await expect(page.getByRole("heading", { name: "Fiscal Calendar", level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Fiscal Calendar", level: 1 }).first()).toBeVisible();
   });
 
   test("opens an entity node at its portal home", async ({ page }) => {

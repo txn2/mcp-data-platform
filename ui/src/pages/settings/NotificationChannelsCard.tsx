@@ -231,7 +231,7 @@ function ChannelRow({
           {ch.warnings?.map((w) => (
             <span
               key={w}
-              className="mt-1 flex items-start gap-1 text-sm text-amber-600 dark:text-amber-500"
+              className="mt-1 flex items-start gap-1 text-sm text-warn"
             >
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {w}
@@ -303,7 +303,7 @@ function ChannelBadges({ channel: ch }: { channel: NotificationChannel }) {
 function OptedOutLine({ addresses, name }: { addresses: string[]; name: string }) {
   if (addresses.length === 0) return null;
   return (
-    <span className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400" data-testid={`channel-opted-out-${name}`}>
+    <span className="mt-0.5 block text-xs text-warn" data-testid={`channel-opted-out-${name}`}>
       {addresses.length} opted out of email: {addresses.join(", ")}
     </span>
   );

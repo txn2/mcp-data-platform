@@ -1,281 +1,241 @@
-import { type ReactNode, useState } from "react";
-import { History, ChevronDown, ChevronUp } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { Columns2, Download, Undo2 } from "lucide-react";
+
 import type { FileApprovalState } from "@/api/portal/hooks/approvals";
+import type { StoredFile } from "@/api/portal/hooks/fileVersions";
 import type { AssetVersion } from "@/api/portal/types";
+import { ActionMenu, type Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { LoadingRows, NotLoaded } from "@/components/ui/say";
+import { byAddress, FindVersion, GoBackQuestion, madeBy, useVersionDownload, VersionMade, VersionPicture, VersionTags, type GoBack, type WhoMade } from "@/components/ui/versions";
+import { completeVersion, findVersions, newestFirst, pairToCompare, versionBefore, whyIncomplete, type ComparePair, type VersionMarks } from "@/lib/documentVersions";
 import { formatBytes } from "@/lib/format";
-import { truncationLabel, truncationOf } from "@/lib/truncation";
+import { toast } from "@/lib/toast";
 import { FileApproval } from "./FileApproval";
-import { type ComparePair, VersionCompareDialog, comparable, completeVersion } from "./VersionCompareDialog";
+import { VersionCompareDialog } from "./VersionCompareDialog";
 import { VersionViewDialog } from "./VersionViewDialog";
 
-/** CompareTarget is the asset whose versions can be compared (#2600). */
+/** CompareTarget is the asset whose versions can be opened and compared (#2600). */
 export interface CompareTarget {
   assetId: string;
   assetName: string;
   contentType: string;
 }
 
-interface VersionHistoryPanelProps {
+export interface VersionHistoryPanelProps {
   versions: AssetVersion[];
   currentVersion: number;
   isLoading: boolean;
-  /** compare turns on opening and comparing versions; left out, or for a binary asset, the list shows neither. */
+  /** Turns on opening, comparing and downloading versions; left out, the list only tells. */
   compare?: CompareTarget;
-  /** The version readers are served (#2510), marked for the owner and editors; left out for a reader. */
+  /** The version visitors are shown (#2510), marked for the owner and editors; left out for a reader. */
   publishedVersion?: number;
   /** Where each version an automation asked to have approved stands (#2439), by its number. */
   approvals?: Map<number, FileApprovalState>;
   onNavigate?: (path: string) => void;
+  /** The versions could not be read. */
+  failed?: boolean;
+  onRetry?: () => void;
+  /** Who made a version, where the page knows more than an address. */
+  whoOf?: WhoMade;
+  /** Makes an earlier version the current one. Left out for someone who cannot. */
+  goBack?: GoBack;
 }
 
-export function VersionHistoryPanel({
-  versions,
-  currentVersion,
-  isLoading,
-  compare,
-  publishedVersion,
-  approvals,
-  onNavigate,
-}: VersionHistoryPanelProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [pair, setPair] = useState<ComparePair | null>(null);
-  const [viewed, setViewed] = useState<AssetVersion | null>(null);
-  const cmp = compareState(versions, currentVersion, compare);
+/** Up to here a list is read at a glance. */
+const FEW = 10;
+const STEP = 50;
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        <h3 className="text-sm font-medium flex items-center gap-1.5">
-          <History className="h-3.5 w-3.5" /> Versions
-        </h3>
-        <p className="text-xs text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
-
-  if (versions.length === 0) {
-    return null;
-  }
-
-  const preview = expanded ? versions : versions.slice(0, 3);
-
+/** Every version of an asset, newest first: who made it, when, and what they said about it. */
+export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
+  const { versions, isLoading, failed, onRetry } = props;
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  if (!isLoading && !failed) return versions.length > 0 ? <Loaded {...props} id={id} heading={heading} /> : null;
   return (
-    <div className="space-y-2">
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center justify-between text-sm font-medium hover:text-foreground/80"
-      >
-        <span className="flex items-center gap-1.5">
-          <History className="h-3.5 w-3.5" /> Versions ({versions.length})
-        </span>
-        {versions.length > 3 && (
-          expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />
-        )}
-      </button>
-
-      <div className="space-y-1.5">
-        {preview.map((v) => (
-          <VersionRow key={v.id} version={v} currentVersion={currentVersion} published={!!publishedVersion && v.version === publishedVersion}>
-            <FileApproval state={approvals?.get(v.version)} onNavigate={onNavigate} />
-            {cmp.canCompare && (
-              <VersionActions version={v} currentVersion={currentVersion} previous={cmp.previous} currentComplete={cmp.currentComplete} onCompare={setPair} onView={setViewed} />
-            )}
-          </VersionRow>
-        ))}
-      </div>
-
-      {compare && cmp.canCompare && (
-        <>
-          <CompareFooter
-            compare={compare}
-            versions={versions}
-            currentVersion={currentVersion}
-            twoVersions={cmp.twoVersions}
-            pair={pair}
-            onPair={setPair}
-          />
-          <Viewed compare={compare} version={viewed} currentVersion={currentVersion} currentComplete={cmp.currentComplete} onCompare={setPair} onClose={() => setViewed(null)} />
-        </>
-      )}
-
-      {!expanded && versions.length > 3 && (
-        <Button type="button" variant="link" size="xs" onClick={() => setExpanded(true)} className="px-0">
-          Show all {versions.length} versions
-        </Button>
-      )}
-    </div>
+    <Frame id={id} heading={heading}>
+      {isLoading ? <LoadingRows rows={4} /> : <NotLoaded what="The versions" still="The asset itself is fine." onRetry={onRetry} small />}
+    </Frame>
   );
 }
 
-interface VersionActionProps {
-  version: AssetVersion;
-  currentVersion: number;
-  previous: number;
-  currentComplete: boolean;
-  onCompare: (pair: ComparePair) => void;
-}
-
-// VersionActions are a version's controls: opening it (#3161) and comparing it.
-function VersionActions({ onView, ...compare }: VersionActionProps & { onView: (v: AssetVersion) => void }) {
-  return (
-    <div className="mt-0.5 flex flex-wrap items-center gap-x-3.5">
-      <Button type="button" variant="link" size="xs" className="h-auto px-0" aria-label={`View v${compare.version.version}`} onClick={() => onView(compare.version)}>
-        View
-      </Button>
-      <CompareLink {...compare} />
-    </div>
-  );
-}
-
-// Viewed is the dialog of the version opened, while one is. An older version is
-// compared with the current one when both hold all of their content.
-function Viewed({
-  compare,
-  version,
-  currentVersion,
-  currentComplete,
-  onCompare,
-  onClose,
-}: {
-  compare: CompareTarget;
-  version: AssetVersion | null;
-  currentVersion: number;
-  currentComplete: boolean;
-  onCompare: (pair: ComparePair) => void;
-  onClose: () => void;
-}) {
-  if (!version) return null;
-  const comparison = version.version !== currentVersion && currentComplete && completeVersion(version);
-  return (
-    <VersionViewDialog
-      file={{ kind: "asset", id: compare.assetId, name: compare.assetName }}
-      version={version}
-      onCompare={comparison ? () => onCompare({ from: version.version, to: currentVersion }) : undefined}
-      onClose={onClose}
-    />
-  );
-}
-
-// CompareLink is a version's compare control: what changed in the current
-// version since the one before it, "Compare with current" on an older one, and
-// on a version that holds part of its content why it cannot be compared.
-function CompareLink({ version, currentVersion, previous, currentComplete, onCompare }: VersionActionProps) {
-  if (!completeVersion(version)) {
-    return <div className="text-muted-foreground">Cannot be compared: this version holds only part of its content.</div>;
-  }
-  if (version.version === currentVersion) {
-    if (previous === 0) return null;
-    return (
-      <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onCompare({ from: previous, to: currentVersion })}>
-        What changed in v{currentVersion}
-      </Button>
-    );
-  }
-  if (!currentComplete) return null;
-  return (
-    <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onCompare({ from: version.version, to: currentVersion })}>
-      Compare with current
-    </Button>
-  );
-}
-
-// VersionRow is one version: its number, size, date, summary, whether it holds
-// all of its content, its author, and the compare control under them.
-function VersionRow({
-  version: v,
-  currentVersion,
-  published,
-  children,
-}: {
-  version: AssetVersion;
-  currentVersion: number;
-  published?: boolean;
+interface FrameProps {
+  id: string;
+  heading: React.RefObject<HTMLHeadingElement | null>;
+  count?: number;
+  action?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+function Frame({ id, heading, count, action, children }: FrameProps) {
   return (
-    <div
-      className={`rounded-md border px-2.5 py-1.5 text-xs ${
-        v.version === currentVersion ? "border-primary/40 bg-primary/5" : "border-border"
-      }`}
-    >
-      <div className="flex items-center justify-between">
-        <span className="font-medium">
-          v{v.version}
-          {v.version === currentVersion && <span className="ml-1.5 text-xs text-primary font-normal">(current)</span>}
-          {published && (
-            <span
-              data-testid={`version-published-${v.version}`}
-              className="ml-1.5 rounded-full border border-green-300 bg-green-50 px-1.5 py-px text-[10px] font-semibold text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-300"
-            >
-              Published
-            </span>
-          )}
-        </span>
-        <span className="text-muted-foreground">{formatBytes(v.size_bytes)}</span>
+    <div role="group" aria-labelledby={id} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 ref={heading} id={id} tabIndex={-1} className="text-base font-semibold outline-none">Versions{count !== undefined && <span className="font-normal text-muted-foreground"> {count}</span>}</h3>
+        {action}
       </div>
-      <div className="text-muted-foreground mt-0.5">{new Date(v.created_at).toLocaleString()}</div>
-      {v.change_summary && <div className="text-muted-foreground mt-0.5 italic">{v.change_summary}</div>}
-      {truncationOf(v.metadata) && (
-        <div className="mt-0.5 text-amber-800 dark:text-amber-300" data-testid={`version-incomplete-${v.version}`}>
-          {truncationLabel(truncationOf(v.metadata))}
-        </div>
-      )}
-      {v.created_by && <div className="text-muted-foreground mt-0.5">by {v.created_by}</div>}
       {children}
     </div>
   );
 }
 
-// compareState is what the compare controls read: whether the asset's versions
-// are text, the newest complete version before the current one (what "What
-// changed" compares it with), and the pair "Compare two versions" opens on.
-function compareState(versions: AssetVersion[], currentVersion: number, compare?: CompareTarget) {
-  const complete = versions.filter(completeVersion).map((v) => v.version).sort((a, b) => a - b);
-  const previous = complete.filter((n) => n < currentVersion).pop() ?? 0;
-  return {
-    canCompare: Boolean(compare && comparable(compare.contentType, compare.assetName)),
-    previous,
-    currentComplete: complete.includes(currentVersion),
-    twoVersions: complete.length >= 2 ? { from: complete[complete.length - 2] ?? previous, to: currentVersion } : null,
+/** Which windows are open. What changed opens over the version it was asked from, and closing it goes back there. */
+interface Windows {
+  viewed: number | null;
+  pair: ComparePair | null;
+  asked: number | null;
+}
+const CLOSED: Windows = { viewed: null, pair: null, asked: null };
+
+/** The versions that match what is typed, a part of them at a time. */
+function useFound(versions: AssetVersion[], whoOf: WhoMade, marks: VersionMarks) {
+  const [typed, setTyped] = useState("");
+  const [shown, setShown] = useState(FEW);
+  const list = useRef<HTMLUListElement>(null);
+  const found = findVersions(versions, typed, (v) => madeBy(v, whoOf), marks);
+  const more = () => {
+    setShown(shown + STEP);
+    // The button moves on, so the cursor goes to the first of the new ones.
+    setTimeout(() => list.current?.children[shown]?.querySelector<HTMLElement>("[data-open]")?.focus());
   };
+  const look = (next: string) => {
+    setTyped(next);
+    setShown(FEW);
+  };
+  return { typed, look, list, more, rows: found.slice(0, shown), left: Math.max(0, found.length - shown), none: found.length === 0 };
 }
 
-// CompareFooter is "Compare two versions" under the list, and the comparison
-// dialog while one is open.
-function CompareFooter({
-  compare,
-  versions,
-  currentVersion,
-  twoVersions,
-  pair,
-  onPair,
-}: {
-  compare: CompareTarget;
+function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "heading">) {
+  const { currentVersion, publishedVersion, compare, approvals, onNavigate, whoOf = byAddress, goBack, id, heading } = props;
+  const versions = newestFirst(props.versions);
+  const marks: VersionMarks = { current: currentVersion, published: publishedVersion };
+  const file: StoredFile | undefined = compare && { kind: "asset", id: compare.assetId, name: compare.assetName };
+  const download = useVersionDownload(file);
+  const [windows, setWindows] = useState(CLOSED);
+  const find = useFound(versions, whoOf, marks);
+  const open = (next: Partial<Windows>) => setWindows((now) => ({ ...now, ...next }));
+  const both = compare && pairToCompare(versions, currentVersion);
+
+  return (
+    <Frame id={id} heading={heading} count={versions.length} action={both && <Button type="button" variant="outline" onClick={() => open({ pair: both })}><Columns2 aria-hidden />Compare</Button>}>
+      {versions.length > FEW && <FindVersion by="person, date or words" value={find.typed} none={find.none} onChange={find.look} />}
+      {versions.length === 1 && <p className="text-muted-foreground">Nothing has been changed yet. Each time someone saves, the version before it is kept here.</p>}
+      <ul ref={find.list} className="grid grid-cols-[minmax(0,1fr)] divide-y empty:hidden">
+        {find.rows.map((v) => (
+          <Row key={v.id} version={v} marks={marks} whoOf={whoOf} menu={compare && v.version !== currentVersion && menuOf({ version: v, versions, current: currentVersion, open, onDownload: download.get, goBack })}>
+            <FileApproval state={approvals?.get(v.version)} onNavigate={onNavigate} />
+            {compare && <RowActions version={v} before={versionBefore(versions, v.version)} open={open} />}
+          </Row>
+        ))}
+      </ul>
+      {find.left > 0 && <div><Button type="button" variant="outline" onClick={find.more}>Show {Math.min(STEP, find.left)} more of {find.left}</Button></div>}
+      {download.status}
+      {compare && file && <OpenWindows {...props} compare={compare} file={file} whoOf={whoOf} windows={windows} open={open} />}
+    </Frame>
+  );
+}
+
+interface MenuOf {
+  version: AssetVersion;
   versions: AssetVersion[];
-  currentVersion: number;
-  twoVersions: ComparePair | null;
-  pair: ComparePair | null;
-  onPair: (p: ComparePair | null) => void;
-}) {
+  current: number;
+  open: (next: Partial<Windows>) => void;
+  onDownload: (version: number) => void;
+  goBack?: GoBack;
+}
+
+function menuOf({ version: v, versions, current, open, onDownload, goBack }: MenuOf): Action[][] {
+  const now = versions.find((x) => x.version === current);
+  let reason: string | undefined;
+  if (!completeVersion(v)) reason = "It is incomplete";
+  else if (!now || !completeVersion(now)) reason = "The current version is incomplete";
+  const groups: Action[][] = [[
+    { id: "compare", label: "Compare with current", icon: Columns2, reason, onSelect: () => open({ pair: { from: v.version, to: current } }) },
+    { id: "download", label: "Download", icon: Download, onSelect: () => onDownload(v.version) },
+  ]];
+  if (goBack) {
+    groups.push([{ id: "back", label: "Go back to this version", icon: Undo2, hint: completeVersion(v) ? "It becomes the current one. The others are kept." : "It is incomplete", onSelect: () => open({ asked: v.version }) }]);
+  }
+  return groups;
+}
+
+function Row({ version: v, marks, whoOf, menu, children }: { version: AssetVersion; marks: VersionMarks; whoOf: WhoMade; menu?: Action[][] | false; children: ReactNode }) {
+  return (
+    <li className="flex min-w-0 gap-2.5 py-3">
+      <VersionPicture version={v} whoOf={whoOf} />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1"><b className="font-semibold">Version {v.version}</b><VersionTags version={v} marks={marks} /></div>
+        <Summary text={v.change_summary} version={v.version} />
+        <VersionMade version={v} whoOf={whoOf}> · <span className="whitespace-nowrap">{formatBytes(v.size_bytes)}</span></VersionMade>
+        {!completeVersion(v) && <p data-testid={`version-incomplete-${v.version}`} className="text-muted-foreground">{whyIncomplete(v)}, so only part was kept. It can be opened but not compared.</p>}
+        {children}
+      </div>
+      {menu && <ActionMenu label={`More for version ${v.version}`} groups={menu} />}
+    </li>
+  );
+}
+
+const LONG = 140;
+const START = 120;
+
+function Summary({ text, version }: { text?: string; version: number }) {
+  const [all, setAll] = useState(false);
+  const words = useRef<HTMLParagraphElement>(null);
+  if (!text) return <p className="text-muted-foreground">No description</p>;
+  const cut = !all && text.length >= LONG;
+  const showAll = () => {
+    setAll(true);
+    words.current?.focus();
+  };
+  return (
+    <p ref={words} tabIndex={-1} className="wrap-anywhere outline-none">
+      {cut ? `${text.slice(0, START).trimEnd()}… ` : text}
+      {cut && <Button type="button" variant="link" className="h-auto px-0 align-baseline max-md:h-11 max-md:px-1" aria-label={`Show all of what version ${version} says`} onClick={showAll}>Show all</Button>}
+    </p>
+  );
+}
+
+function RowActions({ version: v, before, open }: { version: AssetVersion; before?: AssetVersion; open: MenuOf["open"] }) {
+  const n = v.version;
+  return (
+    <div className="mt-1 -ml-1 flex flex-wrap items-center gap-x-3">
+      {before && completeVersion(v) && <Button type="button" variant="link" className="px-1" aria-label={`What changed in version ${n}`} onClick={() => open({ pair: { from: before.version, to: n } })}>What changed</Button>}
+      {n === 1 && <span className="px-1 text-muted-foreground">The first version</span>}
+      <Button type="button" variant="link" className="px-1" data-open aria-label={`Open version ${n}`} onClick={() => open({ viewed: n })}>Open</Button>
+    </div>
+  );
+}
+
+interface OpenWindowsProps extends VersionHistoryPanelProps {
+  compare: CompareTarget;
+  file: StoredFile;
+  whoOf: WhoMade;
+  windows: Windows;
+  open: MenuOf["open"];
+  heading: FrameProps["heading"];
+}
+
+function OpenWindows({ versions, currentVersion, publishedVersion, compare, file, whoOf, goBack, windows: { viewed, pair, asked }, open, heading }: OpenWindowsProps) {
+  const find = (n: number | null) => versions.find((v) => v.version === n);
+  const view = find(viewed);
+  const back = find(asked);
+  const ask = goBack && ((version: number) => open({ asked: version }));
+  const changed = (version: number) => {
+    const before = versionBefore(versions, version);
+    if (before) open({ pair: { from: before.version, to: version } });
+  };
+  const done = () => {
+    open(CLOSED);
+    toast({ text: `Version ${asked} is current again`, undo: () => void goBack?.run(currentVersion, "").then(() => toast({ text: "Undone" }), () => toast({ text: "It could not be undone. Go back from the list of versions." })) });
+    // The windows give the cursor back to the row they were opened from. The
+    // new version may have moved that row out of the list.
+    setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 100);
+  };
   return (
     <>
-      {twoVersions && (
-        <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onPair(twoVersions)}>
-          Compare two versions
-        </Button>
-      )}
-      {pair && (
-        <VersionCompareDialog
-          file={{ kind: "asset", id: compare.assetId, name: compare.assetName }}
-          contentType={compare.contentType}
-          versions={versions}
-          currentVersion={currentVersion}
-          pair={pair}
-          onClose={() => onPair(null)}
-        />
-      )}
+      {view && <VersionViewDialog file={file} version={view} versions={versions} currentVersion={currentVersion} publishedVersion={publishedVersion} whoOf={whoOf} onCompare={changed} onGoBack={ask} onClose={() => open({ viewed: null })} />}
+      {pair && <VersionCompareDialog file={file} contentType={compare.contentType} versions={versions} currentVersion={currentVersion} pair={pair} whoOf={whoOf} onGoBack={ask} onClose={() => open({ pair: null })} />}
+      {back && goBack && <GoBackQuestion version={back} next={Math.max(...versions.map((v) => v.version)) + 1} published={publishedVersion} goBack={goBack} onClose={() => open({ asked: null })} onDone={done} />}
     </>
   );
 }

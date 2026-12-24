@@ -244,7 +244,7 @@ function Figures({ endpoint: e }: { endpoint: AdminEndpointDetail }) {
     ["Last request", t.last_request_at ? formatWhen(t.last_request_at) : "-"],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]">
       {figures.map(([label, value]) => (
         <div key={label} className="rounded-md border p-3">
           <dt className="text-xs text-muted-foreground">{label}</dt>

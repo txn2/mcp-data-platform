@@ -29,5 +29,5 @@ test("criterion changesets: the Changesets tab opens for a signed-in apply_knowl
   await page.waitForTimeout(5000);
   expect(signIns.length, `sent to sign in again: ${signIns.join(", ")}`).toBe(landed);
   await expect(page).toHaveURL(/\/portal\/knowledge/);
-  await expect(page.getByText(/session has expired/i)).toHaveCount(0);
+  await expect(page.getByText(/You were signed out/i)).toHaveCount(0);
 });

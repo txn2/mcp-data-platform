@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Copy, Download, ExternalLink, FolderKanban, FolderPlus, History, Info, Maximize2, MoreHorizontal, Save, Trash2 } from "lucide-react";
+import { Copy, Download, ExternalLink, FileCode, FolderKanban, FolderPlus, History, Info, Maximize2, MoreHorizontal, Save, Trash2 } from "lucide-react";
 import type { Asset, AssetVersion } from "@/api/portal/types";
 import type { DocAction } from "@/components/renderers/docActions";
+import { StarItem } from "@/components/library/StarButton";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -21,7 +22,7 @@ import type { ViewMode } from "./types";
 // Preview/Source as icons, then Share for the owner and Feedback with its
 // count, Expand (or Save while there are unsaved edits), and More, which holds
 // everything else: the document's own controls, Versions, Details, the shared
-// page, Download, Add to collection, Save to My Assets, and Delete for the
+// page, Download, the star, Add to collection, Save to My Assets, and Delete for the
 // owner. While an older version is open its picker and Revert take the place
 // of Preview/Source until the reader returns to the current one.
 
@@ -30,8 +31,12 @@ export interface PhoneMoreActions {
   detailsOpen?: boolean;
   onToggleDetails?: () => void;
   onDownload?: () => void;
+  /** Downloads the file as it was saved, where Download gives an offline copy. */
+  onOriginal?: () => void;
   /** A download is running; its status line says how far it has got (#2614). */
   downloadBusy?: boolean;
+  /** The asset the reader can star. */
+  star?: string;
   onAddToCollection?: () => void;
   onAddToProject?: () => void;
   onCopyToMyAssets?: () => void;
@@ -73,7 +78,7 @@ export function PhoneToolbar(p: PhoneToolbarProps) {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const versionsOffered = !!p.onSelectVersion && !!p.versions && p.versions.length > 0;
   return (
-    <div className="flex flex-nowrap items-center gap-2" data-testid="phone-toolbar">
+    <div className="flex flex-nowrap items-center gap-1" data-testid="phone-toolbar">
       <Leading {...p} />
       {p.afterVersion}
       <span className="flex-1" />
@@ -228,6 +233,13 @@ function AssetItems({ more }: { more: PhoneMoreActions }) {
           Download
         </DropdownMenuItem>
       )}
+      {more.onOriginal && (
+        <DropdownMenuItem onSelect={more.onOriginal} disabled={more.downloadBusy}>
+          <FileCode />
+          Download original file
+        </DropdownMenuItem>
+      )}
+      {more.star && <StarItem kind="asset" id={more.star} />}
       {more.onAddToCollection && (
         <DropdownMenuItem onSelect={more.onAddToCollection}>
           <FolderPlus />

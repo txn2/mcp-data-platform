@@ -23,7 +23,8 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     const page = await browser.newPage();
     await page.goto(new URL("/portal/", baseURL).href, { timeout: WARM_TIMEOUT_MS });
     await page
-      .locator('nav, input[placeholder="API Key"]')
+      .locator("nav")
+      .or(page.getByLabel("Access key", { exact: true }))
       .first()
       .waitFor({ state: "visible", timeout: WARM_TIMEOUT_MS });
   } finally {

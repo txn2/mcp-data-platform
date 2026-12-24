@@ -91,7 +91,7 @@ export function UsagePanel({
         // every time a different resource is opened, and Alert's role="alert"
         // would announce each one.
         <p
-          className="mt-3 text-xs text-amber-600 dark:text-amber-400"
+          className="mt-3 text-xs text-warn"
           data-testid="usage-never-read"
         >
           Never read since it was uploaded over {NEVER_READ_DAYS} days ago.

@@ -110,13 +110,14 @@ export function ActionMenu({
   label,
   variant = "ghost",
   size = "icon",
+  tabIndex,
   ...body
-}: MenuBody & { label: string; variant?: ButtonProps["variant"]; size?: ButtonProps["size"] }) {
+}: MenuBody & { label: string; variant?: ButtonProps["variant"]; size?: ButtonProps["size"]; /** -1 where Tab reaches only one menu of many, as in a tree. */ tabIndex?: number }) {
   if (isEmpty(body)) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={label} variant={variant} size={size}>
+        <IconButton label={label} variant={variant} size={size} tabIndex={tabIndex}>
           <Ellipsis aria-hidden />
         </IconButton>
       </DropdownMenuTrigger>

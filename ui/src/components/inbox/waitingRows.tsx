@@ -91,7 +91,7 @@ function RowShell({
       {excerpt && <p className="line-clamp-2 border-l-2 pl-2 text-sm text-muted-foreground">{excerpt}</p>}
       {settled ? (
         <div className="flex flex-wrap items-center gap-2 pt-1" role="status">
-          <p className={settled.tone === "done" ? "text-sm text-emerald-700 dark:text-emerald-300" : "text-sm"}>{settled.text}</p>
+          <p className={settled.tone === "done" ? "text-sm text-ok" : "text-sm"}>{settled.text}</p>
           {settled.tone === "other" && (
             <Button size="xs" variant="ghost" onClick={onDismiss}>
               Dismiss

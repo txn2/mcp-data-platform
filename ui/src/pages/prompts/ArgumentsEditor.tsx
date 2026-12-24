@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 /** ArgumentsHelp says how the text above declares an argument. */
 export function ArgumentsHelp() {
   return (
-    <p className="text-[11px] text-muted-foreground">
+    <p className="text-xs text-muted-foreground">
       Use <code className="font-mono">{"{{name}}"}</code> to declare an argument. Rows appear below as you type.
     </p>
   );

@@ -35,7 +35,7 @@ export function RowProjects({
       {offerAdd && refs.length === 0 && (
         <button
           type="button"
-          className="text-[11px] text-primary hover:underline"
+          className="text-xs text-primary hover:underline"
           onClick={(e) => {
             e.stopPropagation();
             setAdding(true);
@@ -47,7 +47,7 @@ export function RowProjects({
       {adding && (
         // A dialog's clicks reach the row through React's tree, portal or not.
         <span onClick={(e) => e.stopPropagation()}>
-          <AddToProjectDialog kind={kind} items={[{ id, name }]} onClose={() => setAdding(false)} />
+          <AddToProjectDialog kind={kind} items={[{ id, name }]} onClose={() => setAdding(false)} onNavigate={onNavigate} />
         </span>
       )}
     </span>

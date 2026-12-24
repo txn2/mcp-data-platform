@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 // A tile and a PDF are drawn with no reader to fill a form in, and a form's
@@ -53,20 +54,18 @@ func RenderedCard(u *url.URL, own bool, _ http.Header) (headless.File, bool) {
 
 // Card is the page drawn in place of the form an endpoint serves.
 func Card(endpoint string) []byte {
-	return []byte(`<!doctype html><html><head><meta charset="utf-8"><title>Form</title><style>` + cardStyle + `</style></head>` +
+	return []byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Form</title><style>` + pageframe.ThemeCSS() + cardStyle + `</style></head>` +
 		`<body><div class="card" role="img" aria-label="Form: ` + html.EscapeString(endpoint) + `">` +
 		`<div class="label">Form</div><div class="name">` + html.EscapeString(endpoint) + `</div>` +
 		`<div class="field"></div><div class="field short"></div><div class="button"></div>` +
 		`</div></body></html>`)
 }
 
-// cardStyle is the card's stylesheet, light and dark.
-const cardStyle = `:root{--bg:#ffffff;--fg:#1f2937;--muted:#6b7280;--line:#e5e7eb;--field:#f3f4f6;--accent:#2563eb}
-@media (prefers-color-scheme: dark){:root{--bg:#111827;--fg:#f3f4f6;--muted:#9ca3af;--line:#374151;--field:#1f2937;--accent:#60a5fa}}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
-.card{box-sizing:border-box;height:100%;padding:20px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:10px}
-.label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+// cardStyle is the card's stylesheet, over the portal's colors.
+const cardStyle = `html,body{margin:0;height:100%;background:hsl(var(--card));color:hsl(var(--foreground));font:14px/1.4 var(--font-sans)}
+.card{box-sizing:border-box;height:100%;padding:20px;border:1px solid hsl(var(--border));border-radius:8px;display:flex;flex-direction:column;gap:10px}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:hsl(var(--muted-foreground))}
 .name{font-size:16px;font-weight:600;overflow-wrap:anywhere}
-.field{height:28px;border-radius:6px;background:var(--field);border:1px solid var(--line)}
+.field{height:28px;border-radius:4px;background:hsl(var(--muted));border:1px solid hsl(var(--border))}
 .field.short{width:60%}
-.button{width:96px;height:30px;border-radius:6px;background:var(--accent)}`
+.button{width:96px;height:30px;border-radius:4px;background:hsl(var(--primary))}`

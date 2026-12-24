@@ -45,12 +45,12 @@ export function InvocationHelp({ prompt }: { prompt: Prompt }) {
             {invocation}
           </code>
           <Button variant="outline" size="sm" onClick={copy} title="Copy invocation">
-            {copied ? <Check className="text-emerald-500" /> : <Copy />}
+            {copied ? <Check className="text-ok" /> : <Copy />}
             {copied ? "Copied" : "Copy"}
           </Button>
         </div>
         {requiredArgs.length > 0 && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Replace each <code className="font-mono">&lt;value&gt;</code> with your input; optional
             arguments can be added the same way.
           </p>

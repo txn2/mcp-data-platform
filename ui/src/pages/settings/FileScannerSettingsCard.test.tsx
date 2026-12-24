@@ -41,7 +41,7 @@ describe("FileScannerSettingsCard", () => {
     const status = screen.getByTestId("scanner-status");
     expect(status).toHaveTextContent("clamd:3310");
     expect(status).toHaveTextContent("Answering");
-    expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Last saved by admin@example.com/)).toBeInTheDocument();
     expect(screen.getByLabelText("Largest file (MiB)")).toHaveValue(25);
   });
 

@@ -12,10 +12,9 @@ export function SharePermissionBadge({
   // row, and needs its own leading space (ActiveShares).
   className?: string;
 }) {
-  const editor = permission === "editor";
   return (
-    <Badge variant={editor ? "info" : "muted"} className={cn("px-1.5", className)}>
-      {editor ? "Editor" : "Viewer"}
+    <Badge variant="secondary" className={cn("px-1.5", className)}>
+      {permission === "editor" ? "Editor" : "Viewer"}
     </Badge>
   );
 }

@@ -92,7 +92,7 @@ export function LinkItemDialog({ view, kind: initial, onClose }: { view: Pick<Pr
                 type="button"
                 aria-pressed={kind === c.kind}
                 onClick={() => setKind(c.kind)}
-                className={cn("rounded-full border px-2.5 py-0.5 text-xs", kind === c.kind ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
+                className={cn("rounded-full border px-2.5 py-0.5 text-xs", kind === c.kind ? "border-primary bg-selected text-link" : "text-muted-foreground hover:text-foreground")}
               >
                 {c.label}
               </button>

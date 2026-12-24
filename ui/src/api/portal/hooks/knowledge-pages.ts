@@ -83,7 +83,9 @@ export function useSearch(
     // is exact, so it is exempt, and an attribute filter finds work with no
     // words at all (#3156).
     enabled: q.length >= MIN_SEARCH_LEN || hasEntityURNs || filtered,
-    retry: !filtered,
+    // A filter the server refuses is refused again; anything else gets the
+    // usual few tries, never one after another without end.
+    ...(filtered ? { retry: false } : {}),
     queryFn: () => apiFetch<SearchResponse>(`/search?${sp.toString()}`),
   });
 }

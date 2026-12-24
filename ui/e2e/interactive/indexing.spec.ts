@@ -45,9 +45,7 @@ test.describe("Admin Indexing Dashboard", () => {
     // line: a failing unit is re-queued, so a "failed" cell in the
     // by-last-run grid would read zero right beside it (#1349).
     await expect(page.getByText("9 units need attention")).toBeVisible();
-    await expect(
-      page.locator('svg[aria-label="Completed index jobs over time"]'),
-    ).toBeVisible();
+    await expect(page.getByRole("slider", { name: /^Completed index jobs/ })).toBeVisible();
   });
 
   test("shows in-flight, retry backoff, and failure triage", async ({ page }) => {

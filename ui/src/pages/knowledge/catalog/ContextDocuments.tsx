@@ -70,7 +70,7 @@ export function ContextDocuments({
               <header className="mb-1 flex items-center gap-2">
                 <h4 className="text-sm font-medium">{d.title}</h4>
                 {d.category && (
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                     {d.category}
                   </span>
                 )}

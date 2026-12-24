@@ -29,7 +29,7 @@ export function MyWorkPage({ onNavigate }: { onNavigate: Nav }) {
         .filter((g) => g.items.length > 0)
         .map((g) => (
           <section key={g.key} aria-label={g.label} className="space-y-1.5">
-            <h2 className={`flex items-center gap-1.5 text-sm font-semibold ${g.key === "late" ? "text-amber-700 dark:text-amber-400" : ""}`}>
+            <h2 className={`flex items-center gap-1.5 text-sm font-semibold ${g.key === "late" ? "text-warn" : ""}`}>
               {g.key === "late" && <AlertTriangle className="size-3.5" aria-hidden="true" />}
               {g.label} <span className="font-normal text-muted-foreground">{g.items.length}</span>
             </h2>
@@ -64,7 +64,7 @@ function MyRow({ item, state, onState, onOpen }: { item: WorkItem; state: WorkSt
       <span className="w-full truncate text-xs text-muted-foreground sm:w-56">
         {item.project_name} / {item.epic_title}
       </span>
-      <span className={`w-20 text-right font-mono text-xs ${item.late ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{dueText(item.due)}</span>
+      <span className={`w-20 text-right font-mono text-xs ${item.late ? "text-warn" : "text-muted-foreground"}`}>{dueText(item.due)}</span>
       <select aria-label={`State of ${item.reference}`} className="h-8 rounded-md border bg-background px-2 text-xs" value={state} onChange={(e) => onState(e.target.value as WorkState)}>
         {WORK_STATES.map((s) => (
           <option key={s} value={s}>

@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { LoggerInterface } from "vega";
 import embed, { type Result, type VisualizationSpec } from "vega-embed";
 import { expressionInterpreter } from "vega-interpreter";
+import { Drawing, useDrawnSize, type DrawingFailure } from "./Drawing";
+import { usePageDark } from "./pageDark";
 import { refsOnlyLoader } from "./vegaLoader";
 
 interface Props {
   content: string;
+  fileName?: string;
   /** Draw the chart to fill its container, as a tile does. */
   fit?: boolean;
   /** The color scheme to draw in; the page's own when omitted. */
@@ -50,10 +53,6 @@ function collectingLogger(failures: string[]): LoggerInterface {
   return self;
 }
 
-function pageIsDark(): boolean {
-  return document.documentElement.classList.contains("dark");
-}
-
 /**
  * A Vega-Lite specification, drawn (#2296).
  *
@@ -65,35 +64,30 @@ function pageIsDark(): boolean {
  *     reference and follows no link;
  *   - the embed's action menu is off, so nothing posts the spec elsewhere.
  */
-export function VegaLiteRenderer({ content, fit, dark, onDrawn }: Props) {
+export function VegaLiteRenderer({ content, fileName, fit, dark, onDrawn }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [scheme, setScheme] = useState(() => dark ?? pageIsDark());
-
-  // Follow the page's scheme when it is toggled, unless the caller chose one.
-  useEffect(() => {
-    if (dark !== undefined) {
-      setScheme(dark);
-      return;
-    }
-    const observer = new MutationObserver(() => setScheme(pageIsDark()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, [dark]);
+  const [failure, setFailure] = useState<DrawingFailure | null>(null);
+  const [tries, setTries] = useState(0);
+  const { size, read, forget } = useDrawnSize(host);
+  // The page's own scheme, unless the caller chose one.
+  const page = usePageDark();
+  const scheme = dark ?? page;
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     let cancelled = false;
     let result: Result | undefined;
-    setError(null);
+    setFailure(null);
+    // A chart as wide as its container measures it, so the last size is let go.
+    forget();
 
     let spec: VisualizationSpec;
     try {
       spec = JSON.parse(content) as VisualizationSpec;
     } catch (err) {
       const reason = `the spec is not valid JSON: ${err instanceof Error ? err.message : String(err)}`;
-      setError(reason);
+      setFailure({ why: "source", details: reason });
       onDrawn?.(`the chart could not be drawn: ${reason}`);
       return;
     }
@@ -123,39 +117,24 @@ export function VegaLiteRenderer({ content, fit, dark, onDrawn }: Props) {
         }
         if (failures.length > 0) {
           const reason = `data could not be loaded: ${failures.join("; ")}`;
-          setError(reason);
+          setFailure({ why: "data", details: reason });
           onDrawn?.(`the chart could not be drawn: ${reason}`);
           return;
         }
+        read();
         onDrawn?.("");
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         const reason = err instanceof Error ? err.message : String(err);
-        setError(reason);
+        setFailure({ why: "source", details: reason });
         onDrawn?.(`the chart could not be drawn: ${reason}`);
       });
     return () => {
       cancelled = true;
       result?.finalize();
     };
-  }, [content, fit, scheme, onDrawn]);
+  }, [content, fit, scheme, onDrawn, read, forget, tries]);
 
-  return (
-    <>
-      {error && (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
-          <p className="font-medium">This chart could not be drawn.</p>
-          <pre className="mt-2 whitespace-pre-wrap font-mono text-xs text-muted-foreground">{error}</pre>
-        </div>
-      )}
-      <div
-        ref={host}
-        data-testid="vegalite-drawing"
-        data-feedback-anchorable
-        className={fit ? "h-full w-full" : "flex justify-center overflow-auto"}
-        style={error ? { display: "none" } : fit ? { width: "100%", height: "100%" } : undefined}
-      />
-    </>
-  );
+  return <Drawing host={host} testId="vegalite-drawing" fit={fit} name={fileName || "Chart"} size={size} starts="actual" failure={failure} onRetry={() => setTries((n) => n + 1)} />;
 }

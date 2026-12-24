@@ -14,9 +14,9 @@ const IDP_LOGIN = /\/realms\/[^/]+\/(protocol\/openid-connect\/auth|login-action
 
 async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("FEEDBACK_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   // The key is kept for this tab only once it has been validated.
   await expect(key).toHaveCount(0);
 }
@@ -38,7 +38,7 @@ function threadRow(page: Page): Locator {
 async function openInDrawer(page: Page): Promise<void> {
   await page.goto("/portal/feedback#recent");
   await threadRow(page).click();
-  await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
 }
 
 /** openInPanel opens the thread in the item's own FeedbackPanel. */
@@ -46,7 +46,7 @@ async function openInPanel(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
   await page.getByRole("button", { name: /^Feedback(,|$)/ }).first().click();
   await threadRow(page).click();
-  await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
 }
 
 interface Scroller {
@@ -56,12 +56,9 @@ interface Scroller {
   scrollWidth: number;
 }
 
-/** scroller measures the box that scrolls the thread, found from its header. */
+/** scroller measures the box that scrolls the thread, which is as wide as its header. */
 function scroller(page: Page): Promise<Scroller> {
-  return page.getByRole("button", { name: "Back to list" }).evaluate((start) => {
-    let node = start.parentElement;
-    while (node && !["auto", "scroll"].includes(getComputedStyle(node).overflowY)) node = node.parentElement;
-    if (!node) throw new Error("the thread has no scroll container");
+  return page.getByTestId("thread-scroll").evaluate((node) => {
     const box = node.getBoundingClientRect();
     return { left: box.left, right: box.right, clientWidth: node.clientWidth, scrollWidth: node.scrollWidth };
   });
@@ -77,84 +74,67 @@ async function expectFits(control: Locator, box: Scroller): Promise<void> {
   await control.click({ trial: true });
 }
 
+/** The header is one row: the status in it, and who sees the thread and deleting it in More (#2705, #3299). */
 async function expectModeratorHeaderFits(page: Page, width?: number): Promise<void> {
   const box = await scroller(page);
   if (width) expect(box.clientWidth).toBe(width);
   expect(box.scrollWidth, "the thread scrolls sideways").toBeLessThanOrEqual(box.clientWidth);
   await expectFits(page.getByRole("button", { name: /^Status:/ }), box);
-  await expectFits(page.getByRole("radio", { name: "Internal" }), box);
-  await expectFits(page.getByRole("radio", { name: "Shared" }), box);
-  await expectFits(page.getByRole("button", { name: "Delete thread" }), box);
-  await expect(page.getByRole("radiogroup", { name: "Visibility" })).toBeVisible();
-}
-
-/**
- * expectSheetHeaderFits is the same header on a phone's sheet (#2705): one
- * row, the status in it, and Visibility and Delete in More.
- */
-async function expectSheetHeaderFits(page: Page): Promise<void> {
-  const box = await scroller(page);
-  expect(box.scrollWidth, "the thread scrolls sideways").toBeLessThanOrEqual(box.clientWidth);
-  await expectFits(page.getByRole("button", { name: /^Status:/ }), box);
-  await expectFits(page.getByRole("button", { name: "More for this thread" }), box);
-  await page.getByRole("button", { name: "More for this thread" }).click();
-  await expect(page.getByRole("menuitemradio", { name: "Internal" })).toBeVisible();
-  await expect(page.getByRole("menuitemradio", { name: "Shared" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /Delete thread/ })).toBeVisible();
+  const more = page.getByRole("button", { name: "More for this thread" });
+  await expectFits(more, box);
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: /^Let visitors see it/ })).toHaveCount(1);
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
   await page.keyboard.press("Escape");
 }
 
-/** header is the row holding the way back, where a badge would be. */
-function header(page: Page): Locator {
-  return page.getByRole("button", { name: "Back to list" }).locator("xpath=../..");
-}
-
 for (const [label, viewport, width] of [["448px", DESKTOP, DRAWER_WIDTH], ["375px", PHONE, undefined]] as const) {
-  test(`drawer ${label}: a moderator's header fits and shows the visibility once`, async ({ page }) => {
+  test(`drawer ${label}: a moderator's header fits, with who sees the thread in More`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await signInWithKey(page);
     await openInDrawer(page);
     await expectModeratorHeaderFits(page, width);
-    await expect(header(page).getByText(/^(Internal|Shared)$/)).toHaveCount(2);
-    await expect(header(page).locator("input[type=radio]")).toHaveCount(2);
-    await expect(header(page).locator('[data-slot="badge"]', { hasText: /^(Internal|Shared)$/ })).toHaveCount(0);
   });
 
   test(`panel ${label}: the item's own feedback panel fits a moderator's header`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await signInWithKey(page);
     await openInPanel(page);
-    // On a phone the item's panel is a sheet whose thread row holds More (#2705).
-    if (width) await expectModeratorHeaderFits(page, width);
-    else await expectSheetHeaderFits(page);
+    await expectModeratorHeaderFits(page, width);
   });
 }
 
 for (const [label, viewport] of [["448px", DESKTOP], ["375px", PHONE]] as const) {
-  test(`badge ${label}: someone who cannot change the visibility sees the badge`, async ({ page }) => {
+  test(`badge ${label}: someone who cannot change the visibility is told when visitors can see it`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await signInWithPassword(page);
     await openInDrawer(page);
     const box = await scroller(page);
     expect(box.scrollWidth, "the thread scrolls sideways").toBeLessThanOrEqual(box.clientWidth);
-    await expect(header(page).getByText(env("FEEDBACK_VISIBILITY"), { exact: true })).toHaveCount(1);
-    await expect(page.getByRole("radiogroup", { name: "Visibility" })).toHaveCount(0);
+    await expect(page.getByText("Visitors with a link can see this conversation.")).toHaveCount(env("FEEDBACK_VISIBILITY") === "Shared" ? 1 : 0);
+    await expect(page.getByRole("menuitem", { name: /visitors/ })).toHaveCount(0);
   });
+}
+
+/** openCapture opens what is sent to Knowledge from the thread's menu. */
+async function openCapture(page: Page): Promise<{ field: Locator; capture: Locator }> {
+  await page.getByRole("button", { name: "More for this thread" }).click();
+  await page.getByRole("menuitem", { name: /^Send to Knowledge/ }).click();
+  return { field: page.getByLabel("What was learned?"), capture: page.getByRole("button", { name: "Send to Knowledge" }) };
 }
 
 test("capture shortened: a thread over the limit is captured after the reviewer shortens it", async ({ page }) => {
   await signInWithKey(page);
   await openInDrawer(page);
-  const field = page.getByLabel("Insight text");
-  const capture = page.getByRole("button", { name: "Capture as insight" });
+  const { field, capture } = await openCapture(page);
 
   await expect(field).toHaveValue(new RegExp(env("FEEDBACK_MARKER")));
-  await expect(page.getByText("4,357 of 4,000 bytes")).toBeVisible();
-  await expect(page.getByText("357 bytes over the limit. Shorten the text to capture this.")).toBeVisible();
+  await expect(page.getByText("4,357 of 4,000")).toBeVisible();
+  await expect(page.getByText("357 too many. Shorten it to send it.")).toBeVisible();
   await expect(capture).toBeDisabled();
 
   await field.fill(env("FEEDBACK_SHORTENED"));
-  await expect(page.getByText("The insight is created from this text.")).toBeVisible();
+  await expect(capture).toBeEnabled();
   const posted = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/insight"));
   await capture.click();
 
@@ -169,17 +149,16 @@ test("capture blocked: text over the limit cannot be submitted and the reviewer 
   });
   await signInWithKey(page);
   await openInDrawer(page);
-  const field = page.getByLabel("Insight text");
-  const capture = page.getByRole("button", { name: "Capture as insight" });
+  const { field, capture } = await openCapture(page);
 
   // 2,001 characters of two bytes each: under the limit counted in characters.
   await field.fill("é".repeat(2001));
-  await expect(page.getByText("4,002 of 4,000 bytes")).toBeVisible();
-  await expect(page.getByText("2 bytes over the limit. Shorten the text to capture this.")).toBeVisible();
+  await expect(page.getByText("4,002 of 4,000")).toBeVisible();
+  await expect(page.getByText("2 too many. Shorten it to send it.")).toBeVisible();
   await expect(capture).toBeDisabled();
 
   await field.fill("short");
-  await expect(page.getByText("Write at least 10 bytes.")).toBeVisible();
+  await expect(page.getByText("Write at least 10 characters.")).toBeVisible();
   await expect(capture).toBeDisabled();
   await field.press("Enter");
 
@@ -189,8 +168,13 @@ test("capture blocked: text over the limit cannot be submitted and the reviewer 
 test("capture refused: the panel shows the server's message", async ({ page }) => {
   await signInWithKey(page);
   await openInDrawer(page);
+  const { field, capture } = await openCapture(page);
+  // The panel sends no text the server refuses, so the text is taken out on the
+  // way: the server then falls back to the thread's own, which is too short.
+  await page.route("**/insight", (route) => route.continue({ postData: "{}" }));
+  await field.fill("Long enough to be sent.");
   const posted = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/insight"));
-  await page.getByRole("button", { name: "Capture as insight" }).click();
+  await capture.click();
 
   expect((await posted).status()).toBe(400);
   await expect(page.getByRole("alert").filter({ hasText: env("FEEDBACK_REFUSAL") })).toBeVisible();
@@ -206,19 +190,19 @@ const ITEM_SIZES = [
 async function openItemFeedback(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
   await page.getByRole("main").getByRole("button", { name: /Feedback/ }).first().click();
-  await expect(page.getByRole("heading", { name: "Asset feedback" })).toBeVisible();
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Feedback", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Add( feedback)?$/ }).click();
 }
 
 function messageBox(page: Page): Locator {
-  return page.getByPlaceholder(/Describe your feedback/);
+  return page.getByPlaceholder(/Write your feedback/);
 }
 
 /** post sends the feedback and holds that it was the text typed before reading on. */
 async function expectKeptAndPost(page: Page, message: string): Promise<void> {
   await expect(messageBox(page)).toHaveValue(message);
   const posted = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/threads"));
-  await page.getByRole("button", { name: "Post feedback" }).click();
+  await page.getByRole("button", { name: "Post", exact: true }).click();
   expect((await posted).status()).toBe(201);
 }
 

@@ -136,7 +136,7 @@ function PromptRow({
       <TableCell className="px-4 py-2 align-top whitespace-normal">
         <NameBadges row={row} showStatus={showStatus} badge={badge} />
         {row.sharedBy && (
-          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+          <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
             <Users className="size-3" /> Shared by {row.sharedBy}
           </div>
         )}
@@ -145,11 +145,11 @@ function PromptRow({
       {showCollection && (
         <TableCell className="hidden px-4 py-2 align-top md:table-cell">
           {collection ? (
-            <Badge variant="outline" className="text-[11px] text-muted-foreground">
+            <Badge variant="outline" className="text-xs text-muted-foreground">
               <FolderOpen /> {collection.name}
             </Badge>
           ) : (
-            <span className="text-xs text-muted-foreground/60">–</span>
+            <span className="text-xs text-muted-foreground">–</span>
           )}
         </TableCell>
       )}
@@ -174,7 +174,7 @@ function ScopeChip({ prompt }: { prompt: Prompt }) {
   const label =
     prompt.scope === "global" ? "global" : prompt.personas?.length ? prompt.personas.join(", ") : "persona";
   return (
-    <Badge variant="info" className="text-[11px]">
+    <Badge variant="info" className="text-xs">
       {label}
     </Badge>
   );
@@ -191,12 +191,12 @@ function NameBadges({ row, showStatus, badge }: { row: Row; showStatus: boolean;
       {ownBadges && <ScopeChip prompt={p} />}
       {ownBadges && p.scope !== "system" && <PromptStatusBadge status={p.status} />}
       {p.review_requested && (
-        <Badge variant="warning" className="text-[11px]">
+        <Badge variant="warning" className="text-xs">
           promotion requested
         </Badge>
       )}
       {badge && (
-        <Badge variant="muted" className="text-[11px]" title={badge.title}>
+        <Badge variant="muted" className="text-xs" title={badge.title}>
           {badge.label}
         </Badge>
       )}

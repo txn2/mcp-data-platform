@@ -1,3 +1,4 @@
+import { matcher } from "@/lib/rulePattern";
 
 // Pure allow/deny resolution logic for the persona editor's live preview.
 // Extracted from PersonaEditor.tsx (#766) so the wildcard matcher and the
@@ -11,59 +12,9 @@
 //   3. No match → DENIED (default)
 // ---------------------------------------------------------------------------
 
-// Port of Go's filepath.Match. The backend matches every persona pattern with
-// it (pkg/persona/filter.go), so the live preview must apply the same wildcard
-// semantics: `?` is a single character, `[abc]` / `[a-z]` / `[^abc]` are
-// character classes, and `\c` escapes a literal c.
-//
-// `*` and `?` do not cross a `/`, which is Go's rule and not JavaScript's. It
-// makes no difference to a tool or a connection name, neither of which
-// contains a separator, and all the difference to an API route path: a rule
-// written `/v1/orders/*` governs `/v1/orders/42` and not `/v1/orders/42/items`,
-// and a preview that disagreed would show an operation as governed by a rule
-// the server leaves it untouched by. `**` is not a second syntax — it is two
-// stars, and it stops at a separator like one.
-//
-// A character class is left alone: Go does match a separator inside one.
+/** Whether a rule's pattern covers a name, read as the server reads it. */
 export function matchPattern(pattern: string, name: string): boolean {
-  if (!pattern) return false;
-  if (pattern === "*") return !name.includes("/");
-
-  let regex = "";
-  let i = 0;
-  while (i < pattern.length) {
-    const c = pattern[i];
-    if (c === "*") {
-      regex += "[^/]*";
-      i++;
-    } else if (c === "?") {
-      regex += "[^/]";
-      i++;
-    } else if (c === "[") {
-      const end = pattern.indexOf("]", i + 1);
-      if (end === -1) {
-        // Malformed: Go returns ErrBadPattern; mirror that as no match.
-        return false;
-      }
-      regex += pattern.substring(i, end + 1);
-      i = end + 1;
-    } else if (c === "\\" && i + 1 < pattern.length) {
-      // Escape the escaped char as a regex literal. The class includes
-      // `*` and `?` because filepath.Match treats `\*` / `\?` as literal
-      // matches, and JS regex needs them backslash-escaped to be literal.
-      regex += (pattern[i + 1] ?? "").replace(/[.+*?^${}()|[\]\\]/g, "\\$&");
-      i += 2;
-    } else if (c !== undefined) {
-      regex += c.replace(/[.+*?^${}()|[\]\\]/g, "\\$&");
-      i++;
-    }
-  }
-
-  try {
-    return new RegExp("^" + regex + "$").test(name);
-  } catch {
-    return false;
-  }
+  return pattern !== "" && matcher(pattern)(name);
 }
 
 export type Decision = "allow" | "deny" | "default-deny";

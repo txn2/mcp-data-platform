@@ -48,7 +48,7 @@ export function asSchema(value: unknown): JSONSchema | undefined {
 /** EnumValues lists an enumeration inline: what a caller may actually send. */
 function EnumValues({ values }: { values: unknown[] }) {
   return (
-    <span className="ml-1 font-mono text-[11px] text-muted-foreground">
+    <span className="ml-1 font-mono text-xs text-muted-foreground">
       {values.map((v) => JSON.stringify(v)).join(" | ")}
     </span>
   );
@@ -64,15 +64,15 @@ function PropertyRows({ schema, depth }: { schema: JSONSchema; depth: number }) 
         <li key={name} className="py-1.5">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <code className="font-mono text-[12px] text-foreground">{name}</code>
-            <span className="text-[11px] text-muted-foreground">{typeLabel(prop)}</span>
+            <span className="text-xs text-muted-foreground">{typeLabel(prop)}</span>
             {required.has(name) && (
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-destructive">
+              <span className="text-xs font-semibold uppercase tracking-wide text-destructive">
                 required
               </span>
             )}
           </div>
           {prop.description && (
-            <p className="mt-0.5 text-[11px] text-muted-foreground">{prop.description}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{prop.description}</p>
           )}
           {prop.enum && <EnumValues values={prop.enum} />}
           {depth < MAX_DEPTH && <NestedShape schema={prop} depth={depth + 1} />}
@@ -119,22 +119,22 @@ export function SchemaView({ value, className }: { value: unknown; className?: s
   return (
     <div className={cn("space-y-1", className)}>
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[11px] text-muted-foreground">{typeLabel(schema)}</span>
+        <span className="text-xs text-muted-foreground">{typeLabel(schema)}</span>
         {schema.enum && <EnumValues values={schema.enum} />}
         <button
           type="button"
           onClick={() => setShowRaw((v) => !v)}
-          className="ml-auto text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+          className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
         >
           {showRaw ? "Hide schema" : "Show schema"}
         </button>
       </div>
       {schema.description && (
-        <p className="text-[11px] text-muted-foreground">{schema.description}</p>
+        <p className="text-xs text-muted-foreground">{schema.description}</p>
       )}
       {shape && <PropertyRows schema={shape} depth={1} />}
       {showRaw && (
-        <pre className="max-h-72 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px] leading-relaxed">
+        <pre className="max-h-72 overflow-auto rounded-md bg-muted p-2 font-mono text-xs leading-relaxed">
           {JSON.stringify(schema, null, 2)}
         </pre>
       )}

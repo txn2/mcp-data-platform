@@ -82,7 +82,7 @@ function FailedUnitRow({
           </Button>
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 pl-4 text-[11px] text-muted-foreground">
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 pl-4 text-xs text-muted-foreground">
         <span>
           {unit.occurrences} failure{unit.occurrences === 1 ? "" : "s"} ·{" "}
           {unit.attempts} attempts
@@ -90,7 +90,7 @@ function FailedUnitRow({
         <span>first seen {relTime(unit.first_failed_at)}</span>
         <span>last seen {relTime(unit.last_failed_at)}</span>
         {unit.last_succeeded_at ? (
-          <span className="text-emerald-600 dark:text-emerald-400">
+          <span className="text-ok">
             last succeeded {relTime(unit.last_succeeded_at)}
           </span>
         ) : (
@@ -100,18 +100,18 @@ function FailedUnitRow({
             is what it used to do. Saying when the automatic retry resumes
             is what stops the paused sweep from looking like a stalled one. */}
         {unit.parked_until ? (
-          <span className="text-amber-600 dark:text-amber-400">
+          <span className="text-warn">
             retries paused, resuming {untilTime(unit.parked_until)}
           </span>
         ) : null}
       </div>
       {open && (
         <div className="mt-2 space-y-1 pl-4">
-          <div className="text-[11px] text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             job #{unit.latest_job_id} · source id{" "}
             <code className="font-mono">{unit.source_id}</code>
           </div>
-          <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-muted/60 p-2 text-[11px] text-destructive">
+          <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-muted/60 p-2 text-xs text-destructive">
             {unit.last_error || "no error recorded"}
           </pre>
         </div>

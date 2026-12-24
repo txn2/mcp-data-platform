@@ -34,7 +34,7 @@ export function WaitingFor({ secrets, onNavigate }: { secrets: string[] | undefi
   return (
     <section
       aria-label="Waiting for a value"
-      className="rounded-lg border border-amber-500/60 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300"
+      className="rounded-lg border border-warn bg-warn-surface px-4 py-3 text-sm text-warn"
     >
       <p className="font-semibold">
         Waiting for{" "}

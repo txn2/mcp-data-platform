@@ -86,7 +86,7 @@ export function GraphNodeMark({
         <text
           y={r + LABEL_OFFSET_Y}
           textAnchor="middle"
-          className="pointer-events-none fill-foreground text-[10px]"
+          className="pointer-events-none fill-foreground text-xs"
           stroke="hsl(var(--card))"
           strokeWidth={3}
           strokeLinejoin="round"

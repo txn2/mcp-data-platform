@@ -8,7 +8,6 @@ import { adminResourceRoutes, userResourceRoutes } from "./route-resources";
 import { drawerRoutes } from "./route-drawers";
 import { scratchTableRoutes } from "./route-scratch-tables";
 import { apiBrowserAdminRoutes, apiBrowserUserRoutes } from "./route-apis";
-import { sectionIntroRoutes } from "./route-section-intros";
 import { assetFeedbackRoutes } from "./route-feedback-sheet";
 import { adminCatalogRoutes, knowledgeCatalogRoutes } from "./route-catalog";
 import { adminSecretRoutes } from "./route-secrets";
@@ -307,13 +306,19 @@ export const routes: ScreenshotRoute[] = [
   ...assetViewerRoutes,
   ...channelRoutes,
   {
+    // Everything that matches some words, with the kinds beside it (#3291).
+    slug: "search",
+    path: "/portal/search?q=revenue",
+    category: "user",
+  },
+  {
     // Per-user settings: email notification preferences (#631).
     slug: "settings",
     path: "/portal/settings",
     category: "user",
   },
   {
-    // Who the portal is signed in as (#2215), opened from the sidebar footer.
+    // Who the portal is signed in as (#2215), opened from the account menu.
     slug: "profile",
     path: "/portal/profile",
     category: "user",
@@ -567,7 +572,6 @@ export const routes: ScreenshotRoute[] = [
   // Last in the manifest, and each one restores the expanded default, so
   // nothing earlier in the run is captured in a state these left behind.
   // =========================================================================
-  ...sectionIntroRoutes,
 ];
 
 /**

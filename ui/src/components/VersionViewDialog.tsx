@@ -1,149 +1,155 @@
 import { useState } from "react";
-import { authHeaders } from "@/api/portal/client";
+import { ArrowLeft, ArrowRight, Download, FileText, TriangleAlert } from "lucide-react";
+
 import { useVersionContent, versionContentUrl, type FileVersion, type StoredFile } from "@/api/portal/hooks/fileVersions";
-import { CopyButton } from "@/components/provenance/parts";
 import { ContentRenderer } from "@/components/renderers/ContentRenderer";
-import { exceedsInlineLimit, rendersFromURL } from "@/components/renderers/registry";
-import { DownloadButton } from "@/components/StandaloneDownload";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { exceedsInlineLimit, rendersFromURL, resolveRenderer } from "@/components/renderers/registry";
+import { Button, IconButton } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code";
+import { ShowAs, useCopyText } from "@/components/ui/document-parts";
+import { LoadingRows, Note, Say } from "@/components/ui/say";
+import { Sheet } from "@/components/ui/sheet";
+import { byAddress, useVersionDownload, VERSION_WINDOW, VersionMade, VersionTags, type WhoMade } from "@/components/ui/versions";
 import { formatBytes } from "@/lib/format";
-import { truncationLabel, truncationOf } from "@/lib/truncation";
+import { completeVersion, newestFirst, versionBefore, whyIncomplete } from "@/lib/documentVersions";
 
-type Mode = "preview" | "source";
+type Mode = "page" | "code";
 
-// VersionViewDialog is one version of an asset (#3161) or a resource (#2439):
-// its text as it renders and as it was written, or, for a file that is not
-// text, its preview and a download. Nothing in it changes the file.
-export function VersionViewDialog({
-  file,
-  version,
-  onCompare,
-  onClose,
-}: {
+export interface VersionViewDialogProps {
   file: StoredFile;
   version: FileVersion;
-  /** Opens the comparison with the current version; left out where there is none to make. */
-  onCompare?: () => void;
+  /** Shows what changed in a version; left out where there is nothing to compare it with. */
+  onCompare?: (version: number) => void;
   onClose: () => void;
-}) {
-  const cut = truncationOf(version.metadata);
+  /** All versions, to go to an older or a newer one from here. */
+  versions?: FileVersion[];
+  currentVersion?: number;
+  publishedVersion?: number;
+  whoOf?: WhoMade;
+  /** Asks whether to go back to a version. Left out for someone who cannot. */
+  onGoBack?: (version: number) => void;
+}
+
+/**
+ * One version of an asset (#3161) or a resource (#2439), as people see it, with
+ * its code one press away. Nothing in it changes the file.
+ */
+export function VersionViewDialog({ file, version: first, onClose, versions = [], currentVersion, publishedVersion, whoOf = byAddress, ...go }: VersionViewDialogProps) {
+  const [version, setVersion] = useState(first);
+  const download = useVersionDownload(file);
+  const n = version.version;
+  const get = () => download.get(n);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-4xl" data-testid="version-view">
-        <DialogHeader>
-          <DialogTitle className="break-words">
-            {file.name}, version {version.version}
-          </DialogTitle>
-          <DialogDescription>{[new Date(version.created_at).toLocaleString(), version.created_by, version.change_summary].filter(Boolean).join(" · ")}</DialogDescription>
-        </DialogHeader>
-        {cut && <p className="text-sm text-amber-800 dark:text-amber-300">{truncationLabel(cut)}</p>}
-        <VersionBody file={file} version={version} />
-        <DialogFooter>
-          {onCompare && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onClose();
-                onCompare();
-              }}
-            >
-              Compare with current
-            </Button>
-          )}
-          <Button type="button" variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <Sheet
+      open
+      wide
+      dirty={false}
+      startAt="title"
+      className={VERSION_WINDOW}
+      title={`Version ${n}`}
+      onClose={onClose}
+      footer={<Footer {...go} version={version} versions={versions} currentVersion={currentVersion} onClose={onClose} onDownload={carriesDownload(file, version) ? undefined : get} busy={download.busy} />}
+    >
+      <div data-testid="version-view" className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="grid min-w-0 flex-[1_1_15rem] gap-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <VersionTags version={version} marks={{ current: currentVersion, published: publishedVersion }} />
+              <VersionMade version={version} whoOf={whoOf} />
+            </div>
+            {version.change_summary && <p className="max-h-21 overflow-y-auto wrap-anywhere">{version.change_summary}</p>}
+          </div>
+          <Steps versions={versions} at={n} onStep={setVersion} />
+        </div>
+        {!completeVersion(version) && <Note tone="warn">This version is incomplete. {whyIncomplete(version)}.</Note>}
+        <Body key={n} file={file} version={version} onDownload={get} />
+      </div>
+      {download.status}
+    </Sheet>
   );
 }
 
-// VersionBody is the version as this dialog can show it: too large to, a file
-// that is not text, or its text.
-function VersionBody({ file, version }: { file: StoredFile; version: FileVersion }) {
-  if (exceedsInlineLimit(version.content_type, version.size_bytes, file.name)) return <TooLarge file={file} version={version} />;
-  if (rendersFromURL(version.content_type, file.name)) return <NotText file={file} version={version} />;
-  return <TextBody file={file} version={version} />;
+interface FooterProps extends Pick<VersionViewDialogProps, "version" | "currentVersion" | "onCompare" | "onGoBack" | "onClose"> {
+  versions: FileVersion[];
+  onDownload?: () => void;
+  busy: boolean;
 }
 
-function TextBody({ file, version }: { file: StoredFile; version: FileVersion }) {
-  const [mode, setMode] = useState<Mode>("source");
-  const text = useVersionContent(file.id, version.version, file.kind);
+function Footer({ version, versions, currentVersion, onCompare, onGoBack, onClose, onDownload, busy }: FooterProps) {
+  const n = version.version;
+  const comparison = completeVersion(version) && versionBefore(versions, n);
+  const back = currentVersion !== undefined && n !== currentVersion && onGoBack;
+  return (
+    <div className="flex flex-wrap justify-end gap-2 max-md:*:flex-1">
+      {onDownload && <Button type="button" variant="ghost" className="md:mr-auto" disabled={busy} onClick={onDownload}><Download aria-hidden />Download</Button>}
+      {onCompare && comparison && <Button type="button" variant="outline" onClick={() => onCompare(n)}>What changed</Button>}
+      {back
+        ? <Button type="button" className="max-md:basis-full" onClick={() => back(n)}>Go back to this version</Button>
+        : <Button type="button" onClick={onClose}>Done</Button>}
+    </div>
+  );
+}
+
+/** A viewer of a picture or a film, and what stands in for one too large, has a download of its own. */
+const tooLarge = (file: StoredFile, v: FileVersion) => exceedsInlineLimit(v.content_type, v.size_bytes, file.name);
+const carriesDownload = (file: StoredFile, v: FileVersion) => tooLarge(file, v) || rendersFromURL(v.content_type, file.name);
+
+function Steps({ versions, at, onStep }: { versions: FileVersion[]; at: number; onStep: (v: FileVersion) => void }) {
+  if (versions.length < 2) return null;
+  const all = newestFirst(versions);
+  const i = all.findIndex((v) => v.version === at);
+  const older = all[i + 1];
+  const newer = all[i - 1];
+  return (
+    <span className="flex">
+      <IconButton label="Older version" reason={!older && "This is the first one"} onClick={() => older && onStep(older)}><ArrowLeft aria-hidden /></IconButton>
+      <IconButton label="Newer version" reason={!newer && "This is the newest one"} onClick={() => newer && onStep(newer)}><ArrowRight aria-hidden /></IconButton>
+    </span>
+  );
+}
+
+function Body({ file, version: v, onDownload }: { file: StoredFile; version: FileVersion; onDownload: () => void }) {
+  if (v.size_bytes === 0) return <Say icon={FileText} title="This version is empty">It was saved with nothing in it.</Say>;
+  if (tooLarge(file, v)) {
+    const limit = resolveRenderer({ contentType: v.content_type, fileName: file.name }).inlineLimit ?? 0;
+    return (
+      <div data-testid="version-too-large">
+        <Say icon={FileText} title="Too large to show here" actions={<Button type="button" onClick={onDownload}><Download aria-hidden />Download version {v.version}</Button>}>
+          This version is {formatBytes(v.size_bytes)}. Up to {formatBytes(limit)} can be shown in the preview.
+        </Say>
+      </div>
+    );
+  }
+  if (rendersFromURL(v.content_type, file.name)) return <div data-testid="version-preview"><Rendered file={file} version={v} /></div>;
+  return <Text file={file} version={v} />;
+}
+
+function Text({ file, version: v }: { file: StoredFile; version: FileVersion }) {
+  const [mode, setMode] = useState<Mode>("page");
+  const text = useVersionContent(file.id, v.version, file.kind);
+  const copy = useCopyText(text.data ?? "", `version ${v.version}`, "Copy text");
+  if (text.isError) {
+    return (
+      <Say error icon={TriangleAlert} title={`Version ${v.version} could not be read.`} actions={<Button type="button" onClick={() => void text.refetch()}>Try again</Button>}>
+        Try again, or open another version.
+      </Say>
+    );
+  }
+  if (text.data === undefined) return <LoadingRows rows={6} />;
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <ModeToggle mode={mode} onMode={setMode} />
-        {text.data !== undefined && <CopyButton text={text.data} label="Copy text" caption="Copy text" />}
+      <div className="flex flex-wrap items-center gap-2">
+        <ShowAs label="Show as" value={mode} onChange={setMode} options={[{ value: "page", label: "Page" }, { value: "code", label: "Code" }]} />
+        {mode === "page" && copy.button}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <VersionText mode={mode} file={file} version={version} text={text.data} failed={text.isError} />
-      </div>
+      {copy.refused}
+      {mode === "page"
+        ? <Rendered file={file} version={v} text={text.data} />
+        : <div data-testid="version-source"><CodeBlock title="Code" text={text.data} /></div>}
     </>
   );
 }
 
-function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (m: Mode) => void }) {
-  return (
-    <div role="group" aria-label="Show" className="flex overflow-hidden rounded-md border">
-      {(["preview", "source"] as const).map((m) => (
-        <Button key={m} type="button" size="sm" variant={mode === m ? "default" : "ghost"} aria-pressed={mode === m} className="rounded-none" onClick={() => onMode(m)}>
-          {m === "preview" ? "Preview" : "Source"}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-function VersionText({ mode, file, version, text, failed }: { mode: Mode; file: StoredFile; version: FileVersion; text?: string; failed: boolean }) {
-  if (failed) return <p className="text-sm text-destructive">Version {version.version} could not be read.</p>;
-  if (text === undefined) return <p className="text-sm text-muted-foreground">Loading version {version.version}...</p>;
-  if (mode === "source") {
-    return (
-      <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/20 p-3 font-mono text-xs leading-5" data-testid="version-source">
-        {text}
-      </pre>
-    );
-  }
-  return (
-    <ContentRenderer
-      contentType={version.content_type}
-      content={text}
-      fileName={file.name}
-      contentUrl={versionContentUrl(file.id, version.version, file.kind)}
-      sizeBytes={version.size_bytes}
-    />
-  );
-}
-
-// NotText is a version whose bytes are not text, drawn as the file's own page
-// draws them. Each viewer carries its own download.
-function NotText({ file, version }: { file: StoredFile; version: FileVersion }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-auto" data-testid="version-preview">
-      <ContentRenderer
-        contentType={version.content_type}
-        fileName={file.name}
-        contentUrl={versionContentUrl(file.id, version.version, file.kind)}
-        sizeBytes={version.size_bytes}
-      />
-    </div>
-  );
-}
-
-function TooLarge({ file, version }: { file: StoredFile; version: FileVersion }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-10 text-center" data-testid="version-too-large">
-      <p className="text-sm text-muted-foreground">Too large to show ({formatBytes(version.size_bytes)})</p>
-      <DownloadButton
-        contentUrl={versionContentUrl(file.id, version.version, file.kind)}
-        name={file.name}
-        contentType={version.content_type}
-        size="sm"
-        authHeaders={authHeaders}
-      />
-    </div>
-  );
+function Rendered({ file, version: v, text }: { file: StoredFile; version: FileVersion; text?: string }) {
+  return <ContentRenderer contentType={v.content_type} content={text} fileName={file.name} contentUrl={versionContentUrl(file.id, v.version, file.kind)} sizeBytes={v.size_bytes} />;
 }

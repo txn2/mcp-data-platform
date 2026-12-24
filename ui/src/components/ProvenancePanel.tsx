@@ -121,7 +121,7 @@ function CallCard({
               )}
               {named && (
                 <Badge
-                  variant="info"
+                  variant="secondary"
                   className="shrink-0"
                   title="This call was named as a source of the write"
                 >
@@ -130,7 +130,7 @@ function CallCard({
               )}
             </span>
             <span
-              className="shrink-0 text-[11px] text-muted-foreground"
+              className="shrink-0 text-xs text-muted-foreground"
               title={new Date(call.timestamp).toLocaleString()}
             >
               {relativeTime(call.timestamp)}
@@ -146,7 +146,7 @@ function CallCard({
               {call.purpose}
             </p>
           )}
-          <div className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+          <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
             {call.connection && <span>{call.connection}</span>}
             {call.duration_ms !== undefined && call.duration_ms > 0 && (
               <span>{formatDuration(call.duration_ms)}</span>
@@ -203,7 +203,7 @@ function CallDetailModal({
             <p className="mb-1 text-xs font-medium text-muted-foreground">
               Outcome
             </p>
-            <p className="text-sm break-words text-red-700 dark:text-red-300">
+            <p className="text-sm break-words text-destructive">
               Failed{call.error ? `: ${call.error}` : ""}
             </p>
           </div>
@@ -263,12 +263,12 @@ function CaptureHeading({ capture }: { capture: ProvenanceCapture }) {
       <span className="flex items-center gap-1.5 text-xs font-medium">
         {capture.version ? `Version ${capture.version}` : "Capture"}
         {capture.explicit && (
-          <Badge variant="info" title="The agent named these calls as the sources of this write">
+          <Badge variant="secondary" title="The agent named these calls as the sources of this write">
             Cited
           </Badge>
         )}
       </span>
-      <span className="text-[11px] text-muted-foreground">
+      <span className="text-xs text-muted-foreground">
         {parts.join(" · ")}
       </span>
     </div>
@@ -294,7 +294,7 @@ function CaptureCalls({
         />
       ))}
       {capture.truncated && (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {capture.explicit
             ? "Some cited calls were not found and are not recorded."
             : "More calls were made than this capture records."}
@@ -321,7 +321,7 @@ function CollapsedCapture({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center gap-1.5 rounded-sm text-left hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center gap-1.5 rounded-sm text-left hover:text-soft-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Chevron className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">

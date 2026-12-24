@@ -11,16 +11,18 @@ test.describe("Asset version compare", () => {
     await page.goto("/portal/assets/ast-001");
     await page.getByRole("button", { name: "Show details" }).click();
 
-    await page.getByRole("button", { name: "What changed in v5" }).click();
-    const dialog = page.getByTestId("version-compare");
-    await expect(dialog.getByRole("heading", { name: /^Compare versions · / })).toBeVisible();
-    await expect(dialog.getByText("+2 lines")).toBeVisible();
-    await expect(dialog.getByText("−2 lines")).toBeVisible();
-    await expect(dialog.getByTestId("version-compare-lines")).toContainText("(v5)");
-    await expect(dialog.getByTestId("version-compare-lines")).toContainText("(v4)");
+    await page.getByRole("button", { name: "What changed in version 5" }).click();
+    await expect(page.getByRole("dialog", { name: "Compare versions" })).toBeVisible();
+    const window = page.getByTestId("version-compare");
+    const lines = window.getByTestId("version-compare-lines");
+    // It opens on the words a reader sees.
+    await expect(window.getByTestId("version-compare-stats")).toHaveText("1 added, 1 removed");
+    await expect(lines).toContainText("(v5)");
+    await expect(lines).toContainText("(v4)");
+    await expect(lines).not.toContainText("<h1>");
 
-    await dialog.getByRole("button", { name: "Text" }).click();
-    await expect(dialog.getByText("The words a reader sees, with the markup left out")).toBeVisible();
-    await expect(dialog.getByTestId("version-compare-lines")).not.toContainText("<h1>");
+    await window.getByText("Code", { exact: true }).click();
+    await expect(window.getByTestId("version-compare-stats")).toHaveText("2 added, 2 removed");
+    await expect(lines).toContainText("<h1>");
   });
 });

@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
-import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects, type AsyncBuffer, type FileMetaData } from "hyparquet";
-import { decompressors } from "./parquet/decompressors";
-import { authedFetch } from "@/api/authed";
+import { useMemo, useState } from "react";
+import type { FileMetaData } from "hyparquet";
 import { Button } from "@/components/ui/button";
+import { ShowAs } from "@/components/ui/document-parts";
+import { Loading } from "@/components/ui/say";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Fact, Facts } from "@/components/ui/values";
+import { DownloadLink, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
 import { formatBytes } from "@/lib/format";
-import { DataTable, MAX_DISPLAY_ROWS } from "./DataTable";
-import { codecsOf, parquetColumns } from "./parquet/schema";
+import { plural, sayCount } from "@/lib/values";
+import { DataTable } from "./DataTable";
+import { codecsOf, parquetColumns, type ParquetColumn } from "./parquet/schema";
+import { useParquetFile, useParquetRows, type OpenFile } from "./parquet/useParquet";
 
 interface ParquetRendererProps {
   contentUrl: string;
@@ -14,227 +18,133 @@ interface ParquetRendererProps {
   sizeBytes?: number;
 }
 
-/** The open file: the byte source every read goes through, and its footer. */
-interface OpenFile {
-  file: AsyncBuffer;
-  metadata: FileMetaData;
-}
+type View = "rows" | "columns";
+
+const VIEWS: { value: View; label: string }[] = [{ value: "rows", label: "Rows" }, { value: "columns", label: "Columns" }];
 
 /**
- * Parquet viewer (#1833): the file's schema, the facts its footer states, and
- * its rows one row group at a time.
- *
- * Nothing is fetched whole. The footer is read by range from the end of the
- * file, and each page of rows reads only the column chunks of its row group,
- * so a large file costs what is on screen. Every read goes to the content
- * endpoint the other viewers use, which answers a Range request with the bytes
- * asked for (blobserve).
- *
- * The schema panel names the Trino type each column registers as, by the
- * mapping manage_table registers a Parquet file with, so the viewer and a
- * registration agree about what the table would be.
+ * A Parquet file: its rows, read as they are needed, and its columns with the
+ * kind each has when a table is made from the file.
  */
 export function ParquetRenderer({ contentUrl, fileName, sizeBytes }: ParquetRendererProps) {
-  const [open, setOpen] = useState<OpenFile | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setOpen(null);
-    setError(null);
-    (async () => {
-      // authedFetch carries the session's credential, which an API-key session
-      // holds only in JavaScript, so a portal page reads by range as a cookie
-      // session does; a public share page has none and needs none.
-      const file = await asyncBufferFromUrl({
-        url: contentUrl,
-        byteLength: sizeBytes || undefined,
-        fetch: (url, init) => authedFetch(String(url), init),
-      });
-      const metadata = await parquetMetadataAsync(file);
-      if (!cancelled) setOpen({ file, metadata });
-    })().catch((err: unknown) => {
-      if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [contentUrl, sizeBytes]);
-
-  const download = (
-    <Button asChild variant="outline" className="shrink-0">
-      <a href={contentUrl} download={fileName}>
-        <Download />
-        Download
-      </a>
-    </Button>
-  );
+  const [tries, setTries] = useState(0);
+  const { open, error } = useParquetFile(contentUrl, sizeBytes, tries);
+  const name = fileName || "Parquet file";
+  const download = <DownloadLink url={contentUrl} name={fileName} short />;
 
   if (error) {
     return (
-      <div className="space-y-3 rounded-lg border bg-card p-6 text-sm" data-feedback-anchorable>
-        <p>This Parquet file could not be read: {error}</p>
-        {download}
-      </div>
+      <ViewerFrame name={name} download={download}>
+        <ViewerSays error title="This Parquet file could not be read" details={error} actions={<Button type="button" onClick={() => setTries((n) => n + 1)}>Try again</Button>}>
+          It may be damaged, or your connection may have dropped. Download it to open it in another program.
+        </ViewerSays>
+      </ViewerFrame>
     );
   }
-  if (!open) {
-    return <div className="py-16 text-center text-sm text-muted-foreground">Reading the file&apos;s footer...</div>;
+  if (!open) return <ViewerFrame name={name} download={download}><Loading label="Opening the file" className="px-4" /></ViewerFrame>;
+  return <OpenParquet open={open} name={name} download={download} onRetry={() => setTries((n) => n + 1)} />;
+}
+
+function OpenParquet({ open, name, download, onRetry }: { open: OpenFile; name: string; download: React.ReactNode; onRetry: () => void }) {
+  const [view, setView] = useState<View>("rows");
+  // Choosing draws the other view in place of this one, and the choice with it.
+  const [chose, setChose] = useState(false);
+  const show = (next: View) => {
+    setChose(true);
+    setView(next);
+  };
+  const columns = useMemo(() => parquetColumns(open.metadata), [open.metadata]);
+  const names = useMemo(() => columns.map((c) => c.name), [columns]);
+  const { rows, more, error } = useParquetRows(open);
+  const lead = <ShowAs key={view} label="Shown as" value={view} onChange={show} options={VIEWS} focus={chose} />;
+
+  if (view === "columns") {
+    return (
+      <ViewerFrame name={name} tools={lead} download={download} foot={<span>{plural(columns.length, "column")}</span>}>
+        <FileFacts metadata={open.metadata} sizeBytes={open.file.byteLength} />
+        <Columns columns={columns} />
+      </ViewerFrame>
+    );
   }
+  if (error) {
+    return (
+      <ViewerFrame name={name} tools={lead} download={download}>
+        <ViewerSays error title="The rows could not be read" details={error} actions={<><Button type="button" onClick={() => show("columns")}>See the columns</Button><Button type="button" variant="outline" onClick={onRetry}>Try again</Button></>}>
+          The list of columns still works.
+        </ViewerSays>
+      </ViewerFrame>
+    );
+  }
+  const all = more.most === more.total;
   return (
-    <div className="space-y-4" data-feedback-anchorable>
-      <FileFacts metadata={open.metadata} sizeBytes={open.file.byteLength} />
-      <SchemaPanel metadata={open.metadata} />
-      <RowGroupPages open={open} download={download} />
-    </div>
+    <DataTable
+      testId="parquet-rows"
+      name={name}
+      columns={names}
+      rows={rows}
+      more={more}
+      lead={lead}
+      download={download}
+      searchLabel={all ? "Find in all rows" : `Find in the first ${sayCount(more.most!)} rows`}
+    />
   );
 }
+
+const PACKED: Record<string, string> = { SNAPPY: "Snappy", GZIP: "Gzip", ZSTD: "Zstandard", BROTLI: "Brotli", LZ4: "LZ4", LZ4_RAW: "LZ4" };
 
 function FileFacts({ metadata, sizeBytes }: { metadata: FileMetaData; sizeBytes: number }) {
-  const facts: Array<[string, string]> = [
-    ["Rows", metadata.num_rows.toLocaleString()],
-    ["Row groups", String(metadata.row_groups.length)],
-    ["Size", formatBytes(sizeBytes)],
-    ["Compression", codecsOf(metadata).join(", ") || "none"],
-    ["Written by", metadata.created_by ?? "not recorded"],
-  ];
+  const codecs = codecsOf(metadata).filter((c) => c !== "UNCOMPRESSED").map((c) => PACKED[c] ?? c);
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border bg-card p-4 text-sm sm:grid-cols-5" data-testid="parquet-facts">
-      {facts.map(([label, value]) => (
-        <div key={label} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="truncate" title={value}>
-            {value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div data-testid="parquet-facts" className="p-4">
+      <Facts>
+        <Fact label="Rows">{sayCount(Number(metadata.num_rows))}</Fact>
+        <Fact label="Stored in">{plural(metadata.row_groups.length, "row group")}</Fact>
+        <Fact label="Size">{formatBytes(sizeBytes)}</Fact>
+        <Fact label="Packed with">{codecs.join(", ") || "Nothing"}</Fact>
+        <Fact label="Written by">{metadata.created_by ?? <span className="text-muted-foreground">The file does not say</span>}</Fact>
+      </Facts>
+    </div>
   );
 }
 
-function SchemaPanel({ metadata }: { metadata: FileMetaData }) {
-  const columns = useMemo(() => parquetColumns(metadata), [metadata]);
+function Columns({ columns }: { columns: ParquetColumn[] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border bg-card" data-testid="parquet-schema">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2 font-medium">Column</th>
-            <th className="px-3 py-2 font-medium">Parquet type</th>
-            <th className="px-3 py-2 font-medium">Nullable</th>
-            <th className="px-3 py-2 font-medium">Registers as</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
+    <div data-testid="parquet-schema">
+      <Table>
+        <TableHeader>
+          <TableRow className="border-t">
+            <TableHead>Column</TableHead>
+            <TableHead>Kind of value</TableHead>
+            <TableHead>Can be empty</TableHead>
+            <TableHead>Kind when used as a table</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {columns.map((c) => (
-            <tr key={c.name}>
-              <td className="px-3 py-1.5 font-mono text-xs">{c.name}</td>
-              <td className="px-3 py-1.5 font-mono text-xs">{c.parquetType}</td>
-              <td className="px-3 py-1.5 text-xs">{c.nullable ? "yes" : "no"}</td>
-              <td className="px-3 py-1.5 font-mono text-xs">
-                {c.trinoType ? (
-                  <>
-                    {c.trinoType}
-                    {/* A registration lowercases a column name, so a panel
-                        headed "Registers as" that showed Store_ID would name a
-                        column no query finds. */}
-                    {c.name !== c.name.toLowerCase() && (
-                      <span className="ml-2 font-sans text-muted-foreground">as {c.name.toLowerCase()}</span>
-                    )}
-                  </>
-                ) : (
-                  <span className="font-sans text-amber-700 dark:text-amber-400">not registrable: {c.refused}</span>
-                )}
-              </td>
-            </tr>
+            <TableRow key={c.name}>
+              <TableCell className="align-top whitespace-normal wrap-anywhere">{c.name}</TableCell>
+              <TableCell className="align-top whitespace-normal">
+                {c.kind}
+                <div className="font-mono text-xs text-muted-foreground">{c.parquetType}</div>
+              </TableCell>
+              <TableCell className="align-top">{c.nullable ? "Yes" : "No"}</TableCell>
+              <TableCell className="min-w-50 align-top whitespace-normal"><TableKind column={c} /></TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }
 
-/** One row group's rows, the first MAX_DISPLAY_ROWS of it, with paging between groups. */
-function RowGroupPages({ open, download }: { open: OpenFile; download: React.ReactNode }) {
-  const groups = open.metadata.row_groups;
-  const [group, setGroup] = useState(0);
-  const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const names = useMemo(() => parquetColumns(open.metadata).map((c) => c.name), [open.metadata]);
-
-  const start = useMemo(
-    () => groups.slice(0, group).reduce((sum, g) => sum + Number(g.num_rows), 0),
-    [groups, group],
-  );
-  const groupRows = Number(groups[group]?.num_rows ?? 0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setRows(null);
-    setError(null);
-    parquetReadObjects({
-      file: open.file,
-      metadata: open.metadata,
-      rowStart: start,
-      rowEnd: start + Math.min(groupRows, MAX_DISPLAY_ROWS),
-      compressors: decompressors,
-    })
-      .then((read) => {
-        if (!cancelled) setRows(read);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, start, groupRows]);
-
+/** A table keeps its column names in small letters, so another name is said. */
+function TableKind({ column: { name, trinoType, refused } }: { column: ParquetColumn }) {
+  if (!trinoType) return <>Cannot be used in a table<div className="text-xs text-muted-foreground wrap-anywhere">{refused}</div></>;
+  const small = name.toLowerCase();
   return (
-    <div className="space-y-2" data-testid="parquet-rows">
-      {groups.length > 1 && (
-        <div className="flex items-center gap-2 text-sm">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Previous row group"
-            disabled={group === 0}
-            onClick={() => setGroup((g) => g - 1)}
-          >
-            <ChevronLeft />
-          </Button>
-          <span>
-            Row group {group + 1} of {groups.length}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Next row group"
-            disabled={group >= groups.length - 1}
-            onClick={() => setGroup((g) => g + 1)}
-          >
-            <ChevronRight />
-          </Button>
-        </div>
-      )}
-      {error && <p className="text-sm text-amber-700 dark:text-amber-400">These rows could not be read: {error}</p>}
-      {!error && !rows && <p className="py-8 text-center text-sm text-muted-foreground">Reading rows...</p>}
-      {rows && (
-        <DataTable
-          columns={names}
-          rows={rows}
-          actions={download}
-          footer={
-            groupRows > MAX_DISPLAY_ROWS ? (
-              <p className="text-xs text-muted-foreground">
-                The first {MAX_DISPLAY_ROWS} of this row group&apos;s {groupRows.toLocaleString()} rows are shown.
-              </p>
-            ) : null
-          }
-        />
-      )}
-    </div>
+    <>
+      <span className="font-mono text-code wrap-anywhere">{trinoType}</span>
+      {small !== name && <div className="text-xs text-muted-foreground">Named {small}</div>}
+    </>
   );
 }

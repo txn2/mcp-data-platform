@@ -196,7 +196,7 @@ function PanelTitle({ count }: { count: number }) {
     <span className="flex items-center gap-2">
       <Paperclip className="size-4 text-muted-foreground" />
       References
-      {count > 0 && <Badge variant="muted" className="text-[11px]">{count}</Badge>}
+      {count > 0 && <Badge variant="muted" className="text-xs">{count}</Badge>}
     </span>
   );
 }
@@ -412,9 +412,9 @@ function BrokenLabel({ refItem }: { refItem: AssetRef }) {
   const noun = refItem.target_kind === "asset" ? "asset" : "file";
   return (
     <div className="flex items-start gap-2" data-testid="asset-ref-broken">
-      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />
       <div className="min-w-0">
-        <p className="text-sm text-amber-600 dark:text-amber-400">Missing {noun}</p>
+        <p className="text-sm text-warn">Missing {noun}</p>
         <p className="text-xs text-muted-foreground">
           {refItem.target_id} was deleted. This asset renders without it. Remove the reference or
           put something back in its place.
@@ -429,7 +429,7 @@ function BrokenLabel({ refItem }: { refItem: AssetRef }) {
 function UriLine({ uri }: { uri: string }) {
   return (
     <div className="flex items-center gap-1">
-      <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-[11px]">{uri}</code>
+      <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs">{uri}</code>
       <CopyButton text={uri} label="Copy reference" />
     </div>
   );
@@ -480,7 +480,7 @@ function RemoveWarning({
         )}
         <ul className="space-y-1">
           {occurrences.map((o) => (
-            <li key={o.line} className="truncate font-mono text-[11px] text-muted-foreground">
+            <li key={o.line} className="truncate font-mono text-xs text-muted-foreground">
               line {o.line}: {o.snippet}
             </li>
           ))}

@@ -51,9 +51,9 @@ function plural(n: number, word: string): string {
 
 /** borderFor tints the card by how the check ended. */
 function borderFor(status: TypecheckStatus): string {
-  if (status === "clean") return "border-emerald-300";
-  if (status === "errors" || status === "unsupported") return "border-red-300";
-  return isPending(status) ? "" : "border-amber-300";
+  if (status === "clean") return "border-ok";
+  if (status === "errors" || status === "unsupported") return "border-destructive";
+  return isPending(status) ? "" : "border-warn";
 }
 
 // SiteTypecheckCard is a release's type check (#2793). A site that asks for

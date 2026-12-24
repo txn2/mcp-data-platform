@@ -185,7 +185,7 @@ export function EmptyFolder({
       {path ? (
         <div>
           Drop files here or use Upload. They are filed into{" "}
-          <span className="font-mono text-[11.5px]">{displayPath(root, path)}</span>.
+          <span className="font-mono text-xs">{displayPath(root, path)}</span>.
         </div>
       ) : (
         <div>Every file is filed in a folder. Create one with New folder, or upload and name the folder there.</div>

@@ -12,18 +12,25 @@ import (
 	"embed"
 	"html/template"
 
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/portal/embedhosts"
 )
 
-//go:embed templates/public_viewer.html templates/public_collection_viewer.html
+//go:embed templates/public_viewer.html templates/public_collection_viewer.html templates/viewer_header.html
 var templateFS embed.FS
 
 // AssetTemplate renders the single-asset public viewer page. It is also used
 // for a collection item opened in the collection viewer's iframe.
-var AssetTemplate = template.Must(template.ParseFS(templateFS, "templates/public_viewer.html"))
+var AssetTemplate = parse("public_viewer.html")
 
 // CollectionTemplate renders the public collection viewer page.
-var CollectionTemplate = template.Must(template.ParseFS(templateFS, "templates/public_collection_viewer.html"))
+var CollectionTemplate = parse("public_collection_viewer.html")
+
+// parse reads one viewer's page, with the portal's colors and the header both
+// viewers share.
+func parse(page string) *template.Template {
+	return template.Must(pageframe.WithTheme(template.New(page)).ParseFS(templateFS, "templates/"+page, "templates/viewer_header.html"))
+}
 
 // DefaultLogoSVG is the platform logo used in the public viewer header when no
 // brand logo is configured. It matches the platform-info app's default icon.

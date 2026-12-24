@@ -524,14 +524,12 @@ describe("IndexingPage", () => {
     render(<IndexingPage />);
 
     // First page shows rows 1–25 of 30.
-    expect(screen.getByText(/Page 1 of 2/i)).toBeInTheDocument();
     expect(screen.getByText(/1–25 of 30/)).toBeInTheDocument();
     expect(screen.getByText("unit-0")).toBeInTheDocument();
     expect(screen.queryByText("unit-29")).not.toBeInTheDocument();
 
     // Advancing reveals the remaining rows.
     fireEvent.click(screen.getByRole("button", { name: /Next page/i }));
-    expect(screen.getByText(/Page 2 of 2/i)).toBeInTheDocument();
     expect(screen.getByText(/26–30 of 30/)).toBeInTheDocument();
     expect(screen.getByText("unit-29")).toBeInTheDocument();
     expect(screen.queryByText("unit-0")).not.toBeInTheDocument();
@@ -736,14 +734,14 @@ describe("IndexingPage coverage figure", () => {
     withCoverage(833_090, 835_775);
     render(<IndexingPage />);
     const figure = screen.getByText("99.6%");
-    expect(figure).not.toHaveClass("text-emerald-500");
+    expect(figure).not.toHaveClass("text-ok");
     expect(screen.queryByText("100%")).not.toBeInTheDocument();
   });
 
   it("reads 100% in green once every vector is indexed", () => {
     withCoverage(835_775, 835_775);
     render(<IndexingPage />);
-    expect(screen.getByText("100%")).toHaveClass("text-emerald-500");
+    expect(screen.getByText("100%")).toHaveClass("text-ok");
   });
 });
 

@@ -188,7 +188,7 @@ describe("containerSummary", () => {
     const results = nodes.find((n) => n.path === "$.results");
     const weird = nodes.find((n) => n.path === '$["weird key"]');
 
-    expect(containerSummary(results!)).toBe("[ 2 items ]");
-    expect(containerSummary(weird!)).toBe("{ 1 item }");
+    expect(containerSummary(results!)).toBe("2 items");
+    expect(containerSummary(weird!)).toBe("1 field");
   });
 });

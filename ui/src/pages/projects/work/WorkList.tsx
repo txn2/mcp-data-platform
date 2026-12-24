@@ -101,7 +101,7 @@ function EpicRows({
                 {epic.title}
               </button>
               {risk && (
-                <div className="text-xs text-amber-700 dark:text-amber-400">
+                <div className="text-xs text-warn">
                   At risk: {risk.reference} is due {dueText(risk.due)}, after the epic
                 </div>
               )}
@@ -116,7 +116,7 @@ function EpicRows({
           <span className="inline-flex items-center gap-1.5">
             {EPIC_STATUS_LABEL[epic.status] ?? epic.status}
             {epic.at_risk.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded bg-warn-surface px-1.5 text-xs text-warn">
                 <AlertTriangle className="size-3" aria-hidden="true" />
                 At risk
               </span>
@@ -151,7 +151,7 @@ function Progress({ epic }: { epic: Epic }) {
   return (
     <div className="flex items-center gap-2">
       <span className="h-1.5 w-28 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <span className="block h-full bg-green-600" style={{ width: `${progress(epic)}%` }} />
+        <span className="block h-full bg-ok" style={{ width: `${progress(epic)}%` }} />
       </span>
       <span className="whitespace-nowrap text-muted-foreground">
         {epic.counts.closed} of {epic.counts.total} closed
@@ -199,7 +199,7 @@ function ItemRows({ epic, items, onOpenItem, onShowEpic }: { epic: Epic; items: 
           </td>
           <td className="px-3 py-2">
             {it.late ? (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded bg-warn-surface px-1.5 text-xs text-warn">
                 <AlertTriangle className="size-3" aria-hidden="true" />
                 Late, {dueText(it.due)}
               </span>

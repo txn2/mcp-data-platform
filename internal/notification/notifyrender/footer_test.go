@@ -78,7 +78,7 @@ func TestRender_UnsetFooterIsByteIdentical(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	for _, artifact := range []string{"Need help", "border-top:1px solid #e9ebee"} {
+	for _, artifact := range []string{"Need help", "padding-top:12px"} {
 		if strings.Contains(withZero.HTML, artifact) {
 			t.Errorf("unset footer must leave no artifact %q in HTML", artifact)
 		}
@@ -160,22 +160,6 @@ func TestRender_FooterAboutOnly(t *testing.T) {
 	}
 	if strings.Contains(email.HTML, "Need help") || strings.Contains(email.Text, "Need help") {
 		t.Error("no support line without a support contact")
-	}
-}
-
-func TestSupportHref(t *testing.T) {
-	tests := []struct {
-		contact, want string
-	}{
-		{"help@example.com", "mailto:help@example.com"},
-		{"https://help.example.com", "https://help.example.com"},
-		{"http://help.example.com", "http://help.example.com"},
-		{"help desk room 4", ""},
-	}
-	for _, tc := range tests {
-		if got := supportHref(tc.contact); got != tc.want {
-			t.Errorf("supportHref(%q) = %q, want %q", tc.contact, got, tc.want)
-		}
 	}
 }
 

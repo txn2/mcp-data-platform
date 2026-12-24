@@ -146,7 +146,7 @@ function ExitFullScreen({ onExit }: { onExit: () => void }) {
     <Button type="button" variant="secondary" size="sm" className="ml-auto h-8" onClick={onExit}>
       <X />
       Exit full screen
-      <kbd className="rounded border bg-background px-1.5 font-mono text-[10px] text-muted-foreground">Esc</kbd>
+      <kbd className="rounded border bg-background px-1.5 font-mono text-xs text-muted-foreground">Esc</kbd>
     </Button>
   );
 }

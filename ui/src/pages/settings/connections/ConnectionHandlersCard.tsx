@@ -249,13 +249,13 @@ function VersionLine({ handler: h }: { handler: CallHandlerDetail }) {
   const running = h.running_version ?? 0;
   const waiting = h.waiting_version ?? 0;
   if (running === 0) {
-    return <p className="text-xs text-amber-700 dark:text-amber-300">Not running: no version is approved</p>;
+    return <p className="text-xs text-warn">Not running: no version is approved</p>;
   }
   if (waiting > running) {
     return (
       <p className="text-xs">
         <span className="text-muted-foreground">v{running} runs · </span>
-        <span className="text-amber-700 dark:text-amber-300">v{waiting} waits for approval</span>
+        <span className="text-warn">v{waiting} waits for approval</span>
       </p>
     );
   }

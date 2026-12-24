@@ -1,5 +1,7 @@
+import type { ComponentProps } from "react";
 import { Check } from "lucide-react";
 import type { Asset, AssetStatusValue } from "@/api/portal/types";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,52 +24,27 @@ export const STATUS_MEANING: Record<AssetStatusValue, string> = {
   deprecated: "with a note",
 };
 
-const STATUS_TONE: Record<AssetStatusValue, string> = {
-  draft: "border border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200",
-  published: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
-  deprecated: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
-};
+const STATUS_LOOK: Record<AssetStatusValue, ComponentProps<typeof Badge>["variant"]> = { draft: "info", published: "success", deprecated: "warning" };
 
-const PILL = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium leading-none whitespace-nowrap";
-
-/** A status as a pill. */
-export function StatusBadge({ status, small }: { status: AssetStatusValue; small?: boolean }) {
-  return (
-    <span data-testid="asset-status-badge" className={cn(PILL, small ? "text-[11px]" : "text-xs", STATUS_TONE[status])}>
-      {STATUS_LABEL[status]}
-    </span>
-  );
+/** A status, as a shape and a word. */
+export function StatusBadge({ status }: { status: AssetStatusValue }) {
+  return <Badge variant={STATUS_LOOK[status]} data-testid="asset-status-badge">{STATUS_LABEL[status]}</Badge>;
 }
 
 /** The Verified badge. */
-export function VerifiedBadge({ small }: { small?: boolean }) {
-  return (
-    <span
-      data-testid="asset-verified-badge"
-      className={cn(PILL, small ? "text-[11px]" : "text-xs", "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300")}
-    >
-      <Check className={small ? "size-2.5" : "size-3"} strokeWidth={3} aria-hidden />
-      Verified
-    </span>
-  );
+export function VerifiedBadge({ className }: { className?: string }) {
+  return <Badge variant="success" className={className} data-testid="asset-verified-badge"><Check strokeWidth={3} aria-hidden />Verified</Badge>;
 }
 
 /** The marker on a verified asset that has a newer version than the one checked. */
 export function ChangedSinceVerifiedBadge() {
-  return (
-    <span
-      data-testid="asset-changed-since-verified"
-      className={cn(PILL, "text-xs bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}
-    >
-      Changed since verified
-    </span>
-  );
+  return <Badge variant="warning" data-testid="asset-changed-since-verified">Changed since verified</Badge>;
 }
 
 /**
  * Every badge an asset carries, in reading order: its status, Verified, and
- * Changed since verified. Nothing when it carries none. `small` is the card
- * and table size, which leaves the Changed since verified marker to the viewer.
+ * Changed since verified. Nothing when it carries none. `small` is for a card
+ * and a table, which leave the Changed since verified marker to the viewer.
  */
 export function AssetMarkBadges({
   asset,
@@ -80,11 +57,13 @@ export function AssetMarkBadges({
 }) {
   const { status, verification } = asset;
   if (!status && !verification) return null;
+  const changed = Boolean(verification?.changed_since_verified) && !small;
   return (
-    <span className={cn("inline-flex flex-wrap items-center gap-1.5 align-middle", className)}>
-      {status && <StatusBadge status={status.value} small={small} />}
-      {verification && <VerifiedBadge small={small} />}
-      {verification?.changed_since_verified && !small && <ChangedSinceVerifiedBadge />}
+    <span className={cn("inline-flex flex-wrap items-center gap-x-2.5 align-middle leading-4", className)}>
+      {status && <StatusBadge status={status.value} />}
+      {/* A phone has one line for these, and the marker after it says both. */}
+      {verification && <VerifiedBadge className={cn(changed && "max-md:hidden")} />}
+      {changed && <ChangedSinceVerifiedBadge />}
     </span>
   );
 }

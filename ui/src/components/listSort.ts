@@ -1,8 +1,8 @@
 import type { FilterOption } from "@/components/patterns/FilterSelect";
+import { startsAt, type ListOrder, type SortDir } from "@/lib/list";
 import { compareNames, compareOrdinal } from "@/lib/sortByName";
 
-/** Ascending or descending, the direction half of an ordering. */
-export type SortDir = "asc" | "desc";
+export type { SortDir };
 
 /** A chosen ordering: which column, and which way. */
 export interface ListSort<K extends string> {
@@ -64,13 +64,17 @@ export const COLLECTION_SORT_OPTIONS: FilterOption[] = ASSET_SORT_OPTIONS.filter
   (o) => o.value !== "size_bytes",
 );
 
+/** What a column of the server's holds, from its name. */
+export function orderOf(key: string): ListOrder {
+  if (TEXT_COLUMNS.has(key)) return "text";
+  return key.endsWith("_at") ? "time" : "amount";
+}
+
 /**
  * The direction a column takes when it first becomes the sorted one: text
  * reads A-Z, everything else reads largest or most recent first.
  */
-export function defaultDirFor(key: string): SortDir {
-  return TEXT_COLUMNS.has(key) ? "asc" : "desc";
-}
+export const defaultDirFor = (key: string, order: ListOrder = orderOf(key)): SortDir => startsAt(order);
 
 /**
  * The columns that read A-Z. `name` is the shared one; scripts add the display

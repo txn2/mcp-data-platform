@@ -72,7 +72,7 @@ describe("ResourcesSettingsCard", () => {
     expect(screen.getByText("In force: 20,000, set here. If cleared: the default, 100,000.")).toBeInTheDocument();
     expect(screen.getByText("In force: 2 GB, the default.")).toBeInTheDocument();
     expect(screen.getByText("In force: 10 GB, the default.")).toBeInTheDocument();
-    expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Last saved by admin@example.com/)).toBeInTheDocument();
   });
 
   it("names the proxy's own limit", () => {

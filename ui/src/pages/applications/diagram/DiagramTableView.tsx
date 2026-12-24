@@ -35,9 +35,9 @@ export function DiagramTableView(props: Props) {
 }
 
 const CELL_CLASS: Record<Access, string> = {
-  reads: "bg-blue-50 font-semibold text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
-  writes: "bg-orange-100 font-bold text-orange-800 dark:bg-orange-500/15 dark:text-orange-300",
-  both: "bg-orange-100 font-bold text-orange-800 dark:bg-orange-500/15 dark:text-orange-300",
+  reads: "bg-selected font-semibold text-link",
+  writes: "bg-warn-surface font-bold text-warn",
+  both: "bg-warn-surface font-bold text-warn",
 };
 
 function Matrix({ diagram, reach, unwritten, selected, onSelect }: Props) {
@@ -49,15 +49,15 @@ function Matrix({ diagram, reach, unwritten, selected, onSelect }: Props) {
         <table className="border-collapse text-xs" aria-label="Automations by tables">
           <thead className="sticky top-0 z-10 bg-card">
             <tr>
-              <th scope="col" className="sticky left-0 z-20 bg-card px-3 py-2 text-left text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+              <th scope="col" className="sticky left-0 z-20 bg-card px-3 py-2 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 Automation ↓ · Table →
               </th>
               {tables.map((t) => (
-                <th key={t.id} scope="col" className={`h-28 w-[46px] border-l align-bottom ${unwritten.has(t.id) ? "text-amber-800 dark:text-amber-300" : ""}`}>
+                <th key={t.id} scope="col" className={`h-28 w-[46px] border-l align-bottom ${unwritten.has(t.id) ? "text-warn" : ""}`}>
                   <HeadingButton node={t} selected={selected === t.id} vertical onSelect={onSelect} />
                 </th>
               ))}
-              <th scope="col" className="border-l px-2 text-left text-[10.5px] font-medium text-muted-foreground">
+              <th scope="col" className="border-l px-2 text-left text-xs font-medium text-muted-foreground">
                 Reads · writes
               </th>
             </tr>
@@ -66,7 +66,7 @@ function Matrix({ diagram, reach, unwritten, selected, onSelect }: Props) {
             {scripts.map((s) => {
               const m = reach.byScript.get(s.id);
               return (
-                <tr key={s.id} className={`border-t ${selected === s.id ? "bg-amber-50 dark:bg-amber-500/10" : ""}`} data-row={s.id}>
+                <tr key={s.id} className={`border-t ${selected === s.id ? "bg-warn-surface" : ""}`} data-row={s.id}>
                   <th scope="row" className="sticky left-0 bg-card px-1 text-left font-normal">
                     <HeadingButton node={s} selected={selected === s.id} onSelect={onSelect} />
                   </th>
@@ -82,7 +82,7 @@ function Matrix({ diagram, reach, unwritten, selected, onSelect }: Props) {
           </tbody>
           <tfoot>
             <tr className="border-t-2">
-              <th scope="row" className="sticky left-0 bg-card px-3 py-1.5 text-left text-[11px] font-medium text-muted-foreground">
+              <th scope="row" className="sticky left-0 bg-card px-3 py-1.5 text-left text-xs font-medium text-muted-foreground">
                 Written by
               </th>
               {tables.map((t) => {
@@ -90,7 +90,7 @@ function Matrix({ diagram, reach, unwritten, selected, onSelect }: Props) {
                 return (
                   <td
                     key={t.id}
-                    className={`border-l text-center text-[11px] ${n === 0 ? "bg-amber-50 font-bold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" : "text-muted-foreground"}`}
+                    className={`border-l text-center text-xs ${n === 0 ? "bg-warn-surface font-bold text-warn" : "text-muted-foreground"}`}
                     data-written-by={t.id}
                   >
                     {n === 0 ? "none" : n}
@@ -105,7 +105,7 @@ function Matrix({ diagram, reach, unwritten, selected, onSelect }: Props) {
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span>R reads</span>
         <span>W writes</span>
-        <span className="text-amber-800 dark:text-amber-300">none: a table no part writes</span>
+        <span className="text-warn">none: a table no part writes</span>
         <span>Select an automation or a table to open what it is.</span>
       </p>
     </div>
@@ -116,7 +116,7 @@ function Cell({ access, lit, label }: { access?: Access; lit: boolean; label: st
   const text = cellText(access);
   return (
     <td
-      className={`h-[26px] border-l text-center text-[10.5px] ${access ? CELL_CLASS[access] : ""} ${lit ? "ring-1 ring-amber-400 ring-inset" : ""}`}
+      className={`h-[26px] border-l text-center text-xs ${access ? CELL_CLASS[access] : ""} ${lit ? "ring-1 ring-warn ring-inset" : ""}`}
       aria-label={access ? `${label}: ${accessLabel(access)}` : undefined}
     >
       {text}
@@ -177,7 +177,7 @@ function TableList({ diagram, reach, unwritten, selected, onSelect }: Props) {
                 onClick={() => onSelect(open ? null : n.id)}
               >
                 <span className="min-w-0 flex-1 truncate font-medium">{n.label}</span>
-                <span className={`text-xs ${unwritten.has(n.id) ? "font-semibold text-amber-800 dark:text-amber-300" : "text-muted-foreground"}`}>
+                <span className={`text-xs ${unwritten.has(n.id) ? "font-semibold text-warn" : "text-muted-foreground"}`}>
                   {listNote(grouping, m, unwritten.has(n.id))}
                 </span>
               </button>

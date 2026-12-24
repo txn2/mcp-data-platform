@@ -9,6 +9,8 @@ import {
   SessionDetailView,
   TIMELINE_PER_PAGE,
 } from "./SessionDetailView";
+import { stepsIn } from "@/lib/stepsIn";
+import type { SessionTimelineEntry } from "@/api/admin/types";
 import { SessionTimeline } from "./SessionTimeline";
 
 // SessionDetailPage is one session opened by an operator: who ran it and over
@@ -32,7 +34,6 @@ export function SessionDetailPage({
     page,
     TIMELINE_PER_PAGE,
   );
-  const { data: selectedEvent } = useAuditEvent(selectedEventId);
   const titleMap = useToolTitleMap();
 
   const header = (
@@ -79,14 +80,29 @@ export function SessionDetailPage({
           />
         </SectionCard>
       )}
-      {selectedEvent && (
-        <EventDrawer
-          sessionPath={(id) => `/admin/sessions/${encodeURIComponent(id)}`}
-          event={selectedEvent}
-          onClose={() => setSelectedEventId(null)}
-          onNavigate={onNavigate}
-        />
+      {selectedEventId && (
+        <SessionCall id={selectedEventId} listed={data?.timeline ?? []} onOpen={setSelectedEventId} onNavigate={onNavigate} />
       )}
     </div>
+  );
+}
+
+/** One call of the session. The timeline carries no parameters and no error text, so it is read by itself. */
+function SessionCall({ id, listed, onOpen, onNavigate }: {
+  id: string;
+  listed: SessionTimelineEntry[];
+  onOpen: (id: string | null) => void;
+  onNavigate: (path: string) => void;
+}) {
+  const { data: event } = useAuditEvent(id);
+  if (!event) return null;
+  return (
+    <EventDrawer
+      event={event}
+      steps={stepsIn(listed.map((e) => e.event_id), id, onOpen)}
+      onClose={() => onOpen(null)}
+      onNavigate={onNavigate}
+      sessionPath={(session) => `/admin/sessions/${encodeURIComponent(session)}`}
+    />
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Toasts } from "@/components/ui/toast";
 import { entries } from "./entries";
 import type { GalleryEntry } from "./types";
 
@@ -44,12 +45,13 @@ export function Gallery() {
         <Button variant="outline" onClick={flip}>{dark ? "Light" : "Dark"}</Button>
       </header>
       <nav aria-label="Components" className="flex flex-wrap gap-x-4 gap-y-1">
-        <a className="text-link underline" href="/portal/gallery">All</a>
+        <a className="inline-flex items-center text-link underline max-md:min-h-11 max-md:min-w-11" href="/portal/gallery">All</a>
         {entries.map((e) => (
-          <a key={e.id} className="text-link underline" href={`/portal/gallery/${e.id}`}>{e.title}</a>
+          <a key={e.id} className="inline-flex items-center text-link underline max-md:min-h-11 max-md:min-w-11" href={`/portal/gallery/${e.id}`}>{e.title}</a>
         ))}
       </nav>
       {shown.map((e) => <Entry key={e.id} entry={e} />)}
+      <Toasts />
     </main>
   );
 }

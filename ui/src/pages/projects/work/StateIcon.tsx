@@ -3,9 +3,9 @@ import type { WorkState } from "@/api/portal/hooks/work";
 
 const ICON = {
   backlog: { Icon: CircleDashed, tone: "text-muted-foreground" },
-  todo: { Icon: Circle, tone: "text-foreground/70" },
+  todo: { Icon: Circle, tone: "text-soft-foreground" },
   blocked: { Icon: CircleSlash, tone: "text-destructive" },
-  closed: { Icon: CircleCheck, tone: "text-green-600 dark:text-green-400" },
+  closed: { Icon: CircleCheck, tone: "text-ok" },
 } as const;
 
 /** StateIcon is a work item state's mark, the same on the board, the list and the pages. */

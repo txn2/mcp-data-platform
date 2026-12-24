@@ -11,22 +11,20 @@ function ev(id: string, type: ThreadEvent["event_type"], email: string, at: stri
 }
 
 describe("StatusMenu (#2532)", () => {
-  it("groups the statuses and says what each means, and picks one", () => {
+  it("lists the statuses and says what each means, and picks one", () => {
     const onChange = vi.fn();
     render(<StatusMenu status="open" disabled={false} onChange={onChange} />);
     fireEvent.keyDown(screen.getByRole("button", { name: "Status: Open" }), { key: "Enter" });
-    expect(screen.getByText("Still open")).toBeInTheDocument();
-    expect(screen.getByText("Closes the thread")).toBeInTheDocument();
     for (const d of [
-      "Waiting on the owner. Shows in their worklist.",
-      "A reply was given; waiting on the person who asked.",
-      "Seen and accepted, not acted on yet. Stays open.",
-      "Done. Leaves every worklist.",
-      "Closed without a change. Add a reason below.",
+      "Waiting for someone to act",
+      "Someone replied, and it can be closed",
+      "The owner knows, and will act on it",
+      "Done. No more reminders",
+      "Decided against. No more reminders",
     ]) {
       expect(screen.getByText(d)).toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole("menuitem", { name: /Acknowledged/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Seen/ }));
     expect(onChange).toHaveBeenCalledWith("acknowledged");
   });
 });

@@ -2,9 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import { Excalidraw, exportToSvg, getSceneVersion, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
+import { useViewerPlace, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
+import { cn } from "@/lib/utils";
+import { mistakeIn } from "./mistake";
+import { usePageDark } from "./pageDark";
 
 interface Props {
   content: string;
+  fileName?: string;
   /**
    * Called with the scene as stored JSON whenever an editor changes it. Absent
    * for a reader without edit access and on every share: the scene is drawn
@@ -36,11 +41,6 @@ function parseScene(content: string): Scene | string {
   }
 }
 
-/** Whether the page is drawn in its dark scheme. */
-function pageIsDark(): boolean {
-  return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
-}
-
 /**
  * An Excalidraw scene (#2306): the editor itself, read-only unless the reader
  * may edit, and a still SVG for the tile.
@@ -51,40 +51,38 @@ function pageIsDark(): boolean {
  * passes. The scene's own edits coming back as content do not reset the
  * canvas. Embedding a web page is refused in the editor, as it is on save.
  */
-export function ExcalidrawRenderer({ content, onEdit, still, dark, onDrawn }: Props) {
+export function ExcalidrawRenderer({ content, fileName, onEdit, still, dark, onDrawn }: Props) {
+  const name = fileName || "Whiteboard";
   const scene = useMemo(() => parseScene(content), [content]);
   useEffect(() => {
     if (typeof scene === "string") onDrawn?.(`the scene could not be read: ${scene}`);
   }, [scene, onDrawn]);
   if (typeof scene === "string") {
-    return (
-      <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
-        <p className="font-medium">This scene could not be drawn.</p>
-        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs text-muted-foreground">{scene}</pre>
-      </div>
-    );
+    return <ViewerFrame name={name}><ViewerSays error title="This could not be drawn" details={scene}>{mistakeIn(scene)} Correct it to see the drawing.</ViewerSays></ViewerFrame>;
   }
   if (still) return <StillScene scene={scene} dark={!!dark} onDrawn={onDrawn} />;
-  return <SceneEditor content={content} scene={scene} onEdit={onEdit} />;
+  return <SceneEditor name={name} content={content} scene={scene} onEdit={onEdit} />;
 }
 
-function SceneEditor({ content, scene, onEdit }: { content: string; scene: Scene; onEdit?: (s: string) => void }) {
+function SceneEditor({ name, content, scene, onEdit }: { name: string; content: string; scene: Scene; onEdit?: (s: string) => void }) {
   // The last scene this editor handed up, so the same text coming back as
   // content does not remount the canvas under the person drawing.
   const emitted = useRef<string | null>(null);
   const version = useRef<number | null>(null);
   const [mount, setMount] = useState(0);
+  const { fill } = useViewerPlace();
+  const dark = usePageDark();
   useEffect(() => {
     if (content !== emitted.current) setMount((m) => m + 1);
   }, [content]);
 
   return (
-    <div className="h-[70vh] min-h-[420px] w-full overflow-hidden rounded-lg border" data-testid="excalidraw-scene">
+    <ViewerFrame still name={name} testId="excalidraw-scene" bodyClass={cn("overflow-hidden", !fill && "h-[70vh] max-h-none min-h-105")}>
       <Excalidraw
         key={mount}
         initialData={{ elements: scene.elements as never, appState: { ...(scene.appState ?? {}), collaborators: new Map() } as never, files: (scene.files ?? {}) as never }}
         viewModeEnabled={!onEdit}
-        theme={pageIsDark() ? "dark" : "light"}
+        theme={dark ? "dark" : "light"}
         validateEmbeddable={() => false}
         onChange={(elements, appState, files) => {
           if (!onEdit) return;
@@ -100,7 +98,7 @@ function SceneEditor({ content, scene, onEdit }: { content: string; scene: Scene
           onEdit(json);
         }}
       />
-    </div>
+    </ViewerFrame>
   );
 }
 

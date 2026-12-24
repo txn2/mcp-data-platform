@@ -50,10 +50,7 @@ export function AssetsTabs({ active, onNavigate, admin = false }: Props) {
         if (tab) onNavigate(admin && tab.adminPath ? tab.adminPath : tab.path);
       }}
     >
-      <TabsList
-        variant="line"
-        className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-0 overflow-x-auto border-b p-0"
-      >
+      <TabsList>
         {TABS.filter((t) => !admin || t.adminPath).map((t) => {
           const Icon = t.icon;
           return (
@@ -65,7 +62,6 @@ export function AssetsTabs({ active, onNavigate, admin = false }: Props) {
               // one leads to is a route, not a TabsContent, so the stamped id
               // would resolve to nothing.
               aria-controls={undefined}
-              className="flex-none gap-2 whitespace-nowrap px-3 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
             >
               <Icon />
               {t.label}

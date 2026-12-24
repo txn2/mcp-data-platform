@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 const reads: Array<{ rowStart?: number; rowEnd?: number }> = [];
 
 vi.mock("hyparquet", () => ({
+  cachedAsyncBuffer: (b: unknown) => b,
   asyncBufferFromUrl: vi.fn(async ({ byteLength }: { byteLength?: number }) => ({
     byteLength: byteLength ?? 4096,
     slice: vi.fn(),
@@ -25,12 +26,7 @@ vi.mock("hyparquet", () => ({
   })),
   parquetReadObjects: vi.fn(async (opts: { rowStart?: number; rowEnd?: number }) => {
     reads.push({ rowStart: opts.rowStart, rowEnd: opts.rowEnd });
-    return opts.rowStart === 0
-      ? [
-          { id: 1n, t: 5n },
-          { id: 2n, t: 6n },
-        ]
-      : [{ id: 3n, t: 7n }];
+    return Array.from({ length: opts.rowEnd! - opts.rowStart! }, (_, i) => ({ id: BigInt(opts.rowStart! + i + 1), t: BigInt(opts.rowStart! + i + 5) }));
   }),
 }));
 
@@ -44,39 +40,50 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ParquetRenderer", () => {
-  it("shows the schema with its registration types, the file facts, and the first row group", async () => {
+  it("shows the rows, and behind Columns the file's facts and each column's kind", async () => {
     render(<ParquetRenderer contentUrl="/content/orders.parquet" fileName="orders.parquet" sizeBytes={2048} />);
-
-    const schema = await screen.findByTestId("parquet-schema");
-    expect(within(schema).getByText("BIGINT")).toBeInTheDocument();
-    expect(within(schema).getByText(/not registrable/)).toBeInTheDocument();
-
-    const facts = screen.getByTestId("parquet-facts");
-    expect(within(facts).getByText("3")).toBeInTheDocument();
-    expect(within(facts).getByText("2")).toBeInTheDocument();
-    expect(within(facts).getByText("ZSTD")).toBeInTheDocument();
-    expect(within(facts).getByText("parquet-cpp-arrow version 17.0.0")).toBeInTheDocument();
-
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Open row/ })).toHaveLength(2));
-    expect(reads[0]).toEqual({ rowStart: 0, rowEnd: 2 });
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Open row/ })).toHaveLength(3));
+    expect(reads).toEqual([{ rowStart: 0, rowEnd: 3 }]);
     expect(screen.getByRole("link", { name: /Download/ })).toHaveAttribute("href", "/content/orders.parquet");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Columns" }));
+    const schema = screen.getByTestId("parquet-schema");
+    expect(within(schema).getByText("BIGINT")).toBeInTheDocument();
+    expect(within(schema).getByText("Whole number")).toBeInTheDocument();
+    expect(within(schema).getByText(/Cannot be used in a table/)).toBeInTheDocument();
+    const facts = screen.getByTestId("parquet-facts");
+    expect(facts).toHaveTextContent("Rows3");
+    expect(facts).toHaveTextContent("2 row groups");
+    expect(facts).toHaveTextContent("Zstandard");
+    expect(facts).toHaveTextContent("parquet-cpp-arrow version 17.0.0");
   });
 
-  it("reads a later row group when paged to it, and only that group", async () => {
+  it("reads only the rows on screen, and the rest when they are looked in", async () => {
+    const hyparquet = await import("hyparquet");
+    const small = await vi.mocked(hyparquet.parquetMetadataAsync)({} as never);
+    vi.mocked(hyparquet.parquetMetadataAsync).mockResolvedValueOnce({ ...small, num_rows: 25_000n } as never);
     render(<ParquetRenderer contentUrl="/content/orders.parquet" />);
-    await screen.findByText("Row group 1 of 2");
-    fireEvent.click(screen.getByRole("button", { name: "Next row group" }));
-    await screen.findByText("Row group 2 of 2");
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Open row/ })).toHaveLength(1));
-    expect(reads[reads.length - 1]).toEqual({ rowStart: 2, rowEnd: 3 });
-    expect(screen.getByRole("button", { name: "Next row group" })).toBeDisabled();
+    await screen.findByText("1 to 200");
+    expect(reads).toEqual([{ rowStart: 0, rowEnd: 200 }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next rows" }));
+    await screen.findByText("201 to 400");
+    expect(reads[1]).toEqual({ rowStart: 200, rowEnd: 400 });
+
+    fireEvent.change(screen.getByLabelText("Find in all rows"), { target: { value: "25004" } });
+    await screen.findByText("1 of 25,000 rows matches");
+    expect(reads.slice(2)).toEqual([{ rowStart: 400, rowEnd: 10_400 }, { rowStart: 10_400, rowEnd: 20_400 }, { rowStart: 20_400, rowEnd: 25_000 }]);
+    expect(screen.getByRole("button", { name: "Open row 25000" })).toBeInTheDocument();
   });
 
   it("says why a file cannot be read, and still offers the download", async () => {
     const hyparquet = await import("hyparquet");
     vi.mocked(hyparquet.parquetMetadataAsync).mockRejectedValueOnce(new Error("parquet file invalid"));
     render(<ParquetRenderer contentUrl="/content/bad.parquet" />);
-    expect(await screen.findByText(/could not be read: parquet file invalid/)).toBeInTheDocument();
+    expect(await screen.findByText("This Parquet file could not be read")).toBeInTheDocument();
+    expect(screen.getByText(/parquet file invalid/, { ignore: false })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Download/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Open row/ })).toHaveLength(3));
   });
 });

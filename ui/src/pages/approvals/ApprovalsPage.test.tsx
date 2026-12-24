@@ -188,7 +188,7 @@ describe("ApprovalsPage", () => {
     renderWithQuery(<ApprovalsPage onNavigate={vi.fn()} />);
     await screen.findByTestId("approval-apr_1");
     expect(screen.getByTestId("approvals-total")).toHaveTextContent("51 requests");
-    expect(screen.getByText(/Showing 1/)).toHaveTextContent("Showing 1–25 of 51");
+    expect(screen.getByText(/^1.25 of/)).toHaveTextContent("1–25 of 51");
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await screen.findByTestId("approval-apr_26");
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
@@ -200,7 +200,7 @@ describe("ApprovalsPage", () => {
     await screen.findByTestId("approval-apr_26");
     total = 50;
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+    expect(await screen.findByText(/^26.50 of 50$/)).toBeInTheDocument();
     expect(await screen.findByTestId("approval-apr_50")).toBeInTheDocument();
 
     // Another filter starts at its first page.

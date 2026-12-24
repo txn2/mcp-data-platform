@@ -39,8 +39,13 @@ for (const size of SIZES) {
       await openDeck(page);
       const row = page.getByTestId("content-controls");
       await expect(row.getByRole("button", { name: "Present" })).toBeVisible();
-      await expect(row.getByRole("button", { name: "Overview" })).toBeVisible();
       await expect(row.getByRole("button", { name: "Export PDF" })).toBeVisible();
+
+      // Moving between slides belongs to the deck, so it is in a row on the frame.
+      const slides = page.getByRole("group", { name: "Slides" });
+      for (const name of ["Previous slide", "Next slide", "All slides"]) {
+        await expect(slides.getByRole("button", { name })).toBeVisible();
+      }
 
       // Same row: the toggle and the controls overlap vertically, and the
       // controls sit to the right of the picker.

@@ -31,7 +31,7 @@ export function ThreadSlideOver({ threadId, onClose, onNavigate }: Props) {
               onNavigate(meta.route!);
               onClose();
             }}
-            className="w-full justify-start text-xs text-muted-foreground"
+            className="w-full justify-start text-link"
           >
             <ExternalLink />
             Go to {meta.label.toLowerCase()}

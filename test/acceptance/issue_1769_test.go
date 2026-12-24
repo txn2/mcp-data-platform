@@ -12,7 +12,7 @@ import (
 // Issue #1769: a deck's controls share the row its page already has, the frame
 // fills the page, and the served runtime's overview and print view are offered
 // as controls. What is held here, through the surface an agent and a reader
-// actually meet: the presentations page an agent is pointed at names Overview
+// actually meet: the presentations page an agent is pointed at names All slides
 // and Export PDF and no longer says the print mode is out of reach; and the
 // share page of a deck carries, in its header, the slot the viewer bundle
 // renders those controls into, before the info toggle, and no longer sizes the
@@ -31,15 +31,15 @@ import (
 
 const issue1769Purpose = "Acceptance for #1769: proving the presentations page and the share page carry the deck's overview and PDF export."
 
-// TestIssue1769_ThePageNamesOverviewAndExportPDF: an agent asked for a deck
-// reads that the portal offers the overview and a PDF export, and is no longer
+// TestIssue1769_ThePageNamesAllSlidesAndExportPDF: an agent asked for a deck
+// reads that the portal offers every slide at once and a PDF export, and is no longer
 // told the print mode is unreachable.
-func TestIssue1769_ThePageNamesOverviewAndExportPDF(t *testing.T) {
+func TestIssue1769_ThePageNamesAllSlidesAndExportPDF(t *testing.T) {
 	c := connect(t)
 	body := issue1767Page(t, c)
 	// Since #1983 the platform prints the PDF itself, so the page describes a
 	// download of one page per slide rather than the browser's Save as PDF.
-	for _, want := range []string{"**Overview**", "**Export PDF**", "one page per slide"} {
+	for _, want := range []string{"**All slides**", "**Export PDF**", "one page per slide"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not say %q", want)
 		}
@@ -53,7 +53,7 @@ func TestIssue1769_ThePageNamesOverviewAndExportPDF(t *testing.T) {
 
 // TestIssue1769_TheSharePageCarriesTheControlSlotInItsHeader: the page a
 // reader holding a public link is served has, in its header and before the
-// info toggle, the slot the viewer renders Present, Overview and Export PDF
+// info toggle, the slot the viewer renders Present, All slides and Export PDF
 // into, and the frame is no longer floored at a fraction of the viewport.
 func TestIssue1769_TheSharePageCarriesTheControlSlotInItsHeader(t *testing.T) {
 	c := connect(t)

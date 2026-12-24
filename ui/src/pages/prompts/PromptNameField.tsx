@@ -25,7 +25,7 @@ export function PromptNameField({ value, onChange, serverError }: PromptNameFiel
       id="prompt-name"
       label="Name"
       hint={
-        <p className={cn("text-[11px]", error ? "text-destructive" : "text-muted-foreground")}>
+        <p className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>
           {error ?? NAME_HELP}
         </p>
       }

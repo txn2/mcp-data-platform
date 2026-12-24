@@ -5,7 +5,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 
 // A Radix listbox item cannot carry an empty value, but "" is how every facet
 // here says "no filter". The unfiltered choice travels under this sentinel and
@@ -54,7 +53,7 @@ export function FilterSelect({
         size="sm"
         aria-label={label}
         title={title}
-        className={cn("text-xs", className)}
+        className={className}
       >
         <SelectValue />
       </SelectTrigger>

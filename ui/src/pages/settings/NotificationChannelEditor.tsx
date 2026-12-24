@@ -254,7 +254,7 @@ function SaveError({ message }: { message: string | null }) {
 function TestResultLine({ result }: { result: TestOutcome | null }) {
   if (!result) return null;
   const tone = result.ok
-    ? "flex items-start gap-1 text-sm text-emerald-600 dark:text-emerald-500"
+    ? "flex items-start gap-1 text-sm text-ok"
     : "flex items-start gap-1 text-sm text-destructive";
   const Icon = result.ok ? CheckCircle2 : AlertTriangle;
   return (

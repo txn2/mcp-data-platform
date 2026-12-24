@@ -1,8 +1,35 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useIsFavorite, useSetFavorite, type LibraryKind } from "@/api/portal/hooks/library";
 import { cn } from "@/lib/utils";
+
+/** Whether an item is one of the reader's favorites, and what changes it. */
+function useStar(kind: LibraryKind, id: string, given?: boolean) {
+  const listed = useIsFavorite(kind, id, given === undefined);
+  const known = given ?? listed;
+  // A click holds its result until what the listing reports changes.
+  const [clicked, setClicked] = useState<{ from: boolean; on: boolean } | null>(null);
+  const starred = clicked && clicked.from === known ? clicked.on : known;
+  const setFavorite = useSetFavorite();
+  return {
+    starred,
+    busy: setFavorite.isPending,
+    label: starred ? "Remove from favorites" : "Add to favorites",
+    icon: <Star aria-hidden className={cn("size-4", starred && "fill-warn text-warn")} />,
+    change: () => {
+      setClicked({ from: known, on: !starred });
+      setFavorite.mutate({ kind, id, on: !starred }, { onError: () => setClicked(null) });
+    },
+  };
+}
+
+/** StarItem is the star as an item of a menu. */
+export function StarItem({ kind, id }: { kind: LibraryKind; id: string }) {
+  const { icon, label, busy, change } = useStar(kind, id);
+  return <DropdownMenuItem onSelect={change} disabled={busy}>{icon}{label}</DropdownMenuItem>;
+}
 
 /**
  * StarButton adds an asset or collection to the reader's favorites (#2504),
@@ -27,25 +54,13 @@ export function StarButton({
   className?: string;
   starred?: boolean;
 }) {
-  const listed = useIsFavorite(kind, id, given === undefined);
-  const known = given ?? listed;
-  // A click holds its result until what the listing reports changes.
-  const [clicked, setClicked] = useState<{ from: boolean; on: boolean } | null>(null);
-  const starred = clicked && clicked.from === known ? clicked.on : known;
-  const setFavorite = useSetFavorite();
-  const label = starred ? "Remove from favorites" : "Add to favorites";
-  const icon = (
-    <Star
-      aria-hidden
-      className={cn("size-4", starred && "fill-amber-500 text-amber-600")}
-    />
-  );
+  const { starred, label, icon, busy, change } = useStar(kind, id, given);
+  const word = starred ? "Starred" : "Star";
   const toggle = (e: React.MouseEvent) => {
     // A star on a card sits inside the card's own link.
     e.preventDefault();
     e.stopPropagation();
-    setClicked({ from: known, on: !starred });
-    setFavorite.mutate({ kind, id, on: !starred }, { onError: () => setClicked(null) });
+    change();
   };
   if (variant === "icon") {
     return (
@@ -54,7 +69,7 @@ export function StarButton({
         aria-label={label}
         aria-pressed={starred}
         title={label}
-        disabled={setFavorite.isPending}
+        disabled={busy}
         onClick={toggle}
         className={cn(
           "flex size-9 items-center justify-center rounded-full border bg-background/90 shadow-sm transition-colors hover:bg-accent",
@@ -71,13 +86,13 @@ export function StarButton({
       variant="outline"
       size="sm"
       aria-pressed={starred}
-      aria-label={label}
-      disabled={setFavorite.isPending}
+      aria-label={`${word}. ${label}`}
+      disabled={busy}
       onClick={toggle}
       className={className}
     >
       {icon}
-      {starred ? "Starred" : "Star"}
+      {word}
     </Button>
   );
 }

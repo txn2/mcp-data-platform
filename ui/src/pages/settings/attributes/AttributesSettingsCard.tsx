@@ -100,7 +100,7 @@ function GroupSection({ group: g, isReadOnly, onOpen, onDeleted }: GroupSectionP
         <h3 id={`group-${g.key}`} className="text-[15px] font-semibold">
           {g.label}
         </h3>
-        {g.on_every_project && <Badge variant="info">On every project</Badge>}
+        {g.on_every_project && <Badge variant="secondary">On every project</Badge>}
         {!isReadOnly && (
           <span className="flex flex-wrap gap-1 sm:ml-auto">
             <Button size="sm" variant="outline" onClick={() => onOpen({ what: "attribute", group: g })}>

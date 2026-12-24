@@ -22,7 +22,7 @@ export async function openShareDialog(page: Page): Promise<void> {
 export async function openShareDialogAccessMenu(page: Page): Promise<void> {
   await openShareDialog(page);
   await page.getByRole("button", { name: /^General access:/ }).click();
-  await page.getByRole("menuitem", { name: /Only people added/ }).waitFor();
+  await page.getByRole("menuitemradio", { name: /Only people added/ }).waitFor();
   await page.waitForTimeout(300);
 }
 
@@ -87,40 +87,41 @@ export async function openAssetVersionPicker(page: Page): Promise<void> {
 
 /**
  * openShareDialogPublicLink shows the Share view of an asset whose general
- * link anyone can open: the warning-tinted mode, the forwarded sentence, the
- * date the link stops working and Copy link promoted (#2291).
+ * link anyone can open: what is asked first, what the link does, and the date
+ * it stops working (#2291).
  */
 export async function openShareDialogPublicLink(page: Page): Promise<void> {
   await openShareDialog(page);
   await page.getByRole("button", { name: /^General access:/ }).click();
-  await page.getByRole("menuitem", { name: /Anyone with the link/ }).click();
-  await page.getByText("No sign-in needed. Anyone it’s forwarded to can open it too.").waitFor();
+  await page.getByRole("menuitemradio", { name: /Anyone with the link/ }).click();
+  await page.getByRole("dialog", { name: "Let anyone with the link open this?" }).getByRole("button", { name: "Turn on" }).click();
+  await page.getByText("No sign-in. Anyone the link is forwarded to can open it.").waitFor();
   await page.waitForTimeout(300);
 }
 
 /**
  * openShareDialogWithRecipient searches for a person and a guest and adds
- * both, the Adding people state: the chips, the guest note, Send an email and
- * the message box (#2291).
+ * both, the Adding people state: who was chosen, what a guest can do, Tell them
+ * and the message (#2291).
  */
 export async function openShareDialogWithRecipient(page: Page): Promise<void> {
   await openShareDialog(page);
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Add people or groups" }).fill("sarah");
-  await page.getByRole("option", { name: /Sarah Chen/ }).click();
-  await dialog.getByRole("combobox", { name: "Add more" }).fill("lee@partner.example");
+  await dialog.getByRole("combobox", { name: "People, personas or an email address" }).fill("emily");
+  await page.getByRole("option", { name: /Emily Watson/ }).click();
+  await dialog.getByRole("combobox", { name: "People, personas or an email address" }).fill("lee@partner.example");
   await page.getByRole("option", { name: /lee@partner\.example/ }).click();
-  await dialog.getByPlaceholder("Add a message (optional)").fill("The Q3 numbers you asked about.");
+  await dialog.getByLabel("Message").fill("The Q3 numbers you asked about.");
   await page.waitForTimeout(300);
 }
 
 /**
  * openShareDialogSearching types two letters into the Share view's box, the
- * state that lists the matching groups and people (#2291).
+ * state that lists the matching personas and people (#2291).
  */
 export async function openShareDialogSearching(page: Page): Promise<void> {
   await openShareDialog(page);
-  await page.getByRole("dialog").getByRole("combobox", { name: "Add people or groups" }).fill("da");
+  await page.getByRole("dialog").getByRole("combobox", { name: "People, personas or an email address" }).fill("da");
   await page.getByRole("listbox").waitFor();
   await page.waitForTimeout(400);
 }
@@ -134,10 +135,10 @@ export async function openFeedbackMentionComposer(page: Page): Promise<void> {
   const btn = page.getByRole("main").getByRole("button", { name: /Feedback/ }).first();
   if (!(await btn.isVisible())) return;
   await btn.click();
-  const newBtn = page.getByRole("button", { name: "New", exact: true });
+  const newBtn = page.getByRole("button", { name: "Add", exact: true });
   if (!(await newBtn.isVisible())) return;
   await newBtn.click();
-  await page.getByPlaceholder("Describe your feedback").fill("cc @marcus");
+  await page.getByPlaceholder("Write your feedback").fill("cc @marcus");
   await page.waitForTimeout(500);
 }
 

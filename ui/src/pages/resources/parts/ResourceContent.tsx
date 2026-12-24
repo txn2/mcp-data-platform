@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
-import { FileWarning } from "lucide-react";
 import { ContentRenderer } from "@/components/renderers/ContentRenderer";
 import {
   resolveRenderer,
@@ -15,15 +14,14 @@ import {
   isEditableContent,
 } from "@/components/renderers/registry";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   SaveControls,
   ViewModeToggle,
 } from "@/components/assetviewer/contentControls";
+import { FileNotLoaded, TooLargeToShow, ViewerIn } from "@/components/ui/viewer";
 import type { ViewMode } from "@/components/assetviewer/types";
 import { resourceFetchRaw, BASE_URL } from "@/api/resources/client";
 import { useReplaceContent } from "@/api/resources/hooks";
-import { formatBytes } from "@/lib/format";
 import type { Resource } from "@/api/resources/types";
 
 const SourceEditor = lazy(() =>
@@ -276,16 +274,18 @@ export function ResourceContent({
   const canEditSource = editableHere(resource, canModify, tooLarge);
 
   if (tooLarge) {
-    return <ResourceTooLarge sizeBytes={resource.size_bytes} />;
+    return (
+      <div data-testid="resource-content-too-large">
+        <TooLargeToShow size={resource.size_bytes} limit={entry.inlineLimit ?? 0} />
+      </div>
+    );
   }
   if (body.loading) {
     return <LoadingIndicator />;
   }
   if (body.error) {
     return (
-      <Alert variant="destructive">
-        <AlertDescription>{body.error}</AlertDescription>
-      </Alert>
+      <FileNotLoaded details={body.error} />
     );
   }
 
@@ -361,13 +361,15 @@ function ResourceBodyView({
     );
   }
   return (
-    <ContentRenderer
-      contentType={resource.mime_type}
-      content={draft.hasChanges ? draft.content : body.text}
-      fileName={resource.filename}
-      contentUrl={body.objectUrl || `${BASE_URL}/${resource.id}/content`}
-      sizeBytes={resource.size_bytes}
-    />
+    <ViewerIn download="place">
+      <ContentRenderer
+        contentType={resource.mime_type}
+        content={draft.hasChanges ? draft.content : body.text}
+        fileName={resource.filename}
+        contentUrl={body.objectUrl || `${BASE_URL}/${resource.id}/content`}
+        sizeBytes={resource.size_bytes}
+      />
+    </ViewerIn>
   );
 }
 
@@ -378,21 +380,5 @@ function SaveError({ error }: { error: unknown }) {
     <span className="text-xs text-destructive">
       {error instanceof Error ? error.message : "Save failed"}
     </span>
-  );
-}
-
-/** The size guard: a file past its family's inline cutoff is downloaded. */
-function ResourceTooLarge({ sizeBytes }: { sizeBytes: number }) {
-  return (
-    <div
-      data-testid="resource-content-too-large"
-      className="flex flex-col items-center gap-2 rounded-md border py-12 text-center text-sm text-muted-foreground"
-    >
-      <FileWarning aria-hidden className="size-8" />
-      <p>
-        This resource is {formatBytes(sizeBytes)}, past the inline preview
-        limit. Download it to view.
-      </p>
-    </div>
   );
 }

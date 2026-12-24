@@ -1,200 +1,128 @@
-import { useId } from "react";
-import { ArrowLeft, MoreHorizontal, Quote, Trash2, X } from "lucide-react";
-import type { Thread, ThreadVisibility } from "@/api/portal/types";
-import type { PanelSheetState } from "@/components/layout/PageArea";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { SheetSizeButton } from "../SheetControls";
-import { ThreadKindBadge, ThreadStatusBadge, ThreadVisibilityBadge, VisibilityChoice } from "../ThreadBadges";
+import { BookOpen, CircleCheck, Flag, Globe, Link, Lock, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { useUpdateThread } from "@/api/portal/hooks";
+import type { Thread } from "@/api/portal/types";
+import { ActionMenu, type Action } from "@/components/ui/action-menu";
+import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
-import { formatRelative } from "../meta";
+import { whyNot } from "@/lib/discussion";
+import { useCopy } from "@/lib/useCopy";
+import { ThreadStatusBadge } from "../ThreadBadges";
+import { ThreadHead, type PanelFrame } from "../ThreadHead";
+import { isClosed, KIND_LABEL } from "../meta";
 
-interface HeaderProps {
-  thread: Thread;
+interface HeaderProps extends PanelFrame {
+  /** Not there until it has loaded. */
+  thread?: Thread;
+  /** Whether the reader may change who sees it and what it needs. */
   mayModerate: boolean;
-  deleting: boolean;
+  /** Left out where the reader may not delete it. */
+  onDelete?: (() => void) | false;
   onBack: () => void;
-  onDelete: () => void;
-  /** statusControl replaces the status badge for a moderator (#2532). */
+  /** Takes the place of the status for whoever may change it (#2532). */
   statusControl?: React.ReactNode;
-  /** sheet makes the header the panel's one row on a narrow screen (#2705). */
-  sheet?: PanelSheetState | null;
-  onClose?: () => void;
+  onLearn?: (() => void) | false;
+  /** Asks whoever wrote it if it is fixed. */
+  ask?: { name: string; onAsk: () => void } | false;
+  /** How many messages a visitor would see. */
+  messages?: number;
 }
 
-// useVisibility is whether the reader is offered who sees the thread, and the
-// way to change it. Whoever moderates the thread changes who sees it; an
-// external person cannot (#2227).
-function useVisibility(thread: Thread, mayModerate: boolean) {
+/** The first row of a thread: the way back, what it is, where it stands, and everything else behind More. */
+export function ThreadHeader(props: HeaderProps) {
+  const { thread, onBack, statusControl, sheet, onClose } = props;
+  return (
+    <ThreadHead title={thread ? KIND_LABEL[thread.kind] : "Feedback"} onBack={onBack} sheet={sheet} onClose={onClose}>
+      {thread && (statusControl || <ThreadStatusBadge status={thread.status} className="pr-1" />)}
+      {thread && offersMore(props) && <More {...props} thread={thread} />}
+    </ThreadHead>
+  );
+}
+
+/** Someone who only reads gets no menu. */
+const offersMore = ({ mayModerate, onDelete, onLearn, ask }: HeaderProps) => mayModerate || Boolean(onDelete || onLearn || ask);
+
+const linkTo = (thread: Thread) => `${window.location.origin}${window.location.pathname}#thread-${thread.id}`;
+
+/** What can be done with a thread, in the order it is offered. */
+function actionsOf({ thread, mayModerate, onLearn, ask }: HeaderProps & { thread: Thread }, change: (next: Changes) => void, external: boolean, onCopy: () => void, onShow: () => void): Action[] {
+  const all: (Action | false | undefined)[] = [
+    onLearn && { id: "learn", label: "Send to Knowledge", hint: "So agents can use what was learned", icon: BookOpen, onSelect: onLearn },
+    ask && { id: "ask", label: "Ask if it is fixed", hint: `${ask.name} gets a message`, icon: CircleCheck, onSelect: ask.onAsk },
+    { id: "copy", label: "Copy link", icon: Link, onSelect: onCopy },
+    // An external person is not offered who sees it (#2227).
+    mayModerate && !external && visitors(thread, () => change({ visibility: "internal" }), onShow),
+    mayModerate && !isClosed(thread.status) && mustClose(thread, change),
+  ];
+  return all.filter((a): a is Action => Boolean(a));
+}
+
+type Changes = Partial<Pick<Thread, "visibility" | "requires_resolution">>;
+
+const visitors = (thread: Thread, onHide: () => void, onShow: () => void): Action =>
+  thread.visibility === "shared"
+    ? { id: "visitors", label: "Hide from visitors", hint: "Only people here with access will see it", icon: Lock, onSelect: onHide }
+    : { id: "visitors", label: "Let visitors see it", hint: "Anyone with a link to this item", icon: Globe, onSelect: onShow };
+
+const mustClose = ({ requires_resolution: must }: Thread, change: (next: Changes) => void): Action => ({
+  id: "must",
+  label: must ? "It does not have to be closed" : "It must be closed",
+  hint: must ? "Takes it out of the owner’s Inbox" : "Keeps it in the owner’s Inbox until it is",
+  icon: Flag,
+  onSelect: () => change({ requires_resolution: !must }),
+});
+
+function More(props: HeaderProps & { thread: Thread }) {
+  const { thread, onDelete, messages = 1 } = props;
   const update = useUpdateThread();
   const { external } = usePortalAccess();
-  return {
-    offered: mayModerate && !external,
-    pending: update.isPending,
-    set: (visibility: ThreadVisibility) => update.mutate({ id: thread.id, visibility }),
-  };
-}
-
-// ThreadHeader is the way back out, what the thread is, and, for a moderator,
-// the way to remove it. Beside the page the Internal / Shared choice has a row
-// of its own so the header fits the 448px drawer (#2580); on a phone's sheet
-// the header is one row and both move into More (#2705).
-export function ThreadHeader(props: HeaderProps) {
-  return props.sheet ? <SheetThreadRow {...props} sheet={props.sheet} /> : <ColumnThreadHeader {...props} />;
-}
-
-// ThreadIdentity is the way back, the thread's kind, its status and, to whom
-// visibility is not offered, who sees it.
-function ThreadIdentity({ thread, onBack, statusControl, showVisibility }: {
-  thread: Thread;
-  onBack: () => void;
-  statusControl?: React.ReactNode;
-  showVisibility: boolean;
-}) {
+  const link = useCopy();
+  const [showing, setShowing] = useState(false);
+  const change = (next: Changes, onSuccess?: () => void) => update.mutate({ id: thread.id, ...next }, { onSuccess });
+  const actions = actionsOf(props, change, external, () => link.copy(linkTo(thread)), () => setShowing(true));
   return (
     <>
-      <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label="Back to list">
-        <ArrowLeft />
-      </Button>
-      <ThreadKindBadge kind={thread.kind} />
-      {statusControl ?? <ThreadStatusBadge status={thread.status} />}
-      {showVisibility && <ThreadVisibilityBadge visibility={thread.visibility} />}
+      <span role="status" className="text-xs whitespace-nowrap text-muted-foreground empty:hidden">{said(link.copied, update.isError)}</span>
+      <ActionMenu label="More for this thread" groups={[actions]} destructive={onDelete ? [{ id: "delete", label: "Delete", icon: Trash2, onSelect: onDelete }] : undefined} />
+      {showing && (
+        <LetVisitorsSee
+          messages={messages}
+          busy={update.isPending}
+          failure={update.isError && `It was not changed: ${whyNot(update.error)}`}
+          onClose={() => setShowing(false)}
+          onYes={() => change({ visibility: "shared" }, () => setShowing(false))}
+        />
+      )}
     </>
   );
 }
 
-function SheetThreadRow({ thread, mayModerate, deleting, onBack, onDelete, statusControl, sheet, onClose }: HeaderProps & { sheet: PanelSheetState }) {
-  const visibility = useVisibility(thread, mayModerate);
+/** Asked first, since visitors read everything said so far, and who said it. */
+function LetVisitorsSee({ messages, busy, failure, onClose, onYes }: { messages: number; busy: boolean; failure: React.ReactNode; onClose: () => void; onYes: () => void }) {
   return (
-    <div className="flex flex-none items-center gap-1 border-b px-1 pb-1.5" data-testid="thread-sheet-row">
-      <ThreadIdentity thread={thread} onBack={onBack} statusControl={statusControl} showVisibility={!visibility.offered} />
-      <div className="ml-auto flex items-center">
-        {mayModerate && (
-          <MoreMenu
-            visibility={visibility.offered ? (thread.visibility ?? "internal") : undefined}
-            busy={visibility.pending || deleting}
-            onVisibility={visibility.set}
-            onDelete={onDelete}
-          />
-        )}
-        <SheetSizeButton sheet={sheet} />
-        {onClose && (
-          <Button type="button" variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close feedback">
-            <X />
-          </Button>
-        )}
-      </div>
-    </div>
+    <Sheet
+      open
+      kind="small"
+      title="Let visitors see this conversation?"
+      dirty={false}
+      busy={busy}
+      onClose={onClose}
+      failure={failure}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="button" busy={busy && "Saving…"} onClick={onYes}>Let visitors see it</Button>
+        </>
+      }
+    >
+      <p>Anyone with a link to this item can read {messages > 1 ? `all ${messages} messages` : "it"}, with the names of the people who wrote them.</p>
+    </Sheet>
   );
 }
 
-function ColumnThreadHeader({ thread, mayModerate, deleting, onBack, onDelete, statusControl }: HeaderProps) {
-  const visibility = useVisibility(thread, mayModerate);
-  const labelId = useId();
-  return (
-    <div className="border-b p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <ThreadIdentity thread={thread} onBack={onBack} statusControl={statusControl} showVisibility={!visibility.offered} />
-        {mayModerate && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onDelete}
-            disabled={deleting}
-            className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive"
-            aria-label="Delete thread"
-            title="Delete"
-          >
-            <Trash2 />
-          </Button>
-        )}
-      </div>
-      {visibility.offered && (
-        <div className="mt-2 flex items-center gap-3 pl-10">
-          <span id={labelId} className="text-xs text-muted-foreground">
-            Visibility
-          </span>
-          <VisibilityChoice
-            labelledBy={labelId}
-            value={thread.visibility ?? "internal"}
-            disabled={visibility.pending}
-            onChange={visibility.set}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-// MoreMenu holds what a moderator does to a thread on a narrow screen, where
-// the row has room for neither (#2705): who sees it, and deleting it.
-function MoreMenu({
-  visibility,
-  busy,
-  onVisibility,
-  onDelete,
-}: {
-  /** visibility is offered when set: an external moderator is not offered it. */
-  visibility?: ThreadVisibility;
-  busy: boolean;
-  onVisibility: (v: ThreadVisibility) => void;
-  onDelete: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="More for this thread" title="More">
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {visibility && (
-          <>
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Visibility</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={visibility} onValueChange={(v) => onVisibility(v as ThreadVisibility)}>
-              <DropdownMenuRadioItem value="internal" disabled={busy}>Internal</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="shared" disabled={busy}>Shared</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
-          <Trash2 /> Delete thread
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-// ThreadSubject is what the thread is about: who opened it and when, and the
-// passage it was anchored to if it was raised against one. A thread opened
-// before #2513 keeps its stored title as a heading; a newer one has none and
-// is read from its first message, the first entry of the timeline below.
-export function ThreadSubject({ thread }: { thread: Thread }) {
-  return (
-    <div className="border-b p-3">
-      {thread.title && <h3 className="text-sm font-semibold">{thread.title}</h3>}
-      <p className="text-xs text-muted-foreground">
-        {thread.author_email} · {formatRelative(thread.created_at)}
-        {thread.target_version ? ` · on v${thread.target_version}` : ""}
-        {thread.requires_resolution ? " · needs resolution" : ""}
-      </p>
-      {thread.anchor?.type === "text_quote" && (
-        <p className="mt-1 flex items-start gap-1 rounded border-l-2 border-primary/40 bg-muted/40 px-2 py-1 text-xs italic text-muted-foreground">
-          <Quote className="mt-0.5 h-3 w-3 shrink-0" />
-          <span className="min-w-0 truncate">{thread.anchor.exact}</span>
-        </p>
-      )}
-    </div>
-  );
+function said(copied: string, failed: boolean): string {
+  if (failed) return "Not changed";
+  if (copied === "yes") return "Link copied";
+  return copied === "no" ? "Not copied" : "";
 }

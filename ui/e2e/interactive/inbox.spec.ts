@@ -41,16 +41,16 @@ async function innerScrollers(page: Page): Promise<string[]> {
 }
 
 test.describe("The section is the Inbox", () => {
-  test("the sidebar and the header both name it", async ({ page }) => {
+  test("the bar and the page both name it", async ({ page }) => {
     await openInbox(page);
-    await expect(page.locator("nav").getByText("Inbox", { exact: true })).toBeVisible();
-    await expect(page.getByRole("banner").getByText("Inbox")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByText("Inbox", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
   });
 
   test("no portal surface still calls it Feedback", async ({ page }) => {
     await openInbox(page);
-    await expect(page.locator("nav").getByText("Feedback", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("banner").getByText("Feedback", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByText("Feedback", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Feedback", level: 1 })).toHaveCount(0);
   });
 });
 
@@ -80,7 +80,7 @@ test.describe("Everything the reader was told is in it", () => {
     await expect(page.getByText("Recent notifications")).toHaveCount(0);
     // The preferences stay -- they are a setting, and choose only email.
     await expect(page.getByText(/Everything you are told/)).toBeVisible();
-    await expect(page.getByText(/which kinds are also emailed/)).toBeVisible();
+    await expect(page.getByText(/These choose which kinds are also emailed/)).toBeVisible();
   });
 });
 

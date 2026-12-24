@@ -85,6 +85,7 @@ internal/admin/connoauthapi -> internal/httpjson
 internal/admin/connoauthapi -> internal/logsan
 internal/admin/connoauthapi -> internal/mcpregister
 internal/admin/connoauthapi -> internal/outbound
+internal/admin/connoauthapi -> internal/pageframe
 internal/admin/connoauthapi -> internal/secretref
 internal/admin/connoauthapi -> pkg/authevents
 internal/admin/connoauthapi -> pkg/connoauth
@@ -293,6 +294,7 @@ internal/application/appidentity -> internal/approval
 internal/application/appidentity -> internal/endpoint/ephttp
 internal/application/appidentity -> internal/endpoint/eprun
 internal/application/appidentity -> internal/logsan
+internal/application/appidentity -> internal/pageframe
 internal/application/appidentity -> internal/releasepolicy
 internal/application/appidentity -> pkg/oidcdiscovery
 internal/application/applisting -> internal/application
@@ -476,6 +478,7 @@ internal/dbobs -> internal/sqltables
 internal/dbobs -> pkg/observability
 internal/docread -> internal/xlsxread
 internal/docread -> pkg/contenttype
+internal/emailframe -> internal/pageframe
 internal/endpoint/epaddr -> internal/application
 internal/endpoint/epaddr -> internal/endpoint/epbinding
 internal/endpoint/epbinding -> internal/endpoint/epform
@@ -511,11 +514,13 @@ internal/endpoint/epform -> pkg/portal/shareguest
 internal/endpoint/epform -> pkg/resource
 internal/endpoint/epformcard -> internal/endpoint/epform
 internal/endpoint/epformcard -> internal/headless
+internal/endpoint/epformcard -> internal/pageframe
 internal/endpoint/epformpage -> internal/contentenc
 internal/endpoint/epformpage -> internal/endpoint/epbinding
 internal/endpoint/epformpage -> internal/endpoint/epform
 internal/endpoint/epformpage -> internal/endpoint/eprun
 internal/endpoint/epformpage -> internal/logsan
+internal/endpoint/epformpage -> internal/pageframe
 internal/endpoint/epformpage -> internal/portal/assetrefs
 internal/endpoint/epformpage -> internal/reqlog
 internal/endpoint/ephttp -> internal/botcheck
@@ -769,6 +774,7 @@ internal/httpserver -> pkg/toolkits/trino
 internal/httpserver/accessgate -> internal/buildinfo
 internal/httpserver/accessgate -> internal/httpserver/instanceheader
 internal/httpserver/accessgate -> internal/logsan
+internal/httpserver/accessgate -> internal/pageframe
 internal/httpserver/accessgate -> internal/portal/portaldomain
 internal/httpserver/accessgate -> internal/portal/portalperm
 internal/httpserver/accessgate -> internal/wirejson
@@ -1529,6 +1535,7 @@ internal/httpserver/thumbwire -> internal/site/sitetile/tilepage
 internal/httpserver/thumbwire -> pkg/platform
 internal/httpserver/thumbwire -> pkg/portal
 internal/httpserver/thumbwire -> pkg/resource
+internal/httpserver/unsubhttp -> internal/pageframe
 internal/httpserver/unsubhttp -> pkg/notification
 internal/httpserver/userkeyhttp -> internal/apikeyissue
 internal/httpserver/userkeyhttp -> internal/httpjson
@@ -1640,6 +1647,7 @@ internal/notification/notifypost -> pkg/notification
 internal/notification/notifyprefs -> pkg/notification
 internal/notification/notifyqueue -> internal/pglisten
 internal/notification/notifyqueue -> pkg/notification
+internal/notification/notifyrender -> internal/emailframe
 internal/notification/notifyrender -> pkg/notification
 internal/notification/notifyrender -> pkg/portal/mention
 internal/notification/notifysend -> internal/notification/notifyrender
@@ -3193,6 +3201,7 @@ internal/portal/producerapi -> internal/portal/access
 internal/portal/producerapi -> internal/portal/portaldomain
 internal/portal/producerapi -> internal/producedby
 internal/portal/producerapi -> pkg/resource
+internal/portal/publicviewer -> internal/pageframe
 internal/portal/publicviewer -> internal/portal/embedhosts
 internal/portal/reachapi -> internal/httpjson
 internal/portal/reachapi -> internal/portal/access
@@ -3445,12 +3454,12 @@ internal/site/sitegw -> internal/application
 internal/site/sitegw -> internal/application/appidentity
 internal/site/sitegw -> internal/contentenc
 internal/site/sitegw -> internal/endpoint/epform
-internal/site/sitegw -> internal/endpoint/epformpage
 internal/site/sitegw -> internal/endpoint/ephttp
 internal/site/sitegw -> internal/endpoint/eprun
 internal/site/sitegw -> internal/httpjson
 internal/site/sitegw -> internal/httpobs
 internal/site/sitegw -> internal/logsan
+internal/site/sitegw -> internal/pageframe
 internal/site/sitegw -> internal/platform/scriptsession
 internal/site/sitegw -> internal/portal/portaldomain
 internal/site/sitegw -> internal/reqlog
@@ -3973,6 +3982,7 @@ pkg/oauth -> internal/bgloop
 pkg/oauth -> internal/httpobs
 pkg/oauth -> internal/logsan
 pkg/oauth -> internal/outbound
+pkg/oauth -> internal/pageframe
 pkg/oauth -> internal/wirejson
 pkg/oauth -> pkg/oauth/signkey
 pkg/oauth -> pkg/observability
@@ -4225,6 +4235,7 @@ pkg/portal/mention -> internal/logsan
 pkg/portal/s3adapter -> internal/objectobs
 pkg/portal/s3adapter -> pkg/observability
 pkg/portal/shareaccess -> internal/personaname
+pkg/portal/shareguest -> internal/pageframe
 pkg/portal/shareguest -> internal/wirejson
 pkg/portal/threads -> internal/archivedwork
 pkg/portal/threads -> pkg/portal/knowledgepage

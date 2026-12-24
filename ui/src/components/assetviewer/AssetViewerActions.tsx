@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Share2, Trash2, Download, Copy, FolderKanban, FolderPlus, MoreHorizontal } from "lucide-react";
+import { Share2, Trash2, Download, Copy, FileCode, FolderKanban, FolderPlus, MoreHorizontal } from "lucide-react";
 import type { SharePermission } from "@/api/portal/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ interface AssetViewerActionsProps {
   sharePermission?: SharePermission;
   copyMutation?: MutationLike<string>;
   onDelete: () => void;
+  /** Downloads the file as it was saved, where Download gives an offline copy. */
+  onOriginal?: () => void;
   // onDownload is absent when there is nothing to download, and the action is
   // not offered. The persona's PDF export setting governs only the PDF
   // (#2257): downloading reads the same bytes viewing does.
@@ -90,6 +92,7 @@ function MoreMenuItems({
   copyMutation,
   onDelete,
   onDownload,
+  onOriginal,
   downloadProgress,
   onCopyToMyAssets,
   onAddToCollection,
@@ -109,6 +112,12 @@ function MoreMenuItems({
           <DropdownMenuItem onSelect={onDownload} disabled={!!downloadProgress}>
             <Download />
             Download
+          </DropdownMenuItem>
+        )}
+        {onOriginal && (
+          <DropdownMenuItem onSelect={onOriginal} disabled={!!downloadProgress}>
+            <FileCode />
+            Download original file
           </DropdownMenuItem>
         )}
         {onAddToCollection && (
@@ -155,6 +164,7 @@ function FullActions({
   copyMutation,
   onDelete,
   onDownload,
+  onOriginal,
   downloadProgress = null,
   onCopyToMyAssets,
   onShare,
@@ -178,7 +188,7 @@ function FullActions({
           Delete
         </Button>
       )}
-      {onDownload && <DownloadControl progress={downloadProgress} onClick={onDownload} />}
+      {onDownload && <DownloadControl progress={downloadProgress} onClick={onDownload} onOriginal={onOriginal} />}
       <AddToMenu onCollection={onAddToCollection} onProject={onAddToProject} />
       {copyMutation && (
         <Button

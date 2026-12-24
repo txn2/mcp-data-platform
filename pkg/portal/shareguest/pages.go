@@ -2,18 +2,19 @@ package shareguest
 
 import (
 	"context"
-	"embed"
-	"html/template"
+	_ "embed"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 //go:embed templates/landing.html
-var templateFS embed.FS
+var landingCard string
 
-var landingTemplate = template.Must(template.ParseFS(templateFS, "templates/landing.html"))
+var landingFrame = pageframe.New(landingCard)
 
 // Brand is the chrome the landing pages render with, mirroring the public
 // viewer's header so a denial reads as the same product as an admission.
@@ -95,7 +96,7 @@ func (s *Service) Deny(w http.ResponseWriter, r *http.Request, d Denial) {
 	w.Header().Set("Content-Security-Policy", landingCSP(s.brand.ImageSources))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(d.Status)
-	_ = landingTemplate.Execute(w, data)
+	_ = landingFrame.Execute(w, s.landingPage(data))
 }
 
 // isHTMLNavigation reports whether the request is a top-level browser
@@ -105,37 +106,51 @@ func isHTMLNavigation(r *http.Request) bool {
 		strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
-// landingData assembles the template context for one denial.
-func (s *Service) landingData(r *http.Request, d Denial) map[string]any {
-	data := map[string]any{
-		"BrandName":           s.brandName(),
-		"BrandLogoHTML":       template.HTML(s.brand.LogoHTML), // #nosec G203 -- operator-provided logo markup from config, not user input
-		"BrandURL":            s.brand.URL,
-		"ImplementorName":     s.brand.ImplementorName,
-		"ImplementorLogoHTML": template.HTML(s.brand.ImplementorLogoHTML), // #nosec G203 -- operator-provided logo markup from config
-		"ImplementorURL":      s.brand.ImplementorURL,
-		"Title":               "This item was shared privately",
-		"Message":             d.Message,
+// landingView is what the landing card shows. An empty field is left out.
+type landingView struct {
+	Title, Message, LinkNotice             string
+	SignInURL, SignOutURL, RequestLinkPath string
+	OptOutNotice, ResubscribePath          string
+}
+
+// landingPage puts one denial's card in the deployment's frame.
+func (s *Service) landingPage(v landingView) pageframe.Page {
+	return pageframe.Page{
+		Title: v.Title + " - " + s.brandName(),
+		Brand: pageframe.Brand{
+			Name:      s.brandName(),
+			URL:       s.brand.URL,
+			Logo:      pageframe.Markup(s.brand.LogoHTML),
+			RunBy:     s.brand.ImplementorName,
+			RunByURL:  s.brand.ImplementorURL,
+			RunByLogo: pageframe.Markup(s.brand.ImplementorLogoHTML),
+		},
+		Body: v,
 	}
+}
+
+// landingData assembles the card for one denial.
+func (s *Service) landingData(r *http.Request, d Denial) landingView {
+	data := landingView{Title: "This item was shared privately", Message: d.Message}
 	viewPath := "/portal/view/" + url.PathEscape(d.Token)
 	switch {
 	case d.Status == http.StatusGone:
-		data["Title"] = "This link is no longer available"
+		data.Title = "This link is no longer available"
 	case d.SignedInEmail != "":
-		data["Title"] = "This link was shared with someone else"
-		data["Message"] = "It is restricted to the person it was shared with, and you are signed in as " +
+		data.Title = "This link was shared with someone else"
+		data.Message = "It is restricted to the person it was shared with, and you are signed in as " +
 			d.SignedInEmail + ". Ask the sender to share it with you, or switch accounts."
-		data["SignOutURL"] = "/portal/auth/logout"
+		data.SignOutURL = "/portal/auth/logout"
 	default:
-		data["Message"] = "Sign in to view it with the access you were given."
-		data["SignInURL"] = "/portal/auth/login?return_to=" + url.QueryEscape(viewPath)
+		data.Message = "Sign in to view it with the access you were given."
+		data.SignInURL = "/portal/auth/login?return_to=" + url.QueryEscape(viewPath)
 		if d.RecipientEmail != "" && s.linksEnabled() {
-			data["RequestLinkPath"] = viewPath + "/request-link"
+			data.RequestLinkPath = viewPath + "/request-link"
 		}
 		if r.URL.Query().Get(linkStatusParam) == linkStatusInvalid {
-			data["LinkNotice"] = "That one-time link was already used or has expired."
+			data.LinkNotice = "That one-time link was already used or has expired."
 		}
-		s.applyOptOutState(r.Context(), d, viewPath, data)
+		s.applyOptOutState(r.Context(), d, viewPath, &data)
 	}
 	return data
 }
@@ -147,13 +162,13 @@ func (s *Service) landingData(r *http.Request, d Denial) map[string]any {
 // no path back in short of asking the sharer. The copy stays third-person
 // (like the one-time-link hint) because the page cannot know the viewer is
 // the recipient, and it never displays the address itself.
-func (s *Service) applyOptOutState(ctx context.Context, d Denial, viewPath string, data map[string]any) {
+func (s *Service) applyOptOutState(ctx context.Context, d Denial, viewPath string, data *landingView) {
 	if d.RecipientEmail == "" || !s.optedOut(ctx, d.RecipientEmail) {
 		return
 	}
-	data["OptOutNotice"] = "The address this item was shared with has opted out of notification emails from this portal."
+	data.OptOutNotice = "The address this item was shared with has opted out of notification emails from this portal."
 	if s.resubscribe != nil {
-		data["ResubscribePath"] = viewPath + "/resubscribe"
+		data.ResubscribePath = viewPath + "/resubscribe"
 	}
 }
 

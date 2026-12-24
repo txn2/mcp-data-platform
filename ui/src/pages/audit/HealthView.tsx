@@ -19,8 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Server } from "lucide-react";
 
-const CPU_COLOR = "hsl(199, 89%, 48%)";
-const MEM_COLOR = "hsl(262, 83%, 62%)";
 
 function bytesAxis(bytes: number): string {
   const mib = bytes / (1024 * 1024);
@@ -76,7 +74,7 @@ function StatBlock({
 }) {
   return (
     <div>
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className="mt-1.5 flex items-baseline gap-1">
         <span className="tabular-nums text-2xl font-semibold" style={accent ? { color: accent } : undefined}>
           {parts.value}
@@ -137,7 +135,7 @@ function NodeRow({
         </div>
 
         {/* Metrics spread across the full width below the name. */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]">
           <StatBlock label="Uptime" parts={fmtUptime(node.uptime)} accent={restarted ? AMBER : undefined} />
           <StatBlock label="CPU" parts={fmtCores(node.cpu)} />
           <StatBlock label="Memory" parts={fmtBytes(node.rss)} />
@@ -149,16 +147,16 @@ function NodeRow({
         {/* CPU and memory trend charts for this node. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="rounded-lg border bg-background/40 p-3">
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               CPU (cores)
             </p>
-            <TrendArea data={cpuSeries} color={CPU_COLOR} format={(v) => v.toFixed(2)} />
+            <TrendArea data={cpuSeries} title="CPU cores" format={(v) => v.toFixed(2)} />
           </div>
           <div className="rounded-lg border bg-background/40 p-3">
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Memory (RSS)
             </p>
-            <TrendArea data={memSeries} color={MEM_COLOR} format={bytesAxis} />
+            <TrendArea data={memSeries} title="Memory" format={bytesAxis} />
           </div>
         </div>
       </div>

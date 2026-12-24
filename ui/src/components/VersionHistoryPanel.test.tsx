@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { VersionHistoryPanel } from "./VersionHistoryPanel";
 import type { AssetVersion } from "@/api/portal/types";
+import { renderWithQuery } from "@/test/applicationHarness";
+import { useToastState } from "@/lib/toast";
 
 afterEach(cleanup);
 
@@ -30,7 +32,69 @@ describe("VersionHistoryPanel", () => {
         isLoading={false}
       />,
     );
-    expect(screen.getByTestId("version-incomplete-2")).toHaveTextContent("Incomplete: truncated at 250 pages");
+    expect(screen.getByTestId("version-incomplete-2")).toHaveTextContent("The export that made it stopped at its page limit of 250, so only part was kept. It can be opened but not compared.");
     expect(screen.queryByTestId("version-incomplete-1")).not.toBeInTheDocument();
+  });
+
+  const list = (n: number) => Array.from({ length: n }, (_, i) => version(n - i));
+  const target = { assetId: "a1", assetName: "sales.csv", contentType: "text/csv" };
+
+  it("says so when the versions cannot be read, and when there is only one", () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(<VersionHistoryPanel versions={[]} currentVersion={1} isLoading={false} failed onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("The versions could not be loadedTry again in a moment.The asset itself is fine.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalled();
+    rerender(<VersionHistoryPanel versions={list(1)} currentVersion={1} isLoading={false} compare={target} />);
+    expect(screen.getByText(/Nothing has been changed yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compare" })).not.toBeInTheDocument();
+  });
+
+  it("shows ten and then the rest, with the cursor on the first new one", async () => {
+    render(<VersionHistoryPanel versions={list(75)} currentVersion={75} isLoading={false} compare={target} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "Show 50 more of 65" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(60);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open version 65" })).toHaveFocus());
+  });
+
+  it("finds a version by its number first", () => {
+    render(<VersionHistoryPanel versions={list(75)} currentVersion={75} isLoading={false} compare={target} />);
+    const find = screen.getByRole("searchbox", { name: "Find a version" });
+    fireEvent.change(find, { target: { value: "version 7" } });
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Version 7");
+    fireEvent.change(find, { target: { value: "nobody" } });
+    expect(screen.getByRole("status")).toHaveTextContent("No version matches “nobody”.");
+  });
+
+  const openMenu = (n: number) => {
+    const button = screen.getByRole("button", { name: `More for version ${n}` });
+    fireEvent.keyDown(button, { key: "Enter" });
+  };
+
+  it("goes back to a version, keeps the question open when that fails, and can undo it", async () => {
+    const run = vi.fn().mockRejectedValueOnce(new Error("500")).mockResolvedValue(undefined);
+    renderWithQuery(<VersionHistoryPanel versions={list(3)} currentVersion={3} isLoading={false} compare={target} goBack={{ run, asksWhy: true }} />);
+    expect(screen.queryByRole("button", { name: "More for version 3" })).not.toBeInTheDocument();
+    openMenu(1);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Go back to this version/ }));
+    const question = await screen.findByRole("dialog", { name: "Go back to version 1?" });
+    expect(question).toHaveTextContent("A new version 4 is made from it and becomes the current one.");
+    fireEvent.change(within(question).getByRole("textbox", { name: /Why/ }), { target: { value: "the totals were wrong" } });
+    fireEvent.click(within(question).getByRole("button", { name: "Go back" }));
+    expect(await within(question).findByRole("alert")).toHaveTextContent("That did not work, and nothing was changed.");
+    fireEvent.click(within(question).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(run).toHaveBeenLastCalledWith(1, "the totals were wrong");
+    expect(useToastState.getState().shown?.text).toBe("Version 1 is current again");
+    act(() => useToastState.getState().shown?.undo?.());
+    expect(run).toHaveBeenLastCalledWith(3, "");
+  });
+
+  it("offers nobody who cannot change the asset to go back", async () => {
+    render(<VersionHistoryPanel versions={list(2)} currentVersion={2} isLoading={false} compare={target} />);
+    openMenu(1);
+    expect(await screen.findByRole("menuitem", { name: /Compare with current/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Go back/ })).not.toBeInTheDocument();
   });
 });

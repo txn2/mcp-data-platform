@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-import { adminNavItems, portalNavItems } from "@/components/layout/sidebar/navItems";
+import { adminNavItems, portalNavItems } from "@/components/layout/nav/navItems";
 import { isKnownRoute } from "@/lib/portalRoutes";
 import { ApiReferencePage, REFERENCE_BASE_PATH } from "./ApiReferencePage";
 import { redocOptions } from "./redocTheme";
@@ -76,7 +76,7 @@ describe("the API reference page", () => {
 describe("where the reference is reached from", () => {
   it("is an administrator's section, and a route the shell renders", () => {
     const item = adminNavItems.find((i) => i.path === "/admin/api-reference");
-    expect(item?.label).toBe("API Reference");
+    expect(item?.label).toBe("API reference");
     expect(portalNavItems.some((i) => i.path === "/admin/api-reference")).toBe(false);
     // A path the shell does not recognize renders the not-found page, however
     // many nav items point at it.

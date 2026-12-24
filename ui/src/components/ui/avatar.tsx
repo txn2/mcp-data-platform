@@ -24,7 +24,7 @@ export function Avatar({
     <span
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-semibold select-none",
-        size === 36 ? "size-9 text-[13px] [&_svg]:size-[18px]" : "size-[22px] text-[10px] [&_svg]:size-3",
+        size === 36 ? "size-9 text-[13px] [&_svg]:size-[18px]" : "size-[22px] text-xs [&_svg]:size-3",
         tint,
         className,
       )}

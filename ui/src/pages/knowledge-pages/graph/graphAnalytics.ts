@@ -340,7 +340,7 @@ function tracePath(cameFrom: Map<string, string>, from: string, to: string): str
 /** pathEdgeKey identifies an undirected edge on a path, order-independent, so
  * the canvas can tell whether an edge it is drawing lies on the highlighted path. */
 export function pathEdgeKey(a: string, b: string): string {
-  return a < b ? `${a} ${b}` : `${b} ${a}`;
+  return a < b ? `${a}${b}` : `${b}${a}`;
 }
 
 /** pathEdgeKeys returns the edge keys of every hop along a path. */

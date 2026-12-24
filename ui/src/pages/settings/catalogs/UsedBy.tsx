@@ -62,7 +62,7 @@ export function OperationUsedBy({
   const { data, isLoading, error } = useOperationUsedBy(catalogID, specName, operationID);
   return (
     <section aria-label="Used by" className="space-y-1.5">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Used by</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Used by</p>
       {isLoading ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : error ? (

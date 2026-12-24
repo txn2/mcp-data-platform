@@ -182,7 +182,7 @@ def main() -> int:
     for f in found:
         print(f"  - {f}")
     print("  Build its portal surface (a page, a card, a setting), or list it in scripts/portal-surface-exempt.txt")
-    print("  with the reason it has none. The criteria say what a person sees and does there (CLAUDE.md, rule 6).")
+    print("  with the reason it has none. The criteria say what a person sees and does there (CLAUDE.md, Start from the person).")
     print("  This warning is blocking for an AI agent.")
     return 0
 

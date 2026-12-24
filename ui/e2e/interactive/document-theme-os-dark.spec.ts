@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { documentSeesDark, openDocument, osScheme, storeTheme } from "./helpers/documentTheme";
+import { chooseLook, documentSeesDark, openDocument, osScheme, storeTheme } from "./helpers/documentTheme";
 
 // On a dark OS: an HTML asset's document is dark until the reader picks light,
 // and then it is light, whatever the OS says (#1789). The frame's color-scheme
@@ -20,14 +20,13 @@ test("a reader who picked light gets a light document", async ({ page }) => {
   await expect.poll(() => documentSeesDark(frame)).toBe(false);
 });
 
-test("the document follows the toggle as it is pressed", async ({ page }) => {
+test("the document follows the look chosen in the account menu", async ({ page }) => {
   await storeTheme(page, "system");
   const frame = await openDocument(page);
-  const theme = page.getByRole("group", { name: "Theme" });
 
-  await theme.getByRole("button", { name: "Light" }).click();
+  await chooseLook(page, "Light");
   await expect.poll(() => documentSeesDark(frame)).toBe(false);
 
-  await theme.getByRole("button", { name: "System" }).click();
+  await chooseLook(page, "As on this device");
   await expect.poll(() => documentSeesDark(frame)).toBe(true);
 });

@@ -187,7 +187,7 @@ export function CallSnippet({ connection, baseURL, detail, origin }: CallSnippet
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         The gateway performs{" "}
         <code className="font-mono">
           {detail.method} {onHost(baseURL, detail.host)}
@@ -196,14 +196,14 @@ export function CallSnippet({ connection, baseURL, detail, origin }: CallSnippet
         with the connection's own credential, which never leaves the platform.
         {hasPathParams && " Replace each braced path parameter before sending."}
       </p>
-      <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[11px] leading-relaxed">
+      <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">
         {snippet}
       </pre>
       {/* What the snippet does not say: what the route authenticates with, what
           it answers on a refusal, and what else the platform serves. The
           gateway routes are in the served document under their own tag, so the
           link opens on them rather than at the top of a long page (#1742). */}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         <a
           href={swaggerUiTagUrl(GATEWAY_TAG)}
           target="_blank"

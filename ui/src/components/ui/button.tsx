@@ -10,7 +10,7 @@ import { Hint } from "./hint";
 // differs only beside a mouse. aria-disabled is how a button that says why it
 // cannot be used stays reachable, so both forms of "off" look the same.
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-55 aria-disabled:cursor-default aria-disabled:opacity-55 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-55 aria-disabled:cursor-default aria-disabled:opacity-55 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -73,7 +73,7 @@ function Faces({ children, busy, done }: Pick<ButtonProps, "children" | "busy" |
 }
 
 /** The real button, which reads as off while it runs or has a reason to be. */
-function PlainButton({ busy, done, reason, onClick, children, ...props }: Omit<ButtonProps, "asChild" | "variant" | "size" | "wrap">) {
+function PlainButton({ busy, done, reason, explains, onClick, children, ...props }: Omit<ButtonProps, "asChild" | "variant" | "size" | "wrap"> & { /** It is one that can have a reason, now or later. */ explains: boolean }) {
   const off = Boolean(reason || busy);
   const button = (
     <button
@@ -85,10 +85,11 @@ function PlainButton({ busy, done, reason, onClick, children, ...props }: Omit<B
       {busy || done ? <Faces busy={busy} done={done}>{children}</Faces> : children}
     </button>
   );
-  return reason ? <Hint text={reason}>{button}</Hint> : button;
+  return explains ? <Hint text={reason}>{button}</Hint> : button;
 }
 
-function Button({ className, variant = "default", size = "default", asChild = false, wrap, busy, done, reason, ...props }: ButtonProps) {
+function Button({ className, variant = "default", size = "default", asChild = false, wrap, busy, done, ...rest }: ButtonProps) {
+  const { reason, ...props } = rest;
   const shared = {
     "data-slot": "button",
     "data-variant": variant,
@@ -101,7 +102,7 @@ function Button({ className, variant = "default", size = "default", asChild = fa
   };
   // A link dressed as a button goes somewhere: it is never running or off.
   if (asChild) return <Slot.Root {...shared} {...props} />;
-  return <PlainButton {...shared} busy={busy} done={done} reason={reason} {...props} />;
+  return <PlainButton {...shared} busy={busy} done={done} reason={reason} explains={"reason" in rest} {...props} />;
 }
 
 /** A button that shows only an icon. Its name is read aloud, and shown when it

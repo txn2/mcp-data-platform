@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils";
 // index's way to its migrations. The checks that passed follow as one line.
 
 const ICON = {
-  critical: { icon: CircleAlert, className: "text-red-500" },
-  warning: { icon: AlertTriangle, className: "text-amber-500" },
-  info: { icon: Info, className: "text-blue-500" },
+  critical: { icon: CircleAlert, className: "text-destructive" },
+  warning: { icon: AlertTriangle, className: "text-warn" },
+  info: { icon: Info, className: "text-link" },
 } as const;
 
 const INDEX_KINDS = new Set(["unused_index", "duplicate_index", "invalid_index"]);
@@ -172,7 +172,7 @@ export function PassedChecks({ checks }: { checks: string[] }) {
     <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground" data-testid="health-passed">
       {checks.map((c) => (
         <li key={c} className="flex items-center gap-1.5">
-          <Check aria-hidden="true" className="size-3.5 text-emerald-500" />
+          <Check aria-hidden="true" className="size-3.5 text-ok" />
           {c}
         </li>
       ))}

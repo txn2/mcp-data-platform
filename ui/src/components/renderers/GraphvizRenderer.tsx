@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Graphviz } from "@hpcc-js/wasm-graphviz";
+import { Drawing, useDrawnSize } from "./Drawing";
 import { cleanGraphvizSvg, dotEngine } from "./graphvizSvg";
 
 /** The Graphviz engine, compiled once per page and shared by every drawing. */
@@ -12,6 +13,7 @@ function loadGraphviz(): Promise<Graphviz> {
 
 interface Props {
   content: string;
+  fileName?: string;
   /**
    * Draw the graph to fill its container, as a tile does, rather than at its
    * own size.
@@ -29,9 +31,10 @@ interface Props {
  * it writes is cleaned before it is placed in the page (graphvizSvg), and is
  * placed as nodes, never as markup.
  */
-export function GraphvizRenderer({ content, fit, onDrawn }: Props) {
+export function GraphvizRenderer({ content, fileName, fit, onDrawn }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const { size, read } = useDrawnSize(host);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,11 +47,9 @@ export function GraphvizRenderer({ content, fit, onDrawn }: Props) {
           svg.setAttribute("width", "100%");
           svg.setAttribute("height", "100%");
           svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-        } else {
-          svg.style.maxWidth = "100%";
-          svg.style.height = "auto";
         }
         host.current.replaceChildren(document.importNode(svg, true));
+        read();
         onDrawn?.("");
       })
       .catch((err: unknown) => {
@@ -60,23 +61,7 @@ export function GraphvizRenderer({ content, fit, onDrawn }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [content, fit, onDrawn]);
+  }, [content, fit, onDrawn, read]);
 
-  if (error) {
-    return (
-      <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
-        <p className="font-medium">This graph could not be drawn.</p>
-        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs text-muted-foreground">{error}</pre>
-      </div>
-    );
-  }
-  return (
-    <div
-      ref={host}
-      data-testid="graphviz-drawing"
-      data-feedback-anchorable
-      className={fit ? undefined : "flex justify-center overflow-auto text-foreground"}
-      style={fit ? { width: "100%", height: "100%" } : undefined}
-    />
-  );
+  return <Drawing host={host} testId="graphviz-drawing" fit={fit} name={fileName || "Diagram"} size={size} starts="wide" failure={error ? { why: "source", details: error } : null} />;
 }

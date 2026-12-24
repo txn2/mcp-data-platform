@@ -126,7 +126,7 @@ export function IdentitySection({
             label="Add role"
           />
           {report && report.assignment.role_mapping.length > 0 && (
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               Assigned by role mapping: <span className="font-mono">{report.assignment.role_mapping.join(", ")}</span>
             </p>
           )}
@@ -139,7 +139,7 @@ export function IdentitySection({
             onChange={(e) => onUpdate({ priority: parseInt(e.target.value, 10) || 0 })}
             className="h-8 w-24 text-xs"
           />
-          <p className="mt-1 text-[10px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Higher wins when a person's roles match more than one persona. Role mapping decides first.
           </p>
         </Field>
@@ -176,7 +176,7 @@ export function IdentitySection({
         </div>
       </fieldset>
       {warnings.length > 0 && (
-        <ul className="mt-4 max-w-3xl space-y-1 rounded border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
+        <ul className="mt-4 max-w-3xl space-y-1 rounded border border-warn bg-warn-surface px-3 py-2 text-xs">
           {warnings.map((w) => (
             <li key={w}>{w}</li>
           ))}

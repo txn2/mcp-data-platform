@@ -1,0 +1,67 @@
+// How the portal writes a moment, a length of time and a number (#3278).
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+function soon(far: number, past: boolean): string {
+  if (far < MINUTE) return past ? "just now" : "in a moment";
+  const long = far < HOUR ? `${Math.floor(far / MINUTE)} min` : plural(Math.floor(far / HOUR), "hour");
+  return past ? `${long} ago` : `in ${long}`;
+}
+
+function nearDay(days: number): string {
+  if (days === 1) return "yesterday";
+  if (days === -1) return "tomorrow";
+  return days > 0 ? `${days} days ago` : `in ${-days} days`;
+}
+
+/** "3 min ago", "yesterday", "Dec 3". How long ago for a week, then the day. */
+export function sayWhen(at: Date, now: Date = new Date()): string {
+  const gone = now.getTime() - at.getTime();
+  const far = Math.abs(gone);
+  // Rounded, since a day the clocks change is 23 or 25 hours long.
+  const days = Math.round((midnight(now) - midnight(at)) / DAY);
+  if (days === 0 || far < 6 * HOUR) return soon(far, gone >= 0);
+  if (Math.abs(days) <= 7) return nearDay(days);
+  return at.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
+/** The whole moment, with the reader's own time zone. */
+export function sayMomentInFull(at: Date): string {
+  const zone = new Intl.DateTimeFormat("en-US", { timeZoneName: "longGeneric" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
+  const day = at.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day}, ${time}${zone ? `, ${zone}` : ""}`;
+}
+
+const pair = (big: string, small: number, unit: string) => (small ? `${big} ${small} ${unit}` : big);
+
+/** "380 ms", "8.4 s", "3 min 20 s", "2 h 5 min", "3 days 2 h". */
+export function sayDuration(ms: number): string {
+  if (ms < 999.5) return `${Math.round(ms)} ms`;
+  if (ms < 9_950) return `${Number((ms / 1000).toFixed(1))} s`;
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return pair(`${Math.floor(s / 60)} min`, s % 60, "s");
+  if (s < 86_400) return pair(`${Math.floor(s / 3600)} h`, Math.floor((s % 3600) / 60), "min");
+  return pair(plural(Math.floor(s / 86_400), "day"), Math.floor((s % 86_400) / 3600), "h");
+}
+
+/** Whole up to a million, then "14.8 million". */
+export function sayCount(n: number): string {
+  if (n < 1e6) return n.toLocaleString("en-US");
+  const [by, unit] = n < 999.95e6 ? [1e6, "million"] : [1e9, "billion"];
+  return `${Number((n / by).toFixed(1)).toLocaleString("en-US")} ${unit}`;
+}
+
+/** An identifier by its two ends, which is how it is compared by eye. */
+export const shortId = (id: string): string => (id.length > 17 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);

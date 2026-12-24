@@ -93,7 +93,7 @@ export function CommentBody({
       const raw = String((props as Record<string, unknown>)["data-raw"] ?? "");
       if (!delivered.has(email)) return <span>{raw}</span>;
       return (
-        <span title={email} className="rounded bg-primary/10 px-1 font-medium text-primary">
+        <span title={email} className="rounded-sm bg-selected px-1 font-medium text-link">
           @{names[email] || email}
         </span>
       );
@@ -104,7 +104,7 @@ export function CommentBody({
   return (
     <div
       className={cn(
-        "prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-pre:my-1 prose-headings:my-1.5",
+        "prose prose-sm max-w-none leading-normal wrap-anywhere text-sm text-foreground prose-headings:my-1.5 prose-headings:text-sm prose-headings:text-foreground prose-a:text-link prose-strong:text-foreground prose-code:text-foreground prose-p:my-1 prose-pre:my-1 prose-pre:bg-muted prose-pre:text-foreground prose-ol:my-1 prose-ul:my-1 marker:text-muted-foreground",
         className,
       )}
       data-testid="comment-body"

@@ -60,7 +60,7 @@ export function PlatformBaselinePanel() {
         <Layers className="h-3.5 w-3.5 shrink-0" />
         <span className="flex-1">
           Platform baseline
-          <span className="ml-2 font-normal text-muted-foreground/80">
+          <span className="ml-2 font-normal text-muted-foreground">
             always applied beneath your instructions; names only tools this deployment exposes
           </span>
         </span>
@@ -69,7 +69,7 @@ export function PlatformBaselinePanel() {
         <pre className="whitespace-pre-wrap rounded-md border bg-background/60 p-3 font-sans text-xs leading-relaxed text-muted-foreground">
           {baseline}
         </pre>
-        <p className="mt-2 text-[11px] text-muted-foreground/80">
+        <p className="mt-2 text-xs text-muted-foreground">
           You don&apos;t need to restate this. Use the editor below for
           business and deployment context (which backends hold what, data
           origins, domain rules).
@@ -281,6 +281,7 @@ export function ConfigEditorPage({
       {/* Editor body — takes remaining space */}
       <div className="flex-1 overflow-hidden p-4">
         <MarkdownEditor
+          label={label}
           value={value}
           onChange={handleChange}
           readOnly={isReadOnly}

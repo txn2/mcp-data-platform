@@ -1,14 +1,19 @@
+import {
+  BadgeCheck, CircleHelp, MessageSquare, MessageSquarePlus, Pencil, Star, ThumbsDown, type LucideIcon,
+} from "lucide-react";
 import type { ThreadKind, ThreadStatus } from "@/api/portal/types";
+import type { Tone } from "@/lib/status";
+import { sayWhen } from "@/lib/values";
 
-// Kind metadata: the seven authoring kinds a human can open a thread with.
-export const THREAD_KINDS: { value: ThreadKind; label: string }[] = [
-  { value: "comment", label: "Comment" },
-  { value: "question", label: "Question" },
-  { value: "correction", label: "Correction" },
-  { value: "suggestion", label: "Suggestion" },
-  { value: "rating", label: "Rating" },
-  { value: "approval", label: "Approval" },
-  { value: "rejection", label: "Rejection" },
+/** The seven kinds a person can open a thread with, and what each is for. */
+export const THREAD_KINDS: { value: ThreadKind; label: string; about: string; icon: LucideIcon }[] = [
+  { value: "comment", label: "Comment", about: "Something to say", icon: MessageSquare },
+  { value: "question", label: "Question", about: "You want an answer", icon: CircleHelp },
+  { value: "correction", label: "Correction", about: "Something is wrong", icon: Pencil },
+  { value: "suggestion", label: "Suggestion", about: "An idea to make it better", icon: MessageSquarePlus },
+  { value: "rating", label: "Rating", about: "One to five stars", icon: Star },
+  { value: "approval", label: "Approval", about: "You agree with it as it is", icon: BadgeCheck },
+  { value: "rejection", label: "Decline", about: "It should not be used yet", icon: ThumbsDown },
 ];
 
 export const KIND_LABEL: Record<ThreadKind, string> = Object.fromEntries(
@@ -19,18 +24,35 @@ export const STATUS_LABEL: Record<ThreadStatus, string> = {
   open: "Open",
   answered: "Answered",
   resolved: "Resolved",
-  wont_fix: "Won't fix",
-  acknowledged: "Acknowledged",
+  wont_fix: "Will not change",
+  acknowledged: "Seen",
 };
 
-// Statuses a moderator can transition a thread to from the detail view.
-export const MODERATION_STATUSES: ThreadStatus[] = [
-  "open",
-  "answered",
-  "resolved",
-  "wont_fix",
-  "acknowledged",
-];
+/** What each status says to the person choosing it. */
+export const STATUS_ABOUT: Record<ThreadStatus, string> = {
+  open: "Waiting for someone to act",
+  answered: "Someone replied, and it can be closed",
+  acknowledged: "The owner knows, and will act on it",
+  resolved: "Done. No more reminders",
+  wont_fix: "Decided against. No more reminders",
+};
+
+export const STATUS_TONE: Record<ThreadStatus, Tone> = {
+  open: "warn",
+  answered: "go",
+  acknowledged: "go",
+  resolved: "ok",
+  wont_fix: "off",
+};
+
+/** The statuses in the order they are offered. */
+export const STATUSES: ThreadStatus[] = ["open", "answered", "acknowledged", "resolved", "wont_fix"];
+
+export const isClosed = (status: ThreadStatus): boolean => status === "resolved" || status === "wont_fix";
+
+/** A thread the owner is asked to close, and has not. */
+export const needsClosing = (t: { requires_resolution: boolean; status: ThreadStatus }): boolean =>
+  t.requires_resolution && !isClosed(t.status);
 
 // threadHeading is the line a thread is listed by (#2513): a title it was
 // stored with, otherwise the first line of its first message, otherwise its
@@ -43,17 +65,14 @@ export function threadHeading(t: {
   return t.title?.trim() || t.first_message?.trim() || KIND_LABEL[t.kind] || "Feedback";
 }
 
-// formatRelative renders an ISO timestamp as a short relative string.
+/** formatRelative writes a stored moment as how long ago it was, or as its day. */
 export function formatRelative(iso: string): string {
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "";
-  const secs = Math.round((Date.now() - then) / 1000);
-  if (secs < 60) return "just now";
-  const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : sayWhen(at);
+}
+
+/** placeOfAddress names what a catalog address stands for: "hive.sales.churn". */
+export function placeOfAddress(urn: string): string {
+  const inside = /^urn:li:\w+:\((?:urn:li:\w+:[^,]+,)?([^,)]+)/.exec(urn);
+  return inside?.[1] ?? urn.replace(/^urn:li:\w+:/, "");
 }

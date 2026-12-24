@@ -39,7 +39,7 @@ function sourceLabel(source?: string): string {
 function HeldSchema({ info }: { info: GraphQLSchemaInfo }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <CheckCircle2 className="size-4 text-emerald-600" />
+      <CheckCircle2 className="size-4 text-ok" />
       <span>
         <span className="font-medium">{info.operation_count}</span> operations
       </span>
@@ -47,7 +47,7 @@ function HeldSchema({ info }: { info: GraphQLSchemaInfo }) {
       <span className="text-muted-foreground">read {formatWhen(info.fetched_at)}</span>
       {info.schema_hash && (
         <span
-          className="font-mono text-[10px] text-muted-foreground"
+          className="font-mono text-xs text-muted-foreground"
           title={info.schema_hash}
         >
           {info.schema_hash.slice(0, 12)}

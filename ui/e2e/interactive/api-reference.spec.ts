@@ -30,17 +30,6 @@ const TAG_HEADING = '.redoc-host h2:text-is("Gateway")';
 const INVOKE_ENTRY =
   '.redoc-host .menu-content a[href$="/gateway/paths/~1gateway~1{connection}~1invoke/post"]';
 
-/** railOrder is the rail's rows in the order a reader scans them: each section
- * caption and each nav button, as one flat list of labels. */
-async function railOrder(page: Page): Promise<string[]> {
-  return page
-    .locator("nav")
-    .first()
-    .evaluate((nav) =>
-      Array.from(nav.children).map((el) => el.textContent?.trim() ?? ""),
-    );
-}
-
 /** setTheme selects a theme the way the portal's own toggle does, and opens
  * the Gateway tag again: an expanded disclosure can move ReDoc 3 to the
  * address of the operation it belongs to, where the tag's heading is not
@@ -63,28 +52,20 @@ function isPlatformOrigin(url: string, base: string): boolean {
 }
 
 test.describe("The API reference an administrator reaches from the portal", () => {
-  test("is a row of the admin rail, and opens on the reference", async ({
+  test("is a row of the admin panel, and opens on the reference", async ({
     page,
   }) => {
     await authenticate(page);
     await page.goto("/portal/admin");
 
-    const order = await railOrder(page);
-    const user = order.indexOf("User");
-    const admin = order.indexOf("Admin");
-    const item = order.indexOf("API Reference");
-    expect(admin, "the rail has an Admin section").toBeGreaterThan(user);
-    // Under the Admin caption, not the User one: the reference is reached from
-    // the administrator's section of the rail.
-    expect(item, "API Reference sits in the Admin section").toBeGreaterThan(
-      admin,
-    );
-
-    await page.getByRole("button", { name: "API Reference" }).click();
+    // Reached from the administrator's panel, not from the bar.
+    const panel = page.getByRole("complementary", { name: "Administration" });
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "API reference" })).toHaveCount(0);
+    await panel.getByRole("button", { name: "API reference" }).click();
 
     await expect(page).toHaveURL(new RegExp(`${REFERENCE_PATH}$`));
     await expect(
-      page.getByRole("heading", { name: "API Reference", level: 1 }),
+      page.getByRole("heading", { name: "API reference", level: 1 }),
     ).toBeVisible();
   });
 
@@ -124,7 +105,7 @@ test.describe("The API reference an administrator reaches from the portal", () =
     await expect(page).toHaveURL(new RegExp(`${GATEWAY_PATH}$`));
     await expect(page.locator(TAG_HEADING)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "API Reference", level: 1 }),
+      page.getByRole("heading", { name: "API reference", level: 1 }),
     ).toBeVisible();
 
     // The address is one the portal renders when opened directly, so it can be
@@ -134,7 +115,7 @@ test.describe("The API reference an administrator reaches from the portal", () =
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${REFERENCE_PATH}$`));
     await expect(
-      page.getByRole("heading", { name: "API Reference", level: 1 }),
+      page.getByRole("heading", { name: "API reference", level: 1 }),
     ).toBeVisible();
   });
 

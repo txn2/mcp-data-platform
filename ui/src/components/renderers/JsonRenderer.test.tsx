@@ -34,18 +34,18 @@ describe("JsonRenderer", () => {
   it("expands and collapses every container on demand", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /expand all/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
     const tree = screen.getByRole("tree", { name: /json document/i });
-    expect(within(tree).getByText('"acme"')).toBeInTheDocument();
+    expect(within(tree).getByText("“acme”")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /collapse all/i }));
-    expect(within(tree).queryByText('"acme"')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close all" }));
+    expect(within(tree).queryByText("“acme”")).not.toBeInTheDocument();
   });
 
   it("counts search matches and reveals a hit inside a collapsed subtree", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.change(screen.getByLabelText(/search keys and values/i), { target: { value: "globex" } });
+    fireEvent.change(screen.getByLabelText("Find a name or value"), { target: { value: "globex" } });
 
     // Two keys plus the value would be noise; only the value matches here.
     expect(await screen.findByText("1 of 1")).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe("JsonRenderer", () => {
   it("steps between matches", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.change(screen.getByLabelText(/search keys and values/i), { target: { value: "name" } });
+    fireEvent.change(screen.getByLabelText("Find a name or value"), { target: { value: "name" } });
     expect(await screen.findByText("1 of 2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /next match/i }));
@@ -71,8 +71,8 @@ describe("JsonRenderer", () => {
   it("reports when a search finds nothing", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.change(screen.getByLabelText(/search keys and values/i), { target: { value: "nothing-here" } });
-    expect(await screen.findByText("No matches")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Find a name or value"), { target: { value: "nothing-here" } });
+    expect(await screen.findByText("Not found")).toBeInTheDocument();
   });
 
   it("copies the selected node's JSONPath and value", async () => {
@@ -89,22 +89,38 @@ describe("JsonRenderer", () => {
     expect(writeText).toHaveBeenLastCalledWith("2");
   });
 
-  it("round-trips between the tree, formatted and raw views", async () => {
+  it("goes to the text as written and back", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    // The view switch is a SegmentedControl, so its faces keep the button role
-    // and carry their own words rather than a CSS-capitalized lowercase mode.
-    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+    fireEvent.click(screen.getByRole("radio", { name: "As written" }));
     expect(screen.queryByRole("tree")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Tree" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Outline" }));
     expect(screen.getByRole("tree", { name: /json document/i })).toBeInTheDocument();
   });
 
-  it("falls back to a source view with the parser's message on invalid JSON", async () => {
+  it("says so for text that is not JSON, and shows it as written", async () => {
     render(<JsonRenderer content='{"a": 1,,,}' />);
 
     expect(await screen.findByText(/not valid json/i)).toBeInTheDocument();
     expect(screen.queryByRole("tree")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "See it as written" }));
+    expect(screen.getByRole("radio", { name: "As written" })).toBeChecked();
+    expect(screen.queryByText(/not valid json/i)).not.toBeInTheDocument();
+  });
+
+  it("goes through the outline with the arrow keys", () => {
+    render(<JsonRenderer content={DOC} />);
+    const tree = screen.getByRole("tree", { name: /json document/i });
+    const chosen = () => within(tree).getByRole("treeitem", { selected: true });
+
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    expect(chosen()).toHaveTextContent("total");
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "ArrowRight" });
+    expect(chosen()).toHaveAttribute("aria-expanded", "true");
+    expect(within(tree).getAllByText("3 fields")).toHaveLength(2);
+    fireEvent.keyDown(tree, { key: "ArrowLeft" });
+    expect(chosen()).toHaveAttribute("aria-expanded", "false");
   });
 });

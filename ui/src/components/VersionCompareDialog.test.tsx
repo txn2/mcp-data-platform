@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AssetVersion } from "@/api/portal/types";
 import { VersionHistoryPanel } from "./VersionHistoryPanel";
@@ -60,38 +60,72 @@ afterEach(() => {
 describe("comparing an asset's versions", () => {
   it("shows only what changed between an older version and the current one, with the counts", async () => {
     show("text/html", [version(3), version(2), version(1)]);
-    expect(screen.getByRole("button", { name: "What changed in v3" })).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Compare with current" })[0]!);
-    expect(await screen.findByText("+1 lines")).toBeInTheDocument();
-    expect(screen.getByText("−1 lines")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "What changed in version 3" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More for version 2" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Compare with current/ }));
+    expect(await screen.findByTestId("version-compare-stats")).toHaveTextContent("1 added, 1 removed");
+    fireEvent.click(screen.getByRole("radio", { name: "Code" }));
     const lines = screen.getByTestId("version-compare-lines").textContent ?? "";
-    expect(lines).toContain("- <li>Renewal is due on March 1.</li>");
-    expect(lines).toContain("+ <li>Renewal is due on February 15.</li>");
+    expect(lines).toContain("−<li>Renewal is due on March 1.</li>");
+    expect(lines).toContain("+<li>Renewal is due on February 15.</li>");
   });
 
-  it("compares any two versions, and the rendered words with the markup left out", async () => {
+  it("compares any two versions, the rendered words first, and never one with itself", async () => {
     show("text/html", [version(3), version(2), version(1)]);
-    fireEvent.click(screen.getByRole("button", { name: "Compare two versions" }));
-    fireEvent.change(await screen.findByLabelText("From"), { target: { value: "1" } });
-    expect(await screen.findByText("+2 lines")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Before: Version 2/ }));
+    const chooser = await screen.findByRole("dialog", { name: "Choose the version before" });
+    const same = within(chooser).getByRole("button", { name: /^Version 3/ });
+    expect(same).toHaveTextContent("Already on the other side");
+    fireEvent.click(same);
+    expect(chooser).toBeInTheDocument();
+    fireEvent.click(within(chooser).getByRole("button", { name: /^Version 1/ }));
+    expect(await screen.findByTestId("version-compare-stats")).toHaveTextContent("2 added, 1 removed");
     const lines = screen.getByTestId("version-compare-lines").textContent ?? "";
-    expect(lines).toContain("+ Renewal is due on February 15.");
+    expect(lines).toContain("+Renewal is due on February 15.");
     expect(lines).not.toContain("<li>");
-    expect(screen.getByText("The words a reader sees, with the markup left out")).toBeInTheDocument();
+  });
+
+  it("says which version could not be read, and tries again", async () => {
+    show("text/html", [version(8), version(2)]);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    expect(await screen.findByText("Version 8 could not be read.")).toBeInTheDocument();
+    expect(screen.getByText("Version 2 is fine.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("says when nothing changed, and when only the design did", async () => {
+    CONTENT[4] = CONTENT[3]!.replace("<ul>", '<ul class="wide">');
+    CONTENT[5] = CONTENT[4];
+    show("text/html", [version(5), version(4), version(3)]);
+    fireEvent.click(screen.getByRole("button", { name: "What changed in version 5" }));
+    expect(await screen.findByText("These two are the same")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "What changed in version 4" }));
+    expect(await screen.findByText(/Only the design is different: 1 line was changed in the code/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "See the code" }));
+    expect(screen.getByTestId("version-compare-lines")).toHaveTextContent('<ul class="wide">');
   });
 
   it("says a version holding part of its content cannot be compared", () => {
     show("text/html", [version(3), version(2, { truncated: true, limit_applied: 100000, limit_unit: "rows" }), version(1)]);
-    expect(screen.getByText("Cannot be compared: this version holds only part of its content.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Compare with current" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "What changed in v3" })).toBeInTheDocument();
+    expect(screen.getByTestId("version-incomplete-2")).toHaveTextContent("The export that made it stopped at its row limit of 100,000, so only part was kept. It can be opened but not compared.");
+    expect(screen.queryByRole("button", { name: "What changed in version 2" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "What changed in version 3" }));
+    expect(screen.getByRole("button", { name: /^Before: Version 1/ })).toBeInTheDocument();
   });
 
-  it("offers no compare on a binary asset", () => {
-    show("image/png", [version(3), version(2), version(1)]);
-    expect(screen.queryByRole("button", { name: "Compare with current" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Compare two versions" })).not.toBeInTheDocument();
+  it("shows both pictures, and offers both files of what it cannot compare, without reading them", async () => {
+    const image = [version(3), version(2)].map((v) => ({ ...v, content_type: "image/png" }));
+    show("image/png", image);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await waitFor(() => expect(screen.getByTestId("version-compare").querySelectorAll("figure img")).toHaveLength(2));
+    cleanup();
+    show("application/pdf", [version(3), version(2)]);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    expect(screen.getByText("These files cannot be compared here")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Version 2" })).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

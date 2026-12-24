@@ -29,7 +29,7 @@ function goTo(controlId: string) {
  * checks itself; on Save the ones that are wrong say so, the first takes the
  * cursor, and more than one are listed at the top with a way to each.
  */
-export function Form({ onSubmit, children, className, ...props }: Omit<React.ComponentProps<"form">, "onSubmit"> & { onSubmit: () => void }) {
+export function Form({ onSubmit, children, className, summaryClass, ...props }: Omit<React.ComponentProps<"form">, "onSubmit"> & { onSubmit: () => void; /** For the list of fields that need a change, where the form is not a plain column. */ summaryClass?: string }) {
   const fields = React.useRef(new Map<string, FieldHandle>());
   const [wrong, setWrong] = React.useState<{ id: string; label: string }[]>([]);
   const state = React.useMemo<FormState>(
@@ -58,7 +58,7 @@ export function Form({ onSubmit, children, className, ...props }: Omit<React.Com
     <FormContext.Provider value={state}>
       <form noValidate className={cn("grid grid-cols-[minmax(0,1fr)] gap-5", className)} onSubmit={submit} {...props}>
         {wrong.length > 1 && (
-          <div role="alert" className="flex gap-2 rounded-md bg-error-surface p-3">
+          <div role="alert" className={cn("flex gap-2 rounded-md bg-error-surface p-3", summaryClass)}>
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
             <div className="grid min-w-0 justify-items-start">
               <b>{wrong.length} fields need a change</b>

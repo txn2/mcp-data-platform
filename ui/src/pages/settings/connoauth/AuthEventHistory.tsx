@@ -28,16 +28,16 @@ const EVENT_LABELS: Record<ConnectionAuthEvent["event_type"], string> = {
 
 const EVENT_TONE: Record<ConnectionAuthEvent["event_type"], string> = {
   connect_started: "text-muted-foreground",
-  connect_completed: "text-emerald-600 dark:text-emerald-400",
-  refresh_succeeded: "text-emerald-600 dark:text-emerald-400",
-  refresh_failed_transient: "text-amber-600 dark:text-amber-400",
+  connect_completed: "text-ok",
+  refresh_succeeded: "text-ok",
+  refresh_failed_transient: "text-warn",
   refresh_failed_revoked: "text-destructive",
-  refresh_skipped_no_token: "text-amber-600 dark:text-amber-400",
-  refresh_skipped_expired: "text-amber-600 dark:text-amber-400",
+  refresh_skipped_no_token: "text-warn",
+  refresh_skipped_expired: "text-warn",
   refresh_rotation_persistence_failed: "text-destructive font-medium",
   token_deleted_revoked: "text-destructive",
   token_deleted_admin: "text-muted-foreground",
-  client_registered: "text-emerald-600 dark:text-emerald-400",
+  client_registered: "text-ok",
 };
 
 // AuthEventHistory is the collapsible History section under the OAuth status
@@ -63,7 +63,7 @@ export function AuthEventHistory({ kind, name }: { kind: string; name: string })
         <History />
         <span>History</span>
         {open && !isLoading && (
-          <span className="ml-1 text-muted-foreground/70">({list.length})</span>
+          <span className="ml-1 text-muted-foreground">({list.length})</span>
         )}
       </Button>
       {open && (
@@ -92,10 +92,10 @@ function AuthEventRow({ event }: { event: ConnectionAuthEvent }) {
         {formatRelative(event.occurred_at)}
       </span>
       <span className={cn("font-medium", tone)}>{label}</span>
-      <span className="truncate font-mono text-[11px] text-muted-foreground/70">
+      <span className="truncate font-mono text-xs text-muted-foreground">
         {event.actor}
       </span>
-      {detail && <span className="truncate text-muted-foreground/70">{detail}</span>}
+      {detail && <span className="truncate text-muted-foreground">{detail}</span>}
     </div>
   );
 }

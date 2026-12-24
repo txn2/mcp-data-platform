@@ -1795,7 +1795,7 @@ func TestOIDCAuthenticator_RefreshHonorsCallerContext(t *testing.T) {
 
 // TestOIDCAuthenticator_AuthenticateHonorsCallerDeadline drives the caller
 // deadline through the real Authenticate -> parseAndValidateToken -> getPublicKey
-// chain (per CLAUDE.md rule 5), proving the request context actually propagates
+// chain, proving the request context actually propagates
 // end to end: with a slow issuer and a short deadline, Authenticate returns
 // promptly with a context error instead of blocking on the fetch.
 func TestOIDCAuthenticator_AuthenticateHonorsCallerDeadline(t *testing.T) {

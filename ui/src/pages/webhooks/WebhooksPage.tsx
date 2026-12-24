@@ -414,7 +414,7 @@ function SourcesTable({
                 <TableCell className="max-w-72">
                   {s.failing > 0 ? (
                     <>
-                      <span className="font-medium tabular-nums text-red-700 dark:text-red-300">{s.failing}</span>
+                      <span className="font-medium tabular-nums text-destructive">{s.failing}</span>
                       {s.last_error && (
                         <div className="truncate font-mono text-xs text-muted-foreground" title={s.last_error}>
                           {s.last_error}
@@ -441,7 +441,7 @@ function CountsCell({ counts }: { counts: Record<string, number> }) {
   return (
     <TableCell className="text-right tabular-nums">
       <div>{accepted.toLocaleString()} accepted</div>
-      {rejected > 0 && <div className="text-xs text-red-700 dark:text-red-300">{rejected.toLocaleString()} rejected</div>}
+      {rejected > 0 && <div className="text-xs text-destructive">{rejected.toLocaleString()} rejected</div>}
     </TableCell>
   );
 }

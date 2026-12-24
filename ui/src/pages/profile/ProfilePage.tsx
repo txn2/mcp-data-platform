@@ -1,4 +1,6 @@
 import { LogOut, UserRound } from "lucide-react";
+import { Word } from "@/components/ui/word";
+import { askToLeave } from "@/lib/navigationGuard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SettingsCard } from "@/pages/settings/panels";
@@ -67,7 +69,7 @@ export function ProfilePage() {
         <div className="flex items-center gap-3 border-b px-4 py-3">
           <span
             aria-hidden
-            className="flex size-10 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary"
+            className="flex size-10 items-center justify-center rounded-full bg-selected text-sm font-semibold text-link"
           >
             {initials(identity)}
           </span>
@@ -78,7 +80,7 @@ export function ProfilePage() {
           <dd className="min-w-0 break-all">{user.email || "None"}</dd>
           <dt className="text-muted-foreground">User ID</dt>
           <dd className="min-w-0 break-all font-mono text-xs leading-5">{user.user_id}</dd>
-          <dt className="text-muted-foreground">Personas</dt>
+          <dt className="text-muted-foreground"><Word term="Persona">Personas</Word></dt>
           <dd>
             <HeldPersonas fallback={user.persona} account={account.data} />
           </dd>
@@ -98,9 +100,9 @@ export function ProfilePage() {
           <dd>{signInMethod(authMethod)}</dd>
         </dl>
         <div className="flex justify-end border-t px-4 py-3">
-          <Button variant="outline" size="sm" onClick={logout}>
+          <Button variant="outline" size="sm" onClick={() => askToLeave(logout)}>
             <LogOut />
-            Sign Out
+            Sign out
           </Button>
         </div>
       </SettingsCard>

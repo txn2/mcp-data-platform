@@ -437,7 +437,7 @@ describe("MyAssetsPage: ordering (#1295)", () => {
   it("reverses without changing the column", () => {
     render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
 
-    fireEvent.click(screen.getByRole("button", { name: /sort ascending/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Newest first" }));
 
     expect(lastRequestedParams()).toMatchObject({ sort: "updated_at", dir: "asc" });
   });
@@ -466,10 +466,10 @@ describe("MyAssetsPage: ordering (#1295)", () => {
     render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: "Table view" }));
 
-    fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
+    fireEvent.click(within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"));
     expect(lastRequestedParams()).toMatchObject({ sort: "name", dir: "asc" });
 
-    fireEvent.click(screen.getByRole("columnheader", { name: /Name/ }));
+    fireEvent.click(within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button"));
     expect(lastRequestedParams()).toMatchObject({ sort: "name", dir: "desc" });
   });
 });

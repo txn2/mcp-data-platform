@@ -289,7 +289,7 @@ function StateEditor({
         className="font-mono text-xs"
         spellCheck={false}
       />
-      {problem && <p className="text-xs text-red-700 dark:text-red-300">{problem}</p>}
+      {problem && <p className="text-xs text-destructive">{problem}</p>}
       <div className="flex items-center gap-2">
         <Button
           size="sm"

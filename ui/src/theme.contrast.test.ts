@@ -44,6 +44,13 @@ const USED: [ink: string, surfaces: string[], least: number][] = [
   ["input", ["card", "background"], 3],
 ];
 
+describe("letters on people's pictures", () => {
+  const t = tokens(":root");
+  it.each([1, 2, 3, 4, 5, 6])("person color %s", (n) => {
+    expect(ratio(t["person-ink"]!, t[`person-${n}`]!)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe.each([":root", ".dark"])("contrast in %s", (selector) => {
   const t = tokens(selector);
   const cases = USED.flatMap(([ink, on, least]) => on.map((s) => [ink, s, least] as const));

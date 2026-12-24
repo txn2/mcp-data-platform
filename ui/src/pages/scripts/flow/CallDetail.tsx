@@ -27,7 +27,7 @@ export function CallDetail({
   return (
     <div className="space-y-3" data-testid="flow-call-detail">
       <div>
-        <div className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+        <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
           Call {index + 1} of {run.timeline.length}
         </div>
         <h4 className="font-mono font-medium break-words">{call.tool}</h4>
@@ -103,7 +103,7 @@ function Arguments({ call }: { call: FlowTimedCall }) {
       <div className="text-xs text-muted-foreground">
         Arguments{call.arguments_truncated ? ", cut at 2 KB" : ""}
       </div>
-      <pre className="max-h-64 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
+      <pre className="max-h-64 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
         {pretty(call.arguments, !!call.arguments_truncated)}
       </pre>
     </div>

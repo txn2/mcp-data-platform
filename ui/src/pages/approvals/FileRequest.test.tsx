@@ -86,8 +86,9 @@ describe("a file version's request", () => {
   it("opens the version asked about, not a newer one", async () => {
     const { card, sent } = await open("apr_file_v7");
     fireEvent.click(await within(card).findByRole("button", { name: "Open version 7" }));
-    const dialog = await screen.findByRole("dialog", { name: "query-templates.sql, version 7" });
-    expect(await within(dialog).findByTestId("version-source")).toHaveTextContent("only in version 7");
+    const dialog = await screen.findByRole("dialog", { name: "Version 7" });
+    fireEvent.click(await within(dialog).findByRole("radio", { name: "Code" }));
+    expect(within(dialog).getByTestId("version-source")).toHaveTextContent("only in version 7");
     expect(sent.filter((s) => s.path.endsWith("/content")).map((s) => s.path)).toEqual(["/api/v1/resources/res-009/versions/7/content"]);
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]!);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -96,7 +97,7 @@ describe("a file version's request", () => {
   it("compares it with the version approved before", async () => {
     const { card } = await open("apr_file_v7");
     fireEvent.click(await within(card).findByRole("button", { name: "Compare with version 6" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Changes in version 7" });
     await waitFor(() => expect(dialog).toHaveTextContent("only in version 6"));
     expect(dialog).toHaveTextContent("only in version 7");
   });

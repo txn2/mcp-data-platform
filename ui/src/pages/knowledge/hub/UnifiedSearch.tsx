@@ -188,14 +188,14 @@ function GroupCoverage({
   const withheld = coverage?.withheld ?? 0;
   const matched = coverage ? `${coverage.matched}${coverage.matched_capped ? "+" : ""}` : "";
   return (
-    <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
+    <span className="flex items-center gap-2 text-xs text-muted-foreground">
       {coverage && (coverage.matched > coverage.shown || coverage.matched_capped) && (
         <span>
           {coverage.shown} of {matched} shown
         </span>
       )}
       {withheld > 0 && (
-        <span className="text-amber-600 dark:text-amber-400">{withheld} hidden</span>
+        <span className="text-warn">{withheld} hidden</span>
       )}
     </span>
   );

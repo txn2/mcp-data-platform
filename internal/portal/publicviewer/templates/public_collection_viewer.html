@@ -20,184 +20,38 @@
 {{if .OGImageURL}}<meta name="twitter:image" content="{{.OGImageURL}}">{{end}}
 <style>{{.ContentViewerCSS}}</style>
 <style>
-/* Header palette + body palette aliased to the same physical colors so the
-   header CSS lifted from public_viewer.html (asset viewer) and the body
-   rules (.collection-desc/.section-desc/.item-card) read consistent values.
-   Names mirror public_viewer.html's variables for easier diffing. */
-:root, [data-theme="light"] {
-  --bg: #f5f5f5;
-  --bg-surface: #fff;
-  --text: #1a1a1a;
-  --text-muted: #6b7280;
-  --page-border: #e5e5e5;
-  --badge-bg: #e5e7eb;
-  --badge-text: #374151;
-  --toggle-hover: #f3f4f6;
-  --accent: #2563eb;
-  /* Aliases for legacy body rules that still reference the old names. */
-  --fg: var(--text);
-  --muted: var(--text-muted);
-  --border: var(--page-border);
-  --card-bg: var(--bg-surface);
-}
-[data-theme="dark"] {
-  --bg: #111113;
-  --bg-surface: #1a1a1e;
-  --text: #e4e4e7;
-  --text-muted: #71717a;
-  --page-border: #27272a;
-  --badge-bg: #27272a;
-  --badge-text: #a1a1aa;
-  --toggle-hover: #27272a;
-  --accent: #60a5fa;
-  --fg: var(--text);
-  --muted: var(--text-muted);
-  --border: var(--page-border);
-  --card-bg: var(--bg-surface);
-}
+{{template "theme"}}
 *{margin:0;padding:0;box-sizing:border-box}
 html, body { height: 100%; }
 body {
-  font-family: system-ui, -apple-system, sans-serif;
-  background: var(--bg);
-  color: var(--text);
+  font-family: var(--font-sans);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
   display: flex;
   flex-direction: column;
   min-height: 100vh;
 }
-/* Header — ported verbatim from public_viewer.html so the collection
-   viewer and asset viewer share an identical header on mobile and
-   desktop. Keep these rules in sync with public_viewer.html. */
-.header {
-  box-sizing: border-box;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--page-border);
-  padding: 12px 24px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.brand a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: inherit;
-  text-decoration: none;
-}
-.brand a:hover { opacity: 0.8; }
-.brand-logo {
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-}
-.brand-logo svg, .brand-logo img {
-  /* display:block + max-width:100% defends against operator-supplied SVGs
-     whose root element carries width="100%"/height="100%" attributes that
-     would otherwise force the logo to overflow on narrow viewports. A raster
-     logo is fitted rather than stretched: object-fit keeps a wide badge from
-     distorting into the box. */
-  width: 24px;
-  height: 24px;
-  display: block;
-  object-fit: contain;
-  max-width: 100%;
-}
-.brand-implementor .brand-logo { width: auto; height: 28px; }
-.brand-implementor .brand-logo svg, .brand-implementor .brand-logo img { width: auto; height: 28px; max-width: 100%; }
-.brand-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-.separator {
-  width: 1px;
-  height: 20px;
-  background: var(--page-border);
-  flex-shrink: 0;
-}
-.header-center {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-}
-.header-center h1 {
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.theme-toggle {
-  background: none;
-  border: 1px solid var(--page-border);
-  border-radius: 6px;
-  padding: 4px 6px;
-  cursor: pointer;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.15s;
-}
-.theme-toggle:hover { background: var(--toggle-hover); }
-.theme-toggle svg { width: 16px; height: 16px; }
-/* Narrow viewports: one row cannot fit the brand marks, controls, and
-   title/badge group (everything but the title is flex-shrink:0, so the
-   title collapses and the badges paint over the controls). Wrap the
-   title/badge group onto its own full-width row; the control that
-   follows it in the DOM takes margin-left:auto so the controls and
-   platform brand stay right-aligned on the first row. */
-@media (max-width: 640px) {
-  .header { flex-wrap: wrap; padding: 12px 16px; gap: 8px; }
-  .header-center { order: 1; flex-basis: 100%; flex-wrap: wrap; }
-  .header-center + * { margin-left: auto; }
-  /* Row breaks already separate the groups; a separator can dangle at
-     a row end when the brand wraps. */
-  .separator { display: none; }
-}
-.notice {
-  box-sizing: border-box;
-  font-size: 11px;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 4px 24px;
-  border-bottom: 1px solid var(--page-border);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-  line-height: 1.4;
-}
+{{template "viewer-header"}}
 main{max-width:960px;margin:0 auto;padding:32px 24px;width:100%}
 .collection-desc{margin-bottom:32px}
-.collection-desc,.section-desc{font-size:14px;line-height:1.7;color:var(--fg)}
+.collection-desc,.section-desc{font-size:14px;line-height:1.7;color:hsl(var(--foreground))}
 .collection-desc h1,.section-desc h1{font-size:1.25em;font-weight:700;margin:16px 0 8px}
 .collection-desc h2,.section-desc h2{font-size:1.15em;font-weight:600;margin:14px 0 6px}
 .collection-desc h3,.section-desc h3{font-size:1.05em;font-weight:600;margin:12px 0 4px}
 .collection-desc p,.section-desc p{margin:0 0 10px}
 .collection-desc ul,.collection-desc ol,.section-desc ul,.section-desc ol{margin:4px 0 10px;padding-left:24px}
 .collection-desc li,.section-desc li{margin:2px 0}
-.collection-desc pre,.section-desc pre{background:var(--card-bg);border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto;font-size:13px;margin:8px 0}
-.collection-desc code,.section-desc code{background:var(--card-bg);padding:2px 5px;border-radius:3px;font-size:0.9em}
+.collection-desc pre,.section-desc pre{background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:6px;padding:12px;overflow-x:auto;font-size:13px;margin:8px 0}
+.collection-desc code,.section-desc code{background:hsl(var(--card));padding:2px 5px;border-radius:3px;font-size:0.9em}
 .collection-desc pre code,.section-desc pre code{background:none;padding:0}
-.collection-desc a,.section-desc a{color:var(--accent);text-decoration:underline}
-.collection-desc blockquote,.section-desc blockquote{border-left:3px solid var(--border);padding-left:12px;margin:8px 0;color:var(--muted)}
+.collection-desc a,.section-desc a{color:hsl(var(--link));text-decoration:underline}
+.collection-desc blockquote,.section-desc blockquote{border-left:3px solid hsl(var(--border));padding-left:12px;margin:8px 0;color:hsl(var(--muted-foreground))}
 .collection-desc table,.section-desc table{border-collapse:collapse;margin:8px 0;width:100%}
-.collection-desc th,.collection-desc td,.section-desc th,.section-desc td{border:1px solid var(--border);padding:6px 10px;text-align:left;font-size:13px}
-.collection-desc th,.section-desc th{background:var(--card-bg);font-weight:600}
+.collection-desc th,.collection-desc td,.section-desc th,.section-desc td{border:1px solid hsl(var(--border));padding:6px 10px;text-align:left;font-size:13px}
+.collection-desc th,.section-desc th{background:hsl(var(--card));font-weight:600}
 .collection-desc strong,.section-desc strong{font-weight:600}
 .collection-desc em,.section-desc em{font-style:italic}
-.collection-desc hr,.section-desc hr{border:none;border-top:1px solid var(--border);margin:16px 0}
+.collection-desc hr,.section-desc hr{border:none;border-top:1px solid hsl(var(--border));margin:16px 0}
 .collection-desc img,.section-desc img{max-width:100%;border-radius:4px}
 .section{margin-bottom:32px}
 .section-title{font-size:18px;font-weight:600;margin-bottom:4px}
@@ -207,9 +61,9 @@ main{max-width:960px;margin:0 auto;padding:32px 24px;width:100%}
 .items-grid.thumb-medium{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .items-grid.thumb-small{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 .items-grid.thumb-none{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
-.item-card{border:1px solid var(--border);border-radius:8px;background:var(--card-bg);cursor:pointer;overflow:hidden;transition:border-color .15s}
-.item-card:hover{border-color:var(--accent)}
-.item-thumb{width:100%;background:var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:24px}
+.item-card{border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--card));cursor:pointer;overflow:hidden;transition:border-color .15s}
+.item-card:hover{border-color:hsl(var(--link))}
+.item-thumb{width:100%;background:hsl(var(--border));display:flex;align-items:center;justify-content:center;color:hsl(var(--muted-foreground));font-size:24px}
 .thumb-large .item-thumb{aspect-ratio:4/3}
 .thumb-medium .item-thumb{aspect-ratio:3/2;max-height:120px}
 .thumb-small .item-thumb{aspect-ratio:2/1;max-height:80px}
@@ -217,16 +71,16 @@ main{max-width:960px;margin:0 auto;padding:32px 24px;width:100%}
 .item-thumb img{width:100%;height:100%;object-fit:cover;object-position:top}
 .item-info{padding:10px 12px}
 .item-name{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item-type{font-size:11px;color:var(--muted);margin-top:2px}
-.item-desc{font-size:11px;color:var(--muted);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.item-type{font-size:11px;color:hsl(var(--muted-foreground));margin-top:2px}
+.item-desc{font-size:11px;color:hsl(var(--muted-foreground));margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 /* Modal overlay */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;display:none;align-items:center;justify-content:center}
 .modal-overlay.open{display:flex}
-.modal-content{background:var(--bg);border-radius:12px;width:95vw;height:92vh;display:flex;flex-direction:column;overflow:hidden}
-.modal-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+.modal-content{background:hsl(var(--background));border-radius:12px;width:95vw;height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid hsl(var(--border))}
 .modal-header h2{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.modal-close{background:none;border:none;font-size:20px;cursor:pointer;color:var(--fg);padding:4px 8px;border-radius:4px}
-.modal-close:hover{background:var(--border)}
+.modal-close{background:none;border:none;font-size:20px;cursor:pointer;color:hsl(var(--foreground));padding:4px 8px;border-radius:4px}
+.modal-close:hover{background:hsl(var(--border))}
 .modal-body{flex:1;overflow:auto;position:relative}
 .modal-body iframe{width:100%;height:100%;border:none}
 </style>
@@ -258,7 +112,7 @@ main{max-width:960px;margin:0 auto;padding:32px 24px;width:100%}
   {{end}}
   <div class="header-center">
     <h1>{{.Name}}</h1>
-    {{if .IsGuest}}<span class="badge" style="background:var(--badge-bg);color:var(--badge-text);font-size:11px;padding:2px 8px;border-radius:9999px;white-space:nowrap">Viewing as guest</span>{{end}}
+    {{if .IsGuest}}<span class="badge">Viewing as guest</span>{{end}}
   </div>
   <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
     <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
@@ -422,7 +276,7 @@ main{max-width:960px;margin:0 auto;padding:32px 24px;width:100%}
   window.openItem = function(assetId, name){
     document.getElementById('modal-title').textContent = name;
     var body = document.getElementById('modal-body');
-    body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">Loading...</div>';
+    body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:hsl(var(--muted-foreground))">Loading...</div>';
     modal.className = 'modal-overlay open';
     document.body.style.overflow = 'hidden';
     if (!modalIsOpen) {

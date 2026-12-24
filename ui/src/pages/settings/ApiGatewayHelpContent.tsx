@@ -184,7 +184,7 @@ function Row({
     <TableRow className="align-top hover:bg-transparent">
       <TableCell className="whitespace-normal px-0 py-3 pr-4">
         <div className="font-medium">{label}</div>
-        <code className="mt-0.5 block break-all text-[11px] text-muted-foreground">
+        <code className="mt-0.5 block break-all text-xs text-muted-foreground">
           {mode}
         </code>
       </TableCell>

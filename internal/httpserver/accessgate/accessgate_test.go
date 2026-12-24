@@ -304,17 +304,12 @@ func TestDeny_RendersLogoOnlyImplementor(t *testing.T) {
 	}).Deny(rec, requestAs(t, http.MethodGet, acceptHTML, nil), deniedEmail)
 
 	body := rec.Body.String()
-	if !strings.Contains(body, implImg) {
-		t.Error("the implementor logo did not render with no name configured")
+	_, foot, _ := strings.Cut(body, "<footer>")
+	if !strings.Contains(foot, implImg) {
+		t.Error("the implementor logo did not render in the footer with no name configured")
 	}
-	if !strings.Contains(body, `class="brand muted-brand"`) {
-		t.Error("the implementor block did not render")
-	}
-	// The platform brand also uses brand-name, so constrain the search to the
-	// implementor block: an empty name must emit no span at all.
-	implBlock, _, _ := strings.Cut(body, `<div class="spacer">`)
-	if strings.Contains(implBlock, `<span class="brand-name">`) {
-		t.Error("an empty implementor name produced a brand-name span")
+	if strings.Contains(foot, "Run by") {
+		t.Error("an empty implementor name must not be written")
 	}
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "https://img.example.net") {
 		t.Errorf("Content-Security-Policy %q must admit the origin of the logo the page renders", csp)
@@ -378,5 +373,21 @@ func TestRequire_PutsThePermissionsOnTheRequest(t *testing.T) {
 	}))
 	if !admits {
 		t.Error("the handler behind the gate could not read the permissions it was admitted with")
+	}
+}
+
+// TestDeny_EscapesWhatThePageIsGiven puts markup in the address and in every
+// configured text.
+func TestDeny_EscapesWhatThePageIsGiven(t *testing.T) {
+	const bad = `"><script>alert(1)</script>`
+	gate := accessgate.New(mappedResolver, accessgate.Brand{Name: bad, URL: bad, ImplementorName: bad, ImplementorURL: bad})
+	rec := httptest.NewRecorder()
+	gate.Deny(rec, requestAs(t, http.MethodGet, "text/html", nil), "sam@example.com"+bad)
+	body := rec.Body.String()
+	if strings.Contains(body, "<script") {
+		t.Error("a value was written as markup")
+	}
+	if n := strings.Count(body, "&lt;script&gt;"); n < 3 {
+		t.Errorf("escaped values on the page = %d, want the address and both names", n)
 	}
 }

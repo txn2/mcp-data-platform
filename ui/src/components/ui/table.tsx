@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { useOverflows } from "@/hooks/useOverflows"
 import { cn } from "@/lib/utils"
 
 // On a phone a table scrolls sideways inside its own box, never the page, and
@@ -9,13 +10,26 @@ import { cn } from "@/lib/utils"
 // that keeps a name readable rather than squeezing it to a word a line
 // (#2463). A first column holding only a checkbox keeps its own width.
 const PHONE_FIRST_COLUMN =
-  "max-md:first:sticky max-md:first:left-0 max-md:first:z-[1] max-md:first:bg-card max-md:first:min-w-[9rem] max-md:first:has-[[role=checkbox]]:min-w-0"
+  "max-md:first:sticky max-md:first:left-0 max-md:first:z-[1] max-md:first:bg-inherit max-md:first:min-w-[9rem] max-md:first:has-[[role=checkbox]]:min-w-0"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  scrolls = true,
+  ...props
+}: React.ComponentProps<"table"> & {
+  /** Off for a table that only draws the columns it has room for. Its headings then stay in view. */
+  scrolls?: boolean
+}) {
+  const box = React.useRef<HTMLDivElement>(null)
+  const slides = useOverflows(box, scrolls)
   return (
     <div
+      ref={box}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      data-scrolls={scrolls}
+      // The arrow keys reach what is past the edge, where there is any.
+      {...(slides && { tabIndex: 0, role: "region", "aria-label": "Table, scrolls sideways" })}
+      className={cn("group/table relative w-full outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring", scrolls && "overflow-x-auto")}
     >
       <table
         data-slot="table"
@@ -30,7 +44,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("[&_tr]:border-b group-data-[scrolls=false]/table:[&_tr]:border-b-0", className)}
       {...props}
     />
   )
@@ -51,7 +65,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        "border-t bg-muted font-medium [&>tr]:bg-muted [&>tr]:last:border-b-0",
         className
       )}
       {...props}
@@ -64,7 +78,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "border-b bg-card hover:bg-accent data-[state=selected]:bg-selected",
         className
       )}
       {...props}
@@ -77,7 +91,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "h-9 bg-inherit px-2.5 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground group-data-[scrolls=false]/table:sticky group-data-[scrolls=false]/table:top-0 group-data-[scrolls=false]/table:z-[2] group-data-[scrolls=false]/table:shadow-[inset_0_-1px_0_var(--color-border)] [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         PHONE_FIRST_COLUMN,
         className
       )}
@@ -91,7 +105,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "h-9.5 px-2.5 py-1 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         PHONE_FIRST_COLUMN,
         className
       )}

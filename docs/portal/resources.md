@@ -195,9 +195,9 @@ preview pane saves one zip of them (#3089), named after the folder you are in
 it holds and their size, and offers **Download** and **Copy link** for a zip of
 the folder named after it (`raw.zip`), its files at their paths inside it
 (#3153). A selected folder is included with everything in it, each file
-keeping its path below the folder you are in. The button shows *Preparing…*
-while the zip is made and its progress as it downloads, and one download runs
-at a time. A file you can view but not download is left out, and a notice
+keeping its path below the folder you are in. A card in the
+corner of the page says **Preparing the file…** while the zip is made and then
+how far the download has got, and one download runs at a time. A file you can view but not download is left out, and a notice
 names each one and says how many are in the zip. A folder's zip holds every
 file beneath it, up to 100,000 files and the size an administrator sets under
 **Admin > Settings > Resources** (10 GiB unless set): a larger one is refused

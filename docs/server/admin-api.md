@@ -108,7 +108,7 @@ served document contains.
 ```yaml
 portal:
   enabled: true               # Enable portal SPA + API
-  title: "ACME Data Platform" # Sidebar/branding title
+  title: "ACME Data Platform" # Title in the top bar and browser tab
   logo: https://example.com/logo.svg
   logo_light: https://example.com/logo-for-light-bg.svg
   logo_dark: https://example.com/logo-for-dark-bg.svg
@@ -132,7 +132,7 @@ admin:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `portal.enabled` | bool | `false` | Enable portal SPA + API |
-| `portal.title` | string | `MCP Data Platform` | Sidebar/branding title text |
+| `portal.title` | string | `MCP Data Platform` | Title in the top bar and the browser tab |
 | `portal.logo` | string | `""` | Logo URL (fallback for both themes) |
 | `portal.logo_light` | string | `""` | Logo URL for light theme |
 | `portal.logo_dark` | string | `""` | Logo URL for dark theme |

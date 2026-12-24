@@ -14,8 +14,7 @@
 package accessgate
 
 import (
-	"embed"
-	"html/template"
+	_ "embed"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/buildinfo"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/instanceheader"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -31,9 +31,9 @@ import (
 )
 
 //go:embed templates/access_denied.html
-var templateFS embed.FS
+var deniedCard string
 
-var deniedTemplate = template.Must(template.ParseFS(templateFS, "templates/access_denied.html"))
+var deniedPage = pageframe.New(deniedCard)
 
 // PersonaResolver reports the persona a set of roles maps to, or nil when the
 // roles map to none. It is satisfied by portal.PersonaResolver.
@@ -221,24 +221,26 @@ func (g *Gate) Deny(w http.ResponseWriter, r *http.Request, email string) {
 	w.Header().Set("Content-Security-Policy", g.csp)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
-	_ = deniedTemplate.Execute(w, g.pageData(email))
+	_ = deniedPage.Execute(w, g.page(email))
 }
 
-// pageData assembles the template context for one refusal.
-func (g *Gate) pageData(email string) map[string]any {
-	return map[string]any{
-		"BrandName": g.brandName(),
-		// #nosec G203 -- operator-provided logo markup from config, not user input
-		"BrandLogoHTML": template.HTML(g.brand.LogoHTML),
-		"BrandURL":      g.brand.URL,
-		// #nosec G203 -- operator-provided logo markup from config, not user input
-		"ImplementorLogoHTML": template.HTML(g.brand.ImplementorLogoHTML),
-		"ImplementorName":     g.brand.ImplementorName,
-		"ImplementorURL":      g.brand.ImplementorURL,
-		"Title":               "You do not have access yet",
-		"Message":             deniedMessage,
-		"Email":               email,
-		"SignOutURL":          "/portal/auth/logout",
+// deniedView is what the refusal's card shows.
+type deniedView struct{ Title, Message, Email, SignOutURL string }
+
+// page assembles the page for one refusal.
+func (g *Gate) page(email string) pageframe.Page {
+	const title = "You do not have access yet"
+	return pageframe.Page{
+		Title: title + " - " + g.brandName(),
+		Brand: pageframe.Brand{
+			Name:      g.brandName(),
+			URL:       g.brand.URL,
+			Logo:      pageframe.Markup(g.brand.LogoHTML),
+			RunBy:     g.brand.ImplementorName,
+			RunByURL:  g.brand.ImplementorURL,
+			RunByLogo: pageframe.Markup(g.brand.ImplementorLogoHTML),
+		},
+		Body: deniedView{Title: title, Message: deniedMessage, Email: email, SignOutURL: "/portal/auth/logout"},
 	}
 }
 

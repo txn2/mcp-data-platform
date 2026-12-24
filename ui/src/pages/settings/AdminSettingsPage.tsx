@@ -344,7 +344,7 @@ export function AdminSettingsPage({
                         {sec.label}
                         {status[sec.id] && (
                           <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                            className="h-2 w-2 shrink-0 rounded-full bg-warn"
                             title={status[sec.id]}
                             aria-label={status[sec.id]}
                           />

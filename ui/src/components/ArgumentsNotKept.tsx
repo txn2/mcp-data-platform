@@ -1,4 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Note } from "@/components/ui/say";
 
 /**
  * ArgumentsNotKept is the note on a record of a call whose connection does not
@@ -6,12 +7,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
  */
 export function ArgumentsNotKept({ connection }: { connection?: string }) {
   return (
-    <Alert role="note" data-testid="arguments-not-kept">
-      <AlertTitle>Arguments not kept</AlertTitle>
-      <AlertDescription>
-        {connection ? `The ${connection} connection does` : "Its connection does"} not keep what callers send.
-      </AlertDescription>
-    </Alert>
+    <div data-testid="arguments-not-kept">
+      <Note title="The request was not recorded.">
+        {connection ? `The ${connection} connection` : "Its connection"} is set not to record it.
+      </Note>
+    </div>
   );
 }
 

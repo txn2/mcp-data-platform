@@ -69,6 +69,7 @@ export function PromptEditForm({
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">Content (Markdown)</Label>
           <MarkdownEditor
+            label="Content"
             value={form.content}
             onChange={onContentChange}
             minHeight="20rem"

@@ -60,7 +60,7 @@ export function RoutingCell({
             onClick={onRetry}
             disabled={retrying}
           >
-            Retry
+            Try again
           </Button>
         )}
       </div>
@@ -84,11 +84,11 @@ function RetryRefusal({ routing, why }: { routing: Routing; why?: string }) {
 // administrator is sent.
 function RunError({ routing }: { routing: Routing }) {
   return (
-    <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs dark:border-amber-500/30 dark:bg-amber-500/10">
-      <div className="font-medium text-amber-900 dark:text-amber-200">
+    <div className="space-y-1 rounded-md border border-warn bg-warn-surface px-2.5 py-2 text-xs">
+      <div className="font-medium text-warn">
         Seen by administrators only
       </div>
-      <code className="block whitespace-pre-wrap break-words text-amber-900 dark:text-amber-200">
+      <code className="block whitespace-pre-wrap break-words text-warn">
         {routing.run_error}
       </code>
       <div className="flex flex-wrap gap-3">

@@ -26,7 +26,7 @@ export function AttributeChips({
       {terms.map((t, i) => {
         const text = termText(parseTerm(t), groups, matches);
         return (
-          <span key={`${i}:${t}`} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">
+          <span key={`${i}:${t}`} className="inline-flex items-center gap-1 rounded-full bg-selected px-2.5 py-1 text-xs text-link">
             {text}
             <button type="button" aria-label={`Remove ${text}`} className="rounded-full hover:bg-primary/15" onClick={() => onChange(terms.filter((_, j) => j !== i))}>
               <X className="size-3.5" />

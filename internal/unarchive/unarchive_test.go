@@ -524,3 +524,34 @@ func TestNormalizedFillsDefaults(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+// TestAMemberHandsOverNothingPastItsLimit: the read that crosses a limit gives
+// its consumer the bytes before the limit and none after it (#3580).
+func TestAMemberHandsOverNothingPastItsLimit(t *testing.T) {
+	for name, lim := range map[string]Limits{
+		"member": {MaxMemberBytes: 4},
+		"total":  {MaxTotalBytes: 4},
+		"both":   {MaxMemberBytes: 6, MaxTotalBytes: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, err := openTest(t, buildGzip(t, []byte("123456789")), "x.csv.gz", "", lim)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []byte
+			err = a.Extract(context.Background(), func(_ Member, r io.Reader) error {
+				var readErr error
+				if got, readErr = io.ReadAll(r); readErr != nil {
+					return fmt.Errorf("reading the member: %w", readErr)
+				}
+				return nil
+			})
+			if _, ok := errors.AsType[*LimitError](err); !ok {
+				t.Errorf("extracting past a limit: %v, want a limit error", err)
+			}
+			if string(got) != "1234" {
+				t.Errorf("handed over %q, want the 4 bytes before the limit", got)
+			}
+		})
+	}
+}

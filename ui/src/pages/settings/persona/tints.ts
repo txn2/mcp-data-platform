@@ -10,30 +10,30 @@
 // the pair has to stay legible side by side in one list.
 export const BUCKET_TINT = {
   allow: {
-    text: "text-emerald-700 dark:text-emerald-400",
-    border: "border-emerald-200 dark:border-emerald-900",
-    solid: "bg-emerald-600 text-white hover:bg-emerald-700",
-    ring: "ring-2 ring-emerald-400",
-    edge: "border-l-emerald-500",
+    text: "text-ok",
+    border: "border-ok",
+    solid: "bg-ok text-white hover:bg-ok",
+    ring: "ring-2 ring-ok",
+    edge: "border-l-ok",
     surface:
       "bg-gradient-to-r from-emerald-50/60 to-transparent dark:from-emerald-950/30",
-    step: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300",
-    icon: "text-emerald-600 dark:text-emerald-400",
+    step: "bg-muted text-ok",
+    icon: "text-ok",
     action:
-      "text-emerald-700 hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-950/60",
+      "text-ok hover:bg-muted",
   },
   deny: {
-    text: "text-rose-700 dark:text-rose-400",
-    border: "border-rose-200 dark:border-rose-900",
-    solid: "bg-rose-600 text-white hover:bg-rose-700",
-    ring: "ring-2 ring-rose-400",
-    edge: "border-l-rose-500",
+    text: "text-destructive",
+    border: "border-destructive",
+    solid: "bg-destructive text-white hover:bg-destructive",
+    ring: "ring-2 ring-destructive",
+    edge: "border-l-destructive",
     surface:
       "bg-gradient-to-r from-rose-50/60 to-transparent dark:from-rose-950/30",
-    step: "bg-rose-100 text-rose-900 dark:bg-rose-950/40 dark:text-rose-300",
-    icon: "text-rose-600 dark:text-rose-400",
+    step: "bg-error-surface text-destructive",
+    icon: "text-destructive",
     action:
-      "text-rose-700 hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-950/60",
+      "text-destructive hover:bg-error-surface",
   },
 } as const;
 

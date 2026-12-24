@@ -74,7 +74,7 @@ test("radio choices move with the arrows", async ({ page }) => {
   await group.getByRole("radio", { name: /team/ }).focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(group.getByRole("radio", { name: /Only the people/ })).toBeChecked();
+  await expect(group.getByRole("radio", { name: "Only the people you name" })).toBeChecked();
   await expect(group.getByText("A picker for people goes here.")).toBeVisible();
 });
 

@@ -12,7 +12,7 @@ like a dashboard.
 
 ```mermaid
 flowchart LR
-  A["save_asset<br/>text/html"] --> B["asset page<br/>framed; Present, Overview, Export PDF"]
+  A["save_asset<br/>text/html"] --> B["asset page<br/>framed; Present, All slides, Export PDF"]
   A --> C["share link<br/>same frame, same controls"]
   A --> D["thumbnail<br/>the title slide"]
   B --> E["fullscreen, keyboard<br/>on the slides"]
@@ -145,7 +145,7 @@ document, with the frame filling the page under its header, and each carries
 three controls on that header row. **Present** fullscreens the frame and moves
 the keyboard into it: arrow keys and space advance, Esc leaves fullscreen.
 Without Present, a click on the deck gives it the keyboard and the same keys
-work at the page's own size. **Overview** shows every slide at once, as the
+work at the page's own size. **All slides** shows every slide at once, as the
 runtime's own grid; a click on a slide goes to it, and a second press returns
 to the deck. **Export PDF** downloads the deck as a PDF the platform prints
 in its renderer, one page per slide, in the deck's own colors and

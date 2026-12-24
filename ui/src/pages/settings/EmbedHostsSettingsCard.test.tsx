@@ -58,7 +58,7 @@ describe("EmbedHostsSettingsCard", () => {
   it("says it is loading until the settings are read", () => {
     vi.mocked(useEmbedHostsSettings).mockReturnValue({ data: undefined, isLoading: true } as never);
     render(<EmbedHostsSettingsCard isReadOnly={false} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 
   it("hostLines trims and drops blanks", () => {

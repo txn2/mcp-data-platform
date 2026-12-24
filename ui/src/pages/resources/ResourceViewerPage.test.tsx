@@ -87,6 +87,7 @@ function stubApi(detail: Resource | null) {
       if (url.includes("/api/v1/resources/")) {
         return detail ? json(detail) : json({ error: "not found" }, 404);
       }
+      if (url.endsWith("/resources/res-1/access-request")) return json({ detail: "not found" }, 404);
       return Promise.reject(new Error(`unexpected request: ${url}`));
     }),
   );
@@ -105,11 +106,11 @@ function signIn(overrides: Partial<UserProfile> = {}) {
   });
 }
 
-function renderPage(props: { onBack?: () => void } = {}) {
+function renderPage(props: { onBack?: () => void; onNavigate?: (path: string) => void } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <ResourceViewerPage resourceId="res-1" onBack={props.onBack ?? (() => {})} />
+      <ResourceViewerPage resourceId="res-1" onBack={props.onBack ?? (() => {})} onNavigate={props.onNavigate ?? (() => {})} />
     </QueryClientProvider>,
   );
 }
@@ -167,19 +168,13 @@ describe("a managed resource opens as a page", () => {
     expect(screen.getByText(RESOURCE.uri)).toBeTruthy();
   });
 
-  it("says so when the id names no resource", async () => {
+  it("says so when the id names no resource, and leads to the library", async () => {
     stubApi(null);
-    renderPage();
-    expect(await screen.findByTestId("resource-not-found")).toBeTruthy();
-    expect(screen.getByText("Resource not found")).toBeTruthy();
-  });
-
-  it("returns to the library from the not-found page", async () => {
-    stubApi(null);
-    const onBack = vi.fn();
-    renderPage({ onBack });
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }));
-    expect(onBack).toHaveBeenCalled();
+    const onNavigate = vi.fn();
+    renderPage({ onNavigate });
+    expect(await screen.findByRole("heading", { name: "This resource is not here" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Resources" }));
+    expect(onNavigate).toHaveBeenCalledWith("/resources");
   });
 });
 

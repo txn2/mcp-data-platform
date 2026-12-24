@@ -318,8 +318,8 @@ function Sent({ request: r, result, by, onNavigate }: { request: ApprovalRequest
 }
 
 const TONES = {
-  red: "border-red-500/50 bg-red-500/5 text-red-700 dark:text-red-300",
-  amber: "border-amber-500/50 bg-amber-500/5 text-amber-700 dark:text-amber-300",
+  red: "border-destructive bg-error-surface text-destructive",
+  amber: "border-warn bg-warn-surface text-warn",
 };
 
 function Note({ tone, title, children }: { tone: keyof typeof TONES; title: string; children: ReactNode }) {

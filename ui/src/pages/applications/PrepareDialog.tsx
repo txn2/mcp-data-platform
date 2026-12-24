@@ -192,7 +192,7 @@ function ReplayLine({ plan, refused }: { plan: ApplicationPreparePlan; refused: 
   const scripts = plan.files.filter((f) => f.kind !== "migration");
   const runs = scripts.reduce((n, f) => n + f.replayed.length, 0);
   return (
-    <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" data-testid="prepare-replay">
+    <p className="rounded-lg bg-muted px-3 py-2 text-sm text-ok" data-testid="prepare-replay">
       {runs > 0
         ? `Replayed ${counted(runs, "run")} of the changed scripts: every answer is the same.`
         : "The changed scripts have no recorded runs to replay; their tests pass."}
@@ -219,12 +219,12 @@ function PrepareFileView({ file }: { file: ApplicationPrepareFile }) {
       <div className="bg-muted px-3 py-2 text-xs font-semibold">{fileTitle(file)}</div>
       <pre className="overflow-x-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap">
         {removed.map((l, i) => (
-          <span key={`-${i}`} className="block bg-red-100 dark:bg-red-950">
+          <span key={`-${i}`} className="block bg-error-surface">
             -{l}
           </span>
         ))}
         {added.map((l, i) => (
-          <span key={`+${i}`} className="block bg-emerald-100 dark:bg-emerald-950">
+          <span key={`+${i}`} className="block bg-muted">
             +{l}
           </span>
         ))}

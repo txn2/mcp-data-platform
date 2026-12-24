@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // InfoHint puts a view's explanation behind an info toggle instead of an
@@ -21,18 +22,17 @@ export function InfoHint({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-sm"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={label}
-        className={cn(
-          "rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-          open && "bg-muted text-foreground",
-        )}
+        className={cn("text-muted-foreground", open && "bg-muted text-foreground")}
       >
-        <Info className="size-4" />
-      </button>
+        <Info aria-hidden />
+      </Button>
       {open && (
         <div className="order-last w-full basis-full text-sm leading-relaxed text-muted-foreground">
           {children}

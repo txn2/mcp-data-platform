@@ -18,8 +18,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env["E2E_PORT"] ?? 5273);
 
 export default defineConfig({
-  testDir: __dirname,
-  testMatch: "*.spec.ts",
+  // The pages, and the shared parts in the component gallery (#3267).
+  testDir: path.resolve(__dirname, ".."),
+  testMatch: ["interactive/*.spec.ts", "gallery/*.spec.ts"],
   // Loads the portal once before any worker starts, so the dev server has
   // compiled the app before a test's first page asks for it (#2077).
   globalSetup: path.join(__dirname, "global-setup.ts"),

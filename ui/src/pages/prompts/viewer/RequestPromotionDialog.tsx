@@ -49,7 +49,7 @@ export function RequestPromotionDialog({
               disabled={!myPersona}
               onChange={() => setPromoteScope("persona")}
             />
-            <Users className="size-4 text-purple-500" />
+            <Users className="size-4 text-muted-foreground" />
             My persona{" "}
             <span className="text-muted-foreground">
               ({myPersona || "you are not in a persona"})
@@ -62,7 +62,7 @@ export function RequestPromotionDialog({
               checked={promoteScope === "global"}
               onChange={() => setPromoteScope("global")}
             />
-            <Globe className="size-4 text-blue-500" /> Global (everyone)
+            <Globe className="size-4 text-link" /> Global (everyone)
           </label>
         </div>
         <FormError message={promoteError} />

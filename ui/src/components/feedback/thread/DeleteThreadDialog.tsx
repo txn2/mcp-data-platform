@@ -25,7 +25,7 @@ export function DeleteThreadDialog({
       onOpenChange={(open) => !open && onClose()}
       destructive
       title="Delete this thread?"
-      description={deleteThreadText(thread, events)}
+      description={<>{deleteThreadText(thread, events)} To close it and keep it, set it to Resolved.</>}
       confirmLabel="Delete thread"
       loading={deleting}
       error={failed ? "The thread was not deleted. Try again." : null}

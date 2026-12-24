@@ -10,7 +10,7 @@ import { resolvePortalLogo } from "@/lib/portalLogo";
  * The shell's static `<link rel="icon">` names `/favicon.ico`, which the server
  * answers without a session, so the tab has an icon before this runs and on
  * every page the portal does not render. Mounted by the app shell rather than
- * the desktop rail, so a phone, which shows no rail, gets the same icon. The
+ * the top bar, so a phone gets the same icon. The
  * link carries no `type`: a configured logo may be a PNG, and a wrong type
  * makes a browser skip the icon.
  */

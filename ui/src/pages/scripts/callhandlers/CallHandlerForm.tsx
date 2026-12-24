@@ -366,7 +366,7 @@ const KIND_NOTES: Partial<Record<CallHandlerKind, string>> = {
 function KindNote({ kind }: { kind: CallHandlerKind }) {
   const note = KIND_NOTES[kind];
   if (!note) return null;
-  return <p className="rounded-md bg-blue-50 p-2 text-xs text-blue-800 dark:bg-blue-500/10 dark:text-blue-300">{note}</p>;
+  return <p className="rounded-md bg-selected p-2 text-xs text-link">{note}</p>;
 }
 
 // VersionOffer says which version of the script the handler runs and offers
@@ -388,7 +388,7 @@ function VersionOffer({
   const refused = versionRefusal(kind, approve, approval);
   return (
     <div className="space-y-1 text-sm" data-testid="version-offer">
-      <p className={refused ? "text-destructive" : waiting ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}>
+      <p className={refused ? "text-destructive" : waiting ? "text-warn" : "text-muted-foreground"}>
         {refused ??
           `${approval.running === 0
             ? `Version ${approval.latest} has not been approved for handlers.`

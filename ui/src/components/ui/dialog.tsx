@@ -2,6 +2,7 @@ import * as React from "react"
 import { XIcon } from "lucide-react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 
+import { useOpenedFrom } from "@/lib/openedFrom"
 import { cn } from "@/lib/utils"
 import {
   modalNaturalClass,
@@ -64,6 +65,8 @@ function DialogContent({
   capped = false,
   onPointerDownOutside,
   onInteractOutside,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -83,6 +86,7 @@ function DialogContent({
    */
   capped?: boolean
 }) {
+  const opened = useOpenedFrom()
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay>
@@ -95,11 +99,19 @@ function DialogContent({
                 ? modalPanelClass("max-w-lg")
                 : modalNaturalClass(
                     "max-w-lg",
-                    "grid grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border bg-card p-6 shadow-lg"
+                    "grid grid-cols-[minmax(0,1fr)] gap-4 rounded-md border bg-card p-5 shadow-lg"
                   ),
               className
             )}
             {...props}
+            onOpenAutoFocus={(e) => {
+              opened.remember()
+              onOpenAutoFocus?.(e)
+            }}
+            onCloseAutoFocus={(e) => {
+              onCloseAutoFocus?.(e)
+              if (!e.defaultPrevented) opened.goBack()
+            }}
             // A click on the backdrop does not close a dialog (#2468): one
             // holding a form would lose what was typed. Escape and the
             // dialog's own controls close it.
@@ -116,7 +128,7 @@ function DialogContent({
             {showCloseButton && (
               <DialogPrimitive.Close
                 data-slot="dialog-close"
-                className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+                className="absolute top-2.5 right-2.5 grid size-control cursor-pointer place-items-center rounded-md text-soft-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none [&_svg]:size-4"
               >
                 <XIcon />
                 <span className="sr-only">Close</span>
@@ -133,7 +145,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex flex-col gap-1 pr-8 text-left", className)}
       {...props}
     />
   )
@@ -166,8 +178,6 @@ function DialogFooter({
   )
 }
 
-// text-base, not upstream's text-lg: a modal title in this app sits at the
-// same weight as a section heading, and only the share dialog asks for more.
 function DialogTitle({
   className,
   ...props
@@ -175,7 +185,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-base leading-none font-semibold", className)}
+      className={cn("text-lg leading-snug font-semibold", className)}
       {...props}
     />
   )

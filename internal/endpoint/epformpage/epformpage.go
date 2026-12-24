@@ -30,7 +30,6 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +41,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 )
 
@@ -58,8 +58,6 @@ const (
 	solverPath = "/botcheck/solver.js"
 	// endpointsPrefix is where the form's endpoint answers.
 	endpointsPrefix = "/endpoints/"
-	// loginPath is the browser sign-in (pkg/browsersession's flow).
-	loginPath = "/portal/auth/login"
 	// ThemeParam picks the page's theme ("light" or "dark") over the
 	// viewer's preference; the page does not pass it to the form.
 	ThemeParam = "form_theme"
@@ -92,7 +90,7 @@ var pageHTML string
 //go:embed form.js
 var formJS []byte
 
-var page = template.Must(template.New("form").Parse(pageHTML))
+var page = template.Must(pageframe.WithTheme(template.New("form")).Parse(pageHTML))
 
 // Resolver is the endpoint runner, which says what a name serves.
 type Resolver interface {
@@ -367,11 +365,6 @@ func (h *Handler) sessionViewer(r *http.Request, endpoint string) (string, bool)
 		return "", false
 	}
 	return tok, false
-}
-
-// LoginURL is the deployment's browser sign-in returning to returnTo.
-func LoginURL(returnTo string) string {
-	return loginPath + "?" + url.Values{"return_to": {returnTo}}.Encode()
 }
 
 // script serves the page's script.

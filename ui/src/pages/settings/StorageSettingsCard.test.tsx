@@ -117,6 +117,6 @@ describe("StorageSettingsCard (#2148)", () => {
       typeof useStorageSettings
     >);
     render(<StorageSettingsCard isReadOnly={false} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 });

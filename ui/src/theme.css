@@ -77,6 +77,16 @@
     /* What a warning and an error stand on. */
     --warn-surface: 41.8 89.2% 92.7%;
     --error-surface: 6.3 82.6% 95.5%;
+    /* The six colors of people's pictures, and the letters on them. */
+    --person-1: 215.5 79.2% 81.2%;
+    --person-2: 151.2 42.6% 76.1%;
+    --person-3: 260.4 67.1% 84.5%;
+    --person-4: 343.3 67.5% 84.3%;
+    --person-5: 184.1 47.5% 76.1%;
+    --person-6: 29.6 72.8% 79.8%;
+    --person-ink: 210.0 31.2% 12.5%;
+    /* What lies over the page behind a dialog. */
+    --scrim: rgb(16 20 26 / 50%);
     --radius: 6px;
     /* Seven kinds of text and no others. A phone reads everything at 14px or
        more, and a field at 16px so that iOS does not zoom in on focus. */
@@ -103,10 +113,10 @@
        never cycles (#1891). Validated for colour-vision separation between
        neighbouring slots and against the card: in light mode slots 3-5 sit
        under 3:1, so a chart using them labels its marks in text as well. */
-    --chart-1: 213 68% 50%;
-    --chart-2: 17 82% 56%;
-    --chart-3: 159 73% 40%;
-    --chart-4: 41 100% 46%;
+    --chart-1: 191.2 100.0% 31.4%;
+    --chart-2: 19.8 74.6% 52.2%;
+    --chart-3: 252.0 72.1% 59.2%;
+    --chart-4: 38.3 100.0% 39.0%;
     --chart-5: 337 70% 70%;
   }
 
@@ -138,12 +148,13 @@
     --warn: 40.9 71.8% 59.6%;
     --warn-surface: 41.8 45.2% 14.3%;
     --error-surface: 3.9 34.8% 17.5%;
+    --scrim: rgb(0 0 0 / 63%);
     /* The same five hues stepped for the dark card, not a flip of the light
        ones; every slot clears 3:1 here. */
-    --chart-1: 213 77% 56%;
-    --chart-2: 17 70% 50%;
-    --chart-3: 159 73% 36%;
-    --chart-4: 40 100% 39%;
+    --chart-1: 188.8 61.3% 43.5%;
+    --chart-2: 20.3 80.2% 52.4%;
+    --chart-3: 249.8 76.5% 73.3%;
+    --chart-4: 40.9 71.8% 59.6%;
     --chart-5: 338 61% 58%;
   }
 }
@@ -227,6 +238,8 @@
   --color-warn: hsl(var(--warn));
   --color-warn-surface: hsl(var(--warn-surface));
   --color-error-surface: hsl(var(--error-surface));
+  --color-person: hsl(var(--person-ink));
+  --color-scrim: var(--scrim);
   --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   /* Tailwind's own size names read the scale, so a page that asks for text-sm

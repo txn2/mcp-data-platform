@@ -21,7 +21,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -530,7 +529,7 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil || caller == nil:
 		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
-		http.Redirect(w, r, epformpage.LoginURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the request URI is only its URL-encoded return_to value
+		http.Redirect(w, r, epform.LoginURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the request URI is only its URL-encoded return_to value
 		return
 	}
 	code, err := epform.SignViewerFor(p.handoffKey(), handoffScope+appID+":"+state, epform.Viewer{

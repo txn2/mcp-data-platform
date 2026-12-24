@@ -156,7 +156,7 @@ describe("ReviewAlertCard: loaded state", () => {
     expect(screen.getByDisplayValue("24")).toBeInTheDocument();
     expect(screen.getByText("ops@example.com")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Last saved by admin@example.com/)).toBeInTheDocument();
     expect(screen.getByText(/email by their own settings for Knowledge review\./)).toBeInTheDocument();
   });
 
@@ -174,10 +174,10 @@ describe("ReviewAlertCard: loaded state", () => {
     } as unknown as ReturnType<typeof useReviewAlert>);
 
     render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 
-  it("says the settings could not be loaded, offers Retry and no Save", () => {
+  it("says the settings could not be loaded, offers to try again and no Save", () => {
     const refetch = vi.fn();
     mockUseAlert.mockReturnValue({
       data: undefined,
@@ -190,7 +190,7 @@ describe("ReviewAlertCard: loaded state", () => {
     expect(
       screen.getByText("These settings could not be loaded"),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(refetch).toHaveBeenCalled();
   });
 });
@@ -294,7 +294,7 @@ describe("ReviewAlertCard: read-only file mode", () => {
   it("shows the read-only banner and hides Save", () => {
     render(<ReviewAlertCard {...knowledgeCard} isReadOnly={true} />);
 
-    expect(screen.getByText(/Configuration is read-only/)).toBeInTheDocument();
+    expect(screen.getByText("Nothing here can be changed.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
   });
 });

@@ -537,9 +537,9 @@ func TestPublicViewDarkModeToggle(t *testing.T) {
 	assert.Contains(t, body, `prefers-color-scheme`)
 
 	// CSS custom properties
-	assert.Contains(t, body, `--bg:`)
-	assert.Contains(t, body, `--bg-surface:`)
-	assert.Contains(t, body, `--text:`)
+	assert.Contains(t, body, `--background:`)
+	assert.Contains(t, body, `--card:`)
+	assert.Contains(t, body, `--foreground:`)
 	assert.Contains(t, body, `[data-theme="dark"]`)
 
 	// Dark class bridge for Tailwind

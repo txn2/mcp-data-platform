@@ -8,6 +8,8 @@
  * means the flattening, path building and search can be tested directly.
  */
 
+import { plural } from "@/lib/values";
+
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [k: string]: JsonValue };
 
 export type JsonNodeType = "object" | "array" | "string" | "number" | "boolean" | "null";
@@ -28,6 +30,8 @@ export interface JsonNode {
   container: boolean;
   /** Path of the parent container; "" at the root. */
   parentPath: string;
+  /** Its key is a place in a list, not a name someone gave. */
+  inList?: true;
 }
 
 /** The type name used for a parsed value. */
@@ -63,12 +67,13 @@ export function flattenJson(
   const nodes: JsonNode[] = [];
   let truncated = false;
 
-  const walk = (value: JsonValue, path: string, key: string, depth: number, parentPath: string): void => {
+  const walk = (value: JsonValue, at: Pick<JsonNode, "path" | "key" | "depth" | "parentPath" | "inList">): void => {
     if (nodes.length >= maxNodes) {
       truncated = true;
       return;
     }
     const type = jsonTypeOf(value);
+    const { path, depth } = at;
 
     if (type === "object" || type === "array") {
       const entries: Array<[string, JsonValue]> =
@@ -76,27 +81,25 @@ export function flattenJson(
           ? (value as JsonValue[]).map((v, i) => [String(i), v])
           : Object.entries(value as Record<string, JsonValue>);
 
-      nodes.push({ path, key, depth, type, childCount: entries.length, container: true, parentPath });
+      nodes.push({ ...at, type, childCount: entries.length, container: true });
       for (const [childKey, childValue] of entries) {
-        const childPath = type === "array" ? `${path}[${childKey}]` : appendKey(path, childKey);
-        walk(childValue, childPath, childKey, depth + 1, path);
+        const child = { key: childKey, depth: depth + 1, parentPath: path };
+        if (type === "array") walk(childValue, { ...child, path: `${path}[${childKey}]`, inList: true });
+        else walk(childValue, { ...child, path: appendKey(path, childKey) });
       }
       return;
     }
 
     nodes.push({
-      path,
-      key,
-      depth,
+      ...at,
       type,
       value: value as string | number | boolean | null,
       childCount: 0,
       container: false,
-      parentPath,
     });
   };
 
-  walk(root, "$", "", 0, "");
+  walk(root, { path: "$", key: "", depth: 0, parentPath: "" });
   return { nodes, truncated };
 }
 
@@ -162,7 +165,7 @@ export function searchNodes(nodes: JsonNode[], query: string): SearchMatch[] {
 
   const matches: SearchMatch[] = [];
   for (const node of nodes) {
-    if (node.key.toLowerCase().includes(q)) {
+    if (!node.inList && node.key.toLowerCase().includes(q)) {
       matches.push({ path: node.path, where: "key" });
       continue;
     }
@@ -226,8 +229,18 @@ function unquote(raw: string): string {
   return raw;
 }
 
-/** A one-line preview of a container's contents, shown when it is collapsed. */
+/** How much a container holds: "2 fields", "3 items". */
 export function containerSummary(node: JsonNode): string {
-  const unit = node.childCount === 1 ? "item" : "items";
-  return node.type === "array" ? `[ ${node.childCount} ${unit} ]` : `{ ${node.childCount} ${unit} }`;
+  return plural(node.childCount, node.type === "array" ? "item" : "field");
+}
+
+/** The name a node is shown by. People count a list from 1. */
+export const shownKey = (node: JsonNode): string => (node.inList ? String(Number(node.key) + 1) : node.key);
+
+/** Where a node is, in words: "stores › 1 › name". */
+export function pathInWords(nodes: JsonNode[], path: string): string {
+  const byPath = new Map(nodes.map((n) => [n.path, n]));
+  const names: string[] = [];
+  for (let node = byPath.get(path); node && node.parentPath; node = byPath.get(node.parentPath)) names.unshift(shownKey(node));
+  return names.join(" › ");
 }

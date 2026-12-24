@@ -39,7 +39,7 @@ export function ZipCopyLinkMenu({ zip }: { zip: ZipControls }) {
         <DropdownMenuItem onSelect={() => zip.copy("single_download")}>Single download</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => zip.copy("6h")}>For 6 hours</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <p className="px-2 py-1 text-[11.5px] leading-snug text-muted-foreground">
+        <p className="px-2 py-1 text-xs leading-snug text-muted-foreground">
           Anyone with the link can download these files as one zip with no sign-in. Files added to a folder later are
           not in it.
         </p>
@@ -68,7 +68,7 @@ export function ZipNotices({ zip }: { zip: ZipControls }) {
           {n.names.map((name, i) => (
             <span key={`${name}-${i}`}>
               {i > 0 && ", "}
-              <span className="font-mono text-[11.5px]">{name}</span>
+              <span className="font-mono text-xs">{name}</span>
             </span>
           ))}
           . {n.tail}

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,23 +21,22 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/mcpregister"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
 )
 
-// oauthErrorPageTemplate renders the stranded-tab fallback HTML with
-// context-aware auto-escaping. Using html/template (rather than the
-// previous custom escaper) is what CodeQL recognizes as a sound
-// sanitizer for upstream-controlled error strings.
-var oauthErrorPageTemplate = template.Must(template.New("oauth-error").Parse(
-	`<!doctype html><html><head><title>OAuth error</title>
-<style>body{font:14px/1.5 -apple-system,system-ui,sans-serif;max-width:480px;margin:6rem auto;padding:2rem;color:#333}h1{font-size:1.2rem;color:#c00}</style>
-</head><body>
-<h1>OAuth flow failed</h1>
+// oauthErrorPage is what a browser tab left behind by a failed sign-in shows.
+// It is drawn with html/template, which escapes the text an upstream sent.
+var oauthErrorPage = pageframe.New(`<h1>OAuth flow failed</h1>
 <p>{{.Msg}}</p>
-<p><a href="/portal/admin/connections">Return to admin</a></p>
-</body></html>`))
+<div class="actions"><a class="btn" href="/portal/admin/connections">Return to admin</a></div>
+`)
+
+// oauthErrorPolicy lets the page draw itself and nothing else: its message
+// can hold text an upstream, or a link someone else made, put in the address.
+const oauthErrorPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
 // schemeHTTP is the URL scheme used when the request is not TLS-terminated
 // and no X-Forwarded-Proto header is present.
@@ -738,8 +736,10 @@ func requestBaseURL(r *http.Request) string {
 // (e.g. an OAuth provider's error_description) cannot inject markup.
 func writeOAuthError(w http.ResponseWriter, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", oauthErrorPolicy)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusBadRequest)
-	_ = oauthErrorPageTemplate.Execute(w, struct{ Msg string }{Msg: msg})
+	_ = oauthErrorPage.Execute(w, pageframe.Page{Title: "OAuth error", Body: struct{ Msg string }{Msg: msg}})
 }
 
 // trimOAuthBody bounds and sanitizes a token-endpoint response body

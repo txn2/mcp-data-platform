@@ -1,5 +1,8 @@
 import type { RemovedShare, Share, SharePermission } from "@/api/portal/types";
+import type { AccessRole } from "@/lib/access";
+import { homeZone, momentOf } from "@/lib/fieldTime";
 import { compareOrdinal } from "@/lib/sortByName";
+import { plural } from "@/lib/values";
 
 /**
  * The share dialog's reading of an item's shares (#2291): who has access, the
@@ -39,6 +42,8 @@ export interface ShareGroups {
   grants: Share[];
   /** The newest general link, which General access reads and changes. */
   link: Share | undefined;
+  /** The newest one that has ended, while no general link is in force. */
+  ended: Share | undefined;
   /** General links older than it, from before an item had one. */
   otherLinks: Share[];
   /** Links posts to channels made, newest first. */
@@ -50,9 +55,11 @@ export function groupShares(shares: Share[], now: number): ShareGroups {
   const active = shares.filter((s) => live(s, now));
   const byCreated = (a: Share, b: Share) => compareOrdinal(a.created_at, b.created_at);
   const links = active.filter((s) => isGeneralLink(s, now)).sort(byCreated);
+  const ended = shares.filter((s) => !s.revoked && !live(s, now) && !named(s) && !posted(s)).sort(byCreated);
   return {
     grants: onePerRecipient(active.filter(named).sort(byCreated)),
     link: links[links.length - 1],
+    ended: links.length ? undefined : ended[ended.length - 1],
     otherLinks: links.slice(0, -1).reverse(),
     posts: active.filter((s) => !named(s) && posted(s)).sort((a, b) => byCreated(b, a)),
   };
@@ -85,13 +92,6 @@ export function removedText(name: string, left: RemovedShare | undefined): strin
   return `Removed ${name}. They can still open this: ${still.join("; ")}.`;
 }
 
-/** changeNote is what adding someone who already has access does to it. */
-export function changeNote(name: string, now: SharePermission, next: SharePermission): { text: string; lowers: boolean } {
-  const can = now === "editor" ? "can edit" : "can view";
-  if (now === next) return { text: `${name} ${can} this already.`, lowers: false };
-  return { text: `${name} ${can} this now. Saving changes that to ${roleLabel(next)}.`, lowers: now === "editor" };
-}
-
 /** generalMode is the mode General access reads. */
 export function generalMode(link: Share | undefined): GeneralMode {
   if (!link) return "none";
@@ -99,43 +99,82 @@ export function generalMode(link: Share | undefined): GeneralMode {
 }
 
 /** The three modes, as General access names and explains them. */
-export const MODES: Record<GeneralMode, { label: string; sentence: string; option: string }> = {
-  none: {
-    label: "Only people added",
-    sentence: "Only the people above can open it.",
-    option: "Only the people listed above can open it.",
-  },
-  authenticated: {
-    label: "Anyone who can sign in",
-    sentence: "Anyone with an account here can open it with the link.",
-    option: "Anyone with an account here can open it with the link.",
-  },
-  public: {
-    label: "Anyone with the link",
-    sentence: "No sign-in needed. Anyone it’s forwarded to can open it too.",
-    option: "No sign-in needed. The link stops working after a time you pick.",
-  },
+export const MODES: Record<GeneralMode, { label: string; sentence: string }> = {
+  none: { label: "Only people added", sentence: "Only the people and personas above can open it." },
+  authenticated: { label: "Anyone who can sign in", sentence: "Anyone with an account here can open it if they have the link." },
+  public: { label: "Anyone with the link", sentence: "No sign-in. Anyone the link is forwarded to can open it." },
 };
 
-/** The lifetimes a link anyone can open is given. */
+const RANK: Record<GeneralMode, number> = { none: 0, authenticated: 1, public: 2 };
+
+/** wider is the posted and older links that let in more people than General access says. */
+export function wider({ posts, otherLinks }: Pick<ShareGroups, "posts" | "otherLinks">, mode: GeneralMode): { public: number; authenticated: number } {
+  const over = [...posts, ...otherLinks].map(generalMode).filter((m) => RANK[m] > RANK[mode]);
+  return { public: over.filter((m) => m === "public").length, authenticated: over.filter((m) => m === "authenticated").length };
+}
+
+/** linkSentence is what General access says under its mode. */
+export function linkSentence(mode: GeneralMode, { ended, others, alone }: { ended: boolean; others: boolean; alone: boolean }): string {
+  if (ended) {
+    const who = alone ? "Only you can open this." : "Only the people and personas above can open this.";
+    return `The link has stopped working. ${others ? "The people and personas above can still open this, and so can people with the links below." : who}`;
+  }
+  return mode === "none" && others ? "Copy link works only for the people and personas above." : MODES[mode].sentence;
+}
+
+/** whoOpens is who the link that Copy link copies works for, and must never say too few. */
+export function whoOpens(mode: GeneralMode, { alone, general }: { alone: boolean; general: boolean }): string {
+  if (mode === "public") return "Anyone who gets this link can open it, without signing in.";
+  if (mode === "authenticated") return "Anyone with an account here can open this link.";
+  if (!alone) return "Only the people and personas above can open this link.";
+  return `Only you can open this link. Add someone first${general ? ", or change general access" : ""}.`;
+}
+
+/** How long a link anyone can open may work, as the server reads it. */
 export const LIFETIMES = [
-  { value: "1h", label: "In 1 hour" },
-  { value: "24h", label: "In 24 hours" },
-  { value: "168h", label: "In 7 days" },
-  { value: "720h", label: "In 30 days" },
+  { value: "1h", label: "In 1 hour", hours: 1 },
+  { value: "24h", label: "In 24 hours", hours: 24 },
+  { value: "168h", label: "In 7 days", hours: 168 },
+  { value: "720h", label: "In 30 days", hours: 720 },
 ] as const;
 
-/** The lifetime a link is given when none was chosen. */
-export const DEFAULT_LIFETIME = "24h";
+/** When a link stops working: after one of the lifetimes, or at a date of its own. */
+export interface LinkEnd {
+  after: (typeof LIFETIMES)[number]["value"] | "date";
+  /** The wall time where the reader is, as a date input holds it. */
+  date: string;
+}
 
-/** The banner a new link carries, as the server writes it. */
-export const DEFAULT_BANNER = "Proprietary & Confidential. Only share with authorized viewers.";
+/** endOf is the moment a choice comes to, or null while no date is chosen. */
+export function endOf(end: LinkEnd, now: number): Date | null {
+  if (end.after === "date") return momentOf(end.date, homeZone())?.at ?? null;
+  return new Date(now + LIFETIMES.find((l) => l.value === end.after)!.hours * 3_600_000);
+}
+
+/** expiresIn is a choice as the server takes it: a length of time from now. */
+export function expiresIn(end: LinkEnd, now: number): string {
+  if (end.after !== "date") return end.after;
+  const at = endOf(end, now)?.getTime() ?? now;
+  return `${Math.max(1, Math.round((at - now) / 1000))}s`;
+}
+
+/** The lifetime a link starts with. */
+export const DEFAULT_LIFETIME = "24h";
 
 /** The most a banner may hold, as the server allows it. */
 export const MAX_BANNER = 500;
 
+/** A notice an owner can take instead of writing one. */
+export const STOCK_NOTICE = "Proprietary and confidential. Only share with people allowed to see it.";
+
 /** The most a note to recipients may hold, as the server allows it. */
 export const MAX_MESSAGE = 500;
+
+/** What a person or persona can be given, and what each lets them do. */
+export const SHARE_ROLES: AccessRole[] = [
+  { value: "viewer", label: "Can view", help: "Open it, save a copy and leave feedback." },
+  { value: "editor", label: "Can edit", help: "Also change it and save new versions." },
+];
 
 /** roleLabel names a permission by what the person can do. */
 export function roleLabel(p: SharePermission): string {
@@ -147,25 +186,8 @@ export function recipientOf(s: Share): string {
   return s.shared_with_persona || s.shared_with_email || s.shared_with_user_id || "";
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** shortDate is "Oct 3". */
-export function shortDate(iso: string): string {
-  const d = new Date(iso);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-
-/** longDate is "Oct 31, 2026". */
-export function longDate(iso: string): string {
-  const d = new Date(iso);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
-}
-
-/** opened is how many times a link was opened, or "" for never. */
-export function opened(n: number): string {
-  if (n <= 0) return "";
-  return n === 1 ? "opened once" : `opened ${n} times`;
-}
+/** opened is how many times a link was opened. */
+export const opened = (n: number): string => (n > 0 ? `opened ${plural(n, "time")}` : "not opened yet");
 
 /**
  * accessEnds is the countdown a grant made before #2291 may still carry:
@@ -197,93 +219,36 @@ export function sharedWith(names: string[]): string {
  */
 export const MAX_EMAILED = 200;
 
-/** One recipient as "Tell them" counts it: a person, or a persona and how many people it reaches. */
-export interface Told {
-  name: string;
-  /** The persona's members; absent for one person. */
-  count?: number;
+/** The most people and personas added at a time. A persona is the way to reach more. */
+export const MAX_AT_ONCE = 50;
+
+/** tooMany is what the dialog says past that, or "". */
+export const tooMany = (n: number): string =>
+  n > MAX_AT_ONCE ? `You can add ${MAX_AT_ONCE} at a time. Take ${n - MAX_AT_ONCE} off the list, or add a persona.` : "";
+
+/** Whom a share reaches, as "Tell them" counts it: the people in it, and how many of them are guests. */
+export interface Reach {
+  people: number;
+  guests: number;
 }
 
 /**
  * tellThem says who a share tells and how (#2906): everyone it reaches gets
  * an Inbox row, and email by their own settings, at most MAX_EMAILED people.
- * Unticked, nobody is told.
+ * A guest has no Inbox, and only the email carries a link they can open.
  */
-export function tellThem(recipients: Told[], tell: boolean): string {
-  if (!tell) return "Nobody is told. They find it in Shared with me.";
-  const groups = recipients.filter((r) => r.count !== undefined);
-  if (recipients.length === 1 && groups.length === 1) {
-    const g = groups[0]!;
-    const n = g.count ?? 0;
-    if (n > MAX_EMAILED) {
-      return `All ${n} people in ${g.name} get it in their Inbox. Email goes to ${MAX_EMAILED} of them at most, so ${
-        n - MAX_EMAILED
-      } or more see it in their Inbox only.`;
-    }
-    return `All ${n} ${n === 1 ? "person" : "people"} in ${g.name} get it in their Inbox, and by email where their own settings allow.`;
-  }
-  return "They get it in their Inbox, and by email where their own settings allow.";
+export function tellThem({ people, guests }: Reach, tell: boolean): string {
+  if (!tell) return guests > 0 ? "Nobody is told. A guest needs the email: the link to open this is in it." : "They are not told. They find it under Shared with me.";
+  if (guests > 0 && guests === people) return "They get an email. Guests have no Inbox here.";
+  if (people > MAX_EMAILED) return `Up to ${plural(people, "person", "people")} get it in their Inbox. Email goes to the first ${MAX_EMAILED}, if they have email turned on.`;
+  return "They will be notified in their Inbox, and by email if they have email turned on.";
 }
 
-/** toldAfter is what the toast adds once a share told its people: "All 40 people were told." */
-export function toldAfter(recipients: Told[], tell: boolean): string {
-  if (!tell || recipients.length === 0) return "";
-  if (recipients.length === 1) {
-    const r = recipients[0]!;
-    if (r.count === undefined) return `${r.name} was told.`;
-    return r.count === 1 ? "The 1 person was told." : `All ${r.count} people were told.`;
-  }
-  return "Everyone was told.";
-}
-
-/** guestNote is what an Adding view says when an address has no account. */
-export function guestNote(guests: string[], isFile: boolean): string {
-  const opens = isFile
-    ? "They’ll get an email, and can open it once they have an account."
-    : "They’ll get an email with a link to view it.";
-  const who = guests.length === 1 ? `${guests[0]} doesn’t have an account.` : `${guests.length} people don’t have an account.`;
-  return `${who} ${opens} Guests can view but not edit.`;
-}
-
-/**
- * initials is a person's avatar text: the first letter of the first and last
- * name, or the first letter of the address.
- */
-export function initials(name: string, email: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return (words[0]![0]! + words[words.length - 1]![0]!).toUpperCase();
-  if (words.length === 1) return words[0]![0]!.toUpperCase();
-  return (email.trim()[0] ?? "?").toUpperCase();
-}
-
-/**
- * TINTS are the avatar colours, each a background and foreground pair that
- * reads at 4.5:1 in light and dark.
- */
-export const TINTS = [
-  "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200",
-  "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
-  "bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200",
-  "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200",
-  "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200",
-  "bg-orange-100 text-orange-900 dark:bg-orange-500/20 dark:text-orange-200",
-] as const;
-
-/** The tint a guest is shown in. */
-export const GUEST_TINT = "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200";
-
-/** tintFor picks a name's tint, the same one every time. */
-export function tintFor(key: string): string {
-  let h = 0;
-  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TINTS[h % TINTS.length]!;
-}
-
-/** highlight splits text around the first match of q, for the matched part to be drawn bold. */
-export function highlight(text: string, q: string): [string, string, string] {
-  const at = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
-  if (at < 0) return [text, "", ""];
-  return [text.slice(0, at), text.slice(at, at + q.length), text.slice(at + q.length)];
+/** guestNote is what adding an address with no account comes to. */
+export function guestNote(guests: string[], isFile: boolean, othersEdit = false): string {
+  const who = guests.length === 1 ? `${guests[0]} has no account here.` : `${guests.length} of these addresses have no account here.`;
+  const gets = isFile ? "They get an email, and can open this once they have an account." : "They get an email with a link, and can only view.";
+  return `${who} ${gets}${othersEdit ? " Everyone else on the list can edit." : ""}`;
 }
 
 /** pageLink is what Copy link copies with no general link: the item's own page. */

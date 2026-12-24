@@ -85,7 +85,7 @@ export function MetadataPicker({
                     <span className="truncate">
                       <span className="font-medium">{c.label}</span>
                       {c.detail && (
-                        <span className="ml-1.5 text-[11px] text-muted-foreground">{c.detail}</span>
+                        <span className="ml-1.5 text-xs text-muted-foreground">{c.detail}</span>
                       )}
                     </span>
                     {already ? (

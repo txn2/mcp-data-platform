@@ -94,7 +94,7 @@ export function ApplicationParts({ detail, canEdit, isAdmin, onNavigate }: Props
       data-testid="application-parts"
     >
       <Tabs value={tab} onValueChange={(v) => chooseTab(v as PartsTab)}>
-        <TabsList aria-label="Parts view">
+        <TabsList look="choice" aria-label="Parts view">
           <TabsTrigger value="list">List</TabsTrigger>
           <TabsTrigger value="diagram">Diagram</TabsTrigger>
         </TabsList>
@@ -374,8 +374,8 @@ function SchemaVersion({ schema }: { schema?: ApplicationSchemaView }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <span className="text-[13px]">{label}</span>
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-surface px-2 py-0.5 text-xs text-warn">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
         {schema.pending.length} pending
       </span>
     </div>
@@ -398,8 +398,8 @@ function PartVersion({ part, pinned }: { part: ApplicationPartView; pinned: numb
     return (
       <div className="flex flex-col items-start gap-1">
         <span className="text-[13px]">Pinned v{pinned}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />v{latest} is the latest
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-surface px-2 py-0.5 text-xs text-warn">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />v{latest} is the latest
         </span>
       </div>
     );
@@ -412,8 +412,8 @@ export function OutboxWaiting({ wait }: { wait: ApplicationOutboxWait }) {
   const label = wait.released ? "Waiting for its table" : `Waiting for ${wait.environment}'s first release`;
   return (
     <div className="flex flex-col items-start gap-1" data-testid="source-waiting">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-surface px-2 py-0.5 text-xs text-warn">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
         {label}
       </span>
       <span className="text-xs text-muted-foreground">

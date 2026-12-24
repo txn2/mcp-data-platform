@@ -265,7 +265,7 @@ ${transformed}
   const componentName = findComponentName(content);
   const mountCall = componentName
     ? `__artifactCreateRoot(document.getElementById('root')).render(__artifactReact.createElement(${componentName}));`
-    : `showError('No component found. Use export default function MyComponent() {...}', 'p', 'color:#f59e0b;padding:16px;font-family:system-ui');`;
+    : `showError('There is no page in this file. It has code in it, but no component to show. Add export default function MyComponent() {...}', 'p', 'color:#f59e0b;padding:16px;font-family:system-ui');`;
 
   return `<!DOCTYPE html>
 <html>

@@ -20,24 +20,23 @@ test.describe("Knowledge Pages", () => {
   });
 
   test("lists seeded pages", async ({ page }) => {
-    await expect(page.getByText("Fiscal Calendar")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Fiscal Calendar")).toBeVisible();
     // exact: true because the seed also contains "Net Revenue Definition".
-    await expect(page.getByText("Revenue Definition", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("Revenue Definition", { exact: true })).toBeVisible();
   });
 
   test("searches over page content", async ({ page }) => {
     // "gross margin" appears only in the Revenue Definition body, proving
     // content (not just title) search.
     await page.getByPlaceholder("Search knowledge by content...").fill("gross margin");
-    await expect(page.getByText("Revenue Definition", { exact: true })).toBeVisible();
-    await expect(page.getByText("Fiscal Calendar")).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("Revenue Definition", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("Fiscal Calendar")).toHaveCount(0);
   });
 
   test("opens a page and renders its markdown body", async ({ page }) => {
-    await page.getByText("Fiscal Calendar").click();
-    // The PageHeader title is a level-2 heading; the body's own `# Fiscal
-    // Calendar` is the level-1 one, so the level separates them.
-    await expect(page.getByRole("heading", { name: "Fiscal Calendar", level: 2 })).toBeVisible();
+    await page.getByRole("main").getByText("Fiscal Calendar").click();
+    // The page's own title, which the body's `# Fiscal Calendar` repeats.
+    await expect(page.getByRole("heading", { name: "Fiscal Calendar", level: 1 }).first()).toBeVisible();
     // Body markdown is rendered inside the article (a list item from the body).
     await expect(page.getByRole("article").getByText("Q1: February - April")).toBeVisible();
   });
@@ -49,44 +48,40 @@ test.describe("Knowledge Pages", () => {
     await page.locator(".cm-content").first().click();
     await page.keyboard.type("# Operating Hours\n\nMon-Fri 9-5 Pacific.");
     await page.getByRole("button", { name: "Create page" }).click();
-    // Lands on the new page detail. The body typed above opens with its own
-    // `# Operating Hours`, so the page title is named by the level rather than
-    // by position: the PageHeader title is level 2, the body's heading level 1.
-    await expect(
-      page.getByRole("heading", { name: "Operating Hours", level: 2 }),
-    ).toBeVisible();
+    // The new page's title, which the body's `# Operating Hours` repeats.
+    await expect(page.getByRole("heading", { name: "Operating Hours", level: 1 }).first()).toBeVisible();
   });
 
   test("admin can edit an existing page", async ({ page }) => {
-    await page.getByText("Revenue Definition", { exact: true }).click();
+    await page.getByRole("main").getByText("Revenue Definition", { exact: true }).click();
     await page.getByRole("button", { name: "Edit" }).click();
     const summary = page.getByPlaceholder("A sentence or two summarizing the page");
     await expect(summary).toHaveValue("What the amount column means.");
     await summary.fill("Clarified gross-margin definition.");
     await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("Clarified gross-margin definition.")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Clarified gross-margin definition.")).toBeVisible();
   });
 
   test("shows version history", async ({ page }) => {
-    await page.getByText("Fiscal Calendar").click();
-    await page.getByRole("button", { name: "History" }).click();
-    await expect(page.getByText("Version history")).toBeVisible();
+    await page.getByRole("main").getByText("Fiscal Calendar").click();
+    await page.getByRole("main").getByRole("button", { name: "History" }).click();
+    await expect(page.getByRole("main").getByText("Version history")).toBeVisible();
   });
 
   // A built-in page (#1390) is the platform's own documentation: badged,
   // offered no Edit, and its delete affordance is a Hide the reconcile
   // respects. Restore built-in on the list is the way back.
   test("built-in page is badged, uneditable, and hidable with a way back", async ({ page }) => {
-    await page.getByText("Writing a managed script").click();
-    await expect(page.getByText("Built-in", { exact: true })).toBeVisible();
+    await page.getByRole("main").getByText("Writing a managed script").click();
+    await expect(page.getByRole("main").getByText("Built-in", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Hide" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Hide", exact: true }).last().click();
     await expect(page.getByText(/upgrades will not bring it back/)).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Hide" }).click();
     // Back on the list, the page is gone; Restore built-in brings it back.
-    await expect(page.getByText("Writing a managed script")).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("Writing a managed script")).toHaveCount(0);
     await page.getByRole("button", { name: "Restore built-in" }).click();
-    await expect(page.getByText("Restored 1 built-in page.")).toBeVisible();
-    await expect(page.getByText("Writing a managed script")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Restored 1 built-in page.")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Writing a managed script")).toBeVisible();
   });
 });

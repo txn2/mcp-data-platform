@@ -2,6 +2,8 @@ import { Children, lazy, Suspense, useCallback, useContext, useState, type React
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
+import { Button } from "@/components/ui/button";
+import { useViewerPlace, ViewerEmpty, ViewerFrame } from "@/components/ui/viewer";
 import { EntityChip } from "@/components/knowledge/EntityChip";
 import { AssetLinkContext, assetLinkId, externalLinkProps, portalAssetHref } from "@/lib/assetLinks";
 import { isRefUrn, namedRef, REF_TOKEN_SOURCE, trimRefToken, unopenedText, type ResolvedRef } from "@/lib/entityRefs";
@@ -74,7 +76,7 @@ export function imageAddress(src: unknown): string {
 function UnloadedImage({ src }: { src: unknown }) {
   return (
     <span className="not-prose my-2 block rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-      Image not shown: <code>{imageAddress(src)}</code>
+      A picture on another site is not shown here: <code>{imageAddress(src)}</code>
     </span>
   );
 }
@@ -84,13 +86,20 @@ function UndrawnDiagram({ source }: { source: string }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="not-prose my-2 block rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-      Diagram not drawn on vendor pages.{" "}
-      <button type="button" className="underline" onClick={() => setOpen((v) => !v)}>
-        {open ? "Hide its source" : "Show its source"}
-      </button>
+      A diagram on this page is not drawn here.{" "}
+      <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => setOpen((v) => !v)}>
+        {open ? "Hide what it says" : "See what it says"}
+      </Button>
       {open && <pre className="mt-2 whitespace-pre-wrap font-mono">{source}</pre>}
     </span>
   );
+}
+
+/** isDiagram tells a block whose code is a Mermaid diagram. */
+function isDiagram(pre: unknown): boolean {
+  const code = (pre as { children?: { properties?: { className?: unknown } }[] } | undefined)?.children?.[0];
+  const names = code?.properties?.className;
+  return Array.isArray(names) && names.includes("language-mermaid");
 }
 
 /** writtenText is the plain text of a link's children, "" when they hold markup. */
@@ -110,12 +119,14 @@ function Unopened({ urn, children }: { urn: string; children?: ReactNode }) {
 export function MarkdownRenderer({
   content,
   bare,
+  fileName,
   refs,
   onNavigate,
   vendor,
 }: {
   content: string | null | undefined;
   bare?: boolean;
+  fileName?: string;
   refs?: Map<string, ResolvedRef>;
   onNavigate?: (path: string) => void;
   /**
@@ -125,6 +136,8 @@ export function MarkdownRenderer({
   vendor?: boolean;
 }) {
   const follower = useContext(AssetLinkContext);
+  const { fill } = useViewerPlace();
+  const name = fileName || "Text page";
   const components: Components = {
     // Render mcp:/urn: links as entity chips; ordinary links are unchanged.
     a: useCallback(
@@ -200,8 +213,9 @@ export function MarkdownRenderer({
     ),
     // Strip the `node` prop from <pre> as well to prevent DOM warnings.
     pre: useCallback(
-      ({ node: _node, ...rest }: React.ComponentProps<"pre"> & { node?: unknown }) => (
-        <pre {...rest} />
+      ({ node, ...rest }: React.ComponentProps<"pre"> & { node?: unknown }) => (
+        // A diagram is a drawing, so it has no box of code around it.
+        isDiagram(node) ? <>{rest.children}</> : <pre {...rest} />
       ),
       [],
     ),
@@ -211,14 +225,14 @@ export function MarkdownRenderer({
     components.img = ({ src }: React.ComponentProps<"img"> & { node?: unknown }) => <UnloadedImage src={src} />;
   }
 
-  if (!content) return null;
+  if (!content?.trim()) return bare ? null : <ViewerFrame name={name}><ViewerEmpty /></ViewerFrame>;
 
-  return (
+  const page = (
     // prose-code:before/after:content-none suppresses Typography's inline-code
     // quotes: rendered markdown never displays the backticks of its own source.
     <div
       data-feedback-anchorable
-      className={`prose prose-sm max-w-none dark:prose-invert prose-code:before:content-none prose-code:after:content-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${bare ? "" : "rounded-lg border bg-card p-6"}`}
+      className={`prose prose-sm max-w-none dark:prose-invert prose-code:before:content-none prose-code:after:content-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${bare ? "" : fill ? "p-6" : "rounded-lg border bg-card p-6"}`}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkEntityRefs]}
@@ -231,4 +245,6 @@ export function MarkdownRenderer({
       </ReactMarkdown>
     </div>
   );
+  // In a window the text moves inside it, and the keys reach it there.
+  return fill && !bare ? <ViewerFrame name={name}>{page}</ViewerFrame> : page;
 }

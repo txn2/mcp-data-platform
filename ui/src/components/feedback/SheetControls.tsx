@@ -23,8 +23,9 @@ export function SheetHandle({ sheet }: { sheet: PanelSheetState }) {
   const startY = useRef<number | null>(null);
   const dragged = useRef(false);
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       aria-label={sizeLabel(sheet)}
       data-testid="sheet-handle"
       onClick={() => {
@@ -44,10 +45,10 @@ export function SheetHandle({ sheet }: { sheet: PanelSheetState }) {
         dragged.current = true;
         sheet.setSize(moved < 0 ? "full" : "default");
       }}
-      className="flex h-5 w-full flex-none touch-none items-center justify-center"
+      className="h-5 w-full flex-none touch-none rounded-none"
     >
       <span aria-hidden className="h-1 w-9 rounded-full bg-muted-foreground/50" />
-    </button>
+    </Button>
   );
 }
 

@@ -63,6 +63,6 @@ describe("AccessRequestsSettingsCard (#2090)", () => {
       isLoading: true,
     } as never);
     render(<AccessRequestsSettingsCard isReadOnly={false} />);
-    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 });

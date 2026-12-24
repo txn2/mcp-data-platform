@@ -27,7 +27,7 @@ function pick(...kinds: BulkDialogKind[]) {
 }
 
 const barButton =
-  "h-11 rounded-md border border-slate-600 px-3 text-sm text-white hover:bg-white/10 sm:h-9";
+  "h-11 rounded-md border border-input bg-card px-3 text-sm font-medium text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring sm:h-9";
 
 /**
  * BulkBar is the toolbar a selection brings up (#2507): how many assets are
@@ -49,14 +49,14 @@ export function BulkBar({
       <div
         role="toolbar"
         aria-label="Bulk actions"
-        className="sticky top-0 z-20 hidden flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-white sm:flex"
+        className="sticky top-0 z-20 hidden flex-wrap items-center gap-2 rounded-lg border bg-selected px-3 py-2 sm:flex"
       >
         <b className="mr-1.5 text-sm font-semibold">{count} selected</b>
         {actions.map((a) => (
           <button
             key={a.kind}
             type="button"
-            className={a.danger ? `${barButton} border-red-400 text-red-200` : barButton}
+            className={a.danger ? `${barButton} border-destructive text-destructive` : barButton}
             onClick={() => onOpen(a.kind)}
           >
             {a.label}
@@ -64,7 +64,7 @@ export function BulkBar({
         ))}
         <button
           type="button"
-          className="ml-auto h-9 rounded-md px-3 text-sm text-slate-300 hover:bg-white/10"
+          className="ml-auto h-9 rounded-md px-3 text-sm text-link hover:bg-accent"
           onClick={onClear}
         >
           Clear
@@ -96,7 +96,7 @@ function PhoneBar({
       <div
         role="toolbar"
         aria-label="Bulk actions"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 gap-2 border-t bg-slate-900 px-3 py-2.5"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 gap-2 border-t bg-card px-3 py-2.5"
       >
         <PhoneMenu label="Tags" items={pick("add_tags", "remove_tags")} onOpen={onOpen} />
         <button type="button" className={barButton} onClick={() => onOpen("status")}>
@@ -160,13 +160,13 @@ export function SelectAllBanner({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm dark:border-blue-900 dark:bg-blue-950/40"
+      className="flex flex-wrap items-center gap-2.5 rounded-lg border border-border bg-selected px-3 py-2 text-sm"
     >
       <span>All {pageCount} on this page are selected.</span>
       <button
         type="button"
         disabled={tooMany || loading}
-        className="h-11 rounded-md border border-blue-700 bg-background px-2.5 text-blue-800 disabled:opacity-50 sm:h-8 dark:text-blue-200"
+        className="h-11 rounded-md border border-input bg-card px-2.5 font-medium disabled:opacity-50 sm:h-8"
         onClick={onSelectAll}
       >
         {loading ? "Selecting..." : `Select all ${total} matching`}

@@ -445,9 +445,7 @@ describe("ProjectPage", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Remove dana@example.com" }),
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Removing dana@example.com…",
-    );
+    expect(screen.getByText("Removing dana@example.com…")).toHaveAttribute("role", "status");
     await waitFor(() =>
       expect(
         within(own()).queryByRole("row", { name: /dana@example.com/ }),

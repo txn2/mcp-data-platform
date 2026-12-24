@@ -48,13 +48,13 @@ function PhoneRow({ row, onOpen }: { row: PortalScriptRow; onOpen: () => void })
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
           {script.library && (
-            <span role="img" aria-label={KIND_TEXT.library} title={KIND_TEXT.library} className="shrink-0 text-blue-600 dark:text-blue-300">
+            <span role="img" aria-label={KIND_TEXT.library} title={KIND_TEXT.library} className="shrink-0 text-link">
               <BookOpen className="size-3.5" aria-hidden />
             </span>
           )}
           <InertBadge row={row} />
         </span>
-        <span className="truncate text-xs text-foreground/80">{whatItDoes(row)}</span>
+        <span className="truncate text-xs text-soft-foreground">{whatItDoes(row)}</span>
         {/* The handler types (#2435) lead the third line, so the name keeps
             the whole first line at a phone's width. */}
         <span className="flex min-w-0 items-center gap-1.5">

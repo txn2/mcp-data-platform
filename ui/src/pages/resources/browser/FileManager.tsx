@@ -114,6 +114,7 @@ export function FileManager(props: FileManagerProps) {
         moveLibraries={fm.moveLibraries}
         canFile={fm.canFile}
         onClose={() => fm.setDialog(null)}
+        onNavigate={onNavigate}
         onShare={(id) => fm.setDialog({ kind: "share", resourceId: id })}
         onNewLink={fm.canWrite ? () => fm.uploadLink() : undefined}
         onDone={(message) => {
@@ -183,7 +184,7 @@ function Main({ fm, zip }: { fm: FM; zip: ZipControls }) {
     <section className="relative flex min-h-0 min-w-0 flex-col">
       {fm.grantOnly && fm.granted(fm.root, fm.path) && (
         <div className="flex items-center gap-2 border-b px-3 py-1.5 text-xs" data-testid="grant-marker">
-          <span className="rounded-full border border-emerald-600/60 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+          <span className="rounded-full border border-ok bg-muted px-2 py-0.5 font-medium text-ok">
             You can edit
           </span>
           <span className="text-muted-foreground">An administrator lets you write this folder and everything inside it.</span>

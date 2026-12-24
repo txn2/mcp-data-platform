@@ -49,7 +49,7 @@ function SitesWarning({ sites }: { sites: string[] }) {
   if (sites.length === 0) return null;
   const one = sites.length === 1;
   return (
-    <div className="flex gap-2 rounded-md border border-amber-600/60 bg-amber-500/10 p-3 text-sm" role="note" data-testid="permissions-sites">
+    <div className="flex gap-2 rounded-md border border-warn bg-warn-surface p-3 text-sm" role="note" data-testid="permissions-sites">
       <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
         {one ? "The site " : "The sites "}

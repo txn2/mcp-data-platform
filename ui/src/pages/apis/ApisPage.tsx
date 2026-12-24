@@ -182,7 +182,7 @@ function FailedSpecsNotice({ specs }: { specs: FailedSpec[] }) {
   const unread = specs.filter((s) => !s.unparseable).map((s) => s.name);
   if (specs.length === 0) return null;
   return (
-    <span className="text-[11px] text-destructive">
+    <span className="text-xs text-destructive">
       {unparseable.length > 0 && (
         <>
           {unparseable.join(", ")} could not be read as OpenAPI and{" "}
@@ -258,7 +258,7 @@ export function ApisPage({ scope = "portal" }: { scope?: ApisScope } = {}) {
           onChange={pickSource}
         />
         {index.connection?.base_url && (
-          <span className="truncate font-mono text-[11px] text-muted-foreground">
+          <span className="truncate font-mono text-xs text-muted-foreground">
             {index.connection.base_url}
           </span>
         )}

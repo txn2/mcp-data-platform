@@ -1,4 +1,5 @@
 import type { ThreadEvent } from "@/api/portal/types";
+import { showNumber } from "@/lib/quantity";
 
 // The bounds the server holds an insight's text to: MinContentLen and
 // MaxContentLen in pkg/memory/types.go. The server still enforces them; these
@@ -11,40 +12,28 @@ export function insightBytes(text: string): number {
   return new TextEncoder().encode(text.trim()).length;
 }
 
-/**
- * defaultInsightContent is the text the server builds when none is sent
- * (threadInsightContent in internal/portal/feedbackapi/insight.go): the title
- * and the thread's first message, or whichever of them it has.
- */
-export function defaultInsightContent(title: string | undefined, events: ThreadEvent[] | undefined): string {
-  const heading = title?.trim() ?? "";
-  const first = (events ?? []).map((e) => e.body?.trim() ?? "").find((body) => body !== "") ?? "";
-  return heading && first ? `${heading}\n\n${first}` : first || heading;
-}
-
 export interface InsightTextCheck {
-  /** ok says the text can be submitted. */
+  /** The text can be sent. */
   ok: boolean;
-  /** bad says the hint is a problem to fix rather than a note. */
-  bad: boolean;
-  /** over says the text is past the limit, which the count shows too. */
-  over: boolean;
+  /** What to change, or "". */
   hint: string;
   count: string;
 }
 
-const formatted = (n: number) => n.toLocaleString("en-US");
-
-/** checkInsightText says whether a reviewer's text can be captured, and why not. */
+/**
+ * checkInsightText says whether a text can be sent, and why not. The count is
+ * the server's, in which a letter with an accent is more than one.
+ */
 export function checkInsightText(text: string): InsightTextCheck {
-  const bytes = insightBytes(text);
-  const count = `${formatted(bytes)} of ${formatted(INSIGHT_MAX_BYTES)} bytes`;
-  if (bytes > INSIGHT_MAX_BYTES) {
-    const over = formatted(bytes - INSIGHT_MAX_BYTES);
-    return { ok: false, bad: true, over: true, count, hint: `${over} bytes over the limit. Shorten the text to capture this.` };
-  }
-  if (bytes < INSIGHT_MIN_BYTES) {
-    return { ok: false, bad: true, over: false, count, hint: `Write at least ${INSIGHT_MIN_BYTES} bytes.` };
-  }
-  return { ok: true, bad: false, over: false, count, hint: "The insight is created from this text." };
+  const size = insightBytes(text);
+  const count = `${showNumber(size)} of ${showNumber(INSIGHT_MAX_BYTES)}`;
+  if (size > INSIGHT_MAX_BYTES) return { ok: false, count, hint: `${showNumber(size - INSIGHT_MAX_BYTES)} too many. Shorten it to send it.` };
+  if (size < INSIGHT_MIN_BYTES) return { ok: false, count, hint: `Write at least ${INSIGHT_MIN_BYTES} characters.` };
+  return { ok: true, count, hint: "" };
+}
+
+/** lastSaid is what the text to send starts with: the last message, where what was learned usually stands. */
+export function lastSaid(title: string | undefined, events: ThreadEvent[] | undefined): string {
+  const said = (events ?? []).filter((e) => e.event_type === "comment" && !e.deleted_at && e.body?.trim());
+  return said[said.length - 1]?.body?.trim() ?? title?.trim() ?? "";
 }

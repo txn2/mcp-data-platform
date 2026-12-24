@@ -24,9 +24,9 @@ interface Replica {
 
 async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("REPLICA_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -127,7 +127,7 @@ test("someone who is not an administrator cannot open the dashboard", async ({ p
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
   await page.goto(HEALTH);
-  await expect(page.getByText("Access denied").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Only administrators can open this page" })).toBeVisible();
   await expect(page.getByText("Site traffic by replica")).toHaveCount(0);
   expect(asked.filter((u) => u.includes("/traffic/replicas"))).toEqual([]);
 });

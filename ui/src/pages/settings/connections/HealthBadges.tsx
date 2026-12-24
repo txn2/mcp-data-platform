@@ -5,19 +5,10 @@ import type {
 } from "@/api/admin/types";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 
 // Per-connection health indicators surfaced on the list and detail panes.
 // Extracted from ConnectionsPanel.tsx (#766) so the OAuth and gateway
 // reachability badges live together, apart from the panel wiring.
-
-// Dot is the leading indicator inside a health badge. It restates the badge's
-// variant as a shape, so the state survives a monochrome render.
-function Dot({ className }: { className?: string }) {
-  return (
-    <span aria-hidden className={cn("size-1.5 rounded-full", className)} />
-  );
-}
 
 // ConnectionOAuthHealthBadge renders the per-row health indicator
 // on the connection list. Visible only when the bulk health hook
@@ -43,7 +34,6 @@ export function ConnectionOAuthHealthBadge({
       : "Reauth required. Click in to view details.";
     return (
       <Badge variant="danger" title={tooltip} aria-label={tooltip}>
-        <Dot className="bg-destructive-fill" />
         reauth
       </Badge>
     );
@@ -55,7 +45,6 @@ export function ConnectionOAuthHealthBadge({
     const tooltip = `Last refresh failed (${health.idp_error_code}). Retrying.`;
     return (
       <Badge variant="warning" title={tooltip} aria-label={tooltip}>
-        <Dot className="bg-amber-500" />
         refresh failing
       </Badge>
     );
@@ -80,7 +69,6 @@ export function GatewayHealthBadge({
       : "Reachable.";
     return (
       <Badge variant="success" title={tooltip} aria-label={tooltip}>
-        <Dot className="bg-emerald-500" />
         reachable
       </Badge>
     );
@@ -90,7 +78,6 @@ export function GatewayHealthBadge({
     : "Unreachable.";
   return (
     <Badge variant="danger" title={tooltip} aria-label={tooltip}>
-      <Dot className="bg-destructive-fill" />
       unreachable
     </Badge>
   );
@@ -107,7 +94,6 @@ const NOCATALOG_TOOLTIP =
 export function NoCatalogBadge() {
   return (
     <Badge variant="warning" title={NOCATALOG_TOOLTIP} aria-label={NOCATALOG_TOOLTIP}>
-      <Dot className="bg-amber-500" />
       no catalog
     </Badge>
   );
@@ -121,7 +107,7 @@ export function NoCatalogNotice({ onLink }: { onLink?: () => void }) {
     <SectionCard
       title={
         <span className="flex items-center gap-2">
-          <AlertCircle className="size-4 text-amber-600 dark:text-amber-400" />
+          <AlertCircle className="size-4 text-warn" />
           No catalog: discovery is off
         </span>
       }
@@ -155,7 +141,7 @@ export function GatewayHealthDetail({ health }: { health: ConnectionHealth }) {
       title={
         <span className="flex items-center gap-2">
           {health.reachable ? (
-            <Check className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <Check className="size-4 text-ok" />
           ) : (
             <AlertCircle className="size-4 text-destructive" />
           )}

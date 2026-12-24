@@ -1,0 +1,186 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { authenticate } from "../screenshots/helpers/auth";
+import { portalNavItems } from "../../src/components/layout/nav/navItems";
+
+// The frame around every page (#3290) and the one search (#3291), as somebody
+// uses them: with a mouse, with the keyboard alone, and on a phone.
+
+const PHONE = { width: 390, height: 844 };
+const bar = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const field = (page: Page) => page.getByRole("combobox", { name: "Search everything" });
+
+async function noViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).exclude("iframe").analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+test.describe("the sections", () => {
+  test("every one of them opens from All sections, under its own name", async ({ page }) => {
+    test.setTimeout(120_000);
+    await authenticate(page);
+    for (const s of portalNavItems) {
+      await bar(page).getByRole("button", { name: /^More/ }).click();
+      const panel = page.getByRole("dialog", { name: "All sections" });
+      await panel.getByRole("button", { name: s.label }).filter({ hasText: s.purpose }).click();
+      await expect(panel).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/portal${s.path === "/" ? "/?" : s.path}$`));
+      await expect(page.locator("h1").filter({ hasText: s.label })).toHaveCount(1);
+    }
+  });
+
+  test("one that is pinned stands in the bar, and is there after a reload", async ({ page }) => {
+    await authenticate(page);
+    await expect(bar(page).getByRole("button", { name: "Sites" })).toHaveCount(0);
+    await bar(page).getByRole("button", { name: /^More/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /Sites.* bar/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(bar(page).getByRole("button", { name: "Sites" })).toBeVisible();
+    await page.reload();
+    await expect(bar(page).getByRole("button", { name: "Sites" })).toBeVisible();
+  });
+
+  test("the panel of a section can be hidden, stays hidden, and comes back", async ({ page }) => {
+    await authenticate(page);
+    await page.goto("/portal/admin/keys");
+    const panel = page.getByRole("complementary", { name: "Administration" });
+    await expect(panel.getByRole("button", { name: "Keys" })).toHaveAttribute("aria-current", "page");
+    await panel.getByRole("button", { name: /Hide/ }).click();
+    await expect(panel).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator("h1")).toHaveText("Keys");
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: "All admin pages" }).click();
+    await expect(panel).toBeVisible();
+  });
+
+  test("what a section is for is said once, and stays closed when it is closed", async ({ page }) => {
+    await authenticate(page);
+    await page.goto("/portal/resources");
+    const note = page.getByTestId("about-this-page");
+    await expect(note).toContainText(portalNavItems.find((s) => s.path === "/resources")!.purpose);
+    await note.getByRole("button", { name: "Hide" }).click();
+    await page.reload();
+    await expect(page.locator("h1")).toHaveText("Resources");
+    await expect(note).toHaveCount(0);
+    await page.getByRole("button", { name: /About|Help|for/ }).first().click();
+    await expect(note).toBeVisible();
+  });
+});
+
+test.describe("leaving with something unsaved", () => {
+  test("asks, stays with what was typed, and leaves when told to", async ({ page }) => {
+    await authenticate(page);
+    await page.goto("/portal/collections");
+    await page.getByText("Q4 Performance Review").first().click();
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const name = page.getByLabel(/^Name/).first();
+    await name.fill("Renamed and not saved");
+
+    await bar(page).getByRole("button", { name: /^Projects/ }).click();
+    const question = page.getByRole("dialog", { name: "Leave without saving?" });
+    await expect(question.getByRole("button", { name: "Stay here" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(question).toHaveCount(0);
+    await expect(name).toHaveValue("Renamed and not saved");
+
+    await page.goBack();
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: "Stay here" }).click();
+    await expect(name).toHaveValue("Renamed and not saved");
+
+    await bar(page).getByRole("button", { name: /^Projects/ }).click();
+    await question.getByRole("button", { name: "Leave without saving" }).click();
+    await expect(page).toHaveURL(/\/portal\/projects$/);
+  });
+});
+
+test.describe("search", () => {
+  test("with the keyboard alone: finds, moves, opens, and remembers", async ({ page }) => {
+    await authenticate(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type("revenue");
+    const all = page.getByRole("option", { name: /^All results for/ });
+    await expect(all).toBeVisible();
+    await expect(page.getByRole("option", { name: /Revenue Definition/ })).toBeVisible();
+    await noViolations(page);
+    await page.keyboard.press("ArrowUp");
+    await expect(field(page)).toHaveAttribute("aria-activedescendant", (await all.getAttribute("id"))!);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/portal\/search\?q=revenue/);
+    await expect(page.locator("h1")).toHaveText("“revenue”");
+    await noViolations(page);
+
+    await page.goto("/portal/");
+    await field(page).click();
+    await expect(page.getByRole("option", { name: "revenue", exact: true })).toBeVisible();
+  });
+
+  test("goes to a page by its name, and Escape clears before it closes", async ({ page }) => {
+    await authenticate(page);
+    await field(page).click();
+    await page.keyboard.type("perso");
+    await page.keyboard.press("Escape");
+    await expect(field(page)).toHaveValue("");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await page.keyboard.type("perso");
+    await page.getByRole("option", { name: /^Personas/ }).click();
+    await expect(page).toHaveURL(/\/portal\/admin\/personas/);
+  });
+
+  test("a result opens, and Back returns to the same results", async ({ page }) => {
+    await authenticate(page);
+    await page.goto("/portal/search?q=revenue");
+    await page.getByRole("link", { name: /Q3 Revenue Dashboard/ }).or(page.getByRole("button", { name: /^Q3 Revenue Dashboard/ })).first().click();
+    await expect(page).toHaveURL(/\/portal\/assets\//);
+    await page.goBack();
+    await expect(page.locator("h1")).toHaveText("“revenue”");
+  });
+
+  test("words are drawn as words, whatever they are", async ({ page }) => {
+    await authenticate(page);
+    const words = `<img src=x onerror="window.ran=1"> "a" & (b`;
+    await page.goto(`/portal/search?q=${encodeURIComponent(words)}`);
+    await expect(page.locator("h1")).toContainText("<img src=x");
+    expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined();
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+
+  test("the bar below, All sections and search all work, and nothing is wider than the screen", async ({ page }) => {
+    await authenticate(page);
+    await expect(bar(page).getByRole("button")).toHaveCount(5);
+    await noViolations(page);
+    await bar(page).getByRole("button", { name: /^More/ }).tap();
+    const sheet = page.getByRole("dialog", { name: "All sections" });
+    await expect(sheet).toBeVisible();
+    await noViolations(page);
+    await sheet.getByRole("button", { name: /^Administration/ }).tap();
+    await page.getByRole("dialog", { name: "Administration" }).getByRole("button", { name: "Keys" }).tap();
+    await expect(page.locator("h1")).toHaveText("Keys");
+
+    await bar(page).getByRole("button", { name: /^Search/ }).tap();
+    await expect(field(page)).toBeFocused();
+    await field(page).fill("revenue");
+    await page.getByRole("option", { name: /^All results for/ }).tap();
+    await expect(page.locator("h1")).toHaveText("“revenue”");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    for (const b of await bar(page).getByRole("button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+test.describe("when something is wrong", () => {
+  test("no connection is said over the page, which stays", async ({ page, context }) => {
+    await authenticate(page);
+    await context.setOffline(true);
+    await expect(page.getByText("No connection.")).toBeVisible();
+    await expect(page.locator("h1")).toHaveText("Home");
+    await context.setOffline(false);
+    await expect(page.getByText("No connection.")).toHaveCount(0);
+  });
+});

@@ -1,96 +1,39 @@
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
-import { axisTick, seriesOrder } from "./axes";
+import { Chart, type ChartSeries } from "@/components/ui/chart-plot";
+import { formatCount, total } from "@/lib/chart";
+import { momentsFrom } from "@/lib/chartTime";
 import type { StatusStackBucket } from "@/pages/audit/promql";
-import { ChartSkeleton } from "./ChartSkeleton";
 
-// StatusStackChart shows the request-rate mix by HTTP status class over
-// time as a stacked area. Healthy 2xx dominates; the amber 4xx and red 5xx
-// bands make error spikes obvious at a glance, which a single rate line
-// cannot convey. Renders an empty state when there is no data in the window.
 interface StatusStackChartProps {
   data: StatusStackBucket[];
   isLoading: boolean;
   height?: number;
 }
 
-const COLORS = {
-  "2xx": "hsl(142, 71%, 45%)",
-  "4xx": "hsl(38, 92%, 50%)",
-  "5xx": "hsl(0, 72%, 51%)",
-} as const;
+const CLASSES = [["2xx", 1], ["4xx", "warn"], ["5xx", "error"]] as const;
+const perSecond = (n: number) => `${formatCount(n)}/s`;
 
-function fmtTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
+/** How many requests a second got each class of answer, in a box its page has
+ * drawn. */
 export function StatusStackChart({ data, isLoading, height = 220 }: StatusStackChartProps) {
-  if (isLoading) return <ChartSkeleton height={height} />;
-
-  if (data.length === 0) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground"
-        style={{ height }}
-      >
-        No traffic in this window.
-      </div>
-    );
-  }
-
+  const { moments, step } = momentsFrom(data.map((b) => b.bucket));
+  const series = CLASSES.map(([name, tone]): ChartSeries => {
+    const values = data.map((b) => b[name]);
+    // A rate has no sum, so the whole time is said as its average.
+    return { name, tone, values, overall: total(values) / Math.max(1, values.length) };
+  });
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-        <defs>
-          {(["2xx", "4xx", "5xx"] as const).map((k) => (
-            <linearGradient key={k} id={`stk-${k}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={COLORS[k]} stopOpacity={0.7} />
-              <stop offset="100%" stopColor={COLORS[k]} stopOpacity={0.1} />
-            </linearGradient>
-          ))}
-        </defs>
-        <XAxis
-          dataKey="bucket"
-          tickFormatter={fmtTime}
-          tick={axisTick}
-          minTickGap={40}
-        />
-        <YAxis
-          tick={axisTick}
-          width={36}
-          allowDecimals={false}
-        />
-        <Tooltip
-          itemSorter={seriesOrder}
-          contentStyle={{
-            backgroundColor: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: "0.375rem",
-            fontSize: "0.75rem",
-          }}
-          labelFormatter={(v) => fmtTime(String(v))}
-          formatter={(value, name) => [Number(value).toFixed(2) + "/s", name]}
-        />
-        {(["2xx", "4xx", "5xx"] as const).map((k) => (
-          <Area
-            key={k}
-            type="monotone"
-            dataKey={k}
-            stackId="status"
-            stroke={COLORS[k]}
-            strokeWidth={1.5}
-            fill={`url(#stk-${k})`}
-            isAnimationActive={false}
-          />
-        ))}
-      </AreaChart>
-    </ResponsiveContainer>
+    <Chart
+      bare
+      title="Requests by status class"
+      kind="bars"
+      moments={moments}
+      step={step}
+      period="On average"
+      series={series}
+      format={perSecond}
+      height={height}
+      loading={isLoading}
+      nothing={{ word: "nothing", all: "No traffic in this window." }}
+    />
   );
 }

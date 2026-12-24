@@ -22,7 +22,7 @@ import { SchemaView } from "./SchemaView";
 
 /** SECTION_HEADING is the one styling of a section label in this pane. */
 const SECTION_HEADING =
-  "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
+  "text-xs font-semibold uppercase tracking-wide text-muted-foreground";
 
 /** KNOWN_LOCATIONS are the parameter locations this pane gives a section to.
  * Anything else (a cookie parameter, a vendor extension) lands in "Other", so
@@ -39,7 +39,7 @@ function ParameterRow({ parameter }: { parameter: APIParameterDetail }) {
         <RequirementTag required={parameter.required} />
       </div>
       {parameter.description && (
-        <p className="mt-0.5 text-[11px] text-muted-foreground">{parameter.description}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{parameter.description}</p>
       )}
       <SchemaView value={parameter.schema} className="mt-1" />
     </li>
@@ -52,13 +52,13 @@ function ParameterRow({ parameter }: { parameter: APIParameterDetail }) {
 function RequirementTag({ required }: { required?: boolean }) {
   if (required) {
     return (
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-destructive">
+      <span className="text-xs font-semibold uppercase tracking-wide text-destructive">
         required
       </span>
     );
   }
   return (
-    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">optional</span>
+    <span className="text-xs uppercase tracking-wide text-muted-foreground">optional</span>
   );
 }
 
@@ -112,10 +112,10 @@ function RequestBodySection({ detail }: { detail: APIOperationDetail }) {
       </h4>
       <div className="rounded-md border px-3 py-2">
         {body.description && (
-          <p className="text-[11px] text-muted-foreground">{body.description}</p>
+          <p className="text-xs text-muted-foreground">{body.description}</p>
         )}
         {body.content_types && (
-          <p className="font-mono text-[10px] text-muted-foreground/80">
+          <p className="font-mono text-xs text-muted-foreground">
             {body.content_types.join(", ")}
           </p>
         )}
@@ -133,16 +133,16 @@ function ResponseRow({ response }: { response: APIResponseDetail }) {
       <div className="flex flex-wrap items-baseline gap-x-2">
         <code className="font-mono text-[12px] font-semibold">{response.status}</code>
         {response.description && (
-          <span className="text-[11px] text-muted-foreground">{response.description}</span>
+          <span className="text-xs text-muted-foreground">{response.description}</span>
         )}
         {response.content_types && (
-          <span className="font-mono text-[10px] text-muted-foreground/80">
+          <span className="font-mono text-xs text-muted-foreground">
             {response.content_types.join(", ")}
           </span>
         )}
       </div>
       {headers.length > 0 && (
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           Headers: {headers.join(", ")}
         </p>
       )}
@@ -178,7 +178,7 @@ function SavedExamplesSection({ examples }: { examples: APISavedExample[] | unde
           <li key={ex.id ?? `${ex.name}-${i}`} className="px-3 py-2">
             <p className="text-[12px] font-medium">{ex.name}</p>
             {ex.description && (
-              <p className="text-[11px] text-muted-foreground">{ex.description}</p>
+              <p className="text-xs text-muted-foreground">{ex.description}</p>
             )}
           </li>
         ))}
@@ -198,10 +198,10 @@ function OperationHeader({
   return (
     <header className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <MethodBadge method={detail.method} className="px-2 py-1 text-[11px]" />
+        <MethodBadge method={detail.method} className="px-2 py-1 text-xs" />
         <code className="break-all font-mono text-sm">{detail.path}</code>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
           Operation <code className="font-mono">{detail.operation_id}</code>
         </span>

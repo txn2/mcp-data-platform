@@ -56,11 +56,11 @@ function ListingTabs({ route, onNavigate }: { route: string; onNavigate: (path: 
       onValueChange={(v) => onNavigate(v === "reconcile" ? RECONCILE_ROUTE : LIST_ROUTE)}
       className="gap-6"
     >
-      <TabsList variant="line" className="w-full justify-start border-b">
-        <TabsTrigger value="tables" className="flex-none px-4 py-2">
+      <TabsList>
+        <TabsTrigger value="tables">
           Tables
         </TabsTrigger>
-        <TabsTrigger value="reconcile" className="flex-none px-4 py-2">
+        <TabsTrigger value="reconcile">
           Reconcile
         </TabsTrigger>
       </TabsList>

@@ -57,7 +57,7 @@ describe("KeysPage: the listing fails", () => {
     expect(screen.getByText("Failed to load API keys: failed to read api keys")).toBeInTheDocument();
     expect(screen.queryByText("No API keys configured")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 

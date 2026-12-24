@@ -670,6 +670,13 @@ A `nolint` directive names its linters and gives its reason
 (`//nolint:errcheck // the reason`), and `nolintlint` reports one that no
 longer suppresses anything. Delete it, and lower the count in the same change.
 
+The portal's lint has the same list in `ui/eslint-suppressions.json`. The rule
+`local/no-one-off-control` refuses a button, field, table, overlay, browser
+dialog or date and number format made outside `ui/src/components/ui`, and names
+the shared part to use (#3267). After replacing one, run
+`npx eslint --prune-suppressions` in `ui/`; `make ratchet-check` refuses a rule's
+count above the merge base's.
+
 `wrapcheck` is configured to accept an unwrapped error from a first-party
 package, which already says what failed. An error from a third-party or standard
 library package is still wrapped.

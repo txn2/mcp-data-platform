@@ -42,7 +42,7 @@ export function Lines({ items }: { items: string[] }) {
 export function Excerpt({ text }: { text: string }) {
   if (!text) return null;
   return (
-    <pre className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-relaxed whitespace-pre">
+    <pre className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-xs leading-relaxed whitespace-pre">
       {text}
     </pre>
   );

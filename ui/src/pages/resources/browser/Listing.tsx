@@ -205,7 +205,7 @@ function SortHeader({
       data-testid={`sort-${column}`}
     >
       {label}
-      {dir && <span className="ml-1 text-[10px]">{dir === "asc" ? "▲" : "▼"}</span>}
+      {dir && <span className="ml-1 text-xs">{dir === "asc" ? "▲" : "▼"}</span>}
     </th>
   );
 }
@@ -369,7 +369,7 @@ function Tags({ entry }: { entry: Entry }) {
   return (
     <div className="flex gap-1 overflow-hidden">
       {(entry.resource.tags ?? []).map((t) => (
-        <span key={t} className="rounded-full border px-1.5 text-[11px] leading-[17px] text-muted-foreground">
+        <span key={t} className="rounded-full border px-1.5 text-xs leading-[17px] text-muted-foreground">
           {t}
         </span>
       ))}
@@ -380,7 +380,7 @@ function Tags({ entry }: { entry: Entry }) {
 function LocationCell({ entry, root, onReveal }: { entry: Entry; root: ResourceRoot; onReveal: () => void }) {
   const path = entry.kind === "file" ? entry.resource.path : entry.path;
   return (
-    <td className={cn(td, "font-mono text-[11.5px] text-muted-foreground")} title={displayPath(root, path)}>
+    <td className={cn(td, "font-mono text-xs text-muted-foreground")} title={displayPath(root, path)}>
       {/* The path gives way to the button: a hit from a library with a long
           name is still one click from its folder (#2293). */}
       <div className="flex min-w-0 items-center gap-1.5">
@@ -406,7 +406,7 @@ function LastReadCell({ entry }: { entry: Entry }) {
   const stale = !r.last_read_at && neverRead(r);
   return (
     <td
-      className={cn(td, "hidden text-xs lg:table-cell", stale ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}
+      className={cn(td, "hidden text-xs lg:table-cell", stale ? "text-warn" : "text-muted-foreground")}
       title={stale ? "No reads since it was uploaded" : undefined}
     >
       {r.last_read_at ? new Date(r.last_read_at).toLocaleDateString() : "Never"}
@@ -540,9 +540,9 @@ function Tile({
           {entry.name}
         </span>
       )}
-      <span className="text-[11px] text-muted-foreground">{sizeOf(entry)}</span>
+      <span className="text-xs text-muted-foreground">{sizeOf(entry)}</span>
       <EntrySites entry={entry} />
-      <AttributeText id={item} className="w-full text-center text-[11px]" />
+      <AttributeText id={item} className="w-full text-center text-xs" />
     </div>
   );
 }
@@ -570,7 +570,7 @@ function TileThumb({ entry, isDark }: { entry: Entry; isDark: boolean }) {
           onLoadFailed={() => setBroken(true)}
         />
       ) : (
-        <Icon className="size-8 text-muted-foreground/40" />
+        <Icon className="size-8 text-muted-foreground" />
       )}
     </div>
   );

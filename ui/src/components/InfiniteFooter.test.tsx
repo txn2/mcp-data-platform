@@ -18,9 +18,12 @@ describe("InfiniteFooter", () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
-  it("disables the button and shows progress while loading", () => {
-    render(<InfiniteFooter hasMore isLoadingMore onLoadMore={vi.fn()} />);
+  it("says that it loads, and cannot be pressed again meanwhile", () => {
+    const onLoadMore = vi.fn();
+    render(<InfiniteFooter hasMore isLoadingMore onLoadMore={onLoadMore} />);
     const btn = screen.getByRole("button", { name: /loading more/i });
-    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(btn);
+    expect(onLoadMore).not.toHaveBeenCalled();
   });
 });

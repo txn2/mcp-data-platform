@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { WorkbookRenderer } from "./WorkbookRenderer";
 import { columnLetter, gridOf, refusalSentence, sheetsURL, type SheetInfo } from "./workbook/sheets";
+
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: vi.fn(() => false) }));
 
 const URL_ = "/api/v1/resources/r1/content";
 
@@ -59,27 +62,30 @@ describe("WorkbookRenderer", () => {
     render(<WorkbookRenderer contentUrl={URL_} fileName="sitemap-plan.xlsx" sizeBytes={88 * 1024} />);
 
     const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Pages6", "Redirects2", "LookupsHidden"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Pages", "Redirects", "Lookups (hidden)"]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText(/Workbook · 3 sheets · 88 KB/)).toBeInTheDocument();
 
     // Row 3 names the columns; rows 1-3 are not in the body.
     await screen.findByText("Book a visit");
     expect(screen.getByRole("columnheader", { name: /Title/ })).toBeInTheDocument();
     expect(screen.queryByText("Site plan")).not.toBeInTheDocument();
-    expect(screen.getByText("Row 3 is the header · rows 1–2 are a title")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Row 3 is the header" })).toBeChecked();
+    expect(screen.getByText(/The column names are in row 3/)).toBeInTheDocument();
+    // The rows keep the numbers they have in the sheet.
+    expect(screen.getByRole("button", { name: "Open row 5" })).toBeInTheDocument();
     // The comment is read in its row.
     expect(screen.getByText(/C5 · lee: Waiting on the booking API's sandbox\./)).toBeInTheDocument();
 
     // Switched off, the columns are letters and every row is shown.
     fireEvent.click(screen.getByRole("checkbox"));
     expect(await screen.findByText("Site plan")).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: /^B/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Column B" })).toBeInTheDocument();
 
     // A hidden sheet opens like any other.
     fireEvent.click(tabs[2] as HTMLElement);
     await waitFor(() => expect(screen.getByRole("tab", { name: /Lookups/ })).toHaveAttribute("aria-selected", "true"));
-    expect(await screen.findByText("No header row stands out")).toBeInTheDocument();
+    expect(await screen.findByText("No header row found")).toBeInTheDocument();
+    expect(screen.getByText("This sheet is hidden in Excel.")).toBeInTheDocument();
   });
 
   it("shows a one-sheet workbook without tabs", async () => {
@@ -102,7 +108,7 @@ describe("WorkbookRenderer", () => {
     render(<WorkbookRenderer contentUrl={URL_} fileName="budget.xlsx" />);
     expect(await screen.findByText("$8,000.00")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
-    expect(screen.getByText("Sheet1 · 3 rows")).toBeInTheDocument();
+    expect(screen.getByText("2 rows, 2 columns")).toBeInTheDocument();
     expect(screen.getByText("First row is the header")).toBeInTheDocument();
   });
 
@@ -116,7 +122,7 @@ describe("WorkbookRenderer", () => {
     render(<WorkbookRenderer contentUrl={URL_} />);
     fireEvent.click(await screen.findByRole("tab", { name: /Notes/ }));
     expect(await screen.findByTestId("workbook-empty")).toHaveTextContent(
-      "This sheet has no values. It may hold only formatting, a chart or a picture, which the viewer does not show.",
+      "This sheet is empty",
     );
   });
 
@@ -134,17 +140,25 @@ describe("WorkbookRenderer", () => {
     });
     render(<WorkbookRenderer contentUrl={URL_} />);
 
-    const pager = await screen.findByTestId("workbook-pager");
-    expect(pager).toHaveTextContent("Rows 1–500 of 1,200");
-    fireEvent.click(within(pager).getByRole("button", { name: /Next 500/ }));
-    await waitFor(() => expect(screen.getByTestId("workbook-pager")).toHaveTextContent("Rows 501–1,000 of 1,200"));
-    expect(calls[calls.length - 1]?.get("sheet")).toBe("Events");
-    expect(calls[calls.length - 1]?.get("row")).toBe("501");
+    await screen.findByText("1 to 200");
+    expect(screen.getByText("1,199 rows, 2 columns")).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+    for (const page of ["201 to 400", "401 to 600"]) {
+      fireEvent.click(screen.getByRole("button", { name: "Next rows" }));
+      await screen.findByText(page);
+    }
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.get("sheet")).toBe("Events");
+    expect(calls[1]?.get("row")).toBe("501");
     // A later page is still named by the header row.
     expect(screen.getByRole("columnheader", { name: /When/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous rows" }));
+    expect(await screen.findByText("201 to 400")).toBeInTheDocument();
 
-    fireEvent.click(within(screen.getByTestId("workbook-pager")).getByRole("button", { name: /Previous/ }));
-    await waitFor(() => expect(screen.getByTestId("workbook-pager")).toHaveTextContent("Rows 1–500 of 1,200"));
+    // What is looked for may be in a part that was not read yet.
+    fireEvent.change(screen.getByLabelText("Find in this sheet"), { target: { value: "day 1200" } });
+    expect(await screen.findByRole("button", { name: "Open row 1200" })).toBeInTheDocument();
+    expect(calls).toHaveLength(3);
   });
 
   it.each([
@@ -173,14 +187,30 @@ describe("WorkbookRenderer", () => {
     expect(await screen.findByText("This workbook has no sheet named so. It holds Pages.")).toBeInTheDocument();
   });
 
-  it("offers a sheet picker for a phone", async () => {
+  it("offers the sheets as a list on a phone", async () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    try {
+      serve((q) => ({
+        body: { sheets: [pages, redirects], page: { sheet: q.get("sheet") ?? "Pages", from: 1, rows: pagesRows, has_more: false, next: 0 } },
+      }));
+      render(<WorkbookRenderer contentUrl={URL_} />);
+      expect(await screen.findByRole("combobox", { name: "Sheet" })).toHaveTextContent("Pages");
+      expect(screen.queryByRole("tab")).toBeNull();
+    } finally {
+      vi.mocked(useIsMobile).mockReturnValue(false);
+    }
+  });
+
+  it("moves through the sheets with the arrow keys", async () => {
     serve((q) => ({
       body: { sheets: [pages, redirects], page: { sheet: q.get("sheet") ?? "Pages", from: 1, rows: pagesRows, has_more: false, next: 0 } },
     }));
     render(<WorkbookRenderer contentUrl={URL_} />);
-    const picker = await screen.findByRole("combobox", { name: "Sheet" });
-    fireEvent.change(picker, { target: { value: "Redirects" } });
-    await waitFor(() => expect(screen.getByRole("tab", { name: /Redirects/ })).toHaveAttribute("aria-selected", "true"));
+    const first = await screen.findByRole("tab", { name: "Pages" });
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Redirects", selected: true })).toHaveFocus());
+    await screen.findByText("Book a visit");
+    expect(screen.getByRole("tab", { name: "Redirects" })).toHaveFocus();
   });
 });
 
@@ -198,8 +228,9 @@ describe("workbook sheets helpers", () => {
   it("tells apart a header name that repeats or is empty", () => {
     const sheet: SheetInfo = { name: "s", hidden: false, rows: 2, columns: 3, header_row: 1, comments: [] };
     const grid = gridOf(sheet, [{ n: 2, cells: ["1", "2", "3"] }], ["Total", "", "Total"]);
-    expect(grid.columns).toEqual(["#", "Total", "B", "Total (C)"]);
-    expect(grid.rows[0]).toEqual({ "#": 2, Total: "1", B: "2", "Total (C)": "3" });
+    expect(grid.columns).toEqual(["Total", "Column B", "Total (C)"]);
+    expect(grid.rows[0]).toEqual({ Total: "1", "Column B": "2", "Total (C)": "3" });
+    expect(grid.numbers).toEqual([2]);
   });
 
   it("ends a refusal as a sentence", () => {

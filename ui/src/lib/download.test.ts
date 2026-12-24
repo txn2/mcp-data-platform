@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { declaredSize, failureMessage, fetchWithProgress, percent, progressDetail, progressLabel, type DownloadProgress } from "./download";
+import { describe, it, expect, vi } from "vitest";
+import { declaredSize, failureMessage, fetchWithProgress, percent, progressDetail, progressTitle, savedDetail, secondsToWait, type DownloadProgress } from "./download";
 
 // #2614: a download reports how far it has got, and a failure says why.
 
@@ -31,27 +31,41 @@ describe("what a running download says", () => {
   const known: DownloadProgress = { phase: "downloading", received: 13_002_342, total: 31_037_849 };
   const unknown: DownloadProgress = { phase: "downloading", received: 13_002_342, total: null };
 
-  it("says Preparing… while the standalone file is built", () => {
-    expect(progressLabel({ phase: "preparing" })).toBe("Preparing…");
-    expect(progressDetail({ phase: "preparing" })).toBe("Making one file that opens offline");
+  it("says what takes the time while the offline copy is made", () => {
+    expect(progressTitle({ phase: "preparing" })).toBe("Preparing the file…");
+    expect(progressDetail({ phase: "preparing" }, "offline")).toContain("Putting the pictures and other parts into one file.");
+    expect(progressDetail({ phase: "preparing" })).toBe("You can keep reading.");
     expect(percent({ phase: "preparing" })).toBeNull();
   });
 
-  it("gives the share read when the size is known, and the bytes on hover", () => {
-    expect(progressLabel(known)).toBe("Downloading 41%");
+  it("gives the share read and the bytes when the size is known", () => {
+    expect(progressTitle(known)).toBe("Downloading, 41%");
     expect(progressDetail(known)).toBe("12.4 MB of 29.6 MB");
     expect(percent({ phase: "downloading", received: 50, total: 40 })).toBe(100);
   });
 
-  it("counts the bytes when the size is not known", () => {
-    expect(progressLabel(unknown)).toBe("Downloading 12.4 MB");
-    expect(progressDetail(unknown)).toBe("12.4 MB so far");
-    expect(progressLabel({ phase: "downloading", received: 0, total: null })).toBe("Downloading…");
+  it("counts the bytes when the size is not known, and makes up no share", () => {
+    expect(progressTitle(unknown)).toBe("Downloading…");
+    expect(progressDetail(unknown)).toBe("12.4 MB so far. Full size unknown.");
   });
 
-  it("names the status a failure was answered with, or that the platform was not reached", () => {
-    expect(failureMessage(500)).toBe("Download failed: the platform answered 500.");
-    expect(failureMessage(null)).toBe("Download failed: the platform could not be reached.");
+  it("says why it failed and what to do, without a status number", () => {
+    expect(failureMessage(500)).toBe("Something went wrong on our side. Try again in a minute. If it keeps happening, tell an administrator.");
+    expect(failureMessage(null)).toBe("Your connection dropped. Check that you are online, then try again.");
+    expect(failureMessage(403)).toContain("Downloading is turned off for your account.");
+  });
+
+  it("says what each kind of file needs once it is saved", () => {
+    expect(savedDetail(4_404_019, "offline")).toBe("4.2 MB. It opens in any browser, without the internet.");
+    expect(savedDetail(100, "original")).toContain("may need the internet");
+    expect(savedDetail(0, "file")).toBe("It is empty, so the file is too.");
+  });
+
+  it("reads how long to wait after too many downloads", () => {
+    const refused = (status: number, headers = {}) => ({ ok: false as const, status, res: new Response(null, { status, headers }) });
+    expect(secondsToWait(refused(429, { "Retry-After": "12" }))).toBe(12);
+    expect(secondsToWait(refused(429))).toBe(30);
+    expect(secondsToWait(refused(500))).toBeNull();
   });
 });
 
@@ -92,5 +106,16 @@ describe("fetchWithProgress", () => {
       }),
     );
     expect(await fetchWithProgress(async () => broken, () => {})).toEqual({ ok: false, status: null });
+  });
+
+  it("ends when its report throws, and lets go of the connection", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(8)), cancel });
+    let told = 0;
+    const got = await fetchWithProgress(async () => new Response(body, { headers: { "Content-Length": "800" } }), () => {
+      if (++told > 3) throw new Error("stopped");
+    });
+    expect(got).toEqual({ ok: false, status: null });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });

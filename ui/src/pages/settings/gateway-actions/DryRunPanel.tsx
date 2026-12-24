@@ -121,7 +121,7 @@ function DryRunResult({ result }: { result: DryRunResponse }) {
                 ) : f.error ? (
                   <AlertCircle className="h-3 w-3 text-destructive" />
                 ) : (
-                  <Check className="h-3 w-3 text-emerald-500" />
+                  <Check className="h-3 w-3 text-ok" />
                 )}
                 <span>
                   {f.source}.{f.op}

@@ -29,22 +29,25 @@ function useTyped(value: number | null, show: (n: number) => string, read: (text
 }
 
 /** A number, with what it counts beside it. */
-export function NumberField({ value, onChange, min, max, example, unit, decimals = false, ...field }: NumberProps & {
+export function NumberField({ value, onChange, min, max, example, unit, decimals = false, plain = false, ...field }: NumberProps & {
   unit?: string;
   decimals?: boolean;
+  /** It names something rather than counts it, such as a port: 2525, never 2,525. */
+  plain?: boolean;
 }) {
+  const show = plain ? String : showNumber;
   const read = (t: string) => { const n = parseNumber(t); return Number.isNaN(n) ? null : n; };
-  const [text, setText, known] = useTyped(value, showNumber, read);
+  const [text, setText, known] = useTyped(value, show, read);
   const check = () => {
     const n = parseNumber(text);
-    if (Number.isNaN(n)) return `${field.label} has to be a number, such as ${example ?? showNumber(min ?? 1)}.`;
-    if (!decimals && n % 1 !== 0) return `${field.label} has to be a whole number, such as ${showNumber(Math.max(min ?? 1, Math.round(n)))}.`;
-    return outside(n, { min, max }) ? `${field.label} can be ${sayLimits({ min, max }, showNumber)}${unit ? ` ${unit}` : ""}.` : "";
+    if (Number.isNaN(n)) return `${field.label} has to be a number, such as ${example ?? show(min ?? 1)}.`;
+    if (!decimals && n % 1 !== 0) return `${field.label} has to be a whole number, such as ${show(Math.max(min ?? 1, Math.round(n)))}.`;
+    return outside(n, { min, max }) ? `${field.label} can be ${sayLimits({ min, max }, show)}${unit ? ` ${unit}` : ""}.` : "";
   };
   const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Type a number${example ? `, such as ${example}` : ""}.`, check });
   const tidy = () => {
     const n = read(text);
-    if (n !== null && parseNumber(showNumber(n)) === n) setText(showNumber(n));
+    if (n !== null && parseNumber(show(n)) === n) setText(show(n));
     leave();
   };
   const set = (t: string) => {

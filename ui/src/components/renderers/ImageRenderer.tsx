@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
-import { Download, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { ZoomFrame, saySides } from "@/components/ui/viewer-zoom";
+import { DownloadLink, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
+import type { Size } from "@/lib/fileZoom";
 import { formatBytes } from "@/lib/format";
 
 interface ImageRendererProps {
@@ -11,186 +12,37 @@ interface ImageRendererProps {
   contentType: string;
 }
 
-const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
-
 /**
- * Image viewer with zoom and pan.
- *
- * The checkerboard backing is not decoration: without it a transparent PNG is
- * indistinguishable from a white one on a light theme and from a black one on a
- * dark theme, which is exactly the thing someone opens an exported chart to
- * check. Natural dimensions and file size are shown for the same reason.
+ * A picture. It stands on squares, so that a part that can be seen through is
+ * told apart from a white one or a black one.
  */
-export function ImageRenderer({ contentUrl, fileName, sizeBytes, contentType }: ImageRendererProps) {
-  const [zoomIndex, setZoomIndex] = useState(3); // 1x
-  const [fit, setFit] = useState(true);
-  const [dimensions, setDimensions] = useState<{ w: number; h: number } | null>(null);
+export function ImageRenderer({ contentUrl, fileName, sizeBytes }: ImageRendererProps) {
+  const [size, setSize] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-
-  const zoom = ZOOM_STEPS[zoomIndex] ?? 1;
-
-  const reset = useCallback(() => {
-    setZoomIndex(3);
-    setOffset({ x: 0, y: 0 });
-    setFit(true);
-  }, []);
-
-  const stepZoom = (delta: number) => {
-    setFit(false);
-    setZoomIndex((i) => Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + delta)));
-  };
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (fit) return;
-    dragRef.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    setOffset({ x: drag.ox + (e.clientX - drag.x), y: drag.oy + (e.clientY - drag.y) });
-  };
-
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragRef.current = null;
-    e.currentTarget.releasePointerCapture(e.pointerId);
-  };
+  const name = fileName || "Picture";
+  const download = <DownloadLink url={contentUrl} name={fileName} short />;
 
   if (failed) {
     return (
-      <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground" data-feedback-anchorable>
-        <p className="font-medium text-foreground">This image could not be loaded</p>
-        <p className="mt-1 text-xs">The content may have been removed from storage, or the format is not supported by this browser.</p>
-        <Button asChild variant="outline" className="mt-4">
-          <a href={contentUrl} download={fileName}>
-            <Download />
-            Download
-          </a>
-        </Button>
-      </div>
+      <ViewerFrame name={name} download={download}>
+        <ViewerSays error title="This picture could not be shown">The file may be damaged, no longer there, or not really a picture.</ViewerSays>
+      </ViewerFrame>
     );
   }
-
+  const said = [size && saySides(size), sizeBytes && formatBytes(sizeBytes)].filter(Boolean).join(" · ");
   return (
-    <div className="space-y-2" data-feedback-anchorable>
-      <ImageToolbar
-        zoomIndex={zoomIndex}
-        zoom={zoom}
-        fit={fit}
-        dimensions={dimensions}
-        sizeBytes={sizeBytes}
-        contentType={contentType}
-        contentUrl={contentUrl}
-        fileName={fileName}
-        onStepZoom={stepZoom}
-        onToggleFit={() => (fit ? (setFit(false), setZoomIndex(3)) : reset())}
-        onReset={reset}
-      />
-
-      <div
-        className="checkerboard flex items-center justify-center overflow-hidden rounded-lg border"
-        style={{ height: "min(70vh, 640px)", cursor: fit ? "default" : "grab" }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-      >
+    <ZoomFrame name={name} size={size} backing="checked" download={download} foot={said && <span>{said}</span>}>
+      {(shown) => (
         <img
           src={contentUrl}
           alt={fileName || "Asset image"}
-          onLoad={(e) => setDimensions({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          onLoad={(e) => setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
           onError={() => setFailed(true)}
           draggable={false}
-          style={
-            fit
-              ? { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }
-              : {
-                  transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
-                  transformOrigin: "center",
-                  imageRendering: zoom >= 3 ? "pixelated" : "auto",
-                  maxWidth: "none",
-                }
-          }
+          // Made much larger, its own dots are what the reader came to see.
+          style={{ maxWidth: size ? "none" : "100%", imageRendering: size && Number(shown.width) >= size.width * 3 ? "pixelated" : "auto", ...shown }}
         />
-      </div>
-    </div>
-  );
-}
-
-interface ImageToolbarProps {
-  zoomIndex: number;
-  zoom: number;
-  fit: boolean;
-  dimensions: { w: number; h: number } | null;
-  sizeBytes?: number;
-  contentType: string;
-  contentUrl: string;
-  fileName?: string;
-  onStepZoom: (delta: number) => void;
-  onToggleFit: () => void;
-  onReset: () => void;
-}
-
-/** Zoom controls, the natural-size readout, and the download action. */
-function ImageToolbar({
-  zoomIndex,
-  zoom,
-  fit,
-  dimensions,
-  sizeBytes,
-  contentType,
-  contentUrl,
-  fileName,
-  onStepZoom,
-  onToggleFit,
-  onReset,
-}: ImageToolbarProps) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-xs"
-        onClick={() => onStepZoom(-1)}
-        disabled={zoomIndex === 0}
-        aria-label="Zoom out"
-      >
-        <Minus />
-      </Button>
-      <span className="w-12 text-center tabular-nums text-muted-foreground">
-        {fit ? "Fit" : `${Math.round(zoom * 100)}%`}
-      </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-xs"
-        onClick={() => onStepZoom(1)}
-        disabled={zoomIndex === ZOOM_STEPS.length - 1}
-        aria-label="Zoom in"
-      >
-        <Plus />
-      </Button>
-      <Button type="button" variant="outline" size="xs" onClick={onToggleFit}>
-        <Maximize2 />
-        {fit ? "Actual size" : "Fit"}
-      </Button>
-      <Button type="button" variant="outline" size="icon-xs" onClick={onReset} aria-label="Reset view">
-        <RotateCcw />
-      </Button>
-
-      <span className="ml-auto text-muted-foreground">
-        {dimensions ? `${dimensions.w} x ${dimensions.h}` : ""}
-        {sizeBytes ? ` · ${formatBytes(sizeBytes)}` : ""}
-        {` · ${contentType}`}
-      </span>
-      <Button asChild variant="outline" size="xs">
-        <a href={contentUrl} download={fileName}>
-          <Download />
-          Download
-        </a>
-      </Button>
-    </div>
+      )}
+    </ZoomFrame>
   );
 }

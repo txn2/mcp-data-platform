@@ -1,6 +1,8 @@
 package publicviewer_test
 
 import (
+	"html/template"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -185,4 +187,47 @@ func TestCSPRefusesAHostThatWouldInjectADirective(t *testing.T) {
 	assert.NotContains(t, csp, "evil.example.com")
 	assert.Equal(t, []string{"blob:", "data:", "'self'"}, directives(csp)["frame-src"],
 		"an invalid list adds nothing rather than part of itself")
+}
+
+// viewerValues fills both viewers' templates, with v in every text.
+func viewerValues(v string) map[string]any {
+	return map[string]any{
+		"Name": v, "ContentType": v, "Description": v, "Tags": []string{v}, "CreatedAtISO": v, "UpdatedAtISO": v,
+		"ContentJSON": template.JS("{}"), "CollectionJSON": template.JS(`{"sections":[]}`),
+		"BrandName": v, "BrandLogoHTML": template.HTML("<svg></svg>"), "BrandURL": v,
+		"ImplementorName": v, "ImplementorLogoHTML": template.HTML(""), "ImplementorURL": v,
+		"Version": 1, "ExpiresAtISO": v, "HideExpiration": false, "NoticeText": v, "Embedded": false,
+		"ShareURL": v, "OGImageURL": v, "SignedIn": false, "SignInURL": v, "PortalURL": v, "IsGuest": false,
+		"Token": v, "ContentViewerURL": "", "ContentViewerCSS": template.CSS(""),
+	}
+}
+
+// TestViewersEscapeEveryText: markup in a text adds no element to either
+// viewer.
+func TestViewersEscapeEveryText(t *testing.T) {
+	draw := func(tmpl *template.Template, v string) string {
+		var b strings.Builder
+		require.NoError(t, tmpl.Execute(&b, viewerValues(v)))
+		return b.String()
+	}
+	for name, tmpl := range map[string]*template.Template{"asset": publicviewer.AssetTemplate, "collection": publicviewer.CollectionTemplate} {
+		plain, marked := draw(tmpl, "text"), draw(tmpl, `'"></script><script>alert(1)</script>`)
+		assert.Equal(t, strings.Count(plain, "<script"), strings.Count(marked, "<script"), name)
+		assert.Equal(t, strings.Count(plain, "</script"), strings.Count(marked, "</script"), name)
+		assert.Contains(t, marked, "&lt;script&gt;", name)
+	}
+}
+
+// TestViewersUseColorsThatExist: a custom property a viewer uses is one the
+// page declares.
+func TestViewersUseColorsThatExist(t *testing.T) {
+	for name, tmpl := range map[string]*template.Template{"asset": publicviewer.AssetTemplate, "collection": publicviewer.CollectionTemplate} {
+		var b strings.Builder
+		require.NoError(t, tmpl.Execute(&b, viewerValues("text")))
+		uses := regexp.MustCompile(`var\(--([a-z-]+)\)`).FindAllStringSubmatch(b.String(), -1)
+		require.NotEmpty(t, uses, name)
+		for _, m := range uses {
+			assert.Contains(t, b.String(), "--"+m[1]+":", "%s uses --%s", name, m[1])
+		}
+	}
 }

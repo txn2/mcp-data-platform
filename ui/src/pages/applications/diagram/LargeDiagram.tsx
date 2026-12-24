@@ -162,7 +162,7 @@ export function LargeDiagram({
           </svg>
           {!selected && reachers > 0 && (
             <p
-              className="pointer-events-none absolute w-[190px] text-center text-[11px] leading-[15px] text-muted-foreground"
+              className="pointer-events-none absolute w-[190px] text-center text-xs leading-[15px] text-muted-foreground"
               style={{
                 left: (layout.band.x1 + layout.band.x2) / 2 - 95,
                 top: layout.band.y - 40,
@@ -214,7 +214,7 @@ function BoxFrame({ box }: { box: Box }) {
       className="pointer-events-none absolute rounded-xl border bg-muted/50"
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
     >
-      <p className="px-3 pt-2.5 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+      <p className="px-3 pt-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         {box.label}
         {box.detail && (
           <span className="ml-1.5 text-[13px] tracking-normal text-foreground normal-case">
@@ -290,10 +290,10 @@ function LinkLine({ link, from, to, lane, lit, dim, table }: LineProps) {
 const NOTE_CLASS: Record<RowNote["tone"], string> = {
   plain: "text-muted-foreground",
   writes:
-    "rounded-full bg-amber-100 px-1.5 font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200",
+    "rounded-full bg-warn-surface px-1.5 font-semibold text-warn",
   reads:
-    "rounded-full border border-amber-400 px-1.5 text-amber-900 dark:text-amber-200",
-  warn: "font-semibold text-amber-800 dark:text-amber-300",
+    "rounded-full border border-warn px-1.5 text-warn",
+  warn: "font-semibold text-warn",
   added: "rounded-full px-1.5 font-semibold text-white",
   removed: "rounded-full px-1.5 font-semibold text-white",
   changed: "rounded-full px-1.5 font-semibold text-white",
@@ -395,7 +395,7 @@ function Row(props: RowProps) {
       </span>
       {note && (
         <span
-          className={`shrink-0 text-[10.5px] whitespace-nowrap ${NOTE_CLASS[note.tone]}`}
+          className={`shrink-0 text-xs whitespace-nowrap ${NOTE_CLASS[note.tone]}`}
           style={noteStyle(note)}
         >
           {note.text}

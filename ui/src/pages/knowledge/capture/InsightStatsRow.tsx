@@ -14,7 +14,7 @@ function pendingSummary(stats: InsightStats | undefined) {
       : `Oldest ${formatAge(oldestDays)}` + (over30d > 0 ? ` · ${over30d} over 30d` : "");
   let tint: string | undefined;
   if (over30d > 0) tint = "border-destructive/50";
-  else if (stats && stats.total_pending > 0) tint = "border-amber-400/60";
+  else if (stats && stats.total_pending > 0) tint = "border-warn";
   return { detail, tint };
 }
 

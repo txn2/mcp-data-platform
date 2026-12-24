@@ -39,11 +39,11 @@ import {
 const SETTINGS_PATH = `${(import.meta.env.BASE_URL || "/").replace(/\/$/, "")}/admin/settings/application-databases`;
 
 const PILL = {
-  healthy: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  warning: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  critical: "bg-red-500/10 text-red-700 dark:text-red-300",
+  healthy: "bg-muted text-ok",
+  warning: "bg-warn-surface text-warn",
+  critical: "bg-error-surface text-destructive",
 } as const;
-const DOT = { healthy: "bg-emerald-500", warning: "bg-amber-500", critical: "bg-red-500" } as const;
+const DOT = { healthy: "bg-ok", warning: "bg-warn", critical: "bg-destructive" } as const;
 
 function StatusPill({ r }: { r: AppDBHealthReport }) {
   const status = r.status ?? "healthy";
@@ -175,8 +175,8 @@ function HealthBody({ r, connection, now }: { r: AppDBHealthReport; connection: 
 function AllClear({ r, checks }: { r: AppDBHealthReport; checks: string[] }) {
   return (
     <div className="flex gap-3.5 rounded-xl border p-4" data-testid="health-all-clear">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/10">
-        <Check aria-hidden="true" className="size-4 text-emerald-500" />
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
+        <Check aria-hidden="true" className="size-4 text-ok" />
       </span>
       <div className="space-y-2.5">
         <div className="space-y-0.5">
@@ -229,7 +229,7 @@ function TablesSection({ r, settings, now }: { r: AppDBHealthReport; settings: A
                       <div
                         className={cn(
                           "h-full rounded-full",
-                          level === "critical" ? "bg-red-500" : level === "warning" ? "bg-amber-500" : "bg-muted-foreground/50",
+                          level === "critical" ? "bg-destructive" : level === "warning" ? "bg-warn" : "bg-muted-foreground/50",
                         )}
                         style={{ width: `${Math.min(100, pct)}%` }}
                       />

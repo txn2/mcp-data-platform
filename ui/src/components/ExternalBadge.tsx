@@ -6,5 +6,5 @@ import { Badge } from "@/components/ui/badge";
  * wherever people are chosen or listed, so whoever shares can tell.
  */
 export function ExternalBadge() {
-  return <Badge variant="info">External</Badge>;
+  return <Badge variant="secondary">External</Badge>;
 }

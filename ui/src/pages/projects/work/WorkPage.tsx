@@ -222,7 +222,7 @@ function ItemPeople({ item, team, canWrite, onSet }: { item: WorkItem; team: str
             {item.assignee ?? "Nobody"}
           </span>
         )}
-        {item.assignee_off_team && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Not on the team: they can no longer open this project.</p>}
+        {item.assignee_off_team && <p className="mt-1 text-xs text-warn">Not on the team: they can no longer open this project.</p>}
       </Field>
       <DueField due={item.due} late={item.late} canWrite={canWrite} onSet={(due) => onSet({ due })} />
     </>
@@ -234,7 +234,7 @@ function DueField({ due, late, canWrite, onSet }: { due?: string; late: boolean;
     <Field label="Due">
       {canWrite ? <Input aria-label="Due" type="date" className="h-8" value={due ?? ""} onChange={(e) => onSet(e.target.value)} /> : <span>{dueText(due) || "No due date"}</span>}
       {late && (
-        <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+        <p className="mt-1 inline-flex items-center gap-1 text-xs text-warn">
           <AlertTriangle className="size-3" aria-hidden="true" />
           Late, due {dueText(due)}
         </p>
@@ -419,7 +419,7 @@ function EpicItems({ epic, items, onOpen }: { epic: Epic; items: WorkItem[]; onO
         Work items <span className="font-normal text-muted-foreground">{epic.counts.open} open</span>
       </h3>
       {epic.at_risk.map((r) => (
-        <p key={r.id} className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+        <p key={r.id} className="inline-flex items-center gap-1 text-xs text-warn">
           <AlertTriangle className="size-3" aria-hidden="true" />
           {r.reference} is due {dueText(r.due)}, after the epic
         </p>

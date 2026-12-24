@@ -103,8 +103,8 @@ test.describe("links between assets", () => {
     await goTo(page, "/portal/assets/ast-003");
     await page.getByRole("link", { name: "the locked one" }).click();
     await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
-    await expect(page.getByText("Owned by sam@example.com")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Request access/ })).toBeVisible();
+    await expect(page.getByText("It belongs to sam@example.com.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ask for access" })).toBeVisible();
   });
 
   test("a link in an HTML asset's frame opens the linked asset; an id the content does not link is ignored", async ({ page }) => {
@@ -131,7 +131,7 @@ test.describe("links between assets", () => {
     await goTo(page, "/portal/assets/ast-001");
     await frame.locator("#locked").click();
     await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
-    await expect(page.getByText("Owned by sam@example.com")).toBeVisible();
+    await expect(page.getByText("It belongs to sam@example.com.")).toBeVisible();
   });
 
   test("the linked asset lists the asset linking to it under Linked from", async ({ page }) => {

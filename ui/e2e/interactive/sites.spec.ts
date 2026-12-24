@@ -26,13 +26,13 @@ test.describe("Sites", () => {
     ]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 }).first()).not.toHaveText("Not found");
-      await expect(page.getByText("There is no page at this address.")).toHaveCount(0);
+      await expect(page.getByText("There is no page at this address")).toHaveCount(0);
     }
   });
 
   test("a tab the section has no page for is the not-found page alone (#2622)", async ({ page }) => {
     await page.goto("/portal/sites/marketing/nope");
-    await expect(page.getByText("There is no page at this address.")).toBeVisible();
+    await expect(page.getByText("There is no page at this address")).toBeVisible();
     await expect(page.getByRole("tab", { name: "Environments" })).toHaveCount(0);
   });
 

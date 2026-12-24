@@ -66,7 +66,7 @@ export function PromptResults({
                 <FolderOpen className="size-3.5 text-muted-foreground" />
                 {group.collection?.name ?? "General"}
               </h3>
-              <span className="text-xs text-muted-foreground/70">({group.rows.length})</span>
+              <span className="text-xs text-muted-foreground">({group.rows.length})</span>
             </div>
             {group.collection?.description && (
               // The description gets its own line under the name, indented to

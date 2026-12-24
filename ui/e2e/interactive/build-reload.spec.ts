@@ -9,7 +9,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 // sets, both read from sessionStorage, so a reload "fetches" the build the
 // test switched to, as a reload fetches the current index.html.
 
-const NOTICE = "The portal has been updated. Save your changes, then reload to use the new version.";
+const NOTICE = "There is a new version of the portal.";
 
 async function serveBuilds(page: Page, initial: string): Promise<void> {
   await page.addInitScript((first) => {
@@ -62,9 +62,9 @@ test.describe("An open portal moves to a new build (#2727)", () => {
 
     await upgrade(page, "v2+b");
     await expect(page.getByText(NOTICE)).toHaveCount(0);
-    await page.locator("nav").getByRole("button", { name: "Sites", exact: true }).first().click();
+    await page.locator("nav").getByRole("button", { name: "Projects", exact: true }).first().click();
 
-    await expect(page).toHaveURL(/\/portal\/sites/);
+    await expect(page).toHaveURL(/\/portal\/projects/);
     await expect.poll(() => page.evaluate(() => (window as unknown as { e2eSameDocument?: boolean }).e2eSameDocument ?? false)).toBe(false);
     expect(await pageBuild(page)).toBe("v2+b");
 
@@ -77,7 +77,7 @@ test.describe("An open portal moves to a new build (#2727)", () => {
     expect(await page.evaluate(() => (window as unknown as { e2eSameDocument?: boolean }).e2eSameDocument)).toBe(true);
   });
 
-  test("with a dialog open the page shows the notice instead of reloading, and Reload works", async ({ page }) => {
+  test("with a dialog open the page shows the notice instead of reloading, and Load it works", async ({ page }) => {
     await serveBuilds(page, "v1+a");
     await authenticate(page);
     await page.goto("/portal/sites");
@@ -90,12 +90,12 @@ test.describe("An open portal moves to a new build (#2727)", () => {
     await expect(page.getByText(NOTICE)).toHaveCount(1);
     expect(await pageBuild(page)).toBe("v1+a");
 
-    // Closing the dialog leaves the notice, and Reload moves the page.
+    // Closing the dialog leaves the notice, and Load it moves the page.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const notice = page.getByRole("status").filter({ hasText: NOTICE });
     await expect(notice).toBeVisible();
-    await notice.getByRole("button", { name: "Reload" }).click();
+    await notice.getByRole("button", { name: "Load it" }).click();
     await expect.poll(() => pageBuild(page)).toBe("v2+b");
     await expect(page.getByText(NOTICE)).toHaveCount(0);
   });
@@ -104,7 +104,7 @@ test.describe("An open portal moves to a new build (#2727)", () => {
     await serveBuilds(page, "v1+a");
     await authenticate(page);
     await upgrade(page, "v2+b");
-    await page.locator("nav").getByRole("button", { name: "Sites", exact: true }).first().click();
+    await page.locator("nav").getByRole("button", { name: "Projects", exact: true }).first().click();
     await expect.poll(() => pageBuild(page)).toBe("v2+b");
 
     // A replica still on A answers: A is a build this tab already ran.

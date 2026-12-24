@@ -44,7 +44,7 @@ function CardHead({
         ))}
       </div>
       <span
-        className="shrink-0 text-[11px] text-muted-foreground"
+        className="shrink-0 text-xs text-muted-foreground"
         title={new Date(createdAt).toLocaleString()}
       >
         {new Date(createdAt).toLocaleDateString()}

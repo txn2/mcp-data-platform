@@ -1,26 +1,15 @@
 import { useEffect, useState } from "react";
-import { useAuthStore } from "@/stores/auth";
-import { useResolvedDark } from "@/stores/theme";
-import { useBranding } from "@/api/portal/hooks";
-import { resolvePortalLogo } from "@/lib/portalLogo";
-import { usePortalTitle } from "@/hooks/usePortalTitle";
+
 import { buildLoginURL } from "@/lib/loginUrl";
-import { LogIn } from "lucide-react";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Frame } from "@/pages/gate/Frame";
+import { Checking, Leaving, NoAnswer, SignIn } from "@/pages/gate/SignIn";
+import { faultOf, type SignInFault } from "@/lib/signInWords";
+import { useGateBrand } from "@/pages/gate/useGateBrand";
+import { useAuthStore } from "@/stores/auth";
 
-const DEFAULT_PORTAL_TAGLINE = "Sign in to access the platform.";
-const APPROVAL_TAGLINE = "Sign in to open this approval request.";
-const DEFAULT_OIDC_BUTTON_LABEL = "Sign in with OIDC";
-
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  access_denied: "Access was denied by the identity provider.",
-  invalid_request: "The authentication request was invalid.",
-  invalid_state: "The authentication session expired. Please try again.",
-  auth_failed: "Authentication failed. Please try again.",
-};
+const DEFAULT_ACCOUNT_LABEL = "Sign in with your work account";
+const TO_THE_APPROVAL = "After that the approval request opens.";
+const BACK_HERE = "After that you are back where you were.";
 
 // The query parameter that keeps the API key form reachable on a deployment
 // that sends sign-in straight to the identity provider (#2242).
@@ -28,167 +17,88 @@ function apiKeyLoginRequested(): boolean {
   return new URLSearchParams(window.location.search).get("login") === "api_key";
 }
 
-/** Whether the page signed out of is one approval request (#3174): the address an agent or an email hands a person. */
-function openingApproval(): boolean {
-  return /^\/portal\/approvals\/[^/]+\/?$/.test(window.location.pathname);
+/** Reads why the last sign-in failed, and takes it out of the address without reloading. */
+function takeFault(): SignInFault | null {
+  const fault = faultOf(new URLSearchParams(window.location.search).get("error"));
+  if (fault) window.history.replaceState({}, "", window.location.pathname);
+  return fault;
 }
 
-function getAuthError(): string | null {
-  const params = new URLSearchParams(window.location.search);
-  const code = params.get("error");
-  if (!code) return null;
-  // Clear the error from the URL without reloading.
-  window.history.replaceState({}, "", window.location.pathname);
-  return AUTH_ERROR_MESSAGES[code] || "Authentication failed. Please try again.";
+/**
+ * Where signing in leads, when that is not simply the start of the portal: one
+ * approval request (#3174), or the page that was opened signed out (#710).
+ */
+function whatComesAfter(signedOut: boolean): string | undefined {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  if (/^\/portal\/approvals\/[^/]+$/.test(path)) return TO_THE_APPROVAL;
+  const deep = path !== "" && path !== "/portal";
+  // An address too long to bring back is not promised.
+  return (deep || signedOut) && buildLoginURL().includes("return_to=") ? BACK_HERE : undefined;
 }
 
+/** What the address asks for, read once: the query string is cleared after a failed sign-in. */
+interface Asked {
+  key: boolean;
+  fault: SignInFault | null;
+}
+
+/** Which ways in this deployment has, and whether it goes to its identity provider by itself. */
+function useWays(asked: Asked) {
+  const gate = useGateBrand();
+  const { branding } = gate;
+  const problem = useAuthStore((s) => s.problem);
+  const straight = branding?.login_redirect ?? false;
+  const keyOffered = !straight || (asked.key && (branding?.allow_api_key_login ?? true));
+  return {
+    ...gate,
+    problem,
+    keyOffered,
+    account: branding?.oidc_enabled ?? false,
+    // A sign-in the identity provider refused is not redirected again until the
+    // user asks, or the portal and the provider would loop (#2242). Nor is one
+    // the portal could not check, which would come back to the same failure.
+    redirecting: straight && !keyOffered && !asked.fault && !problem,
+  };
+}
+
+/** What a signed-out visitor sees, at the address they opened. */
 export function LoginForm() {
-  const [key, setKey] = useState("");
-  // Read before getAuthError clears the query string.
-  const [keyRequested] = useState(apiKeyLoginRequested);
-  const [error, setError] = useState(() => getAuthError() || "");
-  // A sign-in the identity provider refused is not redirected again until
-  // the user asks, or the portal and the provider would loop (#2242).
-  const [authFailed] = useState(() => error !== "");
-  const [loading, setLoading] = useState(false);
-  const sessionExpired = useAuthStore((s) => s.sessionExpired);
+  const [asked] = useState<Asked>(() => ({ key: apiKeyLoginRequested(), fault: takeFault() }));
+  const ways = useWays(asked);
+  const signedOut = useAuthStore((s) => s.sessionExpired);
   const loginApiKey = useAuthStore((s) => s.loginApiKey);
   const loginOIDC = useAuthStore((s) => s.loginOIDC);
-  const { data: branding, isLoading: brandingLoading } = useBranding();
-
-  const isDark = useResolvedDark();
-
-  const { portalTitle } = usePortalTitle();
-  const portalTagline = openingApproval() ? APPROVAL_TAGLINE : branding?.portal_tagline || DEFAULT_PORTAL_TAGLINE;
-  const oidcButtonLabel = branding?.oidc_button_label || DEFAULT_OIDC_BUTTON_LABEL;
-  const portalLogo = resolvePortalLogo(branding ?? undefined, isDark);
-  const oidcEnabled = branding?.oidc_enabled ?? false;
-  const loginRedirect = branding?.login_redirect ?? false;
-  const keyFormOffered = !loginRedirect || (keyRequested && (branding?.allow_api_key_login ?? true));
-  const redirecting = loginRedirect && !keyFormOffered && !authFailed;
+  const checkSession = useAuthStore((s) => s.checkSession);
 
   useEffect(() => {
-    if (redirecting) window.location.replace(buildLoginURL());
-  }, [redirecting]);
+    if (ways.redirecting) window.location.replace(buildLoginURL());
+  }, [ways.redirecting]);
 
-  async function handleApiKeyLogin() {
-    const trimmed = key.trim();
-    if (!trimmed) return;
-
-    setError("");
-    setLoading(true);
-
-    try {
-      await loginApiKey(trimmed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") handleApiKeyLogin();
-  }
-
-  // Until branding says whether to redirect, and while the redirect is under
-  // way, the login screen is not drawn: it would flash before the identity
-  // provider's page.
-  if (brandingLoading || redirecting) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <LoadingIndicator />
-      </div>
-    );
-  }
-
+  // The name first: once the session is checked this page may be the sign-in.
+  const retry = async () => {
+    await ways.again();
+    await checkSession({ quiet: true });
+  };
+  const face = () => {
+    if (ways.problem) return <NoAnswer problem={ways.problem} name={ways.branding ? ways.brand.name : "The portal"} onRetry={retry} />;
+    if (ways.loading) return <Checking />;
+    if (ways.redirecting) return <Leaving onGo={loginOIDC} />;
+    return null;
+  };
+  const label = ways.keyOffered ? ways.branding?.oidc_button_label || DEFAULT_ACCOUNT_LABEL : "Try again";
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="w-full max-w-sm rounded-lg border bg-card p-6 shadow-sm">
-        {/* Brand header: logo + title row, tagline beneath. Matches the
-            pattern operators see on downstream portals (e.g. the
-            api-test fixture) so a deployment that overrides title /
-            tagline / logo via portal.* config gets the same shape. */}
-        <div className="mb-5 flex items-start gap-3">
-          <img
-            src={portalLogo}
-            alt=""
-            className="h-10 w-10 shrink-0"
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = "none";
-            }}
-          />
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold leading-tight">{portalTitle}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{portalTagline}</p>
-          </div>
-        </div>
-
-        {sessionExpired && !error && (
-          <Alert variant="warning" className="mb-3">
-            <AlertDescription>Your session has expired. Please sign in again.</AlertDescription>
-          </Alert>
-        )}
-
-        {error && (
-          <Alert variant="destructive" className="mb-3">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        <>
-            {/* SSO Button — shown when OIDC is enabled. On a redirecting
-            deployment the screen is drawn without the key form only after
-            the identity provider refused the sign-in, and the button is the
-            way to try again. */}
-            {oidcEnabled && (
-              <Button type="button" onClick={loginOIDC} className="mb-3 w-full">
-                <LogIn />
-                {keyFormOffered ? oidcButtonLabel : "Try again"}
-              </Button>
-            )}
-
-            {keyFormOffered && (
-              <>
-                {/* "or use an API key" divider — only when OIDC is also an
-                option, so a deployment without SSO doesn't get a redundant
-                heading above its lone form. */}
-                {oidcEnabled && (
-                  <div className="my-3 flex items-center gap-2 text-xs text-muted-foreground">
-                    <div className="h-px flex-1 bg-border" />
-                    <span>or use an API key</span>
-                    <div className="h-px flex-1 bg-border" />
-                  </div>
-                )}
-
-                <Input
-                  type="text"
-                  autoComplete="off"
-                  data-1p-ignore
-                  data-lpignore="true"
-                  value={key}
-                  onChange={(e) => setKey(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="X-API-Key"
-                  style={{ WebkitTextSecurity: "disc" } as React.CSSProperties}
-                  className="mb-3"
-                  autoFocus={!oidcEnabled}
-                />
-                {/* With SSO on the page the key form is the secondary way in, so it
-                takes the secondary face and leaves the filled one to OIDC. */}
-                <Button
-                  type="button"
-                  variant={oidcEnabled ? "secondary" : "default"}
-                  disabled={!key.trim() || loading}
-                  onClick={handleApiKeyLogin}
-                  className="w-full"
-                >
-                  {loading ? "Validating..." : "Sign in with API key"}
-                </Button>
-              </>
-            )}
-        </>
-      </div>
-    </div>
+    <Frame brand={ways.brand}>
+      {face() ?? (
+        <SignIn
+          name={ways.brand.name}
+          welcome={ways.branding?.portal_tagline}
+          after={whatComesAfter(signedOut)}
+          fault={asked.fault}
+          signedOut={signedOut}
+          account={ways.account ? { label, onGo: loginOIDC } : undefined}
+          accessKey={ways.keyOffered ? { onUse: loginApiKey, open: asked.key } : undefined}
+        />
+      )}
+    </Frame>
   );
 }

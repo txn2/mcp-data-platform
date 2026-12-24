@@ -172,7 +172,7 @@ function SitePartRow({
       </td>
       <td className="py-2 pr-3">
         {p.compatible ? (
-          <span className="text-emerald-700 dark:text-emerald-300">Compatible</span>
+          <span className="text-ok">Compatible</span>
         ) : (
           <span className="text-destructive">Needs contract {p.contract}</span>
         )}

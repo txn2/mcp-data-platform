@@ -68,7 +68,7 @@ failed, and **General feedback** when a new post there reaches nobody. In file c
 screen the nav is a picker above the section.
 
 Each section saves on its own. A section with unsaved changes asks before it
-is left, whether for another section or through the sidebar, and the browser
+is left, whether for another section or through the bar, and the browser
 asks before the tab is closed or reloaded. Browser Back asks too (#3552). A
 section whose saved value cannot be loaded says so, with **Retry** and no
 **Save**, so nothing is saved over a value nobody saw (#3541).

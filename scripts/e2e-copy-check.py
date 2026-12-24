@@ -18,9 +18,9 @@ when the working file holds it fewer times than the base did, so a string
 moved within a file or reformatted is not. A text that turns up in another
 changed ui/src file (moved between files) is not removed either.
 
-It then reads the string and regex literals of every spec the Playwright
-suites run (ui/e2e/interactive and ui/e2e/public-viewer), and fails on each
-spec literal that matches a removed text: a regex that finds it, a string
+It then reads the string and regex literals of every Playwright spec under
+ui/e2e, the ones an acceptance criterion runs against a platform included
+(those run in the E2E Nightly alone, #3257), and fails on each spec literal that matches a removed text: a regex that finds it, a string
 equal to it, or a string of at least MIN_FRAGMENT characters inside it
 (Playwright matches a name or text by substring). Each finding names the spec
 line and the ui/src file the text left.
@@ -39,7 +39,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 UI_SRC = "ui/src/"
-SPEC_DIRS = ("ui/e2e/interactive/", "ui/e2e/public-viewer/")
+SPEC_DIRS = ("ui/e2e/",)
 MIN_FRAGMENT = 8
 
 # A quoted string with no interpolation: '...', "..." or `...` without ${.

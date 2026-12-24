@@ -88,7 +88,7 @@ describe("exporting events", () => {
     expect(screen.getByRole("button", { name: "Export JSON" })).toBeEnabled();
   });
 
-  it("says the events could not be loaded, with Retry", async () => {
+  it("says the events could not be loaded, with a way to try again", async () => {
     let down = true;
     const serve = fetch;
     vi.stubGlobal("fetch", vi.fn(async (input: string) =>
@@ -97,7 +97,7 @@ describe("exporting events", () => {
     renderWithQuery(<EventsTab />);
     expect(await screen.findByText("The events could not be loaded")).toBeInTheDocument();
     down = false;
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Export saves all 831 matching events.")).toBeInTheDocument();
   });
 

@@ -57,12 +57,12 @@ export function HitRow({ hit, onClick }: { hit: SearchHit; onClick: () => void }
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm">{hit.text}</p>
           {hit.status && (
-            <Badge variant="muted" className="shrink-0 text-[11px]">
+            <Badge variant="muted" className="shrink-0 text-xs">
               {hit.status}
             </Badge>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="max-w-[18rem] truncate font-mono" title={hit.ref}>
             {hit.ref}
           </span>
@@ -98,7 +98,7 @@ export function AttributeHit({ hit, onOpen }: { hit: SearchHit; onOpen: () => vo
         const at = m.lastIndexOf(THROUGH);
         return (
           <p key={m} className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-primary">{at < 0 ? m : m.slice(0, at)}</span>
+            <span className="rounded-full bg-selected px-2.5 py-0.5 text-link">{at < 0 ? m : m.slice(0, at)}</span>
             {at >= 0 && <span className="text-muted-foreground">through {m.slice(at + THROUGH.length)}</span>}
             {at < 0 && kind && hit.dimension !== "project" && <span className="text-muted-foreground">on the {kind.noun} itself</span>}
           </p>

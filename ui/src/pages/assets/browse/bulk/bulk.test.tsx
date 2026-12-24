@@ -258,13 +258,13 @@ describe("AssetBulk (#2507)", () => {
       opts.onSuccess({ action: "delete", requested: 2, applied: ["a1"], skipped: [{ asset_id: "a2", reason: "only the owner can delete this asset" }] }),
     );
     const { rerender } = render(
-      <AssetBulk selection={result.current} items={items} total={2} filters={{}} query="" />,
+      <AssetBulk selection={result.current} items={items} total={2} filters={{}} query="" onNavigate={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const dialogDelete = await screen.findAllByRole("button", { name: "Delete" });
     fireEvent.click(dialogDelete[dialogDelete.length - 1]!);
     expect(mutate.mock.calls[0]![0]).toEqual({ action: "delete", asset_ids: ["a1", "a2"] });
-    rerender(<AssetBulk selection={result.current} items={items} total={2} filters={{}} query="" />);
+    rerender(<AssetBulk selection={result.current} items={items} total={2} filters={{}} query="" onNavigate={vi.fn()} />);
     await waitFor(() => expect(screen.getByText("Deleted · Applied to 1 · Skipped 1")).toBeInTheDocument());
     expect(screen.getByText("Two")).toBeInTheDocument();
   });

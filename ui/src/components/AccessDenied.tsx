@@ -1,72 +1,16 @@
+import { Frame } from "@/pages/gate/Frame";
+import { NotYet } from "@/pages/gate/NotYet";
+import { useGateBrand } from "@/pages/gate/useGateBrand";
+import { useLookAgain } from "@/pages/gate/useLookAgain";
 import { useAuthStore } from "@/stores/auth";
-import { useResolvedDark } from "@/stores/theme";
-import { useBranding } from "@/api/portal/hooks";
-import { resolvePortalLogo } from "@/lib/portalLogo";
-import { usePortalTitle } from "@/hooks/usePortalTitle";
-import { ShieldOff } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 
 /**
  * Shown when the caller authenticated but their roles map to no persona, which
  * the portal API reports as 403 from /me.
- *
- * This is deliberately not the sign-in form. Signing in again is exactly the
- * wrong remedy: the identity provider already accepted this account and would
- * return them straight back here. What they need is the name of the account
- * that was refused, so they can tell an administrator which one to grant, and a
- * way to leave it for a different account.
  */
 export function AccessDenied() {
-  const deniedEmail = useAuthStore((s) => s.deniedEmail);
+  const { brand } = useGateBrand();
+  const email = useAuthStore((s) => s.deniedEmail);
   const logout = useAuthStore((s) => s.logout);
-  const { data: branding } = useBranding();
-  const isDark = useResolvedDark();
-
-  const portalLogo = resolvePortalLogo(branding ?? undefined, isDark);
-  const { portalTitle } = usePortalTitle();
-
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40">
-      <div className="w-full max-w-sm rounded-lg border bg-card p-6 shadow-sm">
-        <div className="mb-5 flex items-start gap-3">
-          <img
-            src={portalLogo}
-            alt=""
-            className="h-10 w-10 shrink-0"
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = "none";
-            }}
-          />
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold leading-tight">{portalTitle}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">You do not have access yet.</p>
-          </div>
-        </div>
-
-        <Alert variant="warning" className="mb-4">
-          <ShieldOff />
-          <AlertDescription>
-            Your account is not assigned to a persona. Ask an administrator to grant your account
-            access.
-          </AlertDescription>
-        </Alert>
-
-        {deniedEmail && (
-          <p className="mb-4 break-all rounded-md border px-3 py-2 text-sm">
-            <span className="text-muted-foreground">Signed in as</span> {deniedEmail}
-          </p>
-        )}
-
-        <Button type="button" variant="secondary" onClick={logout} className="w-full">
-          Sign out and switch accounts
-        </Button>
-
-        <p className="mt-3 text-xs text-muted-foreground">
-          Access is granted by role. Once an administrator assigns your account a role that a
-          persona lists, this page becomes the portal.
-        </p>
-      </div>
-    </div>
-  );
+  return <Frame brand={brand}><NotYet name={brand.name} email={email} looking={useLookAgain()} onSwitch={logout} /></Frame>;
 }

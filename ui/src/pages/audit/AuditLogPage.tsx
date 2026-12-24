@@ -33,21 +33,11 @@ export function AuditLogPage({ initialTab, onNavigate }: { initialTab?: string; 
 
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-4">
-      {/* The dashboard's primary navigation: underline tabs (the `line`
-          variant) so it reads as the page's top level, above any pill bar a
+      {/* The dashboard's primary navigation: tabs, above any choice a
           view renders inside its own panel. */}
-      <TabsList
-        variant="line"
-        className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 border-b p-0"
-      >
+      <TabsList>
         {TAB_ITEMS.map((t) => (
-          <TabsTrigger
-            key={t.key}
-            value={t.key}
-            // The active underline defaults to sitting below the list; pull it
-            // onto the bar's own bottom border so the two are one line.
-            className="flex-none px-4 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-          >
+          <TabsTrigger key={t.key} value={t.key}>
             {t.label}
           </TabsTrigger>
         ))}

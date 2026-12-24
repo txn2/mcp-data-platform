@@ -95,7 +95,7 @@ describe("Replay in Inspector flow", () => {
     const onNavigate = vi.fn();
     render(<EventDrawer event={EVENT} onClose={() => {}} onNavigate={onNavigate} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Replay in Inspector/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Run again in “Try It”/ }));
 
     // The Tools page reads ?selected=<tool>&tab=<tab>; the legacy "#explore"
     // hash set neither, which is what broke the flow.
@@ -116,7 +116,7 @@ describe("Replay in Inspector flow", () => {
     const { unmount } = render(
       <EventDrawer event={EVENT} onClose={() => {}} onNavigate={(p) => (navPath = p)} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Replay in Inspector/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Run again in “Try It”/ }));
     unmount();
 
     // 2. Apply that navigation to the jsdom URL, exactly as AppShell.navigate

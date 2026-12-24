@@ -124,21 +124,14 @@ export function FeedbackPage({ onNavigate }: Props) {
       )}
 
       <Tabs value={tab} onValueChange={(v) => selectTab(v as Tab)} className="gap-4">
-        <TabsList
-          variant="line"
-          className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 overflow-x-auto border-b p-0"
-        >
+        <TabsList>
           {TAB_ITEMS.filter((t) => allowed(t.key)).map((t) => {
             const count = counts[t.key];
             return (
-              <TabsTrigger
-                key={t.key}
-                value={t.key}
-                className="flex-none px-3 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-              >
+              <TabsTrigger key={t.key} value={t.key}>
                 <t.icon /> {t.label}
                 {count && count.n > 0 ? (
-                  <Badge variant="info" className="px-1.5 text-[11px]" aria-label={count.label}>
+                  <Badge variant="info" className="px-1.5 text-xs" aria-label={count.label}>
                     {count.n}
                   </Badge>
                 ) : null}

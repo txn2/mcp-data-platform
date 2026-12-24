@@ -63,7 +63,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 	// (#2331), where the deployment has a browser sign-in.
 	var signIn func(string) string
 	if p.BrowserSessionFlow() != nil {
-		signIn = epformpage.LoginURL
+		signIn = epform.LoginURL
 	}
 	clients, err := ratelimit.NewResolver(p.Config().Server.TrustedProxies)
 	if err != nil {

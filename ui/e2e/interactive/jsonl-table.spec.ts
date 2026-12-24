@@ -13,23 +13,26 @@ import { authenticate } from "../screenshots/helpers/auth";
 /** The asset viewer's content region, which the toggle and the table are in. */
 const viewer = (page: Page) => page.getByTestId("viewer-content");
 
+/** The first row under the headings. */
+const firstRow = (page: Page) => page.getByRole("row").nth(1);
+
 test.describe("A JSON-lines asset", () => {
   test("that is a table opens on the Table view, searchable and sortable", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/assets/ast-jsonl-table");
 
-    await expect(viewer(page).getByRole("button", { name: "Table", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(viewer(page).getByRole("radio", { name: "Table", exact: true })).toBeChecked();
     const heads = page.getByRole("columnheader");
-    await expect(heads).toHaveText(["store", "region", "revenue", "orders", "manager"]);
+    await expect(heads).toHaveText(["Row", "store", "region", "revenue", "orders", "manager"]);
 
-    await page.getByLabel("Search all columns").fill("north");
+    await page.getByLabel("Find in all rows").fill("north");
     await expect(page.getByRole("button", { name: /^Open row/ })).toHaveCount(1);
-    await page.getByLabel("Search all columns").fill("");
+    await page.getByLabel("Find in all rows").fill("");
 
-    await page.getByRole("columnheader", { name: /revenue/ }).click();
-    await expect(page.getByRole("button", { name: /^Open row/ }).first()).toContainText("STR-042");
-    await page.getByRole("columnheader", { name: /revenue/ }).click();
-    await expect(page.getByRole("button", { name: /^Open row/ }).first()).toContainText("STR-031");
+    await page.getByRole("columnheader", { name: /revenue/ }).getByRole("button").click();
+    await expect(firstRow(page)).toContainText("STR-042");
+    await page.getByRole("columnheader", { name: /revenue/ }).getByRole("button").click();
+    await expect(firstRow(page)).toContainText("STR-031");
   });
 
   test("opens a nested value in the row dialog", async ({ page }) => {
@@ -37,7 +40,7 @@ test.describe("A JSON-lines asset", () => {
     await page.goto("/portal/assets/ast-jsonl-table");
 
     const first = page.getByRole("button", { name: "Open row 1" });
-    await expect(first).toContainText('{"name":"Ana Ruiz","since":2019}');
+    await expect(firstRow(page)).toContainText('{"name":"Ana Ruiz","since":2019}');
     await first.click();
     const fields = page.getByTestId("row-detail-fields");
     await expect(fields).toContainText('"name": "Ana Ruiz"');
@@ -48,18 +51,18 @@ test.describe("A JSON-lines asset", () => {
     await authenticate(page);
     await page.goto("/portal/assets/ast-jsonl-table");
 
-    await viewer(page).getByRole("button", { name: "Records", exact: true }).click();
+    await viewer(page).getByText("Records", { exact: true }).click();
     await expect(page.getByRole("columnheader")).toHaveCount(0);
     await expect(viewer(page).getByRole("button", { name: /"store":"STR-027"/ })).toBeVisible();
-    await viewer(page).getByRole("button", { name: "Table", exact: true }).click();
-    await expect(page.getByRole("columnheader")).toHaveCount(5);
+    await viewer(page).getByText("Table", { exact: true }).click();
+    await expect(page.getByRole("columnheader")).toHaveCount(6);
   });
 
   test("that is an event log opens on the record list", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/assets/ast-010");
 
-    await expect(viewer(page).getByRole("button", { name: "Records", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(viewer(page).getByRole("radio", { name: "Records", exact: true })).toBeChecked();
     await expect(page.getByRole("columnheader")).toHaveCount(0);
   });
 });

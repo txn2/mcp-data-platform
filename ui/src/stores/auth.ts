@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { buildLoginURL } from "@/lib/loginUrl";
 import type { PortalAccess } from "@/lib/portalAccess";
+import { forgetSearches } from "@/pages/search/lately";
 
 /** User profile returned by GET /api/v1/portal/me. */
 export interface UserProfile {
@@ -55,6 +56,16 @@ export interface UserProfile {
 
 type AuthMethod = "cookie" | "apikey" | null;
 
+/** Why nobody could say who the caller is: nothing answered, or the platform failed. */
+export type SessionProblem = "" | "down" | "failed";
+
+/** What looking again for access found. `enter` signs the caller in with it. */
+export type LookAgain =
+  | { is: "in"; profile: UserProfile; enter: () => void }
+  | { is: "denied" }
+  | { is: "out" }
+  | { is: "unknown" };
+
 interface AuthState {
   /** Authenticated user profile (null = not authenticated). */
   user: UserProfile | null;
@@ -69,7 +80,11 @@ interface AuthState {
   csrfToken: string;
   /** True while the initial session check is in progress. */
   loading: boolean;
-  /** True when a previously valid session has expired (401 detected). */
+  /**
+   * True when a previously valid session has expired (401 detected). With a
+   * user still set, the page they were on is kept and signing in is asked
+   * over it (SignedOut).
+   */
   sessionExpired: boolean;
   /**
    * True when the caller authenticated but their roles map to no persona (403
@@ -80,13 +95,32 @@ interface AuthState {
    */
   accessDenied: boolean;
   deniedEmail: string;
+  /**
+   * Set when the session could not be checked, so the sign-in page says that
+   * instead of asking a person to sign in to something that does not answer.
+   */
+  problem: SessionProblem;
 
   /**
    * Check for an existing session cookie by calling GET /api/v1/portal/me
    * with credentials: 'include'. If valid, sets user + authMethod='cookie'.
-   * If not, falls back to checking sessionStorage for an API key.
+   * If not, falls back to checking sessionStorage for an API key. A quiet
+   * check leaves the page that asked for it on screen.
    */
-  checkSession: () => Promise<void>;
+  checkSession: (opts?: { quiet?: boolean }) => Promise<void>;
+
+  /**
+   * Ask once more with the credential in use whether access was given. Nothing
+   * changes until the caller enters, except when the session itself is over.
+   */
+  lookAgain: () => Promise<LookAgain>;
+
+  /**
+   * Look whether the person whose page is still open signed in again, in
+   * another tab. The page goes on for the same person only: for anyone else
+   * it is cleared and loaded anew.
+   */
+  resume: () => Promise<void>;
 
   /** Redirect to the OIDC login endpoint. */
   loginOIDC: () => void;
@@ -97,7 +131,10 @@ interface AuthState {
   /** Log out: clear cookie (redirect to /portal/auth/logout) or clear API key. */
   logout: () => void;
 
-  /** Mark the session as expired and clear auth state. */
+  /**
+   * Mark the session as expired. A caller by cookie keeps their page, so what
+   * they typed is not lost; everyone else is signed out here too.
+   */
   expireSession: () => void;
 
   /** Convenience: true when user is non-null. */
@@ -110,6 +147,8 @@ interface AuthState {
 }
 
 const API_KEY_STORAGE = "mcp-portal-api-key";
+
+const ME = "/api/v1/portal/me";
 
 /**
  * Read the account named by a 403 from /me, or "" when the body carries none.
@@ -126,6 +165,98 @@ async function deniedEmailFrom(res: Response): Promise<string> {
   }
 }
 
+type Answer =
+  | { is: "in"; profile: UserProfile }
+  | { is: "denied"; email: string }
+  | { is: "out"; problem: SessionProblem; status?: number };
+
+// What a gateway answers when nothing behind it does.
+const NOBODY_HOME = [502, 503, 504];
+
+function problemOf(status: number): SessionProblem {
+  if (NOBODY_HOME.includes(status)) return "down";
+  return status >= 500 ? "failed" : "";
+}
+
+/** Asks /me who the caller is with one credential. */
+async function askMe(init: RequestInit): Promise<Answer> {
+  let res: Response;
+  try {
+    res = await fetch(ME, init);
+  } catch {
+    return { is: "out", problem: "down" };
+  }
+  if (res.status === 403) return { is: "denied", email: await deniedEmailFrom(res) };
+  if (!res.ok) return { is: "out", problem: problemOf(res.status), status: res.status };
+  try {
+    return { is: "in", profile: (await res.json()) as UserProfile };
+  } catch {
+    return { is: "out", problem: "failed" };
+  }
+}
+
+const withKey = (key: string): RequestInit => ({ headers: { "X-API-Key": key } });
+const WITH_COOKIE: RequestInit = { credentials: "include" };
+
+const SIGNED_OUT = {
+  user: null,
+  authMethod: null,
+  apiKey: "",
+  csrfToken: "",
+  loading: false,
+  accessDenied: false,
+  deniedEmail: "",
+  problem: "",
+} as const;
+
+/** What is so of every caller who is in. */
+const SETTLED = { loading: false, sessionExpired: false, accessDenied: false, deniedEmail: "", problem: "" } as const;
+
+/** The state of a caller who is in, by API key or, with none, by cookie. An API key is exempt from CSRF. */
+function signedIn(profile: UserProfile, key: string): Partial<AuthState> {
+  if (key) return { ...SETTLED, user: profile, authMethod: "apikey", apiKey: key, csrfToken: "" };
+  return { ...SETTLED, user: profile, authMethod: "cookie", csrfToken: profile.csrf_token ?? "" };
+}
+
+/** Whether the browser can send this text in a header at all. */
+function canBeSent(key: string): boolean {
+  try {
+    new Headers({ "X-API-Key": key });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Who the caller is by the key this tab keeps, or nobody. */
+async function byStoredKey(cookieProblem: SessionProblem): Promise<Partial<AuthState>> {
+  const key = sessionStorage.getItem(API_KEY_STORAGE) ?? "";
+  if (!key) return { ...SIGNED_OUT, problem: cookieProblem };
+  const answer = await askMe(withKey(key));
+  if (answer.is === "in") return signedIn(answer.profile, key);
+  // A key that authenticates but maps to no persona is refused the same way,
+  // and is kept rather than cleared: it is a valid credential, so discarding
+  // it would misreport the problem as a bad key.
+  if (answer.is === "denied") return { ...SIGNED_OUT, authMethod: "apikey", apiKey: key, accessDenied: true, deniedEmail: answer.email };
+  sessionStorage.removeItem(API_KEY_STORAGE);
+  return { ...SIGNED_OUT, problem: answer.problem || cookieProblem };
+}
+
+const KEY_WRONG = "This key does not work. It may be mistyped, or it was revoked. Press Show to check it.";
+const KEY_NO_ACCESS = "The key is right, but nobody has given it access yet. Ask the person who gave you the key.";
+const KEY_NOT_CHECKED = "The portal could not be reached. The key was not checked. Try again.";
+const KEY_FAILED = "Something went wrong here, not with the key. Try again in a minute.";
+
+/**
+ * Why a key was refused, in words of our own. The browser's message for a
+ * request it could not make may repeat the key, so it is never shown.
+ */
+function whyRefused(answer: Exclude<Answer, { is: "in" }>): string {
+  if (answer.is === "denied") return KEY_NO_ACCESS;
+  if (answer.problem === "down") return KEY_NOT_CHECKED;
+  return answer.status === 401 ? KEY_WRONG : KEY_FAILED;
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   authMethod: null,
@@ -135,101 +266,60 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   sessionExpired: false,
   accessDenied: false,
   deniedEmail: "",
+  problem: "",
 
-  checkSession: async () => {
-    set({ loading: true });
+  checkSession: async ({ quiet = false } = {}) => {
+    if (!quiet) set({ loading: true });
 
     // 1. Try cookie-based session (credentials: 'include' sends cookie).
-    try {
-      const res = await fetch("/api/v1/portal/me", {
-        credentials: "include",
-      });
-      if (res.ok) {
-        const profile = (await res.json()) as UserProfile;
-        set({
-          user: profile,
-          authMethod: "cookie",
-          csrfToken: profile.csrf_token ?? "",
-          loading: false,
-          sessionExpired: false,
-          accessDenied: false,
-          deniedEmail: "",
-        });
-        return;
-      }
-      // 403 means the session is valid but maps to no persona. Stop here: the
-      // login form would send them back to an identity provider that will
-      // authenticate them again and return them to this same refusal.
-      if (res.status === 403) {
-        // authMethod stays "cookie" so Sign out still clears the session
-        // server-side; isAuthenticated reads user, which is null, so this
-        // grants nothing.
-        set({
-          user: null,
-          authMethod: "cookie",
-          csrfToken: "",
-          loading: false,
-          accessDenied: true,
-          deniedEmail: await deniedEmailFrom(res),
-        });
-        return;
-      }
-    } catch {
-      // Server may be unreachable or cookie invalid — fall through.
+    const cookie = await askMe(WITH_COOKIE);
+    if (cookie.is === "in") {
+      set(signedIn(cookie.profile, ""));
+      return;
+    }
+    // 403 means the session is valid but maps to no persona. Stop here: the
+    // login form would send them back to an identity provider that will
+    // authenticate them again and return them to this same refusal.
+    if (cookie.is === "denied") {
+      // authMethod stays "cookie" so Sign out still clears the session
+      // server-side; isAuthenticated reads user, which is null, so this
+      // grants nothing.
+      set({ ...SIGNED_OUT, authMethod: "cookie", apiKey: get().apiKey, accessDenied: true, deniedEmail: cookie.email });
+      return;
     }
 
     // 2. Try API key from sessionStorage.
-    const storedKey = sessionStorage.getItem(API_KEY_STORAGE) ?? "";
-    if (storedKey) {
-      try {
-        const res = await fetch("/api/v1/portal/me", {
-          headers: { "X-API-Key": storedKey },
-        });
-        if (res.ok) {
-          const profile = (await res.json()) as UserProfile;
-          set({
-            user: profile,
-            authMethod: "apikey",
-            apiKey: storedKey,
-            csrfToken: "",
-            loading: false,
-            sessionExpired: false,
-            accessDenied: false,
-            deniedEmail: "",
-          });
-          return;
-        }
-        // A key that authenticates but maps to no persona is refused the same
-        // way, and is kept rather than cleared: it is a valid credential, so
-        // discarding it would misreport the problem as a bad key.
-        if (res.status === 403) {
-          set({
-            user: null,
-            authMethod: "apikey",
-            apiKey: storedKey,
-            csrfToken: "",
-            loading: false,
-            accessDenied: true,
-            deniedEmail: await deniedEmailFrom(res),
-          });
-          return;
-        }
-      } catch {
-        // Key invalid — clear it.
-      }
-      sessionStorage.removeItem(API_KEY_STORAGE);
-    }
+    set(await byStoredKey(cookie.problem));
+  },
 
-    // 3. Not authenticated.
-    set({
-      user: null,
-      authMethod: null,
-      apiKey: "",
-      csrfToken: "",
-      loading: false,
-      accessDenied: false,
-      deniedEmail: "",
-    });
+  lookAgain: async () => {
+    const { authMethod, apiKey } = get();
+    const key = authMethod === "apikey" ? apiKey : "";
+    const answer = await askMe(key ? withKey(key) : WITH_COOKIE);
+    if (answer.is === "in") {
+      const { profile } = answer;
+      return { is: "in", profile, enter: () => set(signedIn(profile, key)) };
+    }
+    if (answer.is === "denied") return { is: "denied" };
+    if (answer.problem) return { is: "unknown" };
+    get().expireSession();
+    set({ accessDenied: false, deniedEmail: "" });
+    return { is: "out" };
+  },
+
+  resume: async () => {
+    const before = get().user?.user_id;
+    const found = await get().lookAgain();
+    if (found.is === "out" || found.is === "unknown") return;
+    if (found.is === "in" && found.profile.user_id === before) {
+      found.enter();
+      return;
+    }
+    // The page is cleared before it is loaded again: nothing of the person
+    // before stays on screen, and no form of theirs is left to hold it up by
+    // asking whether to leave. The wait lets the page be taken down first.
+    set({ ...SIGNED_OUT, loading: true });
+    setTimeout(() => window.location.reload(), 0);
   },
 
   loginOIDC: () => {
@@ -241,36 +331,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loginApiKey: async (key: string) => {
-    const res = await fetch("/api/v1/portal/me", {
-      headers: { "X-API-Key": key },
-    });
-    if (!res.ok) {
-      if (res.status === 403) {
-        throw new Error(
-          "That key is valid, but the account it belongs to is not assigned to a persona. Ask an administrator to grant it access.",
-        );
-      }
-      throw new Error(
-        res.status === 401 ? "Invalid API key" : `Server error (${res.status})`,
-      );
-    }
-    const profile = (await res.json()) as UserProfile;
+    if (!canBeSent(key)) throw new Error(KEY_WRONG);
+    const answer = await askMe(withKey(key));
+    if (answer.is !== "in") throw new Error(whyRefused(answer));
     sessionStorage.setItem(API_KEY_STORAGE, key);
-    set({
-      user: profile,
-      authMethod: "apikey",
-      apiKey: key,
-      csrfToken: "",
-      loading: false,
-      sessionExpired: false,
-      accessDenied: false,
-      deniedEmail: "",
-    });
+    set(signedIn(answer.profile, key));
   },
 
   logout: () => {
     const method = get().authMethod;
     sessionStorage.removeItem(API_KEY_STORAGE);
+    forgetSearches();
 
     if (method === "cookie") {
       // Navigate to the server-side logout, which clears the cookie and
@@ -283,19 +354,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
-    set({
-      user: null,
-      authMethod: null,
-      apiKey: "",
-      csrfToken: "",
-      loading: false,
-      accessDenied: false,
-      deniedEmail: "",
-    });
+    set(SIGNED_OUT);
   },
 
   expireSession: () => {
     sessionStorage.removeItem(API_KEY_STORAGE);
+    if (get().user && get().authMethod === "cookie") {
+      set({ sessionExpired: true });
+      return;
+    }
     set({
       user: null,
       authMethod: null,

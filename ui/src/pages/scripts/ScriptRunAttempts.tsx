@@ -29,7 +29,7 @@ export function RunHolder({ run }: { run: ScriptRunDetail }) {
   const note = livenessNote(run);
   return (
     <div className="space-y-1">
-      {note && <p className="text-xs text-amber-700 dark:text-amber-300">{note}</p>}
+      {note && <p className="text-xs text-warn">{note}</p>}
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Held by</dt>
@@ -67,7 +67,7 @@ export function RunAttempts({ run }: { run: ScriptRunDetail }) {
         {attempts.map((a) => (
           <li key={`${a.attempt}-${a.outcome}-${a.ended_at ?? ""}`} className="break-words">
             <span className="tabular-nums">#{a.attempt}</span>{" "}
-            <span className={a.outcome === "finished" ? "" : "text-amber-700 dark:text-amber-300"}>
+            <span className={a.outcome === "finished" ? "" : "text-warn"}>
               {attemptOutcomeLabel(a.outcome)}
             </span>
             <span className="text-muted-foreground">
@@ -128,8 +128,8 @@ function LiveRun({ scriptId, run }: { scriptId: string; run: ScriptRun }) {
         )}
       </div>
       {progress && <div className="text-muted-foreground">{progress}</div>}
-      {note && <div className="break-words text-amber-700 dark:text-amber-300">{note}</div>}
-      {cancel.isError && <div className="text-red-700 dark:text-red-300">The run could not be stopped.</div>}
+      {note && <div className="break-words text-warn">{note}</div>}
+      {cancel.isError && <div className="text-destructive">The run could not be stopped.</div>}
     </li>
   );
 }

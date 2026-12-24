@@ -1,19 +1,12 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Download } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { resolveRenderer } from "@/components/renderers/registry";
 import { DownloadControl } from "@/components/download/DownloadControl";
 import { DownloadStatus } from "@/components/download/DownloadStatus";
-import { saveDownload, useDownload } from "@/components/download/useDownload";
-import { failureMessage, fetchWithProgress, saveBlob, type DownloadProgress } from "@/lib/download";
+import { failedWith, saveDownload, useDownload, type DownloadEnd, type MissingPart } from "@/components/download/useDownload";
+import { fetchWithProgress, saveBlob, type DownloadProgress } from "@/lib/download";
 
 /**
  * Download of an HTML or JSX asset as one self-contained file (#2530).
@@ -28,12 +21,6 @@ import { failureMessage, fetchWithProgress, saveBlob, type DownloadProgress } fr
  * (?source=stored on the content route). Every other content type downloads as
  * it always has.
  */
-
-/** A file the standalone download left as its URL, and why. */
-export interface StandaloneNotice {
-  url: string;
-  reason: string;
-}
 
 /** The header the platform names those files in, as URL-escaped JSON. */
 export const NOTICES_HEADER = "X-Standalone-Notices";
@@ -71,26 +58,23 @@ export function storedSourceUrlFor(contentUrl: string): string {
   return bare + (bare.includes("?") ? "&" : "?") + "source=stored";
 }
 
-/**
- * What a standalone download came to. A refusal the reader can act on
- * (platform data, a build that failed) is shown in a dialog; any other status,
- * or no answer, is "error" and is told the way every failed download is
- * (#2614).
- */
-export type StandaloneOutcome =
-  | { kind: "saved"; notices: StandaloneNotice[] }
-  | { kind: "platform-data"; reasons: string[] }
-  | { kind: "failed"; message: string; reasons: string[] }
-  | { kind: "error"; status: number | null };
+/** Why there is no offline copy, asked about in a dialog that offers the original instead. */
+export interface Unmade {
+  because: "platform-data" | "too-large" | "build";
+  reasons: string[];
+}
 
-export function readNotices(header: string | null): StandaloneNotice[] {
+/** What a standalone download came to: saved, why it was not, or what the reader is asked instead. */
+export type StandaloneOutcome = { missing: MissingPart[] } | { unmade: Unmade } | DownloadEnd;
+
+export function readNotices(header: string | null): MissingPart[] {
   if (!header) return [];
   try {
     const parsed: unknown = JSON.parse(decodeURIComponent(header.replace(/\+/g, " ")));
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
-      (n): n is StandaloneNotice =>
-        typeof n === "object" && n !== null && typeof (n as StandaloneNotice).url === "string",
+      (n): n is MissingPart =>
+        typeof n === "object" && n !== null && typeof (n as MissingPart).url === "string",
     );
   } catch {
     return [];
@@ -112,6 +96,8 @@ async function readReasons(res: Response): Promise<string[]> {
   }
 }
 
+const UNMADE: Record<number, Unmade["because"]> = { 409: "platform-data", 413: "too-large", 422: "build" };
+
 /**
  * Builds the standalone file and saves it, or says why it did not: preparing
  * until the platform answers, then the bytes read (#2614).
@@ -121,145 +107,115 @@ export async function downloadStandalone(
   name: string,
   headers: AuthHeaders = noHeaders,
   report: (p: DownloadProgress) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<StandaloneOutcome> {
-  const got = await fetchWithProgress(() => fetch(standaloneUrl, { credentials: "include", headers: headers() }), report, true);
+  const got = await fetchWithProgress(() => fetch(standaloneUrl, { credentials: "include", headers: headers(), signal }), report, true);
   if (got.ok) {
+    signal?.throwIfAborted();
     saveBlob(got.blob, standaloneFileName(name));
-    return { kind: "saved", notices: readNotices(got.res.headers.get(NOTICES_HEADER)) };
+    return { missing: readNotices(got.res.headers.get(NOTICES_HEADER)) };
   }
-  if (got.res?.status === 409) return { kind: "platform-data", reasons: await readReasons(got.res) };
-  if (got.res?.status === 422) {
-    return { kind: "failed", message: "This asset could not be built into a standalone file.", reasons: await readReasons(got.res) };
-  }
-  return { kind: "error", status: got.status };
+  const because = got.status === null ? undefined : UNMADE[got.status];
+  if (because) return { unmade: { because, reasons: got.res ? await readReasons(got.res) : [] } };
+  return failedWith(got);
 }
 
 /** A read of a URL with the page's own headers. */
-function opener(url: string, headers: AuthHeaders): () => Promise<Response> {
-  return () => fetch(url, { credentials: "include", headers: headers() });
-}
-
-interface Pending {
-  outcome: StandaloneOutcome;
-  contentUrl: string;
-  name: string;
+function opener(url: string, headers: AuthHeaders): (signal?: AbortSignal) => Promise<Response> {
+  return (signal) => fetch(url, { credentials: "include", headers: headers(), signal });
 }
 
 /**
- * The download for one page: `start` downloads an asset, `progress` is how far
- * it has got for the control that started it, and `dialog` is what the page
- * renders to show what came of it, the download's status line on a phone and
- * its failure included (#2614).
+ * The download for one page: `start` downloads an asset, `original` downloads
+ * it exactly as it was saved, `progress` is how far it has got for the control
+ * that started it, and `dialog` is what the page renders to show what came of
+ * it: the card of the download, or a question (#2614).
  */
 export function useStandaloneDownload(headers: AuthHeaders = noHeaders): {
   start: (contentUrl: string, name: string, contentType: string) => Promise<void>;
+  original: (contentUrl: string, name: string) => Promise<void>;
   busy: boolean;
   progress: DownloadProgress | null;
   dialog: ReactNode;
 } {
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [last, setLast] = useState<{ contentUrl: string; name: string } | null>(null);
+  const [unmade, setUnmade] = useState<Unmade | null>(null);
   const download = useDownload();
   const run = download.run;
 
+  const original = useCallback(
+    (contentUrl: string, name: string) => run(name, saveDownload(opener(storedSourceUrlFor(contentUrl), headers), name), name, "original"),
+    [headers, run],
+  );
   const start = useCallback(
     (contentUrl: string, name: string, contentType: string) => {
       const standaloneUrl = isStandaloneType(contentType, name) ? standaloneUrlFor(contentUrl) : null;
       // Any other type, or a content URL with no standalone route beside
       // it, downloads what the content route serves, as it always has.
       if (!standaloneUrl) return run(name, saveDownload(opener(contentUrl, headers), name));
-      return run(standaloneFileName(name), async (report) => {
-        const outcome = await downloadStandalone(standaloneUrl, name, headers, report);
-        if (outcome.kind === "error") return failureMessage(outcome.status);
-        if (outcome.kind !== "saved" || outcome.notices.length > 0) setPending({ outcome, contentUrl, name });
-        return null;
-      });
+      setLast({ contentUrl, name });
+      return run(standaloneFileName(name), async (report, signal) => {
+        const end = await downloadStandalone(standaloneUrl, name, headers, report, signal);
+        if (!("unmade" in end)) return end;
+        signal?.throwIfAborted();
+        setUnmade(end.unmade);
+        return { asked: true };
+      }, undefined, "offline");
     },
     [headers, run],
   );
 
-  const close = () => setPending(null);
-  const dialog = (
-    <>
-      {pending && (
-        <StandaloneDialog
-          outcome={pending.outcome}
-          onClose={close}
-          onDownloadSource={() => {
-            void run(pending.name, saveDownload(opener(storedSourceUrlFor(pending.contentUrl), headers), pending.name));
-            close();
-          }}
-        />
-      )}
-      <DownloadStatus download={download} />
-    </>
-  );
-  return { start, busy: download.busy, progress: download.progress, dialog };
+  const getOriginal = () => {
+    setUnmade(null);
+    if (last) void original(last.contentUrl, last.name);
+  };
+  const dialog = unmade
+    ? <UnmadeDialog unmade={unmade} onClose={() => setUnmade(null)} onOriginal={getOriginal} />
+    : <DownloadStatus download={download} onOriginal={getOriginal} />;
+  return { start, original, busy: download.busy, progress: download.progress, dialog };
 }
 
-/** What the reader is shown when the download is not a plain save. */
-export function StandaloneDialog({
-  outcome,
-  onClose,
-  onDownloadSource,
-}: {
-  outcome: StandaloneOutcome;
-  onClose: () => void;
-  onDownloadSource: () => void;
-}) {
-  let title: string;
-  let description: string;
-  let items: string[];
-  let offerSource = true;
-  switch (outcome.kind) {
-    case "platform-data":
-      title = "This asset reads data from the platform";
-      description = "A downloaded file would open without that data. You can download the source as stored instead.";
-      items = outcome.reasons;
-      break;
-    case "failed":
-      title = "Could not make a standalone file";
-      description = outcome.message;
-      items = outcome.reasons;
-      break;
-    case "error":
-      title = "Could not make a standalone file";
-      description = failureMessage(outcome.status);
-      items = [];
-      break;
-    case "saved":
-      title = "Downloaded";
-      description = "These files could not be put inside the file, so the parts that use them need the network:";
-      items = outcome.notices.map((n) => `${n.url} (${n.reason})`);
-      offerSource = false;
-      break;
-  }
+const WORDS: Record<Unmade["because"], { title: string; text: ReactNode; why: string }> = {
+  "platform-data": {
+    title: "An offline copy would have no numbers",
+    text: <><p>This page reads its numbers from the platform each time it is opened. A copy cannot do that, so its charts and tables would be empty.</p><p>To send someone the numbers, share the page. To edit the page, get the original file.</p></>,
+    why: "What this page needs the platform for",
+  },
+  "too-large": {
+    title: "Too large for one file",
+    text: "With its pictures inside, the file would be over the limit of 32 MB. The original file is smaller, but needs the internet to show its pictures.",
+    why: "Why",
+  },
+  build: {
+    title: "The offline copy could not be made",
+    text: "Something in this page could not be put into one file. The original file still works, but needs the internet to show everything.",
+    why: "What could not be put in",
+  },
+};
+
+// A form and a map are not numbers: a page that needs the platform only for
+// those would not have empty tables.
+const FORM_OR_MAP = /embeds a form|map tiles/;
+const PARTS_ONLY = {
+  title: "An offline copy would not work",
+  text: <><p>Part of this page works only on the platform, such as its form or its map. A copy cannot do that.</p><p>To send it to someone, share the page. To edit the page, get the original file.</p></>,
+};
+
+/** There is no offline copy: why, and the original file instead. */
+export function UnmadeDialog({ unmade, onClose, onOriginal }: { unmade: Unmade; onClose: () => void; onOriginal: () => void }) {
+  const { because, reasons } = unmade;
+  const partsOnly = because === "platform-data" && reasons.length > 0 && reasons.every((r) => FORM_OR_MAP.test(r));
+  const words = { ...WORDS[because], ...(partsOnly ? PARTS_ONLY : {}) };
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {items.length > 0 && (
-          <ul className="max-h-60 list-disc space-y-1 overflow-auto pl-5 text-sm text-muted-foreground break-all">
-            {items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {offerSource ? "Cancel" : "Close"}
-          </Button>
-          {offerSource && (
-            <Button variant="secondary" onClick={onDownloadSource}>
-              <Download />
-              Download source
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={words.title}
+      description={words.text}
+      affected={reasons.length > 0 ? { label: words.why, items: reasons } : undefined}
+      confirmLabel="Get the original file"
+      onConfirm={onOriginal}
+    />
   );
 }
 
@@ -273,29 +229,34 @@ export function DownloadButton({
   name,
   contentType,
   size,
+  variant = "default",
+  icon,
   authHeaders = noHeaders,
 }: {
   contentUrl: string;
   name: string;
   contentType: string;
   size?: "sm" | "default";
+  variant?: "default" | "outline";
+  /** Only the sign, where a phone has no room for the word. */
+  icon?: boolean;
   /** The page's own read headers; the portal passes its API-key sign-in. */
   authHeaders?: AuthHeaders;
 }) {
-  const { start, progress, dialog } = useStandaloneDownload(authHeaders);
+  const { start, original, progress, dialog } = useStandaloneDownload(authHeaders);
   if (!isStandaloneType(contentType, name) || !standaloneUrlFor(contentUrl)) {
     return (
-      <Button asChild size={size}>
-        <a href={contentUrl} download={name}>
-          <Download />
-          Download
+      <Button asChild size={icon ? "icon" : size} variant={variant}>
+        <a href={contentUrl} download={name} aria-label={icon ? "Download" : undefined}>
+          <Download aria-hidden />
+          {!icon && "Download"}
         </a>
       </Button>
     );
   }
   return (
     <>
-      <DownloadControl progress={progress} variant="default" size={size} onClick={() => void start(contentUrl, name, contentType)} />
+      <DownloadControl progress={progress} variant={variant} size={size} icon={icon} onClick={() => void start(contentUrl, name, contentType)} onOriginal={() => void original(contentUrl, name)} />
       {dialog}
     </>
   );

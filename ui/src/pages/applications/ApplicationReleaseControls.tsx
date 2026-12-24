@@ -122,7 +122,7 @@ function ReleaseDialog({ app, detail, onClose }: { app: string; detail: Applicat
               p.release_mode === "coupled" ? (
                 <div key={p.part_id} className="flex justify-between rounded-md border px-3 py-2">
                   <span>
-                    {p.part_id} <span className="text-xs text-amber-700 dark:text-amber-300">coupled</span>
+                    {p.part_id} <span className="text-xs text-warn">coupled</span>
                   </span>
                   <span className="text-muted-foreground">{p.step && p.step !== p.serves ? `${p.serves} → ${p.step}` : `stays at ${p.serves}`}</span>
                 </div>
@@ -130,7 +130,7 @@ function ReleaseDialog({ app, detail, onClose }: { app: string; detail: Applicat
                 <label key={p.part_id} className="flex min-h-11 items-center gap-2 rounded-md border px-3 py-2">
                   <input type="checkbox" checked={moving.includes(p.part_id)} onChange={() => toggle(p.part_id)} />
                   <span className="flex-1">
-                    {p.part_id} <span className="text-xs text-blue-700 dark:text-blue-300">linked</span>
+                    {p.part_id} <span className="text-xs text-link">linked</span>
                   </span>
                   <span className="text-muted-foreground">
                     {moving.includes(p.part_id) && p.step ? `${p.serves} → ${p.step}` : `stays at ${p.serves}`}

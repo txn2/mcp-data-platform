@@ -149,6 +149,8 @@ export function useAuditEvent(eventId: string | null) {
     queryKey: ["audit", "event", eventId],
     queryFn: () =>
       apiFetch<AuditEvent>(`/audit/events/${encodeURIComponent(eventId ?? "")}`),
+    // The call on show stays while the next one is read.
+    placeholderData: keepPreviousData,
     enabled: Boolean(eventId),
   });
 }

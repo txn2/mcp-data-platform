@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { PageTitle } from "@/components/patterns/PageTitle";
 import { goBack } from "@/lib/goBack";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { DEV_ENVIRONMENT, branchEnded, canChange, useSite, RELEASE_PAGE_MAX, useSiteReleases, useSites, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
@@ -215,11 +216,11 @@ function Header({
       </button>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
-          <h1 className="flex flex-wrap items-center gap-2 break-all font-mono text-lg font-semibold">
+          <PageTitle className="flex flex-wrap items-center gap-2 break-all font-mono text-lg font-semibold">
             {path}
             {path.startsWith("_layouts/") && <Badge variant="muted">Layout</Badge>}
             {dirty && <Badge variant="warning">Unsaved changes</Badge>}
-          </h1>
+          </PageTitle>
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {meta}
             {openPage && (

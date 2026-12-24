@@ -39,12 +39,14 @@ export function AssetBulk({
   total,
   filters,
   query,
+  onNavigate,
 }: {
   selection: AssetSelection;
   items: DisplayAsset[];
   total?: number;
   filters: AssetQueryFilters;
   query: string;
+  onNavigate: (path: string) => void;
 }) {
   const [dialog, setDialog] = useState<BulkDialogKind | null>(null);
   const [result, setResult] = useState<BulkResult | null>(null);
@@ -113,6 +115,7 @@ export function AssetBulk({
           kind="asset"
           items={ids.slice(0, MAX_BULK_ASSETS).map((id) => ({ id, name: names.get(id) ?? id }))}
           onClose={() => setDialog(null)}
+          onNavigate={onNavigate}
         />
       )}
       <BulkDialog

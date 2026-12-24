@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MarkdownEditor } from "./MarkdownEditor";
 
 function setWidth(w: number) {
@@ -13,15 +13,18 @@ describe("MarkdownEditor at a phone's width", () => {
 
   it("offers no split view on a phone", () => {
     setWidth(375);
-    render(<MarkdownEditor value="# Hello" onChange={() => {}} />);
-    expect(screen.queryByRole("radio", { name: "Split" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Split" })).not.toBeInTheDocument();
+    render(<MarkdownEditor label="Description" value="# Hello" onChange={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Write" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Side by side" })).not.toBeInTheDocument();
     expect(screen.queryByText("Hello", { selector: "h1" })).not.toBeInTheDocument();
   });
 
-  it("opens split on a wider screen", () => {
+  it("offers it on a wider screen, where it is a choice and not how it opens", () => {
     setWidth(1280);
-    render(<MarkdownEditor value="# Hello" onChange={() => {}} />);
+    render(<MarkdownEditor label="Description" value="# Hello" onChange={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Write" })).toBeChecked();
+    expect(screen.queryByText("Hello", { selector: "h1" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Side by side" }));
     expect(screen.getByText("Hello", { selector: "h1" })).toBeInTheDocument();
   });
 });

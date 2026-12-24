@@ -19,9 +19,9 @@ function env(name: string): string {
 
 async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
-  const key = page.locator('input[placeholder="X-API-Key"]');
+  const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("WAIT_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with API key" }).click();
+  await page.getByRole("button", { name: "Sign in with the key" }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -45,8 +45,8 @@ test("every source is listed and counted once", async ({ page }) => {
   await expect(home.getByRole("listitem")).toHaveCount(Number(count));
   // The rail's Inbox carries the count, read as words (#3261); Home's own
   // "Inbox" link does not.
-  const needs = count === "1" ? "1 thing needs you" : `${count} things need you`;
-  await expect(page.getByRole("button", { name: `Inbox, ${needs}`, exact: true })).toBeVisible();
+  const needs = count === "1" ? "1 item needs you" : `${count} items need you`;
+  await expect(page.getByRole("button", { name: new RegExp(`^Inbox ?, ${needs}$`) })).toBeVisible();
 
   const list = await openWaiting(page);
   await expect(page.getByRole("tab", { name: /Waiting on you/ }).getByLabel(`${count} waiting`)).toBeVisible();

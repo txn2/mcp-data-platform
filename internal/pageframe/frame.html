@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Title}}</title>
+{{block "head" .Body}}{{end}}<style>{{template "css"}}</style>
+</head>
+<body>
+{{with .Brand}}{{if or .Name .Logo}}<header>
+{{if .URL}}<a class="brand" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{else}}<span class="brand">{{end}}
+{{if .Logo}}<span class="brand-logo">{{.Logo}}</span>{{else if .LogoLight}}<span class="brand-logo"><img class="logo-light" src="{{.LogoLight}}" alt=""><img class="logo-dark" src="{{.LogoDark}}" alt=""></span>{{end}}
+{{if .Name}}<span class="brand-name">{{.Name}}</span>{{end}}
+{{if .URL}}</a>{{else}}</span>{{end}}
+</header>{{end}}{{end}}
+<main>
+<section class="card">
+{{template "card" .Body}}
+</section>
+</main>
+{{with .Brand}}{{if .HasFoot}}<footer>
+{{if .Help}}<p>Need help? Write to {{if .HelpHref}}<a href="{{.HelpHref}}">{{.Help}}</a>{{else}}{{.Help}}{{end}}</p>{{end}}
+<p>
+{{if or .RunBy .RunByLogo}}{{if .RunByURL}}<a href="{{.RunByURL}}" target="_blank" rel="noopener noreferrer">{{end}}<span class="run-by">{{if .RunByLogo}}{{.RunByLogo}}{{end}}{{if .RunBy}}<span>Run by {{.RunBy}}</span>{{end}}</span>{{if .RunByURL}}</a>{{end}}{{end}}
+{{if .TermsURL}}<a href="{{.TermsURL}}">Terms</a>{{end}}
+{{if .PrivacyURL}}<a href="{{.PrivacyURL}}">Privacy</a>{{end}}
+</p>
+</footer>{{end}}{{end}}
+</body>
+</html>

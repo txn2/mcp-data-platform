@@ -4,7 +4,7 @@ import { type ScreenshotRoute } from "./route-types";
 
 /**
  * An asset's feedback on a phone (#2705), one capture per state: the thread
- * list in the sheet, a thread with the reply box folded to one row, the sheet
+ * list in the sheet, a thread with its reply box of one line, the sheet
  * made full size, replying, new feedback, and the small phone's thread.
  *
  * The run shares one page at 1440x900, so each capture sets the phone's size
@@ -26,8 +26,8 @@ async function openSheet(page: Page, size: { width: number; height: number }): P
 
 async function openThread(page: Page, size = PHONE): Promise<void> {
   await openSheet(page, size);
-  await page.locator('[data-testid="feedback-panel-body"] button').first().click();
-  await page.getByRole("button", { name: "Back to list" }).waitFor();
+  await page.locator('[data-testid="feedback-panel-body"] [data-thread]').first().click();
+  await page.getByRole("button", { name: "Back to the list" }).waitFor();
   await page.waitForTimeout(400);
 }
 
@@ -36,7 +36,7 @@ async function restore(page: Page): Promise<void> {
     try {
       localStorage.removeItem(key);
       // A reply draft opens the reply box at once, so the next capture would
-      // find no "Reply…" row to tap.
+      // find it with the last one's text.
       for (const k of Object.keys(sessionStorage)) {
         if (k.startsWith("thread-reply-draft:")) sessionStorage.removeItem(k);
       }
@@ -87,7 +87,6 @@ export const assetFeedbackRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       await openThread(page);
-      await page.getByRole("button", { name: "Reply…" }).click();
       await page.getByLabel("Reply", { exact: true }).fill("Thanks. Section 2 is updated too.");
       await page.waitForTimeout(400);
     },
@@ -113,7 +112,7 @@ export const assetFeedbackRoutes: ScreenshotRoute[] = [
     category: "user",
     beforeCapture: async (page) => {
       await openSheet(page, PHONE);
-      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("button", { name: "Add", exact: true }).click();
       await page.waitForTimeout(300);
     },
     afterCapture: restore,

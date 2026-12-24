@@ -6,10 +6,7 @@ import { entries } from "./entries";
 
 // Parts that were here before the gallery and have no entry yet. The list can
 // only get shorter: a new file under components/ui needs an entry (#3267).
-const NOT_YET = [
-  "alert", "avatar", "badge", "card", "dialog", "label",
-  "separator", "skeleton", "table", "tabs",
-];
+const NOT_YET: string[] = [];
 
 const files = readdirSync(resolve(__dirname, "../components/ui"))
   .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))

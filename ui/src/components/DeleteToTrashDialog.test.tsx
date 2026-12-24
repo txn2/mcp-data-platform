@@ -31,18 +31,18 @@ describe("DeleteToTrashDialog (#3549)", () => {
     open("asset", 45);
     await waitFor(() =>
       expect(screen.getByRole("dialog")).toHaveTextContent(
-        "It goes to Trash and can be restored from there for 45 days. Links and shares to it stop working until it is restored.",
+        "It moves to Trash, where you can restore it for 45 days. Links and shares to it stop working until it is restored.",
       ),
     );
     expect(screen.getByRole("dialog")).not.toHaveTextContent("cannot be undone");
-    expect(screen.getByRole("heading", { name: "Delete Store <b>reports</b>?" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Delete “Store <b>reports</b>”?" })).toBeInTheDocument();
   });
 
   it("says a collection's assets stay", async () => {
     open("collection", 1);
     await waitFor(() =>
       expect(screen.getByRole("dialog")).toHaveTextContent(
-        "The collection goes to Trash and can be restored from there for 1 day. The assets in it stay in Assets.",
+        "It moves to Trash, where you can restore it for 1 day. The assets in it are not deleted.",
       ),
     );
   });
@@ -50,7 +50,7 @@ describe("DeleteToTrashDialog (#3549)", () => {
   it("names no number it could not read", async () => {
     open("asset", "fails");
     await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(screen.getByRole("dialog")).toHaveTextContent("It goes to Trash and can be restored from there. Links");
+    expect(screen.getByRole("dialog")).toHaveTextContent("It moves to Trash, where you can restore it. Links");
   });
 
   it("shows why a delete failed", () => {

@@ -77,7 +77,7 @@ test.describe("A PDF cannot act on its reader", () => {
   test("opening it renders the document and raises no print dialog", async ({ page }) => {
     await openPdf(page);
 
-    await expect(page.getByTestId("pdf-page-indicator")).toHaveText("1 / 2");
+    await expect(page.getByLabel("Page", { exact: true })).toHaveValue("1");
     // A rendered page, not just a mounted viewer.
     await expect(page.locator(".pdfViewer canvas").first()).toBeVisible();
     expect(await printCount(page)).toBe(0);
@@ -98,12 +98,13 @@ test.describe("A PDF cannot act on its reader", () => {
     await expect(page.locator(".pdfViewer .textLayer").first()).toBeAttached();
 
     await page.getByRole("button", { name: "Next page" }).click();
-    await expect(page.getByTestId("pdf-page-indicator")).toHaveText("2 / 2");
+    await expect(page.getByTestId("pdf-page-indicator")).toHaveText("of 2");
+    await expect(page.getByLabel("Page", { exact: true })).toHaveValue("2");
     await page.getByRole("button", { name: "Previous page" }).click();
-    await expect(page.getByTestId("pdf-page-indicator")).toHaveText("1 / 2");
+    await expect(page.getByLabel("Page", { exact: true })).toHaveValue("1");
 
-    await page.getByLabel("Find in document").fill(NEEDLE);
-    await expect(page.getByTestId("pdf-find-count")).toHaveText("1/1");
+    await page.getByLabel("Find in this PDF").fill(NEEDLE);
+    await expect(page.getByTestId("pdf-find-count")).toHaveText("1 of 1");
 
     expect(await printCount(page)).toBe(0);
   });

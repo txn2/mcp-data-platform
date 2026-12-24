@@ -84,7 +84,7 @@ describe("ApiGatewayAuthFields — Google service account", () => {
     });
     expect(
       screen.getByText("Google service account", {
-        selector: "[data-slot='card-title'], h3, div",
+        selector: "[data-slot='card-title'], h2, div",
       }),
     ).toBeInTheDocument();
     expect(

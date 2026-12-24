@@ -21,6 +21,10 @@ async function clickTab(page: Page, name: string): Promise<void> {
   await page.getByRole("tab", { name, exact: true }).click();
 }
 
+const totalCalls = (page: Page) => page.getByRole("group", { name: "Total Calls" }).getByRole("paragraph").first();
+/** When something is used: an hour of each day of the week is one cell. */
+const week = (page: Page) => page.getByRole("slider", { name: /^Calls by day and hour/ });
+
 test.describe("Admin Dashboard", () => {
   test.beforeEach(async ({ page }) => {
     await gotoDashboard(page);
@@ -36,10 +40,10 @@ test.describe("Admin Dashboard", () => {
     // Node 2 has a short uptime -> "restarted" health badge.
     await expect(page.getByText("restarted")).toBeVisible();
     await expect(page.getByText("healthy").first()).toBeVisible();
-    // Each node has CPU + memory trend charts that render an area.
+    // Each node has a chart of its CPU and one of its memory.
     await expect(page.getByText("CPU (cores)").first()).toBeVisible();
     await expect(page.getByText("Memory (RSS)").first()).toBeVisible();
-    await expect(page.locator(".recharts-area-area").first()).toBeVisible();
+    await expect(page.locator('[data-slot="chart"] svg').first()).toBeVisible();
   });
 
   test("MCP tab shows data on every time-range preset", async ({ page }) => {
@@ -47,12 +51,7 @@ test.describe("Admin Dashboard", () => {
     // presets. Every preset must show a non-empty Total Calls value.
     for (const preset of PRESETS) {
       await page.getByRole("button", { name: preset, exact: true }).click();
-      const total = page
-        .locator("div", { hasText: /^Total Calls/ })
-        .first()
-        .locator("span")
-        .last();
-      await expect(total).not.toHaveText("-", { timeout: 10_000 });
+      await expect(totalCalls(page)).toHaveText(/\d/);
     }
   });
 
@@ -62,15 +61,7 @@ test.describe("Admin Dashboard", () => {
     await expect(page.getByText("By Persona")).toBeVisible();
     await expect(page.getByText("By Toolkit")).toBeVisible();
     await expect(page.getByText("Latency", { exact: true })).toBeVisible();
-    // d3 heatmap draws a full 7x24 grid.
-    const heatmap = page.locator('svg[aria-label="Call volume by day of week and hour of day"]');
-    await expect(heatmap.locator("rect")).toHaveCount(168);
-    // Every chart's axis labels are the small text their widths are set for:
-    // at the page's size a name is cut off and some are left out.
-    const labels = page.locator(".recharts-cartesian-axis-tick-value");
-    await expect(labels.first()).toBeVisible();
-    const sizes = await labels.evaluateAll((all) => [...new Set(all.map((l) => getComputedStyle(l).fontSize))]);
-    expect(sizes).toEqual(["12px"]);
+    await expect(week(page).locator("[data-moment]")).toHaveCount(168);
   });
 
   test("switching tabs and back keeps MCP data loaded", async ({ page }) => {
@@ -79,12 +70,7 @@ test.describe("Admin Dashboard", () => {
     await expect(page.getByText("Traffic Flow")).toBeVisible();
     await clickTab(page, "Events");
     await clickTab(page, "MCP");
-    const total = page
-      .locator("div", { hasText: /^Total Calls/ })
-      .first()
-      .locator("span")
-      .last();
-    await expect(total).not.toHaveText("-");
+    await expect(totalCalls(page)).toHaveText(/\d/);
   });
 
   test("API Gateway tab renders inbound/outbound, status mix, and flow", async ({ page }) => {
@@ -106,9 +92,7 @@ test.describe("Admin Dashboard", () => {
       .locator("xpath=ancestor::div[@data-slot='card'][1]")
       .boundingBox();
     expect(flowBox!.width).toBeGreaterThan(panelBox!.width - 40);
-    // Usage Rhythm heatmap is present here too, with the full 7x24 grid.
-    const heatmap = page.locator('svg[aria-label="Call volume by day of week and hour of day"]');
-    await expect(heatmap.locator("rect")).toHaveCount(168);
+    await expect(week(page).locator("[data-moment]")).toHaveCount(168);
     await expect(page.getByText("Top connections by request volume")).toBeVisible();
   });
 

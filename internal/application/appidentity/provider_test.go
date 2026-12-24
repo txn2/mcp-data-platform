@@ -302,3 +302,26 @@ func TestValidIssuer_RefusesAnEmptyOrUnreadableAddress(t *testing.T) {
 	ok := Provider{Issuer: "https://idp.example/realms/x"}
 	assert.NoError(t, ok.validIssuer())
 }
+
+// TestPages_EscapeEveryValue puts markup in the host, the application, the
+// person and the sign-in server of each of these pages.
+func TestPages_EscapeEveryValue(t *testing.T) {
+	const bad = `"><script>alert(1)</script>`
+	tg := Target{Host: bad, Application: bad}
+	check := func(name string, w *httptest.ResponseRecorder) {
+		assert.NotContains(t, w.Body.String(), "<script", name)
+		assert.Contains(t, w.Body.String(), "&lt;script&gt;", name)
+	}
+	for name, v := range map[string]view{
+		"refused": viewRefused(bad, tg), "link": viewInvalidLink(tg), "signed out": viewSignedOut(tg), "no provider": viewNoProvider(tg),
+	} {
+		w := httptest.NewRecorder()
+		page(w, http.StatusOK, v)
+		check(name, w)
+	}
+	for _, confirmed := range []bool{false, true} {
+		w := httptest.NewRecorder()
+		capturePage(w, http.StatusOK, captureView{Host: bad, Application: bad, Person: bad, Issuer: bad, User: bad, Account: bad, Confirmed: confirmed})
+		check("captures", w)
+	}
+}

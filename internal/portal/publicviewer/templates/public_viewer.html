@@ -23,55 +23,12 @@
     {{if .Description}}<meta name="twitter:description" content="{{.Description}}">{{end}}
     {{if .OGImageURL}}<meta name="twitter:image" content="{{.OGImageURL}}">{{end}}
     <style>
-        :root, [data-theme="light"] {
-            --bg: #f5f5f5;
-            --bg-surface: #fff;
-            --text: #1a1a1a;
-            --text-muted: #6b7280;
-            --page-border: #e5e5e5;
-            --badge-bg: #e5e7eb;
-            --badge-text: #374151;
-            --toggle-hover: #f3f4f6;
-            /* shadcn HSL variables — required by SPA CSS.
-               These intentionally differ from the SPA's index.css values
-               to produce a neutral (non-blue-tinted) palette for the
-               standalone public viewer. The SPA uses blue-tinted grays;
-               the public viewer uses pure grays for a cleaner look. */
-            --background: 0 0% 96%;
-            --foreground: 0 0% 10%;
-            --card: 0 0% 100%;
-            --card-foreground: 0 0% 10%;
-            --muted: 0 0% 96%;
-            --muted-foreground: 220 9% 46%;
-            --border: 0 0% 90%;
-            --primary: 221.2 83.2% 53.3%;
-            --primary-foreground: 210 40% 98%;
-        }
-        [data-theme="dark"] {
-            --bg: #111113;
-            --bg-surface: #1a1a1e;
-            --text: #e4e4e7;
-            --text-muted: #71717a;
-            --page-border: #27272a;
-            --badge-bg: #27272a;
-            --badge-text: #a1a1aa;
-            --toggle-hover: #27272a;
-            /* shadcn HSL variables — see light-mode comment above */
-            --background: 240 6% 6%;
-            --foreground: 240 5% 90%;
-            --card: 240 5% 11%;
-            --card-foreground: 240 5% 90%;
-            --muted: 240 4% 16%;
-            --muted-foreground: 240 5% 48%;
-            --border: 240 4% 16%;
-            --primary: 217.2 91.2% 59.8%;
-            --primary-foreground: 222.2 47.4% 11.2%;
-        }
+        {{template "theme"}}
         html, body { margin: 0; padding: 0; box-sizing: border-box; height: 100%; }
         body {
-            font-family: system-ui, -apple-system, sans-serif;
-            background: var(--bg);
-            color: var(--text);
+            font-family: var(--font-sans);
+            background: hsl(var(--background));
+            color: hsl(var(--foreground));
             display: flex;
             flex-direction: column;
             min-height: 100vh;
@@ -81,130 +38,20 @@
             padding-left: env(safe-area-inset-left);
             padding-right: env(safe-area-inset-right);
         }
-        .header {
-            box-sizing: border-box;
-            background: var(--bg-surface);
-            border-bottom: 1px solid var(--page-border);
-            padding: 12px 24px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            flex-shrink: 0;
-        }
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-muted);
-            flex-shrink: 0;
-        }
-        .brand a {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: inherit;
-            text-decoration: none;
-        }
-        .brand a:hover { opacity: 0.8; }
-        .brand-logo {
-            width: 24px;
-            height: 24px;
-            display: flex;
-            align-items: center;
-        }
-        .brand-logo svg, .brand-logo img {
-            /* display:block + max-width:100% defend against operator-supplied
-               SVGs whose root element carries width="100%"/height="100%"
-               attributes that would otherwise force the logo to overflow on
-               narrow viewports. A raster logo is fitted rather than stretched:
-               object-fit keeps a wide badge from distorting into the box. */
-            width: 24px;
-            height: 24px;
-            object-fit: contain;
-            display: block;
-            max-width: 100%;
-        }
-        .brand-implementor .brand-logo {
-            width: auto;
-            height: 28px;
-        }
-        .brand-implementor .brand-logo svg, .brand-implementor .brand-logo img {
-            width: auto;
-            height: 28px;
-            max-width: 100%;
-        }
-        .brand-name {
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--text-muted);
-        }
-        .separator {
-            width: 1px;
-            height: 20px;
-            background: var(--page-border);
-            flex-shrink: 0;
-        }
-        .header-center {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            flex: 1;
-            min-width: 0;
-        }
-        .header-center h1 {
-            font-size: 16px;
-            font-weight: 600;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .badge {
-            font-size: 11px;
-            background: var(--badge-bg);
-            color: var(--badge-text);
-            padding: 2px 8px;
-            border-radius: 10px;
-            flex-shrink: 0;
-        }
-        .theme-toggle {
-            background: none;
-            border: 1px solid var(--page-border);
-            border-radius: 6px;
-            padding: 4px 6px;
-            cursor: pointer;
-            color: var(--text-muted);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            transition: background 0.15s;
-        }
-        .theme-toggle:hover { background: var(--toggle-hover); }
-        .theme-toggle svg { width: 16px; height: 16px; }
-        .notice {
-            box-sizing: border-box;
-            font-size: 11px;
-            color: var(--text-muted);
-            text-align: center;
-            padding: 4px 24px;
-            border-bottom: 1px solid var(--page-border);
-            background: var(--bg-surface);
-            flex-shrink: 0;
-            line-height: 1.4;
-        }
+        {{template "viewer-header"}}
         .feedback-cta {
             box-sizing: border-box;
             font-size: 12px;
-            color: var(--text-muted);
+            color: hsl(var(--muted-foreground));
             text-align: center;
             padding: 6px 24px;
-            border-bottom: 1px solid var(--page-border);
-            background: var(--bg-surface);
+            border-bottom: 1px solid hsl(var(--border));
+            background: hsl(var(--card));
             flex-shrink: 0;
             line-height: 1.4;
         }
         .feedback-cta a {
-            color: var(--accent, #2563eb);
+            color: hsl(var(--link));
             font-weight: 600;
             text-decoration: none;
         }
@@ -241,26 +88,19 @@
         .content-actions:empty { display: none; }
         .info-toggle {
             background: none;
-            border: 1px solid var(--page-border);
+            border: 1px solid hsl(var(--border));
             border-radius: 6px;
             padding: 4px 6px;
             cursor: pointer;
-            color: var(--text-muted);
+            color: hsl(var(--muted-foreground));
             display: flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
             transition: background 0.15s;
         }
-        .info-toggle:hover { background: var(--toggle-hover); }
+        .info-toggle:hover { background: hsl(var(--accent)); }
         .info-toggle svg { width: 16px; height: 16px; }
-        /* Narrow viewports: one row cannot fit the brand marks, controls,
-           and title/badge group (everything but the title is
-           flex-shrink:0, so the title collapses and the badges paint
-           over the controls). Wrap the title/badge group onto its own
-           full-width row; the control that follows it in the DOM takes
-           margin-left:auto so the controls and platform brand stay
-           right-aligned on the first row. */
         /* Expand (#2390): on a phone the header, the notice and the feedback
            line take most of the screen above the content. Expanded, the
            content fills the viewport inside its safe area under one bar that
@@ -276,7 +116,7 @@
             position: fixed;
             inset: 0;
             z-index: 50;
-            background: var(--bg);
+            background: hsl(var(--background));
             padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         }
         body.expanded .content > .expanded-bar {
@@ -284,7 +124,7 @@
             align-items: center;
             gap: 8px;
             padding: 8px 12px;
-            border-bottom: 1px solid var(--page-border);
+            border-bottom: 1px solid hsl(var(--border));
             /* .content > div grows; the bar is its own height. */
             flex: none;
         }
@@ -300,24 +140,16 @@
         body.expanded #content-root { padding: 8px; overflow: auto; min-height: 0; }
         .expanded-close {
             background: none;
-            border: 1px solid var(--page-border);
+            border: 1px solid hsl(var(--border));
             border-radius: 6px;
             padding: 4px 10px;
             cursor: pointer;
-            color: var(--text);
+            color: hsl(var(--foreground));
             font: inherit;
             font-size: 13px;
         }
         @media (max-width: 767px) {
             .expand-toggle { display: flex; }
-        }
-        @media (max-width: 640px) {
-            .header { flex-wrap: wrap; padding: 12px 16px; gap: 8px; }
-            .header-center { order: 1; flex-basis: 100%; flex-wrap: wrap; }
-            .header-center + * { margin-left: auto; }
-            /* Row breaks already separate the groups; a separator can
-               dangle at a row end when the brand wraps. */
-            .separator { display: none; }
         }
         .modal-overlay {
             position: fixed;
@@ -330,8 +162,8 @@
         }
         .modal-overlay[hidden] { display: none; }
         .modal-card {
-            background: var(--bg-surface);
-            border: 1px solid var(--page-border);
+            background: hsl(var(--card));
+            border: 1px solid hsl(var(--border));
             border-radius: 12px;
             box-shadow: 0 8px 32px rgba(0,0,0,0.18);
             max-width: 420px;
@@ -345,7 +177,7 @@
         }
         .modal-card .desc {
             font-size: 13px;
-            color: var(--text-muted);
+            color: hsl(var(--muted-foreground));
             margin: 0 0 16px 0;
             line-height: 1.5;
         }
@@ -354,7 +186,7 @@
             font-size: 13px;
         }
         .modal-card dt {
-            color: var(--text-muted);
+            color: hsl(var(--muted-foreground));
             font-size: 11px;
             font-weight: 500;
             text-transform: uppercase;
@@ -364,7 +196,7 @@
         .modal-card dt:first-child { margin-top: 0; }
         .modal-card dd {
             margin: 2px 0 0 0;
-            color: var(--text);
+            color: hsl(var(--foreground));
         }
         .modal-tags {
             display: flex;
@@ -379,17 +211,17 @@
             display: block;
             width: 100%;
             padding: 8px;
-            border: 1px solid var(--page-border);
+            border: 1px solid hsl(var(--border));
             border-radius: 6px;
-            background: var(--bg);
-            color: var(--text);
+            background: hsl(var(--background));
+            color: hsl(var(--foreground));
             font-size: 13px;
             font-weight: 500;
             cursor: pointer;
             text-align: center;
             transition: background 0.15s;
         }
-        .modal-close:hover { background: var(--toggle-hover); }
+        .modal-close:hover { background: hsl(var(--accent)); }
     </style>
     <script>
     (function() {
@@ -462,7 +294,7 @@
         {{if not .Embedded}}<div class="expanded-bar" id="expanded-bar"><span>{{.Name}}</span><button class="expanded-close" id="expanded-close">Close</button></div>{{end}}
         <style>{{.ContentViewerCSS}}</style>
         <div id="content-root">
-            <p style="color:var(--text-muted);padding:16px">Loading...</p>
+            <p style="color:hsl(var(--muted-foreground));padding:16px">Loading...</p>
         </div>
         <script type="application/json" id="content-data">{{.ContentJSON}}</script>
         {{if .ContentViewerURL}}<script type="module" src="{{.ContentViewerURL}}"></script>{{end}}

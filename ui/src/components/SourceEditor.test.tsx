@@ -4,7 +4,7 @@ import { useState } from "react";
 import { EditorView } from "@codemirror/view";
 import { SourceEditor } from "./SourceEditor";
 
-// The source editor's Wrap and Format controls (#1839), on the real CodeMirror
+// The source editor's Wrap lines and Tidy up (#1839, #3301), on the real CodeMirror
 // and the real Prettier plugins. jsdom lays nothing out, so the editor's width
 // is stubbed where a test needs one, and the HTML render check (which needs a
 // browser) answers as told; e2e/interactive/source-format.spec.ts runs both
@@ -41,7 +41,7 @@ function Harness({
   );
 }
 
-const wrapButton = () => screen.getByRole("button", { name: "Wrap" });
+const wrapButton = () => screen.getByRole("button", { name: "Wrap lines" });
 const cmContent = (container: HTMLElement) => container.querySelector(".cm-content")!;
 
 /** Gives every CodeMirror scroller the width, leaving other elements at 0. */
@@ -80,7 +80,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
 });
 
-describe("SourceEditor: Wrap", () => {
+describe("SourceEditor: Wrap lines", () => {
   it("toggles line wrapping without touching the document", async () => {
     const onChange = vi.fn();
     const { container } = render(<Harness initial="<p>a</p>" contentType="text/html" onChange={onChange} />);
@@ -128,14 +128,14 @@ describe("SourceEditor: Wrap", () => {
   });
 });
 
-describe("SourceEditor: Format", () => {
+describe("SourceEditor: Tidy up", () => {
   it("is offered for families with a formatter only", () => {
     const { unmount } = render(<Harness initial="{}" contentType="application/json" />);
-    expect(screen.getByRole("button", { name: "Format" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tidy up" })).toBeInTheDocument();
     unmount();
 
-    render(<Harness initial="x = 1" contentType="text/x-python" />);
-    expect(screen.queryByRole("button", { name: "Format" })).not.toBeInTheDocument();
+    render(<Harness initial="select 1" contentType="application/sql" />);
+    expect(screen.queryByRole("button", { name: "Tidy up" })).not.toBeInTheDocument();
     expect(wrapButton()).toBeInTheDocument();
   });
 
@@ -143,7 +143,7 @@ describe("SourceEditor: Format", () => {
     const onChange = vi.fn();
     render(<Harness initial="<div><p>a</p><p>b</p></div>" contentType="text/html" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
 
     const expected = "<div>\n  <p>a</p>\n  <p>b</p>\n</div>\n";
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(expected));
@@ -155,7 +155,7 @@ describe("SourceEditor: Format", () => {
   it("formats JSON", async () => {
     const onChange = vi.fn();
     render(<Harness initial={'{"a":1}'} contentType="application/json" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('{ "a": 1 }\n'));
   });
 
@@ -163,7 +163,7 @@ describe("SourceEditor: Format", () => {
     const onChange = vi.fn();
     render(<Harness initial="<p>hi</div>" contentType="text/html" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent('Unexpected closing tag "div"');
     expect(onChange).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe("SourceEditor: Format", () => {
     const onChange = vi.fn();
     render(<Harness initial="<div><p>a</p></div>" contentType="text/html" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("would change how this document's text displays");
     expect(onChange).not.toHaveBeenCalled();
@@ -184,8 +184,8 @@ describe("SourceEditor: Format", () => {
   it("says so when the source is already formatted", async () => {
     const onChange = vi.fn();
     render(<Harness initial={'{ "a": 1 }\n'} contentType="application/json" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Format" }));
-    expect(await screen.findByText("Already formatted")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    expect(await screen.findByText("Already tidy. Nothing was changed.")).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
   });
 });
@@ -221,4 +221,73 @@ describe("SourceEditor: marked and selected lines", () => {
     expect(second).toHaveBeenLastCalledWith({ from: 1, to: 2 });
     expect(first).not.toHaveBeenCalled();
   });
+});
+
+describe("SourceEditor: finding a mistake", () => {
+  it("names it with its line, and one press goes there", async () => {
+    const { container } = render(<Harness initial={'{\n  "a": 1\n  "b": 2\n}'} contentType="application/json" />);
+    expect(screen.getByText("Line 2: A comma is missing at the end of this line.")).toBeInTheDocument();
+    expect(container.querySelector(".cm-gutterElement.cm-mistake")).toHaveTextContent("2");
+    fireEvent.click(screen.getByRole("button", { name: "Go to it" }));
+    const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
+    expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(2);
+  });
+
+  it("does not check a file that is only read", () => {
+    render(<SourceEditor content="[1" contentType="application/json" onChange={() => {}} readOnly />);
+    expect(screen.queryByText(/still open/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tidy up" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SourceEditor: Find", () => {
+  const open = () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Find/ }));
+    return screen.getByRole("searchbox", { name: "Find in this file" });
+  };
+
+  it("counts what it finds, and replaces one or all of it", () => {
+    render(<Harness initial={"store = 1\nStore = 2\nx = store\n"} contentType="text/x-python" />);
+    const field = open();
+    fireEvent.change(field, { target: { value: "store" } });
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+    expect(screen.getByText("3 of 3")).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    // What is put in holds the words itself, and is not found again at once.
+    fireEvent.change(screen.getByRole("textbox", { name: "Replace with" }), { target: { value: "store_id" } });
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    expect(screen.getByTestId("buffer").textContent).toBe("store_id = 1\nStore = 2\nx = store\n");
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace all" }));
+    expect(screen.getByTestId("buffer").textContent).toBe("store_id_id = 1\nstore_id = 2\nx = store_id\n");
+    expect(screen.getByText("Replaced 3 matches")).toBeInTheDocument();
+  });
+
+  it("opens and closes by keyboard, and leaves the place selected", () => {
+    const { container } = render(<Harness initial={"a = 1\nb = 2\n"} contentType="text/x-python" />);
+    fireEvent.keyDown(cmContent(container), { key: "f", metaKey: true });
+    const field = screen.getByRole("searchbox", { name: "Find in this file" });
+    fireEvent.change(field, { target: { value: "b =" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("search")).not.toBeInTheDocument();
+    const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe("b =");
+  });
+
+  it("offers no replacing in a file that is only read", () => {
+    render(<SourceEditor content="a" contentType="text/plain" onChange={() => {}} readOnly />);
+    open();
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
+  });
+});
+
+it("runs the page's Save on the shortcut, and leaves it to the browser without one", () => {
+  const onSave = vi.fn();
+  const { container, rerender } = render(<SourceEditor content="a" contentType="text/plain" onChange={() => {}} onSave={onSave} />);
+  expect(fireEvent.keyDown(cmContent(container), { key: "s", ctrlKey: true })).toBe(false);
+  expect(onSave).toHaveBeenCalledTimes(1);
+  rerender(<SourceEditor content="a" contentType="text/plain" onChange={() => {}} />);
+  expect(fireEvent.keyDown(cmContent(container), { key: "s", ctrlKey: true })).toBe(true);
 });

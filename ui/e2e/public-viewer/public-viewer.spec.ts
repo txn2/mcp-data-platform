@@ -380,7 +380,7 @@ test.describe("a slide deck share", () => {
     const header = page.locator(".header");
     const actions = header.locator("#content-actions");
     await expect(actions.getByRole("button", { name: "Present" })).toBeVisible();
-    await expect(actions.getByRole("button", { name: "Overview" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Slides" }).getByRole("button", { name: "All slides" })).toBeVisible();
     await expect(actions.getByRole("button", { name: "Export PDF" })).toBeVisible();
     // The info toggle follows the controls on the same row.
     const present = await actions.getByRole("button", { name: "Present" }).boundingBox();
@@ -397,11 +397,11 @@ test.describe("a slide deck share", () => {
     expect(scroll, "the share page scrolls").toBeLessThanOrEqual(1);
   });
 
-  test("Overview shows every slide and a second press returns to the deck", async ({ page }) => {
+  test("All slides shows every slide and a second press returns to the deck", async ({ page }) => {
     await page.goto(`/portal/view/${DECK_TOKEN}`, { waitUntil: "networkidle" });
     const frame = artifactFrame(page);
     await expect(frame.locator("section.present")).toContainText("Presenting from the portal");
-    const overview = page.getByRole("button", { name: "Overview" });
+    const overview = page.getByRole("button", { name: "All slides" });
 
     await overview.click();
     // The runtime marks its root while the overview is up.

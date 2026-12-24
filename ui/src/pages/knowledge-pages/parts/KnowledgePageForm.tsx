@@ -91,6 +91,7 @@ export function KnowledgePageForm({ id, onDone }: { id?: string; onDone: (id: st
         />
       </div>
       <MarkdownEditor
+        label="Page content"
         value={body}
         onChange={setBody}
         minHeight="420px"

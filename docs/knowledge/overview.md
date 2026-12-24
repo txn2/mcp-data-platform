@@ -385,7 +385,7 @@ The loop closes with SME validation, and the Inbox's Waiting on you keeps what i
 - `GET /api/v1/portal/worklist/practitioner`: open, resolution-required threads across every asset and collection the caller owns or can edit, and General threads when the General feedback list reaches them.
 - `GET /api/v1/portal/worklist/sme` — threads awaiting the caller's validation (validation requests routed back to them).
 
-**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows "Signed off by N of M" where an asset's or collection's threads are listed, and no badge on an item shared with nobody (#2908).
+**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows it where an asset's or collection's threads are listed ("N of M people have approved this" in the feedback panel, "Signed off by N of M" in Waiting on you), and nothing on an item shared with nobody (#2908).
 
 ## AI Agent Guidance
 

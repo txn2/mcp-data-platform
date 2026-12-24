@@ -365,7 +365,7 @@ export function SpecModal({
         {/* The tab is the source of the spec's content, and it decides which
             mutation Save issues — so it is a real tab set, not three sections. */}
         <Tabs value={tab} onValueChange={(v) => setTab(v as SourceTab)}>
-          <TabsList variant="line">
+          <TabsList look="choice">
             <TabsTrigger value="paste">Paste</TabsTrigger>
             <TabsTrigger value="upload">Upload</TabsTrigger>
             <TabsTrigger value="url">URL</TabsTrigger>

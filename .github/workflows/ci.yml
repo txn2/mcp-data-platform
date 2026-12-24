@@ -388,10 +388,15 @@ jobs:
     needs: delta
     if: ${{ !cancelled() && needs.delta.outputs.skip_frontend_e2e != 'true' && (needs.delta.outputs.mode != 'delta' || needs.delta.outputs.ui == 'true') }}
     runs-on: ubuntu-latest
-    # The job takes 16 to 30 minutes, by the runner it gets. A step that hangs
-    # (a browser install that never finishes unpacking, #1976) fails here
-    # instead of holding the runner for the six-hour default.
+    # In four parts (#3579): one runner took 16 to 30 minutes for the pages
+    # alone, and the component gallery's tests run here too. A step that hangs (a browser install that never
+    # finishes unpacking, #1976) fails here instead of holding the runner for
+    # the six-hour default.
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     permissions:
       contents: read
     steps:
@@ -415,19 +420,24 @@ jobs:
       # (the playwright config starts it via webServer), so no backend or
       # database services are required.
       - name: Run interactive E2E suite
-        run: cd ui && npm run test:e2e
+        run: cd ui && npm run test:e2e -- --shard=${{ matrix.part }}/4
 
   # Every route of the screenshot route manifest at a phone's width and a
   # tablet's, signed in as an administrator and as a non-admin; a page that
   # scrolls sideways, a dialog wider than the screen or no way to open the
   # navigation fails it (#2463). Its own job beside Frontend E2E: the two
-  # suites together took the runner past that job's limit.
+  # suites together took the runner past that job's limit. In three parts since
+  # it also reads accessibility and contrast on each page (#3268, #3579).
   phone-width:
     name: Portal phone width
     needs: delta
     if: ${{ !cancelled() && needs.delta.outputs.skip_frontend_e2e != 'true' && (needs.delta.outputs.mode != 'delta' || needs.delta.outputs.ui == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     permissions:
       contents: read
     steps:
@@ -448,7 +458,7 @@ jobs:
         run: scripts/install-test-browser.sh
 
       - name: Run the phone-width pass
-        run: cd ui && npm run test:phone
+        run: cd ui && npm run test:phone -- --shard=${{ matrix.part }}/3
 
   security:
     name: Security Scan

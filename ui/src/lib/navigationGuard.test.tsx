@@ -1,11 +1,23 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, cleanup, waitFor } from "@testing-library/react";
-import { confirmLeave, hasUnsavedChanges, useUnsavedChangesGuard, DISCARD_PROMPT } from "./navigationGuard";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, renderHook, cleanup, waitFor } from "@testing-library/react";
+import { askToLeave, hasUnsavedChanges, useLeaveQuestion, useUnsavedChangesGuard } from "./navigationGuard";
+
+/** The question as the frame reads it. */
+let frame: { current: ReturnType<typeof useLeaveQuestion> };
+const question = () => frame.current;
+const answer = (leave: boolean) => {
+  const q = question();
+  act(() => q.answer(leave));
+};
 
 function Form({ dirty }: { dirty: boolean }) {
   useUnsavedChangesGuard(dirty);
   return null;
 }
+
+beforeEach(() => {
+  frame = renderHook(() => useLeaveQuestion()).result;
+});
 
 afterEach(() => {
   cleanup();
@@ -14,25 +26,31 @@ afterEach(() => {
 
 describe("navigationGuard (#2093)", () => {
   it("lets navigation through when no form is dirty", () => {
-    const confirm = vi.spyOn(window, "confirm");
+    const go = vi.fn();
     render(<Form dirty={false} />);
-    expect(confirmLeave()).toBe(true);
-    expect(confirm).not.toHaveBeenCalled();
+    askToLeave(go);
+    expect(go).toHaveBeenCalledOnce();
+    expect(question().open).toBe(false);
   });
 
   it("asks while a form is dirty, and stays when the answer is no", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const go = vi.fn();
     render(<Form dirty />);
-    expect(hasUnsavedChanges()).toBe(true);
-    expect(confirmLeave()).toBe(false);
-    expect(confirm).toHaveBeenCalledWith(DISCARD_PROMPT);
+    act(() => askToLeave(go));
+    expect(question().open).toBe(true);
+    expect(go).not.toHaveBeenCalled();
+    answer(false);
+    expect(question().open).toBe(false);
+    expect(go).not.toHaveBeenCalled();
     expect(hasUnsavedChanges()).toBe(true);
   });
 
   it("leaves and forgets the edit when the answer is yes", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const go = vi.fn();
     render(<Form dirty />);
-    expect(confirmLeave()).toBe(true);
+    act(() => askToLeave(go));
+    answer(true);
+    expect(go).toHaveBeenCalledOnce();
     expect(hasUnsavedChanges()).toBe(false);
   });
 
@@ -70,44 +88,42 @@ describe("Back with unsaved changes (#3552)", () => {
   });
 
   it("stays on the form, at its own address, when the answer is no", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     openEditor("/collections/c1", "/collections/c1/edit");
     render(<Form dirty />);
     window.history.back();
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(DISCARD_PROMPT));
+    await waitFor(() => expect(question().open).toBe(true));
+    answer(false);
     expect(window.location.pathname).toBe("/collections/c1/edit");
     expect(window.history.state).toMatchObject({ appNav: true, fromName: "Collections" });
     expect(heard).not.toHaveBeenCalled();
     expect(hasUnsavedChanges()).toBe(true);
     // The entry under the form is still the page it was opened from.
-    confirm.mockReturnValue(true);
     window.history.back();
+    await waitFor(() => expect(question().open).toBe(true));
+    answer(true);
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
     expect(window.location.pathname).toBe("/collections/c1");
     expect(hasUnsavedChanges()).toBe(false);
   });
 
   it("is not asked when nothing is unsaved", async () => {
-    const confirm = vi.spyOn(window, "confirm");
     openEditor("/collections/c1", "/collections/c1/edit");
     render(<Form dirty={false} />);
     window.history.back();
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(question().open).toBe(false);
   });
 
   it("closes the Expand view over the form without asking", async () => {
-    const confirm = vi.spyOn(window, "confirm");
     openEditor("/assets/a1", "/assets/a1?view=full");
     render(<Form dirty />);
     window.history.back();
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(question().open).toBe(false);
     expect(hasUnsavedChanges()).toBe(true);
   });
 
   it("lets a form that saved leave in the same step", () => {
-    const confirm = vi.spyOn(window, "confirm");
     let release = () => {};
     function Saves() {
       release = useUnsavedChangesGuard(true);
@@ -116,7 +132,9 @@ describe("Back with unsaved changes (#3552)", () => {
     render(<Saves />);
     expect(hasUnsavedChanges()).toBe(true);
     release();
-    expect(confirmLeave()).toBe(true);
-    expect(confirm).not.toHaveBeenCalled();
+    const go = vi.fn();
+    askToLeave(go);
+    expect(go).toHaveBeenCalledOnce();
+    expect(question().open).toBe(false);
   });
 });

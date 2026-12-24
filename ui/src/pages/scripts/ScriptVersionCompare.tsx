@@ -35,14 +35,14 @@ export function ScriptVersionCompare({
         <span className="font-medium">
           v{from.version} → v{to.version}
         </span>
-        <span className="text-xs text-emerald-600 dark:text-emerald-400">+{stats.added}</span>
+        <span className="text-xs text-ok">+{stats.added}</span>
         <span className="text-xs text-destructive">-{stats.removed}</span>
         <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close comparison" className="ml-auto">
           <X />
         </Button>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label="Compare">
+        <TabsList look="choice" aria-label="Compare">
           <TabsTrigger value="flow">Flow</TabsTrigger>
           <TabsTrigger value="text">Text</TabsTrigger>
         </TabsList>
@@ -62,11 +62,11 @@ export function ScriptVersionCompare({
                 key={i}
                 className={cn(
                   "px-3 break-words whitespace-pre-wrap",
-                  l.kind === "added" && "bg-green-500/10 text-green-600 dark:text-green-400",
-                  l.kind === "removed" && "bg-red-500/10 text-red-500 dark:text-red-400",
+                  l.kind === "added" && "bg-muted text-ok",
+                  l.kind === "removed" && "bg-error-surface text-destructive",
                 )}
               >
-                <span className="inline-block w-4 text-muted-foreground/70 select-none">
+                <span className="inline-block w-4 text-muted-foreground select-none">
                   {l.kind === "added" ? "+" : l.kind === "removed" ? "-" : " "}
                 </span>
                 {l.text}

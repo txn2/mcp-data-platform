@@ -250,3 +250,10 @@ func TestCheck_TheHoneypotAndTheMinimumFillTime(t *testing.T) {
 	_, _, err = Check(slow, issued, map[string][]string{}, nil, issued.Add(10*time.Second))
 	require.ErrorContains(t, err, "sooner", "a spec may raise the minimum")
 }
+
+// TestLoginURL: the address to come back to is one query value, whatever it
+// holds.
+func TestLoginURL(t *testing.T) {
+	assert.Equal(t, "/portal/auth/login?return_to=%2Fforms%2Fa%3Fx%3D1%26return_to%3Dhttps%3A%2F%2Fother.example.com",
+		LoginURL("/forms/a?x=1&return_to=https://other.example.com"))
+}

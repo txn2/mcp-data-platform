@@ -131,6 +131,21 @@ export default tseslint.config(
     plugins: { local },
     rules: { "local/no-bare-name-sort": "error" },
   },
+  {
+    // Controls, overlays, browser dialogs and date and number formats come
+    // from the shared parts (#3267). What was made in place before is in
+    // eslint-suppressions.json; a page that is rebuilt leaves that list:
+    //   npx eslint --prune-suppressions
+    files: ["src/**/*.{ts,tsx}"],
+    // The bar, its panel and the search screen are parts of the one frame,
+    // drawn nowhere else, so they are shared parts too (#3290).
+    ignores: [
+      "src/components/ui/**", "src/components/layout/nav/**", "src/components/layout/TopBar.tsx", "src/components/layout/find/PhoneFind.tsx",
+      "src/lib/**", "src/gallery/**", "src/mocks/**", "src/test/**", "**/*.test.{ts,tsx}",
+    ],
+    plugins: { local },
+    rules: { "local/no-one-off-control": "error" },
+  },
 
   {
     // Exempt machine-generated types and test/mock fixtures: these are not
