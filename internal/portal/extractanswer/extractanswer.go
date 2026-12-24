@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 	"time"
 
@@ -92,6 +91,9 @@ type Call struct {
 	Measure Measure
 	// Tool is the tool a background extract's job is kept under.
 	Tool string
+	// Lander files the list of renamed members too long to answer (#3568);
+	// nil answers it whole.
+	Lander toolkit.ResourceLander
 }
 
 // Extract runs an extract inside its call, or with a runner and once
@@ -112,12 +114,12 @@ func Extract(ctx context.Context, runner exportasync.Runner, x Call,
 }
 
 // Answer is the result of an extraction that wrote out, or failed with err.
-func Answer(x Call, out *Archive, err error) *mcp.CallToolResult {
+func Answer(ctx context.Context, x Call, out *Archive, err error) *mcp.CallToolResult {
 	if err != nil {
 		return toolkit.ErrorResult(Failure(err, out))
 	}
 	if x.summarizes(out) {
-		return toolkit.JSONResult(Summarize(x, out))
+		return toolkit.JSONResult(Summarize(ctx, x, out))
 	}
 	return toolkit.JSONResult(Output{
 		Archive: x.Archive, Format: out.Format, Members: out.Members, Skipped: out.Skipped, Message: Message(out),
@@ -182,6 +184,10 @@ type Summary struct {
 	// Renamed is the members filed under a name other than their own: the
 	// address lowercases a name and drops punctuation, or filename named one.
 	Renamed int `json:"renamed"`
+	// RenamedMembers is each of them with its own path and its address, or
+	// RenamedFile the CSV file that lists them when they are many (#3568).
+	RenamedMembers []RenamedMember `json:"renamed_members,omitempty"`
+	RenamedFile    *RenamedFile    `json:"renamed_file,omitempty"`
 	// Skipped is the entries that are links or devices, for which nothing
 	// was written.
 	Skipped int   `json:"skipped"`
@@ -192,7 +198,7 @@ type Summary struct {
 }
 
 // Summarize is the answer to an extract of many members.
-func Summarize(x Call, out *Archive) Summary {
+func Summarize(ctx context.Context, x Call, out *Archive) Summary {
 	s := Summary{
 		Archive: x.Archive, Source: x.Source, Format: out.Format, Folder: x.Folder,
 		Written: len(out.Members), Skipped: len(out.Skipped),
@@ -205,12 +211,11 @@ func Summarize(x Call, out *Archive) Summary {
 		} else {
 			s.Revised++
 		}
-		if m.Filename != path.Base(strings.ReplaceAll(m.Member, `\`, "/")) {
-			s.Renamed++
-		}
 		s.Bytes += m.SizeBytes
 		tables += len(m.TableChanges)
 	}
+	renamed := renamedOf(x.Folder, out.Members)
+	s.Renamed = len(renamed)
 	from := "the " + out.Format + " archive"
 	if x.Source != "" {
 		from = x.Source
@@ -220,6 +225,7 @@ func Summarize(x Call, out *Archive) Summary {
 		"first %d; manage_resource action=list path=%s lists every one, 100 a page.",
 		s.Written, resourcedownload.FormatBytes(s.Bytes), from, x.Folder, s.Created, s.Revised, s.Renamed,
 		len(s.Members), x.Folder)
+	s.Message += s.nameRenamed(ctx, x, renamed)
 	if s.Skipped > 0 {
 		s.Message += fmt.Sprintf(" %d entries were skipped because they are links or devices rather than files.", s.Skipped)
 	}
@@ -366,12 +372,12 @@ func SourceOf(src BucketSource) string {
 // PrefixAnswer is the result of an extraction from the bucket prefix
 // x.Source that wrote out, or failed with err: every object, or past
 // SummaryAfter with x.Summary a summary (#3141).
-func PrefixAnswer(x Call, out *Archive, err error) *mcp.CallToolResult {
+func PrefixAnswer(ctx context.Context, x Call, out *Archive, err error) *mcp.CallToolResult {
 	if err != nil {
 		return toolkit.ErrorResult(Failure(err, out))
 	}
 	if x.summarizes(out) {
-		return toolkit.JSONResult(Summarize(x, out))
+		return toolkit.JSONResult(Summarize(ctx, x, out))
 	}
 	return toolkit.JSONResult(PrefixOutput{
 		Source: x.Source, Members: out.Members, Count: len(out.Members),

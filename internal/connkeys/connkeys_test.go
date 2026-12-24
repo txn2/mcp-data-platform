@@ -13,6 +13,12 @@ func TestUnknown(t *testing.T) {
 	assert.Equal(t, []string{}, Unknown("nosuch", cfg), "a kind with no schema reports nothing")
 }
 
+func TestKnown(t *testing.T) {
+	assert.Contains(t, Known("mcp"), "endpoint")
+	assert.IsIncreasing(t, Known("mcp"))
+	assert.Empty(t, Known("nosuch"))
+}
+
 func TestIsEnumValue(t *testing.T) {
 	assert.True(t, IsEnumValue("mcp", "auth_mode", "oauth"))
 	assert.False(t, IsEnumValue("mcp", "auth_mode", "sk-live-abc"))

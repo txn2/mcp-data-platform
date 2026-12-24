@@ -331,6 +331,7 @@ type mockConfigStore struct {
 	entries         map[string]*configstore.Entry
 	changelog       []configstore.ChangelogEntry
 	changelogTotal  int
+	changelogKind   string
 	changelogLimit  int
 	changelogOffset int
 	setErr          error
@@ -397,11 +398,10 @@ func (m *mockConfigStore) List(_ context.Context) ([]configstore.Entry, error) {
 	return result, nil
 }
 
-func (m *mockConfigStore) Changelog(_ context.Context, limit, offset int) ([]configstore.ChangelogEntry, int, error) {
+func (m *mockConfigStore) Changelog(_ context.Context, q configstore.ChangelogQuery) ([]configstore.ChangelogEntry, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.changelogLimit = limit
-	m.changelogOffset = offset
+	m.changelogKind, m.changelogLimit, m.changelogOffset = q.Kind, q.Limit, q.Offset
 	if m.changelogErr != nil {
 		return nil, 0, m.changelogErr
 	}

@@ -830,6 +830,36 @@ func TestRollbackChangeset(t *testing.T) {
 		assert.Equal(t, 0, csStore.rollbackCalled)
 	})
 
+	t.Run("several places are restored together or not at all", func(t *testing.T) {
+		rollBack := func(writtenSince bool) (*httptest.ResponseRecorder, *mockChangesetStore, []string) {
+			cat := catalogfake.New()
+			cat.AddDataset("acme", "test.table")
+			written := tagChangeset(t, cat, "cs-list", "a")
+			csStore := &mockChangesetStore{getResult: &knowledge.Changeset{
+				ID: "cs-list", TargetURN: "multiple targets", Targets: []knowledge.ChangesetTarget{{
+					TargetURN: dataset.String(), ChangeType: "add_tag", PreviousValue: written.PreviousValue, NewValue: written.NewValue,
+				}},
+			}}
+			if writtenSince {
+				_, err := cat.WriteAspect(context.Background(), dataset, catalog.AspectTags, []byte(`["b"]`), "someone")
+				require.NoError(t, err)
+			}
+			kh := NewKnowledgeHandler(&mockInsightStore{}, csStore, cat, nil, nil, nil).
+				WithTransactions(func(ctx context.Context, fn func(ctx context.Context) error) error { return fn(ctx) })
+			return rollbackRequest(context.Background(), kh, "cs-list"), csStore, cat.Aspects(dataset).Tags
+		}
+		w, csStore, tags := rollBack(true)
+		assert.Equal(t, http.StatusConflict, w.Code)
+		assert.Contains(t, decodeProblem(w.Body.Bytes()).Detail, dataset.String()+": ")
+		assert.Equal(t, 0, csStore.rollbackCalled)
+		assert.Equal(t, []string{"b"}, tags)
+
+		w, csStore, tags = rollBack(false)
+		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Equal(t, 1, csStore.rollbackCalled)
+		assert.Empty(t, tags)
+	})
+
 	t.Run("a catalog failure returns 500", func(t *testing.T) {
 		cat := catalogfake.New()
 		cat.AddDataset("acme", "test.table")

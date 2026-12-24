@@ -47,6 +47,7 @@ address, so a link can open it directly:
 | Content | Maps | `/portal/admin/settings/maps` |
 | Content | Sites | `/portal/admin/settings/sites` |
 | Content | Embed hosts | `/portal/admin/settings/embed-hosts` |
+| Content | Resources | `/portal/admin/settings/resources` |
 | Endpoints | Bot checks | `/portal/admin/settings/bot-checks` |
 | Deployment | Integrations | `/portal/admin/settings/integrations` |
 | Deployment | References | `/portal/admin/settings/references` |
@@ -165,11 +166,17 @@ channels](../server/notifications.md#notification-channels).
 
 **Access requests** sets what a person who cannot open an item is shown when they ask for access ([Requesting access](assets.md#requesting-access)): **Show the item's name on the request page**, off by default, and **Requests expire after**, 14 days by default. It is the `access_requests` section, at `/api/v1/admin/settings/access-requests`.
 
+**Resources** sets how large files may be (#3153, #3572): **Largest upload (MB)**, **Most files in an archive**, **Largest extracted file (GB)**, **Extracted files in total (GB)** and **Largest folder zip (GB)**. Under each, the page says the limit in force and where it comes from: set here, the configuration file, or the default. A limit set here applies to the next upload or extraction without a restart; clearing the field returns to the configuration file's value or the default, which the page names. A value out of range is not saved, and the page states the range. An upload link already made keeps the size it was made with. A proxy in front of the platform has an upload limit of its own, which may need raising too. Every save is in the audit log and the Change Log. It is the `resources` section, at `/api/v1/admin/settings/resources`; see [Resource settings](../server/admin-api.md#resource-settings-endpoints).
+
 **Draft limits** lets people other than administrators run longer drafts of a managed script (#3246). Without an entry, only administrators run a draft past 60 seconds, up to `scripts.draft.max_seconds`. **Add persona** lists a persona with its **Limit (seconds)**: more than 60 and at most `scripts.draft.max_seconds`, which the card names when a limit passes it and does not save. A member of a listed persona may run a draft up to that limit, in the background past 60 seconds, as an administrator's runs; a longer ask runs at the limit and says so. One person has at most two background drafts running, and reads and cancels only their own. It is the `draft_limits` section, at `/api/v1/admin/settings/draft-limits`; a write made by a tool call, an agent's through the platform-admin connection among them, is refused, so an agent cannot raise its own limit.
 
 ## Change Log
 
-The Change Log shows who changed four things and when: the platform's description, the agent instructions, the list of hidden tools and a tool's description. Changes to Settings, connections and personas are not recorded there, and the page says so (#3553).
+The Change Log shows who changed what and when: Settings, connections, personas, the platform's description, the agent instructions, the list of hidden tools and a tool's description (#3553, #3563). A filter narrows it to one kind.
+
+An entry for Settings, a connection or a persona says whether it was created, updated or deleted and lists the names of the fields that changed. It never holds a field's value, secret or not. A key the settings section or the connection's kind does not have, which may itself be a value pasted in the wrong place, is listed as `other fields`. A connection's secret saved again unchanged is not listed. The description, the instructions, the hidden tools and tool descriptions keep the text that was written, which **Show value** opens.
+
+Settings covers every section saved under **Admin > Settings**, notification channels, bot checks and integrations included, except Attributes. A connection the platform's configuration file declares is not an entry: nobody saved it here.
 
 ![Change Log](../images/screenshots/light/admin-admin-changelog-light.webp#only-light)![Change Log](../images/screenshots/dark/admin-admin-changelog-dark.webp#only-dark)
 

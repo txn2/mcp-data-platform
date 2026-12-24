@@ -315,9 +315,8 @@ func (t *Toolkit) writeInstructionsPage(ctx context.Context, page pagePromotionI
 		input:     page,
 		tags:      tagsWithOrigin(page.Tags, w.origin),
 		appliedBy: w.appliedBy,
-		plan:      plan,
 		existing:  existing,
-	})
+	}, plan)
 }
 
 // instructionsPromotion holds the result of writing one promotion, for

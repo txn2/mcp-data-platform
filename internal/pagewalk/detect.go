@@ -33,6 +33,10 @@ type PaginationInfo struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	NextURL    string `json:"next_url,omitempty"`
 	Source     string `json:"source,omitempty"`
+	// Note names a field that may be the way to the next page and is none of
+	// the signals above, with the setting that follows it (#3566). It is the
+	// only field set then.
+	Note string `json:"note,omitempty"`
 
 	// numeric is set when the response gave the cursor as a number, which is
 	// how it is sent back in a request body.
@@ -62,6 +66,18 @@ func Detect(headers http.Header, body any) *PaginationInfo {
 		return info
 	}
 	return paginationFromBody(body)
+}
+
+// DetectOrNote is Detect for a call nothing walks: with no signal, a field that
+// may be one is named in Note (#3566).
+func DetectOrNote(headers http.Header, body any) *PaginationInfo {
+	if info := Detect(headers, body); info != nil {
+		return info
+	}
+	if note := unfollowedNote(body, "", ""); note != "" {
+		return &PaginationInfo{Note: note}
+	}
+	return nil
 }
 
 // paginationLinkRe matches one entry in an RFC 5988 Link header. The
@@ -99,9 +115,8 @@ func paginationFromLinkHeader(headers http.Header) *PaginationInfo {
 }
 
 // paginationFromBody walks a parsed JSON body looking for the
-// common cursor fields. Only the top-level object is inspected;
-// deeply-nested cursor fields exist in the wild but are rare enough
-// that a config knob (deferred) is the right place to add them.
+// common cursor fields. Only the top-level object is inspected: a field
+// anywhere else is named by the caller (paginate.cursor_field), or noted.
 //
 // Recognized fields, in order of specificity:
 //   - "@odata.nextLink" — OData v4 (Microsoft Graph, Dynamics).
@@ -133,22 +148,12 @@ func paginationFromBody(body any) *PaginationInfo {
 		if val == "" {
 			continue
 		}
-		info := &PaginationInfo{
-			HasMore: true,
-			Source:  "body:" + key,
-		}
 		// URL-shaped cursor values (always for @odata.nextLink, sometimes for
 		// the generic `next` field) populate NextURL so the model issues a
 		// fresh GET against the URL rather than passing it as a `?cursor=`
 		// param against the original path. Mis-routing a fully-qualified URL
 		// into NextCursor was a real bug observed during gate review.
-		if isURLLikeCursor(key, val) {
-			info.NextURL = val
-		} else {
-			info.NextCursor = val
-			_, info.numeric = raw.(float64)
-		}
-		return info
+		return signalOf(key, raw, val)
 	}
 	return nil
 }
@@ -184,6 +189,12 @@ func stringifyCursor(v any) string {
 			return ""
 		}
 		return formatFloatCursor(s)
+	case json.Number:
+		// As written, so an id past what a float64 holds is not rounded.
+		if n, err := s.Float64(); err == nil && n == 0 {
+			return ""
+		}
+		return s.String()
 	case bool:
 		// Rare but seen: APIs that return `next: true` to indicate
 		// "more available" without disclosing the cursor. Treat

@@ -81,10 +81,17 @@ export interface ConfigEntry {
   updated_at: string;
 }
 
+/** What a Change Log entry is about (#3563). */
+export type ChangelogKind = "platform" | "setting" | "connection" | "persona";
+
 export interface ConfigChangelogEntry {
   id: number;
+  kind: ChangelogKind;
   key: string;
   action: string;
+  /** The names of the changed fields; empty for kind platform. */
+  fields: string[];
+  /** The text written, for kind platform only. */
   value?: string;
   changed_by: string;
   changed_at: string;

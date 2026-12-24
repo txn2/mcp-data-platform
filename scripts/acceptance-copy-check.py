@@ -405,7 +405,8 @@ def page_findings(base: str, files: list[str]) -> list[str]:
             continue
         src = work_text(rel)
         for page in pages:
-            if Path(page).name not in src:
+            # The whole file name: applications.md is not public-applications.md.
+            if not re.search(r"(?<![\w.-])" + re.escape(Path(page).name), src):
                 continue
             was, now = base_text(base, page), work_text(page)
             for lineno, literal in literals(src):

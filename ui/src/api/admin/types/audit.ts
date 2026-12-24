@@ -272,6 +272,14 @@ export interface InsightStats {
   pending_over_30d?: number;
 }
 
+/** One place a changeset of several wrote (#3573). */
+export interface ChangesetTarget {
+  target_urn: string;
+  change_type: string;
+  previous_value: Record<string, unknown>;
+  new_value: Record<string, unknown>;
+}
+
 export interface Changeset {
   id: string;
   created_at: string;
@@ -285,6 +293,8 @@ export interface Changeset {
   rolled_back: boolean;
   rolled_back_by?: string;
   rolled_back_at?: string;
+  /** The places it wrote when it wrote several; empty when target_urn is the one. */
+  targets: ChangesetTarget[];
 }
 
 export interface ChangesetListResponse {

@@ -16,11 +16,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
 func TestBuiltins_RealDB_ReconcileLifecycle(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 	shipped := []BuiltinPage{{
 		Slug: "platform-topic", Title: "Topic", Summary: "sum", Body: "body v1",
@@ -111,7 +112,7 @@ func TestBuiltins_RealDB_ReconcileLifecycle(t *testing.T) {
 }
 
 func TestBuiltins_RealDB_PruneRemovesADroppedPage(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 
 	stats, err := store.ReconcileBuiltins(ctx, []BuiltinPage{
@@ -167,7 +168,7 @@ func pageRefIDs(t *testing.T, store *postgresStore, pageID string) []string {
 // deployment, in both directions, and a deployment whose references an
 // earlier release dropped is repaired by the next start with no page changed.
 func TestBuiltins_RealDB_CitationsBySlugFormAGraph(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 	shipped := []BuiltinPage{
 		{Slug: "platform-a", Title: "A", Summary: "a", Body: "Read mcp:knowledge_page:platform-b next.", Tags: []string{"x"}},
@@ -203,7 +204,7 @@ func TestBuiltins_RealDB_CitationsBySlugFormAGraph(t *testing.T) {
 // inline-reference write on the foreign key, losing every other reference the
 // body made. The slug is stored as the page's id (#2200).
 func TestBuiltins_RealDB_OperatorPageCitesABuiltinBySlug(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 	_, err := store.ReconcileBuiltins(ctx, []BuiltinPage{
 		{Slug: "platform-maps", Title: "Maps", Summary: "m", Body: "maps", Tags: []string{"x"}},

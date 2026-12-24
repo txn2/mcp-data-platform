@@ -309,7 +309,7 @@ func TestSettings_RoundTrip(t *testing.T) {
 
 	want := Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}, Personas: []string{"analyst"}, SessionLimit: 3}
 	stored, _ := json.Marshal(want.withDefaults())
-	mock.ExpectExec(qSaveSettings).WithArgs(SectionName, stored, "admin@example.com").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(qSaveSettings).WithArgs(SectionName, stored, "admin@example.com", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(1, 1))
 	expectSettings(mock, want.withDefaults())
 	got, err := svc.SaveSettings(ctx, want, "admin@example.com")
 	if err != nil {

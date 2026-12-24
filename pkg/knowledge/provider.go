@@ -191,6 +191,9 @@ type Query struct {
 	// Attributes narrows the search to the items whose attributes match
 	// (#3156); it stands alone or beside an intent.
 	Attributes AttributeFilter
+	// Archived asks the work source for a project's archived work items too
+	// (#3575), each marked. No other source reads it.
+	Archived bool
 
 	// narrowed is what Attributes found, read once by the Router.
 	narrowed *narrowed
@@ -220,6 +223,9 @@ type Hit struct {
 	Status     string   `json:"status,omitempty"`
 	EntityURNs []string `json:"entity_urns,omitempty"`
 	Dimension  string   `json:"dimension,omitempty"`
+	// Archived marks a project's archived work item (#3575), which only a
+	// search that asks for archived work answers.
+	Archived bool `json:"archived,omitempty"`
 	// CapturedBy is the author (email) of an authored result such as an insight,
 	// so a reviewer can see who recorded it. Omitted for sources with no single
 	// author (catalog datasets, API endpoints, connections).

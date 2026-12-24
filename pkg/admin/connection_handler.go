@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/connkeys"
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
@@ -511,7 +512,7 @@ func (h *Handler) deleteConnectionInstance(w http.ResponseWriter, r *http.Reques
 	}
 
 	deleteClient := h.deps.ClientRegistration.Leaving(r.Context(), kind, name)
-	if err := h.deps.ConnectionStore.Delete(r.Context(), kind, name); err != nil {
+	if err := h.deps.ConnectionStore.Delete(configlog.WithAuthor(r.Context(), extractAuthor(r)), kind, name); err != nil {
 		if errors.Is(err, platform.ErrConnectionNotFound) {
 			writeError(w, http.StatusNotFound, "connection instance not found")
 			return

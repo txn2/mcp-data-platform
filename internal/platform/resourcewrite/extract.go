@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
@@ -44,7 +45,7 @@ type RangeReader interface {
 type Extractor struct {
 	lander  *Lander
 	ranges  RangeReader
-	limits  unarchive.Limits
+	limits  func(ctx context.Context) unarchive.Limits
 	buckets *bucketsource.Access
 }
 
@@ -52,9 +53,9 @@ type Extractor struct {
 type ExtractorDeps struct {
 	Lander *Lander
 	Ranges RangeReader
-	// Limits are resources.managed.extract; a non-positive field takes its
-	// default.
-	Limits unarchive.Limits
+	// Limits are the extract limits in force, read for each extraction
+	// (#3572); nil takes the defaults.
+	Limits func(ctx context.Context) unarchive.Limits
 	// Buckets reads a bucket prefix as the caller, for an extraction from one
 	// (#2593); nil refuses it.
 	Buckets *bucketsource.Access
@@ -66,7 +67,11 @@ func NewExtractor(d ExtractorDeps) *Extractor {
 	if d.Lander == nil || d.Ranges == nil {
 		return nil
 	}
-	return &Extractor{lander: d.Lander, ranges: d.Ranges, limits: d.Limits.Normalized(), buckets: d.Buckets}
+	limits := d.Limits
+	if limits == nil {
+		limits = func(context.Context) unarchive.Limits { return unarchive.Limits{}.Normalized() }
+	}
+	return &Extractor{lander: d.Lander, ranges: d.Ranges, limits: limits, buckets: d.Buckets}
 }
 
 // Extraction asks for the members of an archive already stored as a managed
@@ -162,7 +167,7 @@ func (e *Extractor) extractMembers(
 		return nil, err
 	}
 	src := unarchive.Source{Name: archive.Filename, Size: archive.SizeBytes, Fetch: e.fetch(archive.S3Key)}
-	a, err := unarchive.Open(ctx, src, strings.TrimSpace(req.Members), e.limits)
+	a, err := unarchive.Open(ctx, src, strings.TrimSpace(req.Members), e.limits(ctx))
 	if err != nil {
 		return nil, refusal(archive, err)
 	}
@@ -227,7 +232,7 @@ func (e *Extractor) MeasureArchive(ctx context.Context, req Extraction, claims r
 		return Measure{Members: -1, Bytes: archive.SizeBytes}, nil
 	}
 	src := unarchive.Source{Name: archive.Filename, Size: archive.SizeBytes, Fetch: e.fetch(archive.S3Key)}
-	a, err := unarchive.Open(ctx, src, strings.TrimSpace(req.Members), e.limits)
+	a, err := unarchive.Open(ctx, src, strings.TrimSpace(req.Members), e.limits(ctx))
 	if err != nil {
 		return Measure{}, refusal(archive, err)
 	}
@@ -377,9 +382,28 @@ func markRefusal(err error) error {
 		}
 	}
 	if errors.As(err, &le) {
-		return refused{err: err, hint: "raise resources.managed.extract." + le.Limit + " to allow it"}
+		return refused{err: err, hint: raiseHint(le.Limit)}
 	}
 	return err
+}
+
+// raiseHint is where the limit an archive passed is raised. The compression
+// ratio is the configuration file's alone (#3572).
+func raiseHint(limit string) string {
+	if limit == unarchive.LimitRatio {
+		return "raise resources.managed.extract." + limit + " in the configuration file to allow it"
+	}
+	return "an administrator raises " + settingOf(limit)
+}
+
+// settingOf is where a limit is set, by the name its field has on the page.
+func settingOf(limit string) string {
+	name := map[string]string{
+		unarchive.LimitMembers:     "Most files in an archive",
+		unarchive.LimitMemberBytes: "Largest extracted file",
+		unarchive.LimitTotalBytes:  "Extracted files in total",
+	}[limit]
+	return strconv.Quote(name) + " in Admin > Settings > Resources"
 }
 
 // refused marks an archive's own refusal as ErrExtractRefused without changing

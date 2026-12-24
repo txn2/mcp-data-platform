@@ -19,12 +19,11 @@ package resourcewrite
 // write under: the folder must be one the caller may write. Every limit
 // (resources.managed.extract) is checked from the listing before the first
 // write, and every address is planned first, so a refusal writes nothing. The
-// objects are read one at a time, each as a range of at most max_member_bytes
-// and one byte, and what was read is added up against max_total_bytes, so an
-// object replaced after the listing is refused rather than held whole.
+// objects are read one at a time and written as they are read, a range held at
+// a time, and what was read is held to max_member_bytes and added up against
+// max_total_bytes, so an object replaced after the listing is refused.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -36,6 +35,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 // formatPrefix is what an extraction from a bucket prefix reports as its format.
@@ -92,11 +92,11 @@ func (e *Extractor) listPrefix(ctx context.Context, req PrefixExtraction) (*buck
 	if err != nil {
 		return nil, nil, sourceRefusal(err)
 	}
+	limits := e.limits(ctx)
 	objects, err := b.List(ctx, bucketsource.Limits{
-		MaxObjects: e.limits.MaxMembers, MaxObjectBytes: e.limits.MaxMemberBytes, MaxTotalBytes: e.limits.MaxTotalBytes,
-		ObjectsKey:     "resources.managed.extract." + unarchive.LimitMembers,
-		ObjectBytesKey: "resources.managed.extract." + unarchive.LimitMemberBytes,
-		TotalBytesKey:  "resources.managed.extract." + unarchive.LimitTotalBytes,
+		MaxObjects: limits.MaxMembers, MaxObjectBytes: limits.MaxMemberBytes, MaxTotalBytes: limits.MaxTotalBytes,
+		ObjectsKey: settingOf(unarchive.LimitMembers), ObjectBytesKey: settingOf(unarchive.LimitMemberBytes),
+		TotalBytesKey: settingOf(unarchive.LimitTotalBytes),
 	})
 	if err != nil {
 		return nil, nil, sourceRefusal(err)
@@ -119,15 +119,11 @@ func (e *Extractor) landPrefix(ctx context.Context, req PrefixExtraction, claims
 	}
 	out := &Extracted{Format: formatPrefix, Members: []ExtractedMember{}, Skipped: []string{}}
 	for i, p := range plans {
-		body, stored, err := b.Read(ctx, objects[i])
+		body, err := b.Stream(ctx, objects[i])
 		if err != nil {
 			return out, fmt.Errorf("extracting %s: %w", b.Source(), sourceRefusal(err))
 		}
-		declared, content, err := contenttype.DetectStream(stored, bytes.NewReader(body))
-		if err != nil {
-			return out, fmt.Errorf("reading %s: %w", objects[i].Key, err)
-		}
-		landed, err := e.lander.landPlanned(ctx, p.plan, landInput{dest: p.dest, content: content, contentType: declared, claims: claims})
+		landed, err := e.landObject(ctx, body, p, claims)
 		if err != nil {
 			return out, fmt.Errorf("extracting %s: %w", b.Source(), err)
 		}
@@ -154,6 +150,26 @@ func membersOf(objects []bucketsource.Object) []unarchive.Member {
 		out = append(out, unarchive.Member{Name: o.Path, Dirs: segs[:len(segs)-1], Base: segs[len(segs)-1], Size: o.Size})
 	}
 	return out
+}
+
+// landObject writes one object as it is read. A read the source refused is
+// reported in the source's words rather than the writer's.
+func (e *Extractor) landObject(ctx context.Context, body *bucketsource.Stream, p memberPlan, claims resource.Claims) (*toolkit.ResourceLanding, error) {
+	landed, err := e.landStream(ctx, body, p, claims)
+	if cut := body.Err(); err != nil && cut != nil {
+		return nil, sourceRefusal(cut)
+	}
+	return landed, err
+}
+
+// landStream writes the object under the type its first bytes and its stored
+// type give it.
+func (e *Extractor) landStream(ctx context.Context, body *bucketsource.Stream, p memberPlan, claims resource.Claims) (*toolkit.ResourceLanding, error) {
+	declared, content, err := contenttype.DetectStream(body.ContentType, body)
+	if err != nil {
+		return nil, fmt.Errorf("reading the object: %w", err)
+	}
+	return e.lander.landPlanned(ctx, p.plan, landInput{dest: p.dest, content: content, contentType: declared, claims: claims})
 }
 
 // sourceRefusal marks a bucket source's refusal as the caller's to act on.

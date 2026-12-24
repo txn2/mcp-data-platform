@@ -33,7 +33,7 @@ export function KnowledgeChainPanel({
       {chain && chain.changesets.length > 0 && (
         <ul className="mt-1.5 space-y-1">
           {chain.changesets.map((cs) => (
-            <li key={cs.id} className="flex items-start gap-1.5 text-xs">
+            <li key={`${cs.id} ${cs.target_urn}`} className="flex items-start gap-1.5 text-xs">
               <Badge variant="info" className="rounded px-1">
                 {cs.change_type}
               </Badge>

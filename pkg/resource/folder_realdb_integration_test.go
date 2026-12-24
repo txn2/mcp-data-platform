@@ -58,9 +58,7 @@ func TestStoredFolders_RealDB(t *testing.T) {
 	assert.Equal(t, 1, got["other"], "the destination was recorded with the move")
 
 	// A folder holding only empty folders moves.
-	moved, err := MoveFolder(ctx, deps, &owner, FolderRename{Library: lib, From: "data", To: "archive"})
-	require.NoError(t, err)
-	assert.Empty(t, moved.Moved)
+	require.NoError(t, fs.MoveFolderTree(ctx, FolderRename{Library: lib, From: "data", To: "archive"}, nil))
 	got = storedFolderCounts(t, pg, lib)
 	assert.NotContains(t, got, "data")
 	assert.Contains(t, got, "archive/weekly")
@@ -68,8 +66,7 @@ func TestStoredFolders_RealDB(t *testing.T) {
 
 	// Up its own tree: a/b/b becomes a/b while a/b is being moved.
 	require.NoError(t, CreateFolder(ctx, deps, &owner, NewFolder{Library: lib, Path: "a/b/b"}))
-	_, err = MoveFolder(ctx, deps, &owner, FolderRename{Library: lib, From: "a/b", To: "a"})
-	require.NoError(t, err)
+	require.NoError(t, fs.MoveFolderTree(ctx, FolderRename{Library: lib, From: "a/b", To: "a"}, nil))
 	got = storedFolderCounts(t, pg, lib)
 	assert.Contains(t, got, "a/b", "the inner folder took its parent's place")
 	assert.NotContains(t, got, "a/b/b")

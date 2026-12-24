@@ -155,6 +155,9 @@ type DatasetSummary struct {
 	Description    string      `json:"description,omitempty"`
 	Tags           []string    `json:"tags,omitempty"`
 	Domain         string      `json:"domain,omitempty"`
+	// ColumnText is the description of each column that has one, a
+	// "name: description" line each, for the search index.
+	ColumnText string `json:"-"`
 }
 
 // Slug derives a definition's readable key from its name: lower case, with

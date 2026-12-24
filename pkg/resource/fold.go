@@ -56,7 +56,7 @@ func FoldLibrary(ctx context.Context, deps Deps, from, to ScopeFilter, actor Cla
 	// it again; it is considered once.
 	f := &folder{deps: deps, scheme: scheme, to: to, actor: actor, out: out, skipped: map[string]bool{}}
 	for {
-		found, err := listFolder(ctx, deps, from, "")
+		found, err := folded(ctx, deps, from, "")
 		if err != nil {
 			return out, err
 		}
@@ -64,8 +64,8 @@ func FoldLibrary(ctx context.Context, deps Deps, from, to ScopeFilter, actor Cla
 		if len(found) == 0 {
 			return out, nil
 		}
-		if len(found) > MaxFolderMoveResources {
-			found = found[:MaxFolderMoveResources]
+		if len(found) > maxFolded {
+			found = found[:maxFolded]
 		}
 		if err := f.batch(ctx, found); err != nil {
 			return out, err
@@ -171,4 +171,25 @@ func addressTaken(ctx context.Context, deps Deps, id, uri string) (bool, error) 
 		return false, fmt.Errorf("checking the target address: %w", err)
 	}
 	return existing != nil && existing.URI == uri && existing.ID != id, nil
+}
+
+// maxFolded is the most files of one library a fold moves in one go.
+const maxFolded = 500
+
+// folded reads every file of the library, stopping once past the most a fold
+// moves.
+func folded(ctx context.Context, deps Deps, lib ScopeFilter, from string) ([]Resource, error) {
+	filter := Filter{Scopes: []ScopeFilter{lib}, Path: from, Limit: MaxListLimit}
+	var found []Resource
+	for {
+		page, total, err := deps.Store.List(ctx, filter)
+		if err != nil {
+			return nil, fmt.Errorf("reading folder contents: %w", err)
+		}
+		found = append(found, page...)
+		if len(page) == 0 || len(found) >= total || len(found) > maxFolded {
+			return found, nil
+		}
+		filter.Offset = len(found)
+	}
 }

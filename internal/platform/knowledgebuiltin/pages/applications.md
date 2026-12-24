@@ -343,50 +343,65 @@ confirmation script runs for the source through a webhook handler
 it runs once per order:
 
 ```python
-CHANNEL = "order-confirmations"
+PROVIDER = "mail-provider"
+SEND_PATH = "/v1/send"
 
 def confirm(event):
-    """Sends the confirmation of the order an event carries; other changes send nothing."""
+    """Mails the buyer the confirmation of the order an event carries; other changes send nothing."""
     if event["payload"]["op"] != "INSERT":
         return False
     row = event["payload"]["row"]
-    platform.notify(
-        CHANNEL,
-        "Order " + str(row["id"]) + " is placed",
-        body = "Thank you for your order. Its total is " + str(row["total"]) + ".",
-        data = {"order_id": row["id"], "customer_email": row["customer_email"], "total": row["total"]},
-    )
+    res = platform.call("api_invoke_endpoint", {
+        "connection": PROVIDER,
+        "method": "POST",
+        "path": SEND_PATH,
+        "headers": {"Idempotency-Key": event["id"]},
+        "body": {
+            "to": row["customer_email"],
+            "subject": "Order " + str(row["id"]) + " is placed",
+            "text": "Thank you for your order. We write again when it ships.",
+        },
+        "purpose": "Mails an order's confirmation to its buyer.",
+    })
+    if res["status"] < 200 or res["status"] > 299:
+        fail("the email service answered " + str(res["status"]))
     return True
 
 def main():
     """Confirms the order this run's event carries."""
     platform.result({"sent": confirm(run.event)})
 
-def test_a_new_order_is_confirmed_and_an_update_is_not():
-    """An inserted order sends one confirmation naming it; an update sends none."""
-    order = {"id": 7, "total": "45.00", "customer_email": "ann@example.com"}
-    testing.answer("notify", {
-        "action": "send",
-        "channel": CHANNEL,
-        "title": "Order 7 is placed",
-        "body": "Thank you for your order. Its total is 45.00.",
-        "data": {"order_id": 7, "customer_email": "ann@example.com", "total": "45.00"},
-        "link": "",
-    }, {"channel": CHANNEL, "kind": "email", "queued": 1, "delivered": False, "detail": "queued for delivery"})
-    assert.true(confirm({"payload": {"op": "INSERT", "row": order}}))
-    assert.true(not confirm({"payload": {"op": "UPDATE", "row": order}}))
-    sent = testing.outputs().notifies
-    assert.eq(len(sent), 1)
-    assert.eq(sent[0]["title"], "Order 7 is placed")
-    assert.eq(sent[0]["channel"], CHANNEL)
-    assert.eq(sent[0]["data"]["customer_email"], "ann@example.com")
+def test_a_new_order_is_confirmed_to_its_buyer_and_an_update_is_not():
+    """An inserted order sends its buyer one mail under the event's id; an update sends none."""
+    order = {"id": 7, "customer_email": "ann@example.com"}
+    testing.answer("api_invoke_endpoint", {"connection": PROVIDER, "path": SEND_PATH}, {"status": 202, "body": {}})
+    assert.true(confirm({"id": "evt-7", "payload": {"op": "INSERT", "row": order}}))
+    assert.true(not confirm({"id": "evt-8", "payload": {"op": "UPDATE", "row": order}}))
+    sends = [c for c in testing.outputs().calls if c.tool == "api_invoke_endpoint"]
+    assert.eq(len(sends), 1)
+    assert.eq(sends[0].args["body"]["to"], "ann@example.com")
+    assert.eq(sends[0].args["body"]["subject"], "Order 7 is placed")
+    assert.eq(sends[0].args["headers"], {"Idempotency-Key": "evt-7"})
+
+def test_a_refused_mail_fails_the_run():
+    """An email service that refuses the mail fails the run, which tells the script's owner."""
+    testing.answer("api_invoke_endpoint", {"connection": PROVIDER}, {"status": 422, "body": {}})
+    event = {"id": "evt-9", "payload": {"op": "INSERT", "row": {"id": 9, "customer_email": "ann@example.com"}}}
+    assert.contains(assert.fails(lambda: confirm(event)), "422")
 ```
 
-`order-confirmations` is a notification channel an administrator configures:
-an email list, or a webhook to the system that mails the customer, which
-reads the address from `data`. The confirmation is sent after the order
-commits, by a run of its own: a mail server that is down delays the mail,
-never the checkout, and an order cannot be confirmed without existing.
+`mail-provider` is an `api` connection to the shop's own email service, which an
+administrator adds once
+(mcp:knowledge_page:platform-adding-a-connection#an-email-service-for-an-application).
+A buyer is a customer of the shop, so the mail goes out under the shop's name
+and domain. `platform.notify` is for the people who run the shop, such as a
+message to the packing team; which one sends what is on
+mcp:knowledge_page:platform-application-email. The event's id is the
+`Idempotency-Key`, so a provider that honors it drops a second send of one
+confirmation. The mail is sent after the order commits, by a run of its own: an
+email service that is down fails that run and never the checkout, and an order
+cannot be confirmed without existing. The mail gives no total: the event holds
+the order as it was inserted, before its lines were priced.
 
 ## 5. Upkeep
 

@@ -10,11 +10,13 @@ package notifychannel
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -99,7 +101,34 @@ func (s *PostgresStore) Get(ctx context.Context, name string) (*notification.Cha
 	return ch, nil
 }
 
-// Set creates or replaces a channel. created_by is preserved on an update:
+// asLogged is a channel's row as the Change Log compares it (#3563): its
+// settings beside its columns.
+const asLogged = `config || jsonb_build_object('kind', kind, 'enabled', enabled) AS row`
+
+var saveChannel = configlog.Change{
+	Kind: configlog.KindSetting, Key: "'channel/' || $1::text", By: "$6", Known: "$7::text[]",
+	Prior: `SELECT ` + asLogged + ` FROM notification_channels WHERE name = $1`,
+	Write: `INSERT INTO notification_channels (name, kind, config, enabled, created_by, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, NOW())
+		 ON CONFLICT (name) DO UPDATE
+		    SET kind = EXCLUDED.kind,
+		        config = EXCLUDED.config,
+		        enabled = EXCLUDED.enabled,
+		        updated_at = NOW()
+		 RETURNING ` + asLogged,
+}.Saved()
+
+var deleteChannel = configlog.Change{
+	Kind: configlog.KindSetting, Key: "'channel/' || $1::text", By: "$2", Known: "$3::text[]",
+	Write: `DELETE FROM notification_channels WHERE name = $1 RETURNING ` + asLogged,
+}.Deleted()
+
+func channelFields() driver.Valuer {
+	return configlog.Names[channelConfig]("kind", "enabled")
+}
+
+// Set creates or replaces a channel and records it in the Change Log, by the
+// author configlog.WithAuthor named. created_by is preserved on an update:
 // the administrator who created a channel stays recorded when a later one
 // edits it, which is what the settings card reports.
 func (s *PostgresStore) Set(ctx context.Context, ch notification.Channel) error {
@@ -118,15 +147,8 @@ func (s *PostgresStore) Set(ctx context.Context, ch notification.Channel) error 
 	if err != nil {
 		return fmt.Errorf("encoding notification channel config: %w", err)
 	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO notification_channels (name, kind, config, enabled, created_by, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, NOW())
-		 ON CONFLICT (name) DO UPDATE
-		    SET kind = EXCLUDED.kind,
-		        config = EXCLUDED.config,
-		        enabled = EXCLUDED.enabled,
-		        updated_at = NOW()`,
-		ch.Name, ch.Kind, cfg, ch.Enabled, ch.CreatedBy)
+	_, err = s.db.ExecContext(ctx, saveChannel,
+		ch.Name, ch.Kind, cfg, ch.Enabled, ch.CreatedBy, configlog.Author(ctx), channelFields())
 	if err != nil {
 		return fmt.Errorf("writing notification channel: %w", err)
 	}
@@ -136,8 +158,7 @@ func (s *PostgresStore) Set(ctx context.Context, ch notification.Channel) error 
 // Delete removes a channel. Deleting an absent channel is not an error: the
 // administrator asked for it to be gone and it is.
 func (s *PostgresStore) Delete(ctx context.Context, name string) error {
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM notification_channels WHERE name = $1`, name); err != nil {
+	if _, err := s.db.ExecContext(ctx, deleteChannel, name, configlog.Author(ctx), channelFields()); err != nil {
 		return fmt.Errorf("deleting notification channel: %w", err)
 	}
 	return nil

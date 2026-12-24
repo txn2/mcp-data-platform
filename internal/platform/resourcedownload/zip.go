@@ -228,7 +228,7 @@ func (s *Service) admitZip(ctx context.Context, z Zip) error {
 	for _, f := range z.Files {
 		total += f.SizeBytes
 	}
-	if limit := s.settings.ZipMaxBytes(ctx); total > limit {
+	if limit := s.zipMaxBytes(ctx); total > limit {
 		return TooLarge(total, limit, z.Whole)
 	}
 	return nil

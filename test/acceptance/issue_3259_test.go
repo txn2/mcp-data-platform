@@ -130,7 +130,7 @@ func TestIssue3259_ANewProjectStartsWithOngoingWork(t *testing.T) {
 
 // TestIssue3259_AnAgentCreatesAnEpicAndItsWorkInOneCall: an agent creates an
 // epic and three work items in one call, in each form work_items admits, moves
-// one to Doing, assigns it and reads it back with its reference, state,
+// one to Blocked, assigns it and reads it back with its reference, state,
 // assignee and due date.
 func TestIssue3259_AnAgentCreatesAnEpicAndItsWorkInOneCall(t *testing.T) {
 	w := newWork3259(t, "Survey")
@@ -159,16 +159,16 @@ func TestIssue3259_AnAgentCreatesAnEpicAndItsWorkInOneCall(t *testing.T) {
 	}
 	send := w.item(t, map[string]any{"title": "Book the room", "epic": ref, "due": "2027-02-20"})
 	sref := asString(send["reference"])
-	w.do(t, "work_update", map[string]any{"ref": sref, "state": "doing", "assignee": emailPeer2892})
+	w.do(t, "work_update", map[string]any{"ref": sref, "state": "blocked", "blocked_reason": "Waiting for the room list", "assignee": emailPeer2892})
 	got := w.get(t, w.lead, sref)
-	if got["reference"] != sref || got["state"] != "doing" || got["assignee"] != emailPeer2892 || got["due"] != "2027-02-20" || got["epic"] != epic["id"] {
+	if got["reference"] != sref || got["state"] != "blocked" || got["assignee"] != emailPeer2892 || got["due"] != "2027-02-20" || got["epic"] != epic["id"] {
 		t.Errorf("work_get %s = %v", sref, got)
 	}
 	status, view := w.peer.rest(http.MethodGet, "/api/v1/portal/work/"+sref, http.NoBody)
-	if item, _ := view["work_item"].(map[string]any); status != http.StatusOK || item["state"] != "doing" {
+	if item, _ := view["work_item"].(map[string]any); status != http.StatusOK || item["state"] != "blocked" {
 		t.Errorf("the address bar's reference: %d %v", status, view)
 	}
-	for form, states := range map[string]any{"an array": []any{"doing"}, "a string of JSON": `["doing"]`, "one word": "doing"} {
+	for form, states := range map[string]any{"an array": []any{"blocked"}, "a string of JSON": `["blocked"]`, "one word": "blocked"} {
 		list := rows3187(t, w.do(t, "work_list", map[string]any{"states": states, "epic": ref}), "work_items")
 		if len(list) != 1 || list[0]["reference"] != sref {
 			t.Errorf("work_list states as %s = %v", form, list)
@@ -331,14 +331,14 @@ func TestIssue3259_AViewerReadsAndCannotChange(t *testing.T) {
 	})); status != http.StatusCreated {
 		t.Errorf("a Viewer joining the discussion: %d %v", status, out)
 	}
-	if got := w.refusal(t, w.peer, "work_update", map[string]any{"ref": ref, "state": "doing"}); !strings.Contains(got, "Member or Lead") {
+	if got := w.refusal(t, w.peer, "work_update", map[string]any{"ref": ref, "state": "todo"}); !strings.Contains(got, "Member or Lead") {
 		t.Errorf("a Viewer's work_update: %q", got)
 	}
-	if status, _ := w.peer.rest(http.MethodPatch, w.path("/work/"+ref), jsonBody(t, map[string]any{"state": "doing"})); status != http.StatusForbidden {
+	if status, _ := w.peer.rest(http.MethodPatch, w.path("/work/"+ref), jsonBody(t, map[string]any{"state": "todo"})); status != http.StatusForbidden {
 		t.Errorf("a Viewer's PATCH answered %d, want 403", status)
 	}
 	w.member(t, emailPeer2892, "member")
-	if status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+ref), jsonBody(t, map[string]any{"state": "doing"})); status != http.StatusOK {
+	if status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+ref), jsonBody(t, map[string]any{"state": "todo"})); status != http.StatusOK {
 		t.Errorf("a Member's PATCH: %d %v", status, out)
 	}
 }
@@ -585,7 +585,7 @@ func TestIssue3259_AStaleChangeIsRefusedNamingWhoMadeIt(t *testing.T) {
 
 	last := opened
 	for what, change := range map[string]map[string]any{
-		"state":    {"state": "doing"},
+		"state":    {"state": "backlog"},
 		"assignee": {"assignee": emailPeer2892},
 		"due":      {"due": "2027-02-01"},
 		"title":    {"title": "Book the big room"},
@@ -623,7 +623,7 @@ func TestIssue3259_AStaleChangeIsRefusedNamingWhoMadeIt(t *testing.T) {
 	if status != http.StatusOK {
 		t.Errorf("a move against the current version: %d %v", status, out)
 	}
-	if got, _ := w.do(t, "work_update", map[string]any{"ref": ref, "state": "doing"})["work_item"].(map[string]any); got["state"] != "doing" {
+	if got, _ := w.do(t, "work_update", map[string]any{"ref": ref, "state": "backlog"})["work_item"].(map[string]any); got["state"] != "backlog" {
 		t.Errorf("an agent's change with no base_version: %v", got)
 	}
 }
@@ -723,10 +723,10 @@ func TestIssue3259_ACardKeepsItsPlaceInItsColumn(t *testing.T) {
 	if status != http.StatusBadRequest {
 		t.Errorf("a drop both before and after: %d %v", status, out)
 	}
-	doing := asString(w.item(t, map[string]any{"title": "Already doing", "state": "doing"})["reference"])
-	w.do(t, "work_update", map[string]any{"ref": a, "state": "doing"})
-	if got := column3259(t, board(), "doing"); fmt.Sprint(got) != fmt.Sprint([]string{doing, a}) {
-		t.Errorf("a card moved to Doing: %v, want it at the end", got)
+	waiting := asString(w.item(t, map[string]any{"title": "Not started", "state": "backlog"})["reference"])
+	w.do(t, "work_update", map[string]any{"ref": a, "state": "backlog"})
+	if got := column3259(t, board(), "backlog"); fmt.Sprint(got) != fmt.Sprint([]string{waiting, a}) {
+		t.Errorf("a card moved to Backlog: %v, want it at the end", got)
 	}
 	expect("after the first left", c, b)
 }

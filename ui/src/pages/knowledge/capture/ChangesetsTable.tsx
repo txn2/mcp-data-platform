@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatUser } from "@/lib/formatUser";
+import { TargetsCell } from "./ChangesetTargets";
 import { formatCategory } from "./helpers";
 
 // changesetStatus maps the stored flag onto the shared knowledge lifecycle
@@ -63,7 +64,7 @@ export function ChangesetsTable({
                 {new Date(changeset.created_at).toLocaleString()}
               </TableCell>
               <TableCell className="max-w-xs truncate font-mono text-xs">
-                {changeset.target_urn}
+                <TargetsCell changeset={changeset} />
               </TableCell>
               <TableCell className="text-xs">
                 {formatCategory(changeset.change_type)}

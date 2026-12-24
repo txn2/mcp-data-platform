@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	migrateTestFileCount    = 680
+	migrateTestFileCount    = 690
 	migrateTestSuccess      = "success"
 	migrateTestFactoryError = "factory error"
 )

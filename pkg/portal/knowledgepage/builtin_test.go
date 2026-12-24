@@ -7,6 +7,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 )
 
 // lockRows is the projection lockLiveBySlug scans.
@@ -21,7 +22,7 @@ func builtinStore(t *testing.T) (*postgresStore, sqlmock.Sqlmock) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test cleanup
-	return &postgresStore{db: db}, mock
+	return &postgresStore{db: sharedtx.Over(db)}, mock
 }
 
 // shipped carries two tags on purpose: jsonb re-serializes a stored

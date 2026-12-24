@@ -78,27 +78,27 @@ func TestIssue3260_TheBoardShowsEachItemInItsColumn(t *testing.T) {
 	}
 }
 
-// TestIssue3260_AMoveIsSavedAndShown: a card moved to Doing reads Doing on the
+// TestIssue3260_AMoveIsSavedAndShown: a card moved to Backlog reads Backlog on the
 // board the next time it is read, and its page's history says who moved it
-// from Todo to Doing.
+// from To Do to Backlog.
 func TestIssue3260_AMoveIsSavedAndShown(t *testing.T) {
 	w := newWork3259(t, "Move")
 	w.member(t, emailPeer2892, "member")
 	it := w.item(t, map[string]any{"title": "Pick the stores", "state": "todo"})
 	ref, id := asString(it["reference"]), asString(it["id"])
-	status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "doing", "base_version": it["version"]}))
-	if moved, _ := out["work_item"].(map[string]any); status != http.StatusOK || moved["state"] != "doing" {
+	status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "backlog", "base_version": it["version"]}))
+	if moved, _ := out["work_item"].(map[string]any); status != http.StatusOK || moved["state"] != "backlog" {
 		t.Fatalf("the move: %d %v", status, out)
 	}
 	_, board := board3260(t, w, w.lead, "")
-	if c := card3260(t, board, ref); c == nil || c["state"] != "doing" {
+	if c := card3260(t, board, ref); c == nil || c["state"] != "backlog" {
 		t.Errorf("the board after the move: %v", c)
 	}
 	_, view := w.lead.rest(http.MethodGet, w.path("/work/"+ref), http.NoBody)
 	page, _ := view["work_item"].(map[string]any)
 	found := false
 	for _, h := range rows3187(t, page, "history") {
-		if h["action"] == "work_state" && h["from"] == "todo" && h["to"] == "doing" && h["actor"] == emailPeer2892 {
+		if h["action"] == "work_state" && h["from"] == "todo" && h["to"] == "backlog" && h["actor"] == emailPeer2892 {
 			found = true
 		}
 	}
@@ -170,7 +170,7 @@ func TestIssue3260_AViewerReadsTheBoardAndCannotMove(t *testing.T) {
 		t.Fatalf("a Viewer's board: %d %v", status, board)
 	}
 	for what, req := range map[string][2]any{
-		"a move":     {http.MethodPatch, map[string]any{"state": "doing"}},
+		"a move":     {http.MethodPatch, map[string]any{"state": "backlog"}},
 		"a new item": {http.MethodPost, map[string]any{"title": "A Viewer's item"}},
 	} {
 		path := w.path("/work")
@@ -279,12 +279,12 @@ func TestIssue3260_AStaleMoveIsRefused(t *testing.T) {
 	w.member(t, emailPeer2892, "member")
 	it := w.item(t, map[string]any{"title": "Pick the stores", "state": "todo"})
 	id, shown := asString(it["id"]), it["version"]
-	if status, out := w.lead.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "doing", "base_version": shown})); status != http.StatusOK {
+	if status, out := w.lead.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "backlog", "base_version": shown})); status != http.StatusOK {
 		t.Fatalf("the Lead's move: %d %v", status, out)
 	}
-	want := "It changed since you opened the board: " + devOwnerEmail + " moved it to Doing."
+	want := "It changed since you opened the board: " + devOwnerEmail + " moved it to Backlog."
 	for what, change := range map[string]map[string]any{
-		"a move":            {"state": "backlog", "base_version": shown},
+		"a move":            {"state": "todo", "base_version": shown},
 		"a property change": {"due": "2027-04-01", "base_version": shown},
 		"a reorder":         {"rank": 0.5, "base_version": shown},
 	} {
@@ -293,10 +293,10 @@ func TestIssue3260_AStaleMoveIsRefused(t *testing.T) {
 			t.Errorf("%s on a stale board: %d %v, want 409 %q", what, status, out, want)
 		}
 	}
-	if got := w.get(t, w.lead, id); got["state"] != "doing" || got["due"] != nil && got["due"] != "" {
+	if got := w.get(t, w.lead, id); got["state"] != "backlog" || got["due"] != nil && got["due"] != "" {
 		t.Errorf("a refused change was saved: %v", got)
 	}
-	if status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "backlog"})); status != http.StatusOK {
+	if status, out := w.peer.rest(http.MethodPatch, w.path("/work/"+id), jsonBody(t, map[string]any{"state": "todo"})); status != http.StatusOK {
 		t.Errorf("a change with no base_version: %d %v", status, out)
 	}
 }
@@ -310,7 +310,7 @@ func TestIssue3260_AReorderPlacesTheCardBesideAnother(t *testing.T) {
 	for i, title := range []string{"First", "Second", "Third"} {
 		refs[i] = asString(w.item(t, map[string]any{"title": title, "state": "todo"})["reference"])
 	}
-	other := asString(w.item(t, map[string]any{"title": "Doing one", "state": "doing"})["reference"])
+	other := asString(w.item(t, map[string]any{"title": "Not started", "state": "backlog"})["reference"])
 	order := func(state string) []string {
 		_, board := board3260(t, w, w.lead, "?state="+state)
 		items := rows3187(t, board, "items")
@@ -333,11 +333,11 @@ func TestIssue3260_AReorderPlacesTheCardBesideAnother(t *testing.T) {
 	if got := order("todo"); !slices.Equal(got, []string{refs[0], refs[1], refs[2]}) {
 		t.Errorf("after placing %s after %s: %v", refs[2], refs[1], got)
 	}
-	if status, out := w.lead.rest(http.MethodPatch, w.path("/work/"+refs[0]), jsonBody(t, map[string]any{"state": "doing", "before": other})); status != http.StatusOK {
+	if status, out := w.lead.rest(http.MethodPatch, w.path("/work/"+refs[0]), jsonBody(t, map[string]any{"state": "backlog", "before": other})); status != http.StatusOK {
 		t.Fatalf("into another column: %d %v", status, out)
 	}
-	if got := order("doing"); !slices.Equal(got, []string{refs[0], other}) {
-		t.Errorf("the Doing column after the drop: %v", got)
+	if got := order("backlog"); !slices.Equal(got, []string{refs[0], other}) {
+		t.Errorf("the Backlog column after the drop: %v", got)
 	}
 	if status, out := w.lead.rest(http.MethodPatch, w.path("/work/"+refs[1]), jsonBody(t, map[string]any{"before": refs[2], "after": refs[2]})); status != http.StatusBadRequest {
 		t.Errorf("before and after together: %d %v", status, out)

@@ -35,6 +35,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -169,9 +170,9 @@ type Service struct {
 	// BaseURL is the platform's public origin (portal.public_base_url); a
 	// link is not issued without one, since there is nothing to name.
 	BaseURL func() string
-	// MaxUploadBytes is the deployment's upload ceiling; non-positive is
-	// resource.MaxUploadBytes.
-	MaxUploadBytes int64
+	// MaxUploadBytes is the upload limit in force when a link is issued
+	// (#3572), which the link then keeps; nil is resource.MaxUploadBytes.
+	MaxUploadBytes func(ctx context.Context) int64
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -219,11 +220,19 @@ func (s *Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-func (s *Service) ceiling() int64 {
-	if s.MaxUploadBytes > 0 {
-		return s.MaxUploadBytes
+func (s *Service) ceiling(ctx context.Context) int64 {
+	if s.MaxUploadBytes == nil {
+		return resource.MaxUploadBytes
 	}
-	return resource.MaxUploadBytes
+	return s.MaxUploadBytes(ctx)
+}
+
+// base is the platform's public address without its last slash, "" for none.
+func (s *Service) base() string {
+	if s.BaseURL == nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(s.BaseURL()), "/")
 }
 
 // Issue keeps a link for in, writable by claims, and returns it.
@@ -242,13 +251,13 @@ func (s *Service) Issue(ctx context.Context, in IssueRequest, claims resource.Cl
 		return Issued{}, fmt.Errorf("the link's type: %w: %w", err, ErrRefused)
 	}
 	in.ContentTypes = types
-	if err := s.check(in, claims); err != nil {
+	if err := s.check(in, claims, s.ceiling(ctx)); err != nil {
 		return Issued{}, err
 	}
-	base := ""
-	if s.BaseURL != nil {
-		base = strings.TrimRight(strings.TrimSpace(s.BaseURL()), "/")
+	if err := libscope.CheckExists(ctx, string(in.Scope), in.ScopeID); err != nil {
+		return Issued{}, fmt.Errorf("the library: %w: %w", err, ErrRefused)
 	}
+	base := s.base()
 	if base == "" {
 		return Issued{}, fmt.Errorf("this deployment has no public address (portal.public_base_url) to give an upload link: %w", ErrRefused)
 	}
@@ -281,7 +290,7 @@ func (s *Service) Issue(ctx context.Context, in IssueRequest, claims resource.Cl
 // check refuses a link that could not be issued as asked: the rules a create
 // of the same file meets before it reads any content, for the tool and the
 // portal alike.
-func (s *Service) check(in IssueRequest, claims resource.Claims) error {
+func (*Service) check(in IssueRequest, claims resource.Claims, limit int64) error {
 	if err := checkPlacement(in); err != nil {
 		return fmt.Errorf("the link's folder or type: %w: %w", err, ErrRefused)
 	}
@@ -290,8 +299,8 @@ func (s *Service) check(in IssueRequest, claims resource.Claims) error {
 		return fmt.Errorf("you cannot write to that library, so no upload link is issued for it: %w", ErrRefused)
 	case in.MaxBytes <= 0:
 		return fmt.Errorf("size_bytes is required: the most the file may be, in bytes: %w", ErrRefused)
-	case in.MaxBytes > s.ceiling():
-		return fmt.Errorf("size_bytes %d is over this deployment's upload limit of %d bytes: %w", in.MaxBytes, s.ceiling(), ErrRefused)
+	case in.MaxBytes > limit:
+		return fmt.Errorf("size_bytes %d is over this deployment's upload limit of %d bytes: %w: %w", in.MaxBytes, limit, &resource.UploadLimitError{Max: limit}, ErrRefused)
 	case in.TTL > MaxTTL:
 		return fmt.Errorf("an upload link lives at most %d seconds: %w", int(MaxTTL.Seconds()), ErrRefused)
 	case in.MaxFiles < 0 || in.MaxFiles > MaxFiles:
@@ -490,7 +499,7 @@ func (s *Service) write(ctx context.Context, l *link, up Put) (*resource.Resourc
 		if err != nil {
 			return nil, err
 		}
-		if existing != nil {
+		if l.holds(existing) {
 			res, _, err := s.Writer.Replace(ctx, existing.ID, resource.RevisionUpload{
 				Content: content, MIMEType: mimeType, ChangeSummary: changeSummary, Origin: indexpolicy.OriginAgent,
 			}, l.Claims)
@@ -503,6 +512,13 @@ func (s *Service) write(ctx context.Context, l *link, up Put) (*resource.Resourc
 		Content: content, MIMEType: mimeType, DeclaredMIMEType: declaredType, Origin: indexpolicy.OriginAgent,
 	}, l.Claims)
 	return res, s.sized(err, bounded)
+}
+
+// holds reports a file filed in the folder the link was issued for. A file
+// moved away since still answers at the address it left, and the link writes
+// nothing where the file is now (#3570).
+func (l *link) holds(res *resource.Resource) bool {
+	return res != nil && res.Scope == l.Scope && res.ScopeID == l.ScopeID && res.Path == l.Path
 }
 
 // sized is err, or ErrTooLarge when the file ran past the link's size.

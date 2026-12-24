@@ -245,6 +245,13 @@ describe("NotificationChannelsCard", () => {
 describe("NotificationChannelsCard delivery lists (#2743)", () => {
   afterEach(cleanup);
 
+  it("says who a channel is for and what an application's customers are mailed with (#3576)", () => {
+    setChannels([]);
+    render(<NotificationChannelsCard isReadOnly={false} />);
+    expect(screen.getByText(/A channel is for people who use this platform or run what is built on it/)).toBeInTheDocument();
+    expect(screen.getByText(/emails its own customers through a connection to its own email service/)).toBeInTheDocument();
+  });
+
   it("saves an email channel as a delivery list and says what that changes for its recipients", () => {
     render(<NotificationChannelsCard isReadOnly={false} />);
     fireEvent.click(screen.getByTestId("channel-new"));

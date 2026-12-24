@@ -114,13 +114,13 @@ func TestIssue3263_EachEntryIsStillCheckedAndRefusedAsItsOwnCall(t *testing.T) {
 		return refusal3263(text)
 	}
 	refusedAlone := []string{
-		alone(map[string]any{"command": "work_update", "ref": secret, "state": "doing"}),
+		alone(map[string]any{"command": "work_update", "ref": secret, "state": "todo"}),
 		alone(map[string]any{"command": "work_update", "ref": own, "state": "blocked"}),
 	}
 	entries := []any{
-		map[string]any{"ref": secret, "state": "doing"},
+		map[string]any{"ref": secret, "state": "todo"},
 		map[string]any{"ref": own, "state": "blocked"},
-		map[string]any{"ref": own, "state": "doing"},
+		map[string]any{"ref": own, "state": "todo"},
 	}
 	raw, err := json.Marshal(entries)
 	if err != nil {
@@ -139,7 +139,7 @@ func TestIssue3263_EachEntryIsStillCheckedAndRefusedAsItsOwnCall(t *testing.T) {
 			}
 		}
 		last, _ := results[2].(map[string]any)
-		if item, _ := last["work_item"].(map[string]any); item["state"] != "doing" {
+		if item, _ := last["work_item"].(map[string]any); item["state"] != "todo" {
 			t.Errorf("the entry that may be made was not: %v", last)
 		}
 	}

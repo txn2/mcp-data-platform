@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { ChevronDown, Columns3, Layers, Link2, List, Plus } from "lucide-react";
+import { Archive, ChevronDown, Columns3, Layers, Link2, List, Plus } from "lucide-react";
 import type { Epic } from "@/api/portal/hooks/work";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { filtering, type DueFilter, type WorkFilter } from "./workModel";
 
-export type WorkView = "board" | "list";
+export type WorkView = "board" | "list" | "archive";
 
 const SELECT = "h-8 rounded-md border bg-background px-2 text-xs";
 
-// WorkToolbar is how the Work tab is shown and narrowed (#3260): board or
-// list, by epic, assignee and due date, and the two ways to add work.
+// WorkToolbar is how the Work tab is shown and narrowed (#3260): board, list
+// or archive (#3575), by epic, assignee and due date, and the two ways to add
+// work. The archive has filters of its own.
 export function WorkToolbar({
   view,
   filter,
@@ -42,8 +43,32 @@ export function WorkToolbar({
         options={[
           { value: "board", label: "Board", text: "Board", icon: Columns3 },
           { value: "list", label: "List", text: "List", icon: List },
+          { value: "archive", label: "Archive", text: "Archive", icon: Archive },
         ]}
       />
+      {view !== "archive" && <BoardFilters filter={filter} epics={epics} team={team} onFilter={onFilter} />}
+      <span className="ml-auto flex flex-wrap gap-2">
+        {view !== "archive" && filtering(filter) && <CopyLink />}
+        {canWrite && (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={onNewEpic}>
+              <Layers aria-hidden="true" />
+              New epic
+            </Button>
+            <Button type="button" size="sm" onClick={onNewItem}>
+              <Plus aria-hidden="true" />
+              New work item
+            </Button>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function BoardFilters({ filter, epics, team, onFilter }: { filter: WorkFilter; epics: Epic[]; team: string[]; onFilter: (f: WorkFilter) => void }) {
+  return (
+    <>
       <EpicMenu epics={epics} value={filter.epics} onChange={(e) => onFilter({ ...filter, epics: e })} />
       <select aria-label="Assignee" className={SELECT} value={filter.assignee} onChange={(e) => onFilter({ ...filter, assignee: e.target.value })}>
         <option value="">Assignee: anyone</option>
@@ -60,22 +85,7 @@ export function WorkToolbar({
         <option value="late">Due: late</option>
         <option value="week">Due: this week</option>
       </select>
-      <span className="ml-auto flex flex-wrap gap-2">
-        {filtering(filter) && <CopyLink />}
-        {canWrite && (
-          <>
-            <Button type="button" variant="outline" size="sm" onClick={onNewEpic}>
-              <Layers aria-hidden="true" />
-              New epic
-            </Button>
-            <Button type="button" size="sm" onClick={onNewItem}>
-              <Plus aria-hidden="true" />
-              New work item
-            </Button>
-          </>
-        )}
-      </span>
-    </div>
+    </>
   );
 }
 

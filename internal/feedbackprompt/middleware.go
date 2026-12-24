@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifypeople"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -154,6 +155,9 @@ func (p *prompter) refusal(ctx context.Context, id, persona string, c call, ctr 
 	var pe *middleware.PlatformError
 	if !errors.As(ctr.GetError(), &pe) || pe.Code == "" {
 		p.record(ctx, id, entry{call: c, history: true})
+		return ctr
+	}
+	if pe.Code == notifypeople.CodeNotAPlatformUser {
 		return ctr
 	}
 	st, ok := p.record(ctx, id, entry{call: c, history: true, counted: true})

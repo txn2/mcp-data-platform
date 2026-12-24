@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 )
 
@@ -41,6 +42,18 @@ func NormalizeMaxUploadBytes(configured int64) int64 {
 		return MaxUploadBytes
 	}
 	return configured
+}
+
+// UploadLimitError is a file past the upload limit in force. Its words are the
+// refusal everywhere a file is stored: the limit, and where it is changed.
+type UploadLimitError struct {
+	// Max is the limit, in bytes.
+	Max int64
+}
+
+// Error is the refusal.
+func (e *UploadLimitError) Error() string {
+	return "file exceeds " + DescribeUploadLimit(e.Max) + " limit, which an administrator changes in Admin > Settings > Resources"
 }
 
 // uploadLimitUnits are the units DescribeUploadLimit scales through, matching
@@ -164,17 +177,8 @@ func ValidateMIMEType(mt string) error {
 
 // ValidateScope checks scope and scope_id consistency.
 func ValidateScope(scope Scope, scopeID string) error {
-	switch scope {
-	case ScopeGlobal:
-		if scopeID != "" {
-			return &invalidScopeError{msg: "scope_id must be empty for global scope"}
-		}
-	case ScopePersona, ScopeUser, ScopeProject:
-		if scopeID == "" {
-			return &invalidScopeError{msg: fmt.Sprintf("scope_id is required for %s scope", scope)}
-		}
-	default:
-		return &invalidScopeError{msg: fmt.Sprintf("unknown scope: %q", scope)}
+	if err := libscope.Check(string(scope), scopeID); err != nil {
+		return &invalidScopeError{msg: err.Error()}
 	}
 	return nil
 }
@@ -191,7 +195,7 @@ func (e *invalidScopeError) Error() string { return e.msg }
 // than treating it as a failure of its own.
 func IsInvalidScope(err error) bool {
 	var e *invalidScopeError
-	return errors.As(err, &e)
+	return errors.As(err, &e) || errors.Is(err, libscope.ErrNoProject)
 }
 
 // SanitizeFilename normalizes a filename for storage: lowercase, no spaces,

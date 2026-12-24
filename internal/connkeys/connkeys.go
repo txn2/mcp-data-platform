@@ -5,6 +5,7 @@ package connkeys
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +34,13 @@ func Unknown(kind string, cfg map[string]any) []string {
 	}
 	sort.Strings(unknown)
 	return unknown
+}
+
+// Known is each key kind's config schema names, sorted; none for a kind with no
+// schema.
+func Known(kind string) []string {
+	schema, _ := parseSchema(registry.ConnectionConfigSchema(kind))
+	return slices.Sorted(maps.Keys(schema.Properties))
 }
 
 // configSchema is what Unknown and IsEnumValue read of a schema.

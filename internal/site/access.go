@@ -55,3 +55,40 @@ type Access struct {
 	// ByPersona is true when a view grant to the person's persona opens it.
 	ByPersona bool
 }
+
+// Opens is who opens the files of a mounted folder on one environment (#3567):
+// mounting publishes a folder to the site's audience, who may not be able to
+// open the folder itself.
+type Opens struct {
+	Environment string `json:"environment"`
+	OpenTo      string `json:"open_to"`
+}
+
+// FoldersOpen is who opens the mounted files on each environment, in the
+// site's order; [] for a site with none.
+func (s *Site) FoldersOpen() []Opens {
+	out := []Opens{}
+	if s == nil {
+		return out
+	}
+	for i := range s.Environments {
+		out = append(out, s.Environments[i].FoldersOpen())
+	}
+	return out
+}
+
+// FoldersOpen is who opens the mounted files on e.
+func (e *Environment) FoldersOpen() Opens {
+	who := []string{}
+	if len(e.PublicDomains) > 0 {
+		who = append(who, "anyone, with no sign-in, at "+strings.Join(e.PublicDomains, ", "))
+	}
+	private := "administrators, the site's owner, the people who manage it and whoever it is shared with, after they sign in"
+	switch {
+	case e.Access == AccessApplication:
+		private = "everyone the application environment " + e.Name + " signs in"
+	case e.InternalView:
+		private = "everyone signed in to the platform whose persona is not external"
+	}
+	return Opens{Environment: e.Name, OpenTo: strings.Join(append(who, "at its private addresses "+private), "; ")}
+}

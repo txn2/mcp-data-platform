@@ -9,6 +9,7 @@
  * reason beside it.
  */
 
+import { UPLOAD_LIMIT_OWNER } from "@/api/portal/hooks/uploadLimit";
 import { formatBytes } from "@/lib/format";
 import { pathProblem } from "../parts/pathRules";
 import { displayNameFor, folderSegment, sanitizeFilename } from "./names";
@@ -81,7 +82,7 @@ function planOne(source: SourceFile, index: number, maxBytes: number): BulkItem 
   const name = parts[parts.length - 1] ?? source.file.name;
   const folder = folderFor(parts.slice(0, -1));
   const named = sanitizeFilename(name);
-  const tooBig = source.file.size > maxBytes ? `The file is larger than the ${formatBytes(maxBytes)} limit.` : null;
+  const tooBig = source.file.size > maxBytes ? `The file is larger than the ${formatBytes(maxBytes)} limit, ${UPLOAD_LIMIT_OWNER}.` : null;
   const overCap =
     index >= MAX_BATCH_FILES
       ? `A batch holds at most ${MAX_BATCH_FILES.toLocaleString("en-US")} files; upload this one in another batch.`

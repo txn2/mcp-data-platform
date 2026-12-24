@@ -8,6 +8,8 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/workpage"
+	"github.com/txn2/mcp-data-platform/internal/project/workref"
 )
 
 // EpicInput is a new epic. It is dated: open until it is closed.
@@ -55,7 +57,10 @@ func (s *Service) CreateEpic(ctx context.Context, actor project.Actor, in EpicIn
 		return nil, err
 	}
 	id := s.newID()
-	p := pages{kind: KindEpic, by: actor.Email, perpetual: in.Ongoing, list: []page{{id: id, project: in.Project, title: title, body: text}}}
+	p := workpage.Pages{
+		Kind: KindEpic, Group: groupEpic, By: actor.Email, Perpetual: in.Ongoing,
+		List: []workpage.Page{{ID: id, Project: in.Project, Title: title, Body: text}},
+	}
 	if err := s.addEpic(ctx, p, v); err != nil {
 		return nil, err
 	}
@@ -86,21 +91,21 @@ func (s *Service) newEpicValues(ctx context.Context, r *reader, actor project.Ac
 }
 
 // addEpic writes a new epic, its values and its history.
-func (s *Service) addEpic(ctx context.Context, p pages, v epicValues) error {
+func (s *Service) addEpic(ctx context.Context, p workpage.Pages, v epicValues) error {
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
-		e := &p.list[0]
-		n, err := next(ctx, tx, e.project, 1)
+		e := &p.List[0]
+		n, err := next(ctx, tx, e.Project, 1)
 		if err != nil {
 			return nil, err
 		}
-		e.number = n
-		if err := insert(ctx, tx, p); err != nil {
+		e.Number = n
+		if err := workpage.Insert(ctx, tx, p); err != nil {
 			return nil, err
 		}
-		if err := v.write(ctx, tx, pageWrite{page: e.id, by: p.by}, epicValues{}, true); err != nil {
+		if err := v.write(ctx, tx, workpage.Edit{Page: e.ID, By: p.By}, epicValues{}, true); err != nil {
 			return nil, err
 		}
-		base := projectevent.Event{Project: e.project, Actor: p.by, SubjectKind: projectevent.SubjectEpic, SubjectID: e.id}
+		base := projectevent.Event{Project: e.Project, Actor: p.By, SubjectKind: projectevent.SubjectEpic, SubjectID: e.ID}
 		created := base
 		created.Action, created.To = projectevent.EpicCreated, v.status
 		return append([]projectevent.Event{created}, v.events(base, epicValues{status: v.status})...), nil
@@ -186,11 +191,11 @@ func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicS
 			return nil, err
 		}
 		if c.textChange() {
-			if err := retext(ctx, tx, pageWrite{page: cur.ID, by: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
+			if err := retext(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
 				return nil, err
 			}
 		}
-		if err := e.v.write(ctx, tx, pageWrite{page: cur.ID, by: e.by}, e.was, false); err != nil {
+		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was, false); err != nil {
 			return nil, err
 		}
 		return events, e.subTo(ctx, tx, cur.ID)
@@ -293,7 +298,7 @@ func (s *Service) SetKey(ctx context.Context, actor project.Actor, projectID, ke
 		return "", fmt.Errorf("changing the work key needs Lead on project %s: %w", r.projects[projectID].Name, ErrNotAllowed)
 	}
 	key = strings.ToUpper(strings.TrimSpace(key))
-	if !ValidKey(key) {
+	if !workref.ValidKey(key) {
 		return "", refused("a key is 1 to 10 capital letters and digits, starting with a letter, as WEB or CPO")
 	}
 	was, err := s.key(ctx, projectID)

@@ -380,6 +380,7 @@ type Deps struct {
 	// compiled into the page (#1628). Non-positive is reported as
 	// resource.MaxUploadBytes, the same value the write routes apply.
 	ResourceMaxUploadBytes int64
+	ResourceUploadLimit    func(ctx context.Context) int64    // the limit in force where one can be saved over it (#3572); nil is ResourceMaxUploadBytes
 	EmbedHosts             func(ctx context.Context) []string // hosts an HTML asset may embed (#2069); nil serves the default
 
 	// Producers is the record of what wrote each asset and each managed
@@ -789,6 +790,14 @@ type meResponse struct {
 	WritePersonaFolders []string `json:"write_persona_folders" example:"sales"`
 }
 
+// maxUploadBytes is the resource upload limit in force.
+func (h *Handler) maxUploadBytes(ctx context.Context) int64 {
+	if h.deps.ResourceUploadLimit != nil {
+		return resource.NormalizeMaxUploadBytes(h.deps.ResourceUploadLimit(ctx))
+	}
+	return resource.NormalizeMaxUploadBytes(h.deps.ResourceMaxUploadBytes)
+}
+
 // getMe handles GET /api/v1/portal/me.
 //
 // @Summary      Get current user info
@@ -812,7 +821,7 @@ func (h *Handler) getMe(w http.ResponseWriter, r *http.Request) {
 		Email:          user.Email,
 		Roles:          user.Roles,
 		IsAdmin:        h.access.IsAdmin(user),
-		MaxUploadBytes: resource.NormalizeMaxUploadBytes(h.deps.ResourceMaxUploadBytes),
+		MaxUploadBytes: h.maxUploadBytes(r.Context()),
 		Portal:         h.access.Portal(user),
 		Sharing:        h.sharingAllowed(user),
 		EmbedHosts:     h.embedHosts(r),

@@ -358,6 +358,7 @@ curl -s "https://mcp.example.com/api/v1/admin/knowledge/changesets?rolled_back=f
           "detail": "Order records with gross margin amounts (before returns)"
         }
       },
+      "targets": [],
       "source_insight_ids": ["a1b2c3d4e5f67890"],
       "applied_by": "admin@example.com",
       "rolled_back": false
@@ -368,6 +369,8 @@ curl -s "https://mcp.example.com/api/v1/admin/knowledge/changesets?rolled_back=f
   "per_page": 20
 }
 ```
+
+A changeset that wrote [several targets](governance.md#several-targets-in-one-call) has `target_urn` `multiple targets`, `change_type` `multiple`, and one entry per place in `targets`, each with its own `target_urn`, `change_type`, `previous_value` and `new_value`. The `entity_urn` filter finds it by any of them.
 
 ### Get Changeset
 
@@ -446,7 +449,7 @@ curl -X POST "https://mcp.example.com/api/v1/admin/knowledge/changesets/cs_x1y2z
 |--------|-----------|
 | `200` | Reverted and recorded. |
 | `404` | Changeset not found. |
-| `409` | Already rolled back; an aspect it wrote has been written again since; or it was written before the platform catalog held its entities, so its writes are not in the catalog's history. |
+| `409` | Already rolled back; an aspect it wrote has been written again since, or one of its several targets was, in which case the error names each and nothing is restored; or it was written before the platform catalog held its entities, so its writes are not in the catalog's history. |
 | `422` | The changeset created a prompt, which a rollback does not delete. |
 
 ## Memory Record Endpoints
@@ -563,10 +566,12 @@ Knowledge capture uses two PostgreSQL tables, created by migrations 000006, 0000
 |--------|------|-------------|
 | `id` | TEXT | Primary key (cryptographic random hex) |
 | `created_at` | TIMESTAMPTZ | When changes were applied |
-| `target_urn` | TEXT | Catalog entity that was modified |
+| `target_urn` | TEXT | Catalog entity or page that was modified, or `multiple targets` |
 | `change_type` | TEXT | Type of changes applied |
 | `previous_value` | JSONB | Metadata before changes (for rollback) |
 | `new_value` | JSONB | Changes applied |
+| `targets` | JSONB | Each place an apply of several wrote, with its values; `[]` otherwise |
+| `target_urns` | TEXT[] | The `target_urn` of each entry of `targets`, for lookup by any of them |
 | `source_insight_ids` | JSONB | Insights that produced this changeset |
 | `approved_by` | TEXT | Who approved the changes |
 | `applied_by` | TEXT | Who applied the changes |

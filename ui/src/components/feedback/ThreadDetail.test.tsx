@@ -10,6 +10,8 @@ vi.mock("@/api/portal/hooks", () => ({
   useUpdateThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useUndoStatusChange: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useDirectoryNames: vi.fn(() => ({})),
+  useDeleteThreadEvent: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useEditThreadEvent: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   STATUS_UNDO_MS: 600_000,
   useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
   useRespondValidation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
@@ -268,5 +270,28 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     act(() => opts.onSuccess({ status_notice: { author: true, others: 2, at } }));
     const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     expect(screen.getByText(`Resolved. ann@example.com and 2 other people in this thread are told at ${time}.`)).toBeInTheDocument();
+  });
+});
+
+describe("ThreadDetail of a discussion that is only read (#3575)", () => {
+  const comment = { id: "e1", thread_id: "t1", event_type: "comment", author_email: "viewer@example.com", body: "The vendor said no.", created_at: "2026-06-04T18:45:00Z" };
+  const show = (readOnly: boolean) => {
+    mockUseThreadChain.mockReturnValue({ data: undefined, isLoading: false } as never);
+    mockUseThread.mockReturnValue({
+      data: baseThread({ author_email: "viewer@example.com", permissions: { change_status: true, request_validation: true }, validation_state: "pending" }),
+    } as never);
+    mockUseThreadEvents.mockReturnValue({ data: [comment], isLoading: false } as never);
+    render(<ThreadDetail threadId="t1" canModerate readOnly={readOnly} onBack={vi.fn()} onDeleted={vi.fn()} />);
+    return screen.queryAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
+  };
+
+  it("offers its author no reply, edit, status change or validation", () => {
+    expect(show(false).join(" ")).toMatch(/Edit.*Delete/);
+    expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0);
+    cleanup();
+    const buttons = show(true);
+    expect(screen.getByText("The vendor said no.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(buttons).toEqual(["Back to list"]);
   });
 });

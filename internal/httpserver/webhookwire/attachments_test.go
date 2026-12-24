@@ -241,3 +241,25 @@ func TestFormFiles(t *testing.T) {
 	_, _, err = files.PutFile(ctx, contactForm, f)
 	require.ErrorIs(t, err, errBoom)
 }
+
+// #3572: an attachment or a form's file over the upload limit in force is
+// refused with the setting named and nothing written; the limit is read for
+// each file, so a raised one takes the next.
+func TestPutFile_HoldsTheUploadLimitInForce(t *testing.T) {
+	h, w := newWindowResources(fakeByURI{err: sql.ErrNoRows})
+	limit := int64(3)
+	h.limit = func(context.Context) int64 { return limit }
+	mail := whimap.File{Folder: "f", Name: "a.txt", ContentType: "text/plain", Data: []byte("four")}
+	_, _, err := h.PutFile(ctx, inbox, mail)
+	var tooLarge *resource.UploadLimitError
+	require.ErrorAs(t, err, &tooLarge)
+	assert.Contains(t, err.Error(), "Admin > Settings > Resources")
+	_, _, err = formFiles{r: h}.PutFile(ctx, contactForm, epcollect.File{EventID: "e", Field: "f", Name: "a.txt", Data: []byte("four")})
+	require.ErrorAs(t, err, &tooLarge)
+	assert.Empty(t, w.created)
+
+	limit = 4
+	_, _, err = h.PutFile(ctx, inbox, mail)
+	require.NoError(t, err)
+	assert.Len(t, w.created, 1)
+}

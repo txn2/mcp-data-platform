@@ -42,6 +42,12 @@ describe("SessionLoginAuthFields", () => {
     expect(screen.getByLabelText(/^Secret$/)).toHaveAttribute("type", "password");
   });
 
+  it("says to store the secret as it is, because the platform escapes it (#3569)", () => {
+    renderFields(tableau);
+    expect(screen.getByText(/Store the value as it is: the platform escapes it for the body content type/)).toBeInTheDocument();
+    expect(screen.getByText(/The platform escapes either value for the body content type/)).toBeInTheDocument();
+  });
+
   it("saves the statuses as typed, comma included", () => {
     const onChange = renderFields(tableau);
     fireEvent.change(screen.getByLabelText(/^Expired statuses$/), { target: { value: "401," } });

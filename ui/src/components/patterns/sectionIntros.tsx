@@ -162,7 +162,7 @@ export const SECTION_INTROS: SectionIntroCopy[] = [
     path: "/my-work",
     summary: "The work items assigned to you, in every project you can open.",
     about:
-      "My work lists the open work items assigned to you across your projects: late ones first, then what is due this week, what you are doing and what is blocked. Change a state here as on a project's board; Blocked asks what it is waiting on and Closed whether it was done or dropped. Nobody is sent a message when it changes. A project you leave drops off the list.",
+      "My work lists the open work items assigned to you across your projects: late ones first, then what is due this week, what is blocked, To Do and Backlog. Change a state here as on a project's board; Blocked asks what it is waiting on and Closed whether it was done or dropped. Nobody is sent a message when it changes. A project you leave drops off the list.",
     storageKey: "portal.intro.my-work",
   },
   {

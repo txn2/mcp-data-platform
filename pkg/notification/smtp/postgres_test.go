@@ -138,7 +138,7 @@ func TestSettingsStore_SetSMTP_StoredValueEncrypted(t *testing.T) {
 
 	var captured []byte
 	mock.ExpectExec("INSERT INTO platform_settings").
-		WithArgs(SettingsSection, capture{&captured}, "a@b.io").
+		WithArgs(SettingsSection, capture{&captured}, "a@b.io", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	if err := store.Set(context.Background(),
@@ -184,7 +184,7 @@ func TestSettingsStore_SetSMTP_EmptyPasswordKeepsStored(t *testing.T) {
 
 	var captured []byte
 	mock.ExpectExec("INSERT INTO platform_settings").
-		WithArgs(SettingsSection, capture{&captured}, "a@b.io").
+		WithArgs(SettingsSection, capture{&captured}, "a@b.io", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	if err := store.Set(context.Background(), Settings{Host: "h"}, "a@b.io"); err != nil {

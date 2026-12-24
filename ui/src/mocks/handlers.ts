@@ -1,5 +1,7 @@
 import { isHeld } from "@/lib/heldCall";
 import { resourceLinkHandlers } from "./handlers/resourceLinks";
+import { moveMockFolder } from "./handlers/folderMoves";
+import type { FolderMoveRequest } from "@/api/resources/types";
 import type {
   APIRouteRule,
   AuditEvent,
@@ -63,6 +65,7 @@ import { bulkHandlers } from "./handlers/bulk";
 import { webhookHandlers } from "./handlers/webhooks";
 import { endpointHandlers } from "./handlers/endpoints";
 import { fileScannerHandlers } from "./handlers/fileScanner";
+import { mockUploadLimit, resourceSettingsHandlers } from "./handlers/resourceSettings";
 import { storageHandlers } from "./handlers/storage";
 import { tableReconcileHandlers } from "./handlers/tableReconcile";
 import { catalogScanHandlers } from "./handlers/catalogScan";
@@ -1536,9 +1539,9 @@ export const handlers = [
         "manage_asset",
       ],
       csrf_token: "mock-csrf-token",
-      // What this deployment accepts for a resource upload (#1628). The stock
-      // default, which is what a deployment that configures no ceiling has.
-      max_upload_bytes: 1073741824,
+      // What this deployment accepts for a resource upload (#1628), as Admin >
+      // Settings > Resources has it (#3572).
+      max_upload_bytes: mockUploadLimit(),
       embed_hosts: mockEmbedHosts,
       automations: true,
     }),
@@ -2213,7 +2216,9 @@ export const handlers = [
 
     let filtered = [...mockChangesets];
     if (entityUrn)
-      filtered = filtered.filter((c) => c.target_urn.includes(entityUrn));
+      filtered = filtered.filter((c) =>
+        [c.target_urn, ...c.targets.map((t) => t.target_urn)].some((u) => u.includes(entityUrn)),
+      );
     if (appliedBy)
       filtered = filtered.filter((c) => c.applied_by === appliedBy);
     if (rolledBack === "true")
@@ -3425,6 +3430,7 @@ export const handlers = [
     return HttpResponse.json({ hosts: body.hosts.map((h) => (h.startsWith("https://") ? h : `https://${h}`)), configured: mockEmbedHosts });
   }),
   ...fileScannerHandlers,
+  ...resourceSettingsHandlers,
   // Who an alert's recipients tell now (#2909), resolved as the server does.
   http.post(`${ADMIN_BASE}/settings/alert-recipients/resolve`, async ({ request }) => {
     const to = applyRouting({ people: [], personas: [], channels: [] }, await request.json());
@@ -4211,29 +4217,8 @@ export const handlers = [
   // redraws off the listing afterwards and an acknowledgement would leave the
   // folder still standing there.
   http.post("/api/v1/resources/folders/move", async ({ request }) => {
-    const body = (await request.json()) as { scope: string; scope_id?: string; from: string; to: string };
-    const inLibrary = mockResources.resources.filter(
-      (r) => r.scope === body.scope && (r.scope_id ?? "") === (body.scope_id ?? ""),
-    );
-    const beneath = inLibrary.filter(
-      (r) => r.path === body.from || r.path.startsWith(body.from + "/"),
-    );
-    const under = (p: string) => p === body.from || p.startsWith(body.from + "/");
-    const stored = mockResourceFolders.filter(
-      (f) => f.scope === body.scope && f.scope_id === (body.scope_id ?? "") && under(f.path),
-    );
-    if (beneath.length === 0 && stored.length === 0) {
-      return HttpResponse.json({ error: "no resources are filed under that folder" }, { status: 404 });
-    }
-    for (const f of stored) f.path = body.to + f.path.slice(body.from.length);
-    const moved = beneath.map((r) => {
-      const from_uri = r.uri;
-      const next = body.to + r.path.slice(body.from.length);
-      r.uri = r.uri.replace(`/${r.path}/${r.filename}`, `/${next}/${r.filename}`);
-      r.path = next;
-      return { id: r.id, path: r.path, uri: r.uri, from_uri };
-    });
-    return HttpResponse.json({ from: body.from, to: body.to, moved });
+    const { status, answer } = moveMockFolder((await request.json()) as FolderMoveRequest, mockResources.resources, mockResourceFolders);
+    return HttpResponse.json(answer, { status });
   }),
 
   // Content download: the preview pane, the Download button and the library's
@@ -4630,9 +4615,11 @@ export const handlers = [
     const url = new URL(request.url);
     const limit = Number(url.searchParams.get("limit")) || 50;
     const offset = Number(url.searchParams.get("offset")) || 0;
+    const kind = url.searchParams.get("kind");
+    const entries = mockConfigChangelog.filter((e) => !kind || e.kind === kind);
     return HttpResponse.json({
-      entries: mockConfigChangelog.slice(offset, offset + limit),
-      total: mockConfigChangelog.length,
+      entries: entries.slice(offset, offset + limit),
+      total: entries.length,
     });
   }),
 

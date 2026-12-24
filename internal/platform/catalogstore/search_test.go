@@ -13,7 +13,7 @@ import (
 
 var searchCols = []string{
 	"reference", "connection_kind", "connection_name", "path", "name", "dataset_type",
-	"description", "tags", "domain",
+	"description", "tags", "domain", "column_text",
 }
 
 func TestDatasetsByPath(t *testing.T) {
@@ -51,7 +51,7 @@ func TestSearchDatasets(t *testing.T) {
 		WithArgs(`order\_lines`, "trino", `{"pii"}`, 10, 5, "w", true, `{"trino/w"}`).
 		WillReturnRows(sqlmock.NewRows(searchCols).
 			AddRow("mcp:dataset:(trino,w,c.s.order_lines)", "trino", "w", "c.s.order_lines", "order_lines", "table",
-				"Lines", []byte(`["pii"]`), "Sales"))
+				"Lines", []byte(`["pii"]`), "Sales", "qty: Units ordered."))
 	got, err := s.SearchDatasets(ctx, catalog.DatasetQuery{
 		Text: "order_lines", ConnectionKind: "trino", Connection: "w", Tags: []string{"pii"}, Limit: 10, Offset: 5,
 		Scoped: true, Within: []string{"trino/w"},
@@ -61,7 +61,7 @@ func TestSearchDatasets(t *testing.T) {
 	assert.Equal(t, catalog.DatasetSummary{
 		Reference: "mcp:dataset:(trino,w,c.s.order_lines)", ConnectionKind: "trino", Connection: "w",
 		Path: "c.s.order_lines", Name: "order_lines", Type: catalog.DatasetTable,
-		Description: "Lines", Tags: []string{"pii"}, Domain: "Sales",
+		Description: "Lines", Tags: []string{"pii"}, Domain: "Sales", ColumnText: "qty: Units ordered.",
 	}, got[0])
 
 	mock.ExpectQuery("FROM catalog_entities").WithArgs("", "", `{}`, defaultSearchLimit, 0, "", false, `{}`).
@@ -88,12 +88,12 @@ func TestSearchDatasets(t *testing.T) {
 	require.Error(t, err)
 
 	mock.ExpectQuery("FROM catalog_entities").WillReturnRows(sqlmock.NewRows(searchCols).
-		AddRow("r", "trino", "w", "p", "n", "table", "", []byte(`not json`), ""))
+		AddRow("r", "trino", "w", "p", "n", "table", "", []byte(`not json`), "", ""))
 	_, err = s.SearchDatasets(ctx, catalog.DatasetQuery{})
 	require.Error(t, err)
 
 	mock.ExpectQuery("FROM catalog_entities").WillReturnRows(sqlmock.NewRows(searchCols).
-		AddRow("r", "trino", "w", "p", "n", "table", "", []byte(`[]`), "").RowError(0, errDB))
+		AddRow("r", "trino", "w", "p", "n", "table", "", []byte(`[]`), "", "").RowError(0, errDB))
 	_, err = s.SearchDatasets(ctx, catalog.DatasetQuery{})
 	require.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())

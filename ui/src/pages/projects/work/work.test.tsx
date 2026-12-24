@@ -29,7 +29,7 @@ const VIEW: ProjectView = {
   items: {},
 };
 
-const counts = { total: 3, open: 2, closed: 1, closed_lately: 1, late: 0, blocked: 0, doing: 1 };
+const counts = { total: 3, open: 2, closed: 1, closed_lately: 1, late: 0, blocked: 0 };
 const epic = (id: string, title: string, perpetual: boolean): Epic => ({
   id,
   reference: `WEB-${id.length}`,
@@ -73,12 +73,12 @@ const item = (n: number, title: string, state: WorkItem["state"], more: Partial<
 
 const ITEMS = [
   item(14, "Rate the visit, 1 to 5", "todo", { assignee: "sam@example.com" }),
-  item(12, "Texted link opens the receipt", "doing", { assignee: "jordan@example.com" }),
+  item(12, "Texted link opens the receipt", "backlog", { assignee: "jordan@example.com" }),
   item(11, "Send survey texts in batches", "blocked", { blocked_reason: "Waiting on the SMS provider" }),
   item(8, "Receipt page on phone", "closed", { outcome: "done" }),
 ];
 
-const board = (more: Partial<Board> = {}): Board => ({ project: "prj_web", key: "WEB", can_write: true, epics: EPICS, items: ITEMS, poll_seconds: 15, closed_hidden: 0, hidden: 0, ...more });
+const board = (more: Partial<Board> = {}): Board => ({ project: "prj_web", key: "WEB", can_write: true, can_archive: false, epics: EPICS, items: ITEMS, poll_seconds: 15, closed_hidden: 0, hidden: 0, ...more });
 
 interface Sent {
   method: string;
@@ -133,13 +133,13 @@ describe("the Work tab's rules", () => {
     const cols = columns(ITEMS);
     expect(cols.todo.map((i) => i.reference)).toEqual(["WEB-14"]);
     expect(cols.closed.map((i) => i.reference)).toEqual(["WEB-8"]);
-    expect([asks("todo"), asks("doing"), asks("blocked"), asks("closed")]).toEqual([null, null, "reason", "outcome"]);
+    expect([asks("todo"), asks("backlog"), asks("blocked"), asks("closed")]).toEqual([null, null, "reason", "outcome"]);
   });
 
   it("moves a picked-up card one column at a time, never past the board's edge", () => {
     const cols = columns(ITEMS);
-    expect(keyboardStep(cols, { state: "todo", index: 0 }, "ArrowRight")).toEqual({ state: "doing", index: 1 });
-    expect(keyboardStep(cols, { state: "todo", index: 0 }, "ArrowLeft")).toEqual({ state: "backlog", index: 0 });
+    expect(keyboardStep(cols, { state: "todo", index: 0 }, "ArrowRight")).toEqual({ state: "blocked", index: 1 });
+    expect(keyboardStep(cols, { state: "todo", index: 0 }, "ArrowLeft")).toEqual({ state: "backlog", index: 1 });
     expect(keyboardStep(cols, { state: "backlog", index: 0 }, "ArrowLeft")).toBeNull();
     expect(keyboardStep(cols, { state: "closed", index: 0 }, "ArrowRight")).toBeNull();
     expect(keyboardStep(cols, { state: "todo", index: 0 }, "a")).toBeNull();
@@ -164,7 +164,7 @@ describe("the Work tab's rules", () => {
   });
 
   it("names a history entry in words, an epic by its title", () => {
-    expect(changeText({ action: "work_state", actor: "a", agent: false, from: "todo", to: "doing", at: "" })).toBe("moved it from Todo to Doing");
+    expect(changeText({ action: "work_state", actor: "a", agent: false, from: "todo", to: "doing", at: "" })).toBe("moved it from To Do to Doing");
     expect(changeText({ action: "work_moved", actor: "a", agent: false, from: "ep_ongoing", to: "ep_launch", at: "" }, EPICS)).toBe("moved it from Ongoing work to Survey launch");
     expect(changeText({ action: "work_assigned", actor: "a", agent: false, from: "", to: "sam@example.com", at: "" })).toBe("changed the assignee from none to sam@example.com");
   });
@@ -182,35 +182,36 @@ describe("the Work tab's rules", () => {
 });
 
 describe("the board", () => {
-  it("shows a Member five columns of cards with what each waits on or how it ended", async () => {
+  it("shows a Member four columns of cards with what each waits on or how it ended", async () => {
     serve(board());
     renderTab();
     expect(await screen.findAllByText("Rate the visit, 1 to 5")).not.toHaveLength(0);
-    expect(within(column("Todo")).getByText("WEB-14")).toBeTruthy();
+    expect(within(column("To Do")).getByText("WEB-14")).toBeTruthy();
     expect(within(column("Blocked")).getByText("Waiting on the SMS provider")).toBeTruthy();
     expect(within(column("Closed")).getByText("Done")).toBeTruthy();
     expect(within(column("Closed")).getByText("Last 14 days")).toBeTruthy();
     expect(screen.getByRole("button", { name: /New work item/ })).toBeTruthy();
     expect(screen.queryByText(/You are a Viewer/)).toBeNull();
+    expect(screen.queryByText("Doing")).toBeNull();
   });
 
   it("moves a card from its menu and sends the new state", async () => {
     const sent = serve(board());
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    openMenu("WEB-14", column("Todo"));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /^Doing/ }));
+    openMenu("WEB-14", column("To Do"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Backlog/ }));
     await waitFor(() => expect(sent.some((r) => r.method === "PATCH")).toBe(true));
     const patch = sent.find((r) => r.method === "PATCH")!;
     expect(patch.path).toBe("/projects/prj_web/work/kp_14");
-    expect(patch.body).toEqual({ state: "doing", base_version: 3 });
+    expect(patch.body).toEqual({ state: "backlog", base_version: 3 });
   });
 
   it("asks for a reason before Blocked, and sends it", async () => {
     const sent = serve(board());
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    openMenu("WEB-14", column("Todo"));
+    openMenu("WEB-14", column("To Do"));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Blocked/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move WEB-14 to Blocked" });
     const move = within(dialog).getByRole("button", { name: "Move to Blocked" }) as HTMLButtonElement;
@@ -225,7 +226,7 @@ describe("the board", () => {
     const sent = serve(board());
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    openMenu("WEB-14", column("Todo"));
+    openMenu("WEB-14", column("To Do"));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Blocked/ }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("option", { name: /WEB-12/ }));
@@ -237,7 +238,7 @@ describe("the board", () => {
     const sent = serve(board());
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    openMenu("WEB-14", column("Todo"));
+    openMenu("WEB-14", column("To Do"));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Closed/ }));
     const dialog = await screen.findByRole("dialog", { name: "Close WEB-14" });
     fireEvent.click(within(dialog).getByRole("radio", { name: /^Dropped/ }));
@@ -251,38 +252,38 @@ describe("the board", () => {
     serve(board(), (_path, method) => (method === "PATCH" ? ok({ detail: "You are a Viewer of Acme website: you can read its work and join discussions" }, 403) : undefined));
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    openMenu("WEB-14", column("Todo"));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /^Doing/ }));
+    openMenu("WEB-14", column("To Do"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Backlog/ }));
     expect(await screen.findByText("WEB-14 was not moved")).toBeTruthy();
     expect(screen.getByText(/You are a Viewer of this project now/)).toBeTruthy();
-    expect(within(column("Todo")).getByText("WEB-14")).toBeTruthy();
-    expect(within(column("Doing")).queryByText("WEB-14")).toBeNull();
+    expect(within(column("To Do")).getByText("WEB-14")).toBeTruthy();
+    expect(within(column("Backlog")).queryByText("WEB-14")).toBeNull();
   });
 
   it("moves a card with the keyboard: Space, an arrow, Space", async () => {
     const sent = serve(board());
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    const title = within(column("Todo")).getByRole("button", { name: "Rate the visit, 1 to 5" });
+    const title = within(column("To Do")).getByRole("button", { name: "Rate the visit, 1 to 5" });
     fireEvent.keyDown(title, { key: " " });
-    expect(screen.getByText("WEB-14 picked up in Todo.")).toBeTruthy();
-    fireEvent.keyDown(title, { key: "ArrowRight" });
-    expect(screen.getByText("WEB-14 moved to Doing, position 2 of 2.")).toBeTruthy();
-    const moved = within(column("Doing")).getByRole("button", { name: "Rate the visit, 1 to 5" });
+    expect(screen.getByText("WEB-14 picked up in To Do.")).toBeTruthy();
+    fireEvent.keyDown(title, { key: "ArrowLeft" });
+    expect(screen.getByText("WEB-14 moved to Backlog, position 2 of 2.")).toBeTruthy();
+    const moved = within(column("Backlog")).getByRole("button", { name: "Rate the visit, 1 to 5" });
     fireEvent.keyDown(moved, { key: " " });
-    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ state: "doing", after: "WEB-12", base_version: 3 }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ state: "backlog", after: "WEB-12", base_version: 3 }));
   });
 
   it("puts a picked-up card back on Escape", async () => {
     const sent = serve(board());
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    const title = within(column("Todo")).getByRole("button", { name: "Rate the visit, 1 to 5" });
+    const title = within(column("To Do")).getByRole("button", { name: "Rate the visit, 1 to 5" });
     fireEvent.keyDown(title, { key: " " });
-    fireEvent.keyDown(title, { key: "ArrowRight" });
-    fireEvent.keyDown(within(column("Doing")).getByRole("button", { name: "Rate the visit, 1 to 5" }), { key: "Escape" });
-    expect(screen.getByText("WEB-14 put back in Todo.")).toBeTruthy();
-    expect(within(column("Todo")).getByText("WEB-14")).toBeTruthy();
+    fireEvent.keyDown(title, { key: "ArrowLeft" });
+    fireEvent.keyDown(within(column("Backlog")).getByRole("button", { name: "Rate the visit, 1 to 5" }), { key: "Escape" });
+    expect(screen.getByText("WEB-14 put back in To Do.")).toBeTruthy();
+    expect(within(column("To Do")).getByText("WEB-14")).toBeTruthy();
     expect(sent.some((r) => r.method === "PATCH")).toBe(false);
   });
 
@@ -291,17 +292,17 @@ describe("the board", () => {
     renderTab();
     expect(await screen.findByText("You are a Viewer: you can read work items and join their discussions.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /New work item/ })).toBeNull();
-    fireEvent.keyDown(within(column("Todo")).getByRole("button", { name: "Rate the visit, 1 to 5" }), { key: " " });
+    fireEvent.keyDown(within(column("To Do")).getByRole("button", { name: "Rate the visit, 1 to 5" }), { key: " " });
     expect(screen.queryByText(/picked up/)).toBeNull();
-    openMenu("WEB-14", column("Todo"));
+    openMenu("WEB-14", column("To Do"));
     expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: /^Doing/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Backlog/ })).toBeNull();
   });
 
   it("says so when a project has no work yet, and offers to add some", async () => {
     serve(board({ items: [] }));
     renderTab();
-    expect(await screen.findByText("No work items yet")).toBeTruthy();
+    expect(await screen.findByText("No work items on the board")).toBeTruthy();
     expect(screen.getByText(/New items go into Ongoing work/)).toBeTruthy();
   });
 
@@ -395,7 +396,7 @@ describe("a work item's page", () => {
     renderPage("WEB-14");
     expect(await screen.findByText("Ask for a rating after the sale.")).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Properties" })).toBeTruthy();
-    expect(screen.getByText(/moved it from Backlog to Todo/)).toBeTruthy();
+    expect(screen.getByText(/moved it from Backlog to To Do/)).toBeTruthy();
     expect(screen.getByText(/an agent for them/)).toBeTruthy();
   });
 
@@ -443,8 +444,8 @@ describe("My work", () => {
   const mine = (groups: MyWork["groups"]): MyWork => ({ count: groups.reduce((n, g) => n + g.items.length, 0), late: groups[0]?.items.length ?? 0, due: groups[0]?.items.length ?? 0, groups });
 
   it("lists the reader's work across projects, late first", async () => {
-    const other = { ...item(3, "Fix the export", "doing"), project: "prj_ops", project_name: "Ops", epic_title: "Ongoing work" };
-    serve(board(), (path) => (path === "/my-work" ? ok(mine([{ key: "late", label: "Late", items: [ITEMS[1]!] }, { key: "rest", label: "Everything else", items: [other] }])) : undefined));
+    const other = { ...item(3, "Fix the export", "todo"), project: "prj_ops", project_name: "Ops", epic_title: "Ongoing work" };
+    serve(board(), (path) => (path === "/my-work" ? ok(mine([{ key: "late", label: "Late", items: [ITEMS[1]!] }, { key: "todo", label: "To Do", items: [other] }])) : undefined));
     renderWithQuery(<MyWorkPage onNavigate={nav} />);
     const late = await screen.findByRole("region", { name: "Late" });
     expect(within(late).getByText("Texted link opens the receipt")).toBeTruthy();
@@ -456,10 +457,10 @@ describe("My work", () => {
 
   it("changes a state in the item's own project", async () => {
     const other = { ...item(3, "Fix the export", "todo"), project: "prj_ops" };
-    const sent = serve(board(), (path) => (path === "/my-work" ? ok(mine([{ key: "rest", label: "Everything else", items: [other] }])) : undefined));
+    const sent = serve(board(), (path) => (path === "/my-work" ? ok(mine([{ key: "todo", label: "To Do", items: [other] }])) : undefined));
     renderWithQuery(<MyWorkPage onNavigate={nav} />);
-    fireEvent.change(await screen.findByRole("combobox", { name: "State of WEB-3" }), { target: { value: "doing" } });
-    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")).toMatchObject({ path: "/projects/prj_ops/work/kp_3", body: { state: "doing" } }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "State of WEB-3" }), { target: { value: "backlog" } });
+    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")).toMatchObject({ path: "/projects/prj_ops/work/kp_3", body: { state: "backlog" } }));
   });
 
   it("says when nothing is assigned", async () => {
@@ -476,7 +477,7 @@ describe("My work", () => {
 });
 
 describe("order, versions and what the board leaves out", () => {
-  const two = [item(14, "Rate the visit, 1 to 5", "todo", { rank: 2 }), item(15, "Pick the stores", "todo", { rank: 1 }), item(12, "Texted link opens the receipt", "doing")];
+  const two = [item(14, "Rate the visit, 1 to 5", "todo", { rank: 2 }), item(15, "Pick the stores", "todo", { rank: 1 }), item(12, "Texted link opens the receipt", "backlog")];
 
   it("orders each column by rank, and places a card before the next one or after the last", () => {
     const cols = columns(two);
@@ -493,11 +494,11 @@ describe("order, versions and what the board leaves out", () => {
     const sent = serve(board({ items: two }));
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    const title = within(column("Todo")).getByRole("button", { name: "Rate the visit, 1 to 5" });
+    const title = within(column("To Do")).getByRole("button", { name: "Rate the visit, 1 to 5" });
     fireEvent.keyDown(title, { key: " " });
     fireEvent.keyDown(title, { key: "ArrowUp" });
-    expect(screen.getByText("WEB-14 moved to Todo, position 1 of 2.")).toBeTruthy();
-    fireEvent.keyDown(within(column("Todo")).getByRole("button", { name: "Rate the visit, 1 to 5" }), { key: " " });
+    expect(screen.getByText("WEB-14 moved to To Do, position 1 of 2.")).toBeTruthy();
+    fireEvent.keyDown(within(column("To Do")).getByRole("button", { name: "Rate the visit, 1 to 5" }), { key: " " });
     await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ before: "WEB-15", base_version: 3 }));
   });
 
@@ -505,23 +506,23 @@ describe("order, versions and what the board leaves out", () => {
     const sent = serve(board({ items: two }));
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
-    const target = within(column("Doing")).getByRole("article", { name: /WEB-12/ });
+    const target = within(column("Backlog")).getByRole("article", { name: /WEB-12/ });
     fireEvent.drop(target, { dataTransfer: { getData: () => "kp_14" } });
-    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ state: "doing", before: "WEB-12", base_version: 3 }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ state: "backlog", before: "WEB-12", base_version: 3 }));
   });
 
   it("says who changed a card since the board was read, puts it back and reads the board again", async () => {
-    const detail = "It changed since you opened the board: priya@example.com moved it to Doing.";
+    const detail = "It changed since you opened the board: priya@example.com moved it to Blocked.";
     const sent = serve(board(), (_path, method) => (method === "PATCH" ? ok({ detail }, 409) : undefined));
     renderTab();
     await screen.findAllByText("Rate the visit, 1 to 5");
     const reads = () => sent.filter((r) => r.method === "GET" && r.path.startsWith("/projects/prj_web/work")).length;
     const before = reads();
-    openMenu("WEB-14", column("Todo"));
+    openMenu("WEB-14", column("To Do"));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Backlog/ }));
     expect(await screen.findByText(detail)).toBeTruthy();
     expect(screen.getByText("WEB-14 was not moved")).toBeTruthy();
-    expect(within(column("Todo")).getByText("WEB-14")).toBeTruthy();
+    expect(within(column("To Do")).getByText("WEB-14")).toBeTruthy();
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 

@@ -93,7 +93,7 @@ A binding holds:
 | `checked_methods` | every method | On a `bot_check` endpoint, the methods the check applies to; HEAD is checked where GET is |
 | `timeout_seconds` | 10 (at most 60) | How long one request may run |
 | `max_memory_bytes` | 64 MiB | The memory one request may hold, measured as a run's is |
-| `max_body_bytes` | 1 MiB (at most 10 MiB) | The largest request body |
+| `max_body_bytes` | 1 MiB (at most 64 MiB, #3572) | The largest request body |
 | `allowed_origins` | none | Browser origins a cross-origin request may come from |
 | `rate_limit` | 600 | The endpoint's requests a minute on each replica |
 | `caller_rate_limit` | 120 | One authenticated caller's requests a minute on each replica |
@@ -676,12 +676,12 @@ resource:
 | Key | Meaning |
 |---|---|
 | `max_files` | How many files the field takes, 1 (the default) to 20 |
-| `max_bytes` | The most each file may hold, 10 MiB unless it says otherwise, and at most `resources.managed.max_upload_bytes`; a spec naming more is not shown (500) |
+| `max_bytes` | The most each file may hold, 10 MiB unless it says otherwise, and at most the deployment's upload limit (**Admin > Settings > Resources**): where the spec names more, the form shows and holds each file to the limit in force (#3572) |
 | `accept` | The content types it takes, such as `image/png` or the family `image/*`; none takes any type. A file's type is judged from its bytes, never from its name or the type the browser sends |
 | `scan` | `True` has each file checked by the deployment's [file scanner](../server/file-scanning.md) before `form_submit` runs (#3032). An infected file, or one the scanner gives no verdict on, is the field's 422 error, nothing is saved, and the refusal is in the form's history. With no scanner set, files are taken unscanned |
 
 A submission with files is `multipart/form-data`, and the whole of it is held
-to the binding's `max_body_bytes` (at most 10 MiB): raise it for a form that
+to the binding's `max_body_bytes` (at most 64 MiB): raise it for a form that
 takes large files. Each file is checked with the spec, so a file past
 `max_bytes`, of a type the field does not take, one more than `max_files`, or
 with an extension managed resources refuse is the field's 422 error, and

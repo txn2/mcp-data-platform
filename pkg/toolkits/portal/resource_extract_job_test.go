@@ -70,7 +70,7 @@ func manyMembers(n int) []ExtractedMember {
 	out := make([]ExtractedMember, 0, n)
 	for i := range n {
 		m := landed(fmt.Sprintf("photos/IMG_%04d.jpg", i), fmt.Sprintf("mcp://user/u/media/img_%04d.jpg", i), 1, i%2 == 0)
-		m.Filename = fmt.Sprintf("IMG_%04d.jpg", i)
+		m.Path, m.Filename = "media/photos", fmt.Sprintf("IMG_%04d.jpg", i)
 		if i%3 == 0 {
 			m.Filename = fmt.Sprintf("img_%04d.jpg", i)
 		}

@@ -5,7 +5,7 @@ import {
   type InfiniteResult,
 } from "@/api/portal/hooks/infinite";
 import { apiFetch, apiFetchRaw } from "../client";
-import type { ConfigChangelogEntry, ConfigChangelogListResponse } from "../types";
+import type { ChangelogKind, ConfigChangelogEntry, ConfigChangelogListResponse } from "../types";
 
 // ---------------------------------------------------------------------------
 // API Keys
@@ -115,14 +115,15 @@ const changelogKey = (e: ConfigChangelogEntry): string => String(e.id);
 // back through the full config-change history, not just the most-recent window.
 // The endpoint returns a `{entries,total}` envelope, adapted to the shared
 // PaginatedResponse shape here.
-export function useInfiniteConfigChangelog(): InfiniteResult<ConfigChangelogEntry> {
+// kind narrows it to one kind of entry; empty is every kind.
+export function useInfiniteConfigChangelog(kind: ChangelogKind | "" = ""): InfiniteResult<ConfigChangelogEntry> {
   return useOffsetInfiniteQuery<ConfigChangelogEntry>({
-    queryKey: ["config", "changelog", "infinite"],
+    queryKey: ["config", "changelog", "infinite", kind],
     pageSize: CHANGELOG_PAGE_SIZE,
     keyOf: changelogKey,
     fetchPage: (offset, limit) =>
       apiFetch<ConfigChangelogListResponse>(
-        `/config/changelog?limit=${limit}&offset=${offset}`,
+        `/config/changelog?limit=${limit}&offset=${offset}${kind && `&kind=${kind}`}`,
       ).then((r) => toPaginated(r.entries, r.total, limit, offset)),
   });
 }

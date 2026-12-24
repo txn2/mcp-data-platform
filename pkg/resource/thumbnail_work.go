@@ -55,7 +55,7 @@ func (goneError) Unwrap() error { return ErrNoSuchResource }
 // Scope is not part of it -- the renderer is the platform, drawing every
 // library's files, not a person reading one.
 func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (query string, args []any) {
-	query = `
+	query = dueTypes() + `
 		UPDATE resources SET thumbnail_claimed_until = now() + make_interval(secs => $1),
 		       thumbnail_due_at = now() + make_interval(secs => $1),
 		       thumbnail_attempts = thumbnail_attempts + 1
@@ -63,8 +63,7 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (query st
 			SELECT id FROM resources
 			WHERE thumbnail_due_at <= now()
 			  AND (thumbnail_claimed_until IS NULL OR thumbnail_claimed_until < now())
-			  AND ` + dueTypeWhere("$2") + `
-			  AND ` + thumbnailOwedWhere(owedParams{capturable: "$2", large: "$3", renderer: "$4", themeable: "$5", shadows: "$7"}) + `
+			  AND ` + thumbnailOwedWhere(owedParams{capturable: "$2", large: "$3", renderer: "$4", themeable: "$5", shadows: "$7"}, thumbdue.TypeIs) + `
 			ORDER BY thumbnail_due_at DESC
 			LIMIT $6
 			FOR UPDATE SKIP LOCKED
@@ -86,12 +85,13 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (query st
 // limit due resources the rule says are owed nothing leave the due set. A row
 // another statement holds is skipped, and read on the next pass.
 func buildThumbnailClear(renderer, limit int) (query string, args []any) {
-	query = `
+	query = dueTypes() + `
 		UPDATE resources SET thumbnail_due_at = NULL
 		WHERE id IN (
 			SELECT id FROM resources
 			WHERE thumbnail_due_at <= now()
-			  AND NOT COALESCE((` + thumbnailOwedWhere(owedParams{capturable: "$1", large: "$2", renderer: "$3", themeable: "$4", shadows: "$5"}) + `), FALSE)
+			  AND ` + thumbdue.TypeKnown(typeColumn) + `
+			  AND NOT COALESCE((` + thumbnailOwedWhere(countedParams, thumbdue.TypeIs) + `), FALSE)
 			ORDER BY thumbnail_due_at
 			LIMIT $6
 			FOR UPDATE SKIP LOCKED
@@ -114,8 +114,7 @@ func owedArgs(renderer int) []any {
 // thumbnailRule is the fingerprint of the owed rule as it stands, which a
 // sweep is recorded under.
 func thumbnailRule(renderer int) string {
-	return thumbdue.Rule(thumbnailOwedWhere(owedParams{capturable: "$1", large: "$2", renderer: "$3", themeable: "$4", shadows: "$5"}),
-		owedArgs(renderer)...)
+	return thumbdue.Rule(thumbnailOwedWhere(countedParams, thumbtypes.TypeILike), owedArgs(renderer)...)
 }
 
 // owedParams names the placeholder each value of the owed predicate is bound
@@ -124,18 +123,22 @@ type owedParams struct {
 	capturable, large, renderer, themeable, shadows string
 }
 
-// dueTypeWhere keeps the due files of a type some family draws, before the owed
-// rule asks the rest. It is not part of that rule, whose text a sweep is
-// recorded under: it changes how fast the rule is answered and not its answer.
-func dueTypeWhere(capturable string) string {
-	return thumbtypes.DueTypeExpr("resources", "mime_type", capturable)
-}
+// countedParams numbers the predicate as owedArgs binds it.
+var countedParams = owedParams{capturable: "$1", large: "$2", renderer: "$3", themeable: "$4", shadows: "$5"}
+
+// typeColumn is the column a file's type is in.
+const typeColumn = "mime_type"
+
+// dueTypes opens a statement that tests a due file's type.
+func dueTypes() string { return thumbdue.Resources.DueTypes(typeColumn) }
 
 // thumbnailOwedWhere is when a resource is owed a tile, whoever holds it: the
-// claim's predicate, without the lease.
-func thumbnailOwedWhere(p owedParams) string {
-	return `mime_type ILIKE ANY(` + p.capturable + `)
-			  AND ` + thumbtypes.SourceLimitExpr("size_bytes", "mime_type", p.large) + `
+// claim's predicate, without the lease. A sweep is recorded under its text with
+// thumbtypes.TypeILike, so a statement that tests the type another way (is) does
+// not read as a changed rule.
+func thumbnailOwedWhere(p owedParams, is thumbtypes.TypeTest) string {
+	return is(typeColumn, p.capturable) + `
+			  AND ` + thumbtypes.SourceLimitWhen("size_bytes", is(typeColumn, p.large)) + `
 			  AND (thumbnail_failed_at IS NULL OR thumbnail_failed_at < updated_at)
 			  AND (
 			        thumbnail_s3_key = ''
@@ -143,8 +146,8 @@ func thumbnailOwedWhere(p owedParams) string {
 			     OR thumbnail_captured_at < updated_at
 			     OR thumbnail_renderer < ` + p.renderer + `
 			     OR (
-			          mime_type ILIKE ANY(` + p.themeable + `)
-			          AND NOT (mime_type ILIKE ANY(` + p.shadows + `))
+			          ` + is(typeColumn, p.themeable) + `
+			          AND NOT (` + is(typeColumn, p.shadows) + `)
 			          AND (
 			                thumbnail_dark_s3_key = ''
 			             OR thumbnail_dark_captured_at IS NULL
@@ -158,13 +161,12 @@ func thumbnailOwedWhere(p owedParams) string {
 // whether a replica holds the lease (#1897), with the claim's own predicate.
 // Only due rows are counted: a row owed a tile is due until it is drawn.
 func buildThumbnailBacklog(renderer int) (query string, args []any) {
-	query = `SELECT
+	query = dueTypes() + `SELECT
 		COUNT(*) FILTER (WHERE thumbnail_claimed_until IS NULL OR thumbnail_claimed_until < now()),
 		COUNT(*) FILTER (WHERE thumbnail_claimed_until >= now())
 		FROM resources
 		WHERE thumbnail_due_at IS NOT NULL
-		  AND ` + dueTypeWhere("$1") + `
-		  AND ` + thumbnailOwedWhere(owedParams{capturable: "$1", large: "$2", renderer: "$3", themeable: "$4", shadows: "$5"})
+		  AND ` + thumbnailOwedWhere(countedParams, thumbdue.TypeIs)
 	return query, owedArgs(renderer)
 }
 

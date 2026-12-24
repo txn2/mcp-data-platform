@@ -74,7 +74,7 @@ func TestStoreGetAndSet(t *testing.T) {
 
 	in := Settings{ScanInterval: "3h", Exclusions: []Exclusion{}, UpdatedBy: "ignored"}
 	mock.ExpectExec("INSERT INTO platform_settings").
-		WithArgs(SettingsSection, []byte(`{"scan_interval":"3h","exclusions":[]}`), "ben").
+		WithArgs(SettingsSection, []byte(`{"scan_interval":"3h","exclusions":[]}`), "ben", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Set(ctx, in, "ben"))
 

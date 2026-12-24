@@ -502,7 +502,8 @@ at most `max_attachment_bytes` is saved as a resource, in the same folder and
 under the same name it has in a message read whole. One that is larger, or that
 does not fit in what is left of `max_total_bytes`, is listed in `attachments`
 with its name, its size and a `skipped` reason naming the setting, and the ones
-after it are still read. A text that was cut says so in `body_skipped`. At most
+after it are still read. An attachment over the deployment's upload limit
+(**Admin > Settings > Resources**) is listed the same way (#3572). A text that was cut says so in `body_skipped`. At most
 500 parts of one message are read; the attachments past them are listed.
 
 The limits are on what arrives, not on what the server says a part's size is: a

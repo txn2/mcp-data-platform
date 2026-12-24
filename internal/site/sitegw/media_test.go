@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,9 @@ type fakeMedia struct {
 	mountErr  error
 	findErr   error
 	mountRead int
+	// original is the name a file was given, by tail; finds counts the lookups.
+	original map[string]string
+	finds    atomic.Int64
 	// from and until are when every file is served.
 	from, until time.Time
 }
@@ -36,6 +40,7 @@ func (f *fakeMedia) Mounts(context.Context, string, string) ([]site.Mount, error
 }
 
 func (f *fakeMedia) Find(_ context.Context, m site.Mount, rel string) (*MediaFile, error) {
+	f.finds.Add(1)
 	if f.findErr != nil {
 		return nil, f.findErr
 	}
@@ -44,7 +49,7 @@ func (f *fakeMedia) Find(_ context.Context, m site.Mount, rel string) (*MediaFil
 		return nil, nil //nolint:nilnil // no file at that path
 	}
 	return &MediaFile{
-		From: f.from, Until: f.until,
+		From: f.from, Until: f.until, Original: f.original[m.Folder+"/"+rel],
 		Name: rel, ContentType: ct, ModTime: time.Unix(1700000000, 0),
 		Object: blobserve.Object{Store: f.objects, Bucket: mediaBucket, Key: "resources/global/" + m.Folder + "/" + rel},
 	}, nil

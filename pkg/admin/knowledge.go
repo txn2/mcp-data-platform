@@ -23,6 +23,7 @@ type KnowledgeHandler struct {
 	catalog        catalog.Store
 	pageReverter   knowledge.PageReverter
 	instructions   knowledge.InstructionsStore
+	transactions   knowledge.Transactions
 	observer       *insightobs.Observer
 }
 
@@ -50,6 +51,13 @@ func NewKnowledgeHandler(
 		instructions:   instructions,
 		observer:       insightobs.New(queryProvider),
 	}
+}
+
+// WithTransactions sets what a changeset of several places is rolled back in
+// (#3573) and returns the handler. Without it that rollback is refused.
+func (h *KnowledgeHandler) WithTransactions(run knowledge.Transactions) *KnowledgeHandler {
+	h.transactions = run
+	return h
 }
 
 // insightView is an insight as the review path sees it: the stored record and,
@@ -390,7 +398,7 @@ func (h *KnowledgeHandler) RollbackChangeset(w http.ResponseWriter, r *http.Requ
 
 	deps := knowledge.RollbackDeps{
 		Catalog: h.catalog, Changesets: h.changesetStore, Insights: h.insightStore,
-		Pages: h.pageReverter, Instructions: h.instructions,
+		Pages: h.pageReverter, Instructions: h.instructions, Transactions: h.transactions,
 	}
 	result, err := knowledge.RevertChangeset(r.Context(), deps, cs, rolledBackBy)
 	if err != nil {
@@ -407,7 +415,10 @@ func writeRollbackError(w http.ResponseWriter, err error) {
 	var conflict *knowledge.RollbackConflictError
 	var pageEdited *knowledge.PageEditedError
 	var instructionsEdited *knowledge.InstructionsEditedError
+	var places *knowledge.PlacesChangedError
 	switch {
+	case errors.As(err, &places) && places.OfNewerWrites():
+		writeError(w, http.StatusConflict, places.Error())
 	case errors.Is(err, knowledge.ErrChangesetAlreadyRolledBack):
 		writeError(w, http.StatusConflict, "changeset already rolled back")
 	// A changeset written to DataHub before the catalog replaced it has no

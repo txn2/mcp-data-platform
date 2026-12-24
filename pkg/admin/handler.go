@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/brandingapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/changelogapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -126,7 +127,7 @@ type ConfigStore interface {
 	Set(ctx context.Context, key, value, author string) error
 	Delete(ctx context.Context, key, author string) error
 	List(ctx context.Context) ([]configstore.Entry, error)
-	Changelog(ctx context.Context, limit, offset int) ([]configstore.ChangelogEntry, int, error)
+	Changelog(ctx context.Context, q configstore.ChangelogQuery) ([]configstore.ChangelogEntry, int, error)
 	Mode() string
 }
 
@@ -631,7 +632,7 @@ func (h *Handler) registerConfigRoutes() {
 	if h.isMutable() {
 		h.mux.HandleFunc("PUT /api/v1/admin/config/entries/{key}", h.setConfigEntry)
 		h.mux.HandleFunc("DELETE /api/v1/admin/config/entries/{key}", h.deleteConfigEntry)
-		h.mux.HandleFunc("GET /api/v1/admin/config/changelog", h.getConfigChangelog)
+		changelogapi.Register(h.mux, h.deps.ConfigStore)
 	}
 }
 

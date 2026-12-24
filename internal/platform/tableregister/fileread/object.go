@@ -161,8 +161,8 @@ func (s *sink) Write(b []byte) (int, error) {
 // take more to convert than a conversion reads.
 func TooLargeParquet(limit int64) error {
 	return refusef("the file stores unsigned integers, so a table over it reads a converted copy, and it is more "+
-		"than the %d MB a conversion reads (resources.managed.max_upload_bytes); store them as signed integers, "+
-		"split the file, or ask an administrator to raise the limit", limit>>20)
+		"than the %d MB a conversion reads (the upload limit); store them as signed integers, "+
+		"split the file, or ask an administrator to raise the limit in Admin > Settings > Resources", limit>>20)
 }
 
 // Head reads the first record of the CSV at headKey, without reading the rest:
@@ -225,7 +225,7 @@ func (r *reporting) Read(p []byte) (int, error) {
 // TooLarge is the refusal of a file holding more CSV than a conversion reads.
 func TooLarge(limit int64) error {
 	return refusef("the file holds more than the %d MB of CSV a conversion reads "+
-		"(resources.managed.max_upload_bytes); split it, or ask an administrator to raise the limit", limit>>20)
+		"(the upload limit); split it, or ask an administrator to raise the limit in Admin > Settings > Resources", limit>>20)
 }
 
 // streamError names the bound and compression the file does not have.

@@ -331,9 +331,23 @@ func (p *Provider) SearchTables(ctx context.Context, filter semantic.SearchFilte
 		out = append(out, semantic.TableSearchResult{
 			URN: d.Reference, Name: d.Path, Platform: d.ConnectionKind,
 			Description: p.sanitizer.SanitizeDescription(d.Description), Tags: p.sanitizer.SanitizeTags(d.Tags), Domain: p.domainName(ctx, d.Domain, domains),
+			ColumnText: p.columnText(d.ColumnText),
 		})
 	}
 	return out, nil
+}
+
+// columnText is a dataset's column descriptions, each held to what a
+// description is.
+func (p *Provider) columnText(text string) string {
+	if text == "" {
+		return ""
+	}
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = p.sanitizer.SanitizeDescription(lines[i])
+	}
+	return strings.Join(lines, "\n")
 }
 
 // GetCuratedQueryCount counts a dataset's curated queries. A dataset the

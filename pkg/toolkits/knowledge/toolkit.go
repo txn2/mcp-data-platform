@@ -58,6 +58,11 @@ type applyKnowledgeInput struct {
 	InsightIDs []string      `json:"insight_ids,omitempty"`
 	Changes    []ApplyChange `json:"changes,omitempty"`
 	Confirm    bool          `json:"confirm,omitempty"`
+	// Targets is a list of places one apply writes together (#3573), and
+	// Confirmation the word its confirmation answered, which confirms exactly
+	// the list shown.
+	Targets      []applyTargetInput `json:"targets,omitempty"`
+	Confirmation string             `json:"confirmation,omitempty"`
 	// Sink selects the apply target: "" / "catalog" (default) writes curation
 	// to the platform catalog; "knowledge_page" promotes a capture to a
 	// canonical knowledge page.
@@ -112,6 +117,9 @@ type Toolkit struct {
 	applyEnabled        bool
 	requireConfirmation bool
 	changesetStore      ChangesetStore
+	// transactions is what a list of targets is written and rolled back in
+	// (#3573). Nil refuses a list.
+	transactions Transactions
 	// curator writes catalog curation to the platform catalog (#1920). Its
 	// store is nil on a deployment with no catalog, where only the knowledge
 	// page and agent-instruction sinks apply.
@@ -278,6 +286,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 				"mcp:domain:<id>, mcp:data_product:<id> or mcp:tag:<name>. " +
 				"Actions: bulk_review, review, synthesize, apply, approve, reject, rollback, list_changesets, bulk_untag. " +
 				"The changes of one apply are written together or not at all. " +
+				"When one correction belongs in several places, send them as targets in one apply (up to 20 catalog entities and pages) rather than one call each: " +
+				"they are checked, shown, written, recorded and rolled back as one. " +
 				"bulk_untag (tag_urn required, confirm required) removes a tag from every dataset and column carrying it, up to 500 per call, recording one changeset. " +
 				"rollback (changeset_id required, confirm required) restores every aspect a prior apply or bulk_untag wrote to the value it replaced, in one transaction, " +
 				"and returns the changeset's source insights to the review queue as pending (insights_returned_to_review), keeping applied_by/applied_at/changeset_ref so the next reviewer sees what was already tried; " +
@@ -354,7 +364,9 @@ func (t *Toolkit) handleApplyKnowledge(ctx context.Context, _ *mcp.CallToolReque
 	res, out, err := t.dispatchApplyAction(ctx, input)
 	opsobs.EndTool(ctx, op, res, err)
 	if input.Action == actionApply {
-		recordApplyOutcome(ctx, input.Sink, res, err)
+		for _, sink := range input.sinks() {
+			recordApplyOutcome(ctx, sink, res, err)
+		}
 	}
 	return res, out, err
 }
@@ -907,6 +919,8 @@ const (
 	fieldMessage     = "message"
 	fieldDescription = "description"
 	fieldTarget      = "target"
+	fieldTargets     = "targets"
+	fieldTargetURN   = "target_urn"
 	fieldDetail      = "detail"
 	fieldAction      = "action"
 	fieldUpdated     = "updated"
@@ -915,6 +929,9 @@ const (
 	// apply (incidents, queries, documents), used by rollback.
 	fieldCreatedURNs = "created_urns"
 )
+
+// changeMultiple is the change type of a changeset holding more than one.
+const changeMultiple = "multiple"
 
 // promptRoleUser is the MCP message Role value for user-authored
 // prompt content. Distinct from `sourceUser` (the insight-provenance
@@ -1187,7 +1204,7 @@ func summarizeChangeTypes(changes []ApplyChange) string {
 	if len(result) == 1 {
 		return result[0]
 	}
-	return "multiple"
+	return changeMultiple
 }
 
 func metadataToMap(meta *EntityMetadata) map[string]any {

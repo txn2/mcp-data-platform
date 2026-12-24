@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 )
 
 // MoveEvent describes one resource refiled, as the audit trail records it: who
@@ -54,6 +56,17 @@ type Destination struct {
 // every call site tolerates a nil recorder.
 type MoveRecorder interface {
 	RecordMove(ctx context.Context, ev MoveEvent)
+}
+
+// FolderMoveEvent is one folder moved with everything in it (#3570): both
+// places, and how many files went. The files' own events say what address each
+// one now has.
+type FolderMoveEvent struct {
+	From, To         ScopeFilter
+	FromPath, ToPath string
+	Files            int
+	UserID           string
+	UserEmail        string
 }
 
 // ErrMoveForbidden is returned when the caller may modify the resource but may
@@ -115,6 +128,9 @@ func MoveResource(ctx context.Context, deps Deps, claims *Claims, res *Resource,
 		return "", err
 	}
 
+	if err := checkLibraryExists(ctx, res, to); err != nil {
+		return "", err
+	}
 	times, err := parseTimes(res, siteTimes{From: to.VisibleFrom, Until: to.VisibleUntil})
 	if err != nil {
 		return "", err
@@ -154,6 +170,15 @@ func MoveResource(ctx context.Context, deps Deps, claims *Claims, res *Resource,
 		deps.MoveRecorder.RecordMove(ctx, ev)
 	}
 	return uri, nil
+}
+
+// checkLibraryExists refuses a move to a project that does not exist. A file
+// already in a deleted project's folder is still refiled inside it.
+func checkLibraryExists(ctx context.Context, res *Resource, to Destination) error {
+	if res.Scope == to.Scope && res.ScopeID == to.ScopeID {
+		return nil
+	}
+	return libscope.CheckExists(ctx, string(to.Scope), to.ScopeID)
 }
 
 // checkRelocation validates the destination and resolves the address it

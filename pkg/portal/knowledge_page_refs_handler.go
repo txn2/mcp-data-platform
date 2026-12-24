@@ -235,20 +235,20 @@ func (h *Handler) knowledgePageLineage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var insightIDs []string
-	resp.Changesets, insightIDs = lineageFromChangesets(changesets)
+	resp.Changesets, insightIDs = lineageFromChangesets(changesets, knowledge.PageTargetURN(page.Slug))
 	resp.Insights = h.loadLineageInsights(r.Context(), insightIDs)
 	writeJSON(w, http.StatusOK, resp)
 }
 
 // lineageFromChangesets maps changesets to lineage entries and returns the
 // de-duplicated source-insight ids across them (first-seen order).
-func lineageFromChangesets(changesets []knowledge.Changeset) (entries []lineageChangeset, insightIDs []string) {
+func lineageFromChangesets(changesets []knowledge.Changeset, page string) (entries []lineageChangeset, insightIDs []string) {
 	entries = make([]lineageChangeset, 0, len(changesets))
 	seen := make(map[string]struct{})
 	insightIDs = make([]string, 0)
 	for _, cs := range changesets {
 		entries = append(entries, lineageChangeset{
-			ID: cs.ID, ChangeType: cs.ChangeType, CreatedAt: cs.CreatedAt,
+			ID: cs.ID, ChangeType: cs.ChangeTypeOf(page), CreatedAt: cs.CreatedAt,
 			RolledBack: cs.RolledBack, SourceInsightIDs: cs.SourceInsightIDs,
 		})
 		for _, iid := range cs.SourceInsightIDs {

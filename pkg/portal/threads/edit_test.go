@@ -53,6 +53,7 @@ func TestEditEvent_KeepsThePreviousText(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	now := time.Now()
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type, body, metadata, deleted_at FROM portal_thread_events").
 		WithArgs("thr_1", "evt_1").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("INSERT INTO portal_thread_event_revisions").
@@ -88,6 +89,7 @@ func TestEditEvent_Refusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store, mock := newThreadStoreMock(t)
 			mock.ExpectBegin()
+			live(mock)
 			q := mock.ExpectQuery("SELECT event_type")
 			if tc.rows != nil {
 				q.WillReturnRows(tc.rows)
@@ -108,12 +110,14 @@ func TestEditEvent_StoreFailures(t *testing.T) {
 	assert.Error(t, err)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnError(errors.New("boom"))
 	mock.ExpectRollback()
 	_, err = store.EditEvent(context.Background(), EventEdit{})
 	assert.Error(t, err)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("INSERT INTO portal_thread_event_revisions").WillReturnError(errors.New("boom"))
 	mock.ExpectRollback()
@@ -121,6 +125,7 @@ func TestEditEvent_StoreFailures(t *testing.T) {
 	assert.ErrorContains(t, err, "previous text")
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("INSERT INTO portal_thread_event_revisions").WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectQuery("UPDATE portal_thread_events").WillReturnError(errors.New("boom"))
@@ -134,6 +139,7 @@ func TestDeleteEvent(t *testing.T) {
 	for _, lone := range []bool{true, false} {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectBegin()
+		live(mock)
 		mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
 		mock.ExpectExec("UPDATE portal_thread_events SET deleted_at").
 			WithArgs("thr_1", "evt_1", "mod@x.io").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -159,12 +165,14 @@ func TestDeleteEvent_Failures(t *testing.T) {
 	assert.Error(t, err)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeRating, false))
 	mock.ExpectRollback()
 	_, err = store.DeleteEvent(context.Background(), "t", "e", "a")
 	assert.ErrorIs(t, err, ErrEventNotEditable)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("UPDATE portal_thread_events").WillReturnError(errors.New("boom"))
 	mock.ExpectRollback()
@@ -172,6 +180,7 @@ func TestDeleteEvent_Failures(t *testing.T) {
 	assert.Error(t, err)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("UPDATE portal_thread_events").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT \\(SELECT id").WillReturnError(errors.New("boom"))
@@ -180,6 +189,7 @@ func TestDeleteEvent_Failures(t *testing.T) {
 	assert.ErrorContains(t, err, "replies")
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(lockRows(EventTypeComment, false))
 	mock.ExpectExec("UPDATE portal_thread_events").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT \\(SELECT id").WillReturnRows(sqlmock.NewRows([]string{"lone"}).AddRow(true))

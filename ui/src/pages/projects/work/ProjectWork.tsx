@@ -1,24 +1,26 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Eye, Filter, SquareKanban, X, Layers, Plus } from "lucide-react";
 import type { ProjectView } from "@/api/portal/hooks/projects";
 import { useBoard, WORK_STATES, type Board, type WorkItem } from "@/api/portal/hooks/work";
 import { ApiError } from "@/api/portal/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ArchiveItemDialog, ClosedBeforeDialog } from "./ArchiveDialogs";
+import { ArchiveView } from "./ArchiveView";
 import { NewEpicDialog, NewItemDialog } from "./NewWorkDialogs";
 import { RefusalToast, useMoves } from "./useMoves";
 import { WorkBoard } from "./WorkBoard";
 import { WorkList } from "./WorkList";
 import { WorkPage } from "./WorkPage";
 import { WorkToolbar, type WorkView } from "./WorkToolbar";
-import { filterSentence, filtering, NO_FILTER, readFilter, serverFilter, shown, STATE_LABEL, writeFilter, type WorkFilter } from "./workModel";
+import { filterSentence, filtering, NO_FILTER, readArchive, readFilter, serverFilter, shown, STATE_LABEL, writeArchive, writeFilter, type WorkFilter } from "./workModel";
 import { StateIcon } from "./StateIcon";
 import { NotFound, teamOf } from "./WorkParts";
 
 type Nav = (path: string, opts?: { replace?: boolean }) => void;
 
-// ProjectWork is a project's Work tab (#3260): its work items on a board or
-// its epics in a list, and one epic or work item when the address names it.
+// ProjectWork is a project's Work tab (#3260): its work items on a board,
+// its epics in a list or its archive (#3575), and one epic or work item when the address names it.
 // The board reads again every poll_seconds while the page is in view.
 export function ProjectWork({ view, page, location, onNavigate }: { view: ProjectView; page: string; location: string; onNavigate: Nav }) {
   if (page) return <WorkPage view={view} reference={page} onNavigate={onNavigate} />;
@@ -26,18 +28,20 @@ export function ProjectWork({ view, page, location, onNavigate }: { view: Projec
 }
 
 /** readAddress is the Work tab's view and filters, as its address carries them. */
-function readAddress(location: string): { filter: WorkFilter; mode: WorkView } {
+function readAddress(location: string): { filter: WorkFilter; mode: WorkView; search: string } {
   const search = location.split("?")[1]?.split("#")[0] ?? "";
-  return { filter: readFilter(search), mode: new URLSearchParams(search).get("view") === "list" ? "list" : "board" };
+  const asked = new URLSearchParams(search).get("view");
+  return { filter: readFilter(search), mode: asked === "list" || asked === "archive" ? asked : "board", search };
 }
 
 function WorkTab({ view, location, onNavigate }: { view: ProjectView; location: string; onNavigate: Nav }) {
-  const { filter, mode } = readAddress(location);
+  const { filter, mode, search } = readAddress(location);
   const base = `/projects/${encodeURIComponent(view.id)}/work`;
-  const { data: board, error, refetch } = useBoard(view.id, serverFilter(filter));
+  // The archive has filters of its own, so its board is read whole, for its epics.
+  const { data: board, error, refetch } = useBoard(view.id, mode === "archive" ? {} : serverFilter(filter));
   const [creating, setCreating] = useState<"item" | "epic" | null>(null);
   const team = teamOf(view);
-  const go = (f: WorkFilter, v: WorkView = mode) => onNavigate(base + writeFilter(f, v), { replace: true });
+  const go = (f: WorkFilter, v: WorkView = mode) => onNavigate(base + (v === "archive" ? writeArchive({ epic: f.epics[0], assignee: f.assignee }) : writeFilter(f, v)), { replace: true });
   const open = (ref: string) => onNavigate(`${base}/${encodeURIComponent(ref)}`);
 
   if (error) return <BoardFailure error={error} />;
@@ -59,17 +63,21 @@ function WorkTab({ view, location, onNavigate }: { view: ProjectView; location: 
       ) : (
         <>
           {!board.can_write && <ViewerNote />}
-          <WorkBody
-            board={board}
-            filter={filter}
-            mode={mode}
-            onClear={() => go(NO_FILTER)}
-            onOpen={open}
-            onShowEpic={(id) => go({ ...NO_FILTER, epics: [id] }, "board")}
-            onNew={setCreating}
-            onReload={() => void refetch()}
-            onShowClosed={(all) => go({ ...filter, allClosed: all })}
-          />
+          {mode === "archive" ? (
+            <ArchiveView project={view.id} filter={readArchive(search)} epics={board.epics} team={team} onFilter={(f) => onNavigate(base + writeArchive(f), { replace: true })} onOpen={open} />
+          ) : (
+            <WorkBody
+              board={board}
+              filter={filter}
+              mode={mode}
+              onClear={() => go(NO_FILTER)}
+              onOpen={open}
+              onShowEpic={(id) => go({ ...NO_FILTER, epics: [id] }, "board")}
+              onNew={setCreating}
+              onReload={() => void refetch()}
+              onShowClosed={(all) => go({ ...filter, allClosed: all })}
+            />
+          )}
           <Creating creating={creating} board={board} project={view.id} team={team} onClose={() => setCreating(null)} onOpen={open} />
         </>
       )}
@@ -96,7 +104,7 @@ function WorkBody({
 }: {
   board: Board;
   filter: WorkFilter;
-  mode: WorkView;
+  mode: "board" | "list";
   onClear: () => void;
   onOpen: (ref: string) => void;
   onShowEpic: (id: string) => void;
@@ -105,11 +113,13 @@ function WorkBody({
   onShowClosed: (all: boolean) => void;
 }) {
   const moves = useMoves({ all: board.items });
+  const archiving = useArchiving(board);
   const items = shown(board.items, filter).map((it): WorkItem => ({ ...it, state: moves.shownState(it) }));
-  if (board.items.length === 0 && !filtering(filter)) return <Empty canWrite={board.can_write} onNew={onNew} />;
-  if (items.length === 0) return <NoMatch sentence={filterSentence(filter, board.epics)} hidden={board.hidden + board.items.length} onClear={onClear} />;
+  if (board.items.length === 0 && !board.closed_hidden && !filtering(filter)) return <Empty canWrite={board.can_write} onNew={onNew} said={archiving.notice} />;
+  if (items.length === 0 && filtering(filter)) return <NoMatch sentence={filterSentence(filter, board.epics)} hidden={board.hidden + board.items.length} onClear={onClear} />;
   return (
     <>
+      {archiving.notice}
       {mode === "list" ? (
         <WorkList epics={board.epics} items={items} onOpenEpic={(e) => onOpen(e.reference)} onOpenItem={(it) => onOpen(it.reference)} onShowEpic={(e) => onShowEpic(e.id)} />
       ) : (
@@ -121,10 +131,13 @@ function WorkBody({
           closedAll={!!filter.allClosed}
           onShowClosed={onShowClosed}
           onMove={moves.request}
+          onArchive={archiving.one}
+          onArchiveClosed={archiving.closed}
           onOpen={(it) => onOpen(it.reference)}
         />
       )}
       {moves.dialog}
+      {archiving.dialog}
       <RefusalToast
         refusal={moves.refusal}
         onDismiss={moves.dismiss}
@@ -135,6 +148,40 @@ function WorkBody({
       />
     </>
   );
+}
+
+/**
+ * useArchiving is what a Lead archives from the board (#3575): one card, or
+ * every item closed before a date, each confirmed first. one and closed are
+ * absent for everyone else.
+ */
+function useArchiving(board: Board) {
+  const [asking, setAsking] = useState<WorkItem | "closed" | null>(null);
+  const [said, setSaid] = useState("");
+  const props = {
+    onClose: () => setAsking(null),
+    onDone: (text: string) => {
+      setAsking(null);
+      setSaid(text);
+    },
+  };
+  const ask = (what: WorkItem | "closed") => {
+    setSaid("");
+    setAsking(what);
+  };
+  let dialog = null;
+  if (asking === "closed") dialog = <ClosedBeforeDialog project={board.project} {...props} />;
+  else if (asking) dialog = <ArchiveItemDialog item={asking} {...props} />;
+  return {
+    dialog,
+    notice: (
+      <p role="status" aria-live="polite" className="text-sm empty:hidden">
+        {said}
+      </p>
+    ),
+    one: board.can_archive ? (it: WorkItem) => ask(it) : undefined,
+    closed: board.can_archive ? () => ask("closed") : undefined,
+  };
 }
 
 function ViewerNote() {
@@ -148,14 +195,14 @@ function ViewerNote() {
 
 function Loading() {
   return (
-    <div aria-label="Loading work items" aria-busy="true" className="grid gap-2.5 sm:grid-cols-5">
+    <div aria-label="Loading work items" aria-busy="true" className="grid gap-2.5 sm:grid-cols-4">
       {WORK_STATES.map((s, i) => (
         <section key={s} className="flex flex-col gap-2 rounded-md border bg-muted/30 p-2">
           <h3 className="flex items-center gap-1.5 px-1 text-xs font-semibold text-muted-foreground">
             <StateIcon state={s} />
             {STATE_LABEL[s]}
           </h3>
-          {Array.from({ length: [3, 4, 2, 1, 2][i] ?? 1 }, (_, n) => (
+          {Array.from({ length: [3, 4, 1, 2][i] ?? 1 }, (_, n) => (
             <div key={n} className="h-20 animate-pulse rounded border bg-muted" />
           ))}
         </section>
@@ -164,27 +211,30 @@ function Loading() {
   );
 }
 
-function Empty({ canWrite, onNew }: { canWrite: boolean; onNew: (k: "item" | "epic") => void }) {
+function Empty({ canWrite, onNew, said }: { canWrite: boolean; onNew: (k: "item" | "epic") => void; said: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2.5 rounded-md border px-6 py-14 text-center">
-      <SquareKanban className="size-7 text-muted-foreground" aria-hidden="true" />
-      <h2 className="text-base font-semibold">No work items yet</h2>
-      <p className="max-w-prose text-sm text-muted-foreground">
-        {canWrite ? "Add the first one, or ask an agent to plan the work. New items go into Ongoing work unless you pick another epic." : "When the team adds work, it shows here."}
-      </p>
-      {canWrite && (
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => onNew("epic")}>
-            <Layers aria-hidden="true" />
-            New epic
-          </Button>
-          <Button type="button" size="sm" onClick={() => onNew("item")}>
-            <Plus aria-hidden="true" />
-            New work item
-          </Button>
-        </div>
-      )}
-    </div>
+    <>
+      {said}
+      <div className="flex flex-col items-center gap-2.5 rounded-md border px-6 py-14 text-center">
+        <SquareKanban className="size-7 text-muted-foreground" aria-hidden="true" />
+        <h2 className="text-base font-semibold">No work items on the board</h2>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {canWrite ? "Add one, or ask an agent to plan the work. New items go into Ongoing work unless you pick another epic." : "When the team adds work, it shows here."}
+        </p>
+        {canWrite && (
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => onNew("epic")}>
+              <Layers aria-hidden="true" />
+              New epic
+            </Button>
+            <Button type="button" size="sm" onClick={() => onNew("item")}>
+              <Plus aria-hidden="true" />
+              New work item
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 

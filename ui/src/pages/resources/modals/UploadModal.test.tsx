@@ -213,8 +213,22 @@ describe("the size ceiling the upload dialog states and enforces", () => {
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("File exceeds 250 MB limit");
+    expect(alert.textContent).toContain("File exceeds 250 MB limit, which an administrator changes in Admin > Settings > Resources");
     expect(alert.textContent).not.toContain("100 MB");
+  });
+
+  // A limit saved while this page was open applies to the dialog opened after
+  // it (#3572): the session's number is only what it starts from.
+  it("states the limit in force when it opens, not the one the session started with", async () => {
+    signIn({ max_upload_bytes: 262144000 });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ max_upload_bytes: 20 * 1024 * 1024 }), { status: 200 })));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <UploadModal admin={false} personaNames={[]} destination={{ scope: "user", scope_id: SUBJECT }} folder="samples" folders={[]} onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/max 20 MB/)).toBeInTheDocument();
   });
 });
 

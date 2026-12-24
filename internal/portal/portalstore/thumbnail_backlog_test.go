@@ -10,6 +10,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/thumbdue"
 )
 
 func TestAssetThumbnailBacklog(t *testing.T) {
@@ -18,7 +20,7 @@ func TestAssetThumbnailBacklog(t *testing.T) {
 	defer db.Close() //nolint:errcheck // test cleanup
 	query, _, err := buildThumbnailBacklog(1)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(strings.TrimSpace(query), "SELECT"))
+	assert.True(t, strings.HasPrefix(query, thumbdue.Assets.DueTypes("content_type")+"SELECT"))
 	store := &postgresAssetStore{db: db}
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).WillReturnRows(sqlmock.NewRows([]string{"p", "w"}).AddRow(3, 1))

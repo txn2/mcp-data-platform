@@ -58,10 +58,10 @@ function MyRow({ item, state, onState, onOpen }: { item: WorkItem; state: WorkSt
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm sm:flex-nowrap">
       <StateIcon state={state} />
       <span className="font-mono text-xs text-muted-foreground">{item.reference}</span>
-      <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={onOpen}>
+      <button type="button" className="min-w-0 flex-1 basis-3/5 text-left hover:underline sm:basis-0 sm:truncate" onClick={onOpen}>
         {item.title}
       </button>
-      <span className="truncate text-xs text-muted-foreground sm:w-56">
+      <span className="w-full truncate text-xs text-muted-foreground sm:w-56">
         {item.project_name} / {item.epic_title}
       </span>
       <span className={`w-20 text-right font-mono text-xs ${item.late ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{dueText(item.due)}</span>

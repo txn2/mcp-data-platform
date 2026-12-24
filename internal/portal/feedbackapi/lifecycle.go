@@ -179,7 +179,7 @@ func (h *Handler) requestValidation(w http.ResponseWriter, r *http.Request) {
 	err := h.cfg.Threads.RequestValidation(r.Context(), thread.ID, user.UserID, user.Email)
 	h.auditThread(r, user, "request_validation", map[string]any{auditKeyThread: thread.ID}, err)
 	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to request validation")
+		failWrite(w, err, "failed to request validation")
 		return
 	}
 	updated, err := h.cfg.Threads.GetThread(r.Context(), thread.ID)
@@ -226,6 +226,7 @@ type respondValidationRequest struct {
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -246,7 +247,7 @@ func (h *Handler) respondValidation(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.cfg.Threads.RespondValidation(r.Context(), thread.ID,
 		threads.ValidationResponse(req), user.UserID, user.Email); err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to record validation")
+		failWrite(w, err, "failed to record validation")
 		return
 	}
 	updated, err := h.cfg.Threads.GetThread(r.Context(), thread.ID)

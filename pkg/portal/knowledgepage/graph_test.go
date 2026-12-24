@@ -10,6 +10,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 )
 
 // TestQualifyColumns covers the alias helper the joined graph read uses to derive
@@ -58,7 +59,7 @@ func TestStore_ListEntityRefsForPages(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer db.Close() //nolint:errcheck // test cleanup
-		store := &postgresStore{db: db}
+		store := &postgresStore{db: sharedtx.Over(db)}
 
 		refs, err := store.ListEntityRefsForPages(context.Background(), nil)
 		require.NoError(t, err)
@@ -70,7 +71,7 @@ func TestStore_ListEntityRefsForPages(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer db.Close() //nolint:errcheck // test cleanup
-		store := &postgresStore{db: db}
+		store := &postgresStore{db: sharedtx.Over(db)}
 
 		mock.ExpectQuery("FROM knowledge_page_entity_refs r").WillReturnError(errors.New("boom"))
 		_, err = store.ListEntityRefsForPages(context.Background(), []string{"kp1"})
@@ -82,7 +83,7 @@ func TestStore_ListEntityRefsForPages(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer db.Close() //nolint:errcheck // test cleanup
-		store := &postgresStore{db: db}
+		store := &postgresStore{db: sharedtx.Over(db)}
 
 		// A short row makes the scan fail, proving the error is surfaced rather
 		// than yielding a partial reference set.

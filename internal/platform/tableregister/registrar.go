@@ -117,9 +117,9 @@ type Deps struct {
 	NewID       func() (string, error)
 	MaxBytes    int64
 	// MaxConvertBytes bounds the CSV a conversion to Parquet reads,
-	// decompressed (#3147): the deployment's max_upload_bytes. Zero is
+	// decompressed (#3147): the upload limit in force (#3572). Nil is
 	// DefaultMaxConvertBytes.
-	MaxConvertBytes int64
+	MaxConvertBytes func(ctx context.Context) int64
 }
 
 // DefaultMaxBytes bounds the CSV or JSON-lines file the registrar reads whole
@@ -382,7 +382,7 @@ func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fil
 	if _, ok := r.objectsFor(p.src.Kind).(fileread.Store); !ok {
 		return cannotConvert(c.format)
 	}
-	if err := r.checkConvertSize(p.src, c); err != nil {
+	if err := r.checkConvertSize(ctx, p.src, c); err != nil {
 		return err
 	}
 	if c.format == FormatCSV {
@@ -407,8 +407,8 @@ func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fil
 
 // checkConvertSize refuses a file whose size alone is past what a conversion
 // reads. A gzipped CSV's is not what it reads, so it is measured as it runs.
-func (r *Registrar) checkConvertSize(src Source, c content) error {
-	switch limit := r.maxConvertBytes(); {
+func (r *Registrar) checkConvertSize(ctx context.Context, src Source, c content) error {
+	switch limit := r.maxConvertBytes(ctx); {
 	case c.size <= limit || tablecsv.IsGzipName(src.HeadKey) && c.format == FormatCSV:
 		return nil
 	case c.format == FormatParquet:

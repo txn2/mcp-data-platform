@@ -1,9 +1,10 @@
 import { resourceFetch, resourceFetchRaw } from "@/api/resources/client";
 import { saveDownload, type DownloadJob } from "@/components/download/useDownload";
-import type { FolderMoveResult, Resource, ResourceListResponse } from "@/api/resources/types";
+import type { FolderMovePlan, Resource, ResourceListResponse } from "@/api/resources/types";
 import { savedName } from "../shared";
 import type { ResourceRoot } from "../scopes";
 import { isUnder, joinPath, parentPath } from "../parts/tree";
+import { folderMoveBody, needsConfirm, postFolderMove, refusedPlan, siteWords } from "./folderMove";
 
 /**
  * What the file manager does to a selection (#1872), as plain requests.
@@ -17,6 +18,8 @@ import { isUnder, joinPath, parentPath } from "../parts/tree";
 export interface Outcome {
   name: string;
   error?: string;
+  /** Where a folder was going when it was refused for a site that serves it, which its own dialog confirms (#3570). */
+  confirm?: { folder: string; to: string };
 }
 
 /** The rows an action was given: files, and folders standing for their subtree. */
@@ -30,7 +33,7 @@ export type UndoStep =
   | { kind: "file"; id: string; name: string; path: string }
   | { kind: "folder"; from: string; to: string };
 
-/** The most files one folder's contents are read for, as the server's move cap. */
+/** The most files one folder's contents are read for: a delete or a tag is a request for each. */
 export const MAX_FOLDER_FILES = 500;
 
 const PAGE = 200;
@@ -84,10 +87,30 @@ async function patch(id: string, body: Record<string, unknown>): Promise<void> {
 }
 
 async function moveFolderRequest(root: ResourceRoot, from: string, to: string): Promise<void> {
-  await resourceFetch<FolderMoveResult>("/folders/move", {
-    method: "POST",
-    body: JSON.stringify({ ...libraryBody(root), from, to }),
-  });
+  try {
+    await postFolderMove(folderMoveBody({ root, path: from }, { root, path: to }));
+  } catch (err) {
+    const plan = refusedPlan(err);
+    throw plan && needsConfirm(plan) ? new ServedFolderError(plan, from, to) : err;
+  }
+}
+
+/** ServedFolderError is a move held until somebody confirms it: a site serves the folder (#3570). */
+export class ServedFolderError extends Error {
+  constructor(
+    plan: FolderMovePlan,
+    public folder: string,
+    public to: string,
+  ) {
+    super(`its files are served by ${siteWords(plan.sites)}; move it on its own to confirm`);
+    this.name = "ServedFolderError";
+  }
+}
+
+/** The outcome of a folder that did not move. */
+function refusedFolder(name: string, err: unknown): Outcome {
+  const outcome: Outcome = { name, error: message(err) };
+  return err instanceof ServedFolderError ? { ...outcome, confirm: { folder: err.folder, to: err.to } } : outcome;
 }
 
 /** The last segment of a folder path. */
@@ -120,7 +143,7 @@ export async function moveMany(
       outcomes.push({ name });
       undo.push({ kind: "folder", from: dest, to: from });
     } catch (err) {
-      outcomes.push({ name, error: message(err) });
+      outcomes.push(refusedFolder(name, err));
     }
   }
   for (const r of picked.files) {

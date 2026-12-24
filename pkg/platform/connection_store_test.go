@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -199,8 +200,11 @@ func TestPostgresConnectionStore_Set(t *testing.T) {
 			UpdatedAt:   now,
 		}
 
+		mock.ExpectQuery("SELECT kind, name, config").WithArgs("trino", "prod").
+			WillReturnRows(sqlmock.NewRows([]string{"kind", "name", "config", "description", "created_by", "updated_at"}).
+				AddRow("trino", "prod", []byte(`{"host":"trino.local","user":"old","catalog":"hive"}`), "", "admin@test.com", now))
 		mock.ExpectExec("INSERT INTO connection_instances").
-			WithArgs("trino", "prod", sqlmock.AnyArg(), "Production Trino", "admin@test.com", now).
+			WithArgs("trino", "prod", sqlmock.AnyArg(), "Production Trino", "admin@test.com", now, `{"catalog","description","user"}`).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
 		err := store.Set(context.Background(), inst)
@@ -223,8 +227,9 @@ func TestPostgresConnectionStore_Set(t *testing.T) {
 			UpdatedAt: now,
 		}
 
+		mock.ExpectQuery("SELECT kind, name, config").WithArgs("trino", "prod").WillReturnError(sql.ErrNoRows)
 		mock.ExpectExec("INSERT INTO connection_instances").
-			WithArgs("trino", "prod", sqlmock.AnyArg(), "", "admin", now).
+			WithArgs("trino", "prod", sqlmock.AnyArg(), "", "admin", now, `{"host"}`).
 			WillReturnError(errors.New(connTestDBError))
 
 		err := store.Set(context.Background(), inst)
@@ -240,7 +245,7 @@ func TestPostgresConnectionStore_Delete(t *testing.T) {
 		store, mock := newTestConnStore(t)
 
 		mock.ExpectExec("DELETE FROM connection_instances WHERE kind").
-			WithArgs("trino", "prod").
+			WithArgs("trino", "prod", "", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		err := store.Delete(context.Background(), "trino", "prod")
@@ -255,7 +260,7 @@ func TestPostgresConnectionStore_Delete(t *testing.T) {
 		store, mock := newTestConnStore(t)
 
 		mock.ExpectExec("DELETE FROM connection_instances WHERE kind").
-			WithArgs("trino", "missing").
+			WithArgs("trino", "missing", "", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
 		err := store.Delete(context.Background(), "trino", "missing")
@@ -271,7 +276,7 @@ func TestPostgresConnectionStore_Delete(t *testing.T) {
 		store, mock := newTestConnStore(t)
 
 		mock.ExpectExec("DELETE FROM connection_instances WHERE kind").
-			WithArgs("trino", "prod").
+			WithArgs("trino", "prod", "", sqlmock.AnyArg()).
 			WillReturnError(errors.New(connTestDBError))
 
 		err := store.Delete(context.Background(), "trino", "prod")

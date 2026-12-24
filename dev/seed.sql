@@ -1864,6 +1864,15 @@ SELECT
   'seed@apikey.local',
   NOW() - (n || ' hours')::interval
 FROM generate_series(1, 60) AS n;
+-- Settings, connections and personas are recorded by the names of the changed
+-- fields and no value (#3563).
+INSERT INTO config_changelog (kind, key, action, fields, changed_by, changed_at)
+VALUES
+  ('connection', 'api/acme-crm', 'update', ARRAY['credential','description','other fields'], 'seed@apikey.local', NOW() - INTERVAL '10 minutes'),
+  ('setting', 'smtp', 'update', ARRAY['host','password','port'], 'seed@apikey.local', NOW() - INTERVAL '20 minutes'),
+  ('persona', 'inventory-analyst', 'create', ARRAY['connections_allow','description','display_name','roles','tools_allow'], 'seed@apikey.local', NOW() - INTERVAL '30 minutes'),
+  ('setting', 'portal_embeds', 'update', '{}', 'seed@apikey.local', NOW() - INTERVAL '40 minutes'),
+  ('connection', 'trino/acme-staging', 'delete', ARRAY['catalog','host','password','port','user'], 'seed@apikey.local', NOW() - INTERVAL '50 minutes');
 
 -- 60 standalone feedback threads so the Feedback General and Recent tabs exceed
 -- the 50-row page.

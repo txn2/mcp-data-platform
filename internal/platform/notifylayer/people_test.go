@@ -194,6 +194,7 @@ func TestPeople_Refusals(t *testing.T) {
 	for _, tc := range []struct{ name, args, want string }{
 		{"one unknown address among known ones", send(`["dana@example.com","who@elsewhere.org"]`), `nobody in the user directory matches "who@elsewhere.org"`},
 		{"an unknown name", send(`"Nobody Here"`), "an administrator can add an email channel"},
+		{"an application's customer", send(`"buyer@elsewhere.org"`), "through an api connection to the application's email service: mcp:knowledge_page:platform-application-email"},
 		{"a name two people have", send(`["Sam"]`), "Sam Lee <sam.lee@example.com>, Sam Oak <sam.oak@example.com>"},
 		{"an identity with no mailbox", send(`"key@apikey.local"`), "nobody in the user directory"},
 		{"a name of an identity with no mailbox", send(`"Robot"`), "nobody in the user directory"},
@@ -224,11 +225,23 @@ func TestPeople_Refusals(t *testing.T) {
 			f := newPeople(t)
 			res := f.call(asAnalyst(t), t, tc.args)
 			require.True(t, res.IsError, resultText(t, res))
-			assert.Contains(t, resultJSON(t, res)["error"], tc.want)
+			assert.Contains(t, refusalText(t, res), tc.want)
 			assert.Empty(t, f.queue.rows, "a refused message reached somebody")
 			assert.Empty(t, f.shares.shares, "a refused message shared the asset")
 		})
 	}
+}
+
+// refusalText is what a refusal says, in the bare form the middleware wraps or
+// in the coded form of a message to someone outside the platform (#3576).
+func refusalText(t *testing.T, res *mcp.CallToolResult) string {
+	t.Helper()
+	text := resultText(t, res)
+	if !strings.HasPrefix(text, "{") {
+		return text
+	}
+	msg, _ := resultJSON(t, res)["error"].(string)
+	return msg
 }
 
 // A name looked up in a directory that held more than was read could be

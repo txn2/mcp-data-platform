@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
 
 	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecompare"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecontent"
 
@@ -111,6 +112,8 @@ type Runtime struct {
 	// Paths checks a list of paths against an environment (#3150); its
 	// Router is the gateway's, set where the gateway is built.
 	Paths *sitepaths.Checker
+	// Compare compares what two releases serve (#3571).
+	Compare *sitecompare.Service
 	// Prune is the release sweep (#2602), run on a schedule by the serving
 	// layer and on an administrator's request.
 	Prune *siteprune.Runner
@@ -263,8 +266,8 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Store: store, Checker: &sitecert.Checker{}, DB: d.DB, BaseURL: d.PortalURL,
 		Addresses: func() []string { return live.Get().DomainAddresses },
 	}
-	paths := &sitepaths.Checker{Sites: svc}
-	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches, Certificates: certs, Paths: paths}
+	paths, compare := &sitepaths.Checker{Sites: svc}, sitecompare.New(svc, store)
+	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches, Certificates: certs, Paths: paths, Compare: compare}
 	if d.Lander != nil {
 		tool.Exports = &sitetool.Exports{Service: svc, Lander: d.Lander}
 	}
@@ -296,7 +299,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
 		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches, Exports: tool.Exports,
-		Certificates: certs, Paths: paths,
+		Certificates: certs, Paths: paths, Compare: compare,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {

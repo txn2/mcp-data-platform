@@ -7,6 +7,7 @@ import type { SourceFile } from "../bulk/plan";
 import type { ResourceRoot } from "../scopes";
 import { deleteMany, describeFolder, expandPicked, folderDescription, summarize, tagMany, type Picked } from "./actions";
 import { DeleteDialog, DescribeDialog, MoveDialog, TagDialog } from "./ActionDialogs";
+import { MoveFolderDialog } from "./MoveFolderDialog";
 import { NewUploadLinkDialog, UploadLinksDialog } from "./LinkDialogs";
 import { AddToProjectDialog } from "@/components/projects/AddToProjectDialog";
 import { PermissionsDialog } from "./PermissionsDialog";
@@ -15,6 +16,8 @@ import type { useActions } from "./useActions";
 /** Which dialog the file manager has open, if any. */
 export type FmDialog =
   | { kind: "move" | "tag" | "delete"; picked: Picked }
+  // One folder, to this library or another; to is where a refused rename or drop was taking it (#3570).
+  | { kind: "moveFolder"; folder: string; to?: string }
   | { kind: "upload" | "uploadMany"; folder: string; files?: SourceFile[]; root: ResourceRoot; share?: boolean }
   // The share dialog on a file just uploaded with "Upload and share" (#2258).
   | { kind: "share"; resourceId: string }
@@ -37,6 +40,8 @@ export function FmDialogs({
   admin,
   personaNames,
   actions,
+  moveLibraries,
+  canFile,
   onClose,
   onDone,
   onShare,
@@ -49,6 +54,9 @@ export function FmDialogs({
   admin: boolean;
   personaNames: string[];
   actions: ReturnType<typeof useActions>;
+  /** The libraries a folder moves to, and whether the caller writes at a path of one. */
+  moveLibraries: ResourceRoot[];
+  canFile: (root: ResourceRoot, path: string) => boolean;
   onClose: () => void;
   /** A dialog that finished cleanly, with what the toast says about it. */
   onDone: (message?: string) => void;
@@ -79,6 +87,20 @@ export function FmDialogs({
             const outcomes = await actions.move(dialog.picked, to);
             if (!outcomes.some((o) => o.error)) onDone();
             return outcomes;
+          }}
+        />
+      );
+    case "moveFolder":
+      return (
+        <MoveFolderDialog
+          from={{ root, path: dialog.folder }}
+          to={dialog.to}
+          libraries={moveLibraries}
+          canFile={canFile}
+          onClose={onClose}
+          onMove={async (to, confirm) => {
+            await actions.moveFolder(dialog.folder, to, confirm);
+            onDone();
           }}
         />
       );

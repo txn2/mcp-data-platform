@@ -180,7 +180,7 @@ func writeUploadError(w http.ResponseWriter, err error, limit int64) {
 		writeError(w, http.StatusBadRequest, refusal)
 		return
 	}
-	if isInvalid(err) {
+	if isInvalid(err) || IsInvalidScope(err) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

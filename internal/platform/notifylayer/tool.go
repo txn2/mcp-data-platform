@@ -34,7 +34,9 @@ const (
 // toolDescription is what a model reads to decide whether this tool is the
 // one. It states the two things the schema cannot: that a destination has to
 // already exist, and that delivery is queued rather than immediate.
-const toolDescription = `Send a message, or publish a saved asset, to a notification channel an administrator has configured (Slack, Mattermost, an incoming webhook, or an email list), or to people by name.
+const toolDescription = `Tell people who use this platform, or who run what is built on it, about something: send a message, or publish a saved asset, to people by name or to a notification channel an administrator has configured (Slack, Mattermost, an incoming webhook, or an email list).
+
+Do not use it to mail the customers of an application or a site (an order confirmation, a reply to someone who filled in a form, a newsletter): send that through an api connection to the application's own email service, as ` + customerMailPage + ` shows. Telling the team, or a site's owner, that an order or a form submission came in is what this tool is for.
 
 To reach people, pass people: one address or name, or a list of them, each someone who signs in to this platform. It goes to each one's Inbox, and by email as they chose, from the person you act for. One name that matches nobody, or several people, refuses the whole message and sends it to no one. action=publish to people sends the asset's page to those who can open it; access=share (the default) first gives view access to anyone you could share it with, and access=existing gives none. The answer says who was sent it, who was given access and who was not sent it, and why. Your persona has to allow messaging people, which action=list reports as message_people, and one person's messages reach a limited number of people an hour.
 

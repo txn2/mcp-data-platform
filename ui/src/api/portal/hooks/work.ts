@@ -1,24 +1,26 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
 
-// A project's epics and work items (#3259, #3260) and the reader's own work
-// across projects (#3261). The server decides what each reader is shown: every
+// A project's epics and work items (#3259, #3260), its archived work items
+// (#3575), and the reader's own work across projects (#3261). The server decides what each reader is shown: every
 // list, count and total holds only projects the reader opens at that moment,
 // and a project or reference they cannot open answers 404 like one that does
 // not exist. Nothing here filters for access.
 
-export type WorkState = "backlog" | "todo" | "doing" | "blocked" | "closed";
+export type WorkState = "backlog" | "todo" | "blocked" | "closed";
 export type WorkOutcome = "done" | "dropped";
 export type EpicStatus = "open" | "closed" | "active" | "archived";
 
 /** The states of a work item, in the board's order. */
-export const WORK_STATES: WorkState[] = ["backlog", "todo", "doing", "blocked", "closed"];
+export const WORK_STATES: WorkState[] = ["backlog", "todo", "blocked", "closed"];
 
 export interface WorkRef {
   id: string;
   reference: string;
   title: string;
   due?: string;
+  /** archived marks a work item that is in the archive. */
+  archived?: boolean;
 }
 
 export interface WorkChange {
@@ -37,7 +39,6 @@ export interface WorkCounts {
   closed_lately: number;
   late: number;
   blocked: number;
-  doing: number;
 }
 
 export interface Epic {
@@ -88,6 +89,9 @@ export interface WorkItem {
   due?: string;
   late: boolean;
   state_at: string;
+  /** archived_at is set on an archived item, which is only read until it is restored. */
+  archived_at?: string;
+  archived_by?: string;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -99,6 +103,8 @@ export interface Board {
   project: string;
   key: string;
   can_write: boolean;
+  /** can_archive is whether the reader archives and restores work items: a Lead. */
+  can_archive: boolean;
   epics: Epic[];
   items: WorkItem[];
   poll_seconds: number;
@@ -106,6 +112,50 @@ export interface Board {
   closed_hidden: number;
   /** hidden is how many of the board's items the filters leave out. */
   hidden: number;
+}
+
+export type ArchiveOutcome = WorkOutcome | "backlog";
+export type ArchiveSort = "archived" | "closed" | "reference" | "title";
+
+/** ArchiveFilter narrows and orders a project's archive: each field left out means any. Dates are YYYY-MM-DD, both ends in the range. */
+export interface ArchiveFilter {
+  q?: string;
+  epic?: string;
+  /** An address, "me" for the reader's own, "none" for unassigned. */
+  assignee?: string;
+  /** "backlog" is an item archived from Backlog, which has no outcome. */
+  outcome?: ArchiveOutcome;
+  closed_from?: string;
+  closed_to?: string;
+  archived_from?: string;
+  archived_to?: string;
+  /** archived when left out. */
+  sort?: ArchiveSort;
+  /** desc when left out. */
+  order?: "asc" | "desc";
+  offset?: number;
+}
+
+/** ArchivePage is one page of a project's archived work items. */
+export interface ArchivePage {
+  items: WorkItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  can_archive: boolean;
+}
+
+/** ArchiveResult is what archiving or restoring several items came to: the ones changed, and the ones left as they were with why. */
+export interface ArchiveResult {
+  items: WorkItem[];
+  refused: { ref: string; reason: string }[];
+}
+
+/** Clearing is the work items closed before a date: how many there are, or how many were archived. */
+export interface Clearing {
+  closed_before: string;
+  count: number;
+  archived: boolean;
 }
 
 /** WorkView is one epic or one work item: exactly one of the two is set. */
@@ -211,10 +261,20 @@ export function boardQuery(f: BoardFilter): string {
   return s ? `?${s}` : "";
 }
 
+/** archiveQuery is a filter as the archive route reads it. */
+export function archiveQuery(f: ArchiveFilter): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
 export const workKeys = {
   all: ["work"] as const,
   board: (project: string, f: BoardFilter) => ["work", "board", project, boardQuery(f)] as const,
   one: (project: string, ref: string) => ["work", "one", project, ref] as const,
+  archive: (project: string, f: ArchiveFilter) => ["work", "archive", project, archiveQuery(f)] as const,
+  closedBefore: (project: string, date: string) => ["work", "closed-before", project, date] as const,
   epics: (project: string) => ["work", "epics", project] as const,
   mine: ["work", "mine"] as const,
   count: ["work", "mine", "count"] as const,
@@ -281,6 +341,51 @@ export function useCreateEpic(project: string) {
   return useMutation({
     mutationFn: (input: EpicInput) => apiFetch<Epic>(`${projectPath(project)}/epics`, { method: "POST", ...json(input) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: workKeys.all }),
+  });
+}
+
+/** useArchive is one page of a project's archived work items. */
+export function useArchive(project: string, filter: ArchiveFilter) {
+  return useQuery({
+    queryKey: workKeys.archive(project, filter),
+    queryFn: () => apiFetch<ArchivePage>(`${projectPath(project)}/work-archive${archiveQuery(filter)}`),
+    enabled: project !== "",
+    placeholderData: keepPreviousData,
+    retry: (n, e) => n < 2 && (e as { status?: number }).status !== 404,
+  });
+}
+
+/** useArchiveItems archives work items of a project, or restores them, by reference or id. */
+export function useArchiveItems(project: string, to: "archive" | "restore") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (refs: string[]) => apiFetch<ArchiveResult>(`${projectPath(project)}/work-${to}`, { method: "POST", ...json({ refs }) }),
+    // Not awaited: the caller hears the answer before the board is read again.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: workKeys.all });
+    },
+  });
+}
+
+/** useClosedBefore is how many work items of a project were closed before a date and are not archived. */
+export function useClosedBefore(project: string, date: string) {
+  return useQuery({
+    queryKey: workKeys.closedBefore(project, date),
+    queryFn: () => apiFetch<Clearing>(`${projectPath(project)}/work-archive/closed-before?date=${encodeURIComponent(date)}`),
+    enabled: project !== "" && date !== "",
+    gcTime: 0,
+  });
+}
+
+/** useArchiveClosedBefore archives the work items closed before a date, when they are still as many as the reader was shown. */
+export function useArchiveClosedBefore(project: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ date, count }: { date: string; count: number }) => apiFetch<Clearing>(`${projectPath(project)}/work-archive/closed-before`, { method: "POST", ...json({ date, count }) }),
+    // Not awaited: the caller hears the answer before the board is read again.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: workKeys.all });
+    },
   });
 }
 

@@ -526,7 +526,7 @@ func TestSave(t *testing.T) {
 
 	t.Run("stores and applies on this replica", func(t *testing.T) {
 		rt, mock := newDB(t)
-		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, sqlmock.AnyArg(), "admin@example.com").
+		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		expectSettings(mock, saved)
 		require.NoError(t, rt.Save(ctx, saved, "admin@example.com"))
@@ -668,7 +668,7 @@ func TestSave_DNSInstructions(t *testing.T) {
 			before(mock)
 		}
 		var wrote siteconfig.Settings
-		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a").
+		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		expectSettings(mock, wrote)
 		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: given, DomainAddresses: []string{}}, "a"))
@@ -707,7 +707,7 @@ func TestSave_DomainAddresses(t *testing.T) {
 			before(mock)
 		}
 		var wrote siteconfig.Settings
-		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a").
+		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		expectSettings(mock, wrote)
 		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: given}, "a"))

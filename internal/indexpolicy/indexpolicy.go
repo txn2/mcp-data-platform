@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 )
 
@@ -99,7 +100,7 @@ type Rule struct {
 	MIME []string `yaml:"mime,omitempty"`
 	// SizeOver matches a file larger than this ("1MiB", "500KB", or bytes).
 	SizeOver string `yaml:"size_over,omitempty"`
-	// Scope matches the library: global, persona or user.
+	// Scope matches the library: user, persona, project or global.
 	Scope string `yaml:"scope,omitempty"`
 	// Origin lists the writers the rule applies to.
 	Origin []string `yaml:"origin,omitempty"`
@@ -192,8 +193,8 @@ func (r *Rule) validateMatchers() error {
 
 // validateWriters checks the library and origins a rule names.
 func (r *Rule) validateWriters() error {
-	if r.Scope != "" && r.Scope != "global" && r.Scope != "persona" && r.Scope != "user" {
-		return fmt.Errorf("scope %q: must be global, persona or user", r.Scope)
+	if r.Scope != "" && !libscope.Known(r.Scope) {
+		return fmt.Errorf("scope %q: must be %s", r.Scope, libscope.Words)
 	}
 	for _, o := range r.Origin {
 		if !validOrigin(Origin(o)) {

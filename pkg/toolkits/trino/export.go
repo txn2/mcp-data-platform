@@ -426,9 +426,13 @@ func (t *Toolkit) executeAndPersist(ctx context.Context, deps *ExportDeps, input
 	typed := input.Format == formatParquet
 	result, err := t.executeExportQuery(queryCtx, input.SQL, input.Connection, trinoclient.QueryOptions{
 		Limit: limit.Applied, RawValues: typed,
+		// Without it the client stops the query at the connection's own
+		// timeout, whichever the export resolved (#3565).
+		Timeout: timeout,
 	})
 	if err != nil {
-		return nil, exportError(fmt.Sprintf("query execution failed: %v", err))
+		return nil, exportError(queryFailure(ctx, queryCtx, err,
+			exporttrunc.Stopped(timeout, input.TimeoutSeconds, deps.Config.MaxTimeout)))
 	}
 	// A transform covering the caller changes the rows before any is written
 	// (#2634): the file holds what the caller may see, as a result does.
@@ -536,6 +540,22 @@ func (t *Toolkit) executeAndPersist(ctx context.Context, deps *ExportDeps, input
 		Message:      strings.Join(nonEmpty(fmt.Sprintf("Exported %d rows as %s.", len(rows), input.Format), cut.Note, note), " "),
 		Report:       &cut.Report,
 	}, nil
+}
+
+// queryFailure is what a caller is told of a failed export query: stopped when
+// the export's own timeout ended it, else the query's error.
+func queryFailure(call, query context.Context, err error, stopped string) string {
+	if stoppedByDeadline(call, query, err) {
+		return stopped
+	}
+	return fmt.Sprintf("query execution failed: %v", err)
+}
+
+// stoppedByDeadline reports whether a query failed because the export's own
+// timeout passed: not when the call around it was canceled or ran out of its
+// own time, and not when the query failed for a reason of its own.
+func stoppedByDeadline(call, query context.Context, err error) bool {
+	return call.Err() == nil && errors.Is(query.Err(), context.DeadlineExceeded) && errors.Is(err, context.DeadlineExceeded)
 }
 
 // storeAsset records the uploaded export: under the script's output identity
@@ -1140,7 +1160,9 @@ func exportInputSchema(cfg ExportConfig) map[string]any {
 			},
 			"timeout_seconds": map[string]any{
 				schemaKeyType: schemaTypeInteger,
-				schemaKeyDesc: "Query execution timeout in seconds.",
+				schemaKeyDesc: fmt.Sprintf("How long the query may run, in seconds. Default %d, at most %d on this deployment; "+
+					"the connection's own timeout does not shorten it.",
+					int(cfg.DefaultTimeout.Seconds()), int(cfg.MaxTimeout.Seconds())),
 			},
 			"create_public_link": map[string]any{
 				schemaKeyType: "boolean",

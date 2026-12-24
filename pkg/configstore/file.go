@@ -55,7 +55,7 @@ func (s *FileStore) List(_ context.Context) ([]Entry, error) {
 }
 
 // Changelog returns an empty page because file-based config has no change history.
-func (*FileStore) Changelog(_ context.Context, _, _ int) ([]ChangelogEntry, int, error) {
+func (*FileStore) Changelog(_ context.Context, _ ChangelogQuery) ([]ChangelogEntry, int, error) {
 	return []ChangelogEntry{}, 0, nil
 }
 

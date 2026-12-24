@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
-	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 )
 
 var ctx = context.Background()
@@ -55,7 +54,7 @@ func TestGetAndAmbiguous(t *testing.T) {
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_a", KindItem, "prj_1"}))
 	mock.ExpectQuery(qHistory).WithArgs("prj_1", "kp_a").WillReturnRows(history([3]string{"work_assigned", "", "sam@example.com"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_a", project: "prj_1", title: "Fix the form", state: StateBlocked, reason: "Waiting", blockedBy: "kp_b", number: 4, due: "2026-12-01", assignee: "gone@example.com"}))
-	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "The API", state: StateDoing, number: 3}))
+	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "The API", state: StateTodo, number: 3}))
 	e, it, err := s.Get(ctx, dana, "WEB-4", "prj_1")
 	require.NoError(t, err)
 	assert.Nil(t, e)
@@ -195,7 +194,7 @@ func TestCreateItemRefusals(t *testing.T) {
 
 func TestUpdateItem(t *testing.T) {
 	s, mock := mocked(t, summary("prj_1", "Acme website", project.RoleMember))
-	cur := row{id: "kp_a", project: "prj_1", title: "A", state: StateDoing, assignee: "sam@example.com", number: 4}
+	cur := row{id: "kp_a", project: "prj_1", title: "A", state: StateTodo, assignee: "sam@example.com", number: 4}
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_a", KindItem, "prj_1"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(cur))
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_e2", KindEpic, "prj_1"}))
@@ -211,7 +210,7 @@ func TestUpdateItem(t *testing.T) {
 	mock.ExpectExec("UPDATE project_work SET epic_id").WillReturnResult(ok())
 	mock.ExpectExec("UPDATE project_work SET rank").WithArgs("kp_a", 9.0).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1"), arr("work_state", "work_moved"), sqlmock.AnyArg(), false, arr("work_item", "work_item"),
-		arr("kp_a", "kp_a"), arr("doing", "kp_epic"), arr("closed", "kp_e2"), "{f,f}").WillReturnResult(ok())
+		arr("kp_a", "kp_a"), arr("todo", "kp_epic"), arr("closed", "kp_e2"), "{f,f}").WillReturnResult(ok())
 	mock.ExpectCommit()
 	closedRow := cur
 	closedRow.state, closedRow.outcome = StateClosed, OutcomeDone
@@ -228,7 +227,7 @@ func TestUpdateItemRefusals(t *testing.T) {
 
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_v", KindItem, "prj_v"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_v", project: "prj_v", title: "V", state: StateTodo, number: 1}))
-	_, err := s.UpdateItem(ctx, dana, "WEB-1", "", ItemChange{State: new(StateDoing)})
+	_, err := s.UpdateItem(ctx, dana, "WEB-1", "", ItemChange{State: new(StateBlocked)})
 	require.ErrorIs(t, err, ErrNotAllowed, "a Viewer's state change is refused on the server")
 
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_e", KindEpic, "prj_1"}))
@@ -261,12 +260,12 @@ func TestUpdateItemRefusals(t *testing.T) {
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(cur))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump).WillReturnRows(sqlmock.NewRows([]string{"v"}))
-	mock.ExpectQuery(qStale).WithArgs("kp_a").WillReturnRows(sqlmock.NewRows([]string{"by", "a", "to"}).AddRow("sam@example.com", "work_state", "doing"))
+	mock.ExpectQuery(qStale).WithArgs("kp_a").WillReturnRows(sqlmock.NewRows([]string{"by", "a", "to", "archived"}).AddRow("sam@example.com", "work_state", "blocked", false))
 	mock.ExpectRollback()
 	_, err = s.UpdateItem(ctx, dana, "WEB-4", "", ItemChange{Text: new("new"), BaseVersion: 1})
 	var stale *ConflictError
 	require.ErrorAs(t, err, &stale)
-	assert.Equal(t, "It changed since you opened the board: sam@example.com moved it to Doing.", stale.Msg)
+	assert.Equal(t, "It changed since you opened the board: sam@example.com moved it to Blocked.", stale.Msg)
 
 	// A change that changes nothing writes nothing, and checks no version.
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_a", KindItem, "prj_1"}))
@@ -391,7 +390,7 @@ func TestStandingAndMyWork(t *testing.T) {
 	s, mock := mocked(t, summary("prj_1", "Acme website", project.RoleMember))
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(ongoingEpic))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(
-		row{id: "kp_a", project: "prj_1", title: "A", state: StateDoing, number: 2},
+		row{id: "kp_a", project: "prj_1", title: "A", state: StateTodo, number: 2},
 		row{id: "kp_b", project: "prj_1", title: "B", state: StateTodo, due: "2026-12-01", number: 3},
 	))
 	mock.ExpectQuery(qKey).WillReturnRows(sqlmock.NewRows([]string{"k"}).AddRow("WEB"))
@@ -417,7 +416,7 @@ func TestStandingAndMyWork(t *testing.T) {
 	require.ErrorAs(t, err, &r)
 
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(
-		row{id: "kp_a", project: "prj_1", title: "A", state: StateDoing, assignee: "dana@example.com", number: 2},
+		row{id: "kp_a", project: "prj_1", title: "A", state: StateTodo, assignee: "dana@example.com", number: 2},
 		row{id: "kp_b", project: "prj_1", title: "B", state: StateTodo, assignee: "dana@example.com", due: "2026-12-01", number: 3},
 		row{id: "kp_c", project: "prj_1", title: "C", state: StateBacklog, assignee: "dana@example.com", due: "2026-12-22", number: 4},
 		row{id: "kp_d", project: "prj_1", title: "D", state: StateBlocked, reason: "r", assignee: "dana@example.com", due: "2027-02-01", number: 5},
@@ -432,7 +431,7 @@ func TestStandingAndMyWork(t *testing.T) {
 	for _, g := range mine.Groups {
 		got[g.Key] = len(g.Items)
 	}
-	assert.Equal(t, map[string]int{"late": 1, "due_this_week": 1, "doing": 1, "blocked": 1, "rest": 1}, got)
+	assert.Equal(t, map[string]int{"late": 1, "due_this_week": 1, "blocked": 1, "todo": 2, "backlog": 0}, got)
 
 	empty, err := s.MyWorkOf(ctx, project.Actor{})
 	require.NoError(t, err)
@@ -448,41 +447,41 @@ func TestStandingAndMyWork(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestSearchAnswersOnlyWhenNamed(t *testing.T) {
+// TestFind: a search leaves archived items out unless it asks for them, and a
+// row of a project the reader does not open is dropped on the recheck.
+func TestFind(t *testing.T) {
 	s, mock := mocked(t, summary("prj_1", "Acme website", project.RoleViewer))
-	searcher := &Searcher{Service: s, PortalBase: "https://portal.example.com", Actor: func(c knowledge.Caller) project.Actor {
-		return project.Actor{Email: c.Email}
-	}}
-	assert.Equal(t, knowledge.SourceWork, searcher.Name())
-	assert.Equal(t, knowledge.ScopePerUser, searcher.Scope())
-	hits, err := searcher.Search(ctx, knowledge.Query{Intent: "survey"})
-	require.NoError(t, err)
-	assert.Empty(t, hits, "a plain search leaves work out")
-
-	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(epicRow{id: "kp_s", project: "prj_1", title: "Survey launch", status: EpicOpen, number: 1}))
-	mock.ExpectQuery(qItems).WillReturnRows(itemRows(
-		row{id: "kp_a", project: "prj_1", title: "Send the survey", state: StateDoing, assignee: "sam@example.com", number: 2},
-		row{id: "kp_z", project: "prj_hidden", title: "Hidden survey", state: StateDoing, number: 9},
+	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(
+		epicRow{id: "kp_s", project: "prj_1", title: "Survey launch", status: EpicOpen, number: 1},
+		epicRow{id: "kp_h", project: "prj_hidden", title: "Hidden", status: EpicOpen, number: 1},
 	))
-	hits, err = searcher.Search(ctx, knowledge.Query{Intent: "survey", Sources: []string{" Work "}, Caller: knowledge.Caller{Email: "dana@example.com"}})
+	mock.ExpectQuery(qItems + `[\s\S]*AND w\.archived_at IS NULL`).WillReturnRows(itemRows(
+		row{id: "kp_a", project: "prj_1", title: "Send the survey", state: StateTodo, number: 2},
+		row{id: "kp_z", project: "prj_hidden", title: "Hidden survey", state: StateTodo, number: 9},
+	))
+	epics, items, err := s.Find(ctx, dana, Search{Query: "survey", Limit: 10})
 	require.NoError(t, err)
-	require.Len(t, hits, 2, "a row of a project the reader does not open is dropped on the recheck")
-	assert.Equal(t, "Epic WEB-1 Survey launch (open, dana@example.com) in Acme website", hits[0].Text)
-	assert.Equal(t, "WEB-2 Send the survey (doing, sam@example.com) in Ongoing work, Acme website", hits[1].Text)
-	assert.Equal(t, "https://portal.example.com/portal/projects/prj_1/work/WEB-2", hits[1].PortalURL)
+	require.Len(t, epics, 1)
+	require.Len(t, items, 1)
+	assert.Equal(t, "kp_a", items[0].ID)
 
-	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(epicRow{id: "kp_s", project: "prj_1", title: "S", status: EpicOpen}))
-	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_a", project: "prj_1", title: "A", state: StateDoing, number: 2}))
-	hits, err = searcher.Search(ctx, knowledge.Query{Intent: "WEB-2", Sources: []string{"work"}, Limit: 1})
+	mock.ExpectQuery(qEpics).WillReturnRows(epicRows())
+	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_a", project: "prj_1", title: "A", state: StateClosed, number: 2, archived: true}))
+	_, items, err = s.Find(ctx, dana, Search{Query: "survey", Archived: true, Limit: 10})
 	require.NoError(t, err)
-	assert.Len(t, hits, 1, "the limit bounds epics and items together")
+	require.Len(t, items, 1)
+	require.NotNil(t, items[0].ArchivedAt)
+	assert.Equal(t, "lead@example.com", items[0].ArchivedBy)
 
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows())
 	mock.ExpectQuery(qItems).WillReturnError(errDB)
-	_, err = searcher.Search(ctx, knowledge.Query{Intent: "survey", Sources: []string{"work"}, Limit: 500})
+	_, _, err = s.Find(ctx, dana, Search{Query: "survey"})
 	require.ErrorIs(t, err, errDB)
 	mock.ExpectQuery(qEpics).WillReturnError(errDB)
-	_, err = searcher.Search(ctx, knowledge.Query{Intent: "survey", Sources: []string{"work"}})
+	_, _, err = s.Find(ctx, dana, Search{Query: "survey"})
+	require.ErrorIs(t, err, errDB)
+	fakes(s).err = errDB
+	_, _, err = s.Find(ctx, dana, Search{Query: "survey"})
 	require.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -512,7 +511,7 @@ func TestStandingListsWorkAssignedOffTheTeamForLeads(t *testing.T) {
 	s, mock := mocked(t, summary("prj_1", "Acme website", project.RoleLead))
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(ongoingEpic))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(
-		row{id: "kp_a", project: "prj_1", title: "A", state: StateDoing, assignee: "gone@example.com", number: 2},
+		row{id: "kp_a", project: "prj_1", title: "A", state: StateTodo, assignee: "gone@example.com", number: 2},
 		row{id: "kp_b", project: "prj_1", title: "B", state: StateTodo, assignee: "sam@example.com", number: 3},
 		row{id: "kp_c", project: "prj_1", title: "C", state: StateTodo, assignee: "gone@example.com", number: 4},
 	))

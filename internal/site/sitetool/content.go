@@ -11,9 +11,9 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecompare"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefolder"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
-	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -49,6 +49,8 @@ var contentActions = []string{actionGetContent, actionOutline, actionLocate, act
 // through the same service manage_site uses.
 type Content struct {
 	Service *sitesvc.Service
+	// Compare diffs a page as two releases serve it (#3571).
+	Compare *sitecompare.Service
 	// ToolAllowed reports whether a persona holds manage_site: a change to a
 	// site through manage_asset must not reach further than manage_site does.
 	ToolAllowed func(persona string) bool
@@ -73,9 +75,7 @@ func (c *Content) Handle(ctx context.Context, in portalkit.SiteContentInput) (*m
 	if err != nil {
 		return errorResult(err.Error())
 	}
-	if ref.Rendered = in.Rendered; ref.Rendered && in.Action == actionDiff {
-		return errorResult("diff compares source; rendered applies to get_content, outline, locate and stats")
-	}
+	ref.Rendered = in.Rendered
 	if in.Action == actionPatch && !c.mayWrite(ctx) {
 		return middleware.UnauthorizedResult("your persona does not hold manage_site, so it cannot change a site",
 			"Ask an administrator to add manage_site to your persona."), nil, nil
@@ -284,7 +284,7 @@ func (c *Content) patchFiles(ctx context.Context, actor sitesvc.Actor, q content
 }
 
 // addRendered adds what a patch's render reported.
-func addRendered(fields map[string]any, builds []sitebuild.Report, warnings []siterender.Warning) {
+func addRendered[W any](fields map[string]any, builds []sitebuild.Report, warnings []W) {
 	if len(builds) > 0 {
 		fields[fieldBuilds] = builds
 	}
@@ -319,6 +319,9 @@ const fieldMessage = "message"
 const maxDiffs = 20
 
 func (c *Content) diff(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
+	if q.ref.Rendered {
+		return c.pageDiff(ctx, actor, q)
+	}
 	got, err := c.Service.Diff(ctx, actor, q.ref, q.in.FromVersion, q.in.ToVersion)
 	if err != nil {
 		return nil, err
@@ -333,6 +336,54 @@ func (c *Content) diff(ctx context.Context, actor sitesvc.Actor, q contentCall) 
 	}
 	fields[textpatch.FieldDiff] = got.Diff
 	return fields, nil
+}
+
+// pageDiff answers a page's diff as two releases serve it (#3571).
+func (c *Content) pageDiff(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
+	if !q.ref.IsFile() {
+		return nil, &sitesvc.RefusedError{Msg: "diff with rendered is of one page: name it with mcp:site:<site>/<environment>/<path>. manage_site compare lists every page that changed"}
+	}
+	from, to := sitecompare.Side{Site: q.ref.Site, Release: q.in.FromVersion}, sitecompare.Side{Site: q.ref.Site, Release: q.in.ToVersion}
+	if to.Release == 0 {
+		to.Environment = q.ref.Environment
+	}
+	got, err := c.Compare.Page(ctx, actor, from, to, q.ref.Path)
+	if err != nil {
+		return nil, err
+	}
+	fields := map[string]any{
+		"from_version": got.From.Release, "to_version": got.To.Release,
+		"change": got.Change, textpatch.FieldDiff: got.Diff, textpatch.FieldTruncated: got.Truncated,
+	}
+	if got.Note != "" {
+		fields[fieldMessage] = got.Note
+	}
+	return fields, nil
+}
+
+// CmdCompare answers what changed in what two releases serve (#3571).
+const CmdCompare = "compare"
+
+func (t *Tool) compare(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
+	from, err := sitecompare.ParseSide(in.Site, in.From)
+	if err != nil {
+		return nil, err
+	}
+	to, err := sitecompare.ParseSide(in.Site, in.To)
+	if err != nil {
+		return nil, err
+	}
+	req := sitecompare.Request{From: from, To: to, PathPattern: in.PathPattern, Limit: in.Limit, Offset: in.Offset}
+	if in.Change != "" {
+		req.Changes = []string{in.Change}
+	}
+	return t.Compare.Compare(ctx, actor, req)
+}
+
+// compareSchema adds compare's own arguments.
+func compareSchema(props map[string]any) {
+	props["path_pattern"] = map[string]any{keyType: typString, keyDesc: "compare: only the paths this matches: *.html is every HTML file in any folder, blog/**/*.html the ones under blog. The counts stay the whole site's."}
+	props["change"] = map[string]any{keyType: typString, keyEnum: sitecompare.Changes, keyDesc: "compare: only the paths of this group; every group without it."}
 }
 
 // fail is the result for an error: an edit's own code where it has one, so an

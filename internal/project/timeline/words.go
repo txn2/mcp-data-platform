@@ -198,14 +198,22 @@ func workChange(r *row) said {
 		return about(name, personChange(r.action == projectevent.EpicOwner, r.from, r.to))
 	case projectevent.WorkDue, projectevent.EpicDue:
 		return about(name, dueChange(r.from, r.to))
+	case projectevent.WorkArchived:
+		return about(name, " archived")
+	case projectevent.WorkRestored:
+		return about(name, " restored from the archive")
 	}
 	return about(name, " moved to another epic")
 }
 
-// stateWords is a state or an epic's status as the board names it.
+// stateWords is a state or an epic's status as the board names it. An entry
+// written before v1.197 may name Doing.
 func stateWords(s string) string {
-	if s == "" {
+	switch s {
+	case "":
 		return "none"
+	case "todo":
+		return "To Do"
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
 }

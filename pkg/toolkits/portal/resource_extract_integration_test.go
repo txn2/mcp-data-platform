@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
-	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
@@ -47,7 +46,7 @@ func newExtractSystem(t *testing.T) *extractSystem {
 	blobs := newSharedS3()
 	sys := &extractSystem{writeSystem: &writeSystem{rows: rows, blobs: blobs}}
 	writer := resourcewrite.New(resourcewrite.Deps{Store: rows, Blobs: blobs, Bucket: intResBucket, URIScheme: "mcp"})
-	lander := resourcewrite.NewLander(resourcewrite.LanderDeps{Writer: writer, MaxUploadBytes: 1 << 10})
+	lander := resourcewrite.NewLander(resourcewrite.LanderDeps{Writer: writer, MaxUploadBytes: func(context.Context) int64 { return 1 << 10 }})
 	lander.SetTableFollower(func(_ context.Context, _ string, version int) []string {
 		sys.followed = append(sys.followed, version)
 		return []string{"Table scratch.feed followed onto the new version."}
@@ -55,7 +54,7 @@ func newExtractSystem(t *testing.T) *extractSystem {
 	tk := New(Config{Name: "test", AssetStore: newInMemoryAssetStore(), S3Client: blobs, S3Bucket: intAssetBucket, MaxContentSize: 1 << 20})
 	tk.SetResourceWriter(writer)
 	tk.SetResourceExtractor(testExtractor{x: resourcewrite.NewExtractor(resourcewrite.ExtractorDeps{
-		Lander: lander, Ranges: blobs, Limits: unarchive.Limits{},
+		Lander: lander, Ranges: blobs,
 	})})
 	server := mcp.NewServer(&mcp.Implementation{Name: "platform", Version: "v0"}, nil)
 	tk.RegisterTools(server)

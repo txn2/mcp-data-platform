@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attributewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectsecretwire"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
@@ -133,6 +134,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	})
 	knowledgepage.SetProjectScope(pageScope(reg, isAdmin, reach))
 	resource.InstallProjectFolderRule(folderRule(reg, reach))
+	libscope.InstallProjects(projectExists(svc.Repo))
 	linkfilter.Install(listFilter(svc, reg, isAdmin))
 	history := &timeline.Service{Projects: svc, Histories: linkable, DB: p.DB(), RunsKeptDays: int(p.Config().Scripts.RunRetention().Hours() / hoursPerDay)}
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
@@ -144,6 +146,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		Timeline:   history,
 		Actor:      func(ctx context.Context) project.Actor { a, _ := actorOf(ctx, reg, isAdmin); return a },
 		External:   external,
+		CountFiles: countFiles(p.ResourceStore()),
 		PortalBase: p.Config().Portal.PublicBaseURL,
 	}).Register(p.MCPServer())
 	api := &projecthttp.API{
@@ -214,6 +217,31 @@ func folderRule(reg *persona.Registry, r *reach) func(address string, personas [
 			return nil, nil
 		}
 		return r.of(context.Background(), address, personas)
+	}
+}
+
+// projectExists looks a project up by its id, for a file filed in its folder.
+func projectExists(repo project.Repo) func(ctx context.Context, id string) (bool, error) {
+	return func(ctx context.Context, id string) (bool, error) {
+		_, err := repo.Get(ctx, id)
+		if errors.Is(err, project.ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+}
+
+// countFiles counts what a project's Resources folder holds, nil with no
+// resource library.
+func countFiles(store resource.Store) func(ctx context.Context, projectID string) (int, error) {
+	if store == nil {
+		return nil
+	}
+	return func(ctx context.Context, projectID string) (int, error) {
+		_, total, err := store.List(ctx, resource.Filter{
+			Scopes: []resource.ScopeFilter{{Scope: resource.ScopeProject, ScopeID: projectID}}, Limit: 1,
+		})
+		return total, err
 	}
 }
 

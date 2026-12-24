@@ -46,13 +46,14 @@ func (s *Store) Sync(ctx context.Context, entries []Entry) error {
 	defer func() { _ = tx.Rollback() }()
 
 	const q = `
-		INSERT INTO catalog_datasets (urn, name, description, tags, domain, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
+		INSERT INTO catalog_datasets (urn, name, description, tags, domain, column_text, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW())
 		ON CONFLICT (urn) DO UPDATE
 		   SET name        = EXCLUDED.name,
 		       description = EXCLUDED.description,
 		       tags        = EXCLUDED.tags,
 		       domain      = EXCLUDED.domain,
+		       column_text = EXCLUDED.column_text,
 		       updated_at  = NOW()
 	`
 	for _, e := range entries {
@@ -61,7 +62,7 @@ func (s *Store) Sync(ctx context.Context, entries []Entry) error {
 			// pq.Array(nil) binds SQL NULL, which the NOT NULL column rejects.
 			tags = []string{}
 		}
-		if _, err := tx.ExecContext(ctx, q, e.URN, e.Name, e.Description, pq.Array(tags), e.Domain); err != nil {
+		if _, err := tx.ExecContext(ctx, q, e.URN, e.Name, e.Description, pq.Array(tags), e.Domain, indexedColumns(e.ColumnText)); err != nil {
 			return fmt.Errorf("datasetindex: sync upsert %s: %w", e.URN, err)
 		}
 	}

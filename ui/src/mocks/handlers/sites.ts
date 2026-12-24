@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import type { Certificate, DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteDeployment, SiteRelease } from "@/api/portal/hooks/sites";
+import { comparedPage, comparedPages } from "../data/siteComparePages";
 import { BRANCHES, resetSiteBranches, siteBranchHandlers } from "./siteBranches";
 import { siteCopyHandlers } from "./siteCopies";
 import { siteFileHandlers, resetSiteFiles } from "./siteFiles";
@@ -472,6 +473,18 @@ export const siteHandlers = [
     }
     return HttpResponse.json({ from, to, changed: ["pricing/index.html", "css/site.css"], added: ["images/logo-2026.svg"], removed: ["images/logo.svg"], redirects_added: [{ from: "/a", to: "/b", status: 301 }], redirects_removed: [] });
   }),
+  http.get(`${base}/:site/compare-pages`, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const removed = [q.get("from"), q.get("to")].map(Number).find((n) => releases.find((r) => r.number === n)?.pruned);
+    if (removed) {
+      return HttpResponse.json({ detail: `release ${removed} was removed by the release limit, so it cannot be compared` }, { status: 422 });
+    }
+    return HttpResponse.json(comparedPages(q.getAll("change"), Number(q.get("offset") ?? 0)));
+  }),
+  http.get(`${base}/:site/compare-pages/diff`, ({ request }) => {
+    const path = new URL(request.url).searchParams.get("path") ?? "";
+    return HttpResponse.json(comparedPage(path));
+  }),
   http.get(`${base}/:site/deployments`, ({ request }) => {
     const all = deploymentRows();
     const environment = new URL(request.url).searchParams.get("environment");
@@ -596,7 +609,7 @@ export const siteHandlers = [
       requires_approval?: boolean; public?: boolean; internal_view?: boolean; keep_releases?: number | "default"; after?: string;
       status?: "online" | "offline" | "redirect"; message?: string; back_at?: string; redirect_to?: string; keep_path?: boolean; rename_to?: string; who_may_release?: "anyone" | "people";
       access?: "platform" | "application"; shared_cache_seconds?: number;
-      media?: { prefix: string; scope: "global" | "user" | "persona" | ""; scope_id: string; folder: string; content?: boolean }[];
+      media?: { prefix: string; scope: "global" | "user" | "persona" | "project" | ""; scope_id: string; folder: string; content?: boolean }[];
     };
     const name = params.name as string;
     const named = s.environments.find((x) => x.name === name);
@@ -722,6 +735,19 @@ export const siteHandlers = [
   ...siteCopyHandlers(find, addBranch),
   ...siteOpsHandlers(find, () => sites.map((s) => s.name)),
   ...siteDNSHandlers(() => dns.text),
+  // Where a file answers on sites (#3568): one whose original name differs.
+  http.get("/api/v1/resources/:id/site-addresses", ({ params }) => {
+    const id = String(params.id);
+    if (id !== "res-005") return HttpResponse.json({ addresses: [], others: false });
+    const path = "handbook/runbooks/etl-runbook.md";
+    return HttpResponse.json({
+      addresses: [
+        { site: "acme-docs", environment: "dev", address: `https://acme-docs--dev.pages.example.com/${path}` },
+        { site: "acme-docs", environment: "prod", address: `https://docs.example.com/${path}` },
+      ],
+      others: true,
+    });
+  }),
   // A file a site serves from a mounted media folder goes only with force (#2591).
   http.delete("/api/v1/resources/:id", ({ params, request }) => {
     const served = String(params.id).startsWith("res-media-");

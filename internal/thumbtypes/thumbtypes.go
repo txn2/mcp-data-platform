@@ -249,36 +249,28 @@ func Skipped(contentType string, size int64) (reason string, limit int64) {
 	return SkippedOverSourceLimit, limit
 }
 
-// SourceLimitExpr is the same bound as a SQL predicate, over the column
-// holding a row's stored size and the column holding its content type.
-// familiesPlaceholder is where the caller binds Patterns(LargeSourceFamilies), in the placeholder style its own statement is written in ("?" for
-// a builder that renumbers, "$3" for a hand-numbered statement).
+// SourceLimitWhen is the SQL predicate that a document's size, in sizeCol, is
+// within the bound of its family: the larger one when large, the caller's test
+// of LargeSourceFamilies, holds. Both stores' claims ask it, so what is claimed
+// and what Skipped reports are one rule.
 //
-// The two limits are written into the expression rather than bound, so the
-// whole rule is one fragment: a caller that had to append them as arguments
-// could append them in the wrong order and still compile.
-//
-// The bounds are the ones in force when it is called, so a store renders it
-// with each statement rather than once.
-func SourceLimitExpr(sizeCol, typeCol, familiesPlaceholder string) string {
+// The two limits are written into the expression rather than bound, so a caller
+// cannot append them in the wrong order. They are the ones in force when it is
+// called, so a store renders it with each statement rather than once.
+func SourceLimitWhen(sizeCol, large string) string {
 	l := SourceLimits()
-	return fmt.Sprintf("%s <= CASE WHEN %s ILIKE ANY(%s) THEN %d::bigint ELSE %d::bigint END",
-		sizeCol, typeCol, familiesPlaceholder, l.Large, l.Default)
+	return fmt.Sprintf("%s <= CASE WHEN %s THEN %d::bigint ELSE %d::bigint END", sizeCol, large, l.Large, l.Default)
 }
 
-// DueTypeExpr is a SQL predicate that keeps the rows of table whose type, in
-// typeCol, some family draws: each type among the due rows is tested once, and
-// a row is kept by equality. It goes beside the owed rule's own test, which
-// compares every row with every pattern: 100,000 files of a type nothing draws,
-// due together after an import, took a claim 5 s and a count 1.7 s, and take
-// each under 30 ms beside this (#3190). patternsPlaceholder is where the caller
-// binds Patterns(Capturable).
-//
-// OFFSET 0 keeps the planner from moving the test back below the DISTINCT.
-func DueTypeExpr(table, typeCol, patternsPlaceholder string) string {
-	return fmt.Sprintf("%[2]s = ANY(ARRAY(SELECT drawn FROM (SELECT DISTINCT %[2]s AS drawn FROM %[1]s "+
-		"WHERE thumbnail_due_at IS NOT NULL OFFSET 0) AS due WHERE drawn ILIKE ANY(%[3]s)))",
-		table, typeCol, patternsPlaceholder)
+// A TypeTest is a SQL predicate that a row's type, in typeCol, is of the
+// families whose Patterns the caller binds at placeholder. The owed rule is
+// written over one: TypeILike is the rule as it reads, and thumbdue.TypeIs the
+// same answer for a due row, without matching every row's type.
+type TypeTest func(typeCol, placeholder string) string
+
+// TypeILike matches the row's own type with every pattern.
+func TypeILike(typeCol, placeholder string) string {
+	return typeCol + " ILIKE ANY(" + placeholder + ")"
 }
 
 // Patterns are the SQL ILIKE patterns that ask of a column what matches asks of

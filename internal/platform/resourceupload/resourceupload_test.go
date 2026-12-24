@@ -147,7 +147,7 @@ func newService() fixture {
 	st, w := newMemStore(), &memWriter{}
 	return fixture{svc: &Service{
 		Store: st, Writer: w, BaseURL: func() string { return "https://platform.example.com/" },
-		MaxUploadBytes: 1 << 20, Now: func() time.Time { return now },
+		MaxUploadBytes: func(context.Context) int64 { return 1 << 20 }, Now: func() time.Time { return now },
 	}, store: st, w: w, now: &now}
 }
 
@@ -276,15 +276,43 @@ func TestUpload(t *testing.T) {
 func TestUpload_ReplacesWhenTold(t *testing.T) {
 	f := newService()
 	svc, w := f.svc, f.w
-	w.existing = &resource.Resource{ID: "r-old"}
 	in := request(100)
 	in.IfExists = "replace"
+	w.existing = &resource.Resource{ID: "r-old", Scope: in.Scope, ScopeID: in.ScopeID, Path: in.Path}
 	issued, err := svc.Issue(context.Background(), in, person, "u-1")
 	require.NoError(t, err)
 	res, _, err := svc.Upload(context.Background(), tokenOf(t, issued.URL), "", bytes.NewReader(zipBytes(50)), 50)
 	require.NoError(t, err)
 	assert.Equal(t, "r-old", res.ID)
 	assert.Equal(t, []string{"r-old"}, w.replaced)
+}
+
+// TestUpload_NeverFollowsAMovedFile: a file moved to another folder or library
+// still answers at the address it left, and a link issued for that folder does
+// not write to it (#3570).
+func TestUpload_NeverFollowsAMovedFile(t *testing.T) {
+	for name, moved := range map[string]resource.Resource{
+		"another library": {ID: "r-old", Scope: resource.ScopePersona, ScopeID: "marketing"},
+		"another folder":  {ID: "r-old"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newService()
+			in := request(100)
+			in.IfExists = "replace"
+			if moved.Scope == "" {
+				moved.Scope, moved.ScopeID, moved.Path = in.Scope, in.ScopeID, in.Path+"/moved"
+			} else {
+				moved.Path = in.Path
+			}
+			f.w.existing = &moved
+			issued, err := f.svc.Issue(context.Background(), in, person, "u-1")
+			require.NoError(t, err)
+			res, _, err := f.svc.Upload(context.Background(), tokenOf(t, issued.URL), "", bytes.NewReader(zipBytes(50)), 50)
+			require.NoError(t, err)
+			assert.Equal(t, "r-new", res.ID, "the file is filed at the address the link names")
+			assert.Empty(t, f.w.replaced)
+		})
+	}
 }
 
 // TestPut: the route answers 201 with the filed resource, 404 for a spent

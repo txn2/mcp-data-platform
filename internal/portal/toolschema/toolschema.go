@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
@@ -231,7 +232,7 @@ var manageAssetBase = json.RawMessage(`{
     },
     "rendered": {
       "type": "boolean",
-      "description": "For a site whose pages are rendered at publish: get_content, outline, locate and stats read what the environment serves, such as a generated page or sitemap.xml, instead of the source. Read-only: patch edits the source."
+      "description": "For a site whose pages are rendered at publish: get_content, outline, locate and stats read what the environment serves, such as a generated page or sitemap.xml, instead of the source, and diff compares one page as two releases serve it (from_version, to_version). Read-only: patch edits the source."
     },
     "path_pattern": {
       "type": "string",
@@ -628,11 +629,11 @@ var ManageResource = withProperties(json.RawMessage(`{
     "action": {
       "type": "string",
       "enum": ["create", "replace_content", "update", "copy", "move", "get", "list", "delete", "extract", "upload_link", "download_link"],
-      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address, or several with references or filenames, up to 1,000, or a folder at any count, for one link to a zip of them, up to the zip size in Admin > Settings > Resources; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content; to change part of a text file, manage_asset patch edits it in place by its reference), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references; both take several files with references, or filenames in folder, up to 500), change an existing one's display_name, description, tags, index or attributes without touching its content (update; given a path and no reference, update sets the folder's description and attributes instead; the description is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history, or several named by references or filenames in one call (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
+      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address, or several with references or filenames, up to 1,000, or a folder at any count, for one link to a zip of them, up to the zip size in Admin > Settings > Resources; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content; to change part of a text file, manage_asset patch edits it in place by its reference), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references; both take several files with references, or filenames in folder, up to 500. A move with folder and no filenames or references moves the folder itself, with every file and folder in it, to the library scope and scope_id name and the path given, in one step or not at all: call it with dry_run=true first), change an existing one's display_name, description, tags, index or attributes without touching its content (update; given a path and no reference, update sets the folder's description and attributes instead; the description is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history, or several named by references or filenames in one call (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
     },
     "reference": {
       "type": "string",
-      "description": "The managed resource to act on, named by its mcp:resource:<id> reference or its mcp:// address, either as a search hit, a fetch document or a create reported it; an address the file was moved away from still finds it. Required for replace_content, update, copy and move, and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to scope + path + filename; pass one or the other, and pass it verbatim."
+      "description": "The managed resource to act on, named by its mcp:resource:<id> reference or its mcp:// address, either as a search hit, a fetch document or a create reported it; an address the file was moved away from still finds it. Required for replace_content, update, copy and move (a move of a folder takes folder instead), and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to scope + path + filename; pass one or the other, and pass it verbatim."
     },
     "size_bytes": {
       "type": "integer",
@@ -677,7 +678,7 @@ var ManageResource = withProperties(json.RawMessage(`{
       "type": "object",
       "required": ["connection", "bucket"],
       "additionalProperties": false,
-      "description": "For extract, in place of reference, for a bucket that lives outside the platform, such as a partner's delivery bucket: write the objects under a prefix of a bucket on an S3 connection out as managed resources of path, each at its path under the prefix, so a media folder of tens of thousands of files arrives from where it already sits without a tool call carrying its bytes. Your persona must hold s3_list and s3_object and may use the connection, and the bucket must be inside its bucket_prefix: nothing beyond what those two tools reach; the resources.managed.extract limits (files, bytes per file, total bytes) are checked from the listing before anything is written, and if_exists works as for an archive. The objects are read and written one at a time inside this call.",
+      "description": "For extract, in place of reference, for a bucket that lives outside the platform, such as a partner's delivery bucket: write the objects under a prefix of a bucket on an S3 connection out as managed resources of path, each at its path under the prefix, so a media folder of tens of thousands of files arrives from where it already sits without a tool call carrying its bytes. Your persona must hold s3_list and s3_object and may use the connection, and the bucket must be inside its bucket_prefix: nothing beyond what those two tools reach; the extract limits of Admin > Settings > Resources (files, bytes per file, total bytes) are checked from the listing before anything is written, and if_exists works as for an archive. The objects are read and written one at a time inside this call.",
       "properties": {
         "connection": {"type": "string", "description": "The S3 connection, by name; always named."},
         "bucket": {"type": "string", "description": "The bucket."},
@@ -698,9 +699,17 @@ var ManageResource = withProperties(json.RawMessage(`{
       "items": {"type": "string"},
       "description": "In place of filename: several files in one folder, answered as references is. For delete they are in the folder scope, scope_id and path name; for copy, move and download_link in folder."
     },
+    "dry_run": {
+      "type": "boolean",
+      "description": "For a move of a folder: move nothing, and answer what the move would do. The answer gives the number of files and their size, the names already taken where it goes (one refuses the whole move), the sites that serve files of the folder and would stop, and who can open the files now and after."
+    },
+    "confirm": {
+      "type": "string",
+      "description": "For a move of a folder a site serves: the confirm value of the dry run or of the refusal, which names those sites. A site keeps the library and path it was given, so its pages stop serving the files; tell the person before you confirm. A site that starts serving the folder later needs a new value."
+    },
     "folder": {
       "type": "string",
-      "description": "For copy, move and download_link: the folder filenames are in, as a path in the library scope and scope_id name or as its mcp:// address ending in /. For download_link without filenames it is the folder to zip, with everything beneath it at every depth: each file keeps its path below it. The link holds the files as they are when it is made; a file added later is never in it."
+      "description": "For copy, move and download_link: the folder filenames are in, as a path in the library scope and scope_id name or as its mcp:// address ending in /. For move without filenames or references it is the folder to move: a path in your own library, or the folder's mcp:// address in any library, such as mcp://persona/marketing/drafts/. For download_link without filenames it is the folder to zip, with everything beneath it at every depth: each file keeps its path below it. The link holds the files as they are when it is made; a file added later is never in it."
     },
     "limit": {
       "type": "integer",
@@ -743,7 +752,7 @@ var ManageResource = withProperties(json.RawMessage(`{
     },
     "path": {
       "type": "string",
-      "description": "The folder path the file is filed under inside its library, for example datasets or datasets/media-manager/shows. Required for create and for extract, where the members are filed under it and each member's own folders are created beneath it (a folder name the library cannot hold is converted the way a folder upload converts it: Q3 Reports becomes q3-reports). Required too for a get or a delete that names the address rather than a reference; for list it is the folder the listing is rooted at, and everything beneath it at every depth is included (omit it for the whole library). Slash-separated; each folder name is lowercase letters, digits and hyphens starting with a letter or digit, at most 31 characters; at most 8 folders deep and 200 characters overall; no leading or trailing slash. It becomes part of the resource's mcp:// uri. Two files with the same filename in the same folder collide; in two folders they do not."
+      "description": "The folder path the file is filed under inside its library, for example datasets or datasets/media-manager/shows. Required for create and for extract, where the members are filed under it and each member's own folders are created beneath it (a folder name the library cannot hold is converted the way a folder upload converts it: Q3 Reports becomes q3-reports). Required too for a get or a delete that names the address rather than a reference; for list it is the folder the listing is rooted at, and everything beneath it at every depth is included (omit it for the whole library). For a move of a folder it is the path the folder has afterwards, its own name included, such as brand/guide; omit it to keep the path it has. Slash-separated; each folder name is lowercase letters, digits and hyphens starting with a letter or digit, at most 31 characters; at most 8 folders deep and 200 characters overall; no leading or trailing slash. It becomes part of the resource's mcp:// uri. Two files with the same filename in the same folder collide; in two folders they do not."
     },
     "description": {
       "type": "string",
@@ -761,12 +770,12 @@ var ManageResource = withProperties(json.RawMessage(`{
     },
     "scope": {
       "type": "string",
-      "enum": ["user", "persona", "global"],
-      "description": "Which library the file is in. For create, get and delete this defaults to user, your own scope, which every signed-in caller may write; persona needs administrator authority over that persona and global needs platform administrator, and a refusal names the scope rather than the file. For copy and move it is the library the file goes to: a copy with none goes to yours, and a move with none stays in the file's own. For list, omitting it means every library you can see rather than only your own."
+      "enum": `+libscope.JSON+`,
+      "description": "Which library the file is in. For create, get and delete this defaults to user, your own scope, which every signed-in caller may write; project is a project's Resources folder, which its team reads and its Leads and Members write; persona is that persona's folder, and global takes an administrator or a write grant on the folder. A refusal names the scope rather than the file. For copy and move it is the library the file or folder goes to: a copy with none goes to yours, and a move with none stays in the file's own. For list, omitting it means every library you can see rather than only your own."
     },
     "scope_id": {
       "type": "string",
-      "description": "The persona name for scope=persona, or the user for scope=user. Defaults to you for scope=user; must be empty for scope=global."
+      "description": "The persona name for scope=persona, the project's id for scope=project (manage_project get returns it as resources_folder), or the user for scope=user. Defaults to you for scope=user; must be empty for scope=global."
     },
     "change_summary": {
       "type": "string",

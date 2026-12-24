@@ -7,10 +7,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceholds"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcelimits"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceupload"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
-	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	portalkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
@@ -20,13 +20,14 @@ import (
 // resources.managed settings they honor, the platform's MCP re-registration
 // callbacks, and the prompt attachments a delete counts.
 type ResourceWriteDeps struct {
-	Store          resource.Store
-	Blobs          resource.S3Client
-	Bucket         string
-	URIScheme      string
-	MaxVersions    int
-	MaxUploadBytes int64
-	Extract        unarchive.Limits
+	Store       resource.Store
+	Blobs       resource.S3Client
+	Bucket      string
+	URIScheme   string
+	MaxVersions int
+	// Limits are the upload and extract limits in force, read on each use
+	// (#3572); nil is the defaults.
+	Limits *resourcelimits.Limits
 	// Buckets reads a bucket prefix as the caller, for an extract from one
 	// (#2593); nil refuses it.
 	Buckets *bucketsource.Access
@@ -72,14 +73,14 @@ func (h *Handle) BindResourceWrites(d ResourceWriteDeps) {
 	}
 	h.BindResourceWriter(w)
 	h.bindUploadLinks(w, d)
-	lander := resourcewrite.NewLander(resourcewrite.LanderDeps{Writer: w, MaxUploadBytes: d.MaxUploadBytes})
+	lander := resourcewrite.NewLander(resourcewrite.LanderDeps{Writer: w, MaxUploadBytes: d.Limits.MaxUploadBytes})
 	// The follower reaches the registrar the composition root binds onto the
 	// asset toolkit later.
 	lander.SetTableFollower(h.FollowResourceTables)
 	h.BindResourceLander(lander)
 	ranges, _ := d.Blobs.(resourcewrite.RangeReader)
 	if x := resourcewrite.NewExtractor(resourcewrite.ExtractorDeps{
-		Lander: lander, Ranges: ranges, Limits: d.Extract, Buckets: d.Buckets,
+		Lander: lander, Ranges: ranges, Limits: d.Limits.Extract, Buckets: d.Buckets,
 	}); x != nil && h != nil && h.toolkit != nil {
 		h.toolkit.SetResourceExtractor(extractorAdapter{x: x})
 		if d.Buckets != nil {
@@ -208,7 +209,7 @@ func (h *Handle) bindUploadLinks(w *resourcewrite.Writer, d ResourceWriteDeps) {
 		return
 	}
 	base := h.baseURL
-	h.uploadLinks = &resourceupload.Service{Store: store, Writer: w, BaseURL: func() string { return base }, MaxUploadBytes: d.MaxUploadBytes}
+	h.uploadLinks = &resourceupload.Service{Store: store, Writer: w, BaseURL: func() string { return base }, MaxUploadBytes: d.Limits.MaxUploadBytes}
 	h.toolkit.SetUploadLinks(h.uploadLinks)
 }
 

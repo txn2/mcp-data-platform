@@ -12,6 +12,7 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/thumbdue"
 	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 )
 
@@ -153,7 +154,7 @@ func TestRecordThumbnailFailure(t *testing.T) {
 // earned it.
 func TestBuildThumbnailClaim_BoundsTheSourceSizePerFamily(t *testing.T) {
 	stmt, args := buildThumbnailClaim(1, time.Minute, 4)
-	want := thumbtypes.SourceLimitExpr("size_bytes", "mime_type", "$3")
+	want := thumbtypes.SourceLimitWhen("size_bytes", thumbdue.TypeIs("mime_type", "$3"))
 	if !strings.Contains(stmt, want) {
 		t.Errorf("the claim does not carry the per-family bound %q:\n%s", want, stmt)
 	}

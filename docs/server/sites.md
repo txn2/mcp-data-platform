@@ -1065,7 +1065,11 @@ a change to a layout renders every page using it, in one release.
 `mcp:site:<site>/<environment>/<path>` answer with what the environment serves, for
 anyone who may read its source. On an environment with content folders that is
 the release rendered with the environment's records, content pages included, the
-same files a visitor gets (#3024), not what the publish wrote. It is read-only: a `patch` of a rendered file is
+same files a visitor gets (#3024), not what the publish wrote. `diff` with
+`rendered: true` is one page's whole change as two releases serve it (#3571):
+`from_version` and `to_version` (the release it was made from, and what the environment
+serves, when left out). See [Comparing what two releases
+serve](#comparing-what-two-releases-serve). It is read-only: a `patch` of a rendered file is
 refused naming the source it comes from. A publish or patch with `dry_run` lists the
 outputs it would add, change and remove (`outputs`, up to 100 paths in all, with
 `outputs_changed` the total). On a site with content folders the dry run also renders
@@ -1545,6 +1549,47 @@ rendered has the same files either way.
   release none serves), and for served pages the count of `pages` the environment
   serves from them and their `paths` (the first 50).
 
+### Comparing what two releases serve
+
+A change to a layout or an include can alter every page of a site, and is often meant to
+alter none. `compare` says which it did (#3571):
+
+```
+manage_site command=compare site=marketing from=12 to=dev
+manage_site command=compare site=marketing from=prod to=marketing-redesign/dev path_pattern=blog/**/*.html
+```
+
+It compares the files each side serves, not its source. The answer has:
+
+- `counts` for the whole site: `different`, `added`, `removed`, `whitespace` and
+  `identical`;
+- `pages`, the paths that are not identical, `different` first, then `added`, `removed`
+  and `whitespace`, 25 at a time with `total` and `next_offset`. A `different` text file
+  has an `excerpt`, its first differing lines `from` each side and `to` the other, each
+  with its line number;
+- `redirects_added` and `redirects_removed`.
+
+`whitespace` means the two are the same once a run of whitespace is read as one space, and
+none counts beside a block element such as `<p>` or `<div>`. Whitespace inside `pre`,
+`textarea`, `script`, `style` and an attribute's value counts, and so does all of it in
+CSS, JavaScript, JSON and plain text. An image or other binary file, and a file over 1 MB,
+is compared by its digest, and its `note` says so.
+
+A branch's release can be either side, so it can be compared before it is released. A
+release the release limit removed is refused by its number. Pages made from
+[content records](#content-folders) belong to an environment: they are compared when both
+sides are environments, and `left_out` says so when one is a release. Mounted media is
+not compared.
+
+The answer holds page text, so it takes what reading the site's files takes, on both
+sides: any release for the people who manage the site, and for anyone else only what an
+environment they can open serves now.
+
+`manage_asset action=diff` with `rendered: true` is one page's whole change. In the portal,
+a release's page shows the counts, the pages in three groups (**Different**, **Added or
+removed** and **Whitespace only**) and **View change** for one page, to the people who
+manage the site; anyone else who opens it sees the paths that changed.
+
 ## Media folders
 
 A site mounts managed-resource folders at URL prefixes for what changes without a
@@ -1576,13 +1621,31 @@ at its new path.
 HTML, SVG, JavaScript and XML in a mount are sent as downloads, so a media folder
 cannot become a second, unreviewed site.
 
+**A mounted file answers at the path it was given, too (#3568).** The library files a
+name in lowercase, turns spaces into hyphens and drops characters such as `(`, `)` and
+`@`, and a folder's name is cut at 31 characters, so `Team Photos/Lobby (front).PNG`
+is stored at `team-photos/lobby-front.png`. The pages of a site built elsewhere ask for
+the path they were written with, so both answer: `/media/Team%20Photos/Lobby%20(front).PNG`
+and `/media/team-photos/lobby-front.png` serve the same bytes with the same `ETag`, to
+`GET`, `HEAD` and a range, under the same access and the same `visible_from` and
+`visible_until`. Nothing in the pages or the files has to be renamed. It holds for a file
+extracted from an archive or a bucket and for one uploaded alone. No other spelling
+answers: `LOBBY%20(front).png` is a 404, and so is a path with an encoded slash or a
+control character. A file filed before given names were kept (#3026) answers at its stored
+address only. A file's details in Resources list its **Addresses on sites**: each site and
+environment that serves it, for the sites you can open.
+
 Mounting publishes the folder: whoever mounts must manage the site and be able to
 read the folder, and its files are then public at a public domain. A folder that
 holds no file yet is mounted by someone who may write to it, by the rule an upload
 there meets (#3007), so a site can mount the folder its uploads will land in and
 serve each file from the moment it is filed; anyone else mounts only a folder that
-is there. A file in a
-mounted folder is refused deletion (`manage_resource delete`, or `DELETE
+is there. The folder's library is `global`, `persona`, `project` or `user`: a project's
+Resources folder mounts with `scope=project` and the project's id (#3567). The people
+who open the site may not be the people who open the folder, so the answer to a
+`manage_site` call that sets folders carries `folders_open_to`, who opens the files on
+each environment, and the portal's folder dialog says the same before you add one.
+A file in a mounted folder is refused deletion (`manage_resource delete`, or `DELETE
 /api/v1/resources/{id}` answering 409) unless forced (`force=true`).
 
 ### Each environment's folders
@@ -1769,6 +1832,7 @@ it.
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty`. `copy_of` makes a [separate site](#new-site-from-a-site) from another's files and folders, with `from`, `files` and `delete` |
 | `check_paths` | What a request for each path gets from an `environment` (default `dev`), by the routing it serves (its release or content pages, `_redirects`, mounted folders and not-found page), with no page fetched (#3150). `paths` (up to 5,000; a URL counts as its path) or `paths_ref`, a text resource with one path per line (blank lines and `#` lines skipped). Answers `checked`, `counts` by result (`page`, `file`, `redirect`, `not_found`, `endpoint`, `offline`, `unreadable`, `invalid`) and `not_pages`: each path that is not a page with its `status`, a redirect's `target` and `from` (`release`, `rewrite` or `media`). For whoever can see the environment; a private source map answers `not_found` to someone who does not manage the site |
+| `compare` | What changed in the pages two releases or environments serve (#3571): `from` and `to`, each a release number (`"12"`), an environment (`"prod"`) or a branch's (`"<branch>/dev"`); `to` is `dev` and `from` the release `to` was made from when left out. `path_pattern` and `change` narrow the list, `limit` (1 to 200, default 25) and `offset` page it. See [Comparing what two releases serve](#comparing-what-two-releases-serve) |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
 | `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
 | `release_branch` | Releases a branch into its original's `dev`: `release` (default the one the branch's `dev` serves) and `note`. The branch is read-only after |
@@ -1826,6 +1890,10 @@ part `<site>/default` is added as `<site>/dev`.
 | `POST /api/v1/portal/sites/{site}/copies` | `{name, description, from}`: makes a separate site. `201` with the new site, its `release`, `address`, `files`, `folders`, `copied_from` and `not_copied`; `403` for someone who does not manage the site or cannot read one of its folders, `422` when the environment has no release |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
 | `POST /api/v1/portal/sites/{site}/environments/{name}/check-paths` | `{paths}`: what `check_paths` answers, for whoever can see the environment (#3150). In the portal, **Check addresses** in an environment's **More** menu on the Environments tab, with a pasted list or a text resource, and Download CSV of every path |
+| `GET /api/v1/portal/sites/{site}/compare?from=&to=` | The files `changed`, `added` and `removed` between two releases, by path alone, and the redirects added and removed. For whoever can find the site |
+| `GET /api/v1/portal/sites/{site}/compare-pages?from=&to=&change=&path_pattern=&limit=&offset=` | What `manage_site compare` answers (#3571); `change` may be repeated. `403` for someone who cannot read both sides, `422` for a release the release limit removed |
+| `GET /api/v1/portal/sites/{site}/compare-pages/diff?from=&to=&path=` | One path's unified `diff` as each side serves it, with its `change`; `truncated` past 256 KB |
+| `GET /api/v1/resources/{id}/site-addresses` | Where sites serve a file (#3568): `addresses`, each `site`, `environment` and `address`, for the environments the caller can open, and `others`, true when it also answers where they cannot. `404` for a file they cannot read |
 | `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
 | `POST /api/v1/portal/sites/{site}/branch/redirects` | `{redirects: [{page, to}]}`, at most 500: publishes them into the branch's `dev` |
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
@@ -1997,7 +2065,9 @@ come the note in full, **Where it has served** (every move that put it into an
 environment or took it out, with who, when, and whose decision moved it when an
 agent asked, then where each environment stands now), its details, the changes
 from the release before it with each file's size before and after (a release
-published whole included), and its files. **Open in** opens it where it serves,
+published whole included), and its files. Someone who manages the site sees there what
+changed in each page ([Comparing what two releases
+serve](#comparing-what-two-releases-serve)). **Open in** opens it where it serves,
 **Compare with** picks another release, an environment's current release or the
 one before it, and **Promote to** moves it one step on for someone who manages
 the site. A removed release's page keeps its figures, note and history and

@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	sq "github.com/Masterminds/squirrel"
+
+	"github.com/txn2/mcp-data-platform/internal/thumbdue"
 )
 
 // The renderer's backlog, read on a metrics scrape (#1897): the documents
@@ -16,11 +18,11 @@ import (
 
 // buildThumbnailBacklog renders the count of assets owed a tile.
 func buildThumbnailBacklog(renderer int) (stmt string, args []any, err error) {
-	owed, args, err := sq.And{sq.Expr(dueAny), dueAssetType(), assetOwed(renderer)}.ToSql()
+	owed, args, err := sq.And{sq.Expr(dueAny), assetOwed(renderer, thumbdue.TypeIs)}.ToSql()
 	if err != nil {
 		return "", nil, fmt.Errorf("building the thumbnail backlog: %w", err)
 	}
-	stmt, err = sq.Dollar.ReplacePlaceholders(`SELECT
+	stmt, err = sq.Dollar.ReplacePlaceholders(dueAssetTypes() + `SELECT
 		COUNT(*) FILTER (WHERE thumbnail_claimed_until IS NULL OR thumbnail_claimed_until < now()),
 		COUNT(*) FILTER (WHERE thumbnail_claimed_until >= now())
 		FROM portal_assets WHERE ` + owed)

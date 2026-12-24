@@ -8,7 +8,7 @@ An application database (`kind: appdb`) is an application's own PostgreSQL datab
 
 An application database is not a data source. Its tables never appear in `search` or the catalog, and its data is reached by no agent tool. Agents reach remote software through [API connections](api-gateway.md) and connected data sources through Trino. An agent builds an application by writing its schema as [migrations](#schema-migrations) with `manage_schema`, the one tool this kind registers, and by writing [managed scripts](../scripts/running.md) and endpoints, which reach the application database through `platform.query`, `platform.execute`, `platform.transaction`, `platform.batch`, `platform.query_iter`, `platform.copy_in` and `platform.copy_out`.
 
-To report on application data, an operator adds a Trino catalog (the `postgresql` connector) over the same database. It is then a connected data source like any other.
+To report on application data, an operator adds a Trino catalog (the `postgresql` connector) over the same database, with a database user that can only read and is granted the views the report needs. It is then a connected data source like any other, and everyone who can use the connection has that user's access: row-level rules that depend on the signed-in person do not apply. The built-in knowledge page `platform-application-databases` has the steps and who does each (#3569).
 
 ## Registering a connection
 

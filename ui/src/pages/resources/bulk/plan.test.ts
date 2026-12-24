@@ -51,7 +51,7 @@ describe("planItems", () => {
     );
     expect(items.map((i) => i.problem)).toEqual([
       "Files ending in .exe are not accepted.",
-      "The file is larger than the 1 MB limit.",
+      "The file is larger than the 1 MB limit, which an administrator changes in Admin > Settings > Resources.",
       'The folder "***" has no letters or digits to name a resource folder with.',
       null,
       null,

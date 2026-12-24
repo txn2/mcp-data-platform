@@ -98,8 +98,8 @@ type Object struct {
 }
 
 // Limits bound a listing: how many objects, how large one may be, and how
-// much they may add up to. The *Key fields are the configuration keys that
-// lift each limit, which a refusal names. A non-positive bound is unbounded.
+// much they may add up to. The *Key fields are the settings that lift each
+// limit, which a refusal names. A non-positive bound is unbounded.
 type Limits struct {
 	MaxObjects     int
 	MaxObjectBytes int64
@@ -301,11 +301,8 @@ func (b *Bucket) Read(ctx context.Context, o Object) (body []byte, contentType s
 	if err != nil {
 		return nil, "", b.storeFailure(ctx, "reading "+o.Key, err)
 	}
-	if limit := b.lim.MaxObjectBytes; limit > 0 && int64(len(got.Body)) > limit {
-		return nil, "", refused("object %q is more than the %d bytes %s allows; it grew after the prefix was listed", o.Key, limit, b.lim.ObjectBytesKey)
-	}
-	if total := b.read.Add(int64(len(got.Body))); b.lim.MaxTotalBytes > 0 && total > b.lim.MaxTotalBytes {
-		return nil, "", refused("the objects under the prefix add up to more than the %d bytes %s allows; they grew after the prefix was listed", b.lim.MaxTotalBytes, b.lim.TotalBytesKey)
+	if err := b.within(o.Key, int64(len(got.Body)), int64(len(got.Body))); err != nil {
+		return nil, "", err
 	}
 	return got.Body, got.ContentType, nil
 }

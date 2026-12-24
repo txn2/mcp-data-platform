@@ -77,7 +77,7 @@ func TestPostgresStoreSet(t *testing.T) {
 			WithArgs(KnowledgeTarget().SettingsSection,
 				[]byte(`{"enabled":true,"pending_threshold":0,"oldest_pending_days":30,`+
 					`"cooldown_hours":24,"recipients":{"people":["ops@example.com"],"personas":[],"channels":[]}}`),
-				"admin@example.com").
+				"admin@example.com", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		err := store.Set(context.Background(), Settings{

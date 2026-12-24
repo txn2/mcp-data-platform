@@ -613,11 +613,13 @@ Review, synthesize, and apply captured insights to the [platform catalog](../ser
 | `tag_urn` | string | Conditional | Required for `bulk_untag`; the tag (a name or `mcp:tag:<name>`) to remove from every dataset and column that carries it |
 | `insight_ids` | array | Conditional | Required for `approve`, `reject`; optional for `synthesize`, `apply`, and for `bulk_review`, which returns those pending insights in full and lists the others in `not_pending` |
 | `changes` | array | Conditional | Required for `apply` with `sink: "catalog"` |
+| `targets` | array | No | For `apply`, several places in one call (#3573), up to 20: each `{entity_urn, changes}` or `{page}`, as its single call takes them. All are written in one transaction or none is, as one changeset that `rollback` restores whole. The error names every refused target. Not with `entity_urn`, `changes`, `page` or `instructions` |
 | `sink` | string | No | Where an `apply` writes: `catalog` (default, writes `changes` to `entity_urn` in the platform catalog), `knowledge_page` (promotes to a canonical page via `page`), or `agent_instructions` (promotes an operating rule into the deployment's own instructions via `instructions`). The capture-time `sink_class` is a hint, not a binding |
 | `page` | object | Conditional | Required for `sink: "knowledge_page"`: `{slug, title, summary, body, tags, references, force_new}`. Found-or-created by `slug`, so a repeat promotion consolidates. `{id}` names a page that exists (by id, slug or `mcp:knowledge_page` reference) and changes only the fields sent; `edits` is a list of anchored edits to its body, as `manage_asset patch` takes them, and `base_version` (the `version` `fetch` returns) refuses an edit of a page changed since (#2917). The response carries `portal_url`, where the page is read, so the address handed to a person is one the platform composed rather than one the caller guessed |
 | `instructions` | object | Conditional | Required for `sink: "agent_instructions"` (see below) |
 | `changeset_id` | string | Conditional | Required for `rollback` |
 | `confirm` | bool | No | Required when `require_confirmation` is enabled (for `apply` and `rollback`) |
+| `confirmation` | string | No | With `targets` and `confirm: true`: the `confirmation` the same list answered when it was shown. It holds for exactly that list |
 | `review_notes` | string | No | Notes for `approve`/`reject` actions |
 | `itemize` | bool | No | With `bulk_review`, also return the pending insights themselves (full `insight_text` body, `captured_by`, `sink_class`, `created_at`, `suggested_actions_count`, ...; the `suggested_actions` themselves are read with `insight_ids`), paginated by `offset`/`limit`. The insights window is byte-budgeted (`page_size_capped: true` flags a short page, continue with `next_offset`) and `by_entity` is capped (`by_entity_truncated: true`) so the response stays under the output limit |
 | `omit_candidate_pages` | bool | No | With an itemized `bulk_review`, leave `candidate_pages` and `sections` out, so a page holds more insights. Default `false` |
@@ -682,7 +684,7 @@ A dataset and its columns carry every kind of curation; curated queries, inciden
 | `approve` | Transition insights to approved status | `insight_ids` |
 | `reject` | Transition insights to rejected status | `insight_ids` |
 | `synthesize` | Structured change proposals from approved insights | `entity_urn` |
-| `apply` | Write to the sink `sink` selects, with changeset tracking | `entity_urn` + `changes` (catalog), `page` (knowledge_page), or `instructions` (agent_instructions) |
+| `apply` | Write to the sink `sink` selects, with changeset tracking | `entity_urn` + `changes` (catalog), `page` (knowledge_page), `instructions` (agent_instructions), or `targets` (several entities and pages) |
 | `list_changesets` | List a target's changesets (id, timestamp, actor, change type, rollback status). The target is a catalog URN, `kp:<slug>` for a page, or `ai:<section>` for an instruction section | `entity_urn` |
 | `rollback` | Restore every aspect a changeset wrote to the value it replaced | `changeset_id`, `confirm` |
 | `bulk_untag` | Remove a tag from every dataset and column carrying it, up to 500 per call, recording one changeset that `rollback` undoes | `tag_urn`, `confirm` |
@@ -992,8 +994,8 @@ A `create` declares what the bytes are in `content_type`; a create that does not
 | `attributes` | object or string of JSON | No | - | For update, the [attribute](../server/attributes.md) values to set on the file `reference` names, or on the folder at `path` with no `reference`, by group and attribute: `{"deliverable": {"billing-code": "ACME-2041"}}`; `null` clears one. For list, only the files whose attributes match, directly or through a project: `{"deliverable.billing-code": "ACME-2041"}` (#3157) |
 | `add_group`, `remove_group` | string | No | - | For update: add an attribute group to the item, or take one off, by its key. A removed group keeps its values |
 | `clear_values` | boolean | No | `false` | With `remove_group`: delete the group's values too |
-| `scope` | string | No | `user` | `user`, `persona`, or `global`. For `list`, omitting it means every library you can see rather than only your own |
-| `scope_id` | string | No | you | Persona name for `scope=persona`; must be empty for `scope=global` |
+| `scope` | string | No | `user` | `user`, `persona`, `project` or `global`. For `list`, omitting it means every library you can see rather than only your own |
+| `scope_id` | string | No | you | Persona name for `scope=persona`, the project's id for `scope=project`; must be empty for `scope=global` |
 | `change_summary` | string | No | `Content replaced via manage_resource` | Why the content changed, shown in the version history beside the revision |
 | `size_bytes` | integer | Conditional | - | For `upload_link`: the most each file may be, in bytes, at most the deployment's upload limit |
 | `ttl_seconds` | integer | No | `900` | For `upload_link`: how long the link lives, at most 86400 (a day) |

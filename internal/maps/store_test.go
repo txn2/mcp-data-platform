@@ -75,7 +75,7 @@ func TestPostgresSettings(t *testing.T) {
 	require.ErrorContains(t, err, "reading maps settings")
 
 	mock.ExpectExec("INSERT INTO platform_settings").
-		WithArgs(SettingsSection, []byte(`{"enabled":true,"s3_connection":"","bucket":"","max_zoom":14,"source_url":""}`), "a").
+		WithArgs(SettingsSection, []byte(`{"enabled":true,"s3_connection":"","bucket":"","max_zoom":14,"source_url":""}`), "a", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Set(ctx, Settings{Enabled: true, MaxZoom: 14, UpdatedBy: "ignored"}, "a"))
 

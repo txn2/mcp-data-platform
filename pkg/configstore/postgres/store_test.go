@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -306,17 +307,17 @@ func TestPostgresStore_Changelog_Success(t *testing.T) {
 
 	now := time.Now()
 	val := "new-value"
-	rows := sqlmock.NewRows([]string{"id", "key", "action", "value_text", "changed_by", "changed_at"}).
-		AddRow(2, "server.name", "set", val, "admin", now).
-		AddRow(1, "old.key", "delete", nil, "user1", now.Add(-time.Hour))
+	rows := sqlmock.NewRows([]string{"id", "kind", "key", "action", "fields", "value_text", "changed_by", "changed_at"}).
+		AddRow(2, "platform", "server.name", "set", "{}", val, "admin", now).
+		AddRow(1, "connection", "trino/old", "delete", "{host,password}", nil, "user1", now.Add(-time.Hour))
 
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM config_changelog").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(42))
-	mock.ExpectQuery("SELECT id, key, action, value_text, changed_by, changed_at FROM config_changelog").
-		WithArgs(10, 5).
+	mock.ExpectQuery("SELECT id, kind, key, action, fields, value_text, changed_by, changed_at FROM config_changelog").
+		WithArgs("connection", 10, 5).
 		WillReturnRows(rows)
 
-	entries, total, err := store.Changelog(context.Background(), 10, 5)
+	entries, total, err := store.Changelog(context.Background(), configstore.ChangelogQuery{Kind: "connection", Limit: 10, Offset: 5})
 	if err != nil {
 		t.Fatalf("Changelog() error = %v", err)
 	}
@@ -339,6 +340,9 @@ func TestPostgresStore_Changelog_Success(t *testing.T) {
 	}
 
 	// Second entry: "delete" with NULL value.
+	if e := entries[1]; e.Kind != "connection" || !slices.Equal(e.Fields, []string{"host", "password"}) {
+		t.Errorf("entries[1] = %+v, want a connection naming host and password", e)
+	}
 	if entries[1].Action != "delete" {
 		t.Errorf("entries[1].Action = %q, want %q", entries[1].Action, "delete")
 	}
@@ -353,14 +357,14 @@ func TestPostgresStore_Changelog_Success(t *testing.T) {
 func TestPostgresStore_Changelog_Empty(t *testing.T) {
 	store, mock := newTestStore(t)
 
-	rows := sqlmock.NewRows([]string{"id", "key", "action", "value_text", "changed_by", "changed_at"})
+	rows := sqlmock.NewRows([]string{"id", "kind", "key", "action", "fields", "value_text", "changed_by", "changed_at"})
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM config_changelog").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-	mock.ExpectQuery("SELECT id, key, action, value_text, changed_by, changed_at FROM config_changelog").
-		WithArgs(10, 0).
+	mock.ExpectQuery("SELECT id, kind, key, action, fields, value_text, changed_by, changed_at FROM config_changelog").
+		WithArgs("", 10, 0).
 		WillReturnRows(rows)
 
-	entries, total, err := store.Changelog(context.Background(), 10, 0)
+	entries, total, err := store.Changelog(context.Background(), configstore.ChangelogQuery{Limit: 10})
 	if err != nil {
 		t.Fatalf("Changelog() error = %v", err)
 	}
@@ -378,7 +382,7 @@ func TestPostgresStore_Changelog_CountError(t *testing.T) {
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM config_changelog").
 		WillReturnError(errors.New(testDBError))
 
-	_, _, err := store.Changelog(context.Background(), 10, 0)
+	_, _, err := store.Changelog(context.Background(), configstore.ChangelogQuery{Limit: 10})
 	if err == nil {
 		t.Error("Changelog() expected error")
 	}
@@ -389,11 +393,11 @@ func TestPostgresStore_Changelog_DBError(t *testing.T) {
 
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM config_changelog").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
-	mock.ExpectQuery("SELECT id, key, action, value_text, changed_by, changed_at FROM config_changelog").
-		WithArgs(10, 0).
+	mock.ExpectQuery("SELECT id, kind, key, action, fields, value_text, changed_by, changed_at FROM config_changelog").
+		WithArgs("", 10, 0).
 		WillReturnError(errors.New(testDBError))
 
-	_, _, err := store.Changelog(context.Background(), 10, 0)
+	_, _, err := store.Changelog(context.Background(), configstore.ChangelogQuery{Limit: 10})
 	if err == nil {
 		t.Error("Changelog() expected error")
 	}

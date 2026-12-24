@@ -278,7 +278,9 @@ func TestKnowledgePageLineage(t *testing.T) {
 	cr := &mockChangesetReader{changesets: []knowledge.Changeset{
 		// i3 is referenced but missing from the insight store (drained); it is skipped.
 		{ID: "cs1", TargetURN: "kp:seasons", ChangeType: "create_knowledge_page", SourceInsightIDs: []string{"i1", "i2", "i3"}},
-		{ID: "cs2", TargetURN: "kp:seasons", ChangeType: "update_knowledge_page", SourceInsightIDs: []string{"i2"}},
+		{ID: "cs2", TargetURN: "multiple targets", ChangeType: "multiple", SourceInsightIDs: []string{"i2"}, Targets: []knowledge.ChangesetTarget{
+			{TargetURN: "mcp:tag:summer", ChangeType: "update_description"}, {TargetURN: "kp:seasons", ChangeType: "update_knowledge_page"},
+		}},
 	}}
 	is := &mockInsightStore{getResult: map[string]*knowledge.Insight{
 		"i1": {ID: "i1", InsightText: "Summer is May to Oct", Status: "applied", Category: "business_context"},
@@ -294,7 +296,8 @@ func TestKnowledgePageLineage(t *testing.T) {
 
 	var resp knowledgePageLineageResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Len(t, resp.Changesets, 2, "both promotions appear in lineage")
+	require.Len(t, resp.Changesets, 2, "both promotions appear in lineage")
+	assert.Equal(t, "update_knowledge_page", resp.Changesets[1].ChangeType, "what it did to this page, not to every place it wrote")
 	require.Len(t, resp.Insights, 2, "i2 deduped across changesets; the drained i3 is skipped")
 	gotIDs := []string{resp.Insights[0].ID, resp.Insights[1].ID}
 	assert.ElementsMatch(t, []string{"i1", "i2"}, gotIDs)

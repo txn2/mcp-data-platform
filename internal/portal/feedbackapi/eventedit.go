@@ -232,7 +232,7 @@ func writeEventChangeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, threads.ErrEventNotEditable), errors.Is(err, threads.ErrEventDeleted):
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 	default:
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to change the message")
+		failWrite(w, err, "failed to change the message")
 	}
 }
 
@@ -331,7 +331,7 @@ func writeUndoError(w http.ResponseWriter, err error) {
 	case errors.Is(err, threads.ErrUndoNotStatus), errors.Is(err, threads.ErrUndoExpired), errors.Is(err, threads.ErrUndoSuperseded):
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 	default:
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to undo the status change")
+		failWrite(w, err, "failed to undo the status change")
 	}
 }
 

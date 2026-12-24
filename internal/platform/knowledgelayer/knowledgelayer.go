@@ -23,12 +23,14 @@
 package knowledgelayer
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgepageindex"
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
@@ -135,9 +137,12 @@ func NewFromInsightStore(db *sql.DB, store knowledgekit.InsightStore, embeddingP
 // changeset store, the catalog, the knowledge-page writer, and the page guards.
 // Called only when cfg.ApplyEnabled.
 func (h *Handle) configureApply(db *sql.DB, embeddingProv embedding.Provider, cfg Config) {
-	csStore := knowledgekit.NewPostgresChangesetStore(db)
+	csStore := knowledgekit.NewPostgresChangesetStore(sharedtx.Over(db))
 	h.changesetStore = csStore
 	h.catalog = cfg.Catalog
+	// The stores below share db, so a list of targets is written, and rolled
+	// back, in one transaction (#3573).
+	h.toolkit.SetTransactions(Transactions(db))
 
 	h.toolkit.SetApplyConfig(knowledgekit.ApplyConfig{
 		Enabled:             true,
@@ -165,6 +170,14 @@ func (h *Handle) configureApply(db *sql.DB, embeddingProv embedding.Provider, cf
 	slog.Info("knowledge apply enabled",
 		"catalog", cfg.Catalog != nil,
 		"require_confirmation", cfg.ApplyRequireConfirmation)
+}
+
+// Transactions runs a list of targets, and its rollback, in one transaction
+// on db.
+func Transactions(db *sql.DB) knowledgekit.Transactions {
+	return func(ctx context.Context, fn func(ctx context.Context) error) error {
+		return sharedtx.Run(ctx, db, fn)
+	}
 }
 
 // InsightStore returns the insight store, or nil on a nil Handle (knowledge

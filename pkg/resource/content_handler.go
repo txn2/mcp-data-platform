@@ -54,7 +54,10 @@ func (h *Handler) maxVersions() int {
 // maxUploadBytes returns the deployment's upload ceiling, normalized. Both
 // write routes bound the body and refuse an oversize file by this number, so
 // they cannot drift apart (#1628).
-func (h *Handler) maxUploadBytes() int64 {
+func (h *Handler) maxUploadBytes(ctx context.Context) int64 {
+	if h.deps.UploadLimit != nil {
+		return NormalizeMaxUploadBytes(h.deps.UploadLimit(ctx))
+	}
 	return NormalizeMaxUploadBytes(h.deps.MaxUploadBytes)
 }
 
@@ -109,7 +112,7 @@ func (h *Handler) resolveRevisable(w http.ResponseWriter, r *http.Request) (*Res
 // @Param        id    path      string  true  "Resource ID"
 // @Param        change_summary  formData  string  false  "Why the content changed, recorded on the version this writes so the version panel says what a revision did. Must precede the file part. Empty for a plain re-upload, which says nothing beyond that the file was replaced"
 // @Param        index  formData  string  false  "How search indexes the file from now on: full, metadata or none. Absent keeps the policy the file has. Must precede the file part"  Enums(full, metadata, none)
-// @Param        file  formData  file    true  "Replacement file; the ceiling is resources.managed.max_upload_bytes (default 100 MB). It must be the last part of the multipart form: it is streamed to blob storage where the walk finds it"
+// @Param        file  formData  file    true  "Replacement file; at most the upload limit set in Admin > Settings > Resources, else resources.managed.max_upload_bytes (default 1 GiB). It must be the last part of the multipart form: it is streamed to blob storage where the walk finds it"
 // @Success      200  {object}  resource.revisedResource
 // @Failure      400  {object}  resource.errorResponse
 // @Failure      401  {object}  resource.errorResponse

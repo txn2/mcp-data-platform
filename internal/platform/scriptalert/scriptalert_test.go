@@ -49,7 +49,7 @@ func TestPostgresStore_GetSetAndTheUnconfiguredCase(t *testing.T) {
 	assert.ErrorContains(t, err, "querying")
 
 	mock.ExpectExec("INSERT INTO platform_settings").
-		WithArgs(SettingsSection, []byte(`{"recipients":{"people":[],"personas":[],"channels":["ops"]}}`), "admin@example.com").
+		WithArgs(SettingsSection, []byte(`{"recipients":{"people":[],"personas":[],"channels":["ops"]}}`), "admin@example.com", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.Set(ctx, Settings{Recipients: notification.Routing{Channels: []string{"ops"}}, UpdatedBy: "stale"}, "admin@example.com"))
 	mock.ExpectExec("INSERT INTO platform_settings").WillReturnError(errors.New("db down"))

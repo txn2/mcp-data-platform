@@ -91,6 +91,11 @@ var KnowledgePages = []KnowledgePage{
 			"with manage_application that pins every part.",
 	},
 	{
+		Slug:      "platform-application-email",
+		Reference: knowledgePageRefPrefix + "platform-application-email",
+		Summary:   "Email to an application's own customers through its email service's connection, and what notify is for.",
+	},
+	{
 		Slug:      "platform-application-environments",
 		Reference: knowledgePageRefPrefix + "platform-application-environments",
 		Summary: "An application in dev and prod, each with its own schema, variables and release: connections " +

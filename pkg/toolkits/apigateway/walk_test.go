@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
+	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
 
 // pagedUpstream is a test upstream serving pages of items in one of the
@@ -29,7 +30,7 @@ type pagedUpstream struct {
 	t       *testing.T
 	pages   int
 	perPage int
-	mode    string // cursor | link | odata | page | offset | none
+	mode    string // cursor | nested | link | odata | page | offset | none
 	// hooks
 	failPage    int   // page number that answers 500 (0 = none)
 	rateLimit   int32 // pages that answer 429 with Retry-After before serving (decremented)
@@ -56,7 +57,7 @@ func (u *pagedUpstream) start() *pagedUpstream {
 func (u *pagedUpstream) pageOf(r *http.Request) int {
 	q := r.URL.Query()
 	switch u.mode {
-	case "cursor":
+	case "cursor", "nested":
 		if c := q.Get("cursor"); c != "" {
 			n, _ := strconv.Atoi(strings.TrimPrefix(c, "c"))
 			return n
@@ -113,6 +114,8 @@ func (u *pagedUpstream) signal(w http.ResponseWriter, r *http.Request, body map[
 	switch u.mode {
 	case "cursor":
 		body["next_cursor"] = fmt.Sprintf("c%d", next)
+	case "nested":
+		body["paging"] = map[string]any{"next": map[string]any{"after": fmt.Sprintf("c%d", next)}}
 	case "link":
 		target := u.srv.URL + r.URL.Path + "?page=" + strconv.Itoa(next)
 		if u.otherHost != "" && next == 2 {
@@ -1116,5 +1119,57 @@ func TestWalk_ByAFieldOfTheBody(t *testing.T) {
 	res, _ := invokeWalkCall(t, tk, InvokeInput{Connection: "crm", Method: "get", Path: "/offset", Body: map[string]any{"offset": 0}, Paginate: paginate()})
 	if !res.IsError || !strings.Contains(resultText(t, res), "a GET request sends no body") {
 		t.Errorf("a GET paged by its body: %s", resultText(t, res))
+	}
+}
+
+// TestWalk_CursorFieldThroughBothTools is #3566: a cursor nothing knows is
+// followed when paginate.cursor_field names it, and is otherwise named in the
+// answer, its message and the audit row, by both tools and by a call that walks
+// nothing.
+func TestWalk_CursorFieldThroughBothTools(t *testing.T) {
+	const field = "paging.next.after"
+	for _, tc := range []struct {
+		name  string
+		field string
+		pages int
+	}{{"named", field, 3}, {"not named", "", 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			check := func(res *mcp.CallToolResult, stats *WalkStats) {
+				t.Helper()
+				if res.IsError {
+					t.Fatalf("the walk failed: %s", resultText(t, res))
+				}
+				if stats.PagesFetched != tc.pages || stats.StoppedBy != "end" {
+					t.Errorf("stats = %+v; want %d pages and the end", *stats, tc.pages)
+				}
+				facts, _ := res.Meta[observability.MetaAuditResult].(map[string]any)
+				audited, _ := facts["pagination_note"].(string)
+				text := renderedText(t, res)
+				if noted := strings.Contains(stats.WalkNote, field); noted == (tc.field != "") || audited != stats.WalkNote ||
+					strings.Contains(text, "pagination_note") != noted {
+					t.Errorf("note = %q, audited %q, in %s", stats.WalkNote, audited, text)
+				}
+			}
+			up := (&pagedUpstream{t: t, pages: 3, perPage: 2, mode: "nested"}).start()
+			page := &PaginateInput{Items: "data", CursorParam: "cursor", CursorField: tc.field}
+
+			res, out := invokeWalkCall(t, walkInvokeToolkit(t, up, false), InvokeInput{Connection: "crm", Method: "GET", Path: "/v1/x", Paginate: page})
+			check(res, out.WalkStats)
+
+			s3 := &fakeExportS3Client{}
+			res, exported := exportWalk(t, walkExportToolkit(t, up, &fakeExportAssetStore{}, s3), exportInput{
+				Connection: "crm", Method: "GET", Path: "/v1/x", Name: "x", Paginate: page,
+			})
+			check(res, exported.WalkStats)
+			assertSequence(t, decodeMergedIDs(t, s3.puts[0].Data), 2*tc.pages)
+			if strings.Contains(exported.Message, field) != (tc.field == "") {
+				t.Errorf("message = %q", exported.Message)
+			}
+		})
+	}
+	up := (&pagedUpstream{t: t, pages: 3, perPage: 2, mode: "nested"}).start()
+	_, out := invokeWalkCall(t, walkInvokeToolkit(t, up, false), InvokeInput{Connection: "crm", Method: "GET", Path: "/v1/x"})
+	if out.Pagination == nil || out.Pagination.HasMore || !strings.Contains(out.Pagination.Note, field) || strings.Contains(out.Pagination.Note, "c2") {
+		t.Errorf("a call that walks nothing reports %+v; want the field named", out.Pagination)
 	}
 }

@@ -63,4 +63,14 @@ describe("FeedbackPanel", () => {
     expect(screen.getByText("thread t7 in the column")).toBeInTheDocument();
     expect(screen.queryByText("open thread t1")).toBeNull();
   });
+
+  // #3575: an archived work item's discussion is read, not joined.
+  it("says why it is only read, and offers no new thread", () => {
+    render(<FeedbackPanel target={target} canModerate readOnly="This work item is archived." />);
+    expect(screen.getByText("This work item is archived.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New/ })).toBeNull();
+    fireEvent.click(screen.getByText("open thread t1"));
+    expect(screen.getByText("thread t1 in the column")).toBeInTheDocument();
+    expect(screen.getByText("This work item is archived.")).toBeInTheDocument();
+  });
 });

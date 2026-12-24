@@ -82,6 +82,21 @@ function file(id: string, path: string, name: string, over: Partial<Resource> = 
   return { ...BASE, id, path, filename: name, display_name: name, uri: `mcp://user/sub-me/${path}/${name}`, ...over };
 }
 
+/** What the server says one folder's move does (#3570). */
+const PLAN = {
+  from: "data/weekly",
+  to: "drafts/weekly",
+  files: 1,
+  size_bytes: 2048,
+  folders: 1,
+  conflicts: [],
+  conflict_count: 0,
+  sites: { names: [], others: 0 },
+  readers_now: "only you, and administrators",
+  readers_after: "only you, and administrators",
+  moved: [],
+};
+
 /** What each top-level folder holds, keyed by the scope a request narrows by. */
 let held: Record<string, Resource[]> = {};
 /** Folders stored with nothing in them. */
@@ -484,12 +499,45 @@ describe("acting on a selection", () => {
     fireEvent.click(within(screen.getByTestId("selection-bar")).getByRole("button", { name: "Move to..." }));
     // A folder cannot go inside itself, so its own subtree is not offered.
     expect(within(screen.getByTestId("move-picker")).queryByRole("option", { name: "weekly" })).toBeNull();
+    fetchJSON.mockImplementation(async (path: string) => (path === "/folders/move" ? PLAN : {}));
     fireEvent.click(within(screen.getByTestId("move-picker")).getByRole("option", { name: "drafts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Move here" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Move folder" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Move folder" }));
     await waitFor(() =>
       expect(fetchJSON).toHaveBeenCalledWith("/folders/move", {
         method: "POST",
         body: JSON.stringify({ scope: "user", scope_id: "sub-me", from: "data/weekly", to: "drafts/weekly" }),
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Moved 1 file to /My Resources/drafts/weekly")).toBeInTheDocument();
+  });
+
+  // #3570: a folder a site serves is refused until somebody confirms it, so a
+  // rename and a drop open the dialog that asks, at the place they named.
+  it("asks before renaming a folder a site serves", async () => {
+    const served = { ...PLAN, sites: { names: ["docs"], others: 1 }, confirm: "c1" };
+    fetchJSON.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path !== "/folders/move") return {};
+      const body = JSON.parse(String(init?.body)) as { dry_run?: boolean; confirm?: string };
+      if (body.dry_run || body.confirm === "c1") return served;
+      throw Object.assign(new Error("served by a site"), { body: { plan: served } });
+    });
+    renderPage();
+    fireEvent.contextMenu(row("d:data/weekly"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
+    fireEvent.change(screen.getByTestId("name-field"), { target: { value: "monthly" } });
+    fireEvent.keyDown(screen.getByTestId("name-field"), { key: "Enter" });
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Folder name")).toHaveValue("monthly");
+    expect((await within(dialog).findByTestId("move-sites")).textContent).toContain("the site docs and 1 site you cannot open");
+    expect(within(dialog).getByRole("button", { name: "Move folder" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByLabelText("Move it anyway"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move folder" }));
+    await waitFor(() =>
+      expect(fetchJSON).toHaveBeenCalledWith("/folders/move", {
+        method: "POST",
+        body: JSON.stringify({ scope: "user", scope_id: "sub-me", from: "data/weekly", to: "data/monthly", confirm: "c1" }),
       }),
     );
   });

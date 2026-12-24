@@ -8,6 +8,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worksearch"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -23,7 +24,7 @@ func work(p *platform.Platform, svc *project.Service, reg *persona.Registry, isA
 		DB: p.DB(), Projects: svc, Team: team.opensAs,
 		Secrets: secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)},
 	}
-	p.KnowledgeRouter().Add(&workitem.Searcher{
+	p.KnowledgeRouter().Add(&worksearch.Searcher{
 		Service: w, PortalBase: p.Config().Portal.PublicBaseURL,
 		Actor: func(c knowledge.Caller) project.Actor { return callerActor(c, reg) },
 	})

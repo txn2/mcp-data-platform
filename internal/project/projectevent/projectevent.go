@@ -40,6 +40,8 @@ const (
 	WorkAssigned = "work_assigned"
 	WorkDue      = "work_due"
 	WorkMoved    = "work_moved"
+	WorkArchived = "work_archived"
+	WorkRestored = "work_restored"
 	EpicCreated  = "epic_created"
 	EpicStatus   = "epic_status"
 	EpicOwner    = "epic_owner"

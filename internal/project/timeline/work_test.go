@@ -18,7 +18,10 @@ func TestWorkEntries(t *testing.T) {
 	}{
 		{projectevent.WorkCreated, projectevent.SubjectWorkItem, "", "todo", "Send the survey", "Created Send the survey"},
 		{projectevent.WorkCreated, projectevent.SubjectWorkItem, "", "todo", "", "Created an item since deleted"},
-		{projectevent.WorkState, projectevent.SubjectWorkItem, "todo", "blocked", "Send the survey", "Send the survey moved from Todo to Blocked"},
+		{projectevent.WorkState, projectevent.SubjectWorkItem, "todo", "blocked", "Send the survey", "Send the survey moved from To Do to Blocked"},
+		{projectevent.WorkState, projectevent.SubjectWorkItem, "todo", "doing", "Send the survey", "Send the survey moved from To Do to Doing"},
+		{projectevent.WorkArchived, projectevent.SubjectWorkItem, "", "", "Send the survey", "Send the survey archived"},
+		{projectevent.WorkRestored, projectevent.SubjectWorkItem, "", "", "Send the survey", "Send the survey restored from the archive"},
 		{projectevent.EpicStatus, projectevent.SubjectEpic, "open", "", "Survey", "Survey moved from Open to none"},
 		{projectevent.WorkAssigned, projectevent.SubjectWorkItem, "", "sam@example.com", "A", "A assigned to sam@example.com"},
 		{projectevent.WorkAssigned, projectevent.SubjectWorkItem, "sam@example.com", "", "A", "A no longer assigned to sam@example.com"},

@@ -240,9 +240,11 @@ func canMoveToLibrary(c Claims, scope Scope, scopeID, path string) bool {
 // in either direction (#1419, #1576). See it for what each half is for.
 //
 // A write grant covering the resource's folder is that authority in one
-// subtree of Global (#2684).
+// subtree of Global (#2684). In a project's folder only the team role decides:
+// a person who left the team, or became a Viewer, changes no file there, their
+// own uploads included (#3567).
 func CanModifyResource(c Claims, r *Resource) bool {
-	if uploadedByCaller(c, r) {
+	if r.Scope != ScopeProject && uploadedByCaller(c, r) {
 		return true
 	}
 	return c.CanWriteFolder(r.Scope, r.ScopeID, r.Path)

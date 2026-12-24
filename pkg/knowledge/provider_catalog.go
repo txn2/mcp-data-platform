@@ -40,7 +40,10 @@ type CatalogIndexHit struct {
 	URN         string
 	Name        string
 	Description string
-	Score       float64
+	// Columns are the "name: description" lines of the columns the query's
+	// words are in.
+	Columns []string
+	Score   float64
 }
 
 // CatalogIndexSearcher ranks the platform's own index of catalog dataset text
@@ -328,7 +331,7 @@ func (p *CatalogProvider) indexCandidates(ctx context.Context, q Query) []catalo
 		}
 		out = append(out, catalogCandidate{
 			urn:  hits[i].URN,
-			text: catalogSnippet(hits[i].Name, hits[i].Description),
+			text: strings.Join(append([]string{catalogSnippet(hits[i].Name, hits[i].Description)}, hits[i].Columns...), "\n"),
 		})
 	}
 	return out

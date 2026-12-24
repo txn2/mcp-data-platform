@@ -7,6 +7,8 @@ class ResourceApiError extends Error {
   constructor(
     public status: number,
     public detail: string,
+    /** The whole refusal: a folder move answers its plan beside the reason (#3570). */
+    public body: unknown = undefined,
   ) {
     super(detail);
     this.name = "ResourceApiError";
@@ -41,7 +43,7 @@ async function resourceFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const body = await res.json().catch(() => ({ error: res.statusText }));
     // The resources API answers {error}; the share routes beside it answer
     // Problem Details (#2258).
-    throw new ResourceApiError(res.status, body.error || body.detail || res.statusText);
+    throw new ResourceApiError(res.status, body.error || body.detail || res.statusText, body);
   }
 
   return res.json() as Promise<T>;

@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type KeyboardEvent } from "react";
-import { AlertTriangle, Check, CircleSlash, Ellipsis, Layers, Link2, User, X } from "lucide-react";
+import { AlertTriangle, Archive, Check, CircleSlash, Ellipsis, Layers, Link2, User, X } from "lucide-react";
 import { WORK_STATES, type WorkItem, type WorkState } from "@/api/portal/hooks/work";
 import {
   DropdownMenu,
@@ -10,14 +10,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { StateIcon } from "./StateIcon";
-import { columns, dueText, initials, keyboardStep, movedText, person, placed, placeOf, spotOf, STATE_LABEL, type Columns, type Place, type Spot } from "./workModel";
+import { archivable, columns, dueText, initials, keyboardStep, movedText, person, placed, placeOf, spotOf, STATE_LABEL, type Columns, type Place, type Spot } from "./workModel";
 
-// WorkBoard is a project's work items in five columns, one per state (#3260).
+// WorkBoard is a project's work items in four columns, one per state (#3260).
 // A Member or Lead moves a card by dragging it, from its menu, or with the
 // keyboard (Space to pick up, ← → to another column, ↑ ↓ within one, Space to
 // drop, Esc to cancel); a column is in rank order, and a card dropped beside
 // another is placed there. On a phone the board shows one column at a time,
-// picked from the pills above it.
+// picked from the pills above it. A Lead archives a Closed or Backlog card
+// from its menu, and closed items by date from the Closed column (#3575).
 
 export interface BoardProps {
   items: WorkItem[];
@@ -33,6 +34,9 @@ export interface BoardProps {
   onOpen: (item: WorkItem) => void;
   /** onShowClosed shows every closed item, or with false only the last 14 days'. */
   onShowClosed?: (all: boolean) => void;
+  /** onArchive archives one item, and onArchiveClosed the items closed before a date; both only for a Lead. */
+  onArchive?: (item: WorkItem) => void;
+  onArchiveClosed?: () => void;
 }
 
 export function WorkBoard(props: BoardProps) {
@@ -67,7 +71,7 @@ export function WorkBoard(props: BoardProps) {
       <div className="sm:hidden">
         <Column state={phoneState} cols={cols} lifted={lifted?.id} onKey={onKey} props={props} phone />
       </div>
-      <div className="hidden grid-cols-5 items-start gap-2.5 sm:grid">
+      <div className="hidden grid-cols-4 items-start gap-2.5 sm:grid">
         {WORK_STATES.map((s) => (
           <Column key={s} state={s} cols={cols} lifted={lifted?.id} onKey={onKey} props={props} />
         ))}
@@ -177,6 +181,12 @@ function Column({
         <WorkCard key={it.id} item={it} lifted={lifted === it.id} returned={props.returned === it.id} onKey={onKey} props={props} />
       ))}
       {state === "closed" && <ClosedLink props={props} />}
+      {state === "closed" && props.onArchiveClosed && (
+        <button type="button" className="inline-flex min-h-6 items-center gap-1 px-1 text-left text-xs text-primary hover:underline" onClick={props.onArchiveClosed}>
+          <Archive className="size-3 flex-none" aria-hidden="true" />
+          Archive closed before…
+        </button>
+      )}
     </section>
   );
 }
@@ -302,6 +312,7 @@ function StateChips({ item }: { item: WorkItem }) {
         <span className={`${CHIP} ${DANGER}`}>
           <Link2 className="size-3" aria-hidden="true" />
           Blocked by <span className="font-mono">{item.blocked_by.reference}</span>
+          {item.blocked_by.archived && " (Archived)"}
         </span>
       )}
     </>
@@ -353,6 +364,12 @@ function CardMenu({ item, props }: { item: WorkItem; props: BoardProps }) {
           </>
         )}
         <DropdownMenuItem onSelect={() => props.onOpen(item)}>Open</DropdownMenuItem>
+        {props.onArchive && archivable(item) && (
+          <DropdownMenuItem onSelect={() => props.onArchive?.(item)}>
+            <Archive aria-hidden="true" />
+            Archive…
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

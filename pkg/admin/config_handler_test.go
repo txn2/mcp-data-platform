@@ -479,74 +479,17 @@ func TestDeleteConfigEntry(t *testing.T) {
 	})
 }
 
+// The Change Log's own route is changelogapi's; this is that it is mounted.
 func TestGetConfigChangelog(t *testing.T) {
-	t.Run("returns a changelog page with total and default paging", func(t *testing.T) {
-		cs := &mockConfigStore{
-			mode: "database",
-			changelog: []configstore.ChangelogEntry{
-				{
-					ID:        1,
-					Key:       "server.description",
-					Action:    "set",
-					ChangedBy: "admin",
-					ChangedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
-				},
-			},
-			changelogTotal: 137,
-		}
-		h := NewHandler(Deps{ConfigStore: cs, Config: testConfig()}, nil)
-
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/config/changelog", http.NoBody)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-
-		assert.Equal(t, http.StatusOK, w.Code)
-		var resp changelogListResponse
-		require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-		assert.Len(t, resp.Entries, 1)
-		assert.Equal(t, "server.description", resp.Entries[0].Key)
-		assert.Equal(t, 137, resp.Total)
-		// No query params: default limit, offset 0.
-		assert.Equal(t, defaultChangelogLimit, cs.changelogLimit)
-		assert.Equal(t, 0, cs.changelogOffset)
-	})
-
-	t.Run("forwards client limit and offset", func(t *testing.T) {
-		cs := &mockConfigStore{mode: "database"}
-		h := NewHandler(Deps{ConfigStore: cs, Config: testConfig()}, nil)
-
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/config/changelog?limit=25&offset=50", http.NoBody)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Equal(t, 25, cs.changelogLimit)
-		assert.Equal(t, 50, cs.changelogOffset)
-	})
-
-	t.Run("non-positive limit falls back to default", func(t *testing.T) {
-		cs := &mockConfigStore{mode: "database"}
-		h := NewHandler(Deps{ConfigStore: cs, Config: testConfig()}, nil)
-
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/config/changelog?limit=0", http.NoBody)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Equal(t, defaultChangelogLimit, cs.changelogLimit)
-	})
-
-	t.Run("oversized limit is clamped to the max", func(t *testing.T) {
-		cs := &mockConfigStore{mode: "database"}
-		h := NewHandler(Deps{ConfigStore: cs, Config: testConfig()}, nil)
-
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/config/changelog?limit=100000000", http.NoBody)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Equal(t, maxChangelogLimit, cs.changelogLimit)
-	})
+	cs := &mockConfigStore{mode: "database", changelogTotal: 137}
+	h := NewHandler(Deps{ConfigStore: cs, Config: testConfig()}, nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/config/changelog?kind=persona&limit=25&offset=50", http.NoBody))
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"entries":[],"total":137}`, w.Body.String())
+	assert.Equal(t, "persona", cs.changelogKind)
+	assert.Equal(t, 25, cs.changelogLimit)
+	assert.Equal(t, 50, cs.changelogOffset)
 }
 
 func TestRedactYAML(t *testing.T) {

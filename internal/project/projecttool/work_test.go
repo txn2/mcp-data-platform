@@ -93,7 +93,10 @@ func TestWorkCommandsAnswerAHiddenProjectAsMissing(t *testing.T) {
 		{map[string]any{"command": CmdEpics}, `{"epics":[]}`},
 		{map[string]any{"command": CmdWorkList, "project": "prj_1"}, `{"work_items":[]}`},
 		{map[string]any{"command": CmdWorkGet, "ref": "WEB-1"}, `no epic or work item "WEB-1" in a project you are on the team of`},
-		{map[string]any{"command": CmdWorkUpdate, "ref": "WEB-1", "state": "doing"}, `no epic or work item "WEB-1"`},
+		{map[string]any{"command": CmdWorkUpdate, "ref": "WEB-1", "state": "blocked", "blocked_reason": "waiting"}, `no epic or work item "WEB-1"`},
+		{map[string]any{"command": CmdArchive, "ref": "WEB-1"}, `no epic or work item "WEB-1"`},
+		{map[string]any{"command": CmdRestore, "ref": "WEB-1"}, `no epic or work item "WEB-1"`},
+		{map[string]any{"command": CmdWorkList, "project": "prj_1", "archived": true}, `no project "prj_1"`},
 		{map[string]any{"command": CmdEpicUpdate, "ref": "WEB-1", "epic_status": "closed"}, `no epic or work item "WEB-1"`},
 		{map[string]any{"command": CmdWorkCreate, "project": "prj_1", "title": "t"}, `no project "prj_1" that you are on the team of`},
 		{map[string]any{"command": CmdEpicCreate, "project": "prj_1", "title": "t"}, `no project "prj_1"`},
@@ -111,7 +114,7 @@ func TestWorkCommandsAnswerAHiddenProjectAsMissing(t *testing.T) {
 // entry answered with its own result or reason.
 func TestWorkItemsInEveryForm(t *testing.T) {
 	tool, _ := workTool(t)
-	entries := []map[string]any{{"ref": "WEB-1", "state": "doing", "title": "Renamed", "epic": "WEB-3"}, {"ref": "WEB-2", "assignee": ""}}
+	entries := []map[string]any{{"ref": "WEB-1", "state": "blocked", "blocked_reason": "waiting", "title": "Renamed", "epic": "WEB-3"}, {"ref": "WEB-2", "assignee": ""}}
 	asString, err := json.Marshal(entries)
 	require.NoError(t, err)
 	for _, form := range []any{entries, string(asString)} {
@@ -149,10 +152,10 @@ func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	tool.Work.NewID = func() string { return "kp_n" }
 	epicCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
-		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked", "doing",
+		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked",
 	}
 	at := time.Now()
-	mock.ExpectQuery("pg.title").WillReturnRows(sqlmock.NewRows(epicCols).AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Ongoing work", "", 1, true, "", "ato_epic_active", "", "", "d", at, at, 0, 0, 0, 0, 0, 0, 0))
+	mock.ExpectQuery("pg.title").WillReturnRows(sqlmock.NewRows(epicCols).AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Ongoing work", "", 1, true, "", "ato_epic_active", "", "", "d", at, at, 0, 0, 0, 0, 0, 0))
 	mock.ExpectBegin()
 	mock.ExpectExec("FOR UPDATE").WithArgs("kp_e").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT COALESCE").WithArgs("kp_e").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("ato_epic_active"))
@@ -164,10 +167,10 @@ func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	mock.ExpectCommit()
 	itemCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}
 	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(sqlmock.NewRows(itemCols).AddRow("kp_n", "prj_1", "Acme website", "WEB", 2, "kp_e", 1, "Ongoing work",
-		"Write the copy", "", 1, "dana@example.com", at, at, "ato_work_backlog", at, "", "", "", "", "", 3.0))
+		"Write the copy", "", 1, "dana@example.com", at, at, "ato_work_backlog", at, "", "", "", "", "", 3.0, nil, ""))
 	text, isErr := callWork(t, tool, map[string]any{"command": CmdWorkCreate, "project": "prj_1", "title": "Write the copy"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"reference":"WEB-2"`)
@@ -204,28 +207,28 @@ func TestWorkUpdateRefusesAStaleChange(t *testing.T) {
 	tool, mock := workTool(t, member)
 	itemCols := []string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}
 	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	stale := func(base int) {
 		mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(sqlmock.NewRows([]string{"page_id", "kind", "project_id", "name", "work_key", "number", "title"}).
 			AddRow("kp_a", "work_item", "prj_1", "Acme website", "WEB", 4, "A"))
 		mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(sqlmock.NewRows(itemCols).AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Ongoing work",
-			"A", "", 2, "dana@example.com", at, at, "ato_work_todo", at, "", "", "", "", "", 1.0))
+			"A", "", 2, "dana@example.com", at, at, "ato_work_todo", at, "", "", "", "", "", 1.0, nil, ""))
 		mock.ExpectQuery("SELECT COALESCE\\(MAX\\(rank\\)").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(3.0))
 		mock.ExpectBegin()
-		mock.ExpectQuery("UPDATE project_work SET version").WithArgs("kp_a", base, "dana@example.com", "work_state", "doing").WillReturnRows(sqlmock.NewRows([]string{"v"}))
-		mock.ExpectQuery("SELECT changed_by").WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t"}).AddRow("sam@example.com", "work_assigned", "sam@example.com"))
+		mock.ExpectQuery("UPDATE project_work SET version").WithArgs("kp_a", base, "dana@example.com", "work_state", "blocked").WillReturnRows(sqlmock.NewRows([]string{"v"}))
+		mock.ExpectQuery("SELECT changed_by").WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "archived"}).AddRow("sam@example.com", "work_assigned", "sam@example.com", false))
 		mock.ExpectRollback()
 	}
 	const want = "It changed since you opened the board: sam@example.com assigned it to sam@example.com."
 	stale(1)
-	text, isErr := callWork(t, tool, map[string]any{"command": CmdWorkUpdate, "ref": "WEB-4", "state": "doing", "base_version": 1})
+	text, isErr := callWork(t, tool, map[string]any{"command": CmdWorkUpdate, "ref": "WEB-4", "state": "blocked", "blocked_reason": "waiting", "base_version": 1})
 	assert.True(t, isErr)
 	assert.Contains(t, text, want)
 
 	stale(1)
-	text, isErr = callWork(t, tool, map[string]any{"command": CmdWorkUpdate, "work_items": []any{map[string]any{"ref": "WEB-4", "state": "doing", "base_version": 1}}})
+	text, isErr = callWork(t, tool, map[string]any{"command": CmdWorkUpdate, "work_items": []any{map[string]any{"ref": "WEB-4", "state": "blocked", "blocked_reason": "waiting", "base_version": 1}}})
 	assert.False(t, isErr, text)
 	assert.Contains(t, text, want, "each entry carries its own base_version")
 
@@ -246,4 +249,64 @@ func TestWorkUpdateRefusesAStaleChange(t *testing.T) {
 func object(v any) map[string]any {
 	m, _ := v.(map[string]any)
 	return m
+}
+
+// TestArchiveCommands (#3575): work_archive names one item or a list in either
+// form and answers each; a Member's agent is refused, and work_list with
+// archived answers a page of archived items with their number.
+func TestArchiveCommands(t *testing.T) {
+	itemCols := []string{
+		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
+	}
+	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	item := func(state string, archivedAt any) *sqlmock.Rows {
+		return sqlmock.NewRows(itemCols).AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Ongoing work",
+			"A", "", 2, "dana@example.com", at, at, "ato_work_"+state, at, "", "", "", "", "", 1.0, archivedAt, "")
+	}
+	located := func() *sqlmock.Rows {
+		return sqlmock.NewRows([]string{"page_id", "kind", "project_id", "name", "work_key", "number", "title"}).
+			AddRow("kp_a", "work_item", "prj_1", "Acme website", "WEB", 4, "A")
+	}
+	tool, mock := workTool(t, project.Summary{ID: "prj_1", Name: "Acme website", Role: project.RoleLead})
+	mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(located())
+	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(item("closed", nil))
+	mock.ExpectBegin()
+	mock.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SET archived_at = NOW").WillReturnRows(sqlmock.NewRows([]string{"id", "project"}).AddRow("kp_a", "prj_1"))
+	mock.ExpectExec("INSERT INTO project_events").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(item("closed", at))
+	text, isErr := callWork(t, tool, map[string]any{"command": CmdArchive, "ref": "WEB-4"})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, `"archived_at":"2026-12-20T00:00:00Z"`)
+	assert.Contains(t, text, `"portal_url":"https://portal.example.com/portal/projects/prj_1/work/WEB-4"`)
+
+	list := []map[string]any{{"ref": "WEB-4"}}
+	asString, err := json.Marshal(list)
+	require.NoError(t, err)
+	for _, form := range []any{list, string(asString)} {
+		mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(located())
+		mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(item("todo", nil))
+		text, isErr = callWork(t, tool, map[string]any{"command": CmdArchive, "work_items": form})
+		require.False(t, isErr, text)
+		assert.Contains(t, text, "WEB-4 is in To Do")
+	}
+	text, isErr = callWork(t, tool, map[string]any{"command": CmdRestore})
+	assert.True(t, isErr, text)
+
+	mock.ExpectQuery("w.archived_at IS NOT NULL").WillReturnRows(item("closed", at))
+	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(51))
+	text, isErr = callWork(t, tool, map[string]any{"command": CmdWorkList, "project": "prj_1", "archived": true, "offset": 50})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, `"total":51`)
+	assert.Contains(t, text, `"offset":50`)
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	tool, mock = workTool(t, project.Summary{ID: "prj_1", Name: "Acme website", Role: project.RoleMember})
+	mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(located())
+	text, isErr = callWork(t, tool, map[string]any{"command": CmdArchive, "ref": "WEB-4"})
+	assert.True(t, isErr)
+	assert.Contains(t, text, "needs Lead on project Acme website")
+	require.NoError(t, mock.ExpectationsWereMet())
 }

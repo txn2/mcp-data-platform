@@ -13,6 +13,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/pgvector/pgvector-go"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 )
 
 // tableName is the PostgreSQL table backing memory records.
@@ -76,12 +77,12 @@ var psq = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
 // postgresStore implements Store using PostgreSQL with pgvector.
 type postgresStore struct {
-	db *sql.DB
+	db sharedtx.DB
 }
 
 // NewPostgresStore creates a new PostgreSQL memory store.
 func NewPostgresStore(db *sql.DB) Store {
-	return &postgresStore{db: db}
+	return &postgresStore{db: sharedtx.Over(db)}
 }
 
 // Insert creates a new memory record.

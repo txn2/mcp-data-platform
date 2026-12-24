@@ -46,11 +46,11 @@ func (f *formCommands) SetForms(s epcmd.FormSources) { f.f = s }
 func TestAttachForms(t *testing.T) {
 	w := &Webhooks{Service: whadmin.New(whadmin.Deps{Sources: noSources{}}), receiver: receiver.New(receiver.Config{}), files: &formFiles{}}
 	run, cmds, tokens := &formRunner{}, &formCommands{}, &scripttoken.Issuer{}
-	w.AttachForms(FormDeps{Runner: run, Commands: cmds, Tokens: tokens, MaxFileBytes: 1 << 20})
+	w.AttachForms(FormDeps{Runner: run, Commands: cmds, Tokens: tokens, MaxFileBytes: func(context.Context) int64 { return 1 << 20 }})
 	require.NotNil(t, run.c)
 	assert.Same(t, w.receiver, run.c.Writer)
 	assert.True(t, run.c.CanSaveFiles(), "#2333: a form's files are saved through the source's library")
-	assert.Equal(t, int64(1<<20), run.c.MaxFileBytes)
+	assert.Equal(t, int64(1<<20), run.c.MaxFileBytes(t.Context()))
 	require.NotNil(t, cmds.f)
 
 	_, err := tokens.Bind(scripttoken.Binding{ScriptID: "s"}, nil).CallTool(context.Background(), scripttoken.CapabilityDecrypt,

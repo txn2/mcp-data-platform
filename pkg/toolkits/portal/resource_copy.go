@@ -112,8 +112,13 @@ func checkCopyInput(input manageResourceInput) error {
 
 // handleMoveResource refiles a stored file in another folder or library.
 func (t *Toolkit) handleMoveResource(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
-	if batchOf(input).Several() {
+	switch b := batchOf(input); {
+	case b.Several():
 		return t.placeBatch(ctx, input)
+	case b.WholeFolder():
+		return t.moveFolder(ctx, input)
+	case input.DryRun || input.Confirm != "":
+		return toolkit.ErrorResult("dry_run and confirm are for moving a folder: name it with folder, with no reference, references or filenames"), nil, nil
 	}
 	id, err := parseResourceReference(input.Reference)
 	if err != nil {
@@ -132,6 +137,21 @@ func (t *Toolkit) handleMoveResource(ctx context.Context, input manageResourceIn
 	return toolkit.JSONResultTyped(t.saysServed(ctx, resourceReport(res, 0, fmt.Sprintf(
 		"The file is at %s. Its id and history are unchanged, and whatever referenced it still finds it.", res.URI))))
 }
+
+// moveFolder moves a folder and everything in it (#3570).
+func (t *Toolkit) moveFolder(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
+	out, err := resourcebatch.FolderMove{
+		Folder: input.Folder, To: addressOf(input), DryRun: input.DryRun, Confirm: input.Confirm,
+	}.Run(ctx, t.resourceWriter, t.folderSites, t.fileClaims(ctx))
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	return toolkit.JSONResultTyped(out)
+}
+
+// SetFolderSites binds what names the sites a folder's move affects (#3570).
+// Without it they are counted.
+func (t *Toolkit) SetFolderSites(names resourcebatch.FolderSites) { t.folderSites = names }
 
 // saysServed adds to a copy's or a move's answer whether a site serves the
 // folder the file is now in, so a file is not published without anybody

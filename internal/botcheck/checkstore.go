@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 )
 
 var _ Store = (*PostgresChecks)(nil)
@@ -71,9 +73,13 @@ func (p *PostgresChecks) Get(ctx context.Context, name string) (Check, error) {
 	return c, nil
 }
 
-// Put upserts the check by name.
-func (p *PostgresChecks) Put(ctx context.Context, c Check, author string) (Check, error) {
-	out, err := scanCheck(p.db.QueryRowContext(ctx, `
+// asLogged is a check's row as the Change Log compares it (#3563).
+const asLogged = `to_jsonb(bot_checks.*) - 'name' AS row`
+
+var putCheck = configlog.Change{
+	Kind: configlog.KindSetting, Key: "'bot_check/' || $1::text", By: "$9",
+	Prior: `SELECT ` + asLogged + ` FROM bot_checks WHERE name = $1`,
+	Write: `
 		INSERT INTO bot_checks (name, provider, site_key, secret_name, difficulty, max_difficulty, rate_threshold,
 		                        challenge_ttl_seconds, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
@@ -82,7 +88,17 @@ func (p *PostgresChecks) Put(ctx context.Context, c Check, author string) (Check
 		       difficulty = EXCLUDED.difficulty, max_difficulty = EXCLUDED.max_difficulty,
 		       rate_threshold = EXCLUDED.rate_threshold, challenge_ttl_seconds = EXCLUDED.challenge_ttl_seconds,
 		       updated_by = EXCLUDED.updated_by, updated_at = NOW()
-		RETURNING `+checkColumns,
+		RETURNING *, ` + asLogged,
+}.SavedReturning(checkColumns)
+
+var deleteCheck = configlog.Change{
+	Kind: configlog.KindSetting, Key: "'bot_check/' || $1::text", By: "$2",
+	Write: `DELETE FROM bot_checks WHERE name = $1 RETURNING ` + asLogged,
+}.Deleted()
+
+// Put upserts the check by name and records it in the Change Log.
+func (p *PostgresChecks) Put(ctx context.Context, c Check, author string) (Check, error) {
+	out, err := scanCheck(p.db.QueryRowContext(ctx, putCheck,
 		c.Name, c.Provider, c.SiteKey, c.SecretName, c.Difficulty, c.MaxDifficulty, c.RateThreshold,
 		c.ChallengeTTLSeconds, author))
 	if err != nil {
@@ -91,10 +107,11 @@ func (p *PostgresChecks) Put(ctx context.Context, c Check, author string) (Check
 	return out, nil
 }
 
-// Delete removes the check. The foreign key refuses one an endpoint names, on
+// Delete removes the check and records it, by the author configlog.WithAuthor
+// named. The foreign key refuses one an endpoint names, on
 // every replica, and the refusal names those endpoints.
 func (p *PostgresChecks) Delete(ctx context.Context, name string) error {
-	res, err := p.db.ExecContext(ctx, `DELETE FROM bot_checks WHERE name = $1`, name)
+	res, err := p.db.ExecContext(ctx, deleteCheck, name, configlog.Author(ctx))
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Code == foreignKeyViolation {
 		used, uerr := p.UsedBy(ctx)

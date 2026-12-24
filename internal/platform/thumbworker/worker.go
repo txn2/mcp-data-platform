@@ -57,7 +57,15 @@ const (
 	// minutes, the whole database's. Clearing them first makes that one read
 	// per row; the bound keeps one pass from holding the worker on a due set
 	// of millions, and a pass that reaches it reports work and comes back.
-	maxClearRounds       = 100
+	maxClearRounds = 100
+	// clearRest is how many times as long as a clear took the next one of its
+	// kind waits, once one found no full batch, and maxClearRest the longest it
+	// waits (#3564). Finding nothing means reading every due row, and while a
+	// backlog is drawn that is every row owed a tile: read before each claim, it
+	// was most of the time a tile took. At 20 it is a twentieth of the worker's
+	// time however long the backlog; over a short one it is every pass.
+	clearRest            = 20
+	maxClearRest         = 5 * time.Minute
 	defaultConcurrency   = 1
 	defaultRenderTimeout = 45 * time.Second
 	defaultMaxAttempts   = 5
@@ -211,6 +219,11 @@ type Worker struct {
 	done     chan struct{}
 	wake     chan struct{}
 
+	// now reads the clock, and clearAfter is when each kind is next cleared.
+	// Only the loop's own goroutine touches them.
+	now        func() time.Time
+	clearAfter map[string]time.Time
+
 	mu          sync.Mutex
 	unavailable bool
 	// lastUnfinished names the last document whose attempt did not finish,
@@ -224,6 +237,7 @@ func New(cfg Tuning, deps Deps) *Worker {
 	return &Worker{
 		cfg: cfg.withDefaults(), deps: deps,
 		stop: make(chan struct{}), done: make(chan struct{}), wake: make(chan struct{}, 1),
+		now: time.Now, clearAfter: map[string]time.Time{},
 	}
 }
 
@@ -342,8 +356,8 @@ func (w *Worker) pass(ctx context.Context) bool {
 	if !w.rendererAnswers(ctx) {
 		return false
 	}
-	// The due rows owed nothing leave the due set first, every one of them up
-	// to the bound, so the claims below read only rows owed a tile (#2853).
+	// The due rows owed nothing leave the due set first, up to the bound, so
+	// the claims below do not read past them (#2853).
 	cleared := w.clear(ctx)
 	// Each kind is drawn whatever the one before it found.
 	assets := w.drawBatch(ctx, w.claimAssets(ctx))
@@ -356,11 +370,24 @@ func (w *Worker) pass(ctx context.Context) bool {
 
 // clear takes the due rows each kind owes nothing out of the due set, a
 // batch at a time until a batch comes back short or maxClearRounds were full,
-// and reports whether any kind may have more waiting.
+// and reports whether any kind may have more waiting. A kind that had less than
+// a batch rests before it is read again (clearRest).
 func (w *Worker) clear(ctx context.Context) bool {
 	more := false
 	drain := func(kind string, clearOne func(context.Context) (int64, error)) {
-		full, err := drainDue(ctx, clearOne)
+		if w.now().Before(w.clearAfter[kind]) {
+			return
+		}
+		var took time.Duration
+		full, err := drainDue(ctx, func(ctx context.Context) (int64, error) {
+			start := w.now()
+			n, err := clearOne(ctx)
+			took = w.now().Sub(start)
+			return n, err
+		})
+		if !full {
+			w.clearAfter[kind] = w.now().Add(min(clearRest*took, maxClearRest))
+		}
 		if err != nil {
 			slog.ErrorContext(ctx, "thumbnails: clearing settled rows failed", "kind", kind, logKeyError, logsan.SanitizeForLog(err.Error()))
 		}

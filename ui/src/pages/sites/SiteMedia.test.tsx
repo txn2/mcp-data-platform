@@ -84,6 +84,27 @@ describe("media folders (#2591)", () => {
     expect(body.media[3]).toMatchObject({ prefix: "/brand/", folder: "sites/marketing/brand", content: true });
   });
 
+  it("mounts a project's folder, and says who can open its files on each environment (#3567)", async () => {
+    const sent = serveSites();
+    signIn("admin@example.com", true);
+    media();
+    fireEvent.click(await screen.findByRole("button", { name: "Add folder" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a folder to marketing" });
+    const opens = within(dialog).getByTestId("media-opens");
+    expect(opens).toHaveTextContent("Who can open these files");
+    expect(opens).toHaveTextContent(/dev.*: administrators, the site's owner, the people who manage it and whoever it is shared with/);
+    expect(opens).toHaveTextContent(/prod: anyone at /);
+    await within(dialog).findByRole("option", { name: "Northwind website" });
+    fireEvent.change(within(dialog).getByLabelText("Library"), { target: { value: "project:prj_web" } });
+    fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "/plans/" } });
+    fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: "plans" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const body = sent.find((r) => r.method === "PATCH")?.body as { media: unknown[] };
+    expect(body.media[3]).toMatchObject({ prefix: "/plans/", scope: "project", scope_id: "prj_web", folder: "plans" });
+    await waitFor(() => expect(screen.getByTestId("media-table")).toHaveTextContent("Project Northwind website: plans"));
+  });
+
   it("shows the refusal of a folder the person cannot read", async () => {
     serveSites();
     signIn("admin@example.com", true);

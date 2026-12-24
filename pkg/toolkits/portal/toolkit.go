@@ -23,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcetext"
 	"github.com/txn2/mcp-data-platform/internal/portal/toolschema"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -536,6 +537,7 @@ type Toolkit struct {
 	// leaves a delete saying it cannot establish that rather than reporting
 	// that nothing depends on the file.
 	resourceHolds ResourceHoldReader
+	folderSites   resourcebatch.FolderSites // names the sites a folder's move affects (#3570)
 	// resourceExtractor writes an archive's members out as managed resources
 	// (#1879). Nil leaves extract reporting that the deployment cannot.
 	resourceExtractor ResourceExtractor

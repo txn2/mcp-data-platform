@@ -595,7 +595,10 @@ later.
 
 ## 7. Transactional email from the outbox
 
-The mail provider is an `api` connection (an administrator adds it under Admin
+A customer's mail goes through the shop's own email service, never through
+`notify`, which is for the people who run the shop
+(mcp:knowledge_page:platform-application-email). The mail provider is an `api`
+connection (an administrator adds it under Admin
 > Connections with the provider's base URL, `auth_mode: api_key` and the key as
 `{{secret:mail-provider-key}}`). An administrator creates a webhook source with
 input `postgres`, mode `outbox` and the schema's `outbox` table, and one script

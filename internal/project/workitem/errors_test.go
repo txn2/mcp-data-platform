@@ -116,7 +116,7 @@ func TestBlockedRules(t *testing.T) {
 	v = &values{state: StateBlocked, blockedBy: "WEB-3"}
 	require.NoError(t, s.blocked(ctx, r, "prj_1", "kp_a", v))
 	assert.Equal(t, "kp_b", v.blockedBy, "the item waited on is kept by its id")
-	v = &values{state: StateDoing, reason: "left over", blockedBy: "kp_b"}
+	v = &values{state: StateTodo, reason: "left over", blockedBy: "kp_b"}
 	require.NoError(t, s.blocked(ctx, r, "prj_1", "kp_a", v))
 	assert.Empty(t, v.reason+v.blockedBy, "leaving Blocked clears its reason")
 	require.NoError(t, mock.ExpectationsWereMet())

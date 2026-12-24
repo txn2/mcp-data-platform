@@ -33,6 +33,22 @@ func recordApplyOutcome(ctx context.Context, sink string, res *mcp.CallToolResul
 	opsobs.Metrics().RecordKnowledgeChange(ctx, sink, result)
 }
 
+// sinks are the sinks an apply writes: its own, or one for each target of its
+// list.
+func (in applyKnowledgeInput) sinks() []string {
+	if len(in.Targets) == 0 {
+		return []string{in.Sink}
+	}
+	out := make([]string, len(in.Targets))
+	for i, t := range in.Targets {
+		out[i] = sinkCatalog
+		if t.Page != nil {
+			out[i] = sinkKnowledgePage
+		}
+	}
+	return out
+}
+
 // recordReviews counts the insights one approve or reject moved.
 func recordReviews(ctx context.Context, targetStatus string, n int) {
 	result := opsobs.KnowledgeApproved

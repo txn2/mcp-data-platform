@@ -28,6 +28,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecompare"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
@@ -81,7 +82,7 @@ var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
 	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture, CmdExport,
-	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch, CmdCheckPaths,
+	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch, CmdCheckPaths, CmdCompare,
 }
 
 // File is one file handed to publish.
@@ -205,7 +206,10 @@ type Input struct {
 	AllUnchanged bool     `json:"all_unchanged,omitempty"`
 	// PathsRef is check_paths' text resource of paths, one per line (#3150).
 	PathsRef string `json:"paths_ref,omitempty"`
-	Replace  bool   `json:"replace,omitempty"`
+	// PathPattern and Change narrow compare's list (#3571).
+	PathPattern string `json:"path_pattern,omitempty"`
+	Change      string `json:"change,omitempty"`
+	Replace     bool   `json:"replace,omitempty"`
 	// Look is capture's color scheme, clip, picture format and steps (#3029).
 	sitecapture.Look
 	// Rendered and Filename are export's (#3093): the served pages (the
@@ -268,6 +272,8 @@ type Tool struct {
 	Certificates *sitecert.Service
 	// Paths is check_paths' (#3150); nil refuses it.
 	Paths *sitepaths.Checker
+	// Compare is compare's (#3571).
+	Compare *sitecompare.Service
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -275,13 +281,13 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"person reviews it, and promote moves the exact release to an environment people use (stage, prod). Those environments " +
 	"are read-only: they move only by promote and rollback, with approval where required, and publish, patch or an edit " +
 	"aimed at one is refused. Never try to change prod directly. " +
-	"PUBLISH MAKES A RELEASE, PROMOTE MOVES ONE: publish turns files into a new release in dev and is the only way a release is " +
-	"made; promote makes no new release and sends no files, it moves the release the previous environment serves to the next " +
+	"PUBLISH MAKES A RELEASE, PROMOTE MOVES ONE: publish turns files into a new release in dev, the only way one is " +
+	"made; promote sends no files, it moves the release the previous environment serves to the next " +
 	"one unchanged, so what reaches prod is exactly what was checked in dev and stage; rollback returns an environment to a " +
-	"release it served before. Explain it to a person in those words. " +
+	"release it served before. Say it to a person that way. " +
 	"ENVIRONMENTS: a new site has dev and prod. dev is always first and prod always last; set_environment places a new " +
-	"environment between them with after, naming the environment it follows (dev, or one between; never prod; when there " +
-	"is only one place it goes there), and moves one later the same way. PROMOTION GOES ONE STEP: an environment takes a release only from the environment immediately before it, and " +
+	"environment between them with after, naming the environment it follows (dev or one between; optional when there " +
+	"is one place), and moves one later the same way. PROMOTION GOES ONE STEP: an environment takes a release only from the environment immediately before it, and " +
 	"only the release that one serves; promote names the target (to), and from, when given, must be the one before it. " +
 	"On a site that is a part of an application, each environment calls the application environment of its name for its " +
 	"/endpoints/; get and set_environment put a warning on an environment the application lacks, whose endpoints answer 404 " +
@@ -289,7 +295,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"ADDRESSES: every environment answers at <site>--<env>.<pages domain>; the main address, <site>.<pages domain>, serves " +
 	"one environment the owner chooses (prod on a new site) or none; add_domain adds a hostname to any environment but dev. " +
 	"DNS: add_domain answers dns_instructions (the administrator's DNS text, filled in for the domain) and dns_prompt (for the DNS " +
-	"provider's assistant); get, for a site's managers, answers both in domain_dns per domain not yet served: give them to the person as written. When it is absent, say an administrator has not provided any; never invent a record. " +
+	"provider's assistant); get, for a site's managers, answers both in domain_dns per domain not yet served: give them to the person as written. When absent, say an administrator has provided none; never invent a record. " +
 	"No domain is needed: an environment works at its pages addresses for people who sign in. " +
 	"ACCESS: every address on the pages domain asks for the platform's sign-in and opens only for administrators, the owner, " +
 	"the people who manage the site and whoever the environment is shared with. ONLY AN ADDED DOMAIN CAN BE PUBLIC: add_domain " +
@@ -326,8 +332,8 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"original in the original's dev, and nothing else: prod changes when a person promotes it. A released or closed branch is read-only. " +
 	"A branch cannot be branched. " +
 	"COMMANDS: publish writes a new release into dev (from files, each with content or content_ref, a resource's bytes; an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
-	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy, " +
-	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options, Referrer-Policy; a release " +
+	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy and its -Report-Only, " +
+	"Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options, Referrer-Policy; a release " +
 	"declaring no framing rule is served with frame-ancestors 'self'), a 404.html its not-found page). To change a site, edit dev in place; do not resend it, " +
 	"and do not download it unless the person asks: " +
 	"manage_asset reads and edits dev's files in place with mcp:site:<site>/dev/<path> (outline, locate, get_content, stats, " +
@@ -339,7 +345,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"files outside releases, public at a public domain); RELEASES ARE KEPT PER ENVIRONMENT: each keeps its last keep_releases " +
 	"releases (the deployment's default, 50 unless an administrator changed it), and a daily sweep removes the rest, so a rollback " +
 	"reaches only a kept release; update with main_environment moves the main address (\"\" for none). An " +
-	"environment that requires approval is reached only by promote: an administrator's promote records its own approval, " +
+	"environment that requires approval is reached only by promote: an administrator's promote is its own approval, " +
 	"anyone else's files a request in manage_approval and goes through when they promote again after it is approved. crawl " +
 	"copies an existing site into dev. releases pages newest first (limit, default 20; offset) with total and served_by. export files " +
 	"a zip of a release (environment or release; rendered false for the source, which publish archive takes back) in your library " +
@@ -350,9 +356,11 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
 	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
 	"phone, tablet or desktop, or sizes for several at once, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
-	"screen; check phone and desktop after a change of layout, before giving the person the dev address. check_paths: what each path gets (page, redirect, not found), unfetched. An environment that signs people " +
-	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. color_scheme, clip_selector or clip, " +
-	"output_width, format and steps (click, fill, wait_for) draw it dark, cropped, sized, or after acting on it."
+	"screen; check phone and desktop before giving the person the dev address. check_paths: what each path gets (page, redirect, not found), unfetched. " +
+	"compare: which pages two releases or environments (from, to) serve differently, with the first differing lines, and which differ in whitespace alone; " +
+	"run it after changing a layout or an include. An environment that signs people " +
+	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. color_scheme, clip, " +
+	"output_width and steps draw it dark, cropped, sized, or after a click."
 
 // nextGuide is where a new site's builder is sent before the first publish
 // (#2954).
@@ -398,8 +406,8 @@ func schema() map[string]any {
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
 			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; every site without it."),
-			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it."),
-			"offset":      num("list, releases: how many to skip, newest release first."),
+			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it. compare: how many paths, 1 to 200, 25 without it."),
+			"offset":      num("list, releases: how many to skip, newest release first. compare: the next_offset of the answer before."),
 			"paths": map[string]any{
 				keyType: []string{typArray, typString}, keyItems: map[string]any{keyType: typString},
 				keyDesc: "A list of paths; a string holding a JSON list is read as that list. branch_copy: the files branch_check lists to copy from the original into the branch's dev. check_paths: the paths to check (up to 5,000; a URL counts as its path). " +
@@ -419,17 +427,17 @@ func schema() map[string]any {
 				keyDesc: "set_environment: the folders this environment serves in place of the site's, each {prefix, scope, scope_id, folder, content} " +
 					"for a prefix the site already serves; a prefix alone goes back to the site's, and a prefix left out is left " +
 					"alone. Promote and rollback never change them. Outside dev an agent's change waits on a person. update: EVERY managed-resource folder the site serves as media, replacing the list ([] removes them all). Each is " +
-					"{prefix, scope, scope_id, folder}: prefix the URL path it answers at (\"/media/\"), scope global, persona or user " +
-					"(scope_id the persona or the person's subject), folder the folder in that library. A file under a mount is served on every " +
+					"{prefix, scope, scope_id, folder}: prefix the URL path it answers at (\"/media/\"), scope user, persona, project or global " +
+					"(scope_id the person's subject, the persona or the project's id), folder the folder in that library. A file under a mount is served on every " +
 					"environment after the release's own files, so a release file at the same path wins, and it is PUBLIC on a public " +
-					"environment: mounting publishes the folder. You must manage the site and be able to read the folder, or, for a folder that holds " +
+					"environment: mounting publishes the folder, to people who may not be able to open it in Resources; the answer's folders_open_to says who opens it on each environment. You must manage the site and be able to read the folder, or, for a folder that holds " +
 					"no file yet, be able to write to it: its files are then served from the moment they are filed. Media sits outside " +
 					"releases (publish, promote and rollback leave it alone, and it counts toward no release limit), a file replaced with " +
 					"manage_resource replace_content shows at once, HTML, SVG, JavaScript and XML in a mount are sent as downloads, and a file in " +
 					"a mounted folder cannot be deleted unless forced.",
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{keyPrefix}, keyProps: map[string]any{
-					keyPrefix: str("The URL path, \"/media/\"."), keyScope: str("global, persona or user."),
-					"scope_id": str("The persona's name or the person's subject; none for global."), keyFolder: str("The folder in the library."),
+					keyPrefix: str("The URL path, \"/media/\"."), keyScope: str(site.Libraries + "."),
+					"scope_id": str("The persona's name, the project's id or the person's subject; none for global."), keyFolder: str("The folder in the library."),
 					"content": map[string]any{keyType: typBool, keyDesc: "true makes the folder's records pages. Each folder directly under it is a collection, read as " +
 						"site.data.<name>; saving, moving or deleting a record changes the site's pages with no release. Anyone who can write to the folder can then publish to the site. " +
 						"set_environment: for this environment alone; left out it stays as it is, and {prefix, content} changes it for the folder served now."},
@@ -460,8 +468,8 @@ func schema() map[string]any {
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
 				"A daily sweep removes every release no environment keeps (one an application release pins or a pending approval names stays), " +
 				"and the files only those releases held: a removed release cannot be rolled back to. Only the owner or an administrator changes it."},
-			"from":       str("create with branch_of or copy_of: whose files the new site starts with, prod (the default) or dev, and for a branch empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
-			"to":         str("promote: the environment that moves."),
+			"from":       str("create with branch_of or copy_of: whose files the new site starts with, prod (the default) or dev, and for a branch empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out. compare: the earlier side, a release number (\"12\") or an environment (\"prod\"), of a branch \"<branch>/dev\"; the release to was made from when left out."),
+			"to":         str("promote: the environment that moves. compare: the later side, named as from is; dev when left out."),
 			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
 			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
 			"verbose": map[string]any{keyType: typBool, keyDesc: "publish: list every redirect and header rule of the release. Without it the answer has how many there are " +
@@ -494,8 +502,8 @@ func schema() map[string]any {
 					keyPrefix:    str("The folder in the bucket, \"exports/site/\"; empty for the whole bucket."),
 				},
 			},
-			keyScope:   str("publish with folder, export: the library's scope (user, persona, global; default user)."),
-			"scope_id": str("publish with folder, export: the persona name or user subject."),
+			keyScope:   str("publish with folder, export: the library's scope (user, persona, project, global; default user)."),
+			"scope_id": str("publish with folder, export: the persona name, project id or user subject."),
 			"hostname": str("add_domain, set_domain, remove_domain: the hostname. domains: check the certificate this domain serves again and answer it (at most once a minute; each domain's certificate state is in the list either way)."),
 			"primary": map[string]any{keyType: typBool, keyDesc: "add_domain, set_domain: true makes this domain its environment's primary, the canonical hostname " +
 				"the environment's redirect domains send visitors to; the previous primary stops being primary and keeps serving. A primary always serves."},
@@ -524,6 +532,7 @@ func schema() map[string]any {
 	}
 	if props, ok := out[keyProps].(map[string]any); ok {
 		captureSchema(props)
+		compareSchema(props)
 		exportSchema(props)
 		maps.Copy(props, linkfilter.Properties("update", "sites (list)"))
 		// grant and revoke read project as a project's team (#2910).
@@ -657,6 +666,7 @@ func (t *Tool) handlers() map[string]handler {
 		CmdReleaseBranch: t.releaseBranch,
 		CmdCloseBranch:   t.closeBranch,
 		CmdCheckPaths:    t.checkPaths,
+		CmdCompare:       t.compare,
 		CmdCreate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			if in.BranchOf != "" || in.CopyOf != "" || len(in.Files) > 0 {
 				return t.createFrom(ctx, a, in)
@@ -733,7 +743,11 @@ func (t *Tool) handlers() map[string]handler {
 // anything is changed. A call naming only one changes only that.
 func (t *Tool) update(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 	if !in.SetsAttributes() {
-		return t.updateRecord(ctx, a, in)
+		st, err := t.updateRecord(ctx, a, in)
+		if err != nil || in.Media == nil {
+			return st, err
+		}
+		return mounted{Site: st, FoldersOpenTo: st.FoldersOpen()}, nil
 	}
 	st, err := t.Service.Find(ctx, in.Site)
 	if err != nil {
@@ -752,13 +766,32 @@ func (t *Tool) update(ctx context.Context, a sitesvc.Actor, in Input) (any, erro
 	if err := write(ctx); err != nil {
 		return nil, err
 	}
-	return updated{Site: st, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindSite, st.Name)}, nil
+	out := updated{Site: st, Attributes: linkfilter.HeldBy(ctx, linkfilter.KindSite, st.Name)}
+	if in.Media != nil {
+		out.FoldersOpenTo = st.FoldersOpen()
+	}
+	return out, nil
 }
 
 // updated is a site an update set attributes on, as the caller now sees them.
 type updated struct {
 	*site.Site
-	Attributes linkfilter.Held `json:"attributes"`
+	Attributes    linkfilter.Held `json:"attributes"`
+	FoldersOpenTo []site.Opens    `json:"folders_open_to,omitempty"`
+}
+
+// mounted is a site whose folders were set, and who opens their files on each
+// environment now (#3567).
+type mounted struct {
+	*site.Site
+	FoldersOpenTo []site.Opens `json:"folders_open_to"`
+}
+
+// environmentFolders is a set_environment answer that changed the folders the
+// environment serves, and who opens their files there.
+type environmentFolders struct {
+	*sitesvc.EnvironmentResult
+	FoldersOpenTo site.Opens `json:"folders_open_to"`
 }
 
 // updateRecord is update without the attributes: the main address, then the
@@ -786,10 +819,17 @@ func (t *Tool) updateRecord(ctx context.Context, a sitesvc.Actor, in Input) (*si
 // what it answers (#2631, #2632), after any setting given with it.
 func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 	out, err := t.changeEnvironment(ctx, a, in)
-	if res, ok := out.(*sitesvc.EnvironmentResult); ok && res != nil {
-		t.ops().MarkUnmatched(ctx, res.Site)
+	res, ok := out.(*sitesvc.EnvironmentResult)
+	if err != nil || !ok || res == nil {
+		return out, err
 	}
-	return out, err
+	t.ops().MarkUnmatched(ctx, res.Site)
+	if name, _ := site.CanonicalEnvironment(in.Environment); len(in.Media) > 0 && res.Site != nil {
+		if env := res.Site.Environment(name); env != nil {
+			return environmentFolders{EnvironmentResult: res, FoldersOpenTo: env.FoldersOpen()}, nil
+		}
+	}
+	return res, nil
 }
 
 // changeEnvironment is set_environment's change, its result not yet warned on.

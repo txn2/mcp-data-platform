@@ -8,7 +8,6 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
@@ -36,13 +35,12 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (stmt str
 	owed, owedArgs, err := sq.And{
 		sq.Expr("thumbnail_due_at <= now()"),
 		sq.Expr("(thumbnail_claimed_until IS NULL OR thumbnail_claimed_until < now())"),
-		dueAssetType(),
-		assetOwed(renderer),
+		assetOwed(renderer, thumbdue.TypeIs),
 	}.ToSql()
 	if err != nil {
 		return "", nil, fmt.Errorf("building the thumbnail claim: %w", err)
 	}
-	stmt = `UPDATE portal_assets SET thumbnail_claimed_until = now() + make_interval(secs => ?),
+	stmt = dueAssetTypes() + `UPDATE portal_assets SET thumbnail_claimed_until = now() + make_interval(secs => ?),
 		thumbnail_due_at = now() + make_interval(secs => ?),
 		thumbnail_attempts = thumbnail_attempts + 1
 		WHERE id IN (
@@ -61,19 +59,16 @@ func buildThumbnailClaim(renderer int, lease time.Duration, limit int) (stmt str
 	return stmt, args, nil
 }
 
-// dueAssetType keeps the due assets of a type some family draws, before
-// assetOwed asks the rest. It is not part of assetOwed, whose text a sweep is
-// recorded under: it changes how fast the rule is answered and not its answer.
-func dueAssetType() sq.Sqlizer {
-	return sq.Expr(thumbtypes.DueTypeExpr("portal_assets", "content_type", "?"),
-		pq.Array(thumbtypes.Patterns(thumbtypes.Capturable)))
-}
+// dueAssetTypes opens a statement that tests a due asset's type.
+func dueAssetTypes() string { return thumbdue.Assets.DueTypes("content_type") }
 
-// assetOwed is when an asset is owed a tile, whoever holds it.
-func assetOwed(renderer int) sq.Sqlizer {
+// assetOwed is when an asset is owed a tile, whoever holds it. A sweep is
+// recorded under its text with thumbtypes.TypeILike, so a statement that tests
+// the type another way (is) does not read as a changed rule.
+func assetOwed(renderer int, is thumbtypes.TypeTest) sq.Sqlizer {
 	return sq.And{
 		sq.Expr("deleted_at IS NULL"),
-		thumbnailOwedPredicate(renderer),
+		thumbnailOwedPredicate(renderer, is),
 		sq.Expr("thumbnail_failed_version <> " + ServedVersionExpr),
 	}
 }
@@ -81,14 +76,15 @@ func assetOwed(renderer int) sq.Sqlizer {
 // buildThumbnailClear renders the statement that takes up to limit due assets
 // the renderer owes nothing out of the due set (#2084).
 func buildThumbnailClear(renderer, limit int) (stmt string, args []any, err error) {
-	owed, args, err := assetOwed(renderer).ToSql()
+	owed, args, err := assetOwed(renderer, thumbdue.TypeIs).ToSql()
 	if err != nil {
 		return "", nil, fmt.Errorf("building the thumbnail clear: %w", err)
 	}
-	stmt, err = sq.Dollar.ReplacePlaceholders(`UPDATE portal_assets SET thumbnail_due_at = NULL
+	stmt, err = sq.Dollar.ReplacePlaceholders(dueAssetTypes() + `UPDATE portal_assets SET thumbnail_due_at = NULL
 		WHERE id IN (
 			SELECT id FROM portal_assets
-			WHERE thumbnail_due_at <= now() AND NOT COALESCE((` + owed + `), FALSE)
+			WHERE thumbnail_due_at <= now() AND ` + thumbdue.TypeKnown("content_type") + `
+			  AND NOT COALESCE((` + owed + `), FALSE)
 			ORDER BY thumbnail_due_at
 			LIMIT ?
 			FOR UPDATE SKIP LOCKED
@@ -102,7 +98,7 @@ func buildThumbnailClear(renderer, limit int) (stmt string, args []any, err erro
 // SweepThumbnailWork marks every asset due once per owed rule (#2084), at
 // the first start after the rule changed, and returns how many it marked.
 func (s *postgresAssetStore) SweepThumbnailWork(ctx context.Context, renderer int) (int64, error) {
-	owed, args, err := assetOwed(renderer).ToSql()
+	owed, args, err := assetOwed(renderer, thumbtypes.TypeILike).ToSql()
 	if err != nil {
 		return 0, fmt.Errorf("building the thumbnail rule: %w", err)
 	}

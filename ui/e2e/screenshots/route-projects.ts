@@ -27,6 +27,29 @@ export const projectRoutes: ScreenshotRoute[] = [
   { slug: "project-knowledge", path: "/portal/projects/prj_web/knowledge/kp_web_decisions", category: "user" },
   { slug: "project-work", path: "/portal/projects/prj_web/work", category: "user" },
   { slug: "project-work-list", path: "/portal/projects/prj_web/work?view=list", category: "user" },
+  { slug: "project-work-archive", path: "/portal/projects/prj_web/work?view=archive", category: "user" },
+  {
+    slug: "project-work-archive-card",
+    path: "/portal/projects/prj_web/work",
+    category: "user",
+    beforeCapture: async (page) => {
+      await page.getByRole("region", { name: /^Backlog,/ }).getByRole("button", { name: "Actions for WEB-21" }).click();
+      await page.getByRole("menuitem", { name: "Archive…" }).click();
+      await page.getByRole("dialog", { name: "Archive WEB-21" }).waitFor();
+    },
+  },
+  {
+    slug: "project-work-archive-closed",
+    path: "/portal/projects/prj_web/work",
+    category: "user",
+    beforeCapture: async (page) => {
+      await page.getByRole("region", { name: /^Closed,/ }).getByRole("button", { name: "Archive closed before…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Archive closed work items" });
+      await dialog.getByLabel("Closed before").fill("2027-01-01");
+      await dialog.getByText("2 work items closed before this date.").waitFor();
+    },
+  },
+  { slug: "project-work-archived-item", path: "/portal/projects/prj_web/work/WEB-31", category: "user" },
   { slug: "project-work-item", path: "/portal/projects/prj_web/work/WEB-26", category: "user" },
   { slug: "my-work", path: "/portal/my-work", category: "user" },
   { slug: "project-resources", path: "/portal/projects/prj_web/resources", category: "user" },

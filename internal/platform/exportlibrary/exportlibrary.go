@@ -21,6 +21,7 @@ import (
 	"go.starlark.net/syntax"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
@@ -40,6 +41,8 @@ func (l Library) Label() string {
 		return "the global library"
 	case l.Scope == string(resource.ScopePersona):
 		return fmt.Sprintf("the %s persona library", l.ScopeID)
+	case l.Scope == string(resource.ScopeProject):
+		return fmt.Sprintf("the Resources folder of project %s", l.ScopeID)
 	default:
 		return fmt.Sprintf("the library of %s", l.ScopeID)
 	}
@@ -76,24 +79,20 @@ var ErrNotLibrary = errors.New(`scope and scope_id name a library, and only the 
 // Check checks the scope and scope_id an export names, the same pair
 // manage_resource takes: both empty is the run's own library.
 func Check(scope, scopeID string) error {
-	switch resource.Scope(scope) {
-	case "":
-		if scopeID != "" {
-			return errors.New(`scope_id names a library only together with scope="persona" or scope="user"`)
-		}
-	case resource.ScopeUser:
-		// scope_id is optional: empty is the run's own library, an address
-		// is that person's, which only a platform administrator may write.
-	case resource.ScopePersona:
-		if scopeID == "" {
-			return errors.New(`scope="persona" needs scope_id, the persona whose library the file goes in`)
-		}
-	case resource.ScopeGlobal:
-		if scopeID != "" {
-			return errors.New(`scope="global" takes no scope_id: there is one global library`)
-		}
-	default:
-		return fmt.Errorf(`scope %q is not one of "user", "persona" or "global"`, scope)
+	switch {
+	case scope == "" && scopeID != "":
+		return errors.New(`scope_id names a library only together with scope="persona", scope="project" or scope="user"`)
+	case scope == "":
+		return nil
+	case !libscope.Known(scope):
+		return fmt.Errorf("scope %q is not one of %s", scope, libscope.Words)
+	case scope == libscope.Global && scopeID != "":
+		return errors.New(`scope="global" takes no scope_id: there is one global library`)
+	case scope != libscope.Global && scope != libscope.User && scopeID == "":
+		// A user's scope_id is optional: empty is the run's own library, an
+		// address is that person's, which only a platform administrator may
+		// write.
+		return fmt.Errorf(`scope=%q needs scope_id, the %s whose library the file goes in`, scope, scope)
 	}
 	return nil
 }
@@ -147,7 +146,7 @@ type Finding struct {
 }
 
 // computedHint is what a computed scope is told to write instead.
-const computedHint = `Name the library in the source, scope="global" or scope="persona", scope_id="finance": ` +
+const computedHint = `Name the library in the source, scope="global", scope="persona", scope_id="finance" or scope="project", scope_id="<project id>": ` +
 	"which library a script writes to has to be readable from its source, and checked when it is saved."
 
 // FromCall reads the library one platform.export call files in. It returns

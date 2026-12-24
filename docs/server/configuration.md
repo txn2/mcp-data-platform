@@ -1698,7 +1698,6 @@ resources:
 | `max_versions` | int | `10` | Content revisions a resource keeps, counting the current one. A revision past the cap prunes the oldest stored file; live content is never pruned. A non-positive value selects the default, and anything below `2` is raised to `2`, since a cap of `1` would keep no history at all |
 | `max_upload_bytes` | int | `1073741824` (1 GiB) | Largest file `POST /api/v1/resources` and `POST /api/v1/resources/{id}/content` accept. Absent, zero, or negative selects the default, so a deployment that sets nothing stores a video without configuration (#2069). The refusal message and the portal's file chooser both state this deployment's number — the browser reads it from `GET /api/v1/portal/me` rather than holding a copy. It bounds bytes streamed, not bytes held: see below |
 | `table_registration_max_bytes` | int | `104857600` (100 MB) | Largest CSV or JSON-lines file a table registration reads whole to learn its columns (#2069). A CSV over it, and any `.csv.gz`, is converted to a Parquet copy as it registers, streamed, and the conversion reads at most `max_upload_bytes` of CSV, decompressed (#3147). A JSON-lines file over it is refused naming the number, from its size, before it is read. A Parquet file is read by its footer and registers at any size, except one storing unsigned 32- or 64-bit integers, which is converted to a copy and may be at most `max_upload_bytes` (#3173). Absent, zero or negative selects the default |
-
 | `extract.max_member_bytes` | int | `2147483648` (2 GiB) | Largest a single archive member may be uncompressed for `manage_resource extract` |
 | `extract.max_total_bytes` | int | `4294967296` (4 GiB) | Most the selected members of one extraction may add up to, uncompressed |
 | `extract.max_members` | int | `100000` | Entries an archive may hold, directories included. A zip's directory is read whole to open it, so this also bounds the memory opening one takes (about 20 MB at the default, which admits a site's media folder of tens of thousands of images in one archive, #2593) |
@@ -1706,6 +1705,14 @@ resources:
 
 Managed resources require a database. With none configured the block has no
 effect, and the platform runs the read-only templates alone.
+
+An administrator changes `max_upload_bytes`, `extract.max_member_bytes`,
+`extract.max_total_bytes` and `extract.max_members` in **Admin > Settings >
+Resources** without a restart (#3572). A limit saved there wins over this file
+on every replica at once, and clearing it returns to this file's value, or the
+default where the file names none. `extract.max_ratio` is set only here. See
+[Resources](../portal/admin-settings.md#settings) and the
+[admin API](admin-api.md#resource-settings-endpoints).
 
 ### Search indexing
 
@@ -1775,7 +1782,8 @@ manager's **Describe...** action, or `PUT /api/v1/resources/folders/description`
 
 `manage_resource extract` writes the members of a stored zip, gzip or gzipped tar
 out as managed resources, and `resources.managed.extract` bounds it. Each field
-takes its default when absent, zero or negative. The limits are apart from
+takes its default when absent, zero or negative, and all but `max_ratio` can be
+changed in **Admin > Settings > Resources** (#3572). The limits are apart from
 `max_upload_bytes` on purpose: an archive is delivered by an upstream rather than
 picked at an upload form, and the file inside a monthly delivery is routinely
 several times the upload ceiling. A member extracted here is not held to
@@ -1787,9 +1795,10 @@ What one extraction holds is two blocks, the decompressor's window and the
 uploader's part buffers, whatever the member's size, so these limits bound what
 an archive may expand to on disk rather than what it costs in memory.
 
-An archive past a limit is refused with the key that stopped it, for example
-`member "feed.csv" is larger than 2 GiB uncompressed (max_member_bytes); raise
-resources.managed.extract.max_member_bytes to allow it`. A zip declares every
+An archive past a limit is refused with the limit that stopped it and where it
+is changed, for example `member "feed.csv" is larger than 2 GiB uncompressed
+(max_member_bytes); an administrator raises "Largest extracted file" in Admin >
+Settings > Resources`. A zip declares every
 member's size and compression in its directory, and a tar is read through once
 before its members are written, so for both a refusal comes before anything is
 written. A gzip holds one member whose size is only known once it has been read;
@@ -1809,9 +1818,7 @@ Two consequences worth stating, because both were true the other way before.
 The upload path needs no writable temporary directory, which is what the
 published image (built `FROM scratch`) has: nothing is spooled. And the
 storage backend is written through multipart, so a backend that bounds a
-single `PutObject` — MinIO refuses one above 16 MiB under the `aws-chunked`
-encoding the AWS SDK uses over HTTPS — takes a file of any size the ceiling
-allows.
+single `PutObject` takes a file of any size the ceiling allows.
 
 The **read** path streams too (#2395): every binary content route reads the
 object by range, a block at a time, with or without a `Range` header, so serving
@@ -1941,7 +1948,7 @@ Every file a page drawn by the renderer loads (a tile of any kind, or a PDF expo
 
 A collection's mosaic is held to the same rule, and one that cannot be composed from its members' tiles is not tried again until a member is added, removed or redrawn.
 
-Asking for work costs the same in a library of any size (#2084). Each asset, resource and collection row carries `thumbnail_due_at`: a trigger sets it on every write the renderer did not make, and on a collection when a section, an item or a member's tile changes. The worker reads only due rows, through a partial index that holds nothing else, takes the ones owed nothing out of the due set a thousand at a time until a batch comes back short (up to 100 batches a pass, #2853), and then claims from the rest, so a bulk import of files no tile is owed for is read once rather than by every claim on every replica; a claim or a hold writes its end time there, so a row comes due again when it passes. With 500,000 resources and 500,000 assets and nothing owed, an idle claim runs in about 2 ms and the backlog count in under 1 ms, reading one index page and no table row. When the rule for what is owed changes (a new renderer generation, a changed `max_source_bytes` or `large_source_bytes`, a newly drawable type), the first replica to start marks every row due once, 2,000 rows per statement, under an advisory lock, and records the rule in `thumbnail_sweeps`, so a restart does not do it again; 500,000 rows took 17 seconds.
+Asking for work costs the same in a library of any size (#2084). Each asset, resource and collection row carries `thumbnail_due_at`: a trigger sets it on every write the renderer did not make, and on a collection when a section, an item or a member's tile changes. The worker reads only due rows, through a partial index that holds nothing else, takes the ones owed nothing out of the due set a thousand at a time until a batch comes back short (up to 100 batches a pass, #2853), and then claims from the rest, so a bulk import of files no tile is owed for is read once rather than by every claim on every replica. While a large import is drawn nearly every row is due and owed a tile, so each distinct type among the due rows is matched with the drawable types once and a row by its type alone, and once a batch comes back short the next one of that kind waits twenty times as long as it took, at most five minutes (#3564): over 200,000 due files a claim takes about a millisecond and finding nothing to take out about 0.14 seconds. The newest files are drawn first. A claim or a hold writes its end time there, so a row comes due again when it passes. With 500,000 resources and 500,000 assets and nothing owed, an idle claim runs in about 2 ms and the backlog count in under 1 ms, reading one index page and no table row. When the rule for what is owed changes (a new renderer generation, a changed `max_source_bytes` or `large_source_bytes`, a newly drawable type), the first replica to start marks every row due once, 2,000 rows per statement, under an advisory lock, and records the rule in `thumbnail_sweeps`, so a restart does not do it again; 500,000 rows took 17 seconds.
 
 Animations are stopped for the picture. Every page is loaded with `prefers-reduced-motion: reduce` and its animation timeline stopped, in every frame; just before the capture an animation that ends is shown ended and one that never ends is removed. A document with an infinite CSS animation -- which, painted in software, never lets the renderer go idle -- draws in the time any other does.
 

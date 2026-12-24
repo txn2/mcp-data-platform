@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 )
 
 // Scope defines the visibility level of a resource.
@@ -15,14 +16,14 @@ type Scope string
 
 const (
 	// ScopeGlobal is visible to every authenticated user.
-	ScopeGlobal Scope = "global"
+	ScopeGlobal Scope = libscope.Global
 	// ScopePersona is visible to users operating under the named persona.
-	ScopePersona Scope = "persona"
+	ScopePersona Scope = libscope.Persona
 	// ScopeUser is visible only to the owning user.
-	ScopeUser Scope = "user"
+	ScopeUser Scope = libscope.User
 	// ScopeProject is a project's Resources folder (#2892), keyed by the
 	// project's id: its team reads it, Leads and Members write it.
-	ScopeProject Scope = "project"
+	ScopeProject Scope = libscope.Project
 )
 
 // Resource represents a human-uploaded reference material entry.

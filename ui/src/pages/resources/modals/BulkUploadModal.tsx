@@ -1,6 +1,7 @@
 import { IndexPolicyField, INDEX_POLICY_DEFAULT, type IndexChoice } from "../parts/IndexPolicyField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
+import { useUploadLimit } from "@/api/portal/hooks/uploadLimit";
 import { useAuthStore } from "@/stores/auth";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,10 +20,6 @@ import { summarize, summaryText } from "../bulk/progress";
 import { useBulkUpload, type Sender } from "../bulk/useBulkUpload";
 import type { Unzip } from "../bulk/collect";
 import type { SourceFile } from "../bulk/plan";
-
-// The ceiling the dialog assumes when the server has not reported one, which
-// is resource.MaxUploadBytes, as in the single-file dialog.
-const DEFAULT_MAX_BYTES = 1024 * 1024 * 1024;
 
 /**
  * Uploading many files at once: a selection, a folder, or an archive, with the
@@ -61,7 +58,7 @@ export function BulkUploadModal({
   unzip?: Unzip;
 }) {
   const user = useAuthStore((s) => s.user);
-  const maxBytes = user?.max_upload_bytes || DEFAULT_MAX_BYTES;
+  const maxBytes = useUploadLimit();
   const batch = useBulkUpload(maxBytes, send, unzip);
   const choices = useMemo(() => uploadTargets(user, personaNames), [user, personaNames]);
   const [chosen, setChosen] = useState(() => (choices[0] ? targetKey(choices[0]) : ""));

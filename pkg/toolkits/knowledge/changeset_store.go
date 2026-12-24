@@ -10,6 +10,7 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/lib/pq"
 )
 
 // ChangesetStore persists and queries knowledge changesets.
@@ -20,13 +21,22 @@ type ChangesetStore interface {
 	RollbackChangeset(ctx context.Context, id, rolledBackBy string) error
 }
 
+// changesetDB is the database a changeset is kept in: a *sql.DB, or one that
+// joins the transaction its caller is in, which a list of targets needs its
+// record written in (#3573).
+type changesetDB interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // postgresChangesetStore implements ChangesetStore using PostgreSQL.
 type postgresChangesetStore struct {
-	db *sql.DB
+	db changesetDB
 }
 
 // NewPostgresChangesetStore creates a new PostgreSQL changeset store.
-func NewPostgresChangesetStore(db *sql.DB) ChangesetStore {
+func NewPostgresChangesetStore(db changesetDB) ChangesetStore {
 	return &postgresChangesetStore{db: db}
 }
 
@@ -47,15 +57,27 @@ func (s *postgresChangesetStore) InsertChangeset(ctx context.Context, cs Changes
 		return fmt.Errorf("marshaling source_insight_ids: %w", err)
 	}
 
+	places, urns := cs.Targets, make([]string, len(cs.Targets))
+	if places == nil {
+		places = []ChangesetTarget{}
+	}
+	for i := range places {
+		urns[i] = places[i].TargetURN
+	}
+	targets, err := json.Marshal(places)
+	if err != nil {
+		return fmt.Errorf("marshaling targets: %w", err)
+	}
+
 	query := `
 		INSERT INTO knowledge_changesets
-		(id, target_urn, change_type, previous_value, new_value, source_insight_ids, approved_by, applied_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		(id, target_urn, change_type, previous_value, new_value, source_insight_ids, approved_by, applied_by, targets, target_urns)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
 
 	_, err = s.db.ExecContext(ctx, query,
 		cs.ID, cs.TargetURN, cs.ChangeType, prevVal, newVal, srcIDs,
-		cs.ApprovedBy, cs.AppliedBy,
+		cs.ApprovedBy, cs.AppliedBy, targets, pq.Array(urns),
 	)
 	if err != nil {
 		return fmt.Errorf("inserting changeset: %w", err)
@@ -69,37 +91,18 @@ func (s *postgresChangesetStore) GetChangeset(ctx context.Context, id string) (*
 	query := `
 		SELECT id, created_at, target_urn, change_type, previous_value, new_value,
 		       source_insight_ids, approved_by, applied_by, rolled_back,
-		       rolled_back_by, rolled_back_at
+		       rolled_back_by, rolled_back_at, targets
 		FROM knowledge_changesets WHERE id = $1
 	`
-
-	var cs Changeset
-	var prevVal, newVal, srcIDs []byte
-	var rolledBackAt sql.NullTime
-
-	err := s.db.QueryRowContext(ctx, query, id).Scan(
-		&cs.ID, &cs.CreatedAt, &cs.TargetURN, &cs.ChangeType,
-		&prevVal, &newVal, &srcIDs,
-		&cs.ApprovedBy, &cs.AppliedBy, &cs.RolledBack,
-		&cs.RolledBackBy, &rolledBackAt,
-	)
+	cs, err := scanChangeset(s.db.QueryRowContext(ctx, query, id))
 	if err != nil {
 		return nil, fmt.Errorf("querying changeset: %w", err)
 	}
-
-	if rolledBackAt.Valid {
-		cs.RolledBackAt = &rolledBackAt.Time
-	}
-
-	if err := unmarshalChangesetJSON(&cs, prevVal, newVal, srcIDs); err != nil {
-		return nil, err
-	}
-
 	return &cs, nil
 }
 
 // unmarshalChangesetJSON unmarshals JSON columns into Changeset fields.
-func unmarshalChangesetJSON(cs *Changeset, prevVal, newVal, srcIDs []byte) error {
+func unmarshalChangesetJSON(cs *Changeset, prevVal, newVal, srcIDs, targets []byte) error {
 	if err := json.Unmarshal(prevVal, &cs.PreviousValue); err != nil {
 		return fmt.Errorf("unmarshaling previous_value: %w", err)
 	}
@@ -109,13 +112,16 @@ func unmarshalChangesetJSON(cs *Changeset, prevVal, newVal, srcIDs []byte) error
 	if err := json.Unmarshal(srcIDs, &cs.SourceInsightIDs); err != nil {
 		return fmt.Errorf("unmarshaling source_insight_ids: %w", err)
 	}
+	if err := json.Unmarshal(targets, &cs.Targets); err != nil {
+		return fmt.Errorf("unmarshaling targets: %w", err)
+	}
 	return nil
 }
 
 // applyChangesetFilter adds filter conditions to a SELECT builder.
 func applyChangesetFilter(qb sq.SelectBuilder, filter ChangesetFilter) sq.SelectBuilder {
 	if filter.EntityURN != "" {
-		qb = qb.Where(sq.Eq{"target_urn": filter.EntityURN})
+		qb = qb.Where(sq.Expr("(target_urn = ? OR target_urns @> ARRAY[?]::text[])", filter.EntityURN, filter.EntityURN))
 	}
 	if filter.AppliedBy != "" {
 		qb = qb.Where(sq.Eq{colAppliedBy: filter.AppliedBy})
@@ -136,17 +142,17 @@ func applyChangesetFilter(qb sq.SelectBuilder, filter ChangesetFilter) sq.Select
 	return qb
 }
 
-// scanChangesetRow scans a single row into a Changeset.
-func scanChangesetRow(rows *sql.Rows) (Changeset, error) {
+// scanChangeset scans a row of the changeset columns, in their order.
+func scanChangeset(row interface{ Scan(dest ...any) error }) (Changeset, error) {
 	var cs Changeset
-	var prevVal, newVal, srcIDs []byte
+	var prevVal, newVal, srcIDs, targets []byte
 	var rolledBackAt sql.NullTime
 
-	if err := rows.Scan(
+	if err := row.Scan(
 		&cs.ID, &cs.CreatedAt, &cs.TargetURN, &cs.ChangeType,
 		&prevVal, &newVal, &srcIDs,
 		&cs.ApprovedBy, &cs.AppliedBy, &cs.RolledBack,
-		&cs.RolledBackBy, &rolledBackAt,
+		&cs.RolledBackBy, &rolledBackAt, &targets,
 	); err != nil {
 		return Changeset{}, fmt.Errorf("scanning changeset row: %w", err)
 	}
@@ -155,7 +161,7 @@ func scanChangesetRow(rows *sql.Rows) (Changeset, error) {
 		cs.RolledBackAt = &rolledBackAt.Time
 	}
 
-	if err := unmarshalChangesetJSON(&cs, prevVal, newVal, srcIDs); err != nil {
+	if err := unmarshalChangesetJSON(&cs, prevVal, newVal, srcIDs, targets); err != nil {
 		return Changeset{}, err
 	}
 	return cs, nil
@@ -178,7 +184,7 @@ func (s *postgresChangesetStore) ListChangesets(ctx context.Context, filter Chan
 	selectQB := applyChangesetFilter(psq.Select(
 		"id", colCreatedAt, "target_urn", "change_type", "previous_value", "new_value",
 		"source_insight_ids", "approved_by", colAppliedBy, "rolled_back",
-		"rolled_back_by", "rolled_back_at",
+		"rolled_back_by", "rolled_back_at", fieldTargets,
 	).From("knowledge_changesets"), filter).
 		OrderBy(colCreatedAt + " DESC")
 	if limit > 0 {
@@ -201,7 +207,7 @@ func (s *postgresChangesetStore) ListChangesets(ctx context.Context, filter Chan
 
 	var changesets []Changeset
 	for rows.Next() {
-		cs, err := scanChangesetRow(rows)
+		cs, err := scanChangeset(rows)
 		if err != nil {
 			return nil, 0, err
 		}

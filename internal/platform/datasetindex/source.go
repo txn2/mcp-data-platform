@@ -175,6 +175,7 @@ func (s *Source) appendUnseen(out []Entry, seen map[string]bool, results []seman
 			Description: results[i].Description,
 			Tags:        results[i].Tags,
 			Domain:      results[i].Domain,
+			ColumnText:  results[i].ColumnText,
 		})
 	}
 	return out, fresh

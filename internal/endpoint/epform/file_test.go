@@ -125,9 +125,11 @@ func TestValidate_FileFields(t *testing.T) {
 	assert.Equal(t, DefaultMaxFiles, spec.Fields[2].MaxFiles)
 	assert.Equal(t, DefaultMaxFileBytes, spec.Fields[2].MaxBytes)
 
-	require.NoError(t, spec.CheckUploads(0), "no ceiling")
-	require.NoError(t, spec.CheckUploads(DefaultMaxFileBytes))
-	require.ErrorContains(t, spec.CheckUploads(50), `file field "photos" has max_bytes 100, past this deployment's upload limit of 50 bytes`)
+	assert.Equal(t, spec, spec.UploadsWithin(0), "no limit")
+	assert.Equal(t, spec, spec.UploadsWithin(DefaultMaxFileBytes), "a field under the limit keeps its own")
+	held := spec.UploadsWithin(2048)
+	assert.Equal(t, int64(2048), held.Fields[2].MaxBytes, "a field over the limit is held to it (#3572)")
+	assert.Equal(t, DefaultMaxFileBytes, spec.Fields[2].MaxBytes, "the spec itself is not changed")
 
 	for name, tc := range map[string]struct {
 		field Field
@@ -164,4 +166,14 @@ func TestAccepts(t *testing.T) {
 	assert.True(t, exact.accepts("image/jpeg"))
 	assert.False(t, exact.accepts("imagex/jpeg"))
 	assert.False(t, exact.accepts("text/plain"))
+}
+
+// A file over a field the upload limit cut short names the setting; one over
+// the field's own limit names the field's (#3572).
+func TestTooLarge_NamesWhichLimit(t *testing.T) {
+	u := Upload{Name: "cv.pdf"}
+	spec := Spec{Fields: []Field{{Name: "cv", Type: TypeFile, MaxBytes: 4 << 20}}}
+	assert.Equal(t, `"cv.pdf" is larger than 4194304 bytes`, spec.Fields[0].tooLarge(u))
+	assert.Equal(t, `"cv.pdf": file exceeds 2 MB limit, which an administrator changes in Admin > Settings > Resources`,
+		spec.UploadsWithin(2 << 20).Fields[0].tooLarge(u))
 }

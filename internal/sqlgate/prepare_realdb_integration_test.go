@@ -31,6 +31,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
@@ -122,9 +123,9 @@ type source struct {
 // "joining" it.
 var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/pkg/audit/postgres":            {auditpg.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/pkg/resource":                  {resource.SQLSamples, 23},
+	"github.com/txn2/mcp-data-platform/pkg/resource":                  {resource.SQLSamples, 22},
 	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant":   {foldergrant.SQLSamples, 3},
-	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":   {portalstore.SQLSamples, 7},
+	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":   {portalstore.SQLSamples, 4},
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore":    {reachstore.SQLSamples, 4},
 	"github.com/txn2/mcp-data-platform/internal/platformfeedback":     {platformfeedback.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt":       {feedbackprompt.SQLSamples, 0},
@@ -137,13 +138,14 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/internal/ftsquery":             {ftsquery.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/pkg/prompt/postgres":           {promptpg.SQLSamples, 5},
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore": {scriptstore.SQLSamples, 4},
-	"github.com/txn2/mcp-data-platform/internal/thumbdue":             {thumbdue.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/configlog":            {configlog.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/thumbdue":             {thumbdue.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/approval":             {approval.SQLSamples, 2},
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun":     {callrun.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity":    {capacity.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":  {attrstore.SQLSamples, 1},
 	"github.com/txn2/mcp-data-platform/internal/project/timeline":     {timeline.SQLSamples, 7},
-	"github.com/txn2/mcp-data-platform/internal/project/workitem":     {workitem.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/project/workitem":     {workitem.SQLSamples, 6},
 }
 
 func TestStoreStatementsPrepare_RealDB(t *testing.T) {

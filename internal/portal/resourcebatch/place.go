@@ -28,6 +28,11 @@ type Request struct {
 // Several reports whether the call names several files.
 func (r Request) Several() bool { return len(r.References) > 0 || len(r.Filenames) > 0 }
 
+// WholeFolder reports whether the call names a folder and no file in it.
+func (r Request) WholeFolder() bool {
+	return !r.Single && !r.Several() && strings.TrimSpace(r.Folder) != ""
+}
+
 // sep separates the folders of a path.
 const sep = "/"
 

@@ -1030,7 +1030,7 @@ func finishWalkAsset(ctx context.Context, persist persistExportArgs, walk *pagew
 		Status:       walk.Last.Status,
 		SizeBytes:    obj.size,
 		Message: exporttrunc.Sentences(fmt.Sprintf("Exported %d items from %d pages of %s %s (%d bytes).",
-			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.withheld.Path(in.Path), obj.size), cut.Note),
+			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.withheld.Path(in.Path), obj.size), cut.Note, walk.Stats.WalkNote),
 		WalkStats: &walk.Stats,
 		Report:    &cut.Report,
 	}, nil
@@ -1047,7 +1047,7 @@ func walkResourceOutput(in exportInput, walk *pagewalk.Walk, landing *toolkit.Re
 		SizeBytes:   landing.SizeBytes,
 		Resource:    landing,
 		Message: exporttrunc.Sentences(fmt.Sprintf("Exported %d items from %d pages of %s %s.",
-			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.withheld.Path(in.Path)), cut.Note, landing.Message),
+			walk.Stats.ItemsMerged, walk.Stats.PagesFetched, method, in.withheld.Path(in.Path)), cut.Note, walk.Stats.WalkNote, landing.Message),
 		WalkStats: &walk.Stats,
 		Report:    &cut.Report,
 	}

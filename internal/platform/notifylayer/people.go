@@ -14,6 +14,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/personfind"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	"github.com/txn2/mcp-data-platform/pkg/user"
@@ -238,10 +240,27 @@ func mailbox(addr, name string) (string, error) {
 // nobodyNamed is the refusal for an entry that is no one a message can be
 // sent to. A person set to No access is refused in the same words, so the
 // answer does not say who is.
+//
+// It names where each kind of mail goes (#3576): an application's or a site's
+// own users through that application's email service, and a fixed list of
+// people who run the work through an email channel.
 func nobodyNamed(name string) error {
-	return fmt.Errorf("nobody in the user directory matches %q, so nobody was sent this; "+
-		"to reach someone who does not sign in here, an administrator can add an email channel", name)
+	return notAPlatformUserError{fmt.Sprintf("nobody in the user directory matches %q, so nobody was sent this. "+
+		"notify reaches people who use this platform; it does not send to an application's or a site's own users. "+
+		"Send those through an api connection to the application's email service: %s shows how. "+
+		"For a fixed list of people who run the work and have no account here, such as a site's owner, "+
+		"an administrator can add an email channel", name, customerMailPage)}
 }
+
+// customerMailPage is the built-in page that shows how an application mails
+// its own users.
+const customerMailPage = refscheme.KnowledgePage + "platform-application-email"
+
+// notAPlatformUserError is a message to someone who does not use this
+// platform, refused under a code the feedback prompts leave alone.
+type notAPlatformUserError struct{ msg string }
+
+func (e notAPlatformUserError) Error() string { return e.msg }
 
 // each runs fn for 0..n-1, a few at a time, and returns the first failure.
 func each(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {
@@ -343,5 +362,9 @@ func peopleDetail(key string, res notifypeople.Result) string {
 
 // refused answers a call with why it was refused.
 func refused(err error) (*mcp.CallToolResult, any, error) {
+	if _, ok := errors.AsType[notAPlatformUserError](err); ok {
+		return middleware.BuildErrorResult(middleware.NewToolError(
+			notifypeople.CodeNotAPlatformUser, middleware.ErrCategoryToolError, "notify: "+err.Error(), "")), nil, nil
+	}
 	return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
 }

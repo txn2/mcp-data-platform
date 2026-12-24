@@ -294,8 +294,8 @@ func TestIssue3044_ARefusalTellsNobodyAndSharesNothing(t *testing.T) {
 		people any
 		want   []string
 	}{
-		"outside the platform": {[]any{reader.email, outside}, []string{outside, "an administrator can add an email channel"}},
-		"set to No access":     {[]any{reader.email, gone.email}, []string{"nobody in the user directory", "an administrator can add an email channel"}},
+		"outside the platform": {[]any{reader.email, outside}, []string{outside, "through an api connection to the application's email service", "an administrator can add an email channel"}},
+		"set to No access":     {[]any{reader.email, gone.email}, []string{"nobody in the user directory", "through an api connection to the application's email service", "an administrator can add an email channel"}},
 		"a name of two people": {[]any{reader.email, twin}, []string{one.email, two.email}},
 		"a name of nobody":     {"Nobody " + unique1579(), []string{"nobody in the user directory"}},
 		"an empty list":        {[]any{}, []string{"names nobody"}},

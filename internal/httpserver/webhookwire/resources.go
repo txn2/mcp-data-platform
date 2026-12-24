@@ -68,6 +68,9 @@ type windowResources struct {
 	// deleted as its copy (#2842): resource.HandOverAddresses on the
 	// platform's database.
 	handOver func(ctx context.Context, from, to string) error
+	// limit is the upload limit in force, which an attachment is held to
+	// (#3572); nil holds it to none.
+	limit func(ctx context.Context) int64
 	// content reads what a resource holds now; nil reads nothing, and every
 	// file written again is a new version.
 	content func(ctx context.Context, res *resource.Resource) ([]byte, error)
@@ -203,6 +206,9 @@ func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whi
 	if found != nil && h.holds(ctx, found, f.Data) {
 		return found.URI, found.ID, nil
 	}
+	if err := h.within(ctx, int64(len(f.Data))); err != nil {
+		return "", "", err
+	}
 	if found != nil {
 		res, _, err := h.w.Replace(ctx, found.ID, resource.RevisionUpload{
 			Content: bytes.NewReader(f.Data), MIMEType: f.ContentType, ChangeSummary: "Read again from the mailbox", Index: src.Config.Index,
@@ -226,6 +232,17 @@ func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whi
 		return "", "", err
 	}
 	return res.URI, res.ID, nil
+}
+
+// within refuses a file past the upload limit in force.
+func (h windowResources) within(ctx context.Context, size int64) error {
+	if h.limit == nil {
+		return nil
+	}
+	if limit := h.limit(ctx); size > limit {
+		return &resource.UploadLimitError{Max: limit}
+	}
+	return nil
 }
 
 // givenOr is the title an attachment's resource is given: the name it
@@ -256,6 +273,9 @@ func (h formFiles) FileURI(src whsource.Source, f epcollect.File) string {
 
 // PutFile saves f as a new resource.
 func (h formFiles) PutFile(ctx context.Context, src whsource.Source, f epcollect.File) (uri, id string, err error) {
+	if err := h.r.within(ctx, int64(len(f.Data))); err != nil {
+		return "", "", err
+	}
 	scope, scopeID := h.r.libraryOf(src)
 	res, err := h.r.w.Create(ctx, resource.NewResource{
 		Scope: scope, ScopeID: scopeID, Path: h.folder(src, f), Filename: f.Name,

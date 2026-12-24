@@ -104,6 +104,9 @@ func TestStore_RealDB(t *testing.T) {
 	cleared, err := s.Clear(ctx, OpSiteRouting)
 	require.NoError(t, err)
 	assert.True(t, cleared)
+	var logged string
+	require.NoError(t, db.QueryRow(`SELECT string_agg(kind || ' ' || key || ' ' || action || ' ' || fields::text, '; ' ORDER BY id) FROM config_changelog`).Scan(&logged))
+	assert.Equal(t, "setting integration/"+OpSiteRouting+" create {interval_seconds,script_id}; setting integration/"+OpSiteRouting+" delete {interval_seconds,script_id}", logged)
 	all, err := s.Items(ctx, OpSiteRouting)
 	require.NoError(t, err)
 	assert.Empty(t, all, "clearing drops every status")

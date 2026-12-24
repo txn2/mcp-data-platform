@@ -79,7 +79,7 @@ func TestFileStore_List(t *testing.T) {
 func TestFileStore_Changelog_ReturnsEmpty(t *testing.T) {
 	store := NewFileStore(map[string]string{})
 
-	cl, total, err := store.Changelog(context.Background(), 10, 0)
+	cl, total, err := store.Changelog(context.Background(), ChangelogQuery{Limit: 10})
 	if err != nil {
 		t.Fatalf("Changelog() error = %v", err)
 	}

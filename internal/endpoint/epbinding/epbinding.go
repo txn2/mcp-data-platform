@@ -81,7 +81,9 @@ const (
 	MaxMaxMemoryBytes     int64 = 1 << 30
 
 	DefaultMaxBodyBytes = 1 << 20
-	MaxMaxBodyBytes     = 10 << 20
+	// MaxMaxBodyBytes is a webhook source's largest body too: a form that
+	// takes files is sent them in one request, held in memory (#3572).
+	MaxMaxBodyBytes = 64 << 20
 
 	DefaultRateLimit       = 600
 	DefaultCallerRateLimit = 120

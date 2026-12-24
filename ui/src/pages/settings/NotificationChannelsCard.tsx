@@ -112,7 +112,7 @@ export function NotificationChannelsCard({ isReadOnly }: { isReadOnly: boolean }
     <SettingsCard
       icon={Send}
       title="Notification Channels"
-      description="Where reports and alerts are sent: a Slack channel, a Mattermost channel, an incoming webhook, or a list of email addresses. A channel holds no credential — the chat and webhook kinds name an api connection, and the token lives there."
+      description="Where reports and alerts are sent: a Slack channel, a Mattermost channel, an incoming webhook, or a list of email addresses. A channel holds no credential — the chat and webhook kinds name an api connection, and the token lives there. A channel is for people who use this platform or run what is built on it. An application or a site emails its own customers through a connection to its own email service."
       action={
         !isReadOnly && (
           <Button size="sm" variant="outline" onClick={openNew} data-testid="channel-new">
@@ -209,15 +209,15 @@ function ChannelRow({
   onOpen: (ch: NotificationChannel) => void;
 }) {
   return (
-    <li className="flex items-start hover:bg-muted/50">
+    <li className="flex flex-col items-stretch hover:bg-muted/50 sm:flex-row sm:items-start">
       <button
         type="button"
         onClick={() => onOpen(ch)}
-        className="flex min-w-0 flex-1 items-start justify-between gap-3 px-3 py-2 text-left"
+        className="flex min-w-0 flex-1 flex-col items-stretch gap-x-3 px-3 py-2 text-left sm:flex-row sm:items-start sm:justify-between"
         data-testid={`channel-row-${ch.name}`}
       >
         <span className="min-w-0">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <span className="truncate font-medium">{ch.name}</span>
             <ChannelBadges channel={ch} />
           </span>
@@ -245,7 +245,7 @@ function ChannelRow({
       {/* What this channel delivered and what failed, on the Dashboard (#2906). */}
       <a
         href={deliveryHistoryHref(ch.name)}
-        className="shrink-0 px-3 py-2 text-sm font-medium text-primary hover:underline"
+        className="shrink-0 px-3 pb-2 text-sm font-medium text-primary hover:underline sm:pt-2"
         data-testid={`channel-history-${ch.name}`}
       >
         Delivery history

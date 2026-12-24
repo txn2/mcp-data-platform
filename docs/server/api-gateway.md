@@ -66,7 +66,7 @@ Supply one form or the other, not both. `path_params` is only valid alongside `o
 
 ## Pagination
 
-`api_invoke_endpoint` recognizes the common pagination signals on a response and reports them as `pagination: {has_more, next_cursor, next_url, source}`: an RFC 5988 `Link: rel="next"` header, `@odata.nextLink`, `next_cursor`, `nextCursor`, `next_page_token`, `nextPageToken`, or `next` in the top-level body. A URL-valued signal is reported as `next_url`, a token as `next_cursor`, and `source` names which one was found. Without a `paginate` block the signal is reported and not followed: each page is one call, one audit row, and one model turn, which keeps a short loop observable in the conversation.
+`api_invoke_endpoint` recognizes the common pagination signals on a response and reports them as `pagination: {has_more, next_cursor, next_url, source}`: an RFC 5988 `Link: rel="next"` header, `@odata.nextLink`, `next_cursor`, `nextCursor`, `next_page_token`, `nextPageToken`, or `next` in the top-level body. A URL-valued signal is reported as `next_url`, a token as `next_cursor`, and `source` names which one was found. A response with none of them and a value in another field that looks like the way to the next page, such as `paging.next.after`, `links.next` or `pageInfo.endCursor`, is reported as `pagination: {note}`, naming the field and what to pass and never its value (#3566). Without a `paginate` block the signal is reported and not followed: each page is one call, one audit row, and one model turn, which keeps a short loop observable in the conversation.
 
 ### Walking a paginated operation
 
@@ -91,6 +91,7 @@ Supply one form or the other, not both. `path_params` is only valid alongside `o
 |-------|----------|-------------|
 | `items` | yes | The key of the array merged across pages (`data`, `items`, `results`, `value`), a dotted path to a nested one (`result.items`), or `$` when the page body itself is the array. It is required because guessing the key is how a merged result silently becomes a list of envelopes. |
 | `cursor_param` | no | The parameter a body cursor is sent back as (`cursor`, `page_token`, `starting_after`). |
+| `cursor_field` | no | The response field the next page is read from, for an API that keeps it under none of the names above: a top-level name (`continuation`), or a dotted path to a nested one (`paging.next.after`). A cursor in it is sent back as `cursor_param`; a URL in it is followed. Not together with `page_param`. |
 | `page_param` | no | The parameter advanced when a page carries no next signal (`page`, `offset`). Its starting value must be present in `query_params`, or in `body` with `in: "body"`; the first page is requested exactly as given. |
 | `page_step` | no | What `page_param` is advanced by per page. Defaults to 1; set the page size for an offset parameter. |
 | `in` | no | Where `cursor_param` and `page_param` are: `query` (the default) or `body`, the JSON request body of an operation such as a POST search (see [Paging by the request body](#paging-by-the-request-body)). |
@@ -102,7 +103,13 @@ How the next page is reached is decided per page, from the signal that page carr
 2. A `next_cursor` is sent back as the parameter `cursor_param` names. A cursor on a page that names no `cursor_param` and no `page_param` fails the walk: the gateway has no way to send it.
 3. With neither signal, and `page_param` named, that parameter is advanced by `page_step`. A body cursor is ignored in this mode, so an API that pages by number but writes `next: true` still walks.
 
-The walk stops at the first page with no next signal or no items, at `max_pages`, or at the byte cap, and reports where it stopped on the output of both tools: `pages_fetched`, `items_merged`, and `stopped_by` (`end`, `max_pages`, `max_bytes`). A page-numbered walk has no signal to end on, so it ends on the first empty page, which counts as fetched. A walk stopped at `max_pages` also reports `pagination` with the signal for the page it would have requested next, so the caller can resume from it.
+With `cursor_field` named, that field decides alone: a page without it, or with it empty or null, is the last, and a `Link` header or a field of another name is not read (#3566). A URL in it is held to the connection's host and the persona's routes exactly as a `next_url` is. A field holding an object, a list or `true` fails the walk, since it is no cursor. So does a cursor or link that is the one the page was just requested with, whichever field it came from: the walk would read the same page until `max_pages`.
+
+```json
+"paginate": {"items": "results", "cursor_param": "after", "cursor_field": "paging.next.after"}
+```
+
+The walk stops at the first page with no next signal or no items, at `max_pages`, or at the byte cap, and reports where it stopped on the output of both tools: `pages_fetched`, `items_merged`, and `stopped_by` (`end`, `max_pages`, `max_bytes`). A walk that ended where more pages may follow also reports `pagination_note` (#3566): the last page had a value in a field that looks like the way to the next and nothing read it, which the note names with the `cursor_field` to pass, or no page had the `cursor_field` the call named. `api_export` repeats it in its `message`. A page-numbered walk has no signal to end on, so it ends on the first empty page, which counts as fetched. A walk stopped at `max_pages` also reports `pagination` with the signal for the page it would have requested next, so the caller can resume from it.
 
 Pacing is the gateway's. An upstream that answers a page with `429` or `503` carrying `Retry-After` pauses the walk for that interval, bounded by the call's timeout (`api_export` defaults to 5 minutes and caps at 30; `api_invoke_endpoint` uses the connection's `call_timeout`), and requests the same page again; an interval the remaining timeout cannot contain fails the call naming it, and a page refused more than ten times in a row fails rather than being polled until the timeout. A page that fails for any other reason (a `500`, a `429` with no `Retry-After`, a transport error, a body that is not JSON, a body whose `items` is not an array) fails the call with the page number in the error, and no asset is written.
 
@@ -254,7 +261,7 @@ Rules worth knowing before you wire one up:
 - `name` is the file's display name, and `description` and `tags` label it. They are recorded when the file is created and left alone by later landings, so a file people have since renamed or re-tagged in the portal is not re-labelled by tonight's refresh. A call with no description gets one naming the connection and operation it came from.
 - `idempotency_key` and `create_public_link` are refused with this destination: the first answers a repeat call with the asset the first one made, which is the opposite of re-versioning one file, and a public share link is a portal asset's.
 - An upstream that answers anything but a 2xx is **not** landed, and the file keeps serving the version it had. The answer is the result rather than an error (#1859): `upstream_status`, the upstream's `upstream_headers`, `resource_unchanged: true` and a message naming the status and the file, so a caller -- a managed script especially, which cannot catch an error -- reads the status and decides what to do. An asset destination still keeps a failed response, where a new file every time makes it evidence rather than a corrupted dataset.
-- The size ceiling is the library's own, [`resources.managed.max_upload_bytes`](configuration.md#managed-resources), not `portal.export.max_bytes`: a file this platform would refuse at its upload form is one it refuses here, at the same size. Nothing is written when the ceiling is passed.
+- The size ceiling is the library's own upload limit, set in **Admin > Settings > Resources** or [`resources.managed.max_upload_bytes`](configuration.md#managed-resources), not `portal.export.max_bytes`: a file this platform would refuse at its upload form is one it refuses here, at the same size. Nothing is written when the ceiling is passed.
 
 `paginate` works the same way at this destination: the merged array is streamed into the file as pages arrive, and the result reports both what the walk did and what the write did to the file.
 
@@ -679,7 +686,7 @@ Schemes that sign headers, the URL or the query string (AWS SigV4, HTTP Message 
 | `session_login_method` | The sign-in request's method | `POST` |
 | `session_login_body` | The sign-in body, with `{{secret}}` where `session_login_secret` is written. It is not secret, so it reads back as written. | empty |
 | `session_login_content_type` | The body's media type: `application/json`, `application/xml` or `application/x-www-form-urlencoded`. The secret is escaped for it. | `application/json` |
-| `session_login_secret` | The credential written into the body. Encrypted at rest and read back as `[REDACTED]`. A body or a secret is required, and each needs the other when the body names `{{secret}}`. | empty |
+| `session_login_secret` | The credential written into the body. Store the value as it is: the platform escapes it for `session_login_content_type`, so a value encoded beforehand is encoded twice and refused. Encrypted at rest and read back as `[REDACTED]`. A body or a secret is required, and each needs the other when the body names `{{secret}}`. | empty |
 | `session_login_headers` | Headers sent on the sign-in request only. The sign-in sends `Accept: application/json` unless this sets another. Their values are encrypted at rest and redacted when the connection is read back, like `static_headers` (#2359); a connection saved before keeps them in clear until its next save. | none |
 | `session_token_source` | Where the token is in the sign-in answer: `body:<dotted json path>` (a numeric segment indexes a list) or `header:<name>`. Required. | none |
 | `session_token_header` | The header the token is sent in on every call | `Authorization` |

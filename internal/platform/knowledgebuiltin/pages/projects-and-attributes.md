@@ -28,6 +28,21 @@ flowchart LR
    the item to nobody; each reader sees the linked items their own access
    allows.
 
+File the project's work in its Resources folder, so the team finds it in one
+place. `get` answers the folder as `resources_folder`: pass its `scope`
+(`project`) and `scope_id` as they are to `manage_resource`, to an export or to
+a site's media mount, with a `path` for the folder inside it.
+
+```json
+{"action": "create", "scope": "project", "scope_id": "prj_7c1f",
+ "path": "reports", "filename": "survey.csv", "content_type": "text/csv",
+ "display_name": "Survey results", "description": "Answers by store",
+ "content": "store,score\nAustin,4.6\n"}
+```
+
+Work that has to live somewhere else, such as an asset, a site or a resource in
+a shared library, is linked instead with `command=link`.
+
 ## Say what happened
 
 `manage_project command=timeline project=<id>` lists what happened, newest
@@ -57,7 +72,7 @@ when you name no epic.
 2. `command=my_work` is what is assigned to the person you work for, across
    their projects. `command=work_list assignee=me late=true` is their late work.
 3. `command=work_create` adds work; `work_items` adds several in one call.
-   `command=work_update ref=WEB-42 state=doing` changes one.
+   `command=work_update ref=WEB-42 state=todo` changes one.
 
 ```json
 {"command": "work_create", "project": "prj_7c1f", "work_items": [
@@ -66,7 +81,8 @@ when you name no epic.
    "assignee": "sam@example.com"}]}
 ```
 
-- The states are `backlog`, `todo`, `doing`, `blocked` and `closed`. Blocked
+- The states are `backlog`, `todo`, `blocked` and `closed`. An item in `todo`
+  with an assignee is work that person has taken on. Blocked
   needs `blocked_reason` or `blocked_by` (another item, as `WEB-41`); closed
   needs `outcome`, `done` or `dropped`. Late follows from the due date: never
   set it.
@@ -76,6 +92,13 @@ when you name no epic.
   same work: a change made since is refused, saying who made it and what.
   Read the item again before you retry.
 - An epic made with `ongoing=true` has no due date and is never closed.
+- `work_archive` takes closed and backlog items off the board, by `ref` or
+  several in `work_items`, and `work_restore` brings them back. Only a Lead
+  does either, and only when asked: work in `todo` or `blocked` is refused. An
+  archived item is read, not changed, until it is restored.
+- Archived items are left out unless you ask: `work_list archived=true` lists
+  only them, and `search` with `sources: ["work"]` and `archived: true` adds
+  them, each marked `archived`.
 - `search` finds work only with `sources: ["work"]`, by title, text,
   reference or what was said in an item's discussion.
 - A reference you cannot open answers as one that does not exist. Say you

@@ -54,7 +54,7 @@ func (m mediaSource) Find(ctx context.Context, mt site.Mount, rel string) (*site
 	}
 	return &sitegw.MediaFile{
 		From: from, Until: until,
-		Name: res.Filename, ContentType: res.MIMEType, ModTime: res.UpdatedAt,
+		Name: res.Filename, Original: res.DownloadName(), ContentType: res.MIMEType, ModTime: res.UpdatedAt,
 		Object: blobserve.Object{Store: blobs, Bucket: bucket, Key: res.S3Key, Size: res.SizeBytes},
 	}, nil
 }

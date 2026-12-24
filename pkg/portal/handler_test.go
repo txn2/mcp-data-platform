@@ -2515,6 +2515,24 @@ func TestGetMe_CarriesTheUploadCeiling(t *testing.T) {
 	}
 }
 
+// TestGetMe_CarriesTheUploadLimitInForce (#3572): the limit saved in Admin >
+// Settings > Resources is read for each request.
+func TestGetMe_CarriesTheUploadLimitInForce(t *testing.T) {
+	limit := int64(20 << 20)
+	h := NewHandler(Deps{
+		AssetStore: &mockAssetStore{}, ShareStore: &mockShareStore{}, S3Client: &mockS3Client{},
+		ResourceMaxUploadBytes: 5 << 20, ResourceUploadLimit: func(context.Context) int64 { return limit },
+	}, testAuthMiddleware(&User{UserID: "user-42"}))
+	for _, want := range []int64{20 << 20, 30 << 20} {
+		limit = want
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/portal/me", http.NoBody))
+		var resp meResponse
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
+		assert.Equal(t, want, resp.MaxUploadBytes)
+	}
+}
+
 func TestGetMeNoUser(t *testing.T) {
 	h := newTestHandler(&mockAssetStore{}, &mockShareStore{}, &mockS3Client{}, nil)
 

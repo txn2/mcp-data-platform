@@ -2,6 +2,7 @@ package feedbackapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -157,6 +158,7 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -225,7 +227,7 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 	mentions := h.resolveMentions(r.Context(), &thread, req.Body, user.Email)
 	created, err := h.cfg.Threads.CreateThread(r.Context(), thread, stampMentions(first, mentions))
 	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to create thread")
+		failWrite(w, err, "failed to create thread")
 		return
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
@@ -306,7 +308,7 @@ type threadChainResponse struct {
 // getThreadChain handles GET /api/v1/portal/threads/{id}/chain.
 //
 // @Summary      Resolve a thread's knowledge chain
-// @Description  Returns the insight a thread was captured into and the changeset(s) that applied it (thread -> insight -> changeset -> target_urn).
+// @Description  Returns the insight a thread was captured into and the changeset(s) that applied it (thread -> insight -> changeset -> target_urn), one entry for each place a changeset wrote.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id  path  string  true  "Thread ID"
@@ -334,14 +336,14 @@ func (h *Handler) getThreadChain(w http.ResponseWriter, r *http.Request) {
 			httpjson.WriteError(w, http.StatusInternalServerError, "failed to load changesets")
 			return
 		}
-		for _, cs := range changesets {
-			resp.Changesets = append(resp.Changesets, threadChainChangeset{
-				ID:         cs.ID,
-				TargetURN:  cs.TargetURN,
-				ChangeType: cs.ChangeType,
-				CreatedAt:  cs.CreatedAt,
-				RolledBack: cs.RolledBack,
-			})
+		// One row for each place a changeset wrote, so the chain names them all.
+		for i := range changesets {
+			cs := &changesets[i]
+			for _, place := range cs.Places() {
+				resp.Changesets = append(resp.Changesets, threadChainChangeset{
+					ID: cs.ID, TargetURN: place.TargetURN, ChangeType: place.ChangeType, CreatedAt: cs.CreatedAt, RolledBack: cs.RolledBack,
+				})
+			}
 		}
 	}
 	httpjson.WriteJSON(w, http.StatusOK, resp)
@@ -361,6 +363,7 @@ func (h *Handler) getThreadChain(w http.ResponseWriter, r *http.Request) {
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -397,7 +400,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 		ParentEventID: req.ParentEventID,
 	}, mentions))
 	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to append event")
+		failWrite(w, err, "failed to append event")
 		return
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
@@ -420,6 +423,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -474,7 +478,7 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 		}, err)
 	}
 	if err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to update thread")
+		failWrite(w, err, "failed to update thread")
 		return
 	}
 
@@ -501,6 +505,7 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -511,7 +516,7 @@ func (h *Handler) deleteThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.cfg.Threads.SoftDeleteThread(r.Context(), thread.ID); err != nil {
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to delete thread")
+		failWrite(w, err, "failed to delete thread")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": statusDeleted})
@@ -592,6 +597,17 @@ func splitIDs(raw string) []string {
 		}
 	}
 	return out
+}
+
+// failWrite answers a write the store did not make: a change to the discussion
+// of an archived work item is refused with why (#3575), and anything else
+// failed as msg says.
+func failWrite(w http.ResponseWriter, err error, msg string) {
+	if errors.Is(err, threads.ErrArchived) {
+		httpjson.WriteError(w, http.StatusConflict, err.Error())
+		return
+	}
+	httpjson.WriteError(w, http.StatusInternalServerError, msg)
 }
 
 // --- access helpers ---

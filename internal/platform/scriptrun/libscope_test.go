@@ -78,7 +78,7 @@ func TestExport_AScopeThatNamesNoLibraryIsRefused(t *testing.T) {
 		"id with no scope":   {`platform.export(name="o", rows=[{"a": 1}], destination="resources", key="d/o.csv", scope_id="finance")`, `scope_id names a library only together`},
 		"persona with no id": {`platform.export(name="o", rows=[{"a": 1}], destination="resources", key="d/o.csv", scope="persona")`, `needs scope_id`},
 		"global with an id":  {`platform.export(name="o", rows=[{"a": 1}], destination="resources", key="d/o.csv", scope="global", scope_id="x")`, `takes no scope_id`},
-		"an unknown scope":   {`platform.export(name="o", rows=[{"a": 1}], destination="resources", key="d/o.csv", scope="team")`, `is not one of "user", "persona" or "global"`},
+		"an unknown scope":   {`platform.export(name="o", rows=[{"a": 1}], destination="resources", key="d/o.csv", scope="team")`, `is not one of user, persona, project or global`},
 		"scope not a string": {`platform.export(name="o", rows=[{"a": 1}], destination="resources", key="d/o.csv", scope=1)`, `scope`},
 		"passed by position": {`platform.export("o", [{"a": 1}], "csv", "resources", "d/o.csv")`, `pass destination and key by name`},
 	}

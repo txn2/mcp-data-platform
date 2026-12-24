@@ -274,8 +274,12 @@ func (w *Writer) notify(res *resource.Resource) {
 
 // FolderPhrase is ScopePhrase for a write into one folder: a Global folder
 // names the folders a write grant lets the caller write, or says there are
-// none (#2684).
+// none (#2684). A project's folder the caller cannot open reads the same
+// whether or not there is such a project (#3567).
 func FolderPhrase(claims resource.Claims, scope resource.Scope, scopeID, path string) string {
+	if scope == resource.ScopeProject && !resource.CanSeeLibrary(claims, resource.ScopeFilter{Scope: scope, ScopeID: scopeID}) {
+		return fmt.Sprintf("project %q: it is not a project you can open. manage_project list gives the ids of the projects you see", scopeID)
+	}
 	if scope != resource.ScopeGlobal {
 		return ScopePhrase(scope, scopeID)
 	}

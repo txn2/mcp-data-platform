@@ -16,6 +16,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/imapmail"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
 // file is a plain attachment of size bytes.
@@ -186,4 +187,33 @@ func TestMessage_WithoutItsPartsIsFiledWithTheReason(t *testing.T) {
 
 	assert.Equal(t, "the message has more parts than are read of one", reason(imapmail.ErrTooManyParts))
 	assert.Equal(t, "it could not be read", reason(imapmail.ErrPartUnreadable))
+}
+
+// smallFiles refuses a file over a limit, as the resource store does.
+type smallFiles struct {
+	*fakes
+	limit int64
+}
+
+func (s *smallFiles) PutFile(ctx context.Context, src whsource.Source, f File) (uri, id string, err error) {
+	if int64(len(f.Data)) > s.limit {
+		return "", "", fmt.Errorf("saving: %w", &resource.UploadLimitError{Max: s.limit})
+	}
+	return s.fakes.PutFile(ctx, src, f)
+}
+
+// #3572: an attachment over the deployment's upload limit is left out with the
+// setting named, the rest are kept, and the mailbox is read on.
+func TestPoll_AnAttachmentOverTheUploadLimitIsSkipped(t *testing.T) {
+	srv := startServer(t, large("q3", "ap@vendor.example", file("a.bin", 4000), file("b.bin", 9000)))
+	f := newFakes(limited(srv, 1000, 10000, 1<<20))
+	p := newPoller(f)
+	p.cfg.Files = &smallFiles{fakes: f, limit: 5000}
+	require.NoError(t, p.Poll(context.Background(), f.sources[0]))
+	got := payloads(t, f)["q3@vendor.example"]
+	require.Len(t, got.Attachments, 2)
+	assert.Empty(t, got.Attachments[0].Skipped)
+	assert.Contains(t, got.Attachments[1].Skipped, "Admin > Settings > Resources")
+	assert.Empty(t, got.Attachments[1].URI)
+	assert.Len(t, f.files, 1)
 }

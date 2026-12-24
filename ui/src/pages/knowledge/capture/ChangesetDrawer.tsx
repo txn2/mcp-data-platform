@@ -7,7 +7,8 @@ import { DrawerShell } from "@/components/patterns/DrawerShell";
 import { Button } from "@/components/ui/button";
 import { formatUser } from "@/lib/formatUser";
 import { errorMessage } from "@/lib/utils";
-import { JsonBlock, LabeledBlock, MetaField, MetaGrid } from "./fields";
+import { ChangesetValues, rollbackDescription } from "./ChangesetTargets";
+import { LabeledBlock, MetaField, MetaGrid } from "./fields";
 import { formatCategory } from "./helpers";
 
 export function ChangesetDrawer({
@@ -55,9 +56,11 @@ export function ChangesetDrawer({
         <MetaField label="Created At">
           {new Date(changeset.created_at).toLocaleString()}
         </MetaField>
-        <MetaField label="Target URN" mono wide>
-          {changeset.target_urn}
-        </MetaField>
+        {changeset.targets.length === 0 && (
+          <MetaField label="Target URN" mono wide>
+            {changeset.target_urn}
+          </MetaField>
+        )}
         <MetaField label="Change Type">{formatCategory(changeset.change_type)}</MetaField>
         <MetaField label="Status">
           <KnowledgeStatusBadge status={changeset.rolled_back ? "rolled_back" : "active"} />
@@ -70,13 +73,7 @@ export function ChangesetDrawer({
         </MetaField>
       </MetaGrid>
 
-      <LabeledBlock label="Previous Value">
-        <JsonBlock value={changeset.previous_value} />
-      </LabeledBlock>
-
-      <LabeledBlock label="New Value">
-        <JsonBlock value={changeset.new_value} />
-      </LabeledBlock>
+      <ChangesetValues changeset={changeset} />
 
       {changeset.source_insight_ids.length > 0 && (
         <LabeledBlock label="Source Insight IDs">
@@ -110,11 +107,11 @@ export function ChangesetDrawer({
         open={confirming}
         onOpenChange={setConfirming}
         title="Roll back this changeset?"
-        description="The values it wrote are restored to what they were before it was applied."
+        description={rollbackDescription(changeset)}
         confirmLabel="Roll back"
         destructive
         loading={rollback.isPending}
-        error={rollback.error ? errorMessage(rollback.error) : undefined}
+        error={rollback.error && <span className="whitespace-pre-line">{errorMessage(rollback.error)}</span>}
         onConfirm={handleRollback}
       />
     </DrawerShell>

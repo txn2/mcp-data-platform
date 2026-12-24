@@ -61,7 +61,7 @@ export function SessionLoginAuthFields({ config, onChange }: ConfigFormProps) {
       </div>
       <PEMTextarea
         label="Sign-in body"
-        help="The request body the sign-in sends, with {{secret}} where the Secret below goes, or {{secret:<name>}} naming a stored secret allowed on this connection, read at each sign-in. Not secret itself, so it reads back as written."
+        help="The request body the sign-in sends, with {{secret}} where the Secret below goes, or {{secret:<name>}} naming a stored secret allowed on this connection, read at each sign-in. The platform escapes either value for the body content type. Not secret itself, so it reads back as written."
         value={text("session_login_body")}
         onChange={set("session_login_body")}
         placeholder={'{"credentials":{"personalAccessTokenName":"platform","personalAccessTokenSecret":"{{secret}}","site":{"contentUrl":"acme"}}}'}
@@ -75,7 +75,7 @@ export function SessionLoginAuthFields({ config, onChange }: ConfigFormProps) {
         />
         <ConfigField
           label="Secret"
-          help="Written into the body at {{secret}}: a personal access token secret, an API key or a password. Encrypted at rest. Use [REDACTED] to keep the existing value. Leave it blank when the body names a stored secret."
+          help="Written into the body at {{secret}}: a personal access token secret, an API key or a password. Store the value as it is: the platform escapes it for the body content type. Encrypted at rest. Use [REDACTED] to keep the existing value. Leave it blank when the body names a stored secret."
           value={text("session_login_secret")}
           onChange={set("session_login_secret")}
           sensitive

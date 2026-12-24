@@ -152,10 +152,15 @@ type Entry struct {
 	Description string
 	Tags        []string
 	Domain      string
+	// ColumnText is a "name: description" line for each described column. It is
+	// searched by its words and is not part of what a dataset is embedded on:
+	// a wide table's columns would drown what the table itself is about.
+	ColumnText string
 }
 
 // IndexText composes the text a catalog dataset is embedded and lexically
-// indexed on: its name, description, tags, and domain. The Source and the
+// indexed on: its name, description, tags, and domain (the lexical arm also
+// reads the columns' descriptions, #3573). The Source and the
 // request-path ranking MUST agree on this composition so a stored embedding
 // lives in the same space as the query; it is defined once here for both, and
 // catalog_dataset_fts (migration 000096) composes the same corpus from the same

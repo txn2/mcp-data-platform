@@ -24,8 +24,8 @@ import (
 // grant or a persona a person no longer resolves to is refused on their next
 // request, on every replica.
 
-// parentFolder is the folder holding path, "" for a top-level folder.
-func parentFolder(path string) string {
+// ParentFolder is the folder holding path, "" for a top-level folder.
+func ParentFolder(path string) string {
 	before, _, found := strings.CutLast(path, "/")
 	if !found {
 		return ""

@@ -31,7 +31,7 @@ func TestSettings_ReadsAndWritesTheSectionTheTriggerWatches(t *testing.T) {
 	if _, err := s.Get(context.Background()); err == nil {
 		t.Error("a section never saved answers an error the handler reads as unsaved")
 	}
-	mock.ExpectExec("INSERT INTO platform_settings").WithArgs("personas", []byte(`{"combine":"priority"}`), "ana@example.com").
+	mock.ExpectExec("INSERT INTO platform_settings").WithArgs("personas", []byte(`{"combine":"priority"}`), "ana@example.com", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	if err := s.Set(context.Background(), "priority", "ana@example.com"); err != nil {
 		t.Fatal(err)

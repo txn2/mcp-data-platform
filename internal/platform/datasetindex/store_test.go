@@ -27,7 +27,7 @@ func TestSyncNormalizesNilTags(t *testing.T) {
 	// A nil tag slice must bind an empty array, not SQL NULL: the column is NOT
 	// NULL, so binding nil is the error class the real-DB gate exists for.
 	mock.ExpectExec("INSERT INTO catalog_datasets").
-		WithArgs("urn:a", "orders", "desc", sqlmock.AnyArg(), "Revenue").
+		WithArgs("urn:a", "orders", "desc", sqlmock.AnyArg(), "Revenue", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -310,8 +310,8 @@ func TestSearchCatalogIndexLexical(t *testing.T) {
 
 	mock.ExpectQuery("ts_rank_cd").
 		WithArgs("refund policy").
-		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "lex_rank"}).
-			AddRow("urn:a", "sales.orders", "Refunds are netted at close of month.", 0.42))
+		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "column_text", "lex_rank"}).
+			AddRow("urn:a", "sales.orders", "Refunds are netted at close of month.", "id: The key.\namount: Net of any refund.", 0.42))
 
 	hits, err := store.SearchCatalogIndex(context.Background(), knowledge.CatalogIndexQuery{
 		QueryText: "refund policy",
@@ -320,6 +320,7 @@ func TestSearchCatalogIndexLexical(t *testing.T) {
 	require.Len(t, hits, 1)
 	assert.Equal(t, "urn:a", hits[0].URN)
 	assert.InDelta(t, 0.42, hits[0].Score, 0.0001)
+	assert.Equal(t, []string{"amount: Net of any refund."}, hits[0].Columns, "a hit shows the column its words are in")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -332,10 +333,10 @@ func TestSearchCatalogIndexHybridFusesAndDedups(t *testing.T) {
 	// at the higher fused score.
 	mock.ExpectQuery("UNION ALL").
 		WithArgs(pgvector.NewVector(vec()), "refund policy").
-		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "vec_score", "lex_match"}).
-			AddRow("urn:a", "sales.orders", "Refunds are netted.", 0.9, false).
-			AddRow("urn:a", "sales.orders", "Refunds are netted.", 0.9, true).
-			AddRow("urn:b", "sales.other", "", 0.2, false))
+		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "column_text", "vec_score", "lex_match"}).
+			AddRow("urn:a", "sales.orders", "Refunds are netted.", "", 0.9, false).
+			AddRow("urn:a", "sales.orders", "Refunds are netted.", "", 0.9, true).
+			AddRow("urn:b", "sales.other", "", "", 0.2, false))
 
 	hits, err := store.SearchCatalogIndex(context.Background(), knowledge.CatalogIndexQuery{
 		QueryText: "refund policy",
@@ -363,9 +364,9 @@ func TestSearchCatalogIndexTruncatesToLimit(t *testing.T) {
 	store, mock, done := newMockStore(t)
 	defer done()
 
-	rows := sqlmock.NewRows([]string{"urn", "name", "description", "vec_score", "lex_match"}).
-		AddRow("urn:a", "a", "", 0.9, true).
-		AddRow("urn:b", "b", "", 0.8, true)
+	rows := sqlmock.NewRows([]string{"urn", "name", "description", "column_text", "vec_score", "lex_match"}).
+		AddRow("urn:a", "a", "", "", 0.9, true).
+		AddRow("urn:b", "b", "", "", 0.8, true)
 	mock.ExpectQuery("UNION ALL").WillReturnRows(rows)
 
 	hits, err := store.SearchCatalogIndex(context.Background(), knowledge.CatalogIndexQuery{
@@ -389,8 +390,8 @@ func TestSearchCatalogIndexErrorPaths(t *testing.T) {
 	require.Error(t, err)
 
 	mock.ExpectQuery("UNION ALL").
-		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "vec_score", "lex_match"}).
-			AddRow("urn:a", "a", "", "not-a-float", true))
+		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "column_text", "vec_score", "lex_match"}).
+			AddRow("urn:a", "a", "", "", "not-a-float", true))
 	_, err = store.SearchCatalogIndex(ctx, knowledge.CatalogIndexQuery{QueryText: "q", Embedding: vec()})
 	require.Error(t, err)
 
@@ -399,8 +400,8 @@ func TestSearchCatalogIndexErrorPaths(t *testing.T) {
 	require.Error(t, err)
 
 	mock.ExpectQuery("ts_rank_cd").
-		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "lex_rank"}).
-			AddRow("urn:a", "a", "", "not-a-float"))
+		WillReturnRows(sqlmock.NewRows([]string{"urn", "name", "description", "column_text", "lex_rank"}).
+			AddRow("urn:a", "a", "", "", "not-a-float"))
 	_, err = store.SearchCatalogIndex(ctx, knowledge.CatalogIndexQuery{QueryText: "q"})
 	require.Error(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())

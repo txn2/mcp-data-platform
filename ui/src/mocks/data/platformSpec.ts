@@ -732,6 +732,11 @@ export const mockPlatformSpec = {
             },
           ],
         },
+        pagination_note: {
+          description:
+            "WalkNote says why a walk that ended may not have read everything (#3566): a\ncursor_field no page had, or a field that looks like the way to the next\npage and was not followed. It names fields and never a value.",
+          type: "string",
+        },
         resolved_path: {
           description:
             "ResolvedPath is the concrete request path an operation_id call\nresolved to, after the catalog's base-path prefix and any\npath_params substitution. Populated only for operation_id\naddressing: in the method+path form the caller wrote the path\nitself and echoing it back says nothing.\n\nIt is here because the resolved path is the one input to the\nupstream request the caller never sees, so a misconfigured\ncatalog prefix surfaces only as a generic upstream 400 whose\ncause is invisible from the response (issue #1298). api_export\nalready reports it in its result message; this is the same\nsignal for the buffered path.",
@@ -748,9 +753,14 @@ export const mockPlatformSpec = {
     "apigateway.PaginateInput": {
       type: "object",
       properties: {
+        cursor_field: {
+          description:
+            "CursorField is the response field the next page is read from, at the top\nlevel or as a dotted path (\"paging.next.after\"), when it is none of the\nnames Detect knows (#3566). It decides alone: a cursor in it is sent back\nas CursorParam, a URL in it is followed.",
+          type: "string",
+        },
         cursor_param: {
           description:
-            "CursorParam is the query parameter a body cursor (next_cursor,\nnextPageToken, ...) is sent back as. A cursor signal on a page that\nnames no CursorParam and no PageParam fails the walk.",
+            "CursorParam is the parameter a body cursor (next_cursor,\nnextPageToken, ...) is sent back as. A cursor signal on a page that\nnames no CursorParam and no PageParam fails the walk.",
           type: "string",
         },
         items: {

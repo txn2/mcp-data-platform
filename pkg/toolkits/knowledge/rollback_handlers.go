@@ -1,12 +1,16 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -30,6 +34,29 @@ type changesetSummary struct {
 	// for a structural reason, UnrevertibleChangeTypes names the blocking change types.
 	Revertible              bool     `json:"revertible"`
 	UnrevertibleChangeTypes []string `json:"unrevertible_change_types,omitempty"`
+	// Targets are the places a changeset of several wrote (#3573), those the
+	// caller's persona reaches; HiddenTargets counts the others.
+	Targets       []targetSummary `json:"targets,omitempty"`
+	HiddenTargets int             `json:"hidden_targets,omitempty"`
+}
+
+// targetSummary is one place of a changeset without its values.
+type targetSummary struct {
+	TargetURN  string `json:"target_urn"`
+	ChangeType string `json:"change_type"`
+}
+
+// withTargets adds the places of a changeset of several that the caller's
+// persona reaches.
+func (t *Toolkit) withTargets(ctx context.Context, sum changesetSummary, cs *Changeset) changesetSummary {
+	for _, place := range cs.Targets {
+		if !t.reaches(ctx, place.TargetURN) {
+			sum.HiddenTargets++
+			continue
+		}
+		sum.Targets = append(sum.Targets, targetSummary{TargetURN: place.TargetURN, ChangeType: place.ChangeType})
+	}
+	return sum
 }
 
 // handleRollback reverts a previously applied changeset, restoring the mutated
@@ -50,22 +77,38 @@ func (t *Toolkit) handleRollback(ctx context.Context, input applyKnowledgeInput)
 	if err != nil {
 		return toolkit.ErrorResult("changeset not found: " + input.ChangesetID), nil, nil
 	}
-	if input.EntityURN != "" && !t.isTarget(ctx, cs.TargetURN, input.EntityURN) {
-		return toolkit.ErrorResult("changeset " + input.ChangesetID + " does not belong to entity " + input.EntityURN), nil, nil
-	}
-	if !t.reaches(ctx, cs.TargetURN) {
-		return toolkit.ErrorResult(unreachable(cs.TargetURN)), nil, nil
+	if msg := t.rollbackRefusal(ctx, cs, input.EntityURN); msg != "" {
+		return toolkit.ErrorResult(msg), nil, nil
 	}
 
 	deps := RollbackDeps{
 		Catalog: t.curator.store, Changesets: t.changesetStore, Insights: t.store,
-		Pages: t.pageWriter, Instructions: t.instructions,
+		Pages: t.pageWriter, Instructions: t.instructions, Transactions: t.transactions,
 	}
 	result, err := RevertChangeset(ctx, deps, cs, authorFromContext(ctx))
 	if err != nil {
 		return rollbackErrorResult(err), nil, nil
 	}
 	return toolkit.JSONResultTyped(result)
+}
+
+// rollbackRefusal is why the caller may not roll cs back, or "": it wrote
+// nothing of the entity they named, or a place their persona does not reach.
+func (t *Toolkit) rollbackRefusal(ctx context.Context, cs *Changeset, entity string) string {
+	places := cs.Places()
+	if entity != "" && !slices.ContainsFunc(places, func(p ChangesetTarget) bool { return t.isTarget(ctx, p.TargetURN, entity) }) {
+		return "changeset " + cs.ID + " does not belong to entity " + entity
+	}
+	for _, p := range places {
+		switch {
+		case t.reaches(ctx, p.TargetURN):
+		case len(places) == 1:
+			return unreachable(p.TargetURN)
+		default:
+			return "changeset " + cs.ID + " also wrote a place your persona does not reach, so you cannot roll it back"
+		}
+	}
+	return ""
 }
 
 // rollbackErrorResult maps rollback failures to user-facing tool errors with the
@@ -75,7 +118,10 @@ func rollbackErrorResult(err error) *mcp.CallToolResult {
 	var conflict *RollbackConflictError
 	var pageEdited *PageEditedError
 	var instructionsEdited *InstructionsEditedError
+	var places *PlacesChangedError
 	switch {
+	case errors.As(err, &places):
+		return toolkit.ErrorResult(places.Error())
 	case errors.Is(err, ErrChangesetAlreadyRolledBack):
 		return toolkit.ErrorResult("changeset has already been rolled back")
 	case errors.As(err, &unrevertible):
@@ -108,7 +154,7 @@ func (t *Toolkit) handleListChangesets(ctx context.Context, input applyKnowledge
 
 	summaries := make([]changesetSummary, 0, len(changesets))
 	for i := range changesets {
-		summaries = append(summaries, toChangesetSummary(&changesets[i]))
+		summaries = append(summaries, t.withTargets(ctx, toChangesetSummary(&changesets[i]), &changesets[i]))
 	}
 
 	return toolkit.JSONResultTyped(map[string]any{
@@ -159,6 +205,7 @@ func (t *Toolkit) isTarget(ctx context.Context, target, entity string) bool {
 // its catalog reference when the catalog resolves it, else entity as given (a
 // page, an instruction section, or a changeset written before the catalog).
 func (t *Toolkit) changesetTarget(ctx context.Context, entity string) string {
+	entity = t.pageChangesets(ctx, entity)
 	if t.curator.store == nil {
 		return entity
 	}
@@ -167,4 +214,17 @@ func (t *Toolkit) changesetTarget(ctx context.Context, entity string) string {
 		return entity
 	}
 	return ref.String()
+}
+
+// pageChangesets is the target a page's changesets are recorded under when
+// entity is a knowledge page reference, else entity.
+func (t *Toolkit) pageChangesets(ctx context.Context, entity string) string {
+	if t.pageWriter == nil || !strings.HasPrefix(entity, refscheme.KnowledgePage) {
+		return entity
+	}
+	page, err := t.pageByKey(ctx, entity)
+	if err != nil {
+		return entity
+	}
+	return PageTargetURN(cmp.Or(page.Slug, page.ID))
 }

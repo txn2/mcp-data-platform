@@ -11,6 +11,7 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -38,7 +39,7 @@ func TestSet_WritesEveryKindSpecificFieldIntoTheConfig(t *testing.T) {
 	defer done()
 
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO notification_channels`)).
-		WithArgs("ops", notification.ChannelKindMattermost, sqlmock.AnyArg(), true, "admin@example.com").
+		WithArgs("ops", notification.ChannelKindMattermost, sqlmock.AnyArg(), true, "admin@example.com", "", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	err := store.Set(context.Background(), notification.Channel{
@@ -93,7 +94,7 @@ func TestSet_StoresTheReplyTo(t *testing.T) {
 	store, mock, done := newMockStore(t)
 	defer done()
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO notification_channels`)).
-		WithArgs("forms", notification.ChannelKindEmail, configHolding(`"reply_to":"web@example.com"`), true, "").
+		WithArgs("forms", notification.ChannelKindEmail, configHolding(`"reply_to":"web@example.com"`), true, "", "", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	if err := store.Set(context.Background(), notification.Channel{
 		Name: "forms", Kind: notification.ChannelKindEmail, Enabled: true, Mode: notification.ChannelModeImmediate,
@@ -156,10 +157,10 @@ func TestDelete_RemovesTheChannel(t *testing.T) {
 	defer done()
 
 	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM notification_channels WHERE name = $1`)).
-		WithArgs("ops").
+		WithArgs("ops", "ana@example.com", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	if err := store.Delete(context.Background(), "ops"); err != nil {
+	if err := store.Delete(configlog.WithAuthor(context.Background(), "ana@example.com"), "ops"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 }

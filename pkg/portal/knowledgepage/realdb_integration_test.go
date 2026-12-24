@@ -14,11 +14,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
 func TestPages_RealDB_CRUDAndBodySearch(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 
 	page := Page{
@@ -90,7 +91,7 @@ func TestPages_RealDB_CRUDAndBodySearch(t *testing.T) {
 // A URN that stored but did not reverse-resolve would leave every governance
 // detail page reporting "no knowledge pages reference this" forever.
 func TestGovernanceRefs_RealDB_RoundTrip(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 
 	page := Page{
@@ -164,7 +165,7 @@ func TestGovernanceRefs_RealDB_RoundTrip(t *testing.T) {
 // database proves that the ANY($1) page binding and the join that excludes a
 // soft-deleted page's references actually behave as the graph endpoint assumes.
 func TestGraph_RealDB_ListEntityRefsForPages(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 
 	live := Page{ID: NewID(), Title: "Live Page", Body: "b", CreatedBy: "a@example.com"}

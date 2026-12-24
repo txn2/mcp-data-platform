@@ -42,7 +42,9 @@ function Rows({ rows, testId }: { rows: Row[]; testId?: string }) {
 export function UnifiedDiff({ text }: { text: string }) {
   const rows: Row[] = [];
   for (const line of text.split("\n")) {
-    if (line.startsWith("---") || line.startsWith("+++") || line === "") continue;
+    // Only what comes before the first hunk is a header: a removed "--accent: red"
+    // is a line that starts with "---" too.
+    if (line === "" || (rows.length === 0 && !line.startsWith("@@"))) continue;
     if (line.startsWith("@@")) rows.push({ kind: "hunk", text: line });
     else if (line.startsWith("+")) rows.push({ kind: "added", text: line.slice(1) });
     else if (line.startsWith("-")) rows.push({ kind: "removed", text: line.slice(1) });

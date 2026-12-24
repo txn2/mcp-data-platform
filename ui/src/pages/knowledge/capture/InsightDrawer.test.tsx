@@ -8,6 +8,7 @@ vi.mock("@/api/admin/hooks", () => ({
 }));
 vi.mock("@/api/portal/hooks", () => ({
   useSearchKnowledgePages: vi.fn(() => ({ data: [] })),
+  useChangeset: vi.fn(() => ({ data: undefined })),
 }));
 
 import { useUpdateInsightStatus } from "@/api/admin/hooks";

@@ -29,6 +29,9 @@ const (
 	sinkAgentInstructions = "agent_instructions"
 )
 
+// errNoPageWriter is the refusal where there is no knowledge-page store.
+const errNoPageWriter = "knowledge-page promotion is not configured on this deployment"
+
 // Page changeset markers. The changeset target_urn is free-form text (migration
 // 000008), so a page promotion records "kp:<slug>" and shares the same changeset
 // store / list / rollback surface as catalog changesets.
@@ -200,7 +203,7 @@ func (t *Toolkit) pagePortalURL(pageID string) string {
 // applied.
 func (t *Toolkit) promoteToPage(ctx context.Context, input applyKnowledgeInput) (*mcp.CallToolResult, any, error) {
 	if t.pageWriter == nil {
-		return toolkit.ErrorResult("knowledge-page promotion is not configured on this deployment"), nil, nil
+		return toolkit.ErrorResult(errNoPageWriter), nil, nil
 	}
 	if input.Page == nil {
 		return toolkit.ErrorResult("page object (slug, title, body) is required for sink=knowledge_page"), nil, nil
@@ -274,8 +277,8 @@ func (t *Toolkit) promoteToPage(ctx context.Context, input applyKnowledgeInput) 
 
 	tags := tagsWithOrigin(page.Tags, originClass)
 	prom, err := t.applyPagePromotion(ctx, pageWrite{
-		input: *page, tags: tags, appliedBy: appliedBy, plan: plan, existing: existing,
-	})
+		input: *page, tags: tags, appliedBy: appliedBy, existing: existing,
+	}, plan)
 	if err != nil {
 		return pageErrorResult(err), nil, nil
 	}
@@ -452,21 +455,12 @@ type pagePromotion struct {
 	changeType string // changeCreatePage | changeUpdatePage
 	prev       map[string]any
 	next       map[string]any
+	after      pageSnapshot      // the page as written; next is it with its references
 	dropped    []string          // insight-carried / inline references dropped as non-existent (#696)
 	attached   int               // distinct references this apply attached to the page (#696)
 	patch      *textpatch.Result // the edits that made the page's body, nil for a whole body (#2917)
 }
 
-// applyPagePromotion find-or-creates the page by slug, writes the prepared
-// reference plan onto it, and returns the before/after images for the changeset.
-//
-// Atomicity (#690): every caller-controlled reference is existence-validated by
-// preparePageRefs BEFORE this runs, so a bad citation rejects the promotion before
-// any write rather than leaving a partial page. The page write, reference writes,
-// and changeset record are still separate operations, so a transient store failure
-// mid-sequence can leave a written page; the reference writes use ON CONFLICT DO
-// NOTHING and re-applying the same slug is idempotent. A single transaction
-// spanning page + references + changeset is a broader change tracked separately.
 // pageWrite carries the resolved inputs for a page promotion write. existing is the
 // live page for input.Slug (nil for a create), fetched once by promoteToPage (#705)
 // so the find-or-create write and the dedup gate share one slug lookup rather than
@@ -475,11 +469,32 @@ type pageWrite struct {
 	input     pagePromotionInput
 	tags      []string
 	appliedBy string
-	plan      pageRefPlan
 	existing  *knowledgepage.Page
 }
 
-func (t *Toolkit) applyPagePromotion(ctx context.Context, w pageWrite) (*pagePromotion, error) {
+// applyPagePromotion find-or-creates the page by slug, writes the prepared
+// reference plan onto it, and returns the before/after images for the changeset.
+//
+// Atomicity (#690): every caller-controlled reference is existence-validated by
+// preparePageRefs BEFORE this runs, so a bad citation rejects the promotion before
+// any write rather than leaving a partial page. The page write, reference writes,
+// and changeset record of a single page are still separate operations, so a
+// transient store failure mid-sequence can leave a written page; the reference
+// writes use ON CONFLICT DO NOTHING and re-applying the same slug is idempotent.
+// A list of targets writes them all in one transaction (apply_list.go).
+func (t *Toolkit) applyPagePromotion(ctx context.Context, w pageWrite, plan pageRefPlan) (*pagePromotion, error) {
+	prom, err := t.writePage(ctx, w)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.attachPageRefs(ctx, prom, plan); err != nil {
+		return nil, err
+	}
+	return prom, nil
+}
+
+// writePage creates or updates the page, without its references.
+func (t *Toolkit) writePage(ctx context.Context, w pageWrite) (*pagePromotion, error) {
 	if w.existing != nil {
 		return t.updatePromotedPage(ctx, w)
 	}
@@ -490,16 +505,10 @@ func (t *Toolkit) applyPagePromotion(ctx context.Context, w pageWrite) (*pagePro
 	}); iErr != nil {
 		return nil, fmt.Errorf("creating knowledge page: %w", iErr)
 	}
-	nextURNs, err := t.writePageRefs(ctx, id, w.plan)
-	if err != nil {
-		return nil, err
-	}
 	return &pagePromotion{
 		pageID: id, slug: w.input.Slug, changeType: changeCreatePage,
-		prev:     pageImageWithRefs(pageSnapshot{}),
-		next:     pageImageWithRefs(pageSnapshot{title: w.input.Title, summary: w.input.Summary, body: w.input.Body, tags: w.tags, version: 1, entityURNs: nextURNs}),
-		dropped:  w.plan.dropped,
-		attached: w.plan.attached,
+		prev:  pageImageWithRefs(pageSnapshot{}),
+		after: pageSnapshot{title: w.input.Title, summary: w.input.Summary, body: w.input.Body, tags: w.tags, version: 1},
 	}, nil
 }
 
@@ -521,17 +530,26 @@ func (t *Toolkit) updatePromotedPage(ctx context.Context, w pageWrite) (*pagePro
 	} else if uErr != nil {
 		return nil, fmt.Errorf("updating knowledge page: %w", uErr)
 	}
-	nextURNs, err := t.writePageRefs(ctx, existing.ID, w.plan)
-	if err != nil {
-		return nil, err
-	}
 	return &pagePromotion{
 		pageID: existing.ID, slug: w.input.Slug, changeType: changeUpdatePage,
-		prev:     prev,
-		next:     pageImageWithRefs(pageSnapshot{w.input.Title, w.input.Summary, w.input.Body, w.tags, producedVersion, nextURNs}),
-		dropped:  w.plan.dropped,
-		attached: w.plan.attached,
+		prev: prev,
+		after: pageSnapshot{
+			title: w.input.Title, summary: w.input.Summary, body: w.input.Body, tags: w.tags, version: producedVersion,
+		},
 	}, nil
+}
+
+// attachPageRefs writes a written page's references and completes its
+// after-image with them.
+func (t *Toolkit) attachPageRefs(ctx context.Context, prom *pagePromotion, plan pageRefPlan) error {
+	urns, err := t.writePageRefs(ctx, prom.pageID, plan)
+	if err != nil {
+		return err
+	}
+	prom.after.entityURNs = urns
+	prom.next = pageImageWithRefs(prom.after)
+	prom.dropped, prom.attached = plan.dropped, plan.attached
+	return nil
 }
 
 // writePageRefs writes the prepared reference plan onto a page: the promoted

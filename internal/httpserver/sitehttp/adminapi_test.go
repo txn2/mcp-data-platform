@@ -234,7 +234,7 @@ func TestAdmin_SaveSettings(t *testing.T) {
 	t.Run("stores the domain as a request's Host names it, and applies it", func(t *testing.T) {
 		f := newAdmin(t)
 		f.mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(sql.ErrNoRows)
-		f.mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, sqlmock.AnyArg(), adminEmail).
+		f.mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, sqlmock.AnyArg(), adminEmail, sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		f.expectSavedSettings(siteconfig.Settings{PagesDomain: "saved.example.net"})
 		f.expectSavedSettings(siteconfig.Settings{PagesDomain: "saved.example.net"})

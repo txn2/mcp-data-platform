@@ -76,7 +76,7 @@ func (r *Registrar) convert(
 	}
 	conv, err := fileread.ConvertObject(ctx, store, fileread.ConvertRequest{
 		Bucket: src.Bucket, HeadKey: src.HeadKey, Key: key, Format: fileread.FormatOf(src.ContentType, src.HeadKey),
-		MaxBytes: r.maxConvertBytes(), Shape: shape, Progress: prog.Set,
+		MaxBytes: r.maxConvertBytes(ctx), Shape: shape, Progress: prog.Set,
 	})
 	if err = csvRefusal(err); err == nil || errors.Is(err, ErrRefused) || errors.Is(err, ErrEmptyHeader) {
 		return conv, err
@@ -87,8 +87,11 @@ func (r *Registrar) convert(
 	return nil, failedf("converting the file", err)
 }
 
-func (r *Registrar) maxConvertBytes() int64 {
-	return cmp.Or(max(r.deps.MaxConvertBytes, 0), DefaultMaxConvertBytes)
+func (r *Registrar) maxConvertBytes(ctx context.Context) int64 {
+	if r.deps.MaxConvertBytes == nil {
+		return DefaultMaxConvertBytes
+	}
+	return cmp.Or(max(r.deps.MaxConvertBytes(ctx), 0), DefaultMaxConvertBytes)
 }
 
 // startRegistration records a registration that waits on its conversion and

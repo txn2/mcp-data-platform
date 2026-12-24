@@ -168,3 +168,17 @@ func TestFiles_PrepareRefusals(t *testing.T) {
 	_, err = c.Prepare(t.Context(), &unchecked, uploads)
 	require.ErrorContains(t, err, "was not checked")
 }
+
+// #3572: a form's file fields are held to the upload limit in force; a form
+// without files, or a collector without a limit, is left as it is.
+func TestLimited(t *testing.T) {
+	spec := epform.Spec{Fields: []epform.Field{{Name: "cv", Type: epform.TypeFile, MaxBytes: 100}}}
+	var none *Collector
+	assert.Equal(t, spec, none.Limited(context.Background(), spec))
+	assert.Equal(t, spec, (&Collector{}).Limited(context.Background(), spec))
+	c := &Collector{MaxFileBytes: func(context.Context) int64 { return 40 }}
+	assert.Equal(t, int64(40), c.Limited(context.Background(), spec).Fields[0].MaxBytes)
+	assert.Equal(t, int64(100), spec.Fields[0].MaxBytes)
+	text := epform.Spec{Fields: []epform.Field{{Name: "name", Type: "text"}}}
+	assert.Equal(t, text, c.Limited(context.Background(), text))
+}

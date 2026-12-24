@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 )
 
@@ -183,7 +184,7 @@ const pageColumns = `id, COALESCE(slug, ''), title, summary, body, tags, ` +
 	`created_at, updated_at, deleted_at, COALESCE(project_id, ''), COALESCE(parent_page_id, '')`
 
 type postgresStore struct {
-	db *sql.DB
+	db sharedtx.DB
 	// index receives a write-path index-job enqueue after a page write
 	// commits, so a new or edited page enters ranked search in roughly the
 	// time one embed takes rather than on the reconciler's next sweep
@@ -203,7 +204,7 @@ func NewPostgresStore(db *sql.DB, opts ...indexjobs.StoreOption) Store {
 // NewPostgresStoreSearcher, so both entry points resolve options identically.
 func buildStore(db *sql.DB, opts []indexjobs.StoreOption) *postgresStore {
 	resolved := indexjobs.ResolveStoreOptions(opts)
-	return &postgresStore{db: db, index: resolved.Producer}
+	return &postgresStore{db: sharedtx.Over(db), index: resolved.Producer}
 }
 
 // StoreSearcher is a Store that also ranks pages by relevance (Searcher) and by
@@ -259,7 +260,7 @@ func (s *postgresStore) Insert(ctx context.Context, page Page) error {
 		return fmt.Errorf("inserting knowledge page: %w", err)
 	}
 
-	if err := insertPageVersion(ctx, tx, pageVersionRow{
+	if err := insertPageVersion(ctx, tx.Tx, pageVersionRow{
 		pageID:        page.ID,
 		version:       1,
 		content:       pageContent{title: page.Title, summary: page.Summary, body: page.Body, tagsJSON: tags},
@@ -275,7 +276,7 @@ func (s *postgresStore) Insert(ctx context.Context, page Page) error {
 	// After the commit, not inside the transaction: a job enqueued before the
 	// commit could be claimed while the page still holds its pre-write text, and
 	// the worker would then stamp that snapshot as current.
-	s.index.NotifyWrite(ctx, page.ID)
+	s.db.AfterCommit(ctx, func() { s.index.NotifyWrite(ctx, page.ID) })
 	return nil
 }
 
@@ -385,7 +386,7 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 
-	locked, err := lockPageContent(ctx, tx, id)
+	locked, err := lockPageContent(ctx, tx.Tx, id)
 	if err != nil {
 		return err
 	}
@@ -413,13 +414,13 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	}
 	nextVersion := locked.version + 1
 
-	if err := applyPageUpdate(ctx, tx, pageUpdateRow{
+	if err := applyPageUpdate(ctx, tx.Tx, pageUpdateRow{
 		id: id, content: cur, slug: updates.Slug, updatedBy: updates.UpdatedBy,
 		nextVersion: nextVersion, indexedChanged: indexedChanged,
 	}); err != nil {
 		return err
 	}
-	if err := insertPageVersion(ctx, tx, pageVersionRow{
+	if err := insertPageVersion(ctx, tx.Tx, pageVersionRow{
 		pageID: id, version: nextVersion, content: cur,
 		createdBy: updates.UpdatedBy, changeSummary: updates.ChangeSummary,
 	}); err != nil {
@@ -432,7 +433,7 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	// the update cleared the page's index marker, so the enqueue and the
 	// invalidation cannot disagree about which edits owe a re-embed.
 	if indexedChanged {
-		s.index.NotifyWrite(ctx, id)
+		s.db.AfterCommit(ctx, func() { s.index.NotifyWrite(ctx, id) })
 	}
 	return nil
 }

@@ -8,13 +8,14 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 )
 
 func TestSearch_Lexical(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 
 	cols := append([]string{
 		"id", "slug", "title", "summary", "body", "tags",
@@ -39,7 +40,7 @@ func TestSearch_Hybrid(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 
 	cols := append([]string{
 		"id", "slug", "title", "summary", "body", "tags",
@@ -69,7 +70,7 @@ func TestSemanticSearch(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 
 	cols := append([]string{
 		"id", "slug", "title", "summary", "body", "tags",
@@ -95,7 +96,7 @@ func TestSemanticSearch_NilEmbeddingIsNoOp(t *testing.T) {
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 	// No query expectation registered: a nil embedding must not hit the database.
 	out, err := store.SemanticSearch(context.Background(), nil, 5)
 	require.NoError(t, err)
@@ -106,7 +107,7 @@ func TestSemanticSearch_Error(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 	mock.ExpectQuery("portal_knowledge_page_embedding_chunks").WillReturnError(errBoom)
 	_, err = store.SemanticSearch(context.Background(), []float32{0.1}, 5)
 	require.Error(t, err)
@@ -116,7 +117,7 @@ func TestSearch_Errors(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 
 	mock.ExpectQuery("FROM portal_knowledge_pages").WillReturnError(errBoom)
 	_, err = store.Search(context.Background(), SearchQuery{QueryText: "x"})

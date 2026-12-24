@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/tablesapi"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelimitwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcesharewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/storagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablehttp"
@@ -32,7 +33,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/portal/s3adapter"
-	"github.com/txn2/mcp-data-platform/pkg/resource"
 	portaltoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 	trinotoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
@@ -83,7 +83,7 @@ func buildTableRegistrar(p *platform.Platform) *tableregister.Registrar {
 		Connections:     trinoConnectionNames(p),
 		NewID:           newRegistrationID,
 		MaxBytes:        registrationMaxBytes(p.Config()),
-		MaxConvertBytes: convertMaxBytes(p.Config()),
+		MaxConvertBytes: resourcelimitwire.Of(p).MaxUploadBytes,
 	})
 }
 
@@ -117,16 +117,6 @@ func registrationMaxBytes(cfg *platform.Config) int64 {
 		return tableregister.DefaultMaxBytes
 	}
 	return cfg.Resources.Managed.TableRegistrationMaxBytes
-}
-
-// convertMaxBytes bounds the CSV a conversion to Parquet reads, decompressed
-// (#3147, decision 6): the deployment's max_upload_bytes, else the upload
-// default.
-func convertMaxBytes(cfg *platform.Config) int64 {
-	if cfg == nil || cfg.Resources.Managed.MaxUploadBytes <= 0 {
-		return resource.MaxUploadBytes
-	}
-	return cfg.Resources.Managed.MaxUploadBytes
 }
 
 // tableRegistrarOnce caches the registrar per platform so the REST routes, the

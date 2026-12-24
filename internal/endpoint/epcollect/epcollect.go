@@ -83,9 +83,10 @@ type Collector struct {
 	// Files saves a submission's files (#2333); nil saves none, and a form
 	// with a file field is refused.
 	Files Files
-	// MaxFileBytes is the most a saved file may hold
-	// (resources.managed.max_upload_bytes); zero bounds none here.
-	MaxFileBytes int64
+	// MaxFileBytes is the upload limit in force, the most a saved file may
+	// hold, read for each form shown and submission taken (#3572); nil bounds
+	// none here.
+	MaxFileBytes func(ctx context.Context) int64
 	// Now is the clock a submission is received by; nil is time.Now.
 	Now func() time.Time
 }

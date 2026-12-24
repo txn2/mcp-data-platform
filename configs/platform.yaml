@@ -506,7 +506,8 @@ tuning:
 #     # Largest file the upload and replace-content routes accept. Absent, zero
 #     # or negative keeps the 1 GiB default. Uploads stream to storage and
 #     # downloads are read by range, so raising it raises what is stored, not
-#     # what is held in memory.
+#     # what is held in memory. A limit saved in Admin > Settings > Resources
+#     # wins over this value.
 #     max_upload_bytes: 1073741824   # default: 1073741824 (1 GiB)
 #     # Largest CSV or JSON-lines file a table registration reads whole,
 #     # which it holds in memory. Default: 100 MB. A larger CSV, or any

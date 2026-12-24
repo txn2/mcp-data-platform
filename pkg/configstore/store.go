@@ -23,14 +23,26 @@ type Entry struct {
 	UpdatedAt time.Time `json:"updated_at" example:"2026-01-15T14:30:00Z"`
 }
 
-// ChangelogEntry records a single config change for audit purposes.
+// ChangelogEntry records a single change for audit purposes. Kind is
+// "platform" for a config entry, whose Value is the text written, or
+// "setting", "connection" or "persona", which hold no value: Fields names what
+// changed.
 type ChangelogEntry struct {
 	ID        int       `json:"id" example:"1"`
-	Key       string    `json:"key" example:"server.description"`
-	Action    string    `json:"action" example:"set"`
+	Kind      string    `json:"kind" example:"connection"`
+	Key       string    `json:"key" example:"trino/acme-warehouse"`
+	Action    string    `json:"action" example:"update"`
+	Fields    []string  `json:"fields" example:"host,password"`
 	Value     *string   `json:"value,omitempty"`
 	ChangedBy string    `json:"changed_by" example:"admin@example.com"`
 	ChangedAt time.Time `json:"changed_at" example:"2026-01-15T14:30:00Z"`
+}
+
+// ChangelogQuery is a page of the changelog: at most Limit entries from Offset,
+// of one Kind or, when it is empty, of every kind.
+type ChangelogQuery struct {
+	Kind          string
+	Limit, Offset int
 }
 
 // Store provides granular key/value config storage with audit logging.
@@ -43,10 +55,9 @@ type Store interface {
 	Delete(ctx context.Context, key, author string) error
 	// List returns all config entries, ordered by key.
 	List(ctx context.Context) ([]Entry, error)
-	// Changelog returns a page of config changes, newest first: at most `limit`
-	// entries starting at `offset`, plus the total number of changes recorded so
-	// callers can page through the full history.
-	Changelog(ctx context.Context, limit, offset int) ([]ChangelogEntry, int, error)
+	// Changelog returns a page of changes, newest first, plus the total number
+	// recorded of the kind asked for so callers can page through the full history.
+	Changelog(ctx context.Context, q ChangelogQuery) ([]ChangelogEntry, int, error)
 	// Mode returns the store mode: "file" or "database".
 	Mode() string
 }

@@ -82,7 +82,7 @@ func (t *Toolkit) handleExtractResource(
 		return t.resourceExtractor.MeasureArchive(ctx, req, claims)
 	}, func(ctx context.Context, x extractanswer.Call) *mcp.CallToolResult {
 		out, err := t.resourceExtractor.ExtractArchive(ctx, req, claims)
-		return extractanswer.Answer(x, out, err)
+		return extractanswer.Answer(ctx, x, out, err)
 	}), nil, nil
 }
 
@@ -92,7 +92,7 @@ func (t *Toolkit) extractOrStart(ctx context.Context, input manageResourceInput,
 	measure func() (ArchiveMeasure, error), run func(context.Context, extractanswer.Call) *mcp.CallToolResult,
 ) *mcp.CallToolResult {
 	model := mcpcontext.ResultBudget(ctx) > 0
-	x.Summary, x.Tool = model, ManageResourceToolName
+	x.Summary, x.Tool, x.Lander = model, ManageResourceToolName, t.exportLander
 	if input.Summary != nil {
 		x.Summary, x.Asked = *input.Summary, *input.Summary
 	}

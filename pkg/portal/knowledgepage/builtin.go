@@ -149,7 +149,7 @@ func (s *postgresStore) reconcileBuiltinPage(ctx context.Context, p BuiltinPage)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 
-	w, err := applyBuiltinDecision(ctx, tx, p, tagsJSON)
+	w, err := applyBuiltinDecision(ctx, tx.Tx, p, tagsJSON)
 	if err != nil {
 		return builtinSkipped, err
 	}

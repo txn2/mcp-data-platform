@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 )
@@ -46,15 +47,30 @@ func (s *Store) Binding(ctx context.Context, op string) (*Binding, error) {
 	return b, nil
 }
 
-// Bind chooses the script for an operation, or changes it or its interval.
-// The next pass calls the script with every item.
-func (s *Store) Bind(ctx context.Context, op, scriptID string, intervalSeconds int, by string) (*Binding, error) {
-	b, err := scanBinding(s.DB.QueryRowContext(ctx, `
+// asLogged is what the Change Log compares of a binding (#3563): what was
+// chosen, not how its runs went.
+const asLogged = `jsonb_build_object('script_id', script_id, 'interval_seconds', interval_seconds) AS row`
+
+var bind = configlog.Change{
+	Kind: configlog.KindSetting, Key: "'integration/' || $1::text", By: "$4",
+	Prior: `SELECT ` + asLogged + ` FROM integration_bindings WHERE operation = $1`,
+	Write: `
 		INSERT INTO integration_bindings (operation, script_id, interval_seconds, retry_requested, created_by, updated_by)
 		VALUES ($1, $2, $3, TRUE, $4, $4)
 		ON CONFLICT (operation) DO UPDATE SET script_id = $2, interval_seconds = $3, retry_requested = TRUE,
 			updated_by = $4, updated_at = NOW()
-		RETURNING `+bindingColumns, op, scriptID, intervalSeconds, by))
+		RETURNING *, ` + asLogged,
+}.SavedReturning(bindingColumns)
+
+var unbind = configlog.Change{
+	Kind: configlog.KindSetting, Key: "'integration/' || $1::text", By: "$2",
+	Write: `DELETE FROM integration_bindings WHERE operation = $1 RETURNING ` + asLogged,
+}.Deleted()
+
+// Bind chooses the script for an operation, or changes it or its interval.
+// The next pass calls the script with every item.
+func (s *Store) Bind(ctx context.Context, op, scriptID string, intervalSeconds int, by string) (*Binding, error) {
+	b, err := scanBinding(s.DB.QueryRowContext(ctx, bind, op, scriptID, intervalSeconds, by))
 	if err != nil {
 		return nil, fmt.Errorf("choosing the %s script: %w", op, err)
 	}
@@ -62,14 +78,15 @@ func (s *Store) Bind(ctx context.Context, op, scriptID string, intervalSeconds i
 	return b, nil
 }
 
-// Clear removes the operation's binding and every status it kept.
+// Clear removes the operation's binding and every status it kept, and records
+// it by the author configlog.WithAuthor named.
 func (s *Store) Clear(ctx context.Context, op string) (bool, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("clearing the %s script: %w", op, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `DELETE FROM integration_bindings WHERE operation = $1`, op)
+	res, err := tx.ExecContext(ctx, unbind, op, configlog.Author(ctx))
 	if err != nil {
 		return false, fmt.Errorf("clearing the %s script: %w", op, err)
 	}

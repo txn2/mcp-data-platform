@@ -135,11 +135,8 @@ func (c *Counts) add(it *Item, since time.Time) {
 	if it.Late {
 		c.Late++
 	}
-	switch it.State {
-	case StateBlocked:
+	if it.State == StateBlocked {
 		c.Blocked++
-	case StateDoing:
-		c.Doing++
 	}
 }
 
@@ -150,7 +147,7 @@ func (st *Standing) sentence() string {
 		what = st.Epic.Title
 	}
 	c := st.Totals
-	parts := []string{fmt.Sprintf("%d open", c.Open), fmt.Sprintf("%d in progress", c.Doing)}
+	parts := []string{fmt.Sprintf("%d open", c.Open)}
 	for _, p := range []struct {
 		n    int
 		word string
@@ -184,19 +181,18 @@ type WorkGroup struct {
 const (
 	groupLate = "late"
 	groupWeek = "due_this_week"
-	groupRest = "rest"
 )
 
 var myGroups = []WorkGroup{
 	{Key: groupLate, Label: "Late"},
 	{Key: groupWeek, Label: "Due this week"},
-	{Key: StateDoing, Label: "Doing"},
 	{Key: StateBlocked, Label: "Blocked"},
-	{Key: groupRest, Label: "Everything else"},
+	{Key: StateTodo, Label: "To Do"},
+	{Key: StateBacklog, Label: "Backlog"},
 }
 
 // openStates is every state but Closed.
-var openStates = []string{StateBacklog, StateTodo, StateDoing, StateBlocked}
+var openStates = []string{StateBacklog, StateTodo, StateBlocked}
 
 // MyWorkOf is the open work assigned to actor.
 func (s *Service) MyWorkOf(ctx context.Context, actor project.Actor) (*MyWork, error) {
@@ -258,10 +254,8 @@ func groupOf(it *Item, today time.Time) string {
 		return groupLate
 	case err == nil && due.Before(today.AddDate(0, 0, weekDays)):
 		return groupWeek
-	case it.State == StateDoing || it.State == StateBlocked:
-		return it.State
 	}
-	return groupRest
+	return it.State
 }
 
 // Count is how much open work is assigned to a person, and how much of it is
@@ -283,11 +277,7 @@ func (s *Service) CountOf(ctx context.Context, actor project.Actor) (*Count, err
 	if err != nil || len(r.ids) == 0 {
 		return out, err
 	}
-	err = s.DB.QueryRowContext(ctx, `
-		SELECT COUNT(*),
-		       COUNT(*) FILTER (WHERE due.text_value <> '' AND due.text_value < $3),
-		       COUNT(*) FILTER (WHERE due.text_value <> '' AND due.text_value <= $3)`+
-		itemFrom+` AND asg.text_value = $2 AND COALESCE(st.text_value, '') <> 'ato_work_closed'`,
+	err = s.DB.QueryRowContext(ctx, openCountSQL(),
 		pq.Array(r.ids), strings.ToLower(actor.Email), day(s.now()).Format(dateForm)).
 		Scan(&out.Open, &out.Late, &out.Due)
 	if err != nil {
