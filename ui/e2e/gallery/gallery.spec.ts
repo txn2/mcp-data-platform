@@ -20,7 +20,8 @@ for (const entry of entries) {
 
         if (width === 390) {
           const small = await page.evaluate(() =>
-            [...document.querySelectorAll("[data-specimen] :is(button,input,select,textarea,[role=combobox],[role=switch],[role=tab])")]
+            // Radix keeps a native select behind its own, out of reach and out of sight.
+            [...document.querySelectorAll("[data-specimen] :is(button,input,select,textarea,[role=combobox],[role=switch],[role=tab]):not([aria-hidden=true])")]
               .map((el) => ({ el, box: (el.closest("label") ?? el).getBoundingClientRect() }))
               .filter(({ box }) => box.width > 0 && (box.height < 43.5 || box.width < 43.5))
               .map(({ el, box }) => `${el.getAttribute("aria-label") ?? el.textContent} ${Math.round(box.width)}x${Math.round(box.height)}`),
