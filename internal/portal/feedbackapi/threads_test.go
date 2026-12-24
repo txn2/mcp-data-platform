@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -711,4 +713,20 @@ func TestThreadRoutesAbsentWithoutStore(t *testing.T) {
 	w := doThreadReq(t, h, http.MethodGet, "/api/v1/portal/threads?target_type=standalone", nil)
 	// Without a thread store the route is unregistered → 404.
 	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+// TestFailWriteSaysWhyAnArchivedItemRefuses: a write the store refuses because
+// its work item is archived answers 409 with why, and any other failure what
+// the route says of it (#3575).
+func TestFailWriteSaysWhyAnArchivedItemRefuses(t *testing.T) {
+	rec := httptest.NewRecorder()
+	failWrite(rec, fmt.Errorf("writing: %w", threads.ErrArchived), "failed to append event")
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "restores it first")
+
+	rec = httptest.NewRecorder()
+	failWrite(rec, errors.New("db down"), "failed to append event")
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Contains(t, rec.Body.String(), "failed to append event")
+	assert.NotContains(t, rec.Body.String(), "db down")
 }

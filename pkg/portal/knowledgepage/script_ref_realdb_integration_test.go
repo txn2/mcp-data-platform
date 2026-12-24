@@ -13,12 +13,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
 func TestScriptRef_RealDB_CiteReadCascade(t *testing.T) {
 	db := testdb.New(t)
-	store := &postgresStore{db: db}
+	store := &postgresStore{db: sharedtx.Over(db)}
 	ctx := context.Background()
 
 	var scriptID string

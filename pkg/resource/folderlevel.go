@@ -143,13 +143,13 @@ func (lv *levelBuilder) folders() []Folder {
 func treeLevel(folders []Folder, parent string) []Folder {
 	subs := map[string]int{}
 	for _, f := range folders {
-		if p := parentFolder(f.Path); p != f.Path {
+		if p := ParentFolder(f.Path); p != f.Path {
 			subs[p]++
 		}
 	}
 	out := []Folder{}
 	for _, f := range folders {
-		if f.Path == parent || (parentFolder(f.Path) == parent && f.Path != "") {
+		if f.Path == parent || (ParentFolder(f.Path) == parent && f.Path != "") {
 			n := subs[f.Path]
 			f.Subfolders = &n
 			if f.Path == parent {

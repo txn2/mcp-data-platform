@@ -63,17 +63,17 @@ func locate(rows ...[3]string) *sqlmock.Rows {
 func epics(status string, perpetual bool, open int) *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
-		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked", "doing",
+		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked",
 	}).
-		AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Survey", "", 1, perpetual, "", "ato_epic_"+status, "", "", "d", at, at, open, open, 0, 0, 0, 0, 0)
+		AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Survey", "", 1, perpetual, "", "ato_epic_"+status, "", "", "d", at, at, open, open, 0, 0, 0, 0)
 }
 
 func items() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}).
-		AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Survey", "A", "", 1, "d", at, at, "ato_work_todo", at, "", "", "", "", "", 4.0)
+		AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Survey", "A", "", 1, "d", at, at, "ato_work_todo", at, "", "", "", "", "", 4.0, nil, "")
 }
 
 // TestWorkRoutesAnswerAHiddenProjectAsMissing: to someone on no team every
@@ -90,6 +90,11 @@ func TestWorkRoutesAnswerAHiddenProjectAsMissing(t *testing.T) {
 		{http.MethodGet, "/api/v1/portal/projects/prj_1/work/WEB-1", nil},
 		{http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-1", WorkPatch{}},
 		{http.MethodGet, "/api/v1/portal/work/WEB-1", nil},
+		{http.MethodGet, "/api/v1/portal/projects/prj_1/work-archive", nil},
+		{http.MethodPost, "/api/v1/portal/projects/prj_1/work-archive", ArchiveRequest{Refs: []string{"WEB-1"}}},
+		{http.MethodPost, "/api/v1/portal/projects/prj_1/work-restore", ArchiveRequest{Refs: []string{"WEB-1"}}},
+		{http.MethodGet, "/api/v1/portal/projects/prj_1/work-archive/closed-before?date=2026-12-01", nil},
+		{http.MethodPost, "/api/v1/portal/projects/prj_1/work-archive/closed-before", ClosedBeforeRequest{Date: "2026-12-01"}},
 		{http.MethodGet, "/api/v1/portal/projects/prj_1/epics", nil},
 		{http.MethodPost, "/api/v1/portal/projects/prj_1/epics", EpicRequest{Title: "t"}},
 		{http.MethodGet, "/api/v1/portal/projects/prj_1/standing", nil},
@@ -136,8 +141,8 @@ func TestWorkRouteAnswers(t *testing.T) {
 	mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(locate([3]string{"kp_a", "work_item", "prj_1"}))
 	mock.ExpectQuery("SELECT w.page_id, w.kind").WillReturnRows(locate([3]string{"kp_a", "work_item", "prj_1"}))
 	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(items())
-	doing := "doing"
-	code, _ = h.do("viewer@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", WorkPatch{State: &doing})
+	backlog := "backlog"
+	code, _ = h.do("viewer@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", WorkPatch{State: &backlog})
 	assert.Equal(t, http.StatusForbidden, code, "a Viewer's change is refused on the server")
 
 	code, _ = h.do("member@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", "not an object")
@@ -184,11 +189,11 @@ func TestWorkRouteAnswers(t *testing.T) {
 	mock.ExpectQuery("SELECT COALESCE\\(MAX\\(rank\\)").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(5.0))
 	mock.ExpectBegin()
 	mock.ExpectQuery("UPDATE project_work SET version").WillReturnRows(sqlmock.NewRows([]string{"v"}))
-	mock.ExpectQuery("SELECT changed_by").WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t"}).AddRow("sam@example.com", "work_state", "doing"))
+	mock.ExpectQuery("SELECT changed_by").WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "archived"}).AddRow("sam@example.com", "work_state", "blocked", false))
 	mock.ExpectRollback()
-	code, out = h.do("member@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", WorkPatch{State: &doing, BaseVersion: 1})
+	code, out = h.do("member@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", WorkPatch{State: &backlog, BaseVersion: 1})
 	assert.Equal(t, http.StatusConflict, code, "a change made against an older version is refused")
-	assert.Equal(t, "It changed since you opened the board: sam@example.com moved it to Doing.", out["detail"])
+	assert.Equal(t, "It changed since you opened the board: sam@example.com moved it to Blocked.", out["detail"])
 
 	code, out = h.do("member@example.com", http.MethodPost, "/api/v1/portal/projects/prj_1/epics", EpicRequest{Title: "Support", Ongoing: true, Due: "2027-01-01"})
 	assert.Equal(t, http.StatusBadRequest, code)

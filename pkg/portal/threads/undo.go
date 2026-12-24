@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/archivedwork"
 )
 
 // Taking back a status change (#2532). The person who changed a thread's
@@ -61,6 +63,9 @@ func (s *postgresThreadStore) UndoStatusChange(ctx context.Context, u StatusUndo
 		return "", fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, u.ThreadID); err != nil {
+		return "", err
+	}
 
 	var e storedChange
 	err = tx.QueryRowContext(ctx, `

@@ -5488,7 +5488,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a page of config change history entries, newest first, with the total count.",
+                "description": "Returns a page of the Change Log, newest first, with the total count: who changed a settings section, a connection, a persona, the platform's description, the agent instructions, the hidden tools or a tool's description, and when. An entry of kind setting, connection or persona names the changed fields in fields, a key its schema does not have as \"other fields\", and holds no value.",
                 "produces": [
                     "application/json"
                 ],
@@ -5497,6 +5497,18 @@ const docTemplate = `{
                 ],
                 "summary": "Get config changelog",
                 "parameters": [
+                    {
+                        "enum": [
+                            "platform",
+                            "setting",
+                            "connection",
+                            "persona"
+                        ],
+                        "type": "string",
+                        "description": "Only entries of this kind",
+                        "name": "kind",
+                        "in": "query"
+                    },
                     {
                         "type": "integer",
                         "description": "Max entries to return (default 50, max 200)",
@@ -5514,13 +5526,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/admin.changelogListResponse"
+                            "$ref": "#/definitions/changelogapi.List"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/admin.problemDetail"
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -15229,7 +15247,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns how large a zip download may be (#3153): a folder's Download or download link holds every file under it at any count, up to zip_max_bytes added up. 0 is the default, default_zip_max_bytes.",
+                "description": "Returns the limits on managed resources (#3153, #3572): the largest upload, the largest zip of a folder, and what one archive may extract to. A saved value of 0 is not set here; limits says, for each field, the value in force, whether it comes from these settings, the configuration file or the default, what applies once it is cleared, and the range it may be saved in.",
                 "produces": [
                     "application/json"
                 ],
@@ -15241,7 +15259,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/resourcedownload.SettingsResponse"
+                            "$ref": "#/definitions/resourcelimits.Response"
                         }
                     },
                     "500": {
@@ -15261,7 +15279,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces how large a zip download may be (#3153). zip_max_bytes is 0 for the default (10 GiB) or from 1 MiB to 1 TiB. It applies to the next link on every replica.",
+                "description": "Saves limits on managed resources (#3153, #3572). A field left out keeps what is saved; 0 clears it, so the configuration file's value or the default applies. max_upload_bytes and extract_max_member_bytes are from 1 MiB to 50 GiB, zip_max_bytes and extract_max_total_bytes from 1 MiB to 1 TiB, and extract_max_members from 1 to 500,000. A save applies to the next request on every replica and is audited with the old and new values; an upload link already issued keeps its size.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15274,12 +15292,12 @@ const docTemplate = `{
                 "summary": "Set the Resources settings",
                 "parameters": [
                     {
-                        "description": "The settings",
+                        "description": "The limits",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/resourcedownload.ResourceSettings"
+                            "$ref": "#/definitions/resourcelimits.Settings"
                         }
                     }
                 ],
@@ -15287,7 +15305,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/resourcedownload.SettingsResponse"
+                            "$ref": "#/definitions/resourcelimits.Response"
                         }
                     },
                     "400": {
@@ -31008,7 +31026,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The work assigned to the caller across every project they open now (#3261): Late, Doing, Blocked, Todo, Backlog and Closed lately (the last 14 days), with the open count and how much is late.",
+                "description": "The work assigned to the caller across every project they open now (#3261), under the first of Late, Due this week, Blocked, To Do and Backlog that fits, with the open count and how much is late.",
                 "produces": [
                     "application/json"
                 ],
@@ -32876,7 +32894,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The project's work items, each with its state, assignee, due date, epic and rank (its place in its column, lowest first), and its epics with how their work stands (#3259). Closed items are those closed in the last 14 days unless closed=all; closed_hidden counts the older closed items the filters would show, and hidden the items the filters leave out. Read again every poll_seconds while the board is open. can_write is whether the caller changes work here (Member or Lead); a Viewer reads.",
+                "description": "The project's work items, each with its state, assignee, due date, epic and rank (its place in its column, lowest first), and its epics with how their work stands (#3259). Closed items are those closed in the last 14 days unless closed=all; closed_hidden counts the older closed items the filters would show, and hidden the items the filters leave out. Read again every poll_seconds while the board is open. can_write is whether the caller changes work here (Member or Lead); a Viewer reads. can_archive is whether they archive it (Lead). Archived items are left out: GET .../work-archive lists them (#3575).",
                 "produces": [
                     "application/json"
                 ],
@@ -32904,7 +32922,6 @@ const docTemplate = `{
                             "enum": [
                                 "backlog",
                                 "todo",
-                                "doing",
                                 "blocked",
                                 "closed"
                             ],
@@ -33024,6 +33041,340 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/work-archive": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The project's archived work items, a page at a time, with how many the filters keep (#3575). Each keeps the state, outcome, epic and reference it had, with archived_at and archived_by. Anyone who opens the project reads them. can_archive is whether the caller restores them (Lead). A date is a day in UTC, and both ends of a range are in it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "A project's archived work items",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only items whose title, text or discussion holds this, or the item it names by reference",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this epic's items, by reference or id",
+                        "name": "epic",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this person's items, by email; me for the caller's, none for unassigned",
+                        "name": "assignee",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "done",
+                            "dropped",
+                            "backlog"
+                        ],
+                        "type": "string",
+                        "description": "Only items closed as done or dropped, or archived from Backlog",
+                        "name": "outcome",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Closed on or after this date, YYYY-MM-DD",
+                        "name": "closed_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Closed on or before this date",
+                        "name": "closed_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Archived on or after this date",
+                        "name": "archived_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Archived on or before this date",
+                        "name": "archived_to",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "archived",
+                            "closed",
+                            "reference",
+                            "title"
+                        ],
+                        "type": "string",
+                        "description": "The order; archived when left out",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "asc",
+                            "desc"
+                        ],
+                        "type": "string",
+                        "description": "desc when left out",
+                        "name": "order",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 50 when left out and 200 at most",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many to pass over",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workitem.ArchivePage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Archives the work items named, each Closed or in Backlog (#3575). Lead. A To Do or Blocked item is left as it is and listed in refused with why; the others are archived. An archived item is out of the board, the lists, My work, the counts and searches that do not ask for it; its reference still opens it, and it is only read until it is restored. Each is recorded in the item's history and the project's Timeline.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Archive work items",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The work items",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ArchiveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ArchiveResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/work-archive/closed-before": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How many of the project's work items were closed before a date and are not archived: what POST to the same address archives (#3575). Lead. The date is a day in UTC, and an item closed on it is not counted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Count the work items closed before a date",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD",
+                        "name": "date",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workarchive.Clearing"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Archives every work item of the project closed before a date, in one change (#3575). Lead. count is the number the caller was shown; when it is no longer the number there are, nothing is archived and the 409 says how many there are now. The answer's count is how many were archived.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Archive the work items closed before a date",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The date, and the number shown for it",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ClosedBeforeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workarchive.Clearing"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/work-key": {
             "put": {
                 "security": [
@@ -33091,6 +33442,73 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/work-restore": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the archived work items named to the end of the column each was in, with the reference, text, discussion, state, outcome and epic they had (#3575). Lead. One archived from Backlog is refused while its epic is closed or archived. Each is recorded in the item's history and the project's Timeline.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Restore archived work items",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The work items",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ArchiveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ArchiveResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/work/{ref}": {
             "get": {
                 "security": [
@@ -33101,7 +33519,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The epic or work item ref names in the project, by reference (WEB-42) or id, with its text (#3259). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.",
+                "description": "The epic or work item ref names in the project, by reference (WEB-42) or id, with its text (#3259). An archived work item answers with archived_at and archived_by (#3575). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.",
                 "produces": [
                     "application/json"
                 ],
@@ -33149,7 +33567,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. Each change of state, assignee, owner, due date or epic is in the project's Timeline.",
+                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. Each change of state, assignee, owner, due date or epic is in the project's Timeline. An archived work item is refused until a Lead restores it (#3575).",
                 "consumes": [
                     "application/json"
                 ],
@@ -39423,6 +39841,181 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/sites/{site}/compare-pages": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What changed in what two releases, or two environments, serve (#3571): each path that is not the same, as different, added, removed or whitespace (the same once whitespace is read as one space, except inside pre, textarea, script and style), a different text file with its first differing lines from each side. The counts are the whole site's; pages is the part of the list asked for. For the people who manage the site, and for anyone else only between what environments they can open serve.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Compare the pages two releases serve",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The earlier side: a release number, an environment, or a branch's as \u003cbranch\u003e/dev; the release to was made from when absent",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The later side, named as from is; dev when absent",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "different",
+                                "added",
+                                "removed",
+                                "whitespace"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only these groups",
+                        "name": "change",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only the paths this matches, such as *.html or blog/**/*.html",
+                        "name": "path_pattern",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many paths, 1 to 200; 25 when absent",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The next_offset of the answer before",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitecompare.Comparison"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/compare-pages/diff": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The unified diff of one path as two releases, or two environments, serve it (#3571). Who may read it is as for the list.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Compare one page of two releases",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The earlier side, as in the list",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The later side, as in the list",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The file's path, such as about/index.html",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitecompare.PageDiff"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/copies": {
             "post": {
                 "security": [
@@ -42324,6 +42917,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -42506,6 +43105,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -42583,6 +43188,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -42602,7 +43213,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the insight a thread was captured into and the changeset(s) that applied it (thread -\u003e insight -\u003e changeset -\u003e target_urn).",
+                "description": "Returns the insight a thread was captured into and the changeset(s) that applied it (thread -\u003e insight -\u003e changeset -\u003e target_urn), one entry for each place a changeset wrote.",
                 "produces": [
                     "application/json"
                 ],
@@ -42772,6 +43383,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -43149,6 +43766,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -44551,7 +45174,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "file",
-                        "description": "File to upload; the ceiling is resources.managed.max_upload_bytes (default 100 MB)",
+                        "description": "File to upload; at most the upload limit set in Admin \u003e Settings \u003e Resources, else resources.managed.max_upload_bytes (default 1 GiB)",
                         "name": "file",
                         "in": "formData",
                         "required": true
@@ -45178,7 +45801,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Rewrites the folder path of every resource beneath one path prefix in one library, in a single transaction. Each resource's previous URI is recorded as an alias, so citations of the old addresses keep resolving. Refused whole on any conflict; nothing is moved.",
+                "description": "Moves a folder and everything in it, empty folders included, to another path or another library, in a single transaction. Every file keeps its id, versions and references, and its previous URI keeps answering for people who may read the file where it now is. dry_run answers the number of files and their size, the names already taken, the sites that serve the folder and who can open the files before and after, and moves nothing. One name taken refuses the whole move. A folder a site serves is refused until the call passes back the confirm value of the plan. The caller must be able to change every file in the folder and to write where it goes.",
                 "consumes": [
                     "application/json"
                 ],
@@ -45191,12 +45814,12 @@ const docTemplate = `{
                 "summary": "Move or rename a folder",
                 "parameters": [
                     {
-                        "description": "The folder and its destination",
+                        "description": "The folder and where it goes",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/resource.folderMoveRequest"
+                            "$ref": "#/definitions/foldermove.folderMoveRequest"
                         }
                     }
                 ],
@@ -45204,43 +45827,49 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/resource.FolderMove"
+                            "$ref": "#/definitions/foldermove.Answer"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/resource.errorResponse"
+                            "$ref": "#/definitions/foldermove.refusedMove"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/resource.errorResponse"
+                            "$ref": "#/definitions/foldermove.refusedMove"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/resource.errorResponse"
+                            "$ref": "#/definitions/foldermove.refusedMove"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/resource.errorResponse"
+                            "$ref": "#/definitions/foldermove.refusedMove"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/resource.errorResponse"
+                            "$ref": "#/definitions/foldermove.refusedMove"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/resource.errorResponse"
+                            "$ref": "#/definitions/foldermove.refusedMove"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/foldermove.refusedMove"
                         }
                     }
                 }
@@ -46084,7 +46713,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "file",
-                        "description": "Replacement file; the ceiling is resources.managed.max_upload_bytes (default 100 MB). It must be the last part of the multipart form: it is streamed to blob storage where the walk finds it",
+                        "description": "Replacement file; at most the upload limit set in Admin \u003e Settings \u003e Resources, else resources.managed.max_upload_bytes (default 1 GiB). It must be the last part of the multipart form: it is streamed to blob storage where the walk finds it",
                         "name": "file",
                         "in": "formData",
                         "required": true
@@ -46493,6 +47122,55 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/resources/{id}/site-addresses": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The address the file answers at on each site environment whose mounted folder holds it (#3568), for the environments the caller can open; others is true when one they cannot open serves it too, and it is not named. The file answers at the name it was given as well. For whoever can read the file.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Resources"
+                ],
+                "summary": "Where a file answers on sites",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Resource id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/servedat.Places"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -48011,20 +48689,6 @@ const docTemplate = `{
                     "description": "UserEmail is the account the key is issued against, absent on a service\nkey bound to nobody. A key listing is how an administrator sees whose a\nkey is, including one a person issued for themselves.",
                     "type": "string",
                     "example": "analyst@example.com"
-                }
-            }
-        },
-        "admin.changelogListResponse": {
-            "type": "object",
-            "properties": {
-                "entries": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/configstore.ChangelogEntry"
-                    }
-                },
-                "total": {
-                    "type": "integer"
                 }
             }
         },
@@ -50249,6 +50913,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "pagination_note": {
+                    "description": "WalkNote says why a walk that ended may not have read everything (#3566): a\ncursor_field no page had, or a field that looks like the way to the next\npage and was not followed. It names fields and never a value.",
+                    "type": "string"
+                },
                 "resolved_path": {
                     "description": "ResolvedPath is the concrete request path an operation_id call\nresolved to, after the catalog's base-path prefix and any\npath_params substitution. Populated only for operation_id\naddressing: in the method+path form the caller wrote the path\nitself and echoing it back says nothing.\n\nIt is here because the resolved path is the one input to the\nupstream request the caller never sees, so a misconfigured\ncatalog prefix surfaces only as a generic upstream 400 whose\ncause is invisible from the response (issue #1298). api_export\nalready reports it in its result message; this is the same\nsignal for the buffered path.",
                     "type": "string"
@@ -50292,6 +50960,10 @@ const docTemplate = `{
         "apigateway.PaginateInput": {
             "type": "object",
             "properties": {
+                "cursor_field": {
+                    "description": "CursorField is the response field the next page is read from, at the top\nlevel or as a dotted path (\"paging.next.after\"), when it is none of the\nnames Detect knows (#3566). It decides alone: a cursor in it is sent back\nas CursorParam, a URL in it is followed.",
+                    "type": "string"
+                },
                 "cursor_param": {
                     "description": "CursorParam is the parameter a body cursor (next_cursor,\nnextPageToken, ...) is sent back as. A cursor signal on a page that\nnames no CursorParam and no PageParam fails the walk.",
                     "type": "string"
@@ -50332,6 +51004,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "next_url": {
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note names a field that may be the way to the next page and is none of\nthe signals above, with the setting that follows it (#3566). It is the\nonly field set then.",
                     "type": "string"
                 },
                 "source": {
@@ -58800,6 +59476,20 @@ const docTemplate = `{
                 }
             }
         },
+        "changelogapi.List": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/configstore.ChangelogEntry"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "changesethttp.changesetList": {
             "type": "object",
             "properties": {
@@ -58881,7 +59571,7 @@ const docTemplate = `{
             "properties": {
                 "action": {
                     "type": "string",
-                    "example": "set"
+                    "example": "update"
                 },
                 "changed_at": {
                     "type": "string",
@@ -58891,13 +59581,27 @@ const docTemplate = `{
                     "type": "string",
                     "example": "admin@example.com"
                 },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "host",
+                        "password"
+                    ]
+                },
                 "id": {
                     "type": "integer",
                     "example": 1
                 },
                 "key": {
                     "type": "string",
-                    "example": "server.description"
+                    "example": "trino/acme-warehouse"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "connection"
                 },
                 "value": {
                     "type": "string"
@@ -61035,6 +61739,203 @@ const docTemplate = `{
                 }
             }
         },
+        "foldermove.Answer": {
+            "type": "object",
+            "properties": {
+                "confirm": {
+                    "description": "Confirm is what a move of a folder a site serves passes back.",
+                    "type": "string",
+                    "example": "5d41402abc4b2a76b9719d911017c592"
+                },
+                "conflict_count": {
+                    "type": "integer"
+                },
+                "conflicts": {
+                    "description": "Conflicts names up to 20 of the names already taken, and ConflictCount\nis all of them. One refuses the move.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/foldermove.Conflict"
+                    }
+                },
+                "dry_run": {
+                    "type": "boolean"
+                },
+                "files": {
+                    "type": "integer",
+                    "example": 340
+                },
+                "folders": {
+                    "description": "Folders is how many folders move, the named one and the empty ones\nincluded.",
+                    "type": "integer",
+                    "example": 12
+                },
+                "from": {
+                    "type": "string",
+                    "example": "drafts/brand-guide"
+                },
+                "moved": {
+                    "description": "Moved is each file moved; empty for a dry run.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/foldermove.Entry"
+                    }
+                },
+                "readers_after": {
+                    "type": "string",
+                    "example": "everyone in the marketing persona, and administrators"
+                },
+                "readers_now": {
+                    "description": "ReadersNow and ReadersAfter are who can open the files.",
+                    "type": "string",
+                    "example": "only you, and administrators"
+                },
+                "scope": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Scope"
+                        }
+                    ],
+                    "example": "user"
+                },
+                "scope_id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                },
+                "sites": {
+                    "description": "Sites serve files of the folder where it is, and stop serving them once\nit moves. SitesAfter serve the folder it goes into.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/foldermove.Sites"
+                        }
+                    ]
+                },
+                "sites_after": {
+                    "$ref": "#/definitions/foldermove.Sites"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 73400320
+                },
+                "to": {
+                    "type": "string",
+                    "example": "drafts/brand-guide"
+                },
+                "to_scope": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Scope"
+                        }
+                    ],
+                    "example": "persona"
+                },
+                "to_scope_id": {
+                    "type": "string",
+                    "example": "marketing"
+                }
+            }
+        },
+        "foldermove.Conflict": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Logo"
+                },
+                "uri": {
+                    "description": "URI is the address, and Name what holds it: a file's name, empty when\nthe caller cannot open it.",
+                    "type": "string",
+                    "example": "mcp://persona/marketing/drafts/brand-guide/logo.svg"
+                }
+            }
+        },
+        "foldermove.Entry": {
+            "type": "object",
+            "properties": {
+                "from_uri": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "uri": {
+                    "type": "string"
+                }
+            }
+        },
+        "foldermove.Sites": {
+            "type": "object",
+            "properties": {
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "others": {
+                    "type": "integer"
+                }
+            }
+        },
+        "foldermove.folderMoveRequest": {
+            "type": "object",
+            "properties": {
+                "confirm": {
+                    "description": "Confirm is the confirm value of the answer or the refusal that named the\nsites serving the folder.",
+                    "type": "string"
+                },
+                "dry_run": {
+                    "description": "DryRun answers what the move would do and moves nothing.",
+                    "type": "boolean"
+                },
+                "from": {
+                    "type": "string",
+                    "example": "drafts/brand-guide"
+                },
+                "scope": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Scope"
+                        }
+                    ],
+                    "example": "user"
+                },
+                "scope_id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "drafts/brand-guide"
+                },
+                "to_scope": {
+                    "description": "ToScope and ToScopeID are the library the folder moves to; omitted, it\nstays in its own.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Scope"
+                        }
+                    ],
+                    "example": "persona"
+                },
+                "to_scope_id": {
+                    "type": "string",
+                    "example": "marketing"
+                }
+            }
+        },
+        "foldermove.refusedMove": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "plan": {
+                    "$ref": "#/definitions/foldermove.Answer"
+                }
+            }
+        },
         "gateway.ConnectionStatus": {
             "type": "object",
             "properties": {
@@ -62385,6 +63286,34 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "target_urn": {
+                    "type": "string",
+                    "example": "mcp:dataset:(trino,warehouse,hive.sales.orders)"
+                },
+                "targets": {
+                    "description": "Targets are the places the changeset wrote when it wrote several (#3573),\nin the order written, and empty when TargetURN is the one it wrote.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/knowledge.ChangesetTarget"
+                    }
+                }
+            }
+        },
+        "knowledge.ChangesetTarget": {
+            "type": "object",
+            "properties": {
+                "change_type": {
+                    "type": "string",
+                    "example": "update_description"
+                },
+                "new_value": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "previous_value": {
+                    "type": "object",
+                    "additionalProperties": {}
                 },
                 "target_urn": {
                     "type": "string",
@@ -69728,6 +70657,54 @@ const docTemplate = `{
                 }
             }
         },
+        "projecthttp.ArchiveRequest": {
+            "type": "object",
+            "properties": {
+                "refs": {
+                    "description": "Refs is at most 200 work items of the project, by reference or id.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "WEB-42"
+                    ]
+                }
+            }
+        },
+        "projecthttp.ArchiveResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "description": "Items is the ones changed, as they now read.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "refused": {
+                    "description": "Refused is the ones left as they were, each with why.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projecthttp.RefusedItem"
+                    }
+                }
+            }
+        },
+        "projecthttp.ClosedBeforeRequest": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count is the number the GET of the same address answered.",
+                    "type": "integer",
+                    "example": 128
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                }
+            }
+        },
         "projecthttp.ConnectionList": {
             "type": "object",
             "properties": {
@@ -69961,6 +70938,19 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/project.Summary"
                     }
+                }
+            }
+        },
+        "projecthttp.RefusedItem": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "example": "WEB-42 is in To Do, which is still work in hand: close it or move it to Backlog, then archive it"
+                },
+                "ref": {
+                    "type": "string",
+                    "example": "WEB-42"
                 }
             }
         },
@@ -70696,41 +71686,6 @@ const docTemplate = `{
                 }
             }
         },
-        "resource.FolderMove": {
-            "type": "object",
-            "properties": {
-                "from": {
-                    "type": "string"
-                },
-                "moved": {
-                    "description": "Moved is one entry per resource rewritten, in listing order.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/resource.FolderMoveEntry"
-                    }
-                },
-                "to": {
-                    "type": "string"
-                }
-            }
-        },
-        "resource.FolderMoveEntry": {
-            "type": "object",
-            "properties": {
-                "from_uri": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "path": {
-                    "type": "string"
-                },
-                "uri": {
-                    "type": "string"
-                }
-            }
-        },
         "resource.Person": {
             "type": "object",
             "properties": {
@@ -71148,31 +72103,6 @@ const docTemplate = `{
                 }
             }
         },
-        "resource.folderMoveRequest": {
-            "type": "object",
-            "properties": {
-                "from": {
-                    "type": "string",
-                    "example": "data/media-manager"
-                },
-                "scope": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/resource.Scope"
-                        }
-                    ],
-                    "example": "user"
-                },
-                "scope_id": {
-                    "type": "string",
-                    "example": "550e8400-e29b-41d4-a716-446655440000"
-                },
-                "to": {
-                    "type": "string",
-                    "example": "data/shows"
-                }
-            }
-        },
         "resource.folderRequest": {
             "type": "object",
             "properties": {
@@ -71487,38 +72417,6 @@ const docTemplate = `{
                 }
             }
         },
-        "resourcedownload.ResourceSettings": {
-            "type": "object",
-            "properties": {
-                "zip_max_bytes": {
-                    "description": "ZipMaxBytes is the largest a zip may be, in bytes: the files of a\nfolder's download link added up. 0 is the default, 10 GiB.",
-                    "type": "integer",
-                    "example": 10737418240
-                }
-            }
-        },
-        "resourcedownload.SettingsResponse": {
-            "type": "object",
-            "properties": {
-                "default_zip_max_bytes": {
-                    "description": "DefaultZipMaxBytes is the limit in force when zip_max_bytes is 0.",
-                    "type": "integer",
-                    "example": 10737418240
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "updated_by": {
-                    "type": "string",
-                    "example": "admin@example.com"
-                },
-                "zip_max_bytes": {
-                    "description": "ZipMaxBytes is the largest a zip may be, in bytes: the files of a\nfolder's download link added up. 0 is the default, 10 GiB.",
-                    "type": "integer",
-                    "example": 10737418240
-                }
-            }
-        },
         "resourceindex.PolicyCounts": {
             "type": "object",
             "properties": {
@@ -71541,6 +72439,130 @@ const docTemplate = `{
                 },
                 "none": {
                     "type": "integer"
+                }
+            }
+        },
+        "resourcelimits.Limit": {
+            "type": "object",
+            "properties": {
+                "config_key": {
+                    "description": "ConfigKey is the configuration file's key, empty where it has none.",
+                    "type": "string",
+                    "example": "resources.managed.max_upload_bytes"
+                },
+                "max": {
+                    "type": "integer",
+                    "example": 53687091200
+                },
+                "min": {
+                    "description": "Min and Max are the range a saved value may be in.",
+                    "type": "integer",
+                    "example": 1048576
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "settings",
+                        "config",
+                        "default"
+                    ],
+                    "example": "config"
+                },
+                "unset_source": {
+                    "type": "string",
+                    "enum": [
+                        "config",
+                        "default"
+                    ],
+                    "example": "config"
+                },
+                "unset_value": {
+                    "description": "UnsetValue and UnsetSource are what applies once the saved value is\ncleared.",
+                    "type": "integer",
+                    "example": 209715200
+                },
+                "value": {
+                    "description": "Value is the limit in force, and Source where it comes from: settings,\nconfig (the configuration file) or default.",
+                    "type": "integer",
+                    "example": 209715200
+                }
+            }
+        },
+        "resourcelimits.Response": {
+            "type": "object",
+            "properties": {
+                "default_zip_max_bytes": {
+                    "description": "DefaultZipMaxBytes is the limit in force when zip_max_bytes is 0.",
+                    "type": "integer",
+                    "example": 10737418240
+                },
+                "extract_max_member_bytes": {
+                    "description": "ExtractMaxMemberBytes is the largest one extracted file may be, in bytes.",
+                    "type": "integer",
+                    "example": 2147483648
+                },
+                "extract_max_members": {
+                    "description": "ExtractMaxMembers is how many files an archive may hold to be extracted.",
+                    "type": "integer",
+                    "example": 100000
+                },
+                "extract_max_total_bytes": {
+                    "description": "ExtractMaxTotalBytes is the most the extracted files may add up to, in\nbytes.",
+                    "type": "integer",
+                    "example": 4294967296
+                },
+                "limits": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/resourcelimits.Limit"
+                    }
+                },
+                "max_upload_bytes": {
+                    "description": "MaxUploadBytes is the largest file an upload, an upload link, a form or\nan export may store, in bytes.",
+                    "type": "integer",
+                    "example": 1073741824
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "zip_max_bytes": {
+                    "description": "ZipMaxBytes is the largest a zip may be, in bytes: the files of a\nfolder's download link added up.",
+                    "type": "integer",
+                    "example": 10737418240
+                }
+            }
+        },
+        "resourcelimits.Settings": {
+            "type": "object",
+            "properties": {
+                "extract_max_member_bytes": {
+                    "description": "ExtractMaxMemberBytes is the largest one extracted file may be, in bytes.",
+                    "type": "integer",
+                    "example": 2147483648
+                },
+                "extract_max_members": {
+                    "description": "ExtractMaxMembers is how many files an archive may hold to be extracted.",
+                    "type": "integer",
+                    "example": 100000
+                },
+                "extract_max_total_bytes": {
+                    "description": "ExtractMaxTotalBytes is the most the extracted files may add up to, in\nbytes.",
+                    "type": "integer",
+                    "example": 4294967296
+                },
+                "max_upload_bytes": {
+                    "description": "MaxUploadBytes is the largest file an upload, an upload link, a form or\nan export may store, in bytes.",
+                    "type": "integer",
+                    "example": 1073741824
+                },
+                "zip_max_bytes": {
+                    "description": "ZipMaxBytes is the largest a zip may be, in bytes: the files of a\nfolder's download link added up.",
+                    "type": "integer",
+                    "example": 10737418240
                 }
             }
         },
@@ -75351,6 +76373,39 @@ const docTemplate = `{
                 }
             }
         },
+        "servedat.Place": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "example": "https://harbor.pages.example.com/media/team-photos/lobby-front.png"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "site": {
+                    "type": "string",
+                    "example": "harbor"
+                }
+            }
+        },
+        "servedat.Places": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/servedat.Place"
+                    }
+                },
+                "others": {
+                    "description": "Others is true when a site or an environment the reader cannot open\nserves the file too. It is never named.",
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
         "sessionview.AssetRef": {
             "type": "object",
             "properties": {
@@ -76707,7 +77762,7 @@ const docTemplate = `{
                     "example": "/media/"
                 },
                 "scope": {
-                    "description": "Scope and ScopeID name the resource library: global, persona with the\npersona's name, or user with the person's subject.",
+                    "description": "Scope and ScopeID name the resource library: global, persona with the\npersona's name, project with the project's id, or user with the\nperson's subject.",
                     "type": "string",
                     "example": "global"
                 },
@@ -77715,6 +78770,192 @@ const docTemplate = `{
                 },
                 "next_check_at": {
                     "type": "string"
+                }
+            }
+        },
+        "sitecompare.Comparison": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "$ref": "#/definitions/sitecompare.Counts"
+                },
+                "from": {
+                    "$ref": "#/definitions/sitecompare.End"
+                },
+                "left_out": {
+                    "description": "LeftOut says what was not compared, \"\" for nothing.",
+                    "type": "string"
+                },
+                "next_offset": {
+                    "description": "NextOffset continues the list, 0 at its end.",
+                    "type": "integer",
+                    "example": 25
+                },
+                "pages": {
+                    "description": "Pages is one page of the paths asked for, Total how many there are.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitecompare.Page"
+                    }
+                },
+                "redirects_added": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Redirect"
+                    }
+                },
+                "redirects_removed": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Redirect"
+                    }
+                },
+                "to": {
+                    "$ref": "#/definitions/sitecompare.End"
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 4
+                }
+            }
+        },
+        "sitecompare.Counts": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "different": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "identical": {
+                    "type": "integer",
+                    "example": 96
+                },
+                "removed": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "whitespace": {
+                    "type": "integer",
+                    "example": 412
+                }
+            }
+        },
+        "sitecompare.End": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "dev"
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "site": {
+                    "type": "string",
+                    "example": "harbor"
+                }
+            }
+        },
+        "sitecompare.Excerpt": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitecompare.Line"
+                    }
+                },
+                "to": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitecompare.Line"
+                    }
+                }
+            }
+        },
+        "sitecompare.Line": {
+            "type": "object",
+            "properties": {
+                "line": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "text": {
+                    "type": "string",
+                    "example": "\u003cfooter\u003eOpen every day\u003c/footer\u003e"
+                }
+            }
+        },
+        "sitecompare.Page": {
+            "type": "object",
+            "properties": {
+                "change": {
+                    "type": "string",
+                    "enum": [
+                        "different",
+                        "added",
+                        "removed",
+                        "whitespace"
+                    ],
+                    "example": "different"
+                },
+                "excerpt": {
+                    "description": "Excerpt is the first differing lines of a different text file.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sitecompare.Excerpt"
+                        }
+                    ]
+                },
+                "note": {
+                    "description": "Note says why a different file has no lines.",
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "about/index.html"
+                }
+            }
+        },
+        "sitecompare.PageDiff": {
+            "type": "object",
+            "properties": {
+                "change": {
+                    "type": "string",
+                    "enum": [
+                        "identical",
+                        "different",
+                        "added",
+                        "removed",
+                        "whitespace"
+                    ],
+                    "example": "different"
+                },
+                "diff": {
+                    "description": "Diff is a unified diff, \"\" for a file that is no text or is too large.",
+                    "type": "string"
+                },
+                "from": {
+                    "$ref": "#/definitions/sitecompare.End"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "about/index.html"
+                },
+                "to": {
+                    "$ref": "#/definitions/sitecompare.End"
+                },
+                "truncated": {
+                    "type": "boolean",
+                    "example": false
                 }
             }
         },
@@ -84371,9 +85612,56 @@ const docTemplate = `{
                 }
             }
         },
+        "workarchive.Clearing": {
+            "type": "object",
+            "properties": {
+                "archived": {
+                    "type": "boolean"
+                },
+                "closed_before": {
+                    "description": "ClosedBefore is the date, YYYY-MM-DD: an item closed on it stays.",
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "count": {
+                    "description": "Count is how many there are, or how many were archived.",
+                    "type": "integer",
+                    "example": 128
+                }
+            }
+        },
+        "workitem.ArchivePage": {
+            "type": "object",
+            "properties": {
+                "can_archive": {
+                    "description": "CanArchive is whether the reader restores items here: Lead.",
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workitem.Item"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total is how many archived items the filters keep.",
+                    "type": "integer"
+                }
+            }
+        },
         "workitem.Board": {
             "type": "object",
             "properties": {
+                "can_archive": {
+                    "description": "CanArchive is whether the reader archives work items here: Lead.",
+                    "type": "boolean"
+                },
                 "can_write": {
                     "description": "CanWrite is whether the reader changes work here: Member or Lead.",
                     "type": "boolean"
@@ -84462,9 +85750,6 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "closed_lately": {
-                    "type": "integer"
-                },
-                "doing": {
                     "type": "integer"
                 },
                 "late": {
@@ -84576,6 +85861,14 @@ const docTemplate = `{
         "workitem.Item": {
             "type": "object",
             "properties": {
+                "archived_at": {
+                    "description": "ArchivedAt and ArchivedBy are when the item was archived and by whom;\nboth are left out of an item that is not. It keeps its state.",
+                    "type": "string"
+                },
+                "archived_by": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
                 "assignee": {
                     "type": "string",
                     "example": "sam@example.com"
@@ -84657,7 +85950,7 @@ const docTemplate = `{
                 },
                 "state": {
                     "type": "string",
-                    "example": "doing"
+                    "example": "todo"
                 },
                 "state_at": {
                     "type": "string"
@@ -84723,6 +86016,10 @@ const docTemplate = `{
         "workitem.Ref": {
             "type": "object",
             "properties": {
+                "archived": {
+                    "description": "Archived marks an item in the archive.",
+                    "type": "boolean"
+                },
                 "due": {
                     "type": "string"
                 },

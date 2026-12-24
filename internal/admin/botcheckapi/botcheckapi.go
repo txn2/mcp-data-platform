@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
 	"github.com/txn2/mcp-data-platform/internal/botcheck"
@@ -191,7 +192,7 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/bot-checks/{name} [delete]
 func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
-	err := h.cfg.Checks.Delete(r.Context(), r.PathValue("name"))
+	err := h.cfg.Checks.Delete(configlog.WithAuthor(r.Context(), h.cfg.Author(r)), r.PathValue("name"))
 	if inUse, ok := errors.AsType[*botcheck.InUseError](err); ok {
 		httpjson.WriteError(w, http.StatusConflict, inUse.Error())
 		return

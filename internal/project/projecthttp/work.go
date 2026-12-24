@@ -20,6 +20,7 @@ func (a *API) registerWork(route func(string, http.HandlerFunc)) {
 	route("POST "+base+"/{id}/work", a.createItem)
 	route("GET "+base+"/{id}/work/{ref}", a.readWork)
 	route("PATCH "+base+"/{id}/work/{ref}", a.changeWork)
+	a.registerArchive(route)
 	route("GET "+base+"/{id}/epics", a.listEpics)
 	route("POST "+base+"/{id}/epics", a.createEpic)
 	route("GET "+base+"/{id}/standing", a.standing)
@@ -79,12 +80,12 @@ func itemFilter(r *http.Request) workitem.ItemFilter {
 // board handles GET /api/v1/portal/projects/{id}/work.
 //
 // @Summary      A project's work board
-// @Description  The project's work items, each with its state, assignee, due date, epic and rank (its place in its column, lowest first), and its epics with how their work stands (#3259). Closed items are those closed in the last 14 days unless closed=all; closed_hidden counts the older closed items the filters would show, and hidden the items the filters leave out. Read again every poll_seconds while the board is open. can_write is whether the caller changes work here (Member or Lead); a Viewer reads.
+// @Description  The project's work items, each with its state, assignee, due date, epic and rank (its place in its column, lowest first), and its epics with how their work stands (#3259). Closed items are those closed in the last 14 days unless closed=all; closed_hidden counts the older closed items the filters would show, and hidden the items the filters leave out. Read again every poll_seconds while the board is open. can_write is whether the caller changes work here (Member or Lead); a Viewer reads. can_archive is whether they archive it (Lead). Archived items are left out: GET .../work-archive lists them (#3575).
 // @Tags         Projects
 // @Produce      json
 // @Param        id        path   string    true   "Project id"
 // @Param        epic      query  string    false  "Only this epic's items, by reference or id"
-// @Param        state     query  []string  false  "Only items in these states"  Enums(backlog, todo, doing, blocked, closed)
+// @Param        state     query  []string  false  "Only items in these states"  Enums(backlog, todo, blocked, closed)
 // @Param        assignee  query  string    false  "Only this person's items, by email; me for the caller's, none for unassigned"
 // @Param        late      query  boolean   false  "Only open items past their due date"
 // @Param        q         query  string    false  "Only items whose title, text or discussion holds this, or the item it names by reference"
@@ -154,7 +155,7 @@ type WorkView struct {
 // readWork handles GET /api/v1/portal/projects/{id}/work/{ref}.
 //
 // @Summary      An epic or a work item
-// @Description  The epic or work item ref names in the project, by reference (WEB-42) or id, with its text (#3259). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.
+// @Description  The epic or work item ref names in the project, by reference (WEB-42) or id, with its text (#3259). An archived work item answers with archived_at and archived_by (#3575). Its discussion is the knowledge page thread of its id. One in a project the caller does not open answers as one that does not exist.
 // @Tags         Projects
 // @Produce      json
 // @Param        id   path  string  true  "Project id"
@@ -223,7 +224,7 @@ type WorkPatch struct {
 // changeWork handles PATCH /api/v1/portal/projects/{id}/work/{ref}.
 //
 // @Summary      Change an epic or a work item
-// @Description  Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. Each change of state, assignee, owner, due date or epic is in the project's Timeline.
+// @Description  Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. Each change of state, assignee, owner, due date or epic is in the project's Timeline. An archived work item is refused until a Lead restores it (#3575).
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -386,7 +387,7 @@ func (a *API) setKey(w http.ResponseWriter, r *http.Request) {
 // myWork handles GET /api/v1/portal/my-work.
 //
 // @Summary      My work
-// @Description  The work assigned to the caller across every project they open now (#3261): Late, Doing, Blocked, Todo, Backlog and Closed lately (the last 14 days), with the open count and how much is late.
+// @Description  The work assigned to the caller across every project they open now (#3261), under the first of Late, Due this week, Blocked, To Do and Backlog that fits, with the open count and how much is late.
 // @Tags         Projects
 // @Produce      json
 // @Success      200  {object}  workitem.MyWork

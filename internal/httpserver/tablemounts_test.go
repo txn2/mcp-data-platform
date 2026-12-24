@@ -256,16 +256,6 @@ func TestRegistrationMaxBytes(t *testing.T) {
 		"a nil config cannot make a registration read by zero")
 }
 
-// convertMaxBytes bounds a conversion's CSV read by the upload ceiling
-// (#3147, decision 6), the upload default when none is set.
-func TestConvertMaxBytes(t *testing.T) {
-	cfg := &platform.Config{}
-	assert.EqualValues(t, resource.MaxUploadBytes, convertMaxBytes(cfg))
-	assert.EqualValues(t, resource.MaxUploadBytes, convertMaxBytes(nil))
-	cfg.Resources.Managed.MaxUploadBytes = 262144000
-	assert.EqualValues(t, 262144000, convertMaxBytes(cfg))
-}
-
 // TestTableAdminConfig: the listing is always offered; the reconcile only
 // when the query engine can list a schema, and only with a store to read.
 func TestTableAdminConfig(t *testing.T) {

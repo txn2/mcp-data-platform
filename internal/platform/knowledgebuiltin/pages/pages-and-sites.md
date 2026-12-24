@@ -407,10 +407,27 @@ what read the file you changed, and `dry_run` reports the output paths it would 
 change and remove (`outputs`, with the total in `outputs_changed`) and any
 template error without writing anything. To read a generated page, pass
 `rendered=true` to `get_content`, `outline`, `locate` or `stats`, which reads every
-page of the release, the ones made from a content collection included; it is read-only, and
+page of the release, the ones made from a content collection included; `diff` with it is
+one page's change between two releases as they serve it. It is read-only, and
 you edit its source. Everyone who manages the site reads source;
 someone with view reads what is served. Source is never served, because the site is
 served from the rendered output alone.
+
+**After changing a layout or an include, compare what is served.** `compare` lists which
+pages came out different, with the first differing lines of each side, which differ in
+whitespace alone, and how many are identical, so a footer that vanished from one page is
+seen without reading every page:
+
+```
+manage_site command=compare site=marketing
+manage_site command=compare site=marketing from=prod to=dev change=different
+manage_site command=compare site=marketing from=prod to=marketing-redesign/dev path_pattern=blog/**/*.html
+```
+
+`to` is dev and `from` the release dev's was made from when left out; each takes a release
+number, an environment, or a branch's as `<branch>/dev`. Pages made from content records
+are compared between two environments only. Run it before asking a person to promote, and
+tell them what it found.
 
 A template error refuses the release, names every file and line that failed, and the
 environment does not move. A render is a function of the source tree alone, with no

@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workref"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
@@ -68,7 +69,7 @@ func (s *Service) locate(ctx context.Context, r *reader, ref, in string) (*found
 	if ref == "" {
 		return nil, refused("name the epic or work item, as WEB-42 or by its id")
 	}
-	key, n, isRef := splitRef(ref)
+	key, n, isRef := workref.Split(ref)
 	if len(r.ids) == 0 || (in != "" && !r.opens(in)) {
 		return nil, &NotFoundError{Ref: ref}
 	}
@@ -100,7 +101,7 @@ func (s *Service) locate(ctx context.Context, r *reader, ref, in string) (*found
 func (s *Service) matching(ctx context.Context, ref string, st *stmt) ([]found, []Match, error) {
 	rows, err := s.DB.QueryContext(ctx, matchingSQL(st), st.args...)
 	if err != nil {
-		return nil, nil, fmt.Errorf("find %s: %w", quoted(ref), err)
+		return nil, nil, fmt.Errorf("find %s: %w", workref.Quoted(ref), err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []found
@@ -113,7 +114,7 @@ func (s *Service) matching(ctx context.Context, ref string, st *stmt) ([]found, 
 		if err := rows.Scan(&f.id, &f.kind, &f.project, &m.ProjectName, &k, &num, &m.Title); err != nil {
 			return nil, nil, fmt.Errorf("find work: %w", err)
 		}
-		m.ID, m.Project, m.Reference = f.id, f.project, Reference(k, num)
+		m.ID, m.Project, m.Reference = f.id, f.project, workref.New(k, num)
 		out, matches = append(out, f), append(matches, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -133,7 +134,7 @@ func (s *Service) epicAt(ctx context.Context, r *reader, n refIn, wrongKind stri
 		return nil, err
 	}
 	if f.kind != KindEpic {
-		return nil, refused(quoted(n.ref) + wrongKind)
+		return nil, refused(workref.Quoted(n.ref) + wrongKind)
 	}
 	return s.epic(ctx, r, f.id, body)
 }
@@ -288,15 +289,31 @@ func (s *Service) List(ctx context.Context, actor project.Actor, f ItemFilter) (
 	if err != nil {
 		return nil, err
 	}
-	if f.Epic != "" {
-		e, err := s.locate(ctx, r, f.Epic, "")
-		if err != nil {
-			return nil, err
-		}
-		f.Epic = e.id
+	if f, err = s.listFilter(ctx, r, f, ""); err != nil {
+		return nil, err
 	}
-	f.Assignee = me(actor, f.Assignee)
 	return s.items(ctx, r, f)
+}
+
+// listFilter is f with its states checked, its epic resolved among the
+// projects r opens, within one when in names it, and "me" read as the reader.
+func (s *Service) listFilter(ctx context.Context, r *reader, f ItemFilter, in string) (ItemFilter, error) {
+	if err := checkStates(f.States); err != nil {
+		return f, err
+	}
+	f.Assignee = me(r.actor, f.Assignee)
+	if in != "" {
+		f.Projects = []string{in}
+	}
+	if f.Epic == "" {
+		return f, nil
+	}
+	e, err := s.locate(ctx, r, f.Epic, in)
+	if err != nil {
+		return f, err
+	}
+	f.Epic = e.id
+	return f, nil
 }
 
 // me reads "me" as the caller's address.
@@ -312,9 +329,11 @@ type Board struct {
 	Project string `json:"project"`
 	Key     string `json:"key" example:"WEB"`
 	// CanWrite is whether the reader changes work here: Member or Lead.
-	CanWrite bool   `json:"can_write"`
-	Epics    []Epic `json:"epics"`
-	Items    []Item `json:"items"`
+	CanWrite bool `json:"can_write"`
+	// CanArchive is whether the reader archives work items here: Lead.
+	CanArchive bool   `json:"can_archive"`
+	Epics      []Epic `json:"epics"`
+	Items      []Item `json:"items"`
 	// PollSeconds is how often the board reads again.
 	PollSeconds int `json:"poll_seconds" example:"15"`
 	// ClosedHidden is how many items the filters would show that closed
@@ -335,7 +354,7 @@ func (s *Service) BoardOf(ctx context.Context, actor project.Actor, projectID st
 	if err != nil {
 		return nil, err
 	}
-	if f, err = s.boardFilter(ctx, r, actor, projectID, f); err != nil {
+	if f, err = s.boardFilter(ctx, r, projectID, f); err != nil {
 		return nil, err
 	}
 	items, err := s.items(ctx, r, f)
@@ -343,7 +362,7 @@ func (s *Service) BoardOf(ctx context.Context, actor project.Actor, projectID st
 		return nil, err
 	}
 	s.markOffTeam(ctx, items)
-	b := &Board{Project: projectID, CanWrite: r.writes(projectID), Items: items, PollSeconds: PollSeconds}
+	b := &Board{Project: projectID, CanWrite: r.writes(projectID), CanArchive: r.leads(projectID), Items: items, PollSeconds: PollSeconds}
 	if err := s.hiddenOf(ctx, r, f, b); err != nil {
 		return nil, err
 	}
@@ -358,22 +377,14 @@ func (s *Service) BoardOf(ctx context.Context, actor project.Actor, projectID st
 
 // boardFilter is f for one project's board: its epic resolved and, unless
 // every closed item is asked for, only those closed lately.
-func (s *Service) boardFilter(ctx context.Context, r *reader, actor project.Actor, projectID string, f ItemFilter) (ItemFilter, error) {
+func (s *Service) boardFilter(ctx context.Context, r *reader, projectID string, f ItemFilter) (ItemFilter, error) {
 	if !r.opens(projectID) {
 		return f, project.ErrNotFound
 	}
-	f.Projects, f.Assignee = []string{projectID}, me(actor, f.Assignee)
 	if f.ClosedSince.IsZero() && !f.AllClosed {
 		f.ClosedSince = s.now().Add(-LatelyDays * 24 * time.Hour)
 	}
-	if f.Epic != "" {
-		e, err := s.locate(ctx, r, f.Epic, projectID)
-		if err != nil {
-			return f, err
-		}
-		f.Epic = e.id
-	}
-	return f, nil
+	return s.listFilter(ctx, r, f, projectID)
 }
 
 // hiddenOf counts what the board leaves out: the items the filters leave out

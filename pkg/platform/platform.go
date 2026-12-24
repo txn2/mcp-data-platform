@@ -71,6 +71,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/reflexivecapture"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceaudit"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcelayer"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcelimits"
 	"github.com/txn2/mcp-data-platform/internal/platform/routepolicy"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer"
@@ -1923,7 +1924,7 @@ func (p *Platform) initManagedResources() error {
 	p.portalStore.BindResourceWrites(portalstore.ResourceWriteDeps{
 		Store: handle.Store(), Blobs: handle.S3Client(), URIScheme: handle.URIScheme(),
 		Bucket: p.config.Resources.Managed.S3Bucket, MaxVersions: p.config.Resources.Managed.MaxVersions,
-		MaxUploadBytes: p.config.Resources.Managed.MaxUploadBytes, Extract: p.config.Resources.Managed.Extract,
+		Limits:     resourcelimits.New(p.db, p.config.Resources.Managed.Limits()),
 		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
 		Attachments: prompt.AsAttachmentStore(p.PromptStore()), Moves: rec, Deletes: rec,
 		IndexPolicy: p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),

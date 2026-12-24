@@ -16,7 +16,7 @@ type (
 )
 
 // detectPagination reports a response's pagination signal, nil when it
-// carries none.
+// carries none. A field that may be one is named in its note.
 func detectPagination(headers map[string][]string, body any) *PaginationInfo {
-	return pagewalk.Detect(headers, body)
+	return pagewalk.DetectOrNote(headers, body)
 }

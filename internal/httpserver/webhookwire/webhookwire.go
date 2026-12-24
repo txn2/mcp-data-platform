@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/instanceheader"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelimitwire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
@@ -203,6 +204,7 @@ func buildFrom(p platformSource, address string, exec whtable.Executor) (*Webhoo
 			handOver: func(ctx context.Context, from, to string) error {
 				return resourcewrite.HandOverAddresses(ctx, p.DB(), from, to)
 			},
+			limit: resourcelimitwire.Of(p).MaxUploadBytes,
 			content: func(ctx context.Context, res *resource.Resource) ([]byte, error) {
 				return objs.GetObject(ctx, cfg.Resources.Managed.S3Bucket, res.S3Key)
 			},

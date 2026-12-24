@@ -32,8 +32,61 @@ func withPageEdits(base json.RawMessage) json.RawMessage {
 	}
 	schema.Properties["page"], _ = json.Marshal(page) // decoded from JSON above
 	schema.Properties["changes"] = withChangeEdits(schema.Properties["changes"], shared["edits"])
+	schema.Properties["targets"] = targetsSchema(schema.Properties["changes"], schema.Properties["page"])
 	merged, _ := json.Marshal(schema)
 	return merged
+}
+
+// targetsNote is what a list of targets is (#3573).
+const targetsNote = "Several places written by one apply, in place of entity_urn with changes and of page: at most 20, each " +
+	"either entity_urn with its changes or a page, with the same fields as the parameters of those names. All are checked, then " +
+	"written together or not at all, and a refusal names each target at fault. Send it once to be shown what changes in every " +
+	"target, then again with confirm: true and the confirmation it answered. insight_ids belongs to the whole list. One changeset " +
+	"records it, and one rollback restores all of it. A page may cite another page of the list by its slug in references. " +
+	"Not in a list: agent instructions, add_prompt, and a glossary term the catalog does not hold yet."
+
+// targetsSchema is the list of places, each built from the parameters one
+// place takes, whose descriptions are not repeated.
+func targetsSchema(changes, page json.RawMessage) json.RawMessage {
+	const kind = "type"
+	out, _ := json.Marshal(map[string]any{
+		kind:          "array",
+		"description": targetsNote,
+		"items": map[string]any{
+			kind:                   "object",
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"entity_urn": map[string]any{kind: "string"},
+				"changes":    withoutNotes(changes),
+				"page":       withoutNotes(page),
+			},
+		},
+	})
+	return out
+}
+
+// withoutNotes is a schema with every description of a field left out.
+func withoutNotes(raw json.RawMessage) any {
+	var schema any
+	_ = json.Unmarshal(raw, &schema) // built above from JSON
+	return dropNotes(schema)
+}
+
+func dropNotes(v any) any {
+	switch node := v.(type) {
+	case map[string]any:
+		if _, isText := node["description"].(string); isText {
+			delete(node, "description")
+		}
+		for k, child := range node {
+			node[k] = dropNotes(child)
+		}
+	case []any:
+		for i, child := range node {
+			node[i] = dropNotes(child)
+		}
+	}
+	return v
 }
 
 // changeEditsNote is what an edit list means on a change (#2984).
@@ -86,7 +139,7 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
     },
     "entity_urn": {
       "type": "string",
-      "description": "The catalog entity (required for review, synthesize, apply, list_changesets; optional for rollback to check the changeset belongs to this entity): mcp:dataset:(kind,connection,path), mcp:column:(kind,connection,path,column), mcp:glossary_term:<id>, mcp:glossary_node:<id>, mcp:domain:<id>, mcp:data_product:<id> or mcp:tag:<name>."
+      "description": "The catalog entity (required for review, synthesize, apply, list_changesets; optional for rollback to check the changeset belongs to this entity): mcp:dataset:(kind,connection,path), mcp:column:(kind,connection,path,column), mcp:glossary_term:<id>, mcp:glossary_node:<id>, mcp:domain:<id>, mcp:data_product:<id> or mcp:tag:<name>. list_changesets also takes a knowledge page (mcp:knowledge_page:<id or slug>), and returns a changeset of several targets for each of them."
     },
     "changeset_id": {
       "type": "string",
@@ -140,6 +193,10 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
     "confirm": {
       "type": "boolean",
       "description": "Set to true to confirm the apply or rollback action when confirmation is required"
+    },
+    "confirmation": {
+      "type": "string",
+      "description": "With targets and confirm: true, the confirmation the same list answered when it was shown. It holds for exactly that list; another list, or a target written since, is shown again."
     },
     "review_notes": {
       "type": "string",

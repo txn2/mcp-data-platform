@@ -284,6 +284,9 @@ func nextPage(addr Address, p PaginateInput, sig *PaginationInfo, pageNo int) (*
 	case sig != nil && sig.NextURL != "":
 		return sig, addr.FollowURL(sig.NextURL)
 	case sig != nil && sig.NextCursor != "" && p.CursorParam != "":
+		if addr.Param(p.CursorParam) == sig.NextCursor {
+			return nil, errCursorRepeats
+		}
 		return sig, addr.SetParam(p.CursorParam, sig.cursor())
 	case p.PageParam != "":
 		return advancePageParam(addr, p)

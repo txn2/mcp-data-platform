@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -21,9 +22,7 @@ const kItem = "item"
 const pathSep = "/"
 
 // folderScopes are the libraries a resource folder's plain path may be in.
-var folderScopes = []string{ // a fixed list
-	string(resource.ScopeGlobal), string(resource.ScopePersona), string(resource.ScopeUser), string(resource.ScopeProject),
-}
+var folderScopes = libscope.All()
 
 // linkCommand links or unlinks one item, or with items many.
 func linkCommand(ctx context.Context, s *project.Service, a project.Actor, in Input, unlink bool) (any, error) {

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 )
 
 // PostgresStore implements SettingsStore backed by the
@@ -73,17 +75,7 @@ func (s *PostgresStore) Set(ctx context.Context, in Settings, author string) err
 	in.UpdatedBy = ""
 	in.UpdatedAt = time.Time{}
 
-	raw, err := json.Marshal(in) // #nosec G117 -- Password is ciphertext here: encryptedPassword ran above
-	if err != nil {
-		return fmt.Errorf("encoding smtp settings: %w", err)
-	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO platform_settings (section, value, updated_by)
-		 VALUES ($1, $2, $3)
-		 ON CONFLICT (section) DO UPDATE SET
-		   value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-		SettingsSection, raw, author)
-	if err != nil {
+	if err := configlog.SaveSection(ctx, s.db, SettingsSection, in, author); err != nil {
 		return fmt.Errorf("storing smtp settings: %w", err)
 	}
 	return nil

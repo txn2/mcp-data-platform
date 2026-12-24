@@ -34,3 +34,32 @@ func countMountingQuery() string {
 		 AND ` + grantsource.UnderSQL("r.path", "sm.folder") + `
 		WHERE r.id = $1 LIMIT $2) mounting`
 }
+
+// SitesMounting is the ids of the sites that mount a folder of a library, a
+// folder in it or one holding it (#3570): each serves files of it now.
+func (s *postgresStore) SitesMounting(ctx context.Context, lib ScopeFilter, path string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, sitesMountingQuery(), string(lib.Scope), lib.ScopeID, path)
+	if err != nil {
+		return nil, fmt.Errorf("reading the sites serving a folder: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("reading the sites serving a folder: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the sites serving a folder: %w", err)
+	}
+	return ids, nil
+}
+
+// sitesMountingQuery reads the sites serving any of folder $3 of library $1, $2.
+func sitesMountingQuery() string {
+	// #nosec G202 -- the predicate is the fixed segment rule; values are bound.
+	return `SELECT DISTINCT site_id FROM site_mounted_folders WHERE scope = $1 AND scope_id = $2
+		AND (` + grantsource.UnderSQL("folder", "$3::text") + ` OR ` + grantsource.UnderSQL("$3::text", "folder") + `) ORDER BY site_id`
+}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
 )
 
@@ -119,7 +120,8 @@ func (s *PostgresConnectionStore) Get(ctx context.Context, kind, name string) (*
 	return &inst, nil
 }
 
-// Set creates or updates a connection instance.
+// Set creates or updates a connection instance and records it in the Change
+// Log by the names of the fields it changed (#3563).
 // Sensitive config fields are encrypted before storage.
 func (s *PostgresConnectionStore) Set(ctx context.Context, inst ConnectionInstance) error {
 	configToStore, err := s.encryptor.EncryptSensitiveFields(inst.Config)
@@ -131,14 +133,15 @@ func (s *PostgresConnectionStore) Set(ctx context.Context, inst ConnectionInstan
 		return fmt.Errorf("marshaling connection config: %w", err)
 	}
 
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO connection_instances (kind, name, config, description, created_by, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6)
-		 ON CONFLICT (kind, name) DO UPDATE
-		 SET config = $3, description = $4, created_by = $5, updated_at = $6`,
-		inst.Kind, inst.Name, configBytes, inst.Description, inst.CreatedBy, inst.UpdatedAt,
-	)
-	if err != nil {
+	// One that is not there, or whose secrets no longer open, is all new.
+	was := map[string]any{}
+	if stored, err := s.Get(ctx, inst.Kind, inst.Name); err == nil {
+		was = configlog.WithDescription(stored.Config, stored.Description)
+	}
+	changed := configlog.ConnectionFields(inst.Kind, was, configlog.WithDescription(inst.Config, inst.Description))
+	if err := configlog.SaveConnection(ctx, s.db, configlog.Connection{
+		Kind: inst.Kind, Name: inst.Name, Config: configBytes, Description: inst.Description, By: inst.CreatedBy, At: inst.UpdatedAt,
+	}, changed); err != nil {
 		return fmt.Errorf("upserting connection instance: %w", err)
 	}
 	return nil
@@ -149,10 +152,7 @@ func (*PostgresConnectionStore) Persistent() bool { return true }
 
 // Delete removes a connection instance by kind and name.
 func (s *PostgresConnectionStore) Delete(ctx context.Context, kind, name string) error {
-	result, err := s.db.ExecContext(ctx,
-		`DELETE FROM connection_instances WHERE kind = $1 AND name = $2`,
-		kind, name,
-	)
+	result, err := configlog.DeleteConnection(ctx, s.db, kind, name)
 	if err != nil {
 		return fmt.Errorf("deleting connection instance: %w", err)
 	}

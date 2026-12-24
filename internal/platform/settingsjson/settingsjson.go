@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 )
 
 // ErrNotFound is returned by Get when the section has never been written.
@@ -57,16 +59,7 @@ func (s *Section[T]) Get(ctx context.Context) (Stored[T], error) {
 
 // Set upserts the value, recording author as its writer.
 func (s *Section[T]) Set(ctx context.Context, v T, author string) error {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Errorf("encoding settings %s: %w", s.name, err)
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO platform_settings (section, value, updated_by)
-		 VALUES ($1, $2, $3)
-		 ON CONFLICT (section) DO UPDATE SET
-		   value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-		s.name, raw, author); err != nil {
+	if err := configlog.SaveSection(ctx, s.db, s.name, v, author); err != nil {
 		return fmt.Errorf("storing settings %s: %w", s.name, err)
 	}
 	return nil

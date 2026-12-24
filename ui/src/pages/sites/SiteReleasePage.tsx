@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ComparePages } from "./SiteComparePages";
 import { ChangesFrom } from "./SiteReleaseChanges";
 import { ReleaseWarnings } from "./SiteReleaseWarnings";
 import { ReleaseMoves } from "./SiteReleaseMoves";
@@ -250,10 +251,11 @@ function CompareWith({ choices, value, onChange }: { choices: CompareChoice[]; v
 function LiveRelease({ site, number, release: data, from, manage, onNavigate }: { site: string; number: number; release: SiteReleaseDetail; from: number; manage: boolean; onNavigate: (path: string) => void }) {
   const before = useSiteRelease(site, from, from > 0).data;
   const title = from === number - 1 && data.base !== from ? `Changes from release ${from} (the release before it)` : `Changes from release ${from}`;
+  const changes = { site, from, to: number, title, sizes: before ? { before: before.files, after: data.files } : undefined };
   return (
     <>
       {manage && <SiteTypecheckCard site={site} release={number} canCheck onOpenFile={(path) => onNavigate(fileRoute(site, number, path))} />}
-      {from > 0 && <ChangesFrom site={site} from={from} to={number} manage={manage} title={title} sizes={before ? { before: before.files, after: data.files } : undefined} />}
+      {from > 0 && (manage ? <ComparePages key={from} {...changes} /> : <ChangesFrom {...changes} />)}
       <ReleaseFiles site={site} number={number} files={data.files} onNavigate={onNavigate} />
       <ReleaseRedirects release={data} />
     </>

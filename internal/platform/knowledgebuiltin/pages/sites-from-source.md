@@ -100,13 +100,34 @@ manage_site command=update site=marketing
   media=[{"prefix":"/media/","scope":"global","folder":"sites/marketing/media"}]
 ```
 
+**Leave the paths in the pages as they are.** Resources files a name in lowercase, with
+hyphens for spaces and without characters such as `(` and `@`, so
+`Team Photos/Lobby (front).PNG` is stored at `team-photos/lobby-front.png`. The site
+answers at both: the path the file had in the archive, which the pages ask for, and its
+stored address. Do not rename the media or rewrite the links for it. No third spelling
+answers, so a page whose link differs from the archive in case alone was broken before and
+still is. Two members that would be stored at one address (`Logo.png` and `logo.png` in
+one folder) are refused before anything is written, naming both: rename one, in the
+archive and in the pages. The extract lists what it renamed: `renamed_members` pairs each
+member with its address, and past 100 of them `renamed_file` is a CSV of every pair in
+your library, read with `manage_asset action=get_content`.
+
 A media archive reaches Resources the way the source tree does: an upload link
-and one PUT from the shell. One archive holds up to
-`resources.managed.extract.max_members` files (100,000 by default) and
-`max_total_bytes` uncompressed (4 GiB by default); split a larger media set over
-several archives, or load it from a bucket prefix. Uploading an archive is bounded
-by `resources.managed.max_upload_bytes`, which an administrator raises for a large
-media archive. Writing into a Global folder takes an administrator, or a person an
+and one PUT from the shell. Media that is already in a bucket needs no upload and no
+archive: extract the bucket prefix into the folder, read as you, with the same access a
+publish from a bucket needs:
+
+```
+manage_resource action=extract path=sites/marketing/media scope=global
+  from_bucket={"connection":"media-s3","bucket":"harbor-media","prefix":"uploads/"}
+```
+
+Four limits bound this, and an administrator changes each in **Admin > Settings >
+Resources**: the largest file a person or an upload link may upload (1 GiB unless changed),
+the files one archive may hold (100,000), the largest one of them (2 GiB) and what they
+may come to together, uncompressed (4 GiB). A refusal names the limit it met. Ask an administrator to raise it there, split the media
+over several archives, or use a bucket prefix, which the upload limit does not touch. A
+proxy in front of the platform may have an upload limit of its own. Writing into a Global folder takes an administrator, or a person an
 administrator granted write on that folder or one above it (Permissions on the
 folder in Resources). A persona's folder takes the persona's people when the
 persona's Resources level is Own and persona folders; an upload link carries the

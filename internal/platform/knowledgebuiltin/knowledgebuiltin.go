@@ -89,6 +89,7 @@ const (
 	slugPublicApps    = "platform-public-applications"
 	slugAppEnvs       = "platform-application-environments"
 	slugAppSecrets    = "platform-application-secrets"
+	slugAppEmail      = "platform-application-email"
 	slugProjects      = "platform-projects-and-attributes"
 	slugConnections   = "platform-adding-a-connection"
 	// The PostgreSQL design pages (#2448).
@@ -155,7 +156,7 @@ var pageMetas = []pageMeta{
 	{
 		file:    "application-databases.md",
 		slug:    slugAppDB,
-		summary: "Reading and writing an application's own PostgreSQL database from a script: bound statements, platform.transaction and its retry contract, platform.batch in one round trip, the schema manage_schema builds and the drift it reports, and platform.maintain.",
+		summary: "Reading and writing an application's own PostgreSQL database from a script: bound statements, platform.transaction and its retry contract, platform.batch in one round trip, the schema manage_schema builds and the drift it reports, platform.maintain, and letting someone query an application's tables for a report through a read-only database user and a trino connection.",
 		tags:    []string{"scripts", "application database", "postgres", "transactions"},
 		related: []string{slugWriting, slugDialect, slugReference, slugPGWrites, slugPGCaveats, slugApps},
 	},
@@ -165,6 +166,13 @@ var pageMetas = []pageMeta{
 		summary: "Building an application on the platform end to end, a shop as the worked example: the schema first through migrations, a checkout in one transaction, identity and row-level security, endpoints and forms as the front, outbox events for side effects, scheduled maintenance, and a release with manage_application that pins it all, with rollback, export and import.",
 		tags:    []string{tagApplications, "application database", tagEndpoints, "forms", "releases"},
 		related: []string{slugAppDB, slugAppEnvs, slugPGWrites, slugPGSecurity, slugPGProvides, slugWriting, slugPublicApps},
+	},
+	{
+		file:    "application-email.md",
+		slug:    slugAppEmail,
+		summary: "How an application or a site sends an email to a customer: an order confirmation email, a newsletter, or an email to the person who filled in a form, through an api connection to the application's own email service, and never notify, which tells the team and a site's owner (#3576). Which one sends what, the connection, a script that confirms a form submission in fixed words behind a bot check and a rate limit, and what the audit log keeps.",
+		tags:    []string{tagApplications, "email", "notify", "newsletter", "forms"},
+		related: []string{slugApps, slugPublicApps, slugConnections, slugPGProvides},
 	},
 	{
 		file:    "application-environments.md",
@@ -183,9 +191,9 @@ var pageMetas = []pageMeta{
 	{
 		file:    "adding-a-connection.md",
 		slug:    slugConnections,
-		summary: "For administrators, how to add a connection of each kind (trino, s3, mcp, api, graphql, postgres) (#3248): GET /api/v1/admin/connection-kinds/{kind} for the keys its config takes, the PUT that saves it and names every missing key at once, a key the kind does not read reported as a warning, credentials in stored secrets, the one-time sign-in for an OAuth authorization_code connection, the test route, and limiting it to personas.",
+		summary: "For administrators, how to add a connection of each kind (trino, s3, mcp, api, graphql, postgres) (#3248): GET /api/v1/admin/connection-kinds/{kind} for the keys its config takes, the PUT that saves it and names every missing key at once, a key the kind does not read reported as a warning, credentials in stored secrets, the one-time sign-in for an OAuth authorization_code connection, signing in with a username and password in a login form or JSON body (the platform encodes the password), an email service for an application, the test route, and limiting it to personas.",
 		tags:    []string{"connections", "administration", "secrets", "oauth"},
-		related: []string{slugAppSecrets, slugApps},
+		related: []string{slugAppSecrets, slugApps, slugAppEmail},
 	},
 	{
 		file:    "public-applications.md",

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -190,7 +191,32 @@ func (s *PostgresStore) Get(ctx context.Context, name string) (*Definition, erro
 	return &d, nil
 }
 
-// Set creates or updates a persona definition.
+// asLogged is a persona's row as the Change Log compares it (#3563): its
+// columns apart from its name, which the entry is of.
+const asLogged = `to_jsonb(persona_definitions.*) - 'name' AS row`
+
+var savePersona = configlog.Change{
+	Kind: configlog.KindPersona, Key: "$1", By: "$12",
+	Prior: `SELECT ` + asLogged + ` FROM persona_definitions WHERE name = $1`,
+	Write: `INSERT INTO persona_definitions
+		 (name, display_name, description, roles, tools_allow, tools_deny,
+		  connections_allow, connections_deny, api_routes, context, priority, created_by,
+		  service_account, portal, external, allow_sharing, message_people, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $15, $17, NOW())
+		 ON CONFLICT (name) DO UPDATE SET
+		  display_name = $2, description = $3, roles = $4, tools_allow = $5, tools_deny = $6,
+		  connections_allow = $7, connections_deny = $8, api_routes = $9, context = $10,
+		  priority = $11, created_by = $12, service_account = $13, portal = $14, external = $16, allow_sharing = $15, message_people = $17, updated_at = NOW()
+		 RETURNING ` + asLogged,
+}.Saved()
+
+var deletePersona = configlog.Change{
+	Kind: configlog.KindPersona, Key: "$1", By: "$2",
+	Write: `DELETE FROM persona_definitions WHERE name = $1 RETURNING ` + asLogged,
+}.Deleted()
+
+// Set creates or updates a persona definition and records it in the Change Log
+// by the names of the fields it changed.
 func (s *PostgresStore) Set(ctx context.Context, def Definition) error {
 	roles, _ := json.Marshal(def.Roles)
 	toolsAllow, _ := json.Marshal(def.ToolsAllow)
@@ -201,16 +227,7 @@ func (s *PostgresStore) Set(ctx context.Context, def Definition) error {
 	contextJSON, _ := json.Marshal(def.Context)
 	portalJSON, _ := json.Marshal(def.Portal)
 
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO persona_definitions
-		 (name, display_name, description, roles, tools_allow, tools_deny,
-		  connections_allow, connections_deny, api_routes, context, priority, created_by,
-		  service_account, portal, external, allow_sharing, message_people, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $15, $17, NOW())
-		 ON CONFLICT (name) DO UPDATE SET
-		  display_name = $2, description = $3, roles = $4, tools_allow = $5, tools_deny = $6,
-		  connections_allow = $7, connections_deny = $8, api_routes = $9, context = $10,
-		  priority = $11, created_by = $12, service_account = $13, portal = $14, external = $16, allow_sharing = $15, message_people = $17, updated_at = NOW()`,
+	_, err := s.db.ExecContext(ctx, savePersona,
 		def.Name, def.DisplayName, def.Description,
 		roles, toolsAllow, toolsDeny, connsAllow, connsDeny, apiRoutes, contextJSON,
 		def.Priority, def.CreatedBy, def.ServiceAccount, portalJSON, def.AllowSharing, def.External, def.MessagePeople,
@@ -221,10 +238,10 @@ func (s *PostgresStore) Set(ctx context.Context, def Definition) error {
 	return nil
 }
 
-// Delete removes a persona definition by name.
+// Delete removes a persona definition by name and records it, by the author
+// configlog.WithAuthor named.
 func (s *PostgresStore) Delete(ctx context.Context, name string) error {
-	result, err := s.db.ExecContext(ctx,
-		`DELETE FROM persona_definitions WHERE name = $1`, name)
+	result, err := s.db.ExecContext(ctx, deletePersona, name, configlog.Author(ctx))
 	if err != nil {
 		return fmt.Errorf("deleting persona definition: %w", err)
 	}

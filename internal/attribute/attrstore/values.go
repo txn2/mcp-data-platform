@@ -3,6 +3,7 @@ package attrstore
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/archivedwork"
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 )
@@ -158,9 +160,13 @@ func phoneIn(words string) string {
 	return digits
 }
 
-// Write applies one change to an item in one transaction.
+// Write applies one change to an item in one transaction. An archived work
+// item, a knowledge page here, keeps the attributes it has (#3575).
 func (s *Store) Write(ctx context.Context, w attribute.Change) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := notArchived(ctx, tx, w); err != nil {
+			return err
+		}
 		if err := lockGroups(ctx, tx, w); err != nil {
 			return err
 		}
@@ -180,6 +186,20 @@ func (s *Store) Write(ctx context.Context, w attribute.Change) error {
 		}
 		return w.Then(ctx, tx)
 	})
+}
+
+// kindPage is the kind an epic and a work item are, among the item kinds.
+const kindPage = "knowledge_page"
+
+func notArchived(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
+	if w.Kind != kindPage {
+		return nil
+	}
+	err := archivedwork.Page(ctx, tx, w.ItemID)
+	if errors.Is(err, archivedwork.ErrArchived) {
+		return &attribute.RefusedError{Msg: err.Error()}
+	}
+	return err
 }
 
 // errDeleted refuses a change that names a group deleted since it was checked.

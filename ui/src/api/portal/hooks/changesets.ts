@@ -5,7 +5,7 @@ import {
   keepPreviousData,
 } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type { ChangesetListResponse } from "@/api/admin/types";
+import type { Changeset, ChangesetListResponse } from "@/api/admin/types";
 
 // The knowledge changesets, served to the portal for whoever holds
 // apply_knowledge (#2337): the audience the Changesets tab is shown to. The
@@ -40,6 +40,17 @@ export function useChangesets(params: ChangesetsParams = {}) {
       ),
     refetchInterval: CHANGESETS_REFETCH_INTERVAL,
     placeholderData: keepPreviousData,
+  });
+}
+
+// useChangeset reads one changeset. A reader who may not is refused, and is not
+// asked again.
+export function useChangeset(id: string) {
+  return useQuery({
+    queryKey: ["knowledge", "changeset", id],
+    queryFn: () => apiFetch<Changeset>(`/knowledge/changesets/${encodeURIComponent(id)}`),
+    enabled: id !== "",
+    retry: false,
   });
 }
 

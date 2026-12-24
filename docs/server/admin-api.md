@@ -710,21 +710,44 @@ Removes a database override for a key, restoring the file default. Returns `404 
 GET /api/v1/admin/config/changelog
 ```
 
-Returns an audit log of config entry changes (creates, updates, deletes).
+Returns a page of the Change Log, newest first: who changed a settings section, a connection, a persona, the platform's description, the agent instructions, the hidden tools or a tool's description, and when.
+
+| Parameter | Description |
+|-----------|-------------|
+| `kind` | Only entries of this kind: `setting`, `connection`, `persona`, or `platform` for the description, instructions and tools. Another value is refused with `400` |
+| `limit` | Entries per page (default 50, max 200) |
+| `offset` | Entries to skip |
 
 **Response:**
 
 ```json
-[
-  {
-    "key": "server.description",
-    "action": "set",
-    "value": "ACME Corp analytics platform",
-    "changed_by": "admin@example.com",
-    "changed_at": "2025-01-15T14:30:00Z"
-  }
-]
+{
+  "entries": [
+    {
+      "id": 42,
+      "kind": "connection",
+      "key": "trino/warehouse",
+      "action": "update",
+      "fields": ["host", "password"],
+      "changed_by": "admin@example.com",
+      "changed_at": "2025-01-15T14:31:00Z"
+    },
+    {
+      "id": 41,
+      "kind": "platform",
+      "key": "server.description",
+      "action": "set",
+      "fields": [],
+      "value": "ACME Corp analytics platform",
+      "changed_by": "admin@example.com",
+      "changed_at": "2025-01-15T14:30:00Z"
+    }
+  ],
+  "total": 2
+}
 ```
+
+An entry of kind `setting`, `connection` or `persona` has the action `create`, `update` or `delete` and names the fields that changed. It holds no value (#3563), and a key the section or the connection's kind does not have is named `other fields`.
 
 ## Persona Endpoints
 
@@ -1990,9 +2013,11 @@ or a size over 2 GiB, and the same answer as the GET otherwise.
 
 ## Resource Settings Endpoints
 
-How large a zip download of resources may be (#3153). A folder's zip holds
-every file beneath it, up to 100,000 files; this bounds it by size. The settings are
-stored in the database whatever the operating mode.
+How large an upload, an extracted archive and a zip of a folder may be (#3153,
+#3572). A folder's zip holds every file beneath it, up to 100,000 files;
+`zip_max_bytes` bounds it by size. A limit saved here wins over the
+configuration file, applies to the next upload or extraction on every replica
+without a restart, and is stored in the database whatever the operating mode.
 
 ### Get Resource Settings
 
@@ -2000,12 +2025,31 @@ stored in the database whatever the operating mode.
 GET /api/v1/admin/settings/resources
 ```
 
-**Response (`200 OK`):** `zip_max_bytes` is `0` until a limit is saved, which
-means the default, `default_zip_max_bytes` (10 GiB).
+**Response (`200 OK`):** each limit as saved, `0` where none is, and under
+`limits` the one in force: its `value`, its `source` (`settings` for one saved
+here, `config` for the configuration file, `default`), the `unset_value` and
+`unset_source` that apply once the saved one is cleared, the `min` and `max` it
+takes, and the `config_key` that sets it in the file. `zip_max_bytes` has no
+key in the file. The example shows one of the five under `limits`.
 
 ```json
 {
-  "zip_max_bytes": 26843545600,
+  "zip_max_bytes": 0,
+  "max_upload_bytes": 5368709120,
+  "extract_max_members": 0,
+  "extract_max_member_bytes": 0,
+  "extract_max_total_bytes": 0,
+  "limits": {
+    "max_upload_bytes": {
+      "value": 5368709120,
+      "source": "settings",
+      "unset_value": 1073741824,
+      "unset_source": "default",
+      "min": 1048576,
+      "max": 53687091200,
+      "config_key": "resources.managed.max_upload_bytes"
+    }
+  },
   "default_zip_max_bytes": 10737418240,
   "updated_by": "admin@example.com",
   "updated_at": "2026-12-17T09:00:00Z"
@@ -2018,9 +2062,24 @@ means the default, `default_zip_max_bytes` (10 GiB).
 PUT /api/v1/admin/settings/resources
 ```
 
-The body is `zip_max_bytes`; `0` returns to the default. Returns `400` for a
-size outside 1 MiB to 1 TiB and the same answer as the GET otherwise. A zip
-link made after the save is held to the new limit; one already made is not.
+The body names the limits to change. One left out keeps what is saved, and `0`
+clears it, returning to the configuration file's value or the default. Returns
+`400` for a value out of range or a field that is not listed here, and the same
+answer as the GET otherwise.
+
+| Field | Limits | Range |
+|-------|--------|-------|
+| `max_upload_bytes` | One file uploaded, sent through a form or an upload link, exported by an API call, or attached to a mailbox message; and the CSV a table registration converts | 1 MiB to 50 GiB |
+| `extract_max_members` | The files in one archive or bucket prefix | 1 to 500,000 |
+| `extract_max_member_bytes` | One extracted file | 1 MiB to 50 GiB |
+| `extract_max_total_bytes` | The files of one extraction added up | 1 MiB to 1 TiB |
+| `zip_max_bytes` | A zip of a folder | 1 MiB to 1 TiB |
+
+How far an archive's file may expand past its compressed size is not among
+them: it is `resources.managed.extract.max_ratio` in the configuration file.
+An upload link or a zip link keeps the size it was made with. A save writes one
+audit row, `resource_settings_set`, whose parameters name each changed limit
+with its `from` and `to`.
 
 ## Catalog Endpoints
 

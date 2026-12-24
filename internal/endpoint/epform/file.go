@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
 // Bounds of a file field (#2333).
@@ -55,16 +57,19 @@ func (s Spec) HasFiles() bool {
 	return false
 }
 
-// CheckUploads reports a file field whose max_bytes is past ceiling, the
-// most a managed resource may hold on this deployment
-// (resources.managed.max_upload_bytes).
-func (s Spec) CheckUploads(ceiling int64) error {
-	for _, f := range s.Fields {
-		if f.Type == TypeFile && ceiling > 0 && f.MaxBytes > ceiling {
-			return fmt.Errorf("file field %q has max_bytes %d, past this deployment's upload limit of %d bytes", f.Name, f.MaxBytes, ceiling)
+// UploadsWithin is s with each file field's max_bytes at most limit, the
+// upload limit in force (#3572). A field held to it refuses a file by the
+// limit rather than by its own number, which nobody but an administrator can
+// raise.
+func (s Spec) UploadsWithin(limit int64) Spec {
+	fields := slices.Clone(s.Fields)
+	for i := range fields {
+		if f := &fields[i]; f.Type == TypeFile && limit > 0 && f.MaxBytes > limit {
+			f.MaxBytes, f.uploadLimited = limit, true
 		}
 	}
-	return nil
+	s.Fields = fields
+	return s
 }
 
 // normalizeFile fills the bounds a file field leaves out.
@@ -158,13 +163,21 @@ func (f Field) checkFiles(values []string, files []Upload) (value any, refusal s
 		ct := u.ContentType()
 		switch {
 		case int64(len(u.Data)) > f.MaxBytes:
-			return nil, fmt.Sprintf("%s is larger than %d bytes", u.Label(), f.MaxBytes)
+			return nil, f.tooLarge(u)
 		case !f.accepts(ct):
 			return nil, fmt.Sprintf("%s is %s, which this field does not take", u.Label(), ct)
 		}
 		out = append(out, map[string]any{FileKeyName: u.Name, FileKeyContentType: ct, FileKeySize: int64(len(u.Data))})
 	}
 	return out, ""
+}
+
+// tooLarge is the refusal of a file past the field's limit.
+func (f Field) tooLarge(u Upload) string {
+	if f.uploadLimited {
+		return fmt.Sprintf("%s: %s", u.Label(), &resource.UploadLimitError{Max: f.MaxBytes})
+	}
+	return fmt.Sprintf("%s is larger than %d bytes", u.Label(), f.MaxBytes)
 }
 
 // Label is how a message to the submitter names the file.

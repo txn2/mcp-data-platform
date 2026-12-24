@@ -195,7 +195,10 @@ def main():
 ```
 
 An API that pages by a field of its request body, as a POST search does, is
-walked the same way with `"in": "body"` in the block.
+walked the same way with `"in": "body"` in the block. One that keeps its cursor
+in a field of its own is told which: `"cursor_field": "paging.next.after"`. Read
+`pagination_note` when it is there: it says the walk ended where more pages may
+follow, and what to pass.
 
 `"select"` keeps a script from holding what it does not read: a JMESPath
 expression such as `"data[].{id: id, name: name}"`, applied on the server to
@@ -1744,7 +1747,7 @@ as `run.event`:
 
 ```python
 def main():
-    """Thanks each person who sends the contact form."""
+    """Tells the sales team about each contact form submission."""
     values = run.event["payload"]["values"]
     platform.notify(channel = "sales", title = "New request from " + values["email"])
 ```
@@ -2640,6 +2643,7 @@ def main():
 | absent, or `user` | absent | the person the run acts for | always |
 | `user` | another person's address | that person's | a platform administrator |
 | `persona` | the persona's name | the persona's | that persona's admin, or a platform administrator |
+| `project` | the project's id | the project's Resources folder | the project's Leads and Members, or a platform administrator |
 | `global` | absent | the platform's | a platform administrator |
 
 - The check is `resource.CanWriteScope`, against the identity the run presents:

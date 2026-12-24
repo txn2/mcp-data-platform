@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"testing"
@@ -93,7 +94,7 @@ func postMultipart(t *testing.T, f *fixture, ct string, body []byte) (resp Respo
 func TestFiles_ASubmissionsFilesAreSavedOnlyWhenAccepted(t *testing.T) {
 	lib := &library{}
 	d := &deliveries{}
-	f, now := photoFixture(t, &epcollect.Collector{Sources: formSource{found: true}, Writer: d, Files: lib, MaxFileBytes: 1 << 20})
+	f, now := photoFixture(t, &epcollect.Collector{Sources: formSource{found: true}, Writer: d, Files: lib, MaxFileBytes: limitOf(1 << 20)})
 	_, token := showForm(t, f, nil)
 	*now = now.Add(5 * time.Second)
 
@@ -134,8 +135,7 @@ func TestFiles_ASubmissionsFilesAreSavedOnlyWhenAccepted(t *testing.T) {
 }
 
 // #2333: a submission whose files cannot be saved here is answered 503, and a
-// form with a file field is not shown where its files cannot be saved or past
-// the deployment's upload limit.
+// form with a file field is not shown where its files cannot be saved.
 func TestFiles_WhereFilesCannotBeSaved(t *testing.T) {
 	f, now := photoFixture(t, &epcollect.Collector{Sources: formSource{}, Writer: &deliveries{}, Files: &library{}})
 	_, token := showForm(t, f, nil)
@@ -146,9 +146,34 @@ func TestFiles_WhereFilesCannotBeSaved(t *testing.T) {
 
 	noFiles, _ := photoFixture(t, &epcollect.Collector{Sources: formSource{found: true}, Writer: &deliveries{}})
 	assert.Equal(t, http.StatusInternalServerError, noFiles.serve(t, Request{Method: "GET"}).Status)
+}
 
-	small, _ := photoFixture(t, &epcollect.Collector{Sources: formSource{found: true}, Writer: &deliveries{}, Files: &library{}, MaxFileBytes: 1024})
-	assert.Equal(t, http.StatusInternalServerError, small.serve(t, Request{Method: "GET"}).Status, "max_bytes past the upload limit")
+// limitOf is an upload limit of n bytes.
+func limitOf(n int64) func(context.Context) int64 {
+	return func(context.Context) int64 { return n }
+}
+
+// #3572: a file field whose max_bytes is past the upload limit is held to the
+// limit in force when the form is shown and when it is sent, and its refusal
+// names the setting; a limit raised in between applies to the form already
+// shown.
+func TestFiles_AreHeldToTheUploadLimitInForce(t *testing.T) {
+	limit := int64(10)
+	f, now := photoFixture(t, &epcollect.Collector{
+		Sources: formSource{found: true}, Writer: &deliveries{}, Files: &library{},
+		MaxFileBytes: func(context.Context) int64 { return limit },
+	})
+	shown, token := showForm(t, f, nil)
+	assert.Contains(t, fmt.Sprint(shown), "max_bytes:10", "the form states the limit in force")
+	*now = now.Add(5 * time.Second)
+	ct, body := multipartSubmission(t, token, "Ana", map[string][]byte{"logo.png": pngFile})
+	resp, out := postMultipart(t, f, ct, body)
+	require.Equal(t, http.StatusUnprocessableEntity, resp.Status)
+	assert.Equal(t, `"logo.png": file exceeds 10 B limit, which an administrator changes in Admin > Settings > Resources`, fieldError(t, out, "photos"))
+
+	limit = 1 << 20
+	resp, _ = postMultipart(t, f, ct, body)
+	assert.Equal(t, http.StatusOK, resp.Status, "the raised limit applies at once")
 }
 
 // fieldError is the error an answer names for field.

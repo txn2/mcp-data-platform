@@ -11,10 +11,10 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/originalpath"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefingerprint"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepaths"
-	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 )
 
@@ -32,6 +32,8 @@ type MediaFile struct {
 	ContentType string
 	ModTime     time.Time
 	Object      blobserve.Object
+	// Original is the name the file was given, its second path (#3568).
+	Original string
 	// From and Until are when the file is served (#3253), on this replica's
 	// clock and counted from the database's; zero for always.
 	From, Until time.Time
@@ -216,6 +218,8 @@ type decision struct {
 type pathAsk struct {
 	path        string
 	dir, hidden bool
+	// encoded is a path written with an encoded slash, which no original path is.
+	encoded bool
 }
 
 // decide is what ask's path answers on route's release m: its file (or an
@@ -231,7 +235,7 @@ func (g *Gateway) decide(ctx context.Context, route *site.Route, m *manifest, as
 	if f, ok := g.earlierChunk(ctx, route, ask.path); ok {
 		return decision{kind: decideFile, file: f, status: http.StatusOK}, nil
 	}
-	f, err := g.mediaFor(ctx, route, ask.path, failed)
+	f, err := g.mediaFor(ctx, route, ask, failed)
 	if err != nil {
 		return decision{}, err
 	}
@@ -273,9 +277,9 @@ func notFoundOf(m *manifest) decision {
 	return decision{kind: decidePlainNotFound, status: http.StatusNotFound}
 }
 
-// mediaFor is the mounted file at p, nil for a path no mount serves, a content
-// record, or no file there.
-func (g *Gateway) mediaFor(ctx context.Context, route *site.Route, p string, failed func(error)) (*MediaFile, error) {
+// mediaFor is the mounted file at ask's path, or the one filed from it (#3568);
+// nil for a path no mount serves, a content record, or no file there.
+func (g *Gateway) mediaFor(ctx context.Context, route *site.Route, ask pathAsk, failed func(error)) (*MediaFile, error) {
 	if g.deps.Media == nil {
 		return nil, nil //nolint:nilnil // no mount serves it
 	}
@@ -284,11 +288,12 @@ func (g *Gateway) mediaFor(ctx context.Context, route *site.Route, p string, fai
 		failed(err)
 		return nil, nil //nolint:nilnil // passed over, as a request passes it over
 	}
-	m, rel, ok := site.MountFor(mounts, p)
-	if !ok || (m.Content && siterender.IsContentRecord(rel)) {
+	m, rel, ok := site.MountFor(mounts, ask.path)
+	if !ok {
 		return nil, nil //nolint:nilnil // no mount serves it
 	}
-	return g.mediaAt(ctx, route, m, rel)
+	return originalpath.Find(originalpath.Ask{Rel: rel, Content: m.Content, Encoded: ask.encoded},
+		func(at string) (*MediaFile, error) { return g.mediaAt(ctx, route, m, at) }, func(f *MediaFile) string { return f.Original })
 }
 
 // Router is the routing route's release serves, for a check of its paths

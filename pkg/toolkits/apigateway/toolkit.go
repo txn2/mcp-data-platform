@@ -1314,11 +1314,15 @@ func stampWalkMeta(result *mcp.CallToolResult, stats *WalkStats) {
 	if result.Meta == nil {
 		result.Meta = mcp.Meta{}
 	}
-	result.Meta[observability.MetaAuditResult] = map[string]any{
+	facts := map[string]any{
 		"pages_fetched": stats.PagesFetched,
 		"items_merged":  stats.ItemsMerged,
 		"stopped_by":    stats.StoppedBy,
 	}
+	if stats.WalkNote != "" {
+		facts["pagination_note"] = stats.WalkNote
+	}
+	result.Meta[observability.MetaAuditResult] = facts
 }
 
 // auditOutcomeMessage returns the human-readable summary string the

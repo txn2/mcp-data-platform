@@ -27,6 +27,9 @@ mcp:knowledge_page:platform-postgres-write-patterns; what does not work
 through the platform's pooled connections is
 mcp:knowledge_page:platform-postgres-what-does-not-work.
 
+To let someone query an application's tables for a report, see
+[Reports on an application's data](#reports-on-an-applications-data).
+
 ## One statement
 
 `platform.query` and `platform.execute` bind each `:name` as a parameter,
@@ -492,3 +495,59 @@ For a table many sessions write at once, add with `notify` set to false. Each
 transaction that notifies takes a lock at commit that every other notifying
 commit waits on; without the notification the source's poll (`poll_seconds`)
 still delivers every row, only later.
+
+## Reports on an application's data
+
+No agent tool queries an application database, but its data can be read with
+`trino_query` like any other source. Do not copy the tables on a schedule: give
+Trino a login of its own that can only read, and add a connection over it.
+
+```mermaid
+flowchart LR
+  V["a view in the<br/>application's schema"] --> R["a database user<br/>that can only read it"]
+  R --> C["a Trino catalog<br/>(postgresql connector)"] --> K["a trino connection"] --> P["the personas<br/>it is allowed in"]
+```
+
+1. **Whoever builds the application** adds a migration with a view that holds the
+   columns and rows a report needs, and leaves out what its readers should not
+   have:
+
+   ```sql no-run
+   CREATE VIEW order_report AS
+       SELECT id, placed_at, total FROM orders;
+   ```
+
+   A table with forced row-level security shows nothing to someone who is not the
+   customer, and the view reads it under the same rule. Add a policy to the same
+   migration that lets the reporting user read:
+
+   ```sql no-run
+   CREATE POLICY orders_reports ON orders FOR SELECT
+       USING (current_user = 'shop_reports');
+   ```
+
+2. **Whoever runs the database server** creates the reporting user and grants it
+   the view, never the application's own login or an owner role. A migration
+   cannot do this: it may name no role.
+
+   ```sql no-run
+   CREATE ROLE shop_reports LOGIN;
+   ALTER ROLE shop_reports SET default_transaction_read_only = on;
+   GRANT USAGE ON SCHEMA shop TO shop_reports;
+   SET search_path = shop;
+   GRANT SELECT ON order_report TO shop_reports;
+   ```
+
+   Set its password at the server (`\password shop_reports` in psql). A release
+   that drops and creates the view again needs the last grant again.
+3. **Whoever runs Trino** adds a catalog with `connector.name=postgresql`, the
+   database's address, and `connection-user=shop_reports`.
+4. **An administrator** adds a `trino` connection for that catalog, under a name
+   no application database connection has, and allows it in the personas that may
+   read the reports (mcp:knowledge_page:platform-adding-a-connection).
+
+**Everyone who can use the connection has that user's access.** A Trino
+connection has one database user for all of its callers, so `mcp.email` and
+`mcp.user_id` are empty in its queries, and a policy that shows each customer
+their own rows cannot tell its readers apart. What a reader must not have is left
+out of the view, or goes in a second view with a user and a connection of its own.

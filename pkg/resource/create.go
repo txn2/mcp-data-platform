@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -87,6 +88,9 @@ func CreateResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 
 // insertResource is the create CreateResource counts.
 func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResource) (*Resource, error) {
+	if err := libscope.CheckExists(ctx, string(in.Scope), in.ScopeID); err != nil {
+		return nil, err
+	}
 	times, err := parseTimes(nil, siteTimes{From: in.VisibleFrom, Until: in.VisibleUntil})
 	if err != nil {
 		return nil, err

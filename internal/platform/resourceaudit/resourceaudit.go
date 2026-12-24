@@ -65,6 +65,13 @@ const (
 // the name of the act.
 const toolNameResourceMove = "resource_move"
 
+// toolNameFolderMove is the tool_name of a whole folder's move, and paramFiles
+// the number of files it carried (#3570).
+const (
+	toolNameFolderMove = "resource_folder_move"
+	paramFiles         = "files"
+)
+
 // logKeyError is the slog key for error values.
 const logKeyError = "error"
 
@@ -221,6 +228,28 @@ func (r *Recorder) RecordMove(ctx context.Context, ev resource.MoveEvent) {
 	if err := r.logger.Log(ctx, moveEvent(ctx, ev, r.now())); err != nil {
 		slog.WarnContext(ctx, "resource move audit: write failed", logKeyError, err,
 			paramResourceID, ev.ResourceID) // #nosec G706 -- server-generated ID
+	}
+}
+
+// RecordFolderMove writes the one event of a whole folder moved (#3570),
+// beside RecordMove's event for each file it carried.
+func (r *Recorder) RecordFolderMove(ctx context.Context, ev resource.FolderMoveEvent) {
+	if r == nil {
+		return
+	}
+	out := middleware.AuditEvent{
+		Timestamp: r.now(), ToolName: toolNameFolderMove, UserID: ev.UserID, UserEmail: ev.UserEmail,
+		Success: true, Authorized: true, Source: middleware.SourceAdmin,
+		EventKind: string(audit.EventTypeResourceMove),
+		Parameters: map[string]any{
+			paramFromScope: string(ev.From.Scope), paramFromScopeID: ev.From.ScopeID, paramFromPath: ev.FromPath,
+			paramToScope: string(ev.To.Scope), paramToScopeID: ev.To.ScopeID, paramToPath: ev.ToPath,
+			paramFiles: ev.Files,
+		},
+	}
+	applyPlatformContext(ctx, &out)
+	if err := r.logger.Log(ctx, out); err != nil {
+		slog.WarnContext(ctx, "folder move audit: write failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 

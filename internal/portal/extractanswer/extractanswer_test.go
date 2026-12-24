@@ -46,6 +46,7 @@ func members(n int) []Member {
 	out := make([]Member, 0, n)
 	for i := range n {
 		m := Member{Member: fmt.Sprintf("photos/IMG_%04d.jpg", i)}
+		m.Path = "media/photos"
 		m.Filename, m.Created, m.SizeBytes = fmt.Sprintf("IMG_%04d.jpg", i), i%2 == 0, 1<<20
 		m.URI, m.Reference, m.Version = fmt.Sprintf("mcp://user/u/media/img_%04d.jpg", i), fmt.Sprintf("mcp:resource:r%d", i), 1
 		if i%3 == 0 {
@@ -69,7 +70,7 @@ func TestAnswer(t *testing.T) {
 	many := &Archive{Format: "zip", Members: members(200), Skipped: []string{"link"}}
 	many.Members[3].TableChanges = []string{"Table t followed onto version 2."}
 
-	_, out := decode(t, Answer(x, many, nil))
+	_, out := decode(t, Answer(t.Context(), x, many, nil))
 	assert.InDelta(t, 200, out["written"], 0)
 	assert.InDelta(t, 100, out["created"], 0)
 	assert.InDelta(t, 100, out["revised"], 0)
@@ -81,30 +82,30 @@ func TestAnswer(t *testing.T) {
 	assert.Contains(t, out["message"], "1 tables registered over these files")
 
 	x.Summary = false
-	_, out = decode(t, Answer(x, many, nil))
+	_, out = decode(t, Answer(t.Context(), x, many, nil))
 	assert.Len(t, out["members"], 200)
 	assert.Contains(t, out["message"], "Skipped because they are links or devices rather than files: link.")
 	assert.Contains(t, out["message"], "Table t followed onto version 2.")
 
-	_, out = decode(t, Answer(Call{Summary: true, Asked: true}, &Archive{Format: "zip", Members: members(5)}, nil))
+	_, out = decode(t, Answer(t.Context(), Call{Summary: true, Asked: true}, &Archive{Format: "zip", Members: members(5)}, nil))
 	assert.InDelta(t, 5, out["written"], 0, "summary: true summarizes at any count")
 
-	text, _ := decode(t, Answer(x, nil, errors.New("archive is not a zip")))
+	text, _ := decode(t, Answer(t.Context(), x, nil, errors.New("archive is not a zip")))
 	assert.Contains(t, text, "archive is not a zip. Nothing was written.")
-	text, _ = decode(t, Answer(x, &Archive{Members: members(1)}, errors.New("disk full")))
+	text, _ = decode(t, Answer(t.Context(), x, &Archive{Members: members(1)}, errors.New("disk full")))
 	assert.Contains(t, text, "these 1 were written before it: photos/IMG_0000.jpg as mcp://user/u/media/img_0000.jpg (mcp:resource:r0, version 1)")
 }
 
 func TestPrefixAnswer(t *testing.T) {
 	x := Call{Source: SourceOf(BucketSource{Connection: "assets", Bucket: "web-media", Prefix: "drop/"}), Folder: "media"}
-	_, out := decode(t, PrefixAnswer(x, &Archive{Format: "bucket prefix", Members: members(2)}, nil))
+	_, out := decode(t, PrefixAnswer(t.Context(), x, &Archive{Format: "bucket prefix", Members: members(2)}, nil))
 	assert.InDelta(t, 2, out["count"], 0)
 	assert.Equal(t, "s3://web-media/drop/ on connection assets", out["source"])
 	assert.Contains(t, out["message"], "from s3://web-media/drop/ on connection assets")
-	assert.True(t, PrefixAnswer(x, nil, errors.New("no access")).IsError)
+	assert.True(t, PrefixAnswer(t.Context(), x, nil, errors.New("no access")).IsError)
 
 	x.Summary = true
-	_, out = decode(t, PrefixAnswer(x, &Archive{Format: "bucket prefix", Members: members(60)}, nil))
+	_, out = decode(t, PrefixAnswer(t.Context(), x, &Archive{Format: "bucket prefix", Members: members(60)}, nil))
 	assert.InDelta(t, 60, out["written"], 0)
 	assert.Len(t, out["members"], 10)
 	assert.Equal(t, "s3://web-media/drop/ on connection assets", out["source"])
@@ -126,7 +127,7 @@ func TestJobs(t *testing.T) {
 	r := &fakeRunner{runs: map[string]*exportasync.Run{}}
 	x := Call{Archive: "mcp:resource:a", Folder: "media", Summary: true}
 	work := func(context.Context) *mcp.CallToolResult {
-		return Answer(x, &Archive{Format: "zip", Members: members(900)}, nil)
+		return Answer(t.Context(), x, &Archive{Format: "zip", Members: members(900)}, nil)
 	}
 	_, started := decode(t, StartJob(ctx, r, "manage_resource", sized(x, Measure{Members: 900, Bytes: 900 << 20}), work))
 	job, _ := started["job"].(string)
@@ -182,7 +183,10 @@ func TestExtract(t *testing.T) {
 	ctx := context.Background()
 	x := Call{Folder: "media", Tool: "manage_resource"}
 	ran := 0
-	run := func(context.Context, Call) *mcp.CallToolResult { ran++; return Answer(x, &Archive{Format: "zip"}, nil) }
+	run := func(context.Context, Call) *mcp.CallToolResult {
+		ran++
+		return Answer(t.Context(), x, &Archive{Format: "zip"}, nil)
+	}
 	measure := func(m Measure, err error) func() (Measure, error) { return func() (Measure, error) { return m, err } }
 
 	Extract(ctx, nil, x, measure(Measure{}, errors.New("never measured")), run)

@@ -85,8 +85,8 @@ func TestConvertObject_AParquetFileThatCannotBeCopied(t *testing.T) {
 		limit int64
 		want  string
 	}{
-		"a file over the bound":      {file, 10, "max_upload_bytes"},
-		"columns over it, unpacked":  {packed.Bytes(), 64 << 10, "max_upload_bytes"},
+		"a file over the bound":      {file, 10, "Admin > Settings > Resources"},
+		"columns over it, unpacked":  {packed.Bytes(), 64 << 10, "Admin > Settings > Resources"},
 		"bytes that are not Parquet": {[]byte("id,count\n1,2\n"), 1 << 20, "named or typed as Parquet"},
 	} {
 		err := convert(&memObjects{body: tt.body}, tt.limit)

@@ -441,7 +441,7 @@ var actionTools = map[string]actionRule{
 		"epics", "work_list", "work_get", "standing", "my_work",
 	), writes: set(
 		"create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page", "update_page",
-		"epic_create", "epic_update", "work_create", "work_update", "set_key",
+		"epic_create", "epic_update", "work_create", "work_update", "work_archive", "work_restore", "set_key",
 	)},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and
@@ -455,6 +455,8 @@ var actionTools = map[string]actionRule{
 			"branch_check",
 			// What each of a list of paths gets on an environment (#3150).
 			"check_paths",
+			// What changed in what two releases serve (#3571).
+			"compare",
 		), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch", "branch_copy",
 			"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture", "export"),
 		// domains lists; with hostname it checks that domain's certificate

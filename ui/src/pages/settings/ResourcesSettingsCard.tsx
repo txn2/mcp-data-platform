@@ -1,108 +1,106 @@
 import { useCallback, useMemo } from "react";
 import { FolderArchive } from "lucide-react";
 import { useResourceSettings, useSetResourceSettings, type ResourceSettingsResponse } from "@/api/admin/hooks";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfigField } from "./connections/fields";
 import { SettingsCard } from "./panels";
+import { LIMIT_GROUPS, changesOf, draftOf, draftValid, limitError, sourceWords, words, type LimitDraft, type LimitField } from "./resourceLimits";
 import { ErrorBanner, SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
 
-const GIB = 1 << 30;
-
-interface Draft {
-  zipGiB: string;
-}
-
-/** gib is bytes as a number of GB a person types, without trailing zeros. */
-function gib(bytes: number): string {
-  return String(Math.round((bytes / GIB) * 100) / 100);
-}
-
-/** zipValid is a draft whose size is a positive, finite number of GB. */
-function zipValid(draft: Draft | undefined): draft is Draft {
-  return !!draft && Number(draft.zipGiB) > 0 && Number.isFinite(Number(draft.zipGiB));
-}
-
-// ResourcesSettingsCard is how large a zip of a folder may be (#3153): a
-// folder's Download and Copy link hold every file beneath it up to this size.
+// ResourcesSettingsCard is how large an upload, an extracted archive and a zip
+// of a folder may be (#3153, #3572): each limit, where the one in force comes
+// from, and what applies once it is cleared.
 export function ResourcesSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
   const { data, isLoading, error, refetch } = useResourceSettings();
   const save = useSetResourceSettings();
-  const zip = data?.zip_max_bytes;
-  const fallback = data?.default_zip_max_bytes;
-  const server = useMemo<Draft | undefined>(
-    () => (zip === undefined || fallback === undefined ? undefined : { zipGiB: gib(zip || fallback) }),
-    [zip, fallback],
-  );
-  const s = useSettingsDraft<Draft>(server);
+  const server = useMemo(() => draftOf(data), [data]);
+  const s = useSettingsDraft<LimitDraft>(server);
   const { draft } = s;
-  const valid = zipValid(draft);
+  const valid = draftValid(draft, data);
 
   const handleSave = useCallback(() => {
-    if (!draft || !valid) return;
+    if (!draft || !server || !valid) return;
     s.clearError();
-    save.mutate({ zip_max_bytes: Math.round(Number(draft.zipGiB) * GIB) }, { onSuccess: s.saved, onError: s.failed });
-  }, [draft, valid, save, s]);
+    save.mutate(changesOf(draft, server), { onSuccess: s.saved, onError: s.failed });
+  }, [draft, server, valid, save, s]);
 
   return (
     <SettingsCard
       icon={FolderArchive}
       title="Resources"
-      description="How large a download of a whole folder can be."
+      description="How large an upload, an extracted archive and a folder download can be."
       feedback={<SaveFeedbackBanners saveError={s.saveError} dirty={s.dirty} />}
       action={
         <div className="flex items-center gap-3">
-          <UpdatedByMeta updatedBy={data?.updated_by} updatedAt={data?.updated_at} />
+          <SavedBy data={data} />
           {!isReadOnly && <SaveButton dirty={s.dirty && valid} saving={save.isPending} saveSuccess={s.saveSuccess} onSave={handleSave} />}
         </div>
       }
     >
-      <ResourcesSettingsBody
-        data={data}
-        draft={draft}
-        isLoading={isLoading}
-        error={error}
-        onRetry={() => void refetch()}
-        isReadOnly={isReadOnly}
-        onEdit={s.edit}
-      />
+      {error && <ErrorBanner message={error.message} onRetry={() => void refetch()} />}
+      {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
+      {draft && data && <Limits data={data} draft={draft} isReadOnly={isReadOnly} onEdit={s.edit} />}
     </SettingsCard>
   );
 }
 
-// ResourcesSettingsBody is the card's field, or why it is not shown yet.
-function ResourcesSettingsBody({
+// SavedBy is who last saved the section, and when.
+function SavedBy({ data }: { data: ResourceSettingsResponse | undefined }) {
+  return <UpdatedByMeta updatedBy={data?.updated_by} updatedAt={data?.updated_at} />;
+}
+
+// Limits is the card's fields by what they limit.
+function Limits({
   data,
   draft,
-  isLoading,
-  error,
-  onRetry,
   isReadOnly,
   onEdit,
 }: {
-  data: ResourceSettingsResponse | undefined;
-  draft: Draft | undefined;
-  isLoading: boolean;
-  error: Error | null;
-  onRetry: () => void;
+  data: ResourceSettingsResponse;
+  draft: LimitDraft;
   isReadOnly: boolean;
-  onEdit: (next: Draft) => void;
+  onEdit: (next: LimitDraft) => void;
 }) {
   return (
-    <>
-      {error && <ErrorBanner message={error.message} onRetry={onRetry} />}
-      {isLoading || !draft || !data ? (
-        !error && <p className="text-sm text-muted-foreground">Loading...</p>
-      ) : (
-        <fieldset disabled={isReadOnly} className="max-w-xl">
-          <ConfigField
-            label="Largest folder zip (GB)"
-            type="number"
-            value={draft.zipGiB}
-            onChange={(v) => !isReadOnly && onEdit({ zipGiB: v })}
-            help={`A folder's Download or Copy link is refused past this size. The zip is streamed, so its size does not use server memory. The default is ${gib(data.default_zip_max_bytes)} GB.`}
-          />
-        </fieldset>
-      )}
-    </>
+    <fieldset disabled={isReadOnly} className="max-w-3xl space-y-6">
+      {LIMIT_GROUPS.map((group) => (
+        <section key={group.title} className="space-y-3" aria-label={group.title}>
+          <h4 className="text-sm font-medium">{group.title}</h4>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {group.fields.map((f) => (
+              <Limit key={f.name} field={f} data={data} value={draft[f.name]} onChange={(v) => !isReadOnly && onEdit({ ...draft, [f.name]: v })} />
+            ))}
+          </div>
+          {group.title === "Uploads" && (
+            <Alert>
+              <AlertDescription>
+                A proxy in front of the platform has an upload limit of its own. If a file under the limit here is still refused, raise the
+                proxy's limit too.
+              </AlertDescription>
+            </Alert>
+          )}
+        </section>
+      ))}
+    </fieldset>
+  );
+}
+
+// Limit is one field: the value typed, and which one is in force.
+function Limit({ field, data, value, onChange }: { field: LimitField; data: ResourceSettingsResponse; value: string; onChange: (v: string) => void }) {
+  const limit = data.limits[field.name];
+  return (
+    <div className="space-y-1.5">
+      <ConfigField
+        label={field.label}
+        type="number"
+        value={value}
+        placeholder={`Not set: ${words(field, limit.unset_value)}`}
+        onChange={onChange}
+        error={limitError(field, limit, value)}
+        help={field.help}
+      />
+      <p className="text-xs break-words">{sourceWords(field, limit)}</p>
+    </div>
   );
 }

@@ -65,7 +65,7 @@ const paginateSchemaProperty = `
       "type": "object",
       "required": ["items"],
       "additionalProperties": false,
-      "description": "Walk every page of a paginated collection inside this one call and merge the array that items names from each page. How the next page is reached is decided per page from the response: an RFC 5988 Link rel=\"next\" header, @odata.nextLink, or a URL-valued next field is followed (pinned to the connection's host and re-checked against the route policy on every page); a next_cursor / nextCursor / next_page_token / nextPageToken / next value is sent back as the parameter cursor_param names; with neither signal, page_param is advanced by page_step from its starting value until a page has no items. in says whether those parameters are in the query string or in the JSON request body. The walk stops at the first page with no next signal or no items, at max_pages, or at the byte cap, and reports pages_fetched, items_merged, and stopped_by (end, max_pages, max_bytes). A 429 or 503 with Retry-After pauses the walk for that interval and retries the page; any other failed page fails the call, naming the page. Omit to fetch one page and have its pagination signal reported without being followed.",
+      "description": "Walk every page of a paginated collection inside this one call and merge the array that items names from each page. How the next page is reached is decided per page from the response: an RFC 5988 Link rel=\"next\" header, @odata.nextLink, or a URL-valued next field is followed (pinned to the connection's host and re-checked against the route policy on every page); a next_cursor / nextCursor / next_page_token / nextPageToken / next value is sent back as the parameter cursor_param names; cursor_field names the response field to read instead when the API keeps its cursor anywhere else; with neither signal, page_param is advanced by page_step from its starting value until a page has no items. in says whether those parameters are in the query string or in the JSON request body. The walk stops at the first page with no next signal or no items, at max_pages, or at the byte cap, and reports pages_fetched, items_merged, and stopped_by (end, max_pages, max_bytes); pagination_note names a field that may lead to more pages and was not followed. A cursor that repeats the one just sent fails the call. A 429 or 503 with Retry-After pauses the walk for that interval and retries the page; any other failed page fails the call, naming the page. Omit to fetch one page and have its pagination signal reported without being followed.",
       "properties": {
         "items": {
           "type": "string",
@@ -74,6 +74,10 @@ const paginateSchemaProperty = `
         "cursor_param": {
           "type": "string",
           "description": "Parameter a body cursor is sent back as (cursor, page_token, starting_after). Required when the API pages by cursor and page_param is not named."
+        },
+        "cursor_field": {
+          "type": "string",
+          "description": "Response field the next page is read from, when it is not one of the top-level names above: a top-level name (continuation), or a dotted path to a nested one (paging.next.after). A cursor in it is sent back as cursor_param; a URL in it is followed. It alone decides the next page: the walk ends at the first page without it. Not together with page_param."
         },
         "page_param": {
           "type": "string",

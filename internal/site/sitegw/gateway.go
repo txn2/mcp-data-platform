@@ -462,7 +462,9 @@ func (g *Gateway) answer(w http.ResponseWriter, r *http.Request, route *site.Rou
 	p := path.Clean(pathSep + r.URL.Path)
 	dir := strings.HasSuffix(r.URL.Path, pathSep)
 	failed := func(err error) { reqlog.Failed(r, "sites: reading a site's media failed", err) }
-	d, err := g.decide(r.Context(), route, m, pathAsk{path: p, dir: dir, hidden: g.hiddenMap(r, route, p, viewer)}, failed)
+	d, err := g.decide(r.Context(), route, m, pathAsk{
+		path: p, dir: dir, hidden: g.hiddenMap(r, route, p, viewer), encoded: strings.Contains(strings.ToLower(r.URL.RawPath), "%2f"),
+	}, failed)
 	if err != nil {
 		g.unreadable(w, r, err)
 		return

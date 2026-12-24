@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelimitwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
@@ -131,7 +132,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	embeds := embedwire.New(p.DB(), p.Config().Portal.Embeds)
 	embedwire.Mount(mux, embeds, p.DB(), adminAuthIfEnabled(p), adminEmail)
 	filescan.RegisterSettings(mux, adminAuthIfEnabled(p), filescan.New(p.DB(), p.Config().FileScan), adminEmail)
-	resourcedownload.RegisterSettings(mux, adminAuthIfEnabled(p), resourcedownload.NewSettings(p.DB()), adminEmail)                     // zip limit (#3153)
+	resourcelimitwire.Mount(mux, p, adminAuthIfEnabled(p), adminEmail)                                                                  // upload, zip and extract limits (#3153, #3572)
 	scriptbgdraft.RegisterSettings(mux, adminAuthIfEnabled(p), scriptbgdraft.NewSettings(p.DB(), p.Config().Scripts.Draft), adminEmail) // draft limits by persona (#3246)
 
 	deps := portal.Deps{
@@ -159,9 +160,9 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 		ResourceReader:   p.ResourceStore(),
 		ResourceBlobs:    p.ResourceS3Client(),
 		ResourceS3Bucket: p.Config().Resources.Managed.S3Bucket,
-		// The upload ceiling the resource write routes apply, reported on /me
-		// so the upload dialog states this deployment's number (#1628).
-		ResourceMaxUploadBytes: p.Config().Resources.Managed.MaxUploadBytes,
+		// The upload limit the resource write routes apply, reported on /me
+		// so the upload dialog states the one in force (#1628, #3572).
+		ResourceUploadLimit: resourcelimitwire.Of(p).MaxUploadBytes,
 		// The hosts an HTML asset may frame and play media from (#2069).
 		EmbedHosts: embeds.Hosts,
 		// What produced an asset or a managed resource (#1569), and the lookup
@@ -430,7 +431,7 @@ func mountDownloadLinks(mux *http.ServeMux, p *platform.Platform) *resourcedownl
 		Master: browserSessionSigningKey(p), Base: p.Config().Portal.PublicBaseURL,
 		Store: p.ResourceStore(), Objects: p.ResourceS3Client(), Bucket: p.Config().Resources.Managed.S3Bucket,
 		Uses: resourcedownload.NewUses(p.DB()), ZipLinks: resourcedownload.NewZipLinks(p.DB()),
-		Settings: resourcedownload.NewSettings(p.DB()),
+		ZipMaxBytes: resourcelimitwire.Of(p).ZipMaxBytes,
 	})
 	if s == nil {
 		return nil
@@ -533,13 +534,12 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 		S3Bucket:    p.Config().Resources.Managed.S3Bucket,
 		URIScheme:   p.Config().Resources.Managed.URIScheme,
 		MaxVersions: p.Config().Resources.Managed.MaxVersions,
-		// The deployment's own upload ceiling (#1628); non-positive here is
-		// resource.MaxUploadBytes, so an unset field is today's 100 MB.
-		MaxUploadBytes: p.Config().Resources.Managed.MaxUploadBytes,
-		OnCreate:       p.RegisterManagedResource,
-		OnDelete:       p.UnregisterManagedResource,
-		OnDeleteID:     hooks.ResourceDeleted,
-		OnRevised:      hooks.ResourceRevised,
+		// The upload limit in force, read for each upload (#1628, #3572).
+		UploadLimit: resourcelimitwire.Of(p).MaxUploadBytes,
+		OnCreate:    p.RegisterManagedResource,
+		OnDelete:    p.UnregisterManagedResource,
+		OnDeleteID:  hooks.ResourceDeleted,
+		OnRevised:   hooks.ResourceRevised,
 		// What produced each resource (#1569). Built here from the platform's
 		// database, as the script store on this mux is: the store holds no
 		// state of its own, so one built here is the same record the portal's
@@ -598,6 +598,8 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 	resourceupload.MountPortalFrom(mux, p.ToolkitRegistry().All(), claims) // the Resources page's upload links (#2844)
 	shares.Register(mux, func() func(http.Handler) http.Handler { return buildAdminAuth(p) })
 	external.Register(mux)
+	siteportalwire.ServedAt(mux, p, claims)          // where a file answers on sites (#3568)
+	siteportalwire.FolderMoves(mux, p, deps, claims) // a folder to another path or library (#3570)
 	mux.Handle("/api/v1/resources/", handler)
 	mux.Handle("/api/v1/resources", handler)
 	slog.Info("Managed resources API enabled on /api/v1/resources")

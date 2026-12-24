@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/pkg/configstore"
@@ -171,23 +173,23 @@ func (s *Store) listEntries(ctx context.Context) ([]configstore.Entry, error) {
 	return entries, nil
 }
 
-// Changelog returns a page of config changes, newest first: at most `limit`
-// entries starting at `offset`, plus the total number recorded so callers can
-// page through the full history.
-func (s *Store) Changelog(ctx context.Context, limit, offset int) ([]configstore.ChangelogEntry, int, error) {
+// Changelog returns a page of changes, newest first, plus the total number
+// recorded of the kind asked for so callers can page through the full history.
+func (s *Store) Changelog(ctx context.Context, q configstore.ChangelogQuery) ([]configstore.ChangelogEntry, int, error) {
 	var total int
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM config_changelog`,
+		`SELECT COUNT(*) FROM config_changelog WHERE ($1 = '' OR kind = $1)`, q.Kind,
 	).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("counting config changelog: %w", err)
 	}
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, key, action, value_text, changed_by, changed_at
+		`SELECT id, kind, key, action, fields, value_text, changed_by, changed_at
 		 FROM config_changelog
-		 ORDER BY changed_at DESC
-		 LIMIT $1 OFFSET $2`,
-		limit, offset,
+		 WHERE ($1 = '' OR kind = $1)
+		 ORDER BY changed_at DESC, id DESC
+		 LIMIT $2 OFFSET $3`,
+		q.Kind, q.Limit, q.Offset,
 	)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying config changelog: %w", err)
@@ -198,7 +200,7 @@ func (s *Store) Changelog(ctx context.Context, limit, offset int) ([]configstore
 	for rows.Next() {
 		var e configstore.ChangelogEntry
 		var value sql.NullString
-		if err := rows.Scan(&e.ID, &e.Key, &e.Action, &value, &e.ChangedBy, &e.ChangedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Key, &e.Action, pq.Array(&e.Fields), &value, &e.ChangedBy, &e.ChangedAt); err != nil {
 			return nil, 0, fmt.Errorf("scanning changelog entry: %w", err)
 		}
 		if value.Valid {

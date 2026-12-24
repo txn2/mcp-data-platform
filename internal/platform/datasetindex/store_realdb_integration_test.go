@@ -5,6 +5,8 @@ package datasetindex
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -296,4 +298,63 @@ func embed(t *testing.T, store *Store, items []indexjobs.Item) {
 		rows = append(rows, indexjobs.Vector{ItemID: it.ItemID, Embedding: unitVector(i), Model: "m", TextHash: []byte(it.ItemID)})
 	}
 	require.NoError(t, store.ReplaceVectors(context.Background(), rows))
+}
+
+// TestCatalogIndexFindsAColumnByItsDescriptionRealDB is #3573 through the real
+// listing, mirror and ranking: a column's description is read from the catalog,
+// found by its words with and without a vector, and shown on the dataset's hit;
+// a cleared one is gone on the next read, and no dataset is embedded on it.
+func TestCatalogIndexFindsAColumnByItsDescriptionRealDB(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	cat, store := catalogstore.New(db), NewStore(db)
+	ref := catalog.DatasetRef("trino", "w", "hive", "sales", "orders")
+	_, err := cat.PutDataset(ctx, catalog.DatasetInput{Ref: ref, Type: catalog.DatasetTable, Columns: []catalog.ColumnInput{{Name: "id"}, {Name: "amount"}}})
+	require.NoError(t, err)
+	amount := ref
+	amount.Kind, amount.Column = catalog.KindColumn, "amount"
+	source := NewSource(store, catalogsemantic.New(cat, nil), 100)
+	read := func(value json.RawMessage) {
+		t.Helper()
+		_, err := cat.WriteAspect(ctx, amount, catalog.AspectDescription, value, "a")
+		require.NoError(t, err)
+		items, err := source.LoadItems(ctx, SourceID)
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		assert.NotContains(t, items[0].Text, "chargebacks", "a dataset is not embedded on its columns")
+		embed(t, store, items)
+	}
+	read(json.RawMessage(`"Net of\n  chargebacks."`))
+	for name, vector := range map[string][]float32{"by words": nil, "by meaning and words": unitVector(5)} {
+		hits, err := store.SearchCatalogIndex(ctx, knowledge.CatalogIndexQuery{QueryText: "chargeback", Embedding: vector, Limit: 5})
+		require.NoError(t, err, name)
+		require.Len(t, hits, 1, name)
+		assert.Equal(t, []string{"amount: Net of chargebacks."}, hits[0].Columns, name)
+	}
+	read(json.RawMessage(`null`))
+	hits, err := store.SearchCatalogIndex(ctx, knowledge.CatalogIndexQuery{QueryText: "chargeback", Limit: 5})
+	require.NoError(t, err)
+	assert.Empty(t, hits, "a description that was cleared is not found")
+}
+
+// TestCatalogIndexHoldsAVeryWideTableRealDB: column text of all different
+// words, far over what one index entry may hold, does not stop the write of
+// the other datasets.
+func TestCatalogIndexHoldsAVeryWideTableRealDB(t *testing.T) {
+	ctx := context.Background()
+	store := NewStore(testdb.New(t))
+	for name, form := range map[string]string{"short words": "%x %x %x", "joined words": "%x-%x-%x", "paths": "%x/%x.%x"} {
+		var text strings.Builder
+		for i := range 60_000 {
+			fmt.Fprintf(&text, "c%d: "+form+"\n", i, i*7+1_000_000, i*11+20_000_000, i*13+300_000_000)
+		}
+		require.NoError(t, store.Sync(ctx, []Entry{
+			{URN: "urn:wide", Name: "wide", ColumnText: text.String()},
+			{URN: "urn:small", Name: "small", ColumnText: "amount: Net of chargebacks."},
+		}), name)
+	}
+	hits, err := store.SearchCatalogIndex(ctx, knowledge.CatalogIndexQuery{QueryText: "chargeback", Limit: 5})
+	require.NoError(t, err)
+	require.Len(t, hits, 1)
+	assert.Equal(t, "urn:small", hits[0].URN)
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/agentinstructions"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/platform/knowledgelayer"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -35,7 +36,7 @@ func KnowledgeHandler(p *platform.Platform) *admin.KnowledgeHandler {
 		p.KnowledgeInsightStore(), p.KnowledgeChangesetStore(), p.KnowledgeCatalog(), p.PortalKnowledgePageStore(),
 		agentinstructions.New(p.ConfigStore(), p.FileDefaults(), platform.ConfigKeyServerAgentInstructions),
 		p.QueryProvider(),
-	)
+	).WithTransactions(knowledgelayer.Transactions(p.DB()))
 }
 
 // Mount serves kh's changesets to the portal's callers, each behind wrap,

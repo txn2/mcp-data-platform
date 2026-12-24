@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifypeople"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -405,5 +406,23 @@ func TestWithSentenceOnAResultWithNoText(t *testing.T) {
 	ctr := withSentence(&mcp.CallToolResult{IsError: true}, missingSentence)
 	if tc, _ := ctr.Content[0].(*mcp.TextContent); tc == nil || !strings.HasPrefix(tc.Text, "If the tool") {
 		t.Errorf("content = %v", ctr.Content)
+	}
+}
+
+// A message to someone who does not use this platform is refused naming what
+// sends it (#3576): the refusal asks for no report however many came before,
+// and using the connection it names is not called a workaround.
+func TestARefusalThatNamesWhatSendsTheMailAsksForNoReport(t *testing.T) {
+	allow(t, "analyst")
+	h := newHarness(t)
+	h.text(h.run(t.Context(), "trino_browse", `{}`, refuse(middleware.CodeNotFound)))
+	for range 3 {
+		got := h.text(h.run(t.Context(), "notify", `{"people":"buyer@elsewhere.org"}`, refuse(notifypeople.CodeNotAPlatformUser)))
+		if strings.Contains(got, "manage_feedback") {
+			t.Fatalf("the refusal asks for a report: %s", got)
+		}
+	}
+	if got := h.text(h.run(t.Context(), "api_invoke_endpoint", `{"path":"/v1/send"}`, ok("sent"))); strings.Contains(got, "manage_feedback") {
+		t.Fatalf("mailing through the connection was called a workaround: %s", got)
 	}
 }

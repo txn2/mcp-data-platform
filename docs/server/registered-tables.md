@@ -330,8 +330,8 @@ route, and no `sample_sql` until the table exists (#3176).
 - A new version of a file that is followed shows the same progress while the
   table keeps reading the previous version's copy.
 
-- The conversion reads at most `max_upload_bytes` of CSV, counted after
-  decompression; a file past it is refused naming the number.
+- The conversion reads at most the upload limit (**Admin > Settings >
+  Resources**, or `max_upload_bytes`) of CSV, counted after decompression; a file past it is refused naming the number.
 - A `.csv.gz` whose bytes are not gzip is refused.
 - A line with the wrong number of fields, or a value its typed column cannot
   hold, is refused by its line number, and no copy is left behind.
@@ -445,7 +445,7 @@ are the file's. Each widened column carries `stored_as`, what the file stores it
 as. A file with no such column is read where it is, with no copy, and a
 following table goes back to that when a new version has none.
 
-The conversion reads a file of at most `max_upload_bytes`, and at most that many
+The conversion reads a file of at most the upload limit, and at most that many
 bytes of its unsigned columns, decompressed; a page of one of those columns may
 hold 32 MB. A file past either, or one whose pages are not what its footer says,
 fails with the reason and leaves no copy behind.

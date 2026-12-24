@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/workpage"
 )
 
 const qNear = `SELECT (MAX|MIN)\(w\.rank\)`
@@ -47,19 +48,19 @@ func TestAnItemTakesItsPlaceInItsColumn(t *testing.T) {
 		{"after, last in its column", ItemChange{After: "WEB-2"}, nil, 3},
 	} {
 		mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_b", KindItem, "prj_1"}))
-		mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "B", state: StateDoing, number: 2}))
+		mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "B", state: StateBlocked, number: 2}))
 		near := sqlmock.NewRows([]string{"r"}).AddRow(nil)
 		if tc.near != nil {
 			near = sqlmock.NewRows([]string{"r"}).AddRow(*tc.near)
 		}
-		mock.ExpectQuery(qNear).WithArgs("prj_1", "kp_a", "ato_work_doing", 2.0).WillReturnRows(near)
+		mock.ExpectQuery(qNear).WithArgs("prj_1", "kp_a", "ato_work_blocked", 2.0).WillReturnRows(near)
 		got, err := s.rankFor(ctx, r, cur, StateTodo, tc.change)
 		require.NoError(t, err, tc.name)
 		assert.InDelta(t, tc.want, *got, 0, tc.name)
 	}
 
 	mock.ExpectQuery(qEnd).WithArgs("prj_1").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(12.0))
-	got, err = s.rankFor(ctx, r, cur, StateDoing, ItemChange{})
+	got, err = s.rankFor(ctx, r, cur, StateBlocked, ItemChange{})
 	require.NoError(t, err)
 	assert.InDelta(t, 12.0, *got, 0, "a new column puts it at the end")
 
@@ -78,12 +79,12 @@ func TestAnItemTakesItsPlaceInItsColumn(t *testing.T) {
 	_, err = s.rankFor(ctx, r, cur, StateTodo, ItemChange{After: "WEB-2"})
 	require.ErrorIs(t, err, errDB)
 	mock.ExpectQuery(qLocate).WillReturnRows(locateRows([3]string{"kp_b", KindItem, "prj_1"}))
-	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "B", state: StateDoing, number: 2}))
+	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "B", state: StateBlocked, number: 2}))
 	mock.ExpectQuery(qNear).WillReturnError(errDB)
 	_, err = s.rankFor(ctx, r, cur, StateTodo, ItemChange{After: "WEB-2"})
 	require.ErrorIs(t, err, errDB)
 	mock.ExpectQuery(qEnd).WillReturnError(errDB)
-	_, err = s.rankFor(ctx, r, cur, StateDoing, ItemChange{})
+	_, err = s.rankFor(ctx, r, cur, StateBlocked, ItemChange{})
 	require.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -164,9 +165,9 @@ func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
 		return bump(ctx, tx, "kp_a", 4, lastChange{by: "dana@example.com", action: changedText})
 	}
 	var conflict *ConflictError
-	require.ErrorAs(t, stale(sqlmock.NewRows([]string{"b", "a", "t"}).AddRow("", changedRank, ""), nil), &conflict)
+	require.ErrorAs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "archived"}).AddRow("", changedRank, "", false), nil), &conflict)
 	assert.Equal(t, "It changed since you opened the board: someone moved it in its column.", conflict.Msg)
-	require.ErrorIs(t, stale(sqlmock.NewRows([]string{"b", "a", "t"}), nil), ErrNotFound, "an item deleted since is not found")
+	require.ErrorIs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "archived"}), nil), ErrNotFound, "an item deleted since is not found")
 	require.ErrorIs(t, stale(nil, errDB), errDB)
 
 	mock.ExpectBegin()
@@ -182,7 +183,7 @@ func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
 	mock.ExpectRollback()
 	tx, err = s.DB.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	require.ErrorIs(t, retext(ctx, tx, pageWrite{page: "kp_a", by: "dana@example.com"}, new("t"), new("b")), ErrNotFound)
+	require.ErrorIs(t, retext(ctx, tx, workpage.Edit{Page: "kp_a", By: "dana@example.com"}, new("t"), new("b")), ErrNotFound)
 	require.NoError(t, tx.Rollback())
 	require.NoError(t, mock.ExpectationsWereMet())
 }

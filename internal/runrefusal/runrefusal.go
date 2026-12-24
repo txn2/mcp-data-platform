@@ -93,7 +93,7 @@ var rules = map[string]rule{
 	// approval. Anything that changes what a public address serves is a
 	// person's.
 	ManageSite: {
-		allowed: []string{cmdGet, cmdList, "releases", "deployments", "domains", "imports", "build_report", "symbolicate", "branch_check", "check_paths", "publish"},
+		allowed: []string{cmdGet, cmdList, "releases", "deployments", "domains", "imports", "build_report", "symbolicate", "branch_check", "check_paths", "compare", "publish"},
 		reason:  noSiteMove,
 	},
 	ManageApplication: {allowed: []string{cmdGet, cmdList, "releases", "identity_providers", "sessions"}, reason: noAppRelease},

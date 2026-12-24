@@ -30,7 +30,7 @@ type scanStored struct {
 func scanFixture(t *testing.T, source, addr string) (f *fixture, token string, stored scanStored) {
 	t.Helper()
 	lib, d := &library{}, &deliveries{}
-	f, now := photoFixture(t, &epcollect.Collector{Sources: formSource{found: true}, Writer: d, Files: lib, MaxFileBytes: 1 << 20})
+	f, now := photoFixture(t, &epcollect.Collector{Sources: formSource{found: true}, Writer: d, Files: lib, MaxFileBytes: limitOf(1 << 20)})
 	f.scripts.save(source)
 	f.bindings.touch("orders")
 	f.runner.Scanner = filescan.New(nil, filescan.Config{Address: addr, MaxBytes: 2048})

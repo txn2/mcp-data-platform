@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/grantsource"
+	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 )
 
 // ErrFolderExists is returned when a folder is created at a path its library
@@ -209,6 +211,8 @@ type storedFolder struct {
 	path      string
 	createdBy string
 	createdAt time.Time
+	// description is what the folder says it holds (#2111).
+	description string
 }
 
 // buildSelectFolders renders the read of the folders at and beneath a path.
@@ -216,13 +220,14 @@ func buildSelectFolders(lib ScopeFilter, path string) (query string, args []any)
 	where, args := folderLibraryWhere(lib, 1)
 	n := len(args)
 	// #nosec G202 -- the predicate's values are bound as parameters.
-	query = `SELECT path, created_by, created_at FROM resource_folders WHERE ` + where +
+	query = `SELECT path, created_by, created_at, description FROM resource_folders WHERE ` + where +
 		fmt.Sprintf(" AND (path = $%d OR path LIKE $%d)", n+1, n+2)
 	return query, append(args, path, likePrefix(path)+"/%")
 }
 
 // MoveFolderTree relocates the resources and the stored folders of a folder
-// move in one transaction.
+// move in one transaction. The stored folders go first, so a moved folder keeps
+// its creator, its date and its description where a file is filed in it too.
 func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, moves []Move) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -230,16 +235,19 @@ func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, m
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := applyMoves(ctx, tx, moves); err != nil {
+	if err := moveFiles(ctx, tx, tree, moves); err != nil {
 		return err
 	}
 	if err := moveStoredFolders(ctx, tx, tree); err != nil {
 		return err
 	}
+	if err := recordFolders(ctx, tx, tree.Target(), moves); err != nil {
+		return err
+	}
 	if err := moveFolderGrants(ctx, tx, tree); err != nil {
 		return err
 	}
-	to := sql.NullString{String: tree.Library.FolderItemID(tree.To), Valid: true}
+	to := sql.NullString{String: tree.Target().FolderItemID(tree.To), Valid: true}
 	if err := carryFolder(ctx, tx, tree.Library, tree.From, to); err != nil {
 		return err
 	}
@@ -249,7 +257,10 @@ func (s *postgresStore) MoveFolderTree(ctx context.Context, tree FolderRename, m
 		}
 		return fmt.Errorf("committing folder move: %w", err)
 	}
-	s.notifyMoved(ctx, moves)
+	// A file that kept its folder path kept its indexed text and its vector.
+	s.notifyMoved(ctx, slices.DeleteFunc(slices.Clone(moves), func(m Move) bool {
+		return m.Path == m.From.Path && indexpolicy.Policy(m.From.IndexPolicy).Indexed()
+	}))
 	return nil
 }
 
@@ -291,9 +302,17 @@ func deleteGrantsQuery() string {
 
 // moveFolderGrants gives the write grants on the folder and every folder
 // beneath it the moved path, in the move's transaction (#2684), so a grant
-// never names a path that no longer exists. Only Global folders take grants.
+// never names a path that no longer exists. Only Global folders take grants, so
+// one that leaves Global ends them (#3570): left behind, they would cover the
+// next folder made at that path.
 func moveFolderGrants(ctx context.Context, tx *sql.Tx, tree FolderRename) error {
 	if tree.Library.Scope != ScopeGlobal {
+		return nil
+	}
+	if tree.Target().Scope != ScopeGlobal {
+		if _, err := tx.ExecContext(ctx, deleteGrantsQuery(), tree.From); err != nil {
+			return fmt.Errorf("ending the folder's write grants: %w", err)
+		}
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx, moveGrantsQuery(), tree.From, tree.To); err != nil {
@@ -301,6 +320,14 @@ func moveFolderGrants(ctx context.Context, tx *sql.Tx, tree FolderRename) error 
 	}
 	return nil
 }
+
+// insertMovedFolder records a moved folder as it was where it was. A folder
+// already there keeps its own row, and takes the description it lacks.
+const insertMovedFolder = `
+	INSERT INTO resource_folders (scope, scope_id, path, created_by, created_at, description)
+	VALUES ($1, $2, $3, $4, $5, $6)
+	ON CONFLICT (scope, (COALESCE(scope_id, '')), path) DO UPDATE SET description = EXCLUDED.description
+	WHERE resource_folders.description = '' AND EXCLUDED.description <> ''`
 
 // moveStoredFolders gives the stored folders at and beneath tree.From the
 // prefix tree.To, and records the chain tree.To sits in.
@@ -318,18 +345,14 @@ func moveStoredFolders(ctx context.Context, tx *sql.Tx, tree FolderRename) error
 	if _, err := tx.ExecContext(ctx, del, delArgs...); err != nil {
 		return fmt.Errorf("clearing moved folders: %w", err)
 	}
-	if err := recordFolderChain(ctx, tx, tree.Library, tree.To, ""); err != nil {
-		return err
-	}
-	scopeID := sql.NullString{String: tree.Library.ScopeID, Valid: tree.Library.ScopeID != ""}
+	lib := tree.Target()
 	for _, f := range found {
-		to := RepointPath(f.path, tree.From, tree.To)
-		if _, err := tx.ExecContext(ctx, insertFolder,
-			string(tree.Library.Scope), scopeID, to, f.createdBy, f.createdAt); err != nil {
+		if _, err := tx.ExecContext(ctx, insertMovedFolder, string(lib.Scope), nullID(lib),
+			RepointPath(f.path, tree.From, tree.To), f.createdBy, f.createdAt, f.description); err != nil {
 			return fmt.Errorf("writing moved folder: %w", err)
 		}
 	}
-	return nil
+	return recordFolderChain(ctx, tx, lib, tree.To, "")
 }
 
 // readStoredFolders reads the stored folders at and beneath tree.From.
@@ -343,7 +366,7 @@ func readStoredFolders(ctx context.Context, tx *sql.Tx, tree FolderRename) ([]st
 	var found []storedFolder
 	for rows.Next() {
 		var f storedFolder
-		if err := rows.Scan(&f.path, &f.createdBy, &f.createdAt); err != nil {
+		if err := rows.Scan(&f.path, &f.createdBy, &f.createdAt, &f.description); err != nil {
 			return nil, fmt.Errorf("scanning folder: %w", err)
 		}
 		found = append(found, f)

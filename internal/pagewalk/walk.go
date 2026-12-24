@@ -73,6 +73,9 @@ type Walk struct {
 	selects   func(ctx context.Context, body []byte) ([]json.RawMessage, error)
 	now       func() time.Time
 
+	// fieldSeen is whether any page carried the caller's cursor_field.
+	fieldSeen bool
+
 	// Stats is the page count, item count, and why the walk stopped.
 	Stats WalkStats
 	// Resume is the signal for the page after the last merged one when
@@ -162,24 +165,64 @@ func (w *Walk) step(ctx context.Context, pageNo int) (stop bool, err error) {
 	// A walk running as a background export reports how far it has come
 	// (#2212); one answered inline records nothing.
 	exportasync.Report(ctx, w.Stats.PagesFetched, w.Stats.ItemsMerged)
+	body := parseJSON(page.Body)
 	if len(items) == 0 {
-		w.Stats.StoppedBy = StoppedByEnd
+		w.end(body, true)
 		return true, nil
 	}
-	return w.advance(page, pageNo)
+	return w.advance(page.Header, body, pageNo)
+}
+
+// end records that the walk read its last page, body, with a note when it may
+// not have been the collection's. A page with no items is the end whatever else
+// it carries, so nothing it names is noted.
+func (w *Walk) end(body any, empty bool) {
+	w.Stats.StoppedBy = StoppedByEnd
+	p := w.paginate
+	if p.CursorField != "" {
+		if _, here := lookupField(body, p.CursorField); !here && !w.fieldSeen {
+			w.Stats.WalkNote = neverPresentNote(p.CursorField, w.Stats.PagesFetched)
+		}
+		return
+	}
+	if empty {
+		return
+	}
+	sent := ""
+	if p.CursorParam != "" {
+		sent = w.addr.Param(p.CursorParam)
+	}
+	w.Stats.WalkNote = unfollowedNote(body, p.CursorParam, sent)
+}
+
+// signal is the page's next signal: the caller's cursor_field alone when they
+// named one, else what Detect finds.
+func (w *Walk) signal(header http.Header, body any) (*PaginationInfo, error) {
+	if w.paginate.CursorField == "" {
+		return Detect(header, body), nil
+	}
+	sig, present, err := fieldSignal(body, w.paginate.CursorField)
+	w.fieldSeen = w.fieldSeen || present
+	return sig, err
 }
 
 // advance reads the page's next signal and moves the address, or ends
 // the walk when there is none or the page bound is reached.
-func (w *Walk) advance(page Page, pageNo int) (stop bool, err error) {
-	sig := Detect(page.Header, parseJSON(page.Body))
+func (w *Walk) advance(header http.Header, body any, pageNo int) (stop bool, err error) {
+	sig, err := w.signal(header, body)
+	if err != nil {
+		return true, err
+	}
 	next, err := nextPage(w.addr, w.paginate, sig, pageNo)
 	if err != nil {
 		return true, err
 	}
 	if next == nil {
-		w.Stats.StoppedBy = StoppedByEnd
+		w.end(body, false)
 		return true, nil
+	}
+	if next.NextURL != "" && w.Lead != nil && w.Lead.NextURL == next.NextURL {
+		return true, errCursorRepeats
 	}
 	if w.Stats.PagesFetched >= w.paginate.MaxPages {
 		w.Stats.StoppedBy, w.Resume = StoppedByMaxPages, next
@@ -191,9 +234,12 @@ func (w *Walk) advance(page Page, pageNo int) (stop bool, err error) {
 
 // parseJSON decodes a page body for signal detection; a body that is
 // not JSON detects nothing from the body (the Link header still counts).
+// Numbers are kept as written, so a numeric cursor is sent back unchanged.
 func parseJSON(body []byte) any {
 	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
 		return nil
 	}
 	return v

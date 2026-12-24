@@ -125,17 +125,17 @@ func TestEveryHeadDrawnFamilyIsHeldToTheRaisedBound(t *testing.T) {
 	}
 }
 
-// TestSourceLimitExprNamesTheCallersColumnsAndPlaceholder. Two stores render
+// TestSourceLimitWhenNamesTheCallersColumnsAndPlaceholder. Two stores render
 // this into statements written in different placeholder styles, and each binds
 // the large families to its own number.
-func TestSourceLimitExprNamesTheCallersColumnsAndPlaceholder(t *testing.T) {
+func TestSourceLimitWhenNamesTheCallersColumnsAndPlaceholder(t *testing.T) {
 	want := "size_bytes <= CASE WHEN mime_type ILIKE ANY($3) THEN 33554432::bigint ELSE 1048576::bigint END"
-	if got := SourceLimitExpr("size_bytes", "mime_type", "$3"); got != want {
-		t.Errorf("SourceLimitExpr = %q, want %q", got, want)
+	if got := SourceLimitWhen("size_bytes", TypeILike("mime_type", "$3")); got != want {
+		t.Errorf("SourceLimitWhen = %q, want %q", got, want)
 	}
 	want = "size_bytes <= CASE WHEN content_type ILIKE ANY(?) THEN 33554432::bigint ELSE 1048576::bigint END"
-	if got := SourceLimitExpr("size_bytes", "content_type", "?"); got != want {
-		t.Errorf("SourceLimitExpr = %q, want %q", got, want)
+	if got := SourceLimitWhen("size_bytes", TypeILike("content_type", "?")); got != want {
+		t.Errorf("SourceLimitWhen = %q, want %q", got, want)
 	}
 }
 
@@ -335,8 +335,8 @@ func TestConfiguredBoundsReachEveryReader(t *testing.T) {
 		t.Errorf("a 2 MB page under a 4 MB bound reports skipped %q", reason)
 	}
 	want := "size_bytes <= CASE WHEN mime_type ILIKE ANY($3) THEN 33554432::bigint ELSE 4194304::bigint END"
-	if got := SourceLimitExpr("size_bytes", "mime_type", "$3"); got != want {
-		t.Errorf("SourceLimitExpr = %q, want %q", got, want)
+	if got := SourceLimitWhen("size_bytes", TypeILike("mime_type", "$3")); got != want {
+		t.Errorf("SourceLimitWhen = %q, want %q", got, want)
 	}
 
 	SetSourceLimits(Limits{Large: 64 << 20})

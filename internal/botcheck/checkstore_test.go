@@ -82,7 +82,7 @@ func TestPostgresChecks_Put(t *testing.T) {
 func TestPostgresChecks_DeleteAndUsedBy(t *testing.T) {
 	s, mock := mockStore(t)
 	ctx := context.Background()
-	mock.ExpectExec("DELETE FROM bot_checks").WithArgs("forms").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("DELETE FROM bot_checks").WithArgs("forms", "").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Delete(ctx, "forms"))
 	mock.ExpectExec("DELETE FROM bot_checks").WillReturnResult(sqlmock.NewResult(0, 0))
 	require.ErrorIs(t, s.Delete(ctx, "gone"), ErrNotFound)

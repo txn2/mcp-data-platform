@@ -26,7 +26,7 @@ import (
 // takes q in the query; a thread and its reply are JSON objects.
 
 // stood3261 is the open items of a list by state, and how many are late.
-func stood3261(items []map[string]any) (late, blocked, doing, open int) {
+func stood3261(items []map[string]any) (late, blocked, open int) {
 	for _, it := range items {
 		if it["state"] == "closed" {
 			continue
@@ -35,14 +35,11 @@ func stood3261(items []map[string]any) (late, blocked, doing, open int) {
 		if it["late"] == true {
 			late++
 		}
-		switch it["state"] {
-		case "blocked":
+		if it["state"] == "blocked" {
 			blocked++
-		case "doing":
-			doing++
 		}
 	}
-	return late, blocked, doing, open
+	return late, blocked, open
 }
 
 // grouped3261 is the key of the My work group holding each reference.
@@ -65,7 +62,7 @@ func day3261(days int) string { return time.Now().AddDate(0, 0, days).Format("20
 func TestIssue3261_MyWorkListsEveryProjectsWorkInItsGroup(t *testing.T) {
 	want := map[string]string{}
 	var first *work3259
-	var doing string
+	var moved string
 	for i, name := range []string{"North", "South", "East"} {
 		w := newWork3259(t, name)
 		w.member(t, emailPeer2892, "member")
@@ -75,15 +72,15 @@ func TestIssue3261_MyWorkListsEveryProjectsWorkInItsGroup(t *testing.T) {
 		for group, args := range map[string]map[string]any{
 			"late":          {"due": day3261(-3)},
 			"due_this_week": {"due": day3261(3)},
-			"doing":         {"state": "doing"},
 			"blocked":       {"state": "blocked", "blocked_reason": "Waiting on the client"},
-			"rest":          {"state": "todo", "due": day3261(60)},
+			"todo":          {"state": "todo", "due": day3261(60)},
+			"backlog":       {"state": "backlog"},
 		} {
 			args["title"], args["assignee"] = name+" "+group, emailPeer2892
 			ref := asString(w.item(t, args)["reference"])
 			want[w.id+"/"+ref] = group
-			if i == 0 && group == "rest" {
-				doing = ref
+			if i == 0 && group == "backlog" {
+				moved = ref
 			}
 		}
 	}
@@ -101,12 +98,12 @@ func TestIssue3261_MyWorkListsEveryProjectsWorkInItsGroup(t *testing.T) {
 	if count["open"] != mine["count"] || count["due"] != mine["due"] || number(t, count, "due") < 3 {
 		t.Errorf("the menu's count %v disagrees with My work %v", count, mine)
 	}
-	if status, out := first.peer.rest(http.MethodPatch, first.path("/work/"+doing), jsonBody(t, map[string]any{"state": "doing"})); status != http.StatusOK {
+	if status, out := first.peer.rest(http.MethodPatch, first.path("/work/"+moved), jsonBody(t, map[string]any{"state": "todo"})); status != http.StatusOK {
 		t.Fatalf("changing the state on My work: %d %v", status, out)
 	}
-	_, board := first.lead.rest(http.MethodGet, first.path("/work?state=doing"), http.NoBody)
-	if !strings.Contains(text2892(rows3187(t, board, "items")), `"reference":"`+doing+`"`) {
-		t.Errorf("the board does not show %s in Doing: %v", doing, board)
+	_, board := first.lead.rest(http.MethodGet, first.path("/work?state=todo"), http.NoBody)
+	if !strings.Contains(text2892(rows3187(t, board, "items")), `"reference":"`+moved+`"`) {
+		t.Errorf("the board does not show %s in To Do: %v", moved, board)
 	}
 }
 
@@ -137,19 +134,19 @@ func TestIssue3261_OneCallSaysHowAProjectStands(t *testing.T) {
 	w := newWork3259(t, "Standing")
 	epic := asString(w.do(t, "epic_create", map[string]any{"title": "Launch", "due": day3261(10)})["reference"])
 	w.do(t, "work_create", map[string]any{"work_items": []any{
-		map[string]any{"title": "A", "state": "doing", "epic": epic},
+		map[string]any{"title": "A", "state": "todo", "epic": epic},
 		map[string]any{"title": "B", "state": "blocked", "blocked_reason": "Legal", "epic": epic},
 		map[string]any{"title": "C", "due": day3261(-2)},
 		map[string]any{"title": "D", "due": day3261(30), "epic": epic},
 		map[string]any{"title": "E", "state": "closed", "outcome": "done"},
 	}})
 	_, board := w.lead.rest(http.MethodGet, w.path("/work"), http.NoBody)
-	late, blocked, doing, open := stood3261(rows3187(t, board, "items"))
+	late, blocked, open := stood3261(rows3187(t, board, "items"))
 	tool := w.do(t, "standing", nil)
 	_, portal := w.lead.rest(http.MethodGet, w.path("/standing"), http.NoBody)
 	for where, st := range map[string]map[string]any{"standing": tool, "GET standing": portal} {
 		totals, _ := st["totals"].(map[string]any)
-		for name, n := range map[string]int{"late": late, "blocked": blocked, "doing": doing, "open": open} {
+		for name, n := range map[string]int{"late": late, "blocked": blocked, "open": open} {
 			if int(number(t, totals, name)) != n {
 				t.Errorf("%s says %s %v, the board %d", where, name, totals[name], n)
 			}
@@ -170,7 +167,7 @@ func TestIssue3261_OneCallSaysHowAProjectStands(t *testing.T) {
 func TestIssue3261_SearchFindsWorkOnlyWhenNamed(t *testing.T) {
 	w := newWork3259(t, "Search")
 	phrase := "acc3261heron" + unique1579()
-	it := w.item(t, map[string]any{"title": "Repaint the gate", "state": "doing", "assignee": devOwnerEmail})
+	it := w.item(t, map[string]any{"title": "Repaint the gate", "state": "todo", "assignee": devOwnerEmail})
 	ref, id := asString(it["reference"]), asString(it["id"])
 	if status, out := w.lead.rest(http.MethodPost, "/api/v1/portal/threads", jsonBody(t, map[string]any{
 		"kind": "comment", "target_type": "knowledge_page", "knowledge_page_id": id, "body": "The " + phrase + " colour was chosen.",
@@ -197,7 +194,7 @@ func TestIssue3261_SearchFindsWorkOnlyWhenNamed(t *testing.T) {
 			t.Fatalf("search by %s found %v", what, work)
 		}
 		text := asString(work[0]["text"])
-		for _, part := range []string{ref, "doing", devOwnerEmail, "Search"} {
+		for _, part := range []string{ref, "todo", devOwnerEmail, "Search"} {
 			if !strings.Contains(text, part) {
 				t.Errorf("the hit by %s does not show %q: %q", what, part, text)
 			}

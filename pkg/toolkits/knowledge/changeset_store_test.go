@@ -16,7 +16,7 @@ import (
 var changesetSelectColumns = []string{
 	"id", "created_at", "target_urn", "change_type", "previous_value", "new_value",
 	"source_insight_ids", "approved_by", "applied_by", "rolled_back",
-	"rolled_back_by", "rolled_back_at",
+	"rolled_back_by", "rolled_back_at", "targets",
 }
 
 // --- noopChangesetStore tests ---
@@ -92,6 +92,7 @@ func TestPostgresChangesetStore_InsertChangeset(t *testing.T) {
 			sqlmock.AnyArg(), // new_value JSON
 			sqlmock.AnyArg(), // source_insight_ids JSON
 			cs.ApprovedBy, cs.AppliedBy,
+			[]byte("[]"), "{}", // no targets: it wrote one place
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -122,6 +123,7 @@ func TestPostgresChangesetStore_InsertChangeset_DBError(t *testing.T) {
 			cs.ID, cs.TargetURN, cs.ChangeType,
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			cs.ApprovedBy, cs.AppliedBy,
+			[]byte("[]"), "{}", // no targets: it wrote one place
 		).
 		WillReturnError(errors.New("connection refused"))
 
@@ -151,6 +153,7 @@ func TestPostgresChangesetStore_InsertChangeset_EmptyMaps(t *testing.T) {
 			cs.ID, cs.TargetURN, cs.ChangeType,
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			cs.ApprovedBy, cs.AppliedBy,
+			[]byte("[]"), "{}", // no targets: it wrote one place
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -174,7 +177,7 @@ func TestPostgresChangesetStore_GetChangeset(t *testing.T) {
 		`{"description":"old"}`, `{"description":"new"}`,
 		`["ins-1","ins-2"]`,
 		"reviewer", "admin", false,
-		"", sql.NullTime{},
+		"", sql.NullTime{}, `[]`,
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets WHERE id").
@@ -212,7 +215,7 @@ func TestPostgresChangesetStore_GetChangeset_RolledBack(t *testing.T) {
 		`{}`, `{"tag":"important"}`,
 		`["ins-3"]`,
 		"reviewer", "admin", true,
-		"rollback-user", rolledBackAt,
+		"rollback-user", rolledBackAt, `[]`,
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets WHERE id").
@@ -259,7 +262,7 @@ func TestPostgresChangesetStore_GetChangeset_InvalidJSON(t *testing.T) {
 		"cs-bad", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "add_tag",
 		`invalid-json`, `{}`, `[]`,
 		"reviewer", "admin", false,
-		"", sql.NullTime{},
+		"", sql.NullTime{}, `[]`,
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets WHERE id").
@@ -291,7 +294,7 @@ func TestPostgresChangesetStore_ListChangesets_NoFilter(t *testing.T) {
 		`{"description":"old"}`, `{"description":"new"}`,
 		`["ins-1"]`,
 		"reviewer", "admin", false,
-		"", sql.NullTime{},
+		"", sql.NullTime{}, `[]`,
 	)
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets ORDER BY").
 		WillReturnRows(rows)
@@ -312,11 +315,11 @@ func TestPostgresChangesetStore_ListChangesets_WithEntityURNFilter(t *testing.T)
 	store := NewPostgresChangesetStore(db)
 
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM knowledge_changesets WHERE").
-		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)").
+		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)", "mcp:dataset:(trino,warehouse,c.s.foo)").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets WHERE").
-		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)").
+		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)", "mcp:dataset:(trino,warehouse,c.s.foo)").
 		WillReturnRows(sqlmock.NewRows(changesetSelectColumns))
 
 	changesets, total, err := store.ListChangesets(context.Background(), ChangesetFilter{
@@ -348,11 +351,11 @@ func TestPostgresChangesetStore_ListChangesets_MultipleFilters(t *testing.T) {
 	}
 
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM knowledge_changesets WHERE").
-		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)", "admin", since, until, false).
+		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)", "mcp:dataset:(trino,warehouse,c.s.foo)", "admin", since, until, false).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets WHERE").
-		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)", "admin", since, until, false).
+		WithArgs("mcp:dataset:(trino,warehouse,c.s.foo)", "mcp:dataset:(trino,warehouse,c.s.foo)", "admin", since, until, false).
 		WillReturnRows(sqlmock.NewRows(changesetSelectColumns))
 
 	changesets, total, err := store.ListChangesets(context.Background(), filter)
@@ -439,7 +442,7 @@ func TestPostgresChangesetStore_ListChangesets_InvalidJSON(t *testing.T) {
 		"cs-bad", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "add_tag",
 		`not-json`, `{}`, `[]`,
 		"reviewer", "admin", false,
-		"", sql.NullTime{},
+		"", sql.NullTime{}, `[]`,
 	)
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets").
 		WillReturnRows(rows)
@@ -469,13 +472,13 @@ func TestPostgresChangesetStore_ListChangesets_MultipleRows(t *testing.T) {
 			"cs-1", now, "mcp:dataset:(trino,warehouse,c.s.foo)", "update_description",
 			`{}`, `{}`, `["ins-1"]`,
 			"reviewer", "admin", false,
-			"", sql.NullTime{},
+			"", sql.NullTime{}, `[]`,
 		).
 		AddRow(
 			"cs-2", now, "mcp:dataset:(trino,warehouse,c.s.bar)", "add_tag",
 			`{}`, `{"tag":"x"}`, `["ins-2"]`,
 			"reviewer2", "admin2", true,
-			"rollback-user", rolledBackAt,
+			"rollback-user", rolledBackAt, `[]`,
 		)
 	mock.ExpectQuery("SELECT .+ FROM knowledge_changesets").
 		WillReturnRows(rows)
@@ -584,8 +587,8 @@ func TestApplyChangesetFilter(t *testing.T) {
 		{
 			name:         "entity_urn only",
 			filter:       ChangesetFilter{EntityURN: "mcp:dataset:(trino,warehouse,c.s.foo)"},
-			wantArgCount: 1,
-			wantContains: []string{"target_urn = $1"},
+			wantArgCount: 2,
+			wantContains: []string{"(target_urn = $1 OR target_urns @> ARRAY[$2]::text[])"},
 		},
 		{
 			name:         "applied_by only",
@@ -626,14 +629,14 @@ func TestApplyChangesetFilter(t *testing.T) {
 				Until:      &until,
 				RolledBack: &rolledBackFalse,
 			},
-			wantArgCount: 5,
+			wantArgCount: 6,
 			wantContains: []string{
 				"WHERE",
 				"target_urn = $1",
-				"applied_by = $2",
-				"created_at >= $3",
-				"created_at <= $4",
-				"rolled_back = $5",
+				"applied_by = $3",
+				"created_at >= $4",
+				"created_at <= $5",
+				"rolled_back = $6",
 			},
 		},
 		{
@@ -642,10 +645,10 @@ func TestApplyChangesetFilter(t *testing.T) {
 				EntityURN: "mcp:dataset:(trino,warehouse,c.s.foo)",
 				AppliedBy: "admin",
 			},
-			wantArgCount: 2,
+			wantArgCount: 3,
 			wantContains: []string{
 				"target_urn = $1",
-				"applied_by = $2",
+				"applied_by = $3",
 				" AND ",
 			},
 		},
@@ -675,6 +678,7 @@ func TestUnmarshalChangesetJSON(t *testing.T) {
 			[]byte(`{"description":"old"}`),
 			[]byte(`{"description":"new"}`),
 			[]byte(`["ins-1","ins-2"]`),
+			[]byte(`[]`),
 		)
 		require.NoError(t, err)
 		assert.Equal(t, "old", cs.PreviousValue["description"])
@@ -684,21 +688,21 @@ func TestUnmarshalChangesetJSON(t *testing.T) {
 
 	t.Run("invalid previous_value", func(t *testing.T) {
 		cs := &Changeset{}
-		err := unmarshalChangesetJSON(cs, []byte(`{bad`), []byte(`{}`), []byte(`[]`))
+		err := unmarshalChangesetJSON(cs, []byte(`{bad`), []byte(`{}`), []byte(`[]`), []byte(`[]`))
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "unmarshaling previous_value")
 	})
 
 	t.Run("invalid new_value", func(t *testing.T) {
 		cs := &Changeset{}
-		err := unmarshalChangesetJSON(cs, []byte(`{}`), []byte(`{bad`), []byte(`[]`))
+		err := unmarshalChangesetJSON(cs, []byte(`{}`), []byte(`{bad`), []byte(`[]`), []byte(`[]`))
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "unmarshaling new_value")
 	})
 
 	t.Run("invalid source_insight_ids", func(t *testing.T) {
 		cs := &Changeset{}
-		err := unmarshalChangesetJSON(cs, []byte(`{}`), []byte(`{}`), []byte(`{bad`))
+		err := unmarshalChangesetJSON(cs, []byte(`{}`), []byte(`{}`), []byte(`{bad`), []byte(`[]`))
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "unmarshaling source_insight_ids")
 	})

@@ -15,6 +15,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcelimits"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 
@@ -1199,6 +1200,12 @@ type ManagedResourcesCfg struct {
 	// an upstream rather than picked at an upload form, and the file inside
 	// it is routinely larger than anything a person uploads.
 	Extract unarchive.Limits `yaml:"extract"`
+}
+
+// Limits is what this section says of the limits an administrator may set
+// over it in Admin > Settings > Resources (#3572).
+func (c ManagedResourcesCfg) Limits() resourcelimits.Config {
+	return resourcelimits.Config{MaxUploadBytes: c.MaxUploadBytes, Extract: c.Extract}
 }
 
 // CustomResourceDef defines a user-configured static MCP resource.

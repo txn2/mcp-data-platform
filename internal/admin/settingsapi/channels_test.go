@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -15,6 +17,8 @@ import (
 // fakeChannels models the real store's contract: an absent name reads as
 // ErrChannelNotFound, not as a zero-valued channel.
 type fakeChannels struct {
+	// by is who the Change Log would record for each write.
+	by       []string
 	channels map[string]notification.Channel
 	getErr   error
 	setErr   error
@@ -59,7 +63,8 @@ func (f *fakeChannels) Get(_ context.Context, name string) (*notification.Channe
 	return &ch, nil
 }
 
-func (f *fakeChannels) Set(_ context.Context, ch notification.Channel) error {
+func (f *fakeChannels) Set(ctx context.Context, ch notification.Channel) error {
+	f.by = append(f.by, configlog.Author(ctx))
 	if f.setErr != nil {
 		return f.setErr
 	}
@@ -68,7 +73,8 @@ func (f *fakeChannels) Set(_ context.Context, ch notification.Channel) error {
 	return nil
 }
 
-func (f *fakeChannels) Delete(_ context.Context, name string) error {
+func (f *fakeChannels) Delete(ctx context.Context, name string) error {
+	f.by = append(f.by, configlog.Author(ctx))
 	if f.delErr != nil {
 		return f.delErr
 	}
@@ -219,6 +225,11 @@ func TestPutChannel_AnEditKeepsTheOriginalAuthor(t *testing.T) {
 	}
 	if store.lastSet.CreatedBy != "first@example.com" {
 		t.Errorf("CreatedBy = %q, want the original author", store.lastSet.CreatedBy)
+	}
+	// The Change Log names who made this change, and who removed the channel.
+	doJSON(t, mux, http.MethodDelete, channelPath("ops"), nil)
+	if want := []string{"second@example.com", "second@example.com"}; !slices.Equal(store.by, want) {
+		t.Errorf("recorded as by %v, want %v", store.by, want)
 	}
 }
 

@@ -204,23 +204,20 @@ WHAT IS AVAILABLE
       each served exactly as written and resolving to nothing, and the run
       log names them too.
       Compose the whole document in the script when each run is its own kept
-      document (a dated archive series), when its structure varies with the
-      data, or when nobody will edit it: each run
-      overwrites the current version, and a layout edit made in the portal
-      with it. Where one asset keeps its layout and only its numbers move,
-      publish it once and refresh its data region with platform.publish_data.
+      document, when its structure varies with the data, or when nobody will
+      edit it: each run overwrites the current version, and a layout edit
+      made in the portal with it. Where only the numbers move, publish it
+      once and refresh its data region with platform.publish_data.
       name is the output's identity across runs: the same name from the same
       script is one portal asset, and every run adds a version of it.
       destination says where the output goes. The default, "portal", is that
-      versioned asset. "resources" writes the platform's managed-resource
-      library instead, at the path given as key: a file with a stable id and
-      mcp:// URI, a version history, and tables registered over it that follow
-      its content, which is the destination for a data file other things read
-      (a table registration, an asset that references it, a second script). A
-      destination the deployment configures for a bucket delivers the same
-      bytes to an external system instead; its connection, bucket and prefix
-      come from the configuration. Exporting one result to several places is one call each,
-      sharing the name.
+      versioned asset. "resources" writes the managed-resource library
+      instead, at the path given as key: a file with a stable id and mcp://
+      URI, a version history, and tables registered over it that follow its
+      content, for a data file other things read. A destination the
+      deployment configures for a bucket delivers the same bytes to an
+      external system. Exporting one result to several places is one call
+      each, sharing the name.
       key is the object key beneath a bucket destination's configured prefix
       ("2026/08/sales.csv"); it defaults to the output name plus the format's
       extension, and the portal takes none.
@@ -231,10 +228,12 @@ WHAT IS AVAILABLE
       the person the run acts for; name is its display name there.
       scope and scope_id file a "resources" output in another library, as
       manage_resource's do: scope="persona" with scope_id the persona's name,
-      scope="global" for the platform's library, scope="user" with scope_id
+      scope="project" with scope_id the project's id (manage_project get
+      returns both as resources_folder), scope="global" for the platform's library, scope="user" with scope_id
       another person's address. The run writes only where the person it acts
-      for may: a persona's library needs its persona admin or a platform
-      administrator, the global library a platform administrator. A save
+      for may: a project's folder needs a Lead or Member of the project, a
+      persona's library its persona admin or a platform administrator, the
+      global library a platform administrator. A save
       naming a library its author may not write is refused, naming the
       library, and a run whose author has since lost that authority fails
       naming it, writing nothing. key is the path inside that library, so the
@@ -268,10 +267,9 @@ WHAT IS AVAILABLE
       part-way writes none of it. The run lists it among its outputs where
       the first page was written, as testing.outputs() does.
       In a draft run this writes nothing, wherever it was addressed, and
-      reports the shape and size the output would have, and for "resources"
-      the scope it would land in: the content is serialized in the declared
-      format to measure it, so the size is the one a real run writes. A register= argument then reports the table it
-      would make, with preview True and no query_table. A draft started with
+      reports the shape and size a real run would write, and for "resources"
+      the scope it would land in. A register= argument then reports the table
+      it would make, with preview True and no query_table. A draft started with
       allow_writes writes the output for real and makes the table, as a
       platform run would, except that a draft of a script not yet saved
       cannot write to "portal", which is the saved script's own asset.
@@ -409,8 +407,12 @@ WHAT IS AVAILABLE
       the log printed so far; call it as often as you like.
   platform.notify(channel, title, body="", link=<this run's page>, data=None,
           key="", repeat_after="", attachments=None, target="",
-          reply_to="", people=None)  Post to a notification channel an administrator
-      configured: Slack, Mattermost, an incoming webhook or an email list.
+          reply_to="", people=None)  Tell people who use this platform or
+      run what is built on it, such as a site's owner. Mail an application's
+      own customers with api_invoke_endpoint through its email service's
+      connection: the knowledge page platform-application-email.
+      channel is one an administrator configured: Slack, Mattermost, an
+      incoming webhook or an email list.
       platform.call("notify", {"action": "list"}) lists the channels this
       script reaches: a chat or webhook channel when the run's persona reaches
       its api connection, an email channel always. body is markdown; a webhook
@@ -425,17 +427,15 @@ WHAT IS AVAILABLE
       refuses posts past its hourly cap. target is, for Slack or Mattermost,
       one of the chat channels its bot is in (the list action's targets).
       reply_to is, for an email channel, where a Reply goes, such as
-      reply_to=values["email"]: one plain address with no name, else it is not
-      used, the message is still sent with the channel's own Reply-To and the
-      result's detail says why. A test reads it as
-      testing.outputs().notifies[0]["reply_to"]. Delivery is queued: the call
-      returns when the message is accepted, not when it appears.
+      reply_to=values["email"]: one plain address with no name, else the
+      channel's own Reply-To is used and the result's detail says why. A test
+      reads it as testing.outputs().notifies[0]["reply_to"]. Delivery is
+      queued: the call returns when the message is accepted.
       people sends to people in place of a channel: one email address or name,
-      or a list of at most 50, such as ["dana@example.com", "Sam Lee"]. An
-      entry that is not one person of the user directory fails the call, and
-      nobody is told. Each gets it in their Inbox, and by email as they chose,
-      from the script's owner, whose persona needs Message people; the owner
-      may be one of them. No link is added unless link is given; data, target
+      or a list of at most 50. An entry that is not one person of the user
+      directory fails the call, and nobody is told. Each gets it in their
+      Inbox, and by email as they chose, from the script's owner, whose
+      persona needs Message people. No link is added unless link is given; data, target
       and reply_to are for channels. The result's recipients lists who was
       told. A call past the owner's people_per_hour (the list action) fails.
   platform.publish(channel, name, message="", key="", repeat_after="",
@@ -444,18 +444,16 @@ WHAT IS AVAILABLE
       table of its first rows) and a link to it, with its preview image when
       it has one. name is the name platform.export saved the asset under, in
       this run or an earlier one (this script's own outputs only), or an
-      asset's id.
-      message is a line printed above it; key, repeat_after and target are as
-      for notify. access is who the link opens for: "signed_in" (the default)
-      creates, or reuses, a link any signed-in user opens; "public" one anyone
-      opens until expires_in (e.g. "168h", required); "existing" links the
-      asset page, which opens only for people who already have access.
+      asset's id. message is a line above it; key, repeat_after and target are
+      as for notify. access is who the link opens for: "signed_in" (the
+      default) any signed-in user; "public" anyone until expires_in (e.g.
+      "168h", required); "existing" only people who already have access.
       signed_in and public need the script's owner to own the asset and their
       persona to allow sharing.
       people is as for notify. access is then "share" (the default), which
-      gives view access to each person without it when the owner could share
-      the asset, or "existing", which gives none. Someone who still cannot
-      open it is told nothing and is in the result's not_sent with the reason.
+      gives each person view access when the owner could share the asset, or
+      "existing", which gives none. Someone who still cannot open it is told
+      nothing and is in the result's not_sent with the reason.
       In a draft run both are refused unless the draft was started with
       allow_writes, like every other call that persists.
   platform.mint_token(claims, ttl, secret, endpoints=None, single_use=False)

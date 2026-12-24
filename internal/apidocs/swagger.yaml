@@ -544,15 +544,6 @@ definitions:
         example: analyst@example.com
         type: string
     type: object
-  admin.changelogListResponse:
-    properties:
-      entries:
-        items:
-          $ref: '#/definitions/configstore.ChangelogEntry'
-        type: array
-      total:
-        type: integer
-    type: object
   admin.changesetListResponse:
     properties:
       data:
@@ -2279,6 +2270,12 @@ definitions:
           next_cursor, etc). The model uses this to decide whether to
           issue a follow-up call. The gateway does NOT auto-follow so
           each loop iteration stays observable in audit + conversation.
+      pagination_note:
+        description: |-
+          WalkNote says why a walk that ended may not have read everything (#3566): a
+          cursor_field no page had, or a field that looks like the way to the next
+          page and was not followed. It names fields and never a value.
+        type: string
       resolved_path:
         description: |-
           ResolvedPath is the concrete request path an operation_id call
@@ -2332,6 +2329,13 @@ definitions:
     type: object
   apigateway.PaginateInput:
     properties:
+      cursor_field:
+        description: |-
+          CursorField is the response field the next page is read from, at the top
+          level or as a dotted path ("paging.next.after"), when it is none of the
+          names Detect knows (#3566). It decides alone: a cursor in it is sent back
+          as CursorParam, a URL in it is followed.
+        type: string
       cursor_param:
         description: |-
           CursorParam is the parameter a body cursor (next_cursor,
@@ -2379,6 +2383,12 @@ definitions:
       next_cursor:
         type: string
       next_url:
+        type: string
+      note:
+        description: |-
+          Note names a field that may be the way to the next page and is none of
+          the signals above, with the setting that follows it (#3566). It is the
+          only field set then.
         type: string
       source:
         type: string
@@ -8938,6 +8948,15 @@ definitions:
       status:
         type: string
     type: object
+  changelogapi.List:
+    properties:
+      entries:
+        items:
+          $ref: '#/definitions/configstore.ChangelogEntry'
+        type: array
+      total:
+        type: integer
+    type: object
   changesethttp.changesetList:
     properties:
       data:
@@ -9003,7 +9022,7 @@ definitions:
   configstore.ChangelogEntry:
     properties:
       action:
-        example: set
+        example: update
         type: string
       changed_at:
         example: "2026-01-15T14:30:00Z"
@@ -9011,11 +9030,21 @@ definitions:
       changed_by:
         example: admin@example.com
         type: string
+      fields:
+        example:
+        - host
+        - password
+        items:
+          type: string
+        type: array
       id:
         example: 1
         type: integer
       key:
-        example: server.description
+        example: trino/acme-warehouse
+        type: string
+      kind:
+        example: connection
         type: string
       value:
         type: string
@@ -10695,6 +10724,149 @@ definitions:
           type: string
         type: array
     type: object
+  foldermove.Answer:
+    properties:
+      confirm:
+        description: Confirm is what a move of a folder a site serves passes back.
+        example: 5d41402abc4b2a76b9719d911017c592
+        type: string
+      conflict_count:
+        type: integer
+      conflicts:
+        description: |-
+          Conflicts names up to 20 of the names already taken, and ConflictCount
+          is all of them. One refuses the move.
+        items:
+          $ref: '#/definitions/foldermove.Conflict'
+        type: array
+      dry_run:
+        type: boolean
+      files:
+        example: 340
+        type: integer
+      folders:
+        description: |-
+          Folders is how many folders move, the named one and the empty ones
+          included.
+        example: 12
+        type: integer
+      from:
+        example: drafts/brand-guide
+        type: string
+      moved:
+        description: Moved is each file moved; empty for a dry run.
+        items:
+          $ref: '#/definitions/foldermove.Entry'
+        type: array
+      readers_after:
+        example: everyone in the marketing persona, and administrators
+        type: string
+      readers_now:
+        description: ReadersNow and ReadersAfter are who can open the files.
+        example: only you, and administrators
+        type: string
+      scope:
+        allOf:
+        - $ref: '#/definitions/resource.Scope'
+        example: user
+      scope_id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+      sites:
+        allOf:
+        - $ref: '#/definitions/foldermove.Sites'
+        description: |-
+          Sites serve files of the folder where it is, and stop serving them once
+          it moves. SitesAfter serve the folder it goes into.
+      sites_after:
+        $ref: '#/definitions/foldermove.Sites'
+      size_bytes:
+        example: 73400320
+        type: integer
+      to:
+        example: drafts/brand-guide
+        type: string
+      to_scope:
+        allOf:
+        - $ref: '#/definitions/resource.Scope'
+        example: persona
+      to_scope_id:
+        example: marketing
+        type: string
+    type: object
+  foldermove.Conflict:
+    properties:
+      name:
+        example: Logo
+        type: string
+      uri:
+        description: |-
+          URI is the address, and Name what holds it: a file's name, empty when
+          the caller cannot open it.
+        example: mcp://persona/marketing/drafts/brand-guide/logo.svg
+        type: string
+    type: object
+  foldermove.Entry:
+    properties:
+      from_uri:
+        type: string
+      id:
+        type: string
+      path:
+        type: string
+      uri:
+        type: string
+    type: object
+  foldermove.Sites:
+    properties:
+      names:
+        items:
+          type: string
+        type: array
+      others:
+        type: integer
+    type: object
+  foldermove.folderMoveRequest:
+    properties:
+      confirm:
+        description: |-
+          Confirm is the confirm value of the answer or the refusal that named the
+          sites serving the folder.
+        type: string
+      dry_run:
+        description: DryRun answers what the move would do and moves nothing.
+        type: boolean
+      from:
+        example: drafts/brand-guide
+        type: string
+      scope:
+        allOf:
+        - $ref: '#/definitions/resource.Scope'
+        example: user
+      scope_id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+      to:
+        example: drafts/brand-guide
+        type: string
+      to_scope:
+        allOf:
+        - $ref: '#/definitions/resource.Scope'
+        description: |-
+          ToScope and ToScopeID are the library the folder moves to; omitted, it
+          stays in its own.
+        example: persona
+      to_scope_id:
+        example: marketing
+        type: string
+    type: object
+  foldermove.refusedMove:
+    properties:
+      error:
+        type: string
+      plan:
+        $ref: '#/definitions/foldermove.Answer'
+    type: object
   gateway.ConnectionStatus:
     properties:
       auth_mode:
@@ -11763,6 +11935,28 @@ definitions:
         items:
           type: string
         type: array
+      target_urn:
+        example: mcp:dataset:(trino,warehouse,hive.sales.orders)
+        type: string
+      targets:
+        description: |-
+          Targets are the places the changeset wrote when it wrote several (#3573),
+          in the order written, and empty when TargetURN is the one it wrote.
+        items:
+          $ref: '#/definitions/knowledge.ChangesetTarget'
+        type: array
+    type: object
+  knowledge.ChangesetTarget:
+    properties:
+      change_type:
+        example: update_description
+        type: string
+      new_value:
+        additionalProperties: {}
+        type: object
+      previous_value:
+        additionalProperties: {}
+        type: object
       target_urn:
         example: mcp:dataset:(trino,warehouse,hive.sales.orders)
         type: string
@@ -17547,6 +17741,40 @@ definitions:
           $ref: '#/definitions/workitem.Match'
         type: array
     type: object
+  projecthttp.ArchiveRequest:
+    properties:
+      refs:
+        description: Refs is at most 200 work items of the project, by reference or
+          id.
+        example:
+        - WEB-42
+        items:
+          type: string
+        type: array
+    type: object
+  projecthttp.ArchiveResult:
+    properties:
+      items:
+        description: Items is the ones changed, as they now read.
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      refused:
+        description: Refused is the ones left as they were, each with why.
+        items:
+          $ref: '#/definitions/projecthttp.RefusedItem'
+        type: array
+    type: object
+  projecthttp.ClosedBeforeRequest:
+    properties:
+      count:
+        description: Count is the number the GET of the same address answered.
+        example: 128
+        type: integer
+      date:
+        example: "2026-12-01"
+        type: string
+    type: object
   projecthttp.ConnectionList:
     properties:
       connections:
@@ -17712,6 +17940,16 @@ definitions:
         items:
           $ref: '#/definitions/project.Summary'
         type: array
+    type: object
+  projecthttp.RefusedItem:
+    properties:
+      reason:
+        example: 'WEB-42 is in To Do, which is still work in hand: close it or move
+          it to Backlog, then archive it'
+        type: string
+      ref:
+        example: WEB-42
+        type: string
     type: object
   projecthttp.RelateRequest:
     properties:
@@ -18294,29 +18532,6 @@ definitions:
           of a file in it, or when it was created if that is later.
         type: string
     type: object
-  resource.FolderMove:
-    properties:
-      from:
-        type: string
-      moved:
-        description: Moved is one entry per resource rewritten, in listing order.
-        items:
-          $ref: '#/definitions/resource.FolderMoveEntry'
-        type: array
-      to:
-        type: string
-    type: object
-  resource.FolderMoveEntry:
-    properties:
-      from_uri:
-        type: string
-      id:
-        type: string
-      path:
-        type: string
-      uri:
-        type: string
-    type: object
   resource.Person:
     properties:
       count:
@@ -18713,22 +18928,6 @@ definitions:
         example: ""
         type: string
     type: object
-  resource.folderMoveRequest:
-    properties:
-      from:
-        example: data/media-manager
-        type: string
-      scope:
-        allOf:
-        - $ref: '#/definitions/resource.Scope'
-        example: user
-      scope_id:
-        example: 550e8400-e29b-41d4-a716-446655440000
-        type: string
-      to:
-        example: data/shows
-        type: string
-    type: object
   resource.folderRequest:
     properties:
       path:
@@ -19004,34 +19203,6 @@ definitions:
         example: https://data.example.com/api/v1/resources/zips/AQ...Q/2026-q3.zip
         type: string
     type: object
-  resourcedownload.ResourceSettings:
-    properties:
-      zip_max_bytes:
-        description: |-
-          ZipMaxBytes is the largest a zip may be, in bytes: the files of a
-          folder's download link added up. 0 is the default, 10 GiB.
-        example: 10737418240
-        type: integer
-    type: object
-  resourcedownload.SettingsResponse:
-    properties:
-      default_zip_max_bytes:
-        description: DefaultZipMaxBytes is the limit in force when zip_max_bytes is
-          0.
-        example: 10737418240
-        type: integer
-      updated_at:
-        type: string
-      updated_by:
-        example: admin@example.com
-        type: string
-      zip_max_bytes:
-        description: |-
-          ZipMaxBytes is the largest a zip may be, in bytes: the files of a
-          folder's download link added up. 0 is the default, 10 GiB.
-        example: 10737418240
-        type: integer
-    type: object
   resourceindex.PolicyCounts:
     properties:
       content_bytes:
@@ -19047,6 +19218,122 @@ definitions:
       metadata:
         type: integer
       none:
+        type: integer
+    type: object
+  resourcelimits.Limit:
+    properties:
+      config_key:
+        description: ConfigKey is the configuration file's key, empty where it has
+          none.
+        example: resources.managed.max_upload_bytes
+        type: string
+      max:
+        example: 53687091200
+        type: integer
+      min:
+        description: Min and Max are the range a saved value may be in.
+        example: 1048576
+        type: integer
+      source:
+        enum:
+        - settings
+        - config
+        - default
+        example: config
+        type: string
+      unset_source:
+        enum:
+        - config
+        - default
+        example: config
+        type: string
+      unset_value:
+        description: |-
+          UnsetValue and UnsetSource are what applies once the saved value is
+          cleared.
+        example: 209715200
+        type: integer
+      value:
+        description: |-
+          Value is the limit in force, and Source where it comes from: settings,
+          config (the configuration file) or default.
+        example: 209715200
+        type: integer
+    type: object
+  resourcelimits.Response:
+    properties:
+      default_zip_max_bytes:
+        description: DefaultZipMaxBytes is the limit in force when zip_max_bytes is
+          0.
+        example: 10737418240
+        type: integer
+      extract_max_member_bytes:
+        description: ExtractMaxMemberBytes is the largest one extracted file may be,
+          in bytes.
+        example: 2147483648
+        type: integer
+      extract_max_members:
+        description: ExtractMaxMembers is how many files an archive may hold to be
+          extracted.
+        example: 100000
+        type: integer
+      extract_max_total_bytes:
+        description: |-
+          ExtractMaxTotalBytes is the most the extracted files may add up to, in
+          bytes.
+        example: 4294967296
+        type: integer
+      limits:
+        additionalProperties:
+          $ref: '#/definitions/resourcelimits.Limit'
+        type: object
+      max_upload_bytes:
+        description: |-
+          MaxUploadBytes is the largest file an upload, an upload link, a form or
+          an export may store, in bytes.
+        example: 1073741824
+        type: integer
+      updated_at:
+        type: string
+      updated_by:
+        example: admin@example.com
+        type: string
+      zip_max_bytes:
+        description: |-
+          ZipMaxBytes is the largest a zip may be, in bytes: the files of a
+          folder's download link added up.
+        example: 10737418240
+        type: integer
+    type: object
+  resourcelimits.Settings:
+    properties:
+      extract_max_member_bytes:
+        description: ExtractMaxMemberBytes is the largest one extracted file may be,
+          in bytes.
+        example: 2147483648
+        type: integer
+      extract_max_members:
+        description: ExtractMaxMembers is how many files an archive may hold to be
+          extracted.
+        example: 100000
+        type: integer
+      extract_max_total_bytes:
+        description: |-
+          ExtractMaxTotalBytes is the most the extracted files may add up to, in
+          bytes.
+        example: 4294967296
+        type: integer
+      max_upload_bytes:
+        description: |-
+          MaxUploadBytes is the largest file an upload, an upload link, a form or
+          an export may store, in bytes.
+        example: 1073741824
+        type: integer
+      zip_max_bytes:
+        description: |-
+          ZipMaxBytes is the largest a zip may be, in bytes: the files of a
+          folder's download link added up.
+        example: 10737418240
         type: integer
     type: object
   resourcereclass.ReclassifyResult:
@@ -22292,6 +22579,31 @@ definitions:
           use of it is refused until one is entered (#3199).
         type: boolean
     type: object
+  servedat.Place:
+    properties:
+      address:
+        example: https://harbor.pages.example.com/media/team-photos/lobby-front.png
+        type: string
+      environment:
+        example: prod
+        type: string
+      site:
+        example: harbor
+        type: string
+    type: object
+  servedat.Places:
+    properties:
+      addresses:
+        items:
+          $ref: '#/definitions/servedat.Place'
+        type: array
+      others:
+        description: |-
+          Others is true when a site or an environment the reader cannot open
+          serves the file too. It is never named.
+        example: false
+        type: boolean
+    type: object
   sessionview.AssetRef:
     properties:
       content_type:
@@ -23427,7 +23739,8 @@ definitions:
       scope:
         description: |-
           Scope and ScopeID name the resource library: global, persona with the
-          persona's name, or user with the person's subject.
+          persona's name, project with the project's id, or user with the
+          person's subject.
         example: global
         type: string
       scope_id:
@@ -24219,6 +24532,138 @@ definitions:
         type: string
       next_check_at:
         type: string
+    type: object
+  sitecompare.Comparison:
+    properties:
+      counts:
+        $ref: '#/definitions/sitecompare.Counts'
+      from:
+        $ref: '#/definitions/sitecompare.End'
+      left_out:
+        description: LeftOut says what was not compared, "" for nothing.
+        type: string
+      next_offset:
+        description: NextOffset continues the list, 0 at its end.
+        example: 25
+        type: integer
+      pages:
+        description: Pages is one page of the paths asked for, Total how many there
+          are.
+        items:
+          $ref: '#/definitions/sitecompare.Page'
+        type: array
+      redirects_added:
+        items:
+          $ref: '#/definitions/site.Redirect'
+        type: array
+      redirects_removed:
+        items:
+          $ref: '#/definitions/site.Redirect'
+        type: array
+      to:
+        $ref: '#/definitions/sitecompare.End'
+      total:
+        example: 4
+        type: integer
+    type: object
+  sitecompare.Counts:
+    properties:
+      added:
+        example: 1
+        type: integer
+      different:
+        example: 3
+        type: integer
+      identical:
+        example: 96
+        type: integer
+      removed:
+        example: 0
+        type: integer
+      whitespace:
+        example: 412
+        type: integer
+    type: object
+  sitecompare.End:
+    properties:
+      environment:
+        example: dev
+        type: string
+      release:
+        example: 12
+        type: integer
+      site:
+        example: harbor
+        type: string
+    type: object
+  sitecompare.Excerpt:
+    properties:
+      from:
+        items:
+          $ref: '#/definitions/sitecompare.Line'
+        type: array
+      to:
+        items:
+          $ref: '#/definitions/sitecompare.Line'
+        type: array
+    type: object
+  sitecompare.Line:
+    properties:
+      line:
+        example: 42
+        type: integer
+      text:
+        example: <footer>Open every day</footer>
+        type: string
+    type: object
+  sitecompare.Page:
+    properties:
+      change:
+        enum:
+        - different
+        - added
+        - removed
+        - whitespace
+        example: different
+        type: string
+      excerpt:
+        allOf:
+        - $ref: '#/definitions/sitecompare.Excerpt'
+        description: Excerpt is the first differing lines of a different text file.
+      note:
+        description: Note says why a different file has no lines.
+        type: string
+      path:
+        example: about/index.html
+        type: string
+    type: object
+  sitecompare.PageDiff:
+    properties:
+      change:
+        enum:
+        - identical
+        - different
+        - added
+        - removed
+        - whitespace
+        example: different
+        type: string
+      diff:
+        description: Diff is a unified diff, "" for a file that is no text or is too
+          large.
+        type: string
+      from:
+        $ref: '#/definitions/sitecompare.End'
+      note:
+        type: string
+      path:
+        example: about/index.html
+        type: string
+      to:
+        $ref: '#/definitions/sitecompare.End'
+      truncated:
+        example: false
+        type: boolean
     type: object
   siteconfig.Settings:
     properties:
@@ -29577,8 +30022,41 @@ definitions:
         example: ACME-2041
         type: string
     type: object
+  workarchive.Clearing:
+    properties:
+      archived:
+        type: boolean
+      closed_before:
+        description: 'ClosedBefore is the date, YYYY-MM-DD: an item closed on it stays.'
+        example: "2026-12-01"
+        type: string
+      count:
+        description: Count is how many there are, or how many were archived.
+        example: 128
+        type: integer
+    type: object
+  workitem.ArchivePage:
+    properties:
+      can_archive:
+        description: 'CanArchive is whether the reader restores items here: Lead.'
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/workitem.Item'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        description: Total is how many archived items the filters keep.
+        type: integer
+    type: object
   workitem.Board:
     properties:
+      can_archive:
+        description: 'CanArchive is whether the reader archives work items here: Lead.'
+        type: boolean
       can_write:
         description: 'CanWrite is whether the reader changes work here: Member or
           Lead.'
@@ -29644,8 +30122,6 @@ definitions:
       closed:
         type: integer
       closed_lately:
-        type: integer
-      doing:
         type: integer
       late:
         type: integer
@@ -29730,6 +30206,14 @@ definitions:
     type: object
   workitem.Item:
     properties:
+      archived_at:
+        description: |-
+          ArchivedAt and ArchivedBy are when the item was archived and by whom;
+          both are left out of an item that is not. It keeps its state.
+        type: string
+      archived_by:
+        example: dana@example.com
+        type: string
       assignee:
         example: sam@example.com
         type: string
@@ -29795,7 +30279,7 @@ definitions:
         example: WEB-42
         type: string
       state:
-        example: doing
+        example: todo
         type: string
       state_at:
         type: string
@@ -29844,6 +30328,9 @@ definitions:
     type: object
   workitem.Ref:
     properties:
+      archived:
+        description: Archived marks an item in the archive.
+        type: boolean
       due:
         type: string
       id:
@@ -33747,9 +34234,22 @@ paths:
       - Config
   /admin/config/changelog:
     get:
-      description: Returns a page of config change history entries, newest first,
-        with the total count.
+      description: 'Returns a page of the Change Log, newest first, with the total
+        count: who changed a settings section, a connection, a persona, the platform''s
+        description, the agent instructions, the hidden tools or a tool''s description,
+        and when. An entry of kind setting, connection or persona names the changed
+        fields in fields, a key its schema does not have as "other fields", and holds
+        no value.'
       parameters:
+      - description: Only entries of this kind
+        enum:
+        - platform
+        - setting
+        - connection
+        - persona
+        in: query
+        name: kind
+        type: string
       - description: Max entries to return (default 50, max 200)
         in: query
         name: limit
@@ -33764,11 +34264,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/admin.changelogListResponse'
+            $ref: '#/definitions/changelogapi.List'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/admin.problemDetail'
+            $ref: '#/definitions/httpjson.ProblemDetail'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -40286,16 +40790,19 @@ paths:
       - Settings
   /admin/settings/resources:
     get:
-      description: 'Returns how large a zip download may be (#3153): a folder''s Download
-        or download link holds every file under it at any count, up to zip_max_bytes
-        added up. 0 is the default, default_zip_max_bytes.'
+      description: 'Returns the limits on managed resources (#3153, #3572): the largest
+        upload, the largest zip of a folder, and what one archive may extract to.
+        A saved value of 0 is not set here; limits says, for each field, the value
+        in force, whether it comes from these settings, the configuration file or
+        the default, what applies once it is cleared, and the range it may be saved
+        in.'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/resourcedownload.SettingsResponse'
+            $ref: '#/definitions/resourcelimits.Response'
         "500":
           description: Internal Server Error
           schema:
@@ -40309,23 +40816,27 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replaces how large a zip download may be (#3153). zip_max_bytes
-        is 0 for the default (10 GiB) or from 1 MiB to 1 TiB. It applies to the next
-        link on every replica.
+      description: 'Saves limits on managed resources (#3153, #3572). A field left
+        out keeps what is saved; 0 clears it, so the configuration file''s value or
+        the default applies. max_upload_bytes and extract_max_member_bytes are from
+        1 MiB to 50 GiB, zip_max_bytes and extract_max_total_bytes from 1 MiB to 1
+        TiB, and extract_max_members from 1 to 500,000. A save applies to the next
+        request on every replica and is audited with the old and new values; an upload
+        link already issued keeps its size.'
       parameters:
-      - description: The settings
+      - description: The limits
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/resourcedownload.ResourceSettings'
+          $ref: '#/definitions/resourcelimits.Settings'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/resourcedownload.SettingsResponse'
+            $ref: '#/definitions/resourcelimits.Response'
         "400":
           description: Bad Request
           schema:
@@ -50982,9 +51493,9 @@ paths:
       - Feedback
   /portal/my-work:
     get:
-      description: 'The work assigned to the caller across every project they open
-        now (#3261): Late, Doing, Blocked, Todo, Backlog and Closed lately (the last
-        14 days), with the open count and how much is late.'
+      description: The work assigned to the caller across every project they open
+        now (#3261), under the first of Late, Due this week, Blocked, To Do and Backlog
+        that fits, with the open count and how much is late.
       produces:
       - application/json
       responses:
@@ -52239,13 +52750,15 @@ paths:
       - Projects
   /portal/projects/{id}/work:
     get:
-      description: The project's work items, each with its state, assignee, due date,
-        epic and rank (its place in its column, lowest first), and its epics with
-        how their work stands (#3259). Closed items are those closed in the last 14
-        days unless closed=all; closed_hidden counts the older closed items the filters
-        would show, and hidden the items the filters leave out. Read again every poll_seconds
-        while the board is open. can_write is whether the caller changes work here
-        (Member or Lead); a Viewer reads.
+      description: 'The project''s work items, each with its state, assignee, due
+        date, epic and rank (its place in its column, lowest first), and its epics
+        with how their work stands (#3259). Closed items are those closed in the last
+        14 days unless closed=all; closed_hidden counts the older closed items the
+        filters would show, and hidden the items the filters leave out. Read again
+        every poll_seconds while the board is open. can_write is whether the caller
+        changes work here (Member or Lead); a Viewer reads. can_archive is whether
+        they archive it (Lead). Archived items are left out: GET .../work-archive
+        lists them (#3575).'
       parameters:
       - description: Project id
         in: path
@@ -52263,7 +52776,6 @@ paths:
           enum:
           - backlog
           - todo
-          - doing
           - blocked
           - closed
           type: string
@@ -52351,6 +52863,237 @@ paths:
       summary: Add a work item
       tags:
       - Projects
+  /portal/projects/{id}/work-archive:
+    get:
+      description: The project's archived work items, a page at a time, with how many
+        the filters keep (#3575). Each keeps the state, outcome, epic and reference
+        it had, with archived_at and archived_by. Anyone who opens the project reads
+        them. can_archive is whether the caller restores them (Lead). A date is a
+        day in UTC, and both ends of a range are in it.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Only items whose title, text or discussion holds this, or the
+          item it names by reference
+        in: query
+        name: q
+        type: string
+      - description: Only this epic's items, by reference or id
+        in: query
+        name: epic
+        type: string
+      - description: Only this person's items, by email; me for the caller's, none
+          for unassigned
+        in: query
+        name: assignee
+        type: string
+      - description: Only items closed as done or dropped, or archived from Backlog
+        enum:
+        - done
+        - dropped
+        - backlog
+        in: query
+        name: outcome
+        type: string
+      - description: Closed on or after this date, YYYY-MM-DD
+        in: query
+        name: closed_from
+        type: string
+      - description: Closed on or before this date
+        in: query
+        name: closed_to
+        type: string
+      - description: Archived on or after this date
+        in: query
+        name: archived_from
+        type: string
+      - description: Archived on or before this date
+        in: query
+        name: archived_to
+        type: string
+      - description: The order; archived when left out
+        enum:
+        - archived
+        - closed
+        - reference
+        - title
+        in: query
+        name: sort
+        type: string
+      - description: desc when left out
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
+      - description: Page size, 50 when left out and 200 at most
+        in: query
+        name: limit
+        type: integer
+      - description: How many to pass over
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workitem.ArchivePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: A project's archived work items
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: Archives the work items named, each Closed or in Backlog (#3575).
+        Lead. A To Do or Blocked item is left as it is and listed in refused with
+        why; the others are archived. An archived item is out of the board, the lists,
+        My work, the counts and searches that do not ask for it; its reference still
+        opens it, and it is only read until it is restored. Each is recorded in the
+        item's history and the project's Timeline.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The work items
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.ArchiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ArchiveResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Archive work items
+      tags:
+      - Projects
+  /portal/projects/{id}/work-archive/closed-before:
+    get:
+      description: 'How many of the project''s work items were closed before a date
+        and are not archived: what POST to the same address archives (#3575). Lead.
+        The date is a day in UTC, and an item closed on it is not counted.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: YYYY-MM-DD
+        in: query
+        name: date
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workarchive.Clearing'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Count the work items closed before a date
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: Archives every work item of the project closed before a date, in
+        one change (#3575). Lead. count is the number the caller was shown; when it
+        is no longer the number there are, nothing is archived and the 409 says how
+        many there are now. The answer's count is how many were archived.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The date, and the number shown for it
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.ClosedBeforeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workarchive.Clearing'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Archive the work items closed before a date
+      tags:
+      - Projects
   /portal/projects/{id}/work-key:
     put:
       consumes:
@@ -52395,12 +53138,59 @@ paths:
       summary: Change a project's work key
       tags:
       - Projects
+  /portal/projects/{id}/work-restore:
+    post:
+      consumes:
+      - application/json
+      description: Returns the archived work items named to the end of the column
+        each was in, with the reference, text, discussion, state, outcome and epic
+        they had (#3575). Lead. One archived from Backlog is refused while its epic
+        is closed or archived. Each is recorded in the item's history and the project's
+        Timeline.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The work items
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.ArchiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ArchiveResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Restore archived work items
+      tags:
+      - Projects
   /portal/projects/{id}/work/{ref}:
     get:
       description: The epic or work item ref names in the project, by reference (WEB-42)
-        or id, with its text (#3259). Its discussion is the knowledge page thread
-        of its id. One in a project the caller does not open answers as one that does
-        not exist.
+        or id, with its text (#3259). An archived work item answers with archived_at
+        and archived_by (#3575). Its discussion is the knowledge page thread of its
+        id. One in a project the caller does not open answers as one that does not
+        exist.
       parameters:
       - description: Project id
         in: path
@@ -52441,7 +53231,8 @@ paths:
         Blocked needs a reason and Closed an outcome; an ongoing epic is never closed
         or dated and a project keeps one active; a dated epic closes with no open
         work in it; an item moves only between epics of its project. Each change of
-        state, assignee, owner, due date or epic is in the project''s Timeline.'
+        state, assignee, owner, due date or epic is in the project''s Timeline. An
+        archived work item is refused until a Lead restores it (#3575).'
       parameters:
       - description: Project id
         in: path
@@ -56712,6 +57503,127 @@ paths:
       summary: Compare two releases
       tags:
       - Sites
+  /portal/sites/{site}/compare-pages:
+    get:
+      description: 'What changed in what two releases, or two environments, serve
+        (#3571): each path that is not the same, as different, added, removed or whitespace
+        (the same once whitespace is read as one space, except inside pre, textarea,
+        script and style), a different text file with its first differing lines from
+        each side. The counts are the whole site''s; pages is the part of the list
+        asked for. For the people who manage the site, and for anyone else only between
+        what environments they can open serve.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: 'The earlier side: a release number, an environment, or a branch''s
+          as <branch>/dev; the release to was made from when absent'
+        in: query
+        name: from
+        type: string
+      - description: The later side, named as from is; dev when absent
+        in: query
+        name: to
+        type: string
+      - collectionFormat: multi
+        description: Only these groups
+        in: query
+        items:
+          enum:
+          - different
+          - added
+          - removed
+          - whitespace
+          type: string
+        name: change
+        type: array
+      - description: Only the paths this matches, such as *.html or blog/**/*.html
+        in: query
+        name: path_pattern
+        type: string
+      - description: How many paths, 1 to 200; 25 when absent
+        in: query
+        name: limit
+        type: integer
+      - description: The next_offset of the answer before
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitecompare.Comparison'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Compare the pages two releases serve
+      tags:
+      - Sites
+  /portal/sites/{site}/compare-pages/diff:
+    get:
+      description: The unified diff of one path as two releases, or two environments,
+        serve it (#3571). Who may read it is as for the list.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: The earlier side, as in the list
+        in: query
+        name: from
+        type: string
+      - description: The later side, as in the list
+        in: query
+        name: to
+        type: string
+      - description: The file's path, such as about/index.html
+        in: query
+        name: path
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitecompare.PageDiff'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Compare one page of two releases
+      tags:
+      - Sites
   /portal/sites/{site}/copies:
     post:
       consumes:
@@ -58767,6 +59679,10 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
           description: Internal Server Error
           schema:
@@ -58806,6 +59722,10 @@ paths:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
@@ -58898,6 +59818,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
           description: Internal Server Error
           schema:
@@ -58911,7 +59835,8 @@ paths:
   /portal/threads/{id}/chain:
     get:
       description: Returns the insight a thread was captured into and the changeset(s)
-        that applied it (thread -> insight -> changeset -> target_urn).
+        that applied it (thread -> insight -> changeset -> target_urn), one entry
+        for each place a changeset wrote.
       parameters:
       - description: Thread ID
         in: path
@@ -59019,6 +59944,10 @@ paths:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
@@ -59271,6 +60200,10 @@ paths:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
@@ -60257,8 +61190,8 @@ paths:
         to blob storage where the walk finds it, so every metadata field has to arrive
         before it.'
       parameters:
-      - description: File to upload; the ceiling is resources.managed.max_upload_bytes
-          (default 100 MB)
+      - description: File to upload; at most the upload limit set in Admin > Settings
+          > Resources, else resources.managed.max_upload_bytes (default 1 GiB)
         in: formData
         name: file
         required: true
@@ -60622,9 +61555,10 @@ paths:
         in: formData
         name: index
         type: string
-      - description: 'Replacement file; the ceiling is resources.managed.max_upload_bytes
-          (default 100 MB). It must be the last part of the multipart form: it is
-          streamed to blob storage where the walk finds it'
+      - description: 'Replacement file; at most the upload limit set in Admin > Settings
+          > Resources, else resources.managed.max_upload_bytes (default 1 GiB). It
+          must be the last part of the multipart form: it is streamed to blob storage
+          where the walk finds it'
         in: formData
         name: file
         required: true
@@ -60915,6 +61849,40 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Change a file share's permission
+      tags:
+      - Resources
+  /resources/{id}/site-addresses:
+    get:
+      description: The address the file answers at on each site environment whose
+        mounted folder holds it (#3568), for the environments the caller can open;
+        others is true when one they cannot open serves it too, and it is not named.
+        The file answers at the name it was given as well. For whoever can read the
+        file.
+      parameters:
+      - description: Resource id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/servedat.Places'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Where a file answers on sites
       tags:
       - Resources
   /resources/{id}/tables:
@@ -61667,48 +62635,57 @@ paths:
     post:
       consumes:
       - application/json
-      description: Rewrites the folder path of every resource beneath one path prefix
-        in one library, in a single transaction. Each resource's previous URI is recorded
-        as an alias, so citations of the old addresses keep resolving. Refused whole
-        on any conflict; nothing is moved.
+      description: Moves a folder and everything in it, empty folders included, to
+        another path or another library, in a single transaction. Every file keeps
+        its id, versions and references, and its previous URI keeps answering for
+        people who may read the file where it now is. dry_run answers the number of
+        files and their size, the names already taken, the sites that serve the folder
+        and who can open the files before and after, and moves nothing. One name taken
+        refuses the whole move. A folder a site serves is refused until the call passes
+        back the confirm value of the plan. The caller must be able to change every
+        file in the folder and to write where it goes.
       parameters:
-      - description: The folder and its destination
+      - description: The folder and where it goes
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/resource.folderMoveRequest'
+          $ref: '#/definitions/foldermove.folderMoveRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/resource.FolderMove'
+            $ref: '#/definitions/foldermove.Answer'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/resource.errorResponse'
+            $ref: '#/definitions/foldermove.refusedMove'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/resource.errorResponse'
+            $ref: '#/definitions/foldermove.refusedMove'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/resource.errorResponse'
+            $ref: '#/definitions/foldermove.refusedMove'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/resource.errorResponse'
+            $ref: '#/definitions/foldermove.refusedMove'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/resource.errorResponse'
+            $ref: '#/definitions/foldermove.refusedMove'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/resource.errorResponse'
+            $ref: '#/definitions/foldermove.refusedMove'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/foldermove.refusedMove'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []

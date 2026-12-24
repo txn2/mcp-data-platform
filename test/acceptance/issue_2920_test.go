@@ -45,7 +45,9 @@ func TestIssue2920_TheRenderedPagesAreReadAndNotEdited(t *testing.T) {
 			t.Errorf("a patch of a rendered page (rendered=%v): %s", rendered, msg)
 		}
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "diff", "asset_id": s.ref(page), "rendered": true}); !strings.Contains(msg, "source") {
+	// A rendered page is compared with the one before it since #3571; the site
+	// has had one release.
+	if msg := refused2588(t, c, map[string]any{"action": "diff", "asset_id": s.ref(page), "rendered": true}); !strings.Contains(msg, "no earlier release") {
 		t.Errorf("a diff of a rendered page: %s", msg)
 	}
 	// Who may not read the source may not read what it renders.

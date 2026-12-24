@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workref"
 )
 
 // reader is who reads and the projects they open at this moment, with their
@@ -66,11 +67,11 @@ func (s *Service) items(ctx context.Context, r *reader, f ItemFilter) ([]Item, e
 	if f.Body {
 		body = "pg.body"
 	}
-	limit := ""
+	order, limit := f.order(), ""
 	if f.Limit > 0 {
-		limit = " LIMIT " + st.arg(f.Limit)
+		limit = " LIMIT " + st.arg(f.Limit) + " OFFSET " + st.arg(f.Archive.Offset)
 	}
-	rows, err := s.DB.QueryContext(ctx, itemsSQL(body, st, limit), st.args...)
+	rows, err := s.DB.QueryContext(ctx, itemsSQL(body, st, order, limit), st.args...)
 	if err != nil {
 		return nil, fmt.Errorf("read work items: %w", err)
 	}
@@ -81,7 +82,7 @@ func (s *Service) items(ctx context.Context, r *reader, f ItemFilter) ([]Item, e
 		if err != nil {
 			return nil, err
 		}
-		it.Late = it.open() && late(it.Due, s.now())
+		it.Late = it.open() && it.ArchivedAt == nil && late(it.Due, s.now())
 		out = append(out, it)
 	}
 	if err := rows.Err(); err != nil {
@@ -98,7 +99,7 @@ func (s *Service) countItems(ctx context.Context, r *reader, f ItemFilter) (int,
 	st := &stmt{args: []any{pq.Array(r.ids)}}
 	f.conditions(st, day(s.now()).Format(dateForm))
 	var n int
-	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*)"+itemFrom+st.and(), st.args...).Scan(&n); err != nil {
+	if err := s.DB.QueryRowContext(ctx, countSQL(st), st.args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count work items: %w", err)
 	}
 	return n, nil
@@ -110,12 +111,15 @@ func scanItem(rows *sql.Rows) (Item, error) {
 	var epicN int
 	if err := rows.Scan(&it.ID, &it.Project, &it.ProjectName, &key, &it.Number, &it.Epic, &epicN, &it.EpicTitle, &it.Title, &it.Text,
 		&it.Version, &it.CreatedBy, &it.CreatedAt, &it.UpdatedAt, &state, &it.StateAt, &it.Assignee, &it.Due,
-		&it.BlockedReason, &blockedBy, &outcome, &it.Rank); err != nil {
+		&it.BlockedReason, &blockedBy, &outcome, &it.Rank, &it.ArchivedAt, &it.ArchivedBy); err != nil {
 		return it, fmt.Errorf("read work item: %w", err)
 	}
-	it.Reference = Reference(key, it.Number)
+	it.Reference = workref.New(key, it.Number)
 	if epicN > 0 {
-		it.EpicRef = Reference(key, epicN)
+		it.EpicRef = workref.New(key, epicN)
+	}
+	if state == optionDoing {
+		state = optionPrefixWork + StateTodo
 	}
 	it.State = optionKey(optionPrefixWork, state, StateBacklog)
 	it.Outcome = optionKey(optionPrefixWork, outcome, "")
@@ -162,7 +166,7 @@ func (s *Service) blockers(ctx context.Context, r *reader, items []Item) error {
 			items[i].BlockedBy = nil
 			continue
 		}
-		items[i].BlockedBy = &Ref{ID: f.ID, Reference: f.Reference, Title: f.Title, Due: f.Due}
+		items[i].BlockedBy = &Ref{ID: f.ID, Reference: f.Reference, Title: f.Title, Due: f.Due, Archived: f.ArchivedAt != nil}
 	}
 	return nil
 }
@@ -216,10 +220,10 @@ func scanEpic(rows *sql.Rows) (scannedEpic, error) {
 	c := &e.Counts
 	if err := rows.Scan(&e.ID, &e.Project, &e.ProjectName, &key, &e.Number, &e.Title, &e.Text, &e.Version, &e.Perpetual,
 		&e.subID, &status, &e.Owner, &e.Due, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt,
-		&c.Total, &c.Open, &c.Closed, &c.ClosedLately, &c.Late, &c.Blocked, &c.Doing); err != nil {
+		&c.Total, &c.Open, &c.Closed, &c.ClosedLately, &c.Late, &c.Blocked); err != nil {
 		return e, fmt.Errorf("read epic: %w", err)
 	}
-	e.Reference = Reference(key, e.Number)
+	e.Reference = workref.New(key, e.Number)
 	fallback := EpicOpen
 	if e.Perpetual {
 		fallback = EpicActive
@@ -263,7 +267,7 @@ func (s *Service) atRisk(ctx context.Context, r *reader, epics []Epic) error {
 		if err := rows.Scan(&epic, &ref.ID, &key, &n, &ref.Title, &ref.Due); err != nil {
 			return fmt.Errorf("read work at risk: %w", err)
 		}
-		ref.Reference = Reference(key, n)
+		ref.Reference = workref.New(key, n)
 		e := &epics[at[epic]]
 		e.AtRisk = append(e.AtRisk, ref)
 	}

@@ -25,6 +25,9 @@ const errNoCatalog = "no platform catalog is available on this deployment (it ne
 // handleApply routes an apply to its sink: catalog curation (the default), a
 // knowledge page (#633), or the deployment's agent instructions (#1607).
 func (t *Toolkit) handleApply(ctx context.Context, input applyKnowledgeInput) (*mcp.CallToolResult, any, error) {
+	if len(input.Targets) > 0 {
+		return t.applyList(ctx, input)
+	}
 	switch input.Sink {
 	case "", sinkCatalog:
 		return t.applyToCatalog(ctx, input)
@@ -203,11 +206,6 @@ func (t *Toolkit) recordCatalogChangeset(ctx context.Context, input applyKnowled
 	if insightIDs == nil {
 		insightIDs = []string{}
 	}
-	newValue := changesToMap(input.Changes)
-	newValue[fieldCatalogChanges] = written.changeIDs()
-	if len(written.created) > 0 {
-		newValue[fieldCreatedURNs] = written.created
-	}
 	target := input.EntityURN
 	if ref.Kind != "" {
 		target = ref.String()
@@ -217,7 +215,7 @@ func (t *Toolkit) recordCatalogChangeset(ctx context.Context, input applyKnowled
 		TargetURN:        target,
 		ChangeType:       summarizeChangeTypes(input.Changes),
 		PreviousValue:    metadataToMap(prev),
-		NewValue:         newValue,
+		NewValue:         curationImage(input.Changes, written),
 		SourceInsightIDs: insightIDs,
 		AppliedBy:        appliedBy,
 	}
@@ -236,6 +234,18 @@ func (t *Toolkit) recordCatalogChangeset(ctx context.Context, input applyKnowled
 		result[fieldMessage] = fmt.Sprint(result[fieldMessage], " ", retiredApplyNote(applied.retired, cs.TargetURN))
 	}
 	return toolkit.JSONResultTyped(result)
+}
+
+// curationImage is what a changeset records of an apply to one entity: the
+// changes asked for, the catalog changes that carried them out, which a
+// rollback reverts, and what was created.
+func curationImage(changes []ApplyChange, written curationResult) map[string]any {
+	image := changesToMap(changes)
+	image[fieldCatalogChanges] = written.changeIDs()
+	if len(written.created) > 0 {
+		image[fieldCreatedURNs] = written.created
+	}
+	return image
 }
 
 // applyResult is the apply response: the changeset, what changed and the
@@ -353,6 +363,9 @@ func rollbackError(err error) error {
 // catalog is not. Whether an aspect was written since is decided at rollback
 // time, not here.
 func changesetRevertibility(cs *Changeset) (revertible bool, blockingTypes []string) {
+	if len(cs.Targets) > 0 {
+		return true, nil // a list refuses, when it is written, what a rollback cannot undo
+	}
 	if strings.HasPrefix(cs.TargetURN, pageTargetPrefix) || strings.HasPrefix(cs.TargetURN, instructionsTargetPrefix) {
 		return true, nil
 	}

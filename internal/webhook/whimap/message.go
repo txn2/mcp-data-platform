@@ -260,6 +260,13 @@ func (m *message) filer(ctx context.Context, files Files, p *Payload, arrived ti
 			return nil
 		}
 		out.URI, out.ResourceID, err = files.PutFile(ctx, m.src, File{Folder: folder, Name: name, Given: a.Name, ContentType: a.ContentType, Data: data})
+		if tooLarge, ok := errors.AsType[*resource.UploadLimitError](err); ok {
+			// The event says why, as it does for one over the source's own
+			// limit; the poll goes on.
+			out.Skipped = tooLarge.Error()
+			p.Attachments = append(p.Attachments, out)
+			return nil
+		}
 		if err != nil {
 			return fmt.Errorf("saving attachment %d of message uid %d: %w", a.Index, m.env.UID, &unnamedError{err: err, name: name, given: a.Name})
 		}

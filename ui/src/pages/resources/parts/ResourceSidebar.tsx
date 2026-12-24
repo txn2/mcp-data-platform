@@ -14,6 +14,7 @@ import { INDEX_POLICY_LABELS } from "./IndexPolicyField";
 import { ProducersPanel } from "@/components/producers/ProducersPanel";
 import { UsedByAssets } from "@/components/references/UsedByAssets";
 import { UsedByPrompts } from "./UsedByPrompts";
+import { ServedAt } from "./ServedAt";
 import { NotOnSitesYet, SiteTimesRows } from "./SiteTimes";
 import { TypeField } from "./TypeField";
 import { savedName } from "../shared";
@@ -101,6 +102,8 @@ export function ResourceSidebar({
             resolving. */}
         <p className="rounded bg-muted px-2 py-1 font-mono text-xs break-all">{r.uri}</p>
       </div>
+
+      <ServedAt resource={r} />
 
       {r.tags.length > 0 && (
         <div className="space-y-2">

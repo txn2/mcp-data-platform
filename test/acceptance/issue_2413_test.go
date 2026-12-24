@@ -18,14 +18,15 @@ import (
 // example, the API and the confirmation are the page's scripts): the release
 // applies, the API lists the products, a checkout through the form creates an
 // order with its lines and lowers the inventory, a checkout that would
-// oversell leaves no order, the order sends its confirmation, and two
-// customers see only their own orders.
+// oversell leaves no order, the order mails its confirmation to its buyer
+// through the shop's email service connection (#3576), and two customers see
+// only their own orders.
 //
 // Wire forms: fetch takes reference and purpose as strings; manage_schema,
 // manage_script, manage_application and save_asset take their arguments as
 // JSON strings (version as a JSON number, template and capture as a string and
 // a list); the form takes its fields as a JSON object of strings; the
-// webhook source and channel routes take JSON objects. No parameter admits a
+// webhook source and connection routes take JSON objects. No parameter admits a
 // second form.
 
 const shopSchema2413 = "shop"
@@ -93,6 +94,8 @@ type shop2413 struct {
 	checkout, api      string
 	confirm, maintain  string
 	storefront, source string
+	// provider is the shop's email service (#3576).
+	provider *provider3576
 }
 
 // buildShop2413 builds the shop as the page says, with platform tools.
@@ -158,7 +161,9 @@ INSERT INTO inventory (sku, on_hand) VALUES ('mug', 5), ('tee', 1);`, "down": "D
 	s.api = "acc2413-api-" + stamp
 	s.saveWithItsTests(t, s.api, inConn(pys[1]))
 	s.confirm = "acc2413-confirm-" + stamp
-	s.saveWithItsTests(t, s.confirm, pys[2])
+	provider, mailConn, _ := newProvider3576(t, admin)
+	s.provider = provider
+	s.saveWithItsTests(t, s.confirm, strings.Replace(pys[2], `PROVIDER = "mail-provider"`, fmt.Sprintf("PROVIDER = %q", mailConn), 1))
 	maintain := admin.call("manage_script", map[string]any{"command": "get", "name": "example-nightly-maintenance"})
 	msrc, _ := maintain["source"].(string)
 	s.maintain = "acc2413-maintain-" + stamp
@@ -200,7 +205,7 @@ INSERT INTO inventory (sku, on_hand) VALUES ('mug', 5), ('tee', 1);`, "down": "D
 	}
 
 	// 4. The confirmation: the outbox as a webhook source the confirmation
-	// script runs for, posting to an email channel.
+	// script runs for, mailing through the shop's email service.
 	s.source = "acc2413-orders-" + stamp
 	if status, out := admin.rest(http.MethodPost, "/api/v1/admin/webhooks/sources", jsonBody(t, map[string]any{
 		"name": s.source, "connection": formsConn,
@@ -209,8 +214,6 @@ INSERT INTO inventory (sku, on_hand) VALUES ('mug', 5), ('tee', 1);`, "down": "D
 		t.Fatalf("creating the outbox source answered %d: %v", status, out)
 	}
 	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/webhooks/sources/"+s.source, http.NoBody) })
-	putChannel(t, admin, "order-confirmations", map[string]any{"kind": "email", "recipients": []string{"orders-2413@example.com"}})
-	t.Cleanup(func() { deleteChannel(t, admin, "order-confirmations") })
 	admin.webhookSet(s.confirm, s.source)
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "source", "part_id": s.source})
 	admin.call("manage_application", map[string]any{"command": "release", "application": s.app, "note": "with the confirmation"})
@@ -308,8 +311,12 @@ func TestIssue2413_AnMCPClientFollowingThePageBuildsTheShop(t *testing.T) {
 
 	annID := fmt.Sprint(anns[0].(map[string]any)["id"])
 	waitFor(t, "ann's order confirmation", func() (bool, string) {
-		_, ok := mailpitMessageWith(t, "Order "+annID+" is placed")
-		return ok, "no mail yet"
+		for _, m := range s.provider.to(ann2413.email) {
+			if m.subject == "Order "+annID+" is placed" {
+				return true, ""
+			}
+		}
+		return false, "no mail yet"
 	})
 
 	st := s.admin.call("manage_application", map[string]any{"command": "get", "application": s.app})

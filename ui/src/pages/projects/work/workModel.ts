@@ -1,17 +1,19 @@
 import { ApiError } from "@/api/portal/client";
-import { WORK_STATES, type BoardFilter, type Epic, type WorkChange, type WorkItem, type WorkState } from "@/api/portal/hooks/work";
+import { WORK_STATES, type ArchiveFilter, type ArchiveOutcome, type ArchiveSort, type BoardFilter, type Epic, type WorkChange, type WorkItem, type WorkState } from "@/api/portal/hooks/work";
 
-// The Work tab's rules that are not drawing (#3260): what a column holds,
+// The Work tab's rules that are not drawing (#3260, #3575): what a column holds,
 // where a keyboard move lands, what a move asks first, and the words a
 // refused move, a due date and a history entry are shown in.
 
 export const STATE_LABEL: Record<WorkState, string> = {
   backlog: "Backlog",
-  todo: "Todo",
-  doing: "Doing",
+  todo: "To Do",
   blocked: "Blocked",
   closed: "Closed",
 };
+
+/** PAST_STATE_LABEL is a state work items no longer have, as their history still names it. */
+const PAST_STATE_LABEL: Record<string, string> = { doing: "Doing" };
 
 export const OUTCOME_LABEL: Record<string, string> = { done: "Done", dropped: "Dropped" };
 
@@ -215,6 +217,48 @@ export function writeFilter(f: WorkFilter, view: "board" | "list"): string {
   return s ? `?${s}` : "";
 }
 
+const ARCHIVE_TEXT = ["q", "epic", "assignee", "closed_from", "closed_to", "archived_from", "archived_to"] as const;
+const ARCHIVE_OUTCOMES: ArchiveOutcome[] = ["done", "dropped", "backlog"];
+const ARCHIVE_SORTS: ArchiveSort[] = ["archived", "closed", "reference", "title"];
+
+/** readArchive reads the archive's filters, order and page from an address's query. */
+export function readArchive(search: string): ArchiveFilter {
+  const p = new URLSearchParams(search);
+  const out: ArchiveFilter = {};
+  for (const k of ARCHIVE_TEXT) if (p.get(k)) out[k] = p.get(k)!;
+  const outcome = ARCHIVE_OUTCOMES.find((o) => o === p.get("outcome"));
+  const sort = ARCHIVE_SORTS.find((s) => s === p.get("sort"));
+  const offset = Number(p.get("offset"));
+  return { ...out, ...(outcome && { outcome }), ...(sort && { sort }), ...(p.get("order") === "asc" && { order: "asc" as const }), ...(offset > 0 && Number.isInteger(offset) && { offset }) };
+}
+
+/** writeArchive is the query an address carries for the archive. */
+export function writeArchive(f: ArchiveFilter): string {
+  const p = new URLSearchParams({ view: "archive" });
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v));
+  return `?${p.toString()}`;
+}
+
+/** narrowed reports whether the archive shows less than all of it. */
+export function narrowed(f: ArchiveFilter): boolean {
+  return !!f.outcome || ARCHIVE_TEXT.some((k) => !!f[k]);
+}
+
+/** archivable is whether a Lead can archive an item: it is Closed or in Backlog, not work in hand. */
+export function archivable(it: WorkItem): boolean {
+  return (it.state === "closed" || it.state === "backlog") && !it.archived_at;
+}
+
+/** daysAgo is a UTC date some days before now, written YYYY-MM-DD. */
+export function daysAgo(days: number, now = new Date()): string {
+  return new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** itemCount is a number of work items in words. */
+export function itemCount(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? "work item" : "work items"}`;
+}
+
 /** filterSentence names the filters set, as the no-match message reads them. */
 export function filterSentence(f: WorkFilter, epics: Epic[]): string {
   const parts: string[] = [];
@@ -240,16 +284,21 @@ const CHANGE_WORD: Record<string, string> = {
   work_due: "changed the due date",
   epic_due: "changed the due date",
   work_moved: "moved it to another epic",
+  work_archived: "archived it",
+  work_restored: "restored it from the archive",
 };
+
+/** Actions that say what they did with no value before or after. */
+const PLAIN_CHANGES = ["work_created", "epic_created", "work_archived", "work_restored"];
 
 /** changeText is one history entry in words, epic ids named by their titles. */
 export function changeText(c: WorkChange, epics: Epic[] = []): string {
   const verb = CHANGE_WORD[c.action] ?? "changed it";
-  if (c.action === "work_created" || c.action === "epic_created") return verb;
+  if (PLAIN_CHANGES.includes(c.action)) return verb;
   const name = (v: string) => {
     if (!v) return "none";
     if (c.action === "work_moved") return epics.find((e) => e.id === v)?.title ?? "an epic you cannot see";
-    return STATE_LABEL[v as WorkState] ?? EPIC_STATUS_LABEL[v] ?? v;
+    return STATE_LABEL[v as WorkState] ?? PAST_STATE_LABEL[v] ?? EPIC_STATUS_LABEL[v] ?? v;
   };
   if (c.action === "work_moved") return `moved it from ${name(c.from)} to ${name(c.to)}`;
   return `${verb} from ${name(c.from)} to ${name(c.to)}`;

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/archivedwork"
 )
 
 // Editing and deleting one message of a thread (#2514), and the people a
@@ -28,6 +30,10 @@ var (
 	ErrEventNotEditable = errors.New("only comment and reply text can be edited or deleted")
 	// ErrEventDeleted is a message already deleted.
 	ErrEventDeleted = errors.New("the message was deleted")
+
+	// ErrArchived refuses every write to the discussion of a work item in its
+	// project's archive (#3575).
+	ErrArchived = archivedwork.ErrArchived
 )
 
 // eventSelectColumns reads an event with its text withheld once it is
@@ -117,6 +123,9 @@ func (s *postgresThreadStore) EditEvent(ctx context.Context, e EventEdit) (*Thre
 		return nil, fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, e.ThreadID); err != nil {
+		return nil, err
+	}
 
 	oldBody, oldMetadata, err := lockEditable(ctx, tx, e.ThreadID, e.EventID)
 	if err != nil {
@@ -152,6 +161,9 @@ func (s *postgresThreadStore) DeleteEvent(ctx context.Context, threadID, eventID
 		return false, fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, threadID); err != nil {
+		return false, err
+	}
 
 	if _, _, err := lockEditable(ctx, tx, threadID, eventID); err != nil {
 		return false, err

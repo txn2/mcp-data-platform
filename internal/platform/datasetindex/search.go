@@ -16,8 +16,8 @@ import (
 var _ knowledge.CatalogIndexSearcher = (*Store)(nil)
 
 // ftsExpr is the full-text vector the lexical arm matches and ranks against:
-// the stored column catalog_dataset_fts(name, description, tags, domain) is
-// computed into when a dataset is written (migration 000220), so ranking reads
+// the stored column catalog_dataset_fts(name, description, tags, domain, column_text) is
+// computed into when a dataset is written (migration 000345), so ranking reads
 // it rather than computing it for each matching row (#2292).
 const ftsExpr = `search_fts`
 
@@ -81,12 +81,12 @@ func (s *Store) searchHybrid(ctx context.Context, q knowledge.CatalogIndexQuery,
 	// query text is bound as $2; limit is a clamped int. No user input is
 	// concatenated into the SQL.
 	vecArm := fmt.Sprintf(
-		"SELECT urn, name, description, 1 - (embedding <=> $1) AS vec_score, (%s @@ %s) AS lex_match "+
+		"SELECT urn, name, description, column_text, 1 - (embedding <=> $1) AS vec_score, (%s @@ %s) AS lex_match "+
 			"FROM catalog_datasets WHERE embedding IS NOT NULL "+
 			"ORDER BY embedding <=> $1 LIMIT %d",
 		ftsExpr, tsQuery, limit)
 	lexArm := fmt.Sprintf(
-		"SELECT urn, name, description, "+
+		"SELECT urn, name, description, column_text, "+
 			"CASE WHEN embedding IS NOT NULL THEN 1 - (embedding <=> $1) ELSE 0 END AS vec_score, TRUE AS lex_match "+
 			"FROM catalog_datasets WHERE %s @@ %s "+
 			"ORDER BY ts_rank_cd(%s, %s) DESC LIMIT %d",
@@ -100,25 +100,27 @@ func (s *Store) searchHybrid(ctx context.Context, q knowledge.CatalogIndexQuery,
 		return nil, fmt.Errorf("datasetindex: search (hybrid): %w", err)
 	}
 	defer rows.Close() //nolint:errcheck // close error on read-only iteration is not actionable
-	return collectHybrid(rows, limit)
+	return collectHybrid(rows, queryWords(q.QueryText), limit)
 }
 
 // collectHybrid scans both UNION arms, fuses each row into a single score,
 // dedups by URN (a dataset matched by both arms appears twice) keeping the
 // higher score, sorts by descending score with a stable URN tiebreak, and
 // truncates to limit.
-func collectHybrid(rows *sql.Rows, limit int) ([]knowledge.CatalogIndexHit, error) {
+func collectHybrid(rows *sql.Rows, words []string, limit int) ([]knowledge.CatalogIndexHit, error) {
 	byURN := make(map[string]knowledge.CatalogIndexHit)
 	for rows.Next() {
 		var (
 			h        knowledge.CatalogIndexHit
 			vecScore float64
 			lexMatch bool
+			columns  string
 		)
-		if err := rows.Scan(&h.URN, &h.Name, &h.Description, &vecScore, &lexMatch); err != nil {
+		if err := rows.Scan(&h.URN, &h.Name, &h.Description, &columns, &vecScore, &lexMatch); err != nil {
 			return nil, fmt.Errorf("datasetindex: scanning hybrid row: %w", err)
 		}
 		h.Score = fuseHybridScore(vecScore, lexMatch)
+		h.Columns = matchedColumns(columns, words)
 		if prev, ok := byURN[h.URN]; !ok || h.Score > prev.Score {
 			byURN[h.URN] = h
 		}
@@ -155,7 +157,7 @@ func (s *Store) searchLexical(ctx context.Context, q knowledge.CatalogIndexQuery
 	// text is bound as $1, and limit plus the normalization bitmask are
 	// sanitized ints.
 	query := fmt.Sprintf(
-		"SELECT urn, name, description, ts_rank_cd(%s, %s, %d) AS lex_rank "+
+		"SELECT urn, name, description, column_text, ts_rank_cd(%s, %s, %d) AS lex_rank "+
 			"FROM catalog_datasets WHERE %s @@ %s ORDER BY lex_rank DESC LIMIT %d",
 		ftsExpr, tsQuery, lexRankNormalization, ftsExpr, tsQuery, limit)
 
@@ -165,12 +167,17 @@ func (s *Store) searchLexical(ctx context.Context, q knowledge.CatalogIndexQuery
 	}
 	defer rows.Close() //nolint:errcheck // close error on read-only iteration is not actionable
 
+	words := queryWords(q.QueryText)
 	var out []knowledge.CatalogIndexHit
 	for rows.Next() {
-		var h knowledge.CatalogIndexHit
-		if err := rows.Scan(&h.URN, &h.Name, &h.Description, &h.Score); err != nil {
+		var (
+			h       knowledge.CatalogIndexHit
+			columns string
+		)
+		if err := rows.Scan(&h.URN, &h.Name, &h.Description, &columns, &h.Score); err != nil {
 			return nil, fmt.Errorf("datasetindex: scanning lexical row: %w", err)
 		}
+		h.Columns = matchedColumns(columns, words)
 		out = append(out, h)
 	}
 	if err := rows.Err(); err != nil {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useProjects } from "@/api/portal/hooks/projects";
 import { PROD_ENVIRONMENT, type ContentFailure, type Site, type SiteEnvironment } from "@/api/portal/hooks/sites";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -53,6 +54,7 @@ export function ContentAlerts({ site, onNavigate }: { site: Site; onNavigate: (p
 // addresses serves there, and when the pages were last rendered.
 export function FolderLines({ env }: { env: SiteEnvironment }) {
   const folders = env.folders ?? [];
+  const projects = useProjects("any").data?.projects;
   if (folders.length === 0) return null;
   return (
     <div className="space-y-1" data-testid={`env-folders-${env.name}`}>
@@ -70,7 +72,7 @@ export function FolderLines({ env }: { env: SiteEnvironment }) {
               <TableRow key={f.prefix}>
                 <TableCell className="font-mono text-[13px]">{f.prefix}</TableCell>
                 <TableCell className="whitespace-normal">
-                  <div className="[overflow-wrap:anywhere]">{libraryLabel(f)}</div>
+                  <div className="[overflow-wrap:anywhere]">{libraryLabel(f, projects)}</div>
                   <div className="text-xs text-muted-foreground">{f.own ? "Its own" : "Site default"}</div>
                 </TableCell>
                 <TableCell>{f.content ? <Badge variant="info">Pages</Badge> : <Badge variant="muted">Files</Badge>}</TableCell>

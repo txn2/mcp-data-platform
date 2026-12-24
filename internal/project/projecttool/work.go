@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worksearch"
 )
 
 // The commands of a project's epics and work items (#3259, #3261).
@@ -21,6 +23,8 @@ const (
 	CmdWorkGet    = "work_get"
 	CmdWorkCreate = "work_create"
 	CmdWorkUpdate = "work_update"
+	CmdArchive    = "work_archive"
+	CmdRestore    = "work_restore"
 	CmdStanding   = "standing"
 	CmdMyWork     = "my_work"
 	CmdSetKey     = "set_key"
@@ -28,10 +32,12 @@ const (
 
 // workCommands is the work commands, in the order the schema lists them.
 var workCommands = []string{
-	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdStanding, CmdMyWork, CmdSetKey,
+	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdArchive, CmdRestore, CmdStanding, CmdMyWork,
+	CmdSetKey,
 }
 
-// maxWorkBatch is how many work items one call creates or changes.
+// maxWorkBatch is how many work items one call creates, changes, archives or
+// restores.
 const maxWorkBatch = 50
 
 // Work is the arguments of one epic or work item: the call's own, and each
@@ -70,6 +76,10 @@ type WorkArgs struct {
 	Open      bool      `json:"open,omitempty"`
 	Ongoing   bool      `json:"ongoing,omitempty"`
 	Key       string    `json:"key,omitempty"`
+	// Archived lists the archived items instead of the ones on the board, a
+	// page at a time from Offset.
+	Archived bool `json:"archived,omitempty"`
+	Offset   int  `json:"offset,omitempty"`
 }
 
 // workBatch is work_items as a caller sends it: an array, or a string holding
@@ -94,6 +104,7 @@ func (b *workBatch) UnmarshalJSON(raw []byte) error {
 // workHandlers are the work commands.
 func (t *Tool) workHandlers() map[string]handler {
 	w := t.Work
+	ar := &workarchive.Service{DB: w.DB, Work: w}
 	return map[string]handler{
 		CmdEpics: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			list, err := w.Epics(ctx, a, in.Project, in.Open)
@@ -111,6 +122,11 @@ func (t *Tool) workHandlers() map[string]handler {
 		},
 		CmdWorkList: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			f := workitem.ItemFilter{Epic: in.Epic, States: in.States, Assignee: deref(in.Assignee), Late: in.Late, Query: in.Query, Limit: in.Limit}
+			if in.Archived {
+				f.Archive.Offset = in.Offset
+				page, err := w.ArchiveOf(ctx, a, in.Project, f)
+				return archived(t, page, err)
+			}
 			if in.Project != "" {
 				f.Projects = []string{in.Project}
 			}
@@ -126,6 +142,8 @@ func (t *Tool) workHandlers() map[string]handler {
 		},
 		CmdWorkCreate: t.workCreate,
 		CmdWorkUpdate: t.workUpdate,
+		CmdArchive:    t.workMove(ar.Archive),
+		CmdRestore:    t.workMove(ar.Restore),
 		CmdStanding: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			st, err := w.StandingOf(ctx, a, in.Project, firstOf(in.Epic, in.Ref))
 			return t.linked(st), err
@@ -142,7 +160,7 @@ func (t *Tool) workHandlers() map[string]handler {
 }
 
 // linked is v with each epic's and work item's portal address.
-func (t *Tool) linked(v any) any { return workitem.WithPortalURLs(t.PortalBase, v) }
+func (t *Tool) linked(v any) any { return worksearch.WithPortalURLs(t.PortalBase, v) }
 
 func firstOf(a, b string) string {
 	if a != "" {
@@ -219,6 +237,35 @@ func (t *Tool) workUpdate(ctx context.Context, a project.Actor, in Input) (any, 
 	return t.answers(in, out)
 }
 
+// archived is a page of archived work items as work_list answers it.
+func archived(t *Tool, page *workitem.ArchivePage, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"work_items": t.linked(page.Items), "total": page.Total, "limit": page.Limit, "offset": page.Offset}, nil
+}
+
+// workMove archives or restores one work item, or each of work_items.
+func (t *Tool) workMove(
+	move func(ctx context.Context, a project.Actor, refs []string, in string) ([]workitem.Changed, error),
+) handler {
+	return func(ctx context.Context, a project.Actor, in Input) (any, error) {
+		list, err := entries(in)
+		if err != nil {
+			return nil, err
+		}
+		refs := make([]string, len(list))
+		for i, e := range list {
+			refs[i] = e.Ref
+		}
+		out, err := move(ctx, a, refs, in.Project)
+		if err != nil {
+			return nil, err
+		}
+		return t.answers(in, out)
+	}
+}
+
 // itemChange is what one entry of work_update changes.
 func itemChange(e Work) workitem.ItemChange {
 	c := workitem.ItemChange{
@@ -287,7 +334,7 @@ func workMessage(err error) string {
 // workProperties are the work commands' arguments in the schema.
 func workProperties(str func(string) map[string]any) map[string]any {
 	entry := map[string]any{
-		"ref":            str("work_get, work_update, epic_update, standing: the epic or work item, as WEB-42 or by its id. A reference two of your projects share lists both; name the project too."),
+		"ref":            str("work_get, work_update, work_archive, work_restore, epic_update, standing: the epic or work item, as WEB-42 or by its id. A reference two of your projects share lists both; name the project too."),
 		"epic":           str("work_create: the epic it goes in (the project's Ongoing work when omitted). work_update: moves the item to this epic of its project. work_list, standing: only this epic."),
 		"text":           str("epic_create, epic_update, work_create, work_update: the markdown text."),
 		"state":          map[string]any{kType: tString, kEnum: workitem.States, kDescription: "work_create, work_update: the state (backlog when created without one). Blocked needs blocked_reason or blocked_by; closed needs outcome."},
@@ -310,14 +357,17 @@ func workProperties(str func(string) map[string]any) map[string]any {
 	props := map[string]any{
 		"work_items": map[string]any{
 			kType: []string{tArray, tString}, "maxItems": maxWorkBatch, kItems: item,
-			kDescription: "work_create, work_update: several work items in one call, each with its own arguments (ref for an update); " +
+			kDescription: "work_create, work_update, work_archive, work_restore: several work items in one call, each with its own arguments (ref for any but a create); " +
 				"a list, or the list as a string of JSON. Each is checked and applied as its own call would be, and the answer lists each result or its reason.",
 		},
 		"states": map[string]any{
 			kType: []string{tArray, tString}, kItems: map[string]any{kType: tString, kEnum: workitem.States},
 			kDescription: "work_list: only items in these states; a list, the list as a string of JSON, or one state.",
 		},
-		"late":    map[string]any{kType: tBoolean, kDescription: "work_list: only open items past their due date."},
+		"late": map[string]any{kType: tBoolean, kDescription: "work_list: only open items past their due date."},
+		"archived": map[string]any{kType: tBoolean, kDescription: "work_list: the archived work items instead of the ones on the board, the last archived first, " +
+			"50 a page unless limit says otherwise (200 at most); total is how many there are."},
+		"offset":  map[string]any{kType: tInteger, kDescription: "work_list with archived: how many of the list to pass over, for the next page."},
 		"open":    map[string]any{kType: tBoolean, kDescription: "epics: leave out closed and archived epics."},
 		"ongoing": map[string]any{kType: tBoolean, kDescription: "epic_create: an ongoing epic, active with no due date and never closed, as Ongoing work is."},
 		"key":     str("set_key: the key the project's references start with, as WEB (1 to 10 capital letters and digits). Lead."),
@@ -329,8 +379,10 @@ func workProperties(str func(string) map[string]any) map[string]any {
 // workDescription is what the description says of work.
 const workDescription = "Work: a project's epics hold its work items. Each is referenced by the project's key and a number, as WEB-42 " +
 	"(the key is suggested from the name; set_key changes it; two projects may share one). Every project starts with the ongoing epic " +
-	"\"Ongoing work\", which has no due date and is never closed. A work item is backlog, todo, doing, blocked (with a reason) or closed " +
+	"\"Ongoing work\", which has no due date and is never closed. A work item is backlog, todo, blocked (with a reason) or closed " +
 	"(done or dropped), and has an assignee and a due date; it is late past its due date. epics lists a project's epics with how their " +
 	"work stands; work_list lists items (assignee=\"me\" for yours); work_get reads one by reference; work_create and work_update add and " +
-	"change them, one or many with work_items; standing says how a project or an epic is going (late, blocked, due after its epic, closed " +
+	"change them, one or many with work_items; work_archive takes closed and backlog items off the board, one or many, and work_restore " +
+	"puts them back at the end of their column (Lead). An archived item keeps its reference and is only read until it is restored; " +
+	"work_list with archived=true lists them, and search with sources=[\"work\"] finds them with archived=true. standing says how a project or an epic is going (late, blocked, due after its epic, closed " +
 	"lately); my_work is the work assigned to you across your projects. Viewers read; members and leads change work. "

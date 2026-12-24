@@ -23,6 +23,7 @@ var Actions = []string{
 	projectevent.Linked, projectevent.Unlinked, projectevent.GroupAdded, projectevent.GroupRemoved, projectevent.AttributeSet,
 	projectevent.KeyChanged, projectevent.EpicCreated, projectevent.EpicStatus, projectevent.EpicOwner, projectevent.EpicDue,
 	projectevent.WorkCreated, projectevent.WorkState, projectevent.WorkAssigned, projectevent.WorkDue, projectevent.WorkMoved,
+	projectevent.WorkArchived, projectevent.WorkRestored,
 	ActionPublished, ActionUnpublished, ActionPromoted, ActionRolledBack, ActionReleased, ActionImported, ActionEnvironment,
 	ActionSaved, ActionRestored, ActionApproved, ActionMarked, ActionVerified, ActionRan,
 }

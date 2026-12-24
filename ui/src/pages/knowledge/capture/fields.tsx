@@ -31,9 +31,9 @@ export function MetaField({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn(wide && "col-span-2")}>
+    <div className={cn("min-w-0", wide && "col-span-2")}>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <div className={cn(mono && "break-all font-mono text-xs")} title={title}>
+      <div className={cn("break-words", mono && "break-all font-mono text-xs")} title={title}>
         {children}
       </div>
     </div>

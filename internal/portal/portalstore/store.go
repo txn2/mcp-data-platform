@@ -1672,21 +1672,22 @@ const verifiedPredicate = "EXISTS (SELECT 1 FROM portal_asset_verifications v WH
 // one: an HTML asset stores a single image and serves it in both modes, so
 // reading its empty dark key as "pending" would offer it forever.
 //
-// The size bound is per family (thumbtypes.SourceLimitExpr) and is applied
+// The size bound is per family (thumbtypes.SourceLimitWhen) and is applied
 // here so a document the renderer will not take is never leased.
-func thumbnailOwedPredicate(renderer int) sq.Sqlizer {
+func thumbnailOwedPredicate(renderer int, is thumbtypes.TypeTest) sq.Sqlizer {
+	ofType := is("content_type", "?")
 	return sq.And{
-		sq.Expr("content_type ILIKE ANY(?)", pq.Array(thumbtypes.Patterns(thumbtypes.Capturable))),
-		sq.Expr(thumbtypes.SourceLimitExpr("size_bytes", "content_type", "?"),
+		sq.Expr(ofType, pq.Array(thumbtypes.Patterns(thumbtypes.Capturable))),
+		sq.Expr(thumbtypes.SourceLimitWhen("size_bytes", ofType),
 			pq.Array(thumbtypes.Patterns(thumbtypes.LargeSourceFamilies))),
 		sq.Or{
 			variantPendingPredicate(portaldomain.ThumbnailVariantLight),
 			sq.And{
-				sq.Expr("content_type ILIKE ANY(?)", pq.Array(thumbtypes.Patterns(thumbtypes.Themeable))),
+				sq.Expr(ofType, pq.Array(thumbtypes.Patterns(thumbtypes.Themeable))),
 				// image/svg+xml ends in "+xml" and is still an SVG, which is
 				// drawn once: without this every SVG is owed a dark tile nothing
 				// draws, and is claimed forever.
-				sq.Expr("NOT (content_type ILIKE ANY(?))", pq.Array(thumbtypes.Patterns(thumbtypes.ThemeableShadows()))),
+				sq.Expr("NOT ("+ofType+")", pq.Array(thumbtypes.Patterns(thumbtypes.ThemeableShadows()))),
 				variantPendingPredicate(portaldomain.ThumbnailVariantDark),
 			},
 			sq.Lt{"thumbnail_renderer": renderer},

@@ -50,3 +50,31 @@ func TestRecordDeleteSwallowsAFailedWrite(t *testing.T) {
 	New(logger, &captureTracker{}).RecordDelete(context.Background(), nil, by)
 	assert.Len(t, logger.events, 1, "no file, no event")
 }
+
+// TestRecordFolderMove: one event names both libraries, the folder and how many
+// files went (#3570).
+func TestRecordFolderMove(t *testing.T) {
+	ev := resource.FolderMoveEvent{
+		From: resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "sub-1"}, FromPath: "drafts/guide",
+		To: resource.ScopeFilter{Scope: resource.ScopePersona, ScopeID: "marketing"}, ToPath: "guide",
+		Files: 340, UserID: "sub-1", UserEmail: "me@example.com",
+	}
+	logger := &captureLogger{}
+	New(logger, nil).RecordFolderMove(context.Background(), ev)
+	require.Len(t, logger.events, 1)
+	got := logger.events[0]
+	assert.Equal(t, "resource_folder_move", got.ToolName)
+	assert.Equal(t, string(audit.EventTypeResourceMove), got.EventKind)
+	assert.Equal(t, "me@example.com", got.UserEmail)
+	assert.True(t, got.Success && got.Authorized)
+	assert.Equal(t, map[string]any{
+		"from_scope": "user", "from_scope_id": "sub-1", "from_path": "drafts/guide",
+		"to_scope": "persona", "to_scope_id": "marketing", "to_path": "guide", "files": 340,
+	}, got.Parameters)
+
+	logger.err = errors.New("audit store down")
+	New(logger, nil).RecordFolderMove(context.Background(), ev)
+	var none *Recorder
+	none.RecordFolderMove(context.Background(), ev)
+	assert.Len(t, logger.events, 2)
+}

@@ -105,17 +105,30 @@ func (s *postgresStore) notifyIndex(ctx context.Context, policyChanged bool, tar
 	}
 }
 
+// maxMoveNotified is the most files one move hands to the index worker itself:
+// a file whose folder changed lost its vector with the move, which is what the
+// reconciler looks for, so the rest of a large folder is indexed by its sweep.
+const maxMoveNotified = 500
+
 // notifyMoved enqueues what a committed move owes the index. An indexed file
 // is re-embedded on its new folder path; a file that is not indexed changed
-// the summary of the folder it left and of the one it joined.
+// the summary of the folder it left and of the one it joined, once for each.
 func (s *postgresStore) notifyMoved(ctx context.Context, moves []Move) {
+	folders, files := map[string]bool{}, 0
 	for _, m := range moves {
 		if m.From.IndexPolicy == "" || indexpolicy.Policy(m.From.IndexPolicy).Indexed() {
-			s.index.NotifyWrite(ctx, m.ID)
+			files++
+			if files <= maxMoveNotified {
+				s.index.NotifyWrite(ctx, m.ID)
+			}
 			continue
 		}
-		s.folderIndex.NotifyWrite(ctx, FolderKey(m.From.Library, m.From.Path))
-		s.folderIndex.NotifyWrite(ctx, FolderKey(ScopeFilter{Scope: m.Scope, ScopeID: m.ScopeID}, m.Path))
+		for _, key := range []string{FolderKey(m.From.Library, m.From.Path), FolderKey(ScopeFilter{Scope: m.Scope, ScopeID: m.ScopeID}, m.Path)} {
+			if !folders[key] {
+				folders[key] = true
+				s.folderIndex.NotifyWrite(ctx, key)
+			}
+		}
 	}
 }
 

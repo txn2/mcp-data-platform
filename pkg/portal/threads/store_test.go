@@ -189,6 +189,7 @@ func TestThreadStoreAppendEvent(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("INSERT INTO portal_thread_events").WillReturnRows(eventCreatedRow())
 	mock.ExpectExec("UPDATE portal_threads SET updated_at").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
@@ -204,6 +205,7 @@ func TestThreadStoreUpdateThreadWithStatusChange(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT status, visibility FROM portal_threads").
 		WithArgs("thr_1").
 		WillReturnRows(sqlmock.NewRows([]string{"status", "visibility"}).AddRow(ThreadStatusOpen, VisibilityInternal))
@@ -221,6 +223,7 @@ func TestThreadStoreUpdateThreadNoStatusChangeSkipsEvent(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT status, visibility FROM portal_threads").
 		WithArgs("thr_1").
 		WillReturnRows(sqlmock.NewRows([]string{"status", "visibility"}).AddRow(ThreadStatusOpen, VisibilityInternal))
@@ -236,11 +239,13 @@ func TestThreadStoreUpdateThreadNoStatusChangeSkipsEvent(t *testing.T) {
 func TestThreadStoreSoftDeleteThread(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 
+	live(mock)
 	mock.ExpectExec("UPDATE portal_threads SET deleted_at").
 		WithArgs(sqlmock.AnyArg(), "thr_1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.SoftDeleteThread(context.Background(), "thr_1"))
 
+	live(mock)
 	mock.ExpectExec("UPDATE portal_threads SET deleted_at").
 		WithArgs(sqlmock.AnyArg(), "missing").
 		WillReturnResult(sqlmock.NewResult(0, 0))
@@ -261,6 +266,7 @@ func TestThreadStoreCreateThreadInsertError(t *testing.T) {
 func TestThreadStoreAppendEventRollbackOnTouchError(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("INSERT INTO portal_thread_events").WillReturnRows(eventCreatedRow())
 	mock.ExpectExec("UPDATE portal_threads SET updated_at").WillReturnError(fmt.Errorf("boom"))
 	mock.ExpectRollback()
@@ -272,6 +278,7 @@ func TestThreadStoreAppendEventRollbackOnTouchError(t *testing.T) {
 func TestThreadStoreUpdateThreadLoadError(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT status, visibility FROM portal_threads").WithArgs("t").WillReturnError(sql.ErrNoRows)
 	mock.ExpectRollback()
 	s := ThreadStatusResolved
@@ -432,6 +439,7 @@ func TestThreadStoreRequestValidationErrors(t *testing.T) {
 	t.Run("commit error", func(t *testing.T) {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectBegin()
+		live(mock)
 		mock.ExpectExec("UPDATE portal_threads SET validation_state").
 			WithArgs(ValidationStatePending, "t1").
 			WillReturnResult(sqlmock.NewResult(0, 1))
@@ -446,6 +454,7 @@ func TestThreadStoreRequestValidation(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectExec("UPDATE portal_threads SET validation_state").
 		WithArgs(ValidationStatePending, "thr_1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -460,6 +469,7 @@ func TestThreadStoreRespondValidation(t *testing.T) {
 	t.Run("validated leaves status unchanged", func(t *testing.T) {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectBegin()
+		live(mock)
 		mock.ExpectExec("UPDATE portal_threads SET validation_state = \\$1, updated_at").
 			WithArgs(ValidationStateValidated, "thr_1", ValidationStatePending).
 			WillReturnResult(sqlmock.NewResult(0, 1))
@@ -474,6 +484,7 @@ func TestThreadStoreRespondValidation(t *testing.T) {
 	t.Run("disputed re-opens the thread", func(t *testing.T) {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectBegin()
+		live(mock)
 		// Disputing sets validation_state AND status=open in the same update.
 		mock.ExpectExec("UPDATE portal_threads SET validation_state = \\$1, status = \\$2").
 			WithArgs(ValidationStateDisputed, ThreadStatusOpen, "thr_1", ValidationStatePending).
@@ -489,6 +500,7 @@ func TestThreadStoreRespondValidation(t *testing.T) {
 	t.Run("not found", func(t *testing.T) {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectBegin()
+		live(mock)
 		mock.ExpectExec("UPDATE portal_threads SET validation_state").
 			WithArgs(ValidationStateValidated, "missing", ValidationStatePending).
 			WillReturnResult(sqlmock.NewResult(0, 0))
@@ -510,6 +522,7 @@ func TestThreadStoreRespondValidation(t *testing.T) {
 	t.Run("commit error", func(t *testing.T) {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectBegin()
+		live(mock)
 		mock.ExpectExec("UPDATE portal_threads SET validation_state").
 			WithArgs(ValidationStateValidated, "t1", ValidationStatePending).
 			WillReturnResult(sqlmock.NewResult(0, 1))
@@ -566,6 +579,7 @@ func TestValidationResultMetadata(t *testing.T) {
 func TestThreadStoreRequestValidationNotFound(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectExec("UPDATE portal_threads SET validation_state").
 		WithArgs(ValidationStatePending, "missing").
 		WillReturnResult(sqlmock.NewResult(0, 0))
@@ -675,6 +689,7 @@ func TestThreadStoreUpdateThreadRecordsAVisibilityChange(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	shared := VisibilityShared
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT status, visibility FROM portal_threads").WithArgs("thr_1").
 		WillReturnRows(sqlmock.NewRows([]string{"status", "visibility"}).AddRow(ThreadStatusOpen, VisibilityInternal))
 	mock.ExpectExec("UPDATE portal_threads").WillReturnResult(sqlmock.NewResult(0, 1))

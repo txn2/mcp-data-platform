@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/archivedwork"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 )
@@ -395,6 +396,9 @@ func (s *postgresThreadStore) CreateThread(ctx context.Context, t Thread, first 
 		return nil, fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Page(ctx, tx, t.KnowledgePageID); err != nil {
+		return nil, err
+	}
 
 	insertThread := `
 		INSERT INTO portal_threads
@@ -580,6 +584,9 @@ func (s *postgresThreadStore) AppendEvent(ctx context.Context, e ThreadEvent) (*
 		return nil, fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, e.ThreadID); err != nil {
+		return nil, err
+	}
 
 	if err := insertEventTx(ctx, tx, &e); err != nil {
 		return nil, err
@@ -601,6 +608,9 @@ func (s *postgresThreadStore) UpdateThread(ctx context.Context, id string, u Thr
 		return fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, id); err != nil {
+		return err
+	}
 
 	var oldStatus, oldVisibility string
 	if err := tx.QueryRowContext(ctx,
@@ -650,6 +660,9 @@ func (s *postgresThreadStore) UpdateThread(ctx context.Context, id string, u Thr
 }
 
 func (s *postgresThreadStore) SoftDeleteThread(ctx context.Context, id string) error { //nolint:revive // interface impl
+	if err := archivedwork.Thread(ctx, s.db, id); err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE portal_threads SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
 		time.Now(), id)
@@ -705,11 +718,13 @@ type threadActor struct {
 }
 
 // linkInsightToThreadTx links one thread to the insight inside tx, returning
-// false (and no error) when the thread is missing or already deleted.
+// false (and no error) when the thread is missing, already deleted or on an
+// archived work item, whose discussion is only read.
 func linkInsightToThreadTx(ctx context.Context, tx *sql.Tx, id, insightID string, actor threadActor) (bool, error) {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE portal_threads SET insight_id = $1, status = $2, updated_at = NOW()
-		 WHERE id = $3 AND deleted_at IS NULL`,
+		 WHERE id = $3 AND deleted_at IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM project_work w WHERE w.page_id = knowledge_page_id AND w.archived_at IS NOT NULL)`,
 		insightID, ThreadStatusResolved, id)
 	if err != nil {
 		return false, fmt.Errorf("linking insight to thread %s: %w", id, err)
@@ -741,6 +756,9 @@ func (s *postgresThreadStore) RequestValidation(ctx context.Context, id, actorID
 		return fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, id); err != nil {
+		return err
+	}
 
 	res, err := tx.ExecContext(ctx,
 		`UPDATE portal_threads SET validation_state = $1, updated_at = NOW()
@@ -795,6 +813,9 @@ func (s *postgresThreadStore) RespondValidation(ctx context.Context, id string, 
 		return fmt.Errorf(errBeginTx, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := archivedwork.Thread(ctx, tx, id); err != nil {
+		return err
+	}
 
 	// The thread must be awaiting validation: a response only answers a prior
 	// request, so the state machine is request(pending) -> respond. The

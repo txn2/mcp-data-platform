@@ -99,6 +99,10 @@ flowchart LR
    living page instead of accumulating near-duplicates).
    To change part of a page that exists, send `page` with its `id` and `edits`; what you
    do not send stays as it is.
+   When one fact changes several places, send them together as `targets`: each
+   a catalog entity with its `changes` or a `page`. All are written or none is,
+   the error names every target it refused, and one changeset rolls all of them
+   back. A page in the list can cite another the same call creates.
 
 Promoted knowledge is then found the way everything is found: `search` fans
 across knowledge pages, memory, insights, the technical catalog, assets, and

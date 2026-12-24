@@ -1,10 +1,9 @@
-import { Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash } from "lucide-react";
+import { Circle, CircleCheck, CircleDashed, CircleSlash } from "lucide-react";
 import type { WorkState } from "@/api/portal/hooks/work";
 
 const ICON = {
   backlog: { Icon: CircleDashed, tone: "text-muted-foreground" },
   todo: { Icon: Circle, tone: "text-foreground/70" },
-  doing: { Icon: CircleDot, tone: "text-primary" },
   blocked: { Icon: CircleSlash, tone: "text-destructive" },
   closed: { Icon: CircleCheck, tone: "text-green-600 dark:text-green-400" },
 } as const;

@@ -57,8 +57,8 @@ func TestUnderSQLAndParent(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, PathUnder(tc.path, tc.folder), "%q under %q", tc.path, tc.folder)
 	}
-	assert.Equal(t, "", parentFolder("reports"))
-	assert.Equal(t, "reports", parentFolder("reports/q3"))
+	assert.Equal(t, "", ParentFolder("reports"))
+	assert.Equal(t, "reports", ParentFolder("reports/q3"))
 	assert.Equal(t, "(p = f OR left(p, length(f) + 1) = f || '/')", grantsource.UnderSQL("p", "f"))
 }
 
@@ -149,9 +149,9 @@ func TestResolveMove_AGranteeStaysInsideTheGrant(t *testing.T) {
 	require.ErrorIs(t, err, ErrMoveForbidden, "out of the grant, even for the file's uploader")
 }
 
-// TestFolderOperations_TheGrantedFolderIsTheAdministrators: a grantee makes,
-// deletes and moves folders beneath the granted one, and never the granted
-// folder itself.
+// TestFolderOperations_TheGrantedFolderIsTheAdministrators: a grantee makes
+// and deletes folders beneath the granted one, and never the granted folder
+// itself. internal/platform/foldermove holds the same for a move.
 func TestFolderOperations_TheGrantedFolderIsTheAdministrators(t *testing.T) {
 	installGrants(t, &fakeGrants{folders: map[string][]string{"jane@example.com": {"reports"}}})
 	jane := Claims{Sub: "sub-jane", Email: "jane@example.com"}.WithFolderGrants(context.Background())
@@ -162,24 +162,6 @@ func TestFolderOperations_TheGrantedFolderIsTheAdministrators(t *testing.T) {
 	require.NoError(t, CreateFolder(context.Background(), deps, &jane, NewFolder{Library: global, Path: "reports/q3"}))
 	require.ErrorIs(t, CreateFolder(context.Background(), deps, &jane, NewFolder{Library: global, Path: "finance2"}), ErrMoveForbidden)
 	require.ErrorIs(t, DeleteFolder(context.Background(), deps, &jane, NewFolder{Library: global, Path: "reports"}), ErrMoveForbidden)
-	_, err := MoveFolder(context.Background(), deps, &jane, FolderRename{Library: global, From: "reports", To: "reporting"})
-	require.ErrorIs(t, err, ErrMoveForbidden, "the granted folder is not renamed by its grantee")
-	_, err = MoveFolder(context.Background(), deps, &jane, FolderRename{Library: global, From: "reports/q3", To: "finance/q3"})
-	require.ErrorIs(t, err, ErrMoveForbidden, "out of the grant")
-	_, err = MoveFolder(context.Background(), deps, &jane, FolderRename{Library: global, From: "reports/q3", To: "reports/2026/q3"})
-	require.NoError(t, err, "inside the grant")
-	assert.Len(t, folders.moved, 1)
-}
-
-// TestMoveFolder_AnEmptyFolderIsNotRenamedByAReader: before #2684 an empty
-// stored folder moved for anyone who could see its library.
-func TestMoveFolder_AnEmptyFolderIsNotRenamedByAReader(t *testing.T) {
-	reader := Claims{Sub: "sub-r", Email: "r@example.com"}
-	folders := &fakeFolders{exists: true}
-	_, err := MoveFolder(context.Background(), Deps{Folders: folders, Store: newFolderStore()}, &reader,
-		FolderRename{Library: ScopeFilter{Scope: ScopeGlobal}, From: "brand", To: "brand-old"})
-	require.ErrorIs(t, err, ErrMoveForbidden)
-	assert.Empty(t, folders.moved)
 }
 
 // TestMyGrantsRoute: the caller reads the Global folders their grants cover,

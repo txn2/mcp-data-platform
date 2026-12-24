@@ -64,6 +64,23 @@ func TestGetThreadChain(t *testing.T) {
 		assert.Equal(t, "ins_1", reader.gotFilter.SourceInsightID)
 	})
 
+	t.Run("a changeset of several targets has one entry per place", func(t *testing.T) {
+		reader := &mockChangesetReader{changesets: []knowledge.Changeset{{
+			ID: "cs_1", TargetURN: "multiple targets", ChangeType: "multiple",
+			Targets: []knowledge.ChangesetTarget{
+				{TargetURN: "mcp:tag:pii", ChangeType: "update_description"}, {TargetURN: "kp:refunds", ChangeType: "update_page"},
+			},
+		}}}
+		h := chainHandler(assetThreadStore("ins_1"), reader, user)
+		w := doThreadReq(t, h, http.MethodGet, "/api/v1/portal/threads/t1/chain", nil)
+		var resp threadChainResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		require.Len(t, resp.Changesets, 2)
+		assert.Equal(t, "mcp:tag:pii", resp.Changesets[0].TargetURN)
+		assert.Equal(t, "cs_1", resp.Changesets[1].ID)
+		assert.Equal(t, "update_page", resp.Changesets[1].ChangeType)
+	})
+
 	t.Run("thread with no insight id returns empty chain and skips the reader", func(t *testing.T) {
 		reader := &mockChangesetReader{}
 		h := chainHandler(assetThreadStore(""), reader, user)

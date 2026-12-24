@@ -169,7 +169,7 @@ The same settings and scans are served at `/api/v1/admin/catalog/settings` and
 index, built from this catalog. A dataset declared or curated since the index
 last read the catalog is re-read on the index queue's next check
 (`knowledge.index_reconcile_interval`, five minutes by default), and the index
-re-reads the whole catalog at least every `knowledge.catalog_index.sync_interval`. A `knowledge.catalog_index.max_entries` lowered since the last read applies on the next start: a mirror holding more datasets than the cap is re-read down to it then (#2429).
+re-reads the whole catalog at least every `knowledge.catalog_index.sync_interval`. A `knowledge.catalog_index.max_entries` lowered since the last read applies on the next start: a mirror holding more datasets than the cap is re-read down to it then (#2429). The index also holds the descriptions of a dataset's columns, so a column is found by the words of its description, and the hit shows up to three of the columns that hold them. The first 128 KB of a dataset's column descriptions are indexed. Ranking by meaning reads only the dataset's own text.
 
 ## Lineage
 

@@ -33,6 +33,9 @@ var ErrTargetNotCataloged = errors.New("the platform catalog holds no entity wit
 // writes each aspect that changed once, all in one transaction.
 type curator struct {
 	store catalog.Store
+	// heldTermsOnly refuses a glossary term the catalog does not hold rather
+	// than creating it, which a rollback does not undo (#3573).
+	heldTermsOnly bool
 }
 
 // resolveTarget reads an apply target as a catalog reference, refusing any
@@ -378,6 +381,10 @@ func (p *plan) glossaryTerm(v string) (string, error) {
 	if !errors.Is(err, catalog.ErrNotFound) {
 		return "", fmt.Errorf("reading glossary term %q: %w", name, err)
 	}
+	if p.c.heldTermsOnly {
+		return "", fmt.Errorf("the catalog holds no glossary term named %q, and a rollback does not remove one a list of targets "+
+			"creates; add it in a call of its own first", name)
+	}
 	d, err = p.c.store.PutDefinition(p.ctx, catalog.DefinitionInput{Kind: catalog.KindGlossaryTerm, Name: name})
 	if err != nil {
 		return "", fmt.Errorf("creating glossary term %q: %w", name, err)
@@ -659,6 +666,30 @@ const staleRetries = 3
 // applyOnce reads, plans and writes an apply once.
 func (c curator) applyOnce(ctx context.Context, target catalog.Ref, changes []ApplyChange, by string) (curationResult, error) {
 	p := &plan{c: c, ctx: ctx, target: target}
+	if err := p.fill(changes); err != nil {
+		return curationResult{}, err
+	}
+	return p.write(by)
+}
+
+// check plans an apply without writing it, and returns what it would write:
+// each value, as "the <aspect> of <reference>".
+func (c curator) check(ctx context.Context, target catalog.Ref, changes []ApplyChange) ([]string, error) {
+	p := &plan{c: c, ctx: ctx, target: target}
+	if err := p.fill(changes); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range p.entities {
+		for _, name := range e.touched {
+			out = append(out, fmt.Sprintf("the %s of %s", name, e.ref))
+		}
+	}
+	return out, nil
+}
+
+// fill plans every catalog change of an apply.
+func (p *plan) fill(changes []ApplyChange) error {
 	for i, ch := range changes {
 		var err error
 		switch actionType(ch.ChangeType) {
@@ -670,10 +701,10 @@ func (c curator) applyOnce(ctx context.Context, target catalog.Ref, changes []Ap
 			err = p.add(ch)
 		}
 		if err != nil {
-			return curationResult{}, fmt.Errorf("changes[%d]: %w (nothing was written)", i, err)
+			return fmt.Errorf("changes[%d]: %w (nothing was written)", i, err)
 		}
 	}
-	return p.write(by)
+	return nil
 }
 
 // deleteTag plans delete_tag: the entity_urn names a tag, which is taken off

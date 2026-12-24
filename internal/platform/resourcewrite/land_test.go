@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
+	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -249,7 +250,14 @@ func TestLandRefusesAFileTheCallerMayNotReplace(t *testing.T) {
 	_, err = lf.lander.LandResource(context.Background(), dest, strings.NewReader("id\n2\n"), "text/csv")
 	require.Error(t, err)
 	assert.ErrorIs(t, err, resourcewrite.ErrRefused)
-	assert.Contains(t, err.Error(), "already a file at")
+	assert.NotContains(t, err.Error(), "already a file at", "a file the caller cannot open is not confirmed to them (#3567)")
+
+	// One they can open, in the global library, is named.
+	dest.Scope, dest.ScopeID = string(resource.ScopeGlobal), ""
+	_, err = lf.lander.Land(context.Background(), dest, strings.NewReader("id\n1\n"), "text/csv", admin())
+	require.NoError(t, err)
+	_, err = lf.lander.LandResource(context.Background(), dest, strings.NewReader("id\n2\n"), "text/csv")
+	assert.ErrorContains(t, err, "already a file at")
 }
 
 // The producer's declaration decides the stored type when it says something
@@ -281,6 +289,16 @@ func TestLandSettlesTheTypeTheBytesAreStoredUnder(t *testing.T) {
 	}
 }
 
+// ceilingOf is an upload limit of n bytes, the default when it is 0.
+func ceilingOf(n int64) func(context.Context) int64 {
+	return func(context.Context) int64 { return resource.NormalizeMaxUploadBytes(n) }
+}
+
+// always is extract limits that do not change.
+func always(l unarchive.Limits) func(context.Context) unarchive.Limits {
+	return func(context.Context) unarchive.Limits { return l.Normalized() }
+}
+
 // The ceiling that applies is the managed-resource library's own, so a file this
 // platform would refuse at its upload form is one it refuses here, at the same
 // size.
@@ -289,7 +307,7 @@ func TestLandRefusesContentOverTheLibraryCeiling(t *testing.T) {
 	small := resourcewrite.NewLander(resourcewrite.LanderDeps{
 		Writer:         lf.writer,
 		Claims:         func(context.Context) resource.Claims { return analyst() },
-		MaxUploadBytes: 8,
+		MaxUploadBytes: ceilingOf(8),
 	})
 
 	_, err := small.LandResource(context.Background(), orders(), strings.NewReader(strings.Repeat("x", 64)), "text/csv")
@@ -308,7 +326,7 @@ func TestAnOverCeilingReplacementLeavesTheHeadWhereItWas(t *testing.T) {
 	small := resourcewrite.NewLander(resourcewrite.LanderDeps{
 		Writer:         lf.writer,
 		Claims:         func(context.Context) resource.Claims { return analyst() },
-		MaxUploadBytes: 4,
+		MaxUploadBytes: ceilingOf(4),
 	})
 
 	_, err := small.LandResource(context.Background(), orders(), strings.NewReader(strings.Repeat("x", 64)), "text/csv")
@@ -530,4 +548,63 @@ func TestLandRefusesAnIndexItCannotRead(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "index must be one of")
 	assert.Empty(t, lf.store.resources, "nothing is written")
+}
+
+// projectTeam installs a team where priya writes prj_1 and victor reads it.
+func projectTeam(t *testing.T) {
+	t.Helper()
+	resource.InstallProjectFolderRule(func(address string, _ []string) (read, write []string) {
+		switch address {
+		case "priya@example.com":
+			return []string{"prj_1"}, []string{"prj_1"}
+		case "victor@example.com":
+			return []string{"prj_1"}, nil
+		}
+		return nil, nil
+	})
+	t.Cleanup(func() { resource.InstallProjectFolderRule(nil) })
+}
+
+// TestLandInAProject (#3567): a Member lands a file in the project's folder,
+// and its next version; a Viewer is told who writes there; and someone off the
+// team reads the same words whether the project exists, whether a file is at
+// the address, or neither.
+func TestLandInAProject(t *testing.T) {
+	projectTeam(t)
+	lf := newLandFixture(t)
+	ctx := context.Background()
+	dest := orders()
+	dest.Scope, dest.ScopeID = "project", "prj_1"
+	member := resource.Claims{Sub: "priya", Email: "priya@example.com"}
+
+	first, err := lf.lander.Land(ctx, dest, strings.NewReader("a\n1\n"), "text/csv", member)
+	require.NoError(t, err)
+	assert.Equal(t, "mcp://project/prj_1/datasets/orders.csv", first.URI)
+	second, err := lf.lander.Land(ctx, dest, strings.NewReader("a\n2\n"), "text/csv", member)
+	require.NoError(t, err)
+	assert.Equal(t, first.ResourceID, second.ResourceID)
+	assert.Equal(t, 2, second.Version)
+
+	_, err = lf.lander.Land(ctx, dest, strings.NewReader("a\n3\n"), "text/csv", resource.Claims{Sub: "victor", Email: "victor@example.com"})
+	require.ErrorIs(t, err, resourcewrite.ErrRefused)
+
+	stranger := resource.Claims{Sub: "olive", Email: "olive@example.com"}
+	refusal := func(id, filename string) string {
+		d := dest
+		d.ScopeID, d.Filename = id, filename
+		_, err := lf.lander.Land(ctx, d, strings.NewReader("x"), "text/csv", stranger)
+		require.ErrorIs(t, err, resourcewrite.ErrRefused)
+		return strings.ReplaceAll(err.Error(), id, "ID")
+	}
+	want := refusal("prj_none", "orders.csv")
+	assert.Equal(t, want, refusal("prj_1", "orders.csv"), "a file that is there is told apart")
+	assert.Equal(t, want, refusal("prj_1", "other.csv"), "the project is told apart")
+}
+
+// TestFolderPhraseForAProject: a Viewer reads who writes there.
+func TestFolderPhraseForAProject(t *testing.T) {
+	projectTeam(t)
+	viewer := resource.Claims{Sub: "victor", Email: "victor@example.com"}
+	assert.Contains(t, resourcewrite.FolderPhrase(viewer, resource.ScopeProject, "prj_1", "a"), "Leads and Members write")
+	assert.Contains(t, resourcewrite.FolderPhrase(viewer, resource.ScopeProject, "prj_2", "a"), "not a project you can open")
 }

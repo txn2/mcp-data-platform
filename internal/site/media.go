@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 )
 
 // Mount serves a managed-resource folder at a URL prefix on every environment
@@ -17,7 +19,8 @@ type Mount struct {
 	// slash and is never the site's root.
 	Prefix string `json:"prefix" example:"/media/"`
 	// Scope and ScopeID name the resource library: global, persona with the
-	// persona's name, or user with the person's subject.
+	// persona's name, project with the project's id, or user with the
+	// person's subject.
 	Scope   string `json:"scope" example:"global"`
 	ScopeID string `json:"scope_id,omitempty"`
 	// Folder is the folder in that library, "sites/marketing/media".
@@ -138,13 +141,11 @@ const (
 // reservedPrefixes are paths a site's own address answers itself.
 var reservedPrefixes = []string{"/_", "/.well-known/"}
 
-// The libraries a mount can name, and the separator its paths use.
-const (
-	scopeGlobal  = "global"
-	scopePersona = "persona"
-	scopeUser    = "user"
-	slash        = "/"
-)
+// Libraries is the libraries a mount names, as a sentence lists them.
+const Libraries = libscope.Words
+
+// slash separates a mount's paths.
+const slash = "/"
 
 // ValidateMount refuses a prefix or a folder a mount cannot have, and returns
 // the mount as it is stored: the prefix and folder in their one form.
@@ -231,13 +232,8 @@ func folderPath(folder string) bool {
 
 // mountLibrary refuses a library a mount cannot name.
 func mountLibrary(m Mount) error {
-	switch {
-	case m.Scope != scopeGlobal && m.Scope != scopePersona && m.Scope != scopeUser:
-		return fmt.Errorf("media: scope %q is global, persona or user", m.Scope)
-	case m.Scope == scopeGlobal && m.ScopeID != "":
-		return errors.New("media: the global library has no scope_id")
-	case m.Scope != scopeGlobal && strings.TrimSpace(m.ScopeID) == "":
-		return fmt.Errorf("media: a %s library needs its scope_id", m.Scope)
+	if err := libscope.Check(m.Scope, m.ScopeID); err != nil {
+		return fmt.Errorf("media: %w", err)
 	}
 	return nil
 }

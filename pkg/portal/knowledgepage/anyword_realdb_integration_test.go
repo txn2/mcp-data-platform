@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
@@ -16,7 +17,7 @@ import (
 // pages: ranked by words alone, a query no page holds every word of finds the
 // pages holding some of them, the one holding more first.
 func TestPages_RealDB_LexicalMatchesAnyWord(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 
 	for _, p := range []Page{
@@ -40,7 +41,7 @@ func TestPages_RealDB_LexicalMatchesAnyWord(t *testing.T) {
 // TestPages_RealDB_LexicalWeighsWhatAPageIsAbout (#2954): the page a title or
 // summary names comes before one whose long body repeats the words.
 func TestPages_RealDB_LexicalWeighsWhatAPageIsAbout(t *testing.T) {
-	store := &postgresStore{db: testdb.New(t)}
+	store := &postgresStore{db: sharedtx.Over(testdb.New(t))}
 	ctx := context.Background()
 	for _, p := range []Page{
 		{Slug: "reference", Title: "Publishing", Body: strings.Repeat("Build the website. A website is built. ", 60)},

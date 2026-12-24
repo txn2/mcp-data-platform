@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 )
 
 // SettingsStore is the configuration half of one queue's alert persistence:
@@ -71,17 +73,7 @@ func (s *PostgresStore) Get(ctx context.Context) (*Settings, error) {
 // time; Settings marks its copies of them json:"-", so the section value holds
 // the configuration alone.
 func (s *PostgresStore) Set(ctx context.Context, in Settings, author string) error {
-	raw, err := json.Marshal(in)
-	if err != nil {
-		return fmt.Errorf("encoding %s alert settings: %w", s.target.Queue, err)
-	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO platform_settings (section, value, updated_by)
-		 VALUES ($1, $2, $3)
-		 ON CONFLICT (section) DO UPDATE SET
-		   value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-		s.target.SettingsSection, raw, author)
-	if err != nil {
+	if err := configlog.SaveSection(ctx, s.db, s.target.SettingsSection, in, author); err != nil {
 		return fmt.Errorf("storing %s alert settings: %w", s.target.Queue, err)
 	}
 	return nil

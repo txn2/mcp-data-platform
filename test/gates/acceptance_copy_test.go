@@ -279,3 +279,27 @@ func TestAcceptanceCopyCheckReadsBuiltinPages(t *testing.T) {
 		})
 	}
 }
+
+// TestAcceptanceCopyCheckTellsPagesApart: text removed from applications.md is
+// not reported for a criterion that reads public-applications.md, whose name
+// ends with the other's.
+func TestAcceptanceCopyCheckTellsPagesApart(t *testing.T) {
+	const pages = "internal/platform/knowledgebuiltin/pages/"
+	for name, exp := range map[string]expect{
+		"applications.md":        {want: []string{"mails", pages + "applications.md"}},
+		"public-applications.md": {pass: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := newGitRepo(t, acceptanceCopyScriptRelPath, map[string]string{
+				pages + "applications.md":        "A webhook to the system that mails the customer.\n",
+				pages + "public-applications.md": "CREATE TABLE mails (id text);\n",
+				"test/acceptance/issue_2558_test.go": "package acceptance\n\nconst guide = \"../../" + pages + name +
+					"\"\n\nfunc TestIssue2558_TheStore() { capture(guide, \"mails\") }\n",
+			})
+			writeFile(t, root, pages+"applications.md", "A connection to the email service.\n")
+			out, passed := runScript(t, root, []string{acceptanceCopyScriptRelPath}, nil)
+			assertOutput(t, out, passed, exp)
+		})
+	}
+}

@@ -71,7 +71,7 @@ func TestRoutes_Settings(t *testing.T) {
 	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"enabled":true}`); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failed save = %d", rec.Code)
 	}
-	mock.ExpectExec(qSaveSettings).WithArgs(SectionName, sqlmock.AnyArg(), "admin@example.com").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(qSaveSettings).WithArgs(SectionName, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(1, 1))
 	// The save reads back what is in force once, and answers with it.
 	expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}})
 	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"enabled":true,"recipients":{"channels":["ops"]}}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":true`) {

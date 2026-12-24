@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/internal/thumbdue"
+	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 )
 
 // The renderer reads only due rows (#2084). These run the claim, the clear,
@@ -261,59 +263,131 @@ func explain(t *testing.T, db *sql.DB, stmt string, args []any) (string, time.Du
 	return strings.Join(lines, "\n"), elapsed
 }
 
-// TestResourceThumbnailWork_RealDB_ATypeNothingDrawsIsTestedOnce: thousands of
-// due files of a type no family draws, as an import leaves them, cost the claim
-// and the count one test of that type and not one each, and both answer as they
-// do with the owed rule alone.
-func TestResourceThumbnailWork_RealDB_ATypeNothingDrawsIsTestedOnce(t *testing.T) {
+// perRow is stmt with every row's type matched against the patterns, which is
+// how the owed rule reads and what a statement over the due types must answer.
+func perRow(stmt string) string {
+	for n := 1; n <= 7; n++ {
+		p := "$" + strconv.Itoa(n)
+		stmt = strings.ReplaceAll(stmt, thumbdue.TypeIs("mime_type", p), thumbtypes.TypeILike("mime_type", p))
+	}
+	return stmt
+}
+
+// TestResourceThumbnailWork_RealDB_ABacklogIsReadByType is #3564's
+// measurement: every file is due, as an import leaves them, most of them owed a
+// tile. Each statement tests each type once and not each row, answers as the
+// owed rule does, reads the due types through their index, and the claim takes
+// the newest files without reading the rest. THUMBNAIL_BACKLOG_ROWS seeds more
+// (200000 is the import the ticket measured) and holds each under its bound.
+func TestResourceThumbnailWork_RealDB_ABacklogIsReadByType(t *testing.T) {
+	rows, bench := 30000, false
+	if v := os.Getenv("THUMBNAIL_BACKLOG_ROWS"); v != "" {
+		bench = true
+		n, err := strconv.Atoi(v)
+		require.NoError(t, err)
+		rows = n
+	}
 	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO resources (id, scope, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email)
-		SELECT 'once_' || g, 'global', 'once', 'f' || g, 'f' || g, '',
-		       CASE WHEN g <= 2 THEN 'text/html' WHEN g = 3 THEN 'TEXT/CSV; charset=utf-8' ELSE 'application/octet-stream' END,
-		       1000, 'resources/once/' || g, 'mcp://global/once/f' || g, 'u', 'u@example.com'
-		  FROM generate_series(1, 30000) g`)
+		SELECT 'backlog_' || g, 'global', 'backlog', 'f' || g, 'f' || g, '',
+		       CASE WHEN g <= 3 THEN 'application/octet-stream' WHEN g = 4 THEN repeat('x', 5000)
+		            ELSE (ARRAY['text/html','image/png','application/pdf','TEXT/CSV; charset=utf-8','image/svg+xml'])[1 + g % 5] END,
+		       1000, 'resources/backlog/' || g, 'mcp://global/backlog/f' || g, 'u', 'u@example.com'
+		  FROM generate_series(1, $1) g`, rows)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `UPDATE resources SET thumbnail_due_at = now() - interval '1 day' + make_interval(secs => substr(id, 9)::int / 100.0)`)
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, `VACUUM ANALYZE resources`)
 	require.NoError(t, err)
 
-	claim, claimArgs := buildThumbnailClaim(thumbnailTestRenderer, time.Minute, 10)
+	claim, claimArgs := buildThumbnailClaim(thumbnailTestRenderer, time.Minute, 4)
+	clear, clearArgs := buildThumbnailClear(thumbnailTestRenderer, 1000)
 	backlog, backlogArgs := buildThumbnailBacklog(thumbnailTestRenderer)
 	for name, stmt := range map[string]struct {
-		q, param string
-		args     []any
-		rows     int
-	}{"claim": {claim, "$2", claimArgs, 3}, "backlog": {backlog, "$1", backlogArgs, 1}} {
-		each := strings.Replace(stmt.q, "AND "+dueTypeWhere(stmt.param), "", 1)
-		require.NotEqual(t, stmt.q, each, name)
-		// Each runs in a transaction that is rolled back, so the second reads
-		// the rows the first did.
-		measure := func(q string) (time.Duration, int) {
-			tx, err := db.BeginTx(ctx, nil)
-			require.NoError(t, err)
-			defer func() { _ = tx.Rollback() }()
-			start := time.Now()
-			rows, err := tx.QueryContext(ctx, q, stmt.args...)
-			require.NoError(t, err)
-			n := 0
-			for rows.Next() {
-				n++
-			}
-			require.NoError(t, rows.Err())
-			return time.Since(start), n
+		q     string
+		args  []any
+		bound time.Duration
+	}{
+		"claim": {claim, claimArgs, 50 * time.Millisecond}, "clear": {clear, clearArgs, time.Second},
+		"backlog": {backlog, backlogArgs, time.Second},
+	} {
+		plan, byType := explain(t, db, stmt.q, stmt.args)
+		_, byRow := explain(t, db, perRow(stmt.q), stmt.args)
+		t.Logf("%s over %d due rows: %v by type, %v by row\n%s", name, rows, byType, byRow, plan)
+		assert.Contains(t, plan, "idx_resources_thumbnail_due_type", "%s does not read the due types by their index", name)
+		if name == "claim" {
+			assert.NotContains(t, plan, "Seq Scan on resources", "the claim reads the backlog")
+			assert.NotContains(t, plan, "Sort", "the claim orders the backlog")
+		} else {
+			assert.Less(t, 3*byType, byRow, "%s tests every row's type", name)
 		}
-		once, got := measure(stmt.q)
-		perRow, want := measure(each)
-		t.Logf("%s: %s with each type tested once, %s with every row", name, once, perRow)
-		assert.Equal(t, stmt.rows, got, name)
-		assert.Equal(t, want, got, "%s answers as the owed rule does alone", name)
-		assert.Less(t, 3*once, perRow, name)
+		if bench {
+			assert.Less(t, byType, stmt.bound, name)
+		}
 	}
-	pending, waiting, err := NewPostgresStore(db).(interface {
-		ThumbnailBacklog(context.Context, int) (int64, int64, error)
-	}).ThumbnailBacklog(ctx, thumbnailTestRenderer)
+
+	work := NewPostgresStore(db).(ThumbnailWork)
+	var want, got int64
+	require.NoError(t, db.QueryRowContext(ctx, perRow(backlog), backlogArgs...).Scan(&want, new(int64)))
+	require.NoError(t, db.QueryRowContext(ctx, backlog, backlogArgs...).Scan(&got, new(int64)))
+	assert.Equal(t, int64(rows-4), want)
+	assert.Equal(t, want, got, "the count answers as the owed rule does")
+
+	claimed, err := work.ClaimThumbnailWork(ctx, thumbnailTestRenderer, time.Minute, 4)
 	require.NoError(t, err)
-	assert.Equal(t, int64(3), pending)
-	assert.Zero(t, waiting)
+	ids := make([]string, 0, len(claimed))
+	for _, r := range claimed {
+		ids = append(ids, r.ID)
+	}
+	newest := make([]string, 0, 4)
+	for i := range 4 {
+		newest = append(newest, fmt.Sprintf("backlog_%d", rows-i))
+	}
+	assert.ElementsMatch(t, newest, ids, "the newest files are drawn first")
+
+	cleared, err := work.ClearThumbnailWork(ctx, thumbnailTestRenderer, 1000)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), cleared, "the files nothing draws, one with a type of 5,000 characters, leave the due set")
+	var due int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM resources WHERE thumbnail_due_at IS NOT NULL`).Scan(&due))
+	assert.Equal(t, rows-4, due, "every file owed a tile is still due")
+}
+
+// TestResourceThumbnailClear_RealDB_ATypeItDidNotReadStaysDue: a file nothing
+// draws becomes one of a new, drawable type after the clear read the due types
+// and before it locks the row. The clear cannot say what the new type is owed,
+// so the file stays due and is claimed.
+func TestResourceThumbnailClear_RealDB_ATypeItDidNotReadStaysDue(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	insertDue(t, store, "res_race", "application/zip")
+
+	stmt, args := buildThumbnailClear(thumbnailTestRenderer, 100)
+	paused := strings.Replace(stmt, "AND NOT COALESCE((", "AND (SELECT pg_sleep(1)::text) = '' AND NOT COALESCE((", 1)
+	require.NotEqual(t, stmt, paused)
+
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `UPDATE resources SET mime_type = 'text/html' WHERE id = 'res_race'`)
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := db.ExecContext(ctx, paused, args...)
+		done <- err
+	}()
+	require.Eventually(t, func() bool {
+		var n int
+		err := db.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND datname = current_database()`).Scan(&n)
+		return err == nil && n > 0
+	}, 10*time.Second, 10*time.Millisecond)
+	require.NoError(t, tx.Commit())
+	require.NoError(t, <-done)
+
+	claimed, err := store.(ThumbnailWork).ClaimThumbnailWork(ctx, thumbnailTestRenderer, time.Minute, 4)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1, "the file was cleared by what its old type is owed")
 }

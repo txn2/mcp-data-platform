@@ -53,7 +53,8 @@ var Commands = []string{
 	CmdList, CmdGet, CmdCreate, CmdUpdate, CmdDelete, CmdSetMember, CmdRemoveMember,
 	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdAttributes, CmdProjectsOf,
 	CmdTimeline,
-	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdStanding, CmdMyWork, CmdSetKey,
+	CmdEpics, CmdEpicCreate, CmdEpicUpdate, CmdWorkList, CmdWorkGet, CmdWorkCreate, CmdWorkUpdate, CmdArchive, CmdRestore,
+	CmdStanding, CmdMyWork, CmdSetKey,
 }
 
 // Input is the tool's arguments.
@@ -117,6 +118,9 @@ type Tool struct {
 	}
 	// Timeline reads a project's history (#3159).
 	Timeline Timeline
+	// CountFiles counts the files in a project's Resources folder; nil when
+	// the deployment has no resource library.
+	CountFiles func(ctx context.Context, projectID string) (int, error)
 	// PortalBase is the deployment's public portal address; "" answers no
 	// portal_url (#3143).
 	PortalBase string
@@ -145,7 +149,7 @@ const description = "Projects: a team's place for a piece of work and everything
 	"(people by email and personas, each a lead, member or viewer), attribute groups an administrator defines (Client project: a " +
 	"billing code, a contact; listed by command=attributes, set with attributes={\"client-project\": {\"billing-code\": \"ACME-2041\"}}, " +
 	"added to a project with add_group; a list filtered with attributes={\"client-project.billing-code\": \"ACME-2041\"}), a brief and other " +
-	"knowledge pages, a Resources folder (manage_resource scope=project scope_id=<project id>), linked work (sites, " +
+	"knowledge pages, a Resources folder (get returns its scope and scope_id as resources_folder: pass both to manage_resource, an export or a site's media mount to file the project's work there), linked work (sites, " +
 	"applications, automations, assets, collections, resource folders, knowledge pages, prompts, connections, webhook " +
 	"sources, catalog tables), related " +
 	"projects, and sub-projects up to three levels deep. A team on a project is a team on every sub-project below it; a " +
@@ -233,7 +237,7 @@ func properties(str func(string) map[string]any) map[string]any {
 		"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
 		"other":              str("relate, unrelate: the other project's id."),
 		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
-		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list: work items whose title or text holds this."),
+		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list: work items whose title, text or discussion holds this."),
 		"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
 		"title":              str("add_page: the page's title."),
 		"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
@@ -360,6 +364,8 @@ func (t *Tool) handlers() map[string]handler {
 type projectView struct {
 	*project.View
 	Secrets *projectsecret.View `json:"secrets,omitempty"`
+	// ResourcesFolder is where the project's files go (#3567).
+	ResourcesFolder *Folder `json:"resources_folder,omitempty"`
 }
 
 // get is a project with what its work uses and the secrets that relate to it,
@@ -371,6 +377,9 @@ func (t *Tool) get(ctx context.Context, a project.Actor, id string) (any, error)
 	}
 	t.withPortalURLs(id, v)
 	out := projectView{View: v}
+	if err := t.addFolder(ctx, &out); err != nil {
+		return nil, err
+	}
 	if t.Secrets == nil {
 		return out, nil
 	}

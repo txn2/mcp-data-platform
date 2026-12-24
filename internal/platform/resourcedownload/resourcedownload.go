@@ -31,6 +31,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcelimits"
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
@@ -98,8 +99,8 @@ type Service struct {
 	uses    Uses
 	// zips keeps the files each zip link holds; nil mints no zip links.
 	zips ZipLinks
-	// settings bounds a zip by bytes (#3153); nil is the default limit.
-	settings *Settings
+	// zipMaxBytes bounds a zip by bytes (#3153).
+	zipMaxBytes func(ctx context.Context) int64
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -117,9 +118,9 @@ type Options struct {
 	Uses Uses
 	// ZipLinks keeps the files of each zip link (NewZipLinks, #3089).
 	ZipLinks ZipLinks
-	// Settings bounds a zip by bytes (NewSettings, #3153); nil is the
-	// default limit.
-	Settings *Settings
+	// ZipMaxBytes is the largest a zip may be, by bytes (#3153), read for
+	// each link; nil is the default.
+	ZipMaxBytes func(ctx context.Context) int64
 }
 
 // New is the service o describes, nil when it has no signing key, public
@@ -130,10 +131,14 @@ func New(o Options) *Service {
 	if len(o.Master) == 0 || base == "" || o.Store == nil || o.Uses == nil {
 		return nil
 	}
+	zipMaxBytes := o.ZipMaxBytes
+	if zipMaxBytes == nil {
+		zipMaxBytes = (*resourcelimits.Limits)(nil).ZipMaxBytes
+	}
 	return &Service{
 		key: shareguest.DeriveKey(o.Master, KeyLabel), zipKey: shareguest.DeriveKey(o.Master, ZipKeyLabel),
 		base: base, store: o.Store, objects: o.Objects, bucket: o.Bucket, uses: o.Uses, zips: o.ZipLinks,
-		settings: o.Settings,
+		zipMaxBytes: zipMaxBytes,
 	}
 }
 

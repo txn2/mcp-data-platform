@@ -26,6 +26,11 @@ type PaginateInput struct {
 	// nextPageToken, ...) is sent back as. A cursor signal on a page that
 	// names no CursorParam and no PageParam fails the walk.
 	CursorParam string `json:"cursor_param,omitempty"`
+	// CursorField is the response field the next page is read from, at the top
+	// level or as a dotted path ("paging.next.after"), when it is none of the
+	// names Detect knows (#3566). It decides alone: a cursor in it is sent back
+	// as CursorParam, a URL in it is followed.
+	CursorField string `json:"cursor_field,omitempty"`
 	// PageParam is the parameter advanced when a page carries no next signal
 	// (?page=N, ?offset=N). Its starting value must be present where In says;
 	// the first page is requested exactly as given.
@@ -51,6 +56,10 @@ type WalkStats struct {
 	PagesFetched int    `json:"pages_fetched"`
 	ItemsMerged  int    `json:"items_merged"`
 	StoppedBy    string `json:"stopped_by"`
+	// WalkNote says why a walk that ended may not have read everything (#3566): a
+	// cursor_field no page had, or a field that looks like the way to the next
+	// page and was not followed. It names fields and never a value.
+	WalkNote string `json:"pagination_note,omitempty"`
 }
 
 // StoppedBy values. "end" is a page with no next signal or no items,
@@ -95,10 +104,18 @@ func (p PaginateInput) normalize() (PaginateInput, error) {
 	if p.PageStep == 0 {
 		p.PageStep = 1
 	}
+	return p, p.checkNext()
+}
+
+// checkNext refuses a block that does not say one way to the next page.
+func (p PaginateInput) checkNext() error {
 	if p.In != "" && p.In != InQuery && p.In != InBody {
-		return p, fmt.Errorf("apigateway: paginate.in is %q: it is \"query\" or \"body\"", p.In)
+		return fmt.Errorf("apigateway: paginate.in is %q: it is \"query\" or \"body\"", p.In)
 	}
-	return p, nil
+	if p.CursorField != "" && p.PageParam != "" {
+		return errors.New("apigateway: paginate.cursor_field and paginate.page_param each say how the next page is reached: send one")
+	}
+	return nil
 }
 
 // itemsPath splits Items into the keys walked from the page body to the

@@ -41,7 +41,7 @@ func TestSectionReadsAndWritesThePlatformSettingsRow(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 
 	mock.ExpectExec(`INSERT INTO platform_settings`).
-		WithArgs(embedhosts.SettingsSection, []byte(`{"hosts":["https://cdn.example.com"]}`), "admin").
+		WithArgs(embedhosts.SettingsSection, []byte(`{"hosts":["https://cdn.example.com"]}`), "admin", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	got, err := r.Write(ctx, []string{"cdn.example.com"}, "admin")
 	require.NoError(t, err)

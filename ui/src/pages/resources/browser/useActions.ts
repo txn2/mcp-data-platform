@@ -9,10 +9,12 @@ import {
   moveMany,
   renameFile,
   renameFolder,
+  ServedFolderError,
   undoMoves,
   type Outcome,
   type Picked,
 } from "./actions";
+import { folderMoveBody, postFolderMove, type FolderPlace } from "./folderMove";
 import { folderKey, folderOfKey, plural, type Entry } from "./model";
 
 /**
@@ -24,6 +26,8 @@ export function useActions(
   root: ResourceRoot,
   entries: Entry[],
   toast: (message: string, undo?: () => void) => void,
+  /** Asks about a folder a site serves: the move was refused until somebody confirms it (#3570). */
+  confirmMove: (folder: string, to: string) => void,
 ) {
   const qc = useQueryClient();
   const refresh = useCallback(() => qc.invalidateQueries({ queryKey: ["resources"] }), [qc]);
@@ -51,6 +55,11 @@ export function useActions(
       const { outcomes, undo } = await moveMany(root, picked, to);
       await refresh();
       if (outcomes.length === 0) return outcomes;
+      const served = outcomes.length === 1 ? outcomes[0]!.confirm : undefined;
+      if (served) {
+        confirmMove(served.folder, served.to);
+        return [];
+      }
       const put = undo.length
         ? async () => {
             const back = await undoMoves(root, undo);
@@ -60,6 +69,17 @@ export function useActions(
         : undefined;
       toast(`${report("Moved", outcomes)} to ${displayPath(root, to)}`, put);
       return outcomes;
+    },
+    [root, refresh, toast, confirmMove],
+  );
+
+  /** Moves one folder where its dialog says, another library included; it throws what refused it (#3570). */
+  const moveFolder = useCallback(
+    async (path: string, to: FolderPlace, confirm: string): Promise<void> => {
+      const body = folderMoveBody({ root, path }, to);
+      const done = await postFolderMove(confirm ? { ...body, confirm } : body);
+      await refresh();
+      toast(`Moved ${plural(done.files, "file")} to ${displayPath(to.root, to.path)}`);
     },
     [root, refresh, toast],
   );
@@ -79,11 +99,12 @@ export function useActions(
         await refresh();
         return folderKey(joinPath(parentPath(entry.path), clean));
       } catch (err) {
-        toast(err instanceof Error ? err.message : "The rename failed.");
+        if (err instanceof ServedFolderError) confirmMove(err.folder, err.to);
+        else toast(err instanceof Error ? err.message : "The rename failed.");
         return null;
       }
     },
-    [root, refresh, toast],
+    [root, refresh, toast, confirmMove],
   );
 
   /** Creates an empty folder in the folder in view. */
@@ -103,7 +124,7 @@ export function useActions(
     [root, refresh, toast],
   );
 
-  return { pick, move, rename, create, refresh };
+  return { pick, move, moveFolder, rename, create, refresh };
 }
 
 /** "Moved 3 items", or "Moved 2 of 3 items (1 refused: <why>)". */

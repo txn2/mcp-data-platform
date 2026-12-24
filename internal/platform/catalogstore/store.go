@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 )
 
@@ -22,12 +23,12 @@ var _ catalog.Store = (*Store)(nil)
 // Store implements catalog.Store over the catalog_entities, catalog_aspects
 // and catalog_aspect_history tables.
 type Store struct {
-	db *sql.DB
+	db sharedtx.DB
 }
 
 // New returns a catalog store over db.
 func New(db *sql.DB) *Store {
-	return &Store{db: db}
+	return &Store{db: sharedtx.Over(db)}
 }
 
 // StoreFor returns the catalog store over db, or nil on a deployment with no
@@ -701,7 +702,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return fmt.Errorf("beginning transaction: %w", err)
 	}
-	if err := fn(tx); err != nil {
+	if err := fn(tx.Tx); err != nil {
 		_ = tx.Rollback()
 		return err
 	}

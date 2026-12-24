@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useMemo } from "react";
 import { X, Loader2 } from "lucide-react";
+import { UPLOAD_LIMIT_OWNER, useUploadLimit } from "@/api/portal/hooks/uploadLimit";
 import { useUploadResource } from "@/api/resources/hooks";
 import type { Resource } from "@/api/resources/types";
 import { useAuthStore } from "@/stores/auth";
@@ -20,14 +21,6 @@ import { UploadTargets } from "./UploadTargets";
 import { DestinationPicker } from "./DestinationPicker";
 import { libraryCopy, targetKey, uploadTargets, withheldUploadPersonas, type ScopeTarget } from "../scopes";
 
-// DEFAULT_MAX_BYTES is what the dialog assumes when the server has not told it
-// otherwise -- an older server, or a session bootstrapped before the field
-// existed. It matches resource.MaxUploadBytes, the same default the write
-// routes apply when a deployment configures none (#1628). The deployment's own
-// ceiling arrives on /api/v1/portal/me and is what the dialog states and
-// enforces whenever it is there.
-const DEFAULT_MAX_BYTES = 1024 * 1024 * 1024;
-
 interface UploadDraft {
   file: File | null;
   displayName: string;
@@ -47,7 +40,7 @@ function rejectDraft(draft: UploadDraft, maxBytes: number): string | null {
   if (!draft.file) return "File is required";
   if (!draft.displayName.trim()) return "Display name is required";
   if (!draft.description.trim()) return "Description is required";
-  if (draft.file.size > maxBytes) return `File exceeds ${formatBytes(maxBytes)} limit`;
+  if (draft.file.size > maxBytes) return `File exceeds ${formatBytes(maxBytes)} limit, ${UPLOAD_LIMIT_OWNER}`;
   return pathProblem(draft.path);
 }
 
@@ -120,9 +113,7 @@ export function UploadModal({
 }) {
   const upload = useUploadResource();
   const user = useAuthStore((s) => s.user);
-  // What this deployment accepts, reported on the session bootstrap. A server
-  // that does not report it is one running the shipped default.
-  const maxBytes = user?.max_upload_bytes || DEFAULT_MAX_BYTES;
+  const maxBytes = useUploadLimit();
   const fileRef = useRef<HTMLInputElement>(null);
   // The admin page's fan-out scope: one upload into every persona chosen, or
   // into every address named. The state below drives that block alone; the

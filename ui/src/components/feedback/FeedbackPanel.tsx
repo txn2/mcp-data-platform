@@ -33,6 +33,9 @@ interface Props {
   // initialThreadId opens the panel on one thread, the one a notification's
   // link names (#2906).
   initialThreadId?: string | null;
+  // readOnly is why nothing can be added or changed here, shown under the
+  // header; the threads are still read (#3575).
+  readOnly?: string;
 }
 
 type View =
@@ -51,7 +54,7 @@ function panelShape(flow?: boolean): { shell: string; body: string } {
   };
 }
 
-export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initialThreadId }: Props) {
+export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initialThreadId, readOnly }: Props) {
   const shape = panelShape(flow);
   const filter = filterForTarget(target);
   const list = useInfiniteThreads(filter);
@@ -73,10 +76,12 @@ export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initi
           target={target}
           threads={threads}
           sheet={sheet}
-          onNew={view.kind === "list" ? () => setView({ kind: "new" }) : undefined}
+          onNew={offersNew(view, readOnly) ? () => setView({ kind: "new" }) : undefined}
           onClose={onClose}
         />
       )}
+
+      <ReadOnlyNote text={readOnly} />
 
       {/* Body: one scrolling surface, the list, the form, or the thread. */}
       <div className={shape.body} data-testid="feedback-panel-body">
@@ -95,6 +100,7 @@ export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initi
           <ThreadDetail
             threadId={view.threadId}
             canModerate={canModerate}
+            readOnly={!!readOnly}
             onBack={() => setView({ kind: "list" })}
             onDeleted={() => setView({ kind: "list" })}
             sheet={sheet}
@@ -104,6 +110,17 @@ export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initi
       </div>
     </div>
   );
+}
+
+// offersNew is whether New shows: on the list, where threads can be added.
+function offersNew(view: View, readOnly?: string): boolean {
+  return view.kind === "list" && !readOnly;
+}
+
+// ReadOnlyNote says why nothing can be added here.
+function ReadOnlyNote({ text }: { text?: string }) {
+  if (!text) return null;
+  return <p className="border-b bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{text}</p>;
 }
 
 // ListView is the threads read so far, or that they could not be read.

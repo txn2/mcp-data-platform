@@ -49,9 +49,9 @@ func (r *Runner) invocationFor(ctx context.Context, t *Target, req Request, reqV
 		return &invocation{name: scriptdialect.HandlerName, args: starlark.Tuple{reqValue}, respond: handlerResponse}, nil, nil
 	}
 	if req.Method == http.MethodGet || req.Method == http.MethodHead {
-		return &invocation{name: epform.SpecName, args: starlark.Tuple{reqValue}, respond: r.specResponse(t)}, nil, nil
+		return &invocation{name: epform.SpecName, args: starlark.Tuple{reqValue}, respond: r.specResponse(ctx, t)}, nil, nil
 	}
-	ok, refusal := r.checkSubmission(t, req)
+	ok, refusal := r.checkSubmission(ctx, t, req)
 	if refusal != nil {
 		return nil, refusal, nil
 	}
@@ -170,7 +170,7 @@ type checked struct {
 // checkSubmission is a submission checked against the spec its token
 // carries, or the response that refuses it: 400 for one refused whole, 422
 // with the fields it got wrong.
-func (r *Runner) checkSubmission(t *Target, req Request) (checked, *Response) {
+func (r *Runner) checkSubmission(ctx context.Context, t *Target, req Request) (checked, *Response) {
 	submitted, uploads, err := epform.Read(req.Header.Get(headerContentType), req.Body)
 	if err != nil {
 		resp := errorResponse(http.StatusBadRequest, err.Error())
@@ -186,6 +186,7 @@ func (r *Runner) checkSubmission(t *Target, req Request) (checked, *Response) {
 		resp := errorResponse(http.StatusBadRequest, err.Error())
 		return checked{}, &resp
 	}
+	spec = r.collector().Limited(ctx, spec)
 	values, fieldErrs, err := epform.Check(spec, issued, submitted, uploads, now)
 	switch {
 	case err != nil:
@@ -200,7 +201,7 @@ func (r *Runner) checkSubmission(t *Target, req Request) (checked, *Response) {
 
 // specResponse answers a GET with the spec form_spec returned, checked, and
 // the token a submission carries it back in.
-func (r *Runner) specResponse(t *Target) func(starlark.Value) (Response, error) {
+func (r *Runner) specResponse(ctx context.Context, t *Target) func(starlark.Value) (Response, error) {
 	return func(v starlark.Value) (Response, error) {
 		spec, err := epform.SpecFrom(v)
 		if err == nil {
@@ -214,7 +215,7 @@ func (r *Runner) specResponse(t *Target) func(starlark.Value) (Response, error) 
 			return errorResponse(http.StatusInternalServerError, "the form could not be signed"), err
 		}
 		resp := jsonResponse(http.StatusOK, map[string]any{
-			"spec": spec, "form_token": token, "token_field": epform.TokenField, "honeypot_field": epform.HoneypotField,
+			"spec": r.collector().Limited(ctx, spec), "form_token": token, "token_field": epform.TokenField, "honeypot_field": epform.HoneypotField,
 		})
 		resp.Secret = true
 		return resp, nil
@@ -239,7 +240,7 @@ func (r *Runner) submitResponse(ctx context.Context, sub submission) func(starla
 
 // storable reports what stops this deployment storing the spec's
 // submissions: a sensitive field with no key to encrypt it, or a file field
-// with nowhere to save its files or a max_bytes past the upload limit.
+// with nowhere to save its files.
 func (r *Runner) storable(spec epform.Spec) error {
 	c := r.collector()
 	switch {
@@ -250,7 +251,7 @@ func (r *Runner) storable(spec epform.Spec) error {
 	case !c.CanSaveFiles():
 		return epcollect.ErrCannotSaveFiles
 	}
-	return spec.CheckUploads(c.MaxFileBytes)
+	return nil
 }
 
 // submission is a submission that passed its spec, on its way to form_submit

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -534,10 +535,10 @@ func TestPostgresStoreDelete(t *testing.T) {
 	store, mock := newTestPersonaStore(t)
 
 	mock.ExpectExec("DELETE FROM persona_definitions WHERE name").
-		WithArgs("analyst").
+		WithArgs("analyst", "ana@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	err := store.Delete(context.Background(), "analyst")
+	err := store.Delete(configlog.WithAuthor(context.Background(), "ana@example.com"), "analyst")
 	require.NoError(t, err)
 
 	if err := mock.ExpectationsWereMet(); err != nil {
@@ -549,7 +550,7 @@ func TestPostgresStoreDelete_NotFound(t *testing.T) {
 	store, mock := newTestPersonaStore(t)
 
 	mock.ExpectExec("DELETE FROM persona_definitions WHERE name").
-		WithArgs("nonexistent").
+		WithArgs("nonexistent", "").
 		WillReturnResult(driver.RowsAffected(0))
 
 	err := store.Delete(context.Background(), "nonexistent")
@@ -564,7 +565,7 @@ func TestPostgresStoreDelete_ExecError(t *testing.T) {
 	store, mock := newTestPersonaStore(t)
 
 	mock.ExpectExec("DELETE FROM persona_definitions WHERE name").
-		WithArgs("analyst").
+		WithArgs("analyst", "").
 		WillReturnError(errors.New("exec error"))
 
 	err := store.Delete(context.Background(), "analyst")

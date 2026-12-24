@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -214,11 +215,16 @@ func (h *handler) setChannel(w http.ResponseWriter, r *http.Request) {
 	} else if h.cfg.Author != nil {
 		ch.CreatedBy = h.cfg.Author(r)
 	}
-	if err := h.cfg.Channels.Set(r.Context(), ch); err != nil {
+	if err := h.cfg.Channels.Set(h.by(r), ch); err != nil {
 		writeError(w, http.StatusInternalServerError, "writing notification channel failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, h.channelView(r.Context(), ch))
+}
+
+// by is the request's context naming who the Change Log records (#3563).
+func (h *handler) by(r *http.Request) context.Context {
+	return configlog.WithAuthor(r.Context(), h.cfg.Author(r))
 }
 
 // deleteChannel handles DELETE /api/v1/admin/notification-channels/{name}.
@@ -232,7 +238,7 @@ func (h *handler) setChannel(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/notification-channels/{name} [delete]
 func (h *handler) deleteChannel(w http.ResponseWriter, r *http.Request) {
-	if err := h.cfg.Channels.Delete(r.Context(), r.PathValue(channelNameParam)); err != nil {
+	if err := h.cfg.Channels.Delete(h.by(r), r.PathValue(channelNameParam)); err != nil {
 		writeError(w, http.StatusInternalServerError, "deleting notification channel failed")
 		return
 	}

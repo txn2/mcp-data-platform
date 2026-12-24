@@ -166,7 +166,7 @@ const ConfigSchemaPropertiesJSON = `{
     "description": "Sign-in request body (auth_mode=session_login), with {{secret}} where session_login_secret is written. Not secret itself, so it reads back as written; the secret is escaped for session_login_content_type."
   },
   "session_login_content_type": {"type": "string", "description": "Media type of the sign-in body (auth_mode=session_login): application/json (default), application/xml or application/x-www-form-urlencoded."},
-  "session_login_secret": {"type": "string", "description": "The credential written into session_login_body at {{secret}} (auth_mode=session_login): a personal access token secret, an API key or a password. Encrypted at rest and read back as \"[REDACTED]\"."},
+  "session_login_secret": {"type": "string", "description": "The credential written into session_login_body at {{secret}} (auth_mode=session_login): a personal access token secret, an API key or a password. Store the value as it is: the platform escapes it for session_login_content_type. Encrypted at rest and read back as \"[REDACTED]\"."},
   "session_login_headers": {
     "type": "object",
     "additionalProperties": {"type": "string"},

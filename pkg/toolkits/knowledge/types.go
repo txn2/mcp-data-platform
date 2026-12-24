@@ -496,6 +496,46 @@ type Changeset struct {
 	RolledBack       bool           `json:"rolled_back" example:"false"`
 	RolledBackBy     string         `json:"rolled_back_by,omitempty"`
 	RolledBackAt     *time.Time     `json:"rolled_back_at,omitempty"`
+	// Targets are the places the changeset wrote when it wrote several (#3573),
+	// in the order written, and empty when TargetURN is the one it wrote.
+	Targets []ChangesetTarget `json:"targets"`
+}
+
+// ChangesetTarget is one place a changeset wrote, with its values before and
+// after.
+type ChangesetTarget struct {
+	TargetURN     string         `json:"target_urn" example:"mcp:dataset:(trino,warehouse,hive.sales.orders)"`
+	ChangeType    string         `json:"change_type" example:"update_description"`
+	PreviousValue map[string]any `json:"previous_value"`
+	NewValue      map[string]any `json:"new_value"`
+}
+
+// Places are the places a changeset wrote, whether one or several.
+func (cs *Changeset) Places() []ChangesetTarget {
+	if len(cs.Targets) > 0 {
+		return cs.Targets
+	}
+	return []ChangesetTarget{{
+		TargetURN: cs.TargetURN, ChangeType: cs.ChangeType, PreviousValue: cs.PreviousValue, NewValue: cs.NewValue,
+	}}
+}
+
+// ChangeTypeOf is the change type a changeset records for one place it wrote,
+// or its own when it wrote no place of that name.
+func (cs *Changeset) ChangeTypeOf(target string) string {
+	for _, place := range cs.Targets {
+		if place.TargetURN == target {
+			return place.ChangeType
+		}
+	}
+	return cs.ChangeType
+}
+
+// at is the changeset as if it had written only one of its places.
+func (cs Changeset) at(place ChangesetTarget) Changeset {
+	cs.TargetURN, cs.ChangeType = place.TargetURN, place.ChangeType
+	cs.PreviousValue, cs.NewValue, cs.Targets = place.PreviousValue, place.NewValue, []ChangesetTarget{}
+	return cs
 }
 
 // ChangesetFilter defines filtering criteria for listing changesets.

@@ -137,16 +137,18 @@ platform.export(
     format = "csv",
     destination = "resources",
     key = "reports/orders/daily.csv",
-    scope = "global",          # user (default) | persona | global
+    scope = "global",          # user (default) | persona | project | global
     append = True,
 )
 ```
 
 `scope="persona"` takes `scope_id`, the persona whose library it is;
+`scope="project"` takes the project's id, and `manage_project` get returns both
+as `resources_folder`;
 `scope="user"` with a `scope_id` is another person's library. A run writes only
 where the person it acts for may (their roles at save time): a persona library
-needs that persona's admin or a platform administrator, the global library a
-platform administrator. A save that names a library its author cannot write is
+needs that persona's admin or a platform administrator, a project's folder a
+Lead or Member of the project, the global library a platform administrator. A save that names a library its author cannot write is
 refused, naming the library, and a run whose author has since lost the
 authority fails naming it, writing nothing. `scope` and `scope_id` are passed by
 name and written out as strings, so where a script writes is readable from its

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
@@ -176,7 +177,7 @@ func (s *Service) Clear(ctx context.Context, a Actor, op string) error {
 	if err != nil {
 		return err
 	}
-	cleared, err := s.Store.Clear(ctx, spec.Name)
+	cleared, err := s.Store.Clear(configlog.WithAuthor(ctx, a.Email), spec.Name)
 	if err != nil {
 		return err
 	}

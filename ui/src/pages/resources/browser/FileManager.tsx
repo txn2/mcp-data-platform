@@ -111,6 +111,8 @@ export function FileManager(props: FileManagerProps) {
         admin={fm.admin}
         personaNames={fm.personaNames}
         actions={fm.actions}
+        moveLibraries={fm.moveLibraries}
+        canFile={fm.canFile}
         onClose={() => fm.setDialog(null)}
         onShare={(id) => fm.setDialog({ kind: "share", resourceId: id })}
         onNewLink={fm.canWrite ? () => fm.uploadLink() : undefined}

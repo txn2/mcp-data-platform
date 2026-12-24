@@ -554,19 +554,6 @@ func (p *movePlatform) patchResource(t *testing.T, body map[string]any) *httptes
 	return rec
 }
 
-// moveFolder sends one folder move through the real route.
-func (p *movePlatform) moveFolder(t *testing.T, body map[string]any) *httptest.ResponseRecorder {
-	t.Helper()
-	encoded, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	p.patch.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-		"/api/v1/resources/folders/move", bytes.NewReader(encoded)))
-	return rec
-}
-
 // TestEditingTheFolderRewritesTheURI is #1528 taken end to end: the breadcrumb
 // is rendered from the path column and the Details panel from the uri column,
 // and before this the two printed different addresses for the same file.
@@ -667,59 +654,6 @@ func TestARefusedFolderPathIsABadRequest(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "empty folder name") {
 		t.Errorf("the refusal does not name the rule: %s", rec.Body.String())
-	}
-}
-
-// TestAFolderRenameKeepsAnAssetRendering is #1529's acceptance criterion for the
-// rename, proven through the same serve path.
-func TestAFolderRenameKeepsAnAssetRendering(t *testing.T) {
-	p := newMovePlatform(t)
-
-	rec := p.moveFolder(t, map[string]any{
-		"scope": "user", "scope_id": "sub-1", "from": "templates", "to": "docs/templates",
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("folder move: status %d, body %s", rec.Code, rec.Body.String())
-	}
-
-	moved := p.row(t)
-	if moved.Path != "docs/templates" || moved.URI != "mcp://user/sub-1/docs/templates/report.docx" {
-		t.Errorf("after the rename: path %q, uri %q", moved.Path, moved.URI)
-	}
-	code, body := p.renderedReference(t)
-	if code != http.StatusOK || body != fileBytes {
-		t.Fatalf("after the rename: status %d, body %q", code, body)
-	}
-	got, err := p.store.GetByURI(t.Context(), "mcp://user/sub-1/templates/report.docx")
-	if err != nil || got.ID != p.res.ID {
-		t.Errorf("the vacated address no longer resolves: %v", err)
-	}
-}
-
-// TestRenamingAFolderNothingIsFiledUnderIsNotFound is the consequence of
-// deriving folders from the paths in use: an empty folder does not exist.
-func TestRenamingAFolderNothingIsFiledUnderIsNotFound(t *testing.T) {
-	p := newMovePlatform(t)
-	rec := p.moveFolder(t, map[string]any{
-		"scope": "user", "scope_id": "sub-1", "from": "nothing-here", "to": "archive",
-	})
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
-	}
-}
-
-// TestRenamingAFolderIntoItselfIsRefused covers the one path pair no rewrite can
-// express.
-func TestRenamingAFolderIntoItselfIsRefused(t *testing.T) {
-	p := newMovePlatform(t)
-	rec := p.moveFolder(t, map[string]any{
-		"scope": "user", "scope_id": "sub-1", "from": "templates", "to": "templates/old",
-	})
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
-	}
-	if unchanged := p.row(t); unchanged.Path != "templates" {
-		t.Errorf("the refused rename moved the file to %q", unchanged.Path)
 	}
 }
 

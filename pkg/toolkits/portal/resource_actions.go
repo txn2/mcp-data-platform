@@ -163,6 +163,9 @@ type manageResourceInput struct {
 	// create and update; "" clears one the file has.
 	VisibleFrom  *string `json:"visible_from,omitempty"`
 	VisibleUntil *string `json:"visible_until,omitempty"`
+	// DryRun plans a folder's move and Confirm moves one a site serves (#3570).
+	DryRun  bool   `json:"dry_run,omitempty"`
+	Confirm string `json:"confirm,omitempty"`
 }
 
 // namesTimes reports whether the call says when sites show the file.

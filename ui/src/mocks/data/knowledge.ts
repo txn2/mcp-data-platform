@@ -352,6 +352,7 @@ function generateChangesets(insights: Insight[]): Changeset[] {
       approved_by: firstInsight.reviewed_by ?? "system",
       applied_by: firstInsight.applied_by ?? "system",
       rolled_back: isRolledBack,
+      targets: [],
     };
 
     if (isRolledBack) {
@@ -386,6 +387,7 @@ function generateChangesets(insights: Insight[]): Changeset[] {
       approved_by: seededItem(reviewers),
       applied_by: seededItem(reviewers),
       rolled_back: isRolledBack,
+      targets: [],
     };
 
     if (isRolledBack) {
@@ -399,10 +401,61 @@ function generateChangesets(insights: Insight[]): Changeset[] {
     idx++;
   }
 
+  changesets.push(severalTargets(changesets[0]!));
   return changesets.sort(
     (a, b) =>
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
   );
+}
+
+// severalTargets is a changeset that wrote a column, a glossary term and two
+// pages in one apply.
+function severalTargets(like: Changeset): Changeset {
+  const page = (title: string, body: string, version: number) => ({
+    title, summary: "", body, tags: ["returns"], version, entity_urns: [],
+  });
+  const described = (target: string, detail: string) => ({
+    change_0: { change_type: "update_description", target, detail },
+    catalog_changes: ["5d0e6a53-0f3c-4b1e-9a55-0d8f1f6f2c11"],
+  });
+  return {
+    ...like,
+    id: "cs-several-targets",
+    created_at: new Date().toISOString(),
+    target_urn: "multiple targets",
+    change_type: "multiple",
+    previous_value: {},
+    new_value: {},
+    rolled_back: false,
+    rolled_back_by: undefined,
+    rolled_back_at: undefined,
+    targets: [
+      {
+        target_urn: "mcp:dataset:(trino,acme,iceberg.retail.store_transactions)",
+        change_type: "update_description",
+        previous_value: { description: "", tags: [], glossary_terms: [], owners: [] },
+        new_value: described("column:refund_amount", "Refunds, counted on the day they are paid."),
+      },
+      {
+        target_urn: "mcp:glossary_term:net-sales",
+        change_type: "update_description",
+        previous_value: { description: "Sales after refunds.", tags: [], glossary_terms: [], owners: [] },
+        new_value: described("", "Sales less the refunds paid that day."),
+      },
+      {
+        target_urn: "kp:refund-policy",
+        change_type: "update_page",
+        previous_value: page("Refund policy", "A refund counts on the day it is asked for.", 3),
+        new_value: page("Refund policy", "A refund counts on the day it is paid.", 4),
+      },
+      {
+        target_urn: "kp:store-returns",
+        change_type: "create_page",
+        previous_value: page("", "", 0),
+        new_value: page("Store returns", "A return is goods sent back to a store.", 1),
+      },
+    ],
+  };
 }
 
 function generatePreviousValue(

@@ -14,6 +14,9 @@ import (
 // that has already been rolled back.
 var ErrChangesetAlreadyRolledBack = errors.New("changeset already rolled back")
 
+// ErrPageGone refuses the rollback of a page that has been deleted since.
+var ErrPageGone = errors.New("knowledge page no longer exists")
+
 // UnrevertibleError is returned when a changeset contains change types whose
 // pre-change state is not captured in the changeset's before-image, so they
 // cannot be reverted automatically. The recovery path for these is a manual
@@ -87,6 +90,9 @@ type RollbackDeps struct {
 	// InstructionsEditedError live in instructions_sink.go with the rest of that
 	// sink's machinery.
 	Instructions InstructionsStore
+	// Transactions is what a changeset of several places is rolled back in
+	// (#3573): all of them, or none. Nil refuses one.
+	Transactions Transactions
 }
 
 // RevertChangeset rolls back a changeset, returns its source insights to the
@@ -101,6 +107,10 @@ type RollbackDeps struct {
 func RevertChangeset(ctx context.Context, deps RollbackDeps, cs *Changeset, rolledBackBy string) (*RollbackResult, error) {
 	if cs.RolledBack {
 		return nil, ErrChangesetAlreadyRolledBack
+	}
+
+	if len(cs.Targets) > 0 {
+		return revertList(ctx, deps, cs, rolledBackBy)
 	}
 
 	// Knowledge-page promotions (target "kp:<slug>") revert via the page sink.
@@ -199,28 +209,7 @@ func stringField(m map[string]any, key string) string {
 // typed errors so the apply_knowledge tool and the admin REST endpoint present
 // failures uniformly (see writeRollbackError / rollbackErrorResult).
 func revertPageChangeset(ctx context.Context, deps RollbackDeps, cs *Changeset, rolledBackBy string) (*RollbackResult, error) {
-	if deps.Pages == nil {
-		return nil, errors.New("knowledge-page rollback is not configured on this deployment")
-	}
-	slug := strings.TrimPrefix(cs.TargetURN, pageTargetPrefix)
-	page, err := deps.Pages.GetBySlug(ctx, slug)
-	if errors.Is(err, knowledgepage.ErrNotFound) {
-		// A page with no slug is recorded under its id (#2917).
-		page, err = deps.Pages.Get(ctx, slug)
-	}
-	if errors.Is(err, knowledgepage.ErrNotFound) || (err == nil && page.DeletedAt != nil) {
-		return nil, fmt.Errorf("knowledge page no longer exists: %s", slug)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("looking up knowledge page: %w", err)
-	}
-	if produced := intFromMap(cs.NewValue, pageFieldVersion); page.CurrentVersion != produced {
-		return nil, &PageEditedError{Slug: slug, CurrentVersion: page.CurrentVersion, ChangesetVersion: produced}
-	}
-
-	reverted, err := applyPageRevert(ctx, pageRevert{
-		pages: deps.Pages, cs: cs, op: cs.ChangeType, page: page, by: rolledBackBy,
-	})
+	reverted, err := revertPage(ctx, deps.Pages, cs, rolledBackBy)
 	if err != nil {
 		return nil, err
 	}
@@ -236,6 +225,30 @@ func revertPageChangeset(ctx context.Context, deps RollbackDeps, cs *Changeset, 
 		InsightsReturnedToReview: returnedInsights,
 		RolledBackBy:             rolledBackBy,
 	}, nil
+}
+
+// revertPage undoes one page promotion, refusing a page edited since.
+func revertPage(ctx context.Context, pages PageReverter, cs *Changeset, rolledBackBy string) (string, error) {
+	if pages == nil {
+		return "", errors.New("knowledge-page rollback is not configured on this deployment")
+	}
+	slug := strings.TrimPrefix(cs.TargetURN, pageTargetPrefix)
+	page, err := pages.GetBySlug(ctx, slug)
+	if errors.Is(err, knowledgepage.ErrNotFound) {
+		// A page with no slug is recorded under its id (#2917).
+		page, err = pages.Get(ctx, slug)
+	}
+	if errors.Is(err, knowledgepage.ErrNotFound) || (err == nil && page.DeletedAt != nil) {
+		return "", fmt.Errorf("page %s: %w", slug, ErrPageGone)
+	}
+	if err != nil {
+		return "", fmt.Errorf("looking up knowledge page: %w", err)
+	}
+	if produced := intFromMap(cs.NewValue, pageFieldVersion); page.CurrentVersion != produced {
+		return "", &PageEditedError{Slug: slug, CurrentVersion: page.CurrentVersion, ChangesetVersion: produced}
+	}
+
+	return applyPageRevert(ctx, pageRevert{pages: pages, cs: cs, op: cs.ChangeType, page: page, by: rolledBackBy})
 }
 
 // pageRevert carries the inputs of one inverse page operation. op is the page
@@ -269,8 +282,11 @@ func applyPageRevert(ctx context.Context, r pageRevert) (string, error) {
 		tags := strsFromMap(cs.PreviousValue, pageFieldTags)
 		if err := pages.Update(ctx, page.ID, knowledgepage.Update{
 			Title: &title, Summary: &summary, Body: &body, Tags: &tags,
-			UpdatedBy: rolledBackBy, ChangeSummary: "rollback of changeset " + cs.ID,
-		}); err != nil {
+			UpdatedBy: rolledBackBy, ChangeSummary: "rollback of changeset " + cs.ID, BaseVersion: page.CurrentVersion,
+		}); errors.Is(err, knowledgepage.ErrVersionMoved) {
+			// Saved between the check and this write.
+			return "", &PageEditedError{Slug: page.Slug, CurrentVersion: page.CurrentVersion + 1, ChangesetVersion: page.CurrentVersion}
+		} else if err != nil {
 			return "", fmt.Errorf("restoring knowledge page: %w", err)
 		}
 		// Restore the page's promoted references to the prior set (#664), scoped to

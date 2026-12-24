@@ -11,7 +11,7 @@ import type { Site, SiteEnvironment } from "./sites";
 export interface SiteMedia {
   /** The address, normalized to "/media/". */
   prefix: string;
-  scope: "global" | "user" | "persona";
+  scope: "global" | "user" | "persona" | "project";
   scope_id?: string;
   folder: string;
   /** The folder's records are pages the site's templates make (#2955); otherwise its files are served as they are. */

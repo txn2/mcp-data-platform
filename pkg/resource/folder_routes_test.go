@@ -16,8 +16,6 @@ type fakeFolders struct {
 	createErr, deleteErr error
 	exists               bool
 	existsErr            error
-	moved                []FolderRename
-	moveErr              error
 	people               []Person
 	peopleErr            error
 	created, deleted     []NewFolder
@@ -37,10 +35,7 @@ func (f *fakeFolders) FolderExists(context.Context, ScopeFilter, string) (bool, 
 	return f.exists, f.existsErr
 }
 
-func (f *fakeFolders) MoveFolderTree(_ context.Context, tree FolderRename, _ []Move) error {
-	f.moved = append(f.moved, tree)
-	return f.moveErr
-}
+func (*fakeFolders) MoveFolderTree(context.Context, FolderRename, []Move) error { return nil }
 
 func (f *fakeFolders) People(context.Context) ([]Person, error) { return f.people, f.peopleErr }
 
@@ -173,29 +168,5 @@ func TestPeopleRoute(t *testing.T) {
 				t.Errorf("people = %+v", got.People)
 			}
 		})
-	}
-}
-
-// TestFolderMoveOfAStoredEmptyFolder: a folder with no files moves when it is
-// stored, through the store's tree move (#1872), and is still not found when
-// it is not.
-func TestFolderMoveOfAStoredEmptyFolder(t *testing.T) {
-	owner := &Claims{Sub: "sub-1"}
-	folders := &fakeFolders{exists: true}
-	rec := postFolderMove(t, folderRoutes(t, owner, folders), folderMoveBody("empty", "kept"))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
-	}
-	if len(folders.moved) != 1 || folders.moved[0].From != "empty" || folders.moved[0].To != "kept" {
-		t.Fatalf("tree moves = %+v", folders.moved)
-	}
-
-	rec = postFolderMove(t, folderRoutes(t, owner, &fakeFolders{}), folderMoveBody("empty", "kept"))
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("an unstored empty path: status = %d", rec.Code)
-	}
-	rec = postFolderMove(t, folderRoutes(t, owner, &fakeFolders{existsErr: errors.New("boom")}), folderMoveBody("empty", "kept"))
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("a failed existence read: status = %d", rec.Code)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
 	"go.starlark.net/starlark"
@@ -27,8 +28,9 @@ import (
 // on: its content type, and when to send a submission again.
 var relayedHeaders = []string{"Content-Type", "Retry-After"}
 
-// maxBody bounds a preview's submission, the default a form's endpoint takes.
-const maxBody = 10 << 20
+// maxBody bounds a preview's submission: the most a form's endpoint can be set
+// to take, so files its form accepts can be tried here.
+const maxBody = epbinding.MaxMaxBodyBytes
 
 // Scripts reads the script a preview renders.
 type Scripts interface {

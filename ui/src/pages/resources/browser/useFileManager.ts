@@ -172,11 +172,12 @@ function useCore(props: FileManagerProps) {
   );
   const selection = useFmSelection();
   const { toast, show, dismiss } = useToast();
-  const actions = useActions(root, data.entries, show);
+  const [dialog, setDialog] = useState<FmDialog>(null);
+  const confirmMove = useCallback((folder: string, to: string) => setDialog({ kind: "moveFolder", folder, to }), []);
+  const actions = useActions(root, data.entries, show, confirmMove);
   const prefs = useViewPrefs();
   const [edit, setEdit] = useState<NameEdit | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; key: string | null } | null>(null);
-  const [dialog, setDialog] = useState<FmDialog>(null);
   const pending = useRef<string[] | null>(null);
 
   // External files at manage writes an external person's folder (#2290).
@@ -193,6 +194,13 @@ function useCore(props: FileManagerProps) {
     [grants.data],
   );
   const canWrite = writable(root) || granted(root, path);
+  const canFile = useCallback((r: ResourceRoot, p: string) => writable(r) || granted(r, p), [writable, granted]);
+  // The libraries a folder moves to (#3570): the one in view, then each other
+  // one the caller writes, Global for a grantee included.
+  const moveLibraries = useMemo(
+    () => [root, ...known.filter((r) => r.key !== root.key && (writable(r) || (r.key === "global" && (grants.data ?? []).length > 0)))],
+    [root, known, writable, grants.data],
+  );
   // A grantee who writes only by grant moves into the folders their grants
   // cover, and nowhere else in Global.
   const grantOnly = !writable(root) && root.key === "global";
@@ -249,7 +257,9 @@ function useCore(props: FileManagerProps) {
   const act = (kind: "move" | "tag" | "delete") => {
     if (selection.keys.length === 0 || (kind === "move" && !canMove)) return;
     const picked = actions.pick(selection.keys);
-    setDialog((open) => open ?? { kind, picked });
+    const [folder] = picked.folders;
+    const alone = kind === "move" && picked.files.length === 0 && picked.folders.length === 1 && folder !== undefined;
+    setDialog((open) => open ?? (alone ? { kind: "moveFolder", folder } : { kind, picked }));
   };
 
   const upload = (many: boolean, folder = path, files?: SourceFile[], target: ResourceRoot = root) =>
@@ -296,6 +306,8 @@ function useCore(props: FileManagerProps) {
     canWrite,
     canAct,
     canMove,
+    canFile,
+    moveLibraries,
     granted,
     grantOnly,
     rootOf,

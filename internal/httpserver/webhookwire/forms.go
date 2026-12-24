@@ -48,9 +48,9 @@ type FormDeps struct {
 	Sealer epcollect.Sealer
 	// Connections names where a source's tables can be created.
 	Connections func() []string
-	// MaxFileBytes is resources.managed.max_upload_bytes, the most a form's
-	// saved file may hold.
-	MaxFileBytes int64
+	// MaxFileBytes is the upload limit in force, the most a form's saved file
+	// may hold.
+	MaxFileBytes func(ctx context.Context) int64
 }
 
 // AttachForms makes forms store their submissions in webhook sources

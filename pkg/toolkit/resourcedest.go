@@ -96,12 +96,12 @@ const ResourceDestinationSchema = `{
         },
         "scope": {
           "type": "string",
-          "enum": ["user", "persona", "global"],
-          "description": "Which library to file it in. Defaults to the caller's own (user). A persona or global library is visible to other people and takes the matching administrator role."
+          "enum": ["user", "persona", "project", "global"],
+          "description": "Which library to file it in. Defaults to the caller's own (user). A project library is the project's Resources folder, which its team reads and its Leads and Members write. A persona or global library is visible to other people; a persona's people write it when their persona allows it, and global takes an administrator or a write grant on the folder."
         },
         "scope_id": {
           "type": "string",
-          "description": "The persona name for scope=persona, or the person's address for another user's library (administrators only). Omitted for scope=global and for the caller's own library."
+          "description": "The persona name for scope=persona, the project's id for scope=project (manage_project get returns it), or the person's address for another user's library (administrators only). Omitted for scope=global and for the caller's own library."
         },
         "change_summary": {
           "type": "string",

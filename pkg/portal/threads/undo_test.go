@@ -19,6 +19,7 @@ func undoRequest(now time.Time) StatusUndo {
 
 func expectUndoEvent(mock sqlmock.Sqlmock, kind, authorID string, created time.Time, metadata string) {
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type, author_id, author_email, created_at, metadata FROM portal_thread_events").
 		WithArgs("thr_1", "evt_1").
 		WillReturnRows(sqlmock.NewRows(undoEventColumns).AddRow(kind, authorID, "u1@x.io", created, []byte(metadata)))
@@ -68,6 +69,7 @@ func TestUndoStatusChange_Refusals(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			store, mock := newThreadStoreMock(t)
 			mock.ExpectBegin()
+			live(mock)
 			email := "u1@x.io"
 			if c.author != "u1" {
 				email = "u2@x.io"
@@ -93,6 +95,7 @@ func TestUndoStatusChange_Refusals(t *testing.T) {
 func TestUndoStatusChange_Failures(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	mock.ExpectBegin()
+	live(mock)
 	mock.ExpectQuery("SELECT event_type").WillReturnRows(sqlmock.NewRows(undoEventColumns))
 	mock.ExpectRollback()
 	_, err := store.UndoStatusChange(context.Background(), undoRequest(time.Now()))

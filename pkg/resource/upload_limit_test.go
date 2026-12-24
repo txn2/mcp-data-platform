@@ -118,8 +118,8 @@ func TestCreate_UnsetCeilingRefusesByTheDefault(t *testing.T) {
 	store, s3 := newMockStore(), newMockS3()
 	h := newTestHandler(store, s3, okExtractor)
 	require.Zero(t, h.deps.MaxUploadBytes, "this case is a deployment that configures no ceiling")
-	assert.Equal(t, int64(MaxUploadBytes), h.maxUploadBytes())
-	assert.Equal(t, "1 GB", DescribeUploadLimit(h.maxUploadBytes()),
+	assert.Equal(t, int64(MaxUploadBytes), h.maxUploadBytes(t.Context()))
+	assert.Equal(t, "1 GB", DescribeUploadLimit(h.maxUploadBytes(t.Context())),
 		"a stock deployment stores video-sized files (#2069)")
 }
 
@@ -239,4 +239,24 @@ func TestUpload_OversizeBodyIsRefusedByTheCeiling(t *testing.T) {
 			assert.Len(t, fx.s3.objects, before, "a refused upload must not reach storage")
 		})
 	}
+}
+
+// TestUploadLimit_IsReadForEachRequest (#3572): a limit saved while the
+// platform runs applies to the next upload, over the one it started with.
+func TestUploadLimit_IsReadForEachRequest(t *testing.T) {
+	limit := int64(2 << 20)
+	store, s3 := newMockStore(), newMockS3()
+	h := newTestHandler(store, s3, okExtractor)
+	h.deps.MaxUploadBytes = 8 << 20
+	h.deps.UploadLimit = func(context.Context) int64 { return limit }
+	send := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, uploadRequest(t, "text/plain", "reference.txt", bytes.Repeat([]byte("a"), 3<<20)))
+		return rec
+	}
+	rec := send()
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "file exceeds 2 MB limit, which an administrator changes in Admin")
+	limit = 4 << 20
+	require.Equal(t, http.StatusCreated, send().Code)
 }

@@ -53,6 +53,14 @@ func (c *Collector) CanSaveFiles() bool {
 	return c != nil && c.Files != nil
 }
 
+// Limited is spec with each file field held to the upload limit in force.
+func (c *Collector) Limited(ctx context.Context, spec epform.Spec) epform.Spec {
+	if c == nil || c.MaxFileBytes == nil || !spec.HasFiles() {
+		return spec
+	}
+	return spec.UploadsWithin(c.MaxFileBytes(ctx))
+}
+
 // Prepare readies a submission that carries files before form_submit runs:
 // it names the event the submission will be stored as, and the address each
 // file will be saved at, which it writes into the file's description in

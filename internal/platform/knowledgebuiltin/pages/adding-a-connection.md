@@ -99,6 +99,58 @@ again**, or call `POST /api/v1/admin/connections/mcp/{name}/register-oauth`,
 then sign in once more. Saving a changed address registers with the new server
 by itself, and needs a new sign-in too.
 
+## Sign in with a username and password
+
+Some systems take a username and password at a login address and answer with a
+session token. `auth_mode: session_login` does that sign-in for you. Store the
+password under **Admin > Secrets**, allowed on this connection, and name it in
+the body where the password goes.
+
+A login form, the kind a browser posts:
+
+```json
+{"description": "Orders portal, signed in as the platform's own user",
+ "config": {
+   "base_url": "https://orders.example.com",
+   "auth_mode": "session_login",
+   "session_login_url": "/login",
+   "session_login_content_type": "application/x-www-form-urlencoded",
+   "session_login_body": "username=platform&password={{secret:orders-portal-password}}",
+   "session_token_source": "body:token",
+   "session_token_header": "X-Session"}}
+```
+
+A login that takes JSON:
+
+```json
+{"description": "Warehouse API, signed in as the platform's own user",
+ "config": {
+   "base_url": "https://warehouse.example.com",
+   "auth_mode": "session_login",
+   "session_login_url": "/api/auth/signin",
+   "session_login_body": "{\"user\": \"platform\", \"password\": \"{{secret:warehouse-password}}\"}",
+   "session_token_source": "body:auth.token"}}
+```
+
+**The platform encodes the password for you.** Store it exactly as it is, with
+every `&`, `+`, `%`, `=`, quote and space in it. As the sign-in is sent, the
+platform escapes the value for `session_login_content_type`: form encoding for a
+form, JSON escapes for JSON, XML entities for XML. A password you encode yourself
+is encoded twice and refused. Only the secret is escaped; the rest of the body is
+sent as you wrote it, so encode a username that needs it.
+
+`session_token_source` is where the answer holds the token: `body:<path>` or
+`header:<name>`. `session_token_header` is the header every later call sends it
+in; without it, calls send `Authorization: Bearer <token>`. A password typed
+straight into the connection goes in `session_login_secret`, with `{{secret}}` in
+the body where it is written. It is escaped in the same way, encrypted at rest
+and read back as `[REDACTED]`.
+
+Test it once, as in the next section: the test signs in for real. Each server
+the platform runs on tries a refused sign-in once, then waits 30 seconds, so a
+wrong password does not lock the account; calls in that time get the same
+failure. After correcting the secret, wait 30 seconds before testing again.
+
 ## 5. Test it
 
 ```
@@ -117,6 +169,36 @@ Connections are deny by default: a persona reaches a connection only when its
 persona, allow it there (`allow: ["vendor-tools"]`) and leave it out of, or
 deny it in, every other persona. The persona editor's **Access summary** shows
 what a persona reaches as you edit it.
+
+## An email service for an application
+
+An application or a site mails its own customers through an email service it has
+an account with, added as an `api` connection. `notify` does not send that mail
+(mcp:knowledge_page:platform-application-email says which one sends what).
+
+1. At the provider, add the domain the mail is sent from and publish the SPF and
+   DKIM records it gives you in that domain's DNS. Without them the mail goes to
+   spam or is refused. Create a key that can only send.
+2. Store the key under **Admin > Secrets** as `mail-provider-key`, allowed on the
+   connection `mail-provider`.
+3. Save the connection with the provider's base URL:
+
+   ```
+   PUT /api/v1/admin/connection-instances/api/mail-provider
+   {"description": "Email service of the shop: mail to its customers",
+    "config": {"base_url": "https://api.mail.example.com", "auth_mode": "bearer",
+               "credential": "{{secret:mail-provider-key}}"}}
+   ```
+
+   A provider that takes the key in a header of its own uses `auth_mode: api_key`
+   and `api_key_header`.
+4. Send one mail to your own address, with the path and fields the provider
+   documents: `api_invoke_endpoint` with `connection: "mail-provider"`,
+   `method: "POST"`, `path: "/v1/send"` and `body: {"to": "you@example.com",
+   "subject": "Test", "text": "Test"}`. Check that it arrives and that its SPF and
+   DKIM results are pass.
+5. Allow the connection in the persona whose scripts send the mail, and in no
+   other. Whoever reaches it can mail anyone under that domain.
 
 ## Every refusal and its fix
 

@@ -164,6 +164,52 @@ func TestAssetThumbnailClaim_RealDB_ScaleIsTheDueRows(t *testing.T) {
 	}
 }
 
+// TestAssetThumbnailWork_RealDB_ABacklogIsReadByType is the asset half of
+// #3564: with every asset due and owed a tile, the claim, the clear and the
+// count read the due types through their index and test each once, answer as the
+// owed rule does, and only what is owed nothing leaves.
+func TestAssetThumbnailWork_RealDB_ABacklogIsReadByType(t *testing.T) {
+	const rows = 20000
+	db := testdb.New(t)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO portal_assets (id, owner_id, owner_email, name, description, content_type, s3_bucket, s3_key, size_bytes, tags, provenance, current_version)
+		SELECT 'backlog_' || g, $2, 'u@example.com', 'a' || g, '',
+		       CASE WHEN g <= 3 THEN 'application/zip' ELSE (ARRAY['text/html','image/png','application/pdf','text/csv'])[1 + g % 4] END,
+		       'portal-assets', 'k/' || g || '/content', 1000, '[]', '{}', 1
+		  FROM generate_series(1, $1) g`, rows, pendingOwner)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `VACUUM ANALYZE portal_assets`)
+	require.NoError(t, err)
+
+	claim, claimArgs, err := buildThumbnailClaim(testRenderer, time.Minute, 4)
+	require.NoError(t, err)
+	clear, clearArgs, err := buildThumbnailClear(testRenderer, 1000)
+	require.NoError(t, err)
+	backlog, backlogArgs, err := buildThumbnailBacklog(testRenderer)
+	require.NoError(t, err)
+	for name, stmt := range map[string]struct {
+		q    string
+		args []any
+	}{"claim": {claim, claimArgs}, "clear": {clear, clearArgs}, "backlog": {backlog, backlogArgs}} {
+		plan, elapsed := explainAnalyze(t, db, stmt.q, stmt.args)
+		t.Logf("%s over %d due assets: %v\n%s", name, rows, elapsed, plan)
+		assert.Contains(t, plan, "idx_portal_assets_thumbnail_due_type", name)
+		assert.NotContains(t, plan, "content_type ~~*", "%s matches each row's type with the patterns", name)
+	}
+
+	assets := &postgresAssetStore{db: db}
+	cleared, err := assets.ClearThumbnailWork(ctx, testRenderer, 1000)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), cleared)
+	pending, waiting, err := assets.ThumbnailBacklog(ctx, testRenderer)
+	require.NoError(t, err)
+	assert.Equal(t, [2]int64{rows - 3, 0}, [2]int64{pending, waiting})
+	claimed, err := assets.ClaimThumbnailWork(ctx, testRenderer, time.Minute, 4)
+	require.NoError(t, err)
+	assert.Len(t, claimed, 4)
+}
+
 // explainAnalyze runs stmt under EXPLAIN (ANALYZE, BUFFERS) in a transaction
 // it rolls back, and returns the plan and the execution time PostgreSQL
 // reports.

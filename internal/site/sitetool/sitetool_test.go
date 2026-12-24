@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecompare"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
@@ -575,6 +576,11 @@ type fixture struct {
 	crawler   *memCrawler
 }
 
+// ServedRender is none: no environment here makes pages from records.
+func (*memStore) ServedRender(context.Context, string, string, int) ([]site.File, bool, error) {
+	return nil, false, nil
+}
+
 func newFixture() *fixture {
 	f := &fixture{
 		store: newMemStore(), objects: &memObjects{puts: map[string][]byte{}}, approvals: &memApprovals{},
@@ -584,7 +590,7 @@ func newFixture() *fixture {
 		Store: f.store, Objects: f.objects, Bucket: testBucket, Apps: memApps{}, Approvals: f.approvals,
 		Config: siteconfig.Config{PagesDomain: "pages.example.com"}, PublicScheme: "https",
 	}
-	f.tool = &Tool{Service: svc, Sources: f.sources, Crawler: f.crawler, PortalURL: "https://portal.example.com"}
+	f.tool = &Tool{Service: svc, Sources: f.sources, Crawler: f.crawler, PortalURL: "https://portal.example.com", Compare: sitecompare.New(svc, f.store)}
 	return f
 }
 
@@ -836,6 +842,7 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	covered[CmdCapture] = true    // TestCapture, with a renderer
 	covered[CmdExport] = true     // TestExport_*, with a library to file the zip in
 	covered[CmdCheckPaths] = true // TestCheckPaths_*, with a gateway's checker
+	covered[CmdCompare] = true    // TestCompare_*
 	// TestHandle_Branches, with a store that holds branches.
 	covered[CmdBranchCheck], covered[CmdBranchCopy], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true, true
 	for _, cmd := range Commands {
@@ -860,7 +867,7 @@ func TestHandle_SitesTurnedOffRefusesEveryCommand(t *testing.T) {
 }
 
 // reads is the commands that change nothing.
-var reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate, CmdBranchCheck, CmdCheckPaths}
+var reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate, CmdBranchCheck, CmdCheckPaths, CmdCompare}
 
 func TestHandle_WritesAreRefusedInsideAScriptRunExceptPublish(t *testing.T) {
 	run := ctxAs(adminEmail, true, middleware.SourceScript)
@@ -886,8 +893,8 @@ func TestHandle_PublishAndReadsAreAllowedInsideAScriptRun(t *testing.T) {
 	assert.Equal(t, site.EnvDev, published["environment"])
 	for _, cmd := range reads {
 		t.Run(cmd, func(t *testing.T) {
-			if cmd == CmdImports || cmd == CmdSymbolicate || cmd == CmdBranchCheck || cmd == CmdCheckPaths {
-				// They need a build file, a trace, a branch and a gateway; what matters is that a run may ask.
+			if cmd == CmdImports || cmd == CmdSymbolicate || cmd == CmdBranchCheck || cmd == CmdCheckPaths || cmd == CmdCompare {
+				// They need a build file, a trace, a branch, a gateway and a second release; what matters is that a run may ask.
 				assert.NotContains(t, refusal(t, f, run, Input{Command: cmd, Site: siteName}), "inside a script run")
 				return
 			}

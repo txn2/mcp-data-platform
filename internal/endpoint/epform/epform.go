@@ -118,6 +118,9 @@ type Field struct {
 	// before form_submit runs (#3032). A file it does not find clean is
 	// refused; with no scanner set, the field is as one that names no scan.
 	Scan bool `json:"scan,omitempty"`
+	// uploadLimited is a MaxBytes that is the upload limit in force rather
+	// than the field's own (UploadsWithin).
+	uploadLimited bool
 }
 
 // Sensitive names the spec's sensitive fields, in the order declared.

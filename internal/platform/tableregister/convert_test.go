@@ -214,7 +214,7 @@ func TestRegister_HeaderlessConversion(t *testing.T) {
 func TestRegister_ConversionBounds(t *testing.T) {
 	// A plain CSV past the bound is refused at once: its size is known.
 	h0, _ := convertHarness(t, []byte(bigCSV), 4)
-	h0.reg.deps.MaxConvertBytes = 40
+	h0.reg.deps.MaxConvertBytes = func(context.Context) int64 { return 40 }
 	_, err := h0.reg.Register(context.Background(), testCaller(), testSource(), Request{Connection: "scratch"})
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "split it")
@@ -226,7 +226,7 @@ func TestRegister_ConversionBounds(t *testing.T) {
 	_, _ = gz.Write([]byte(bigCSV))
 	require.NoError(t, gz.Close())
 	h, w := convertHarness(t, buf.Bytes(), 4)
-	h.reg.deps.MaxConvertBytes = 40
+	h.reg.deps.MaxConvertBytes = func(context.Context) int64 { return 40 }
 	src := testSource()
 	src.HeadKey = "artifacts/u1/asset_1/orders.csv.gz"
 	res, err := h.reg.Register(context.Background(), testCaller(), src, Request{Connection: "scratch"})
@@ -234,7 +234,7 @@ func TestRegister_ConversionBounds(t *testing.T) {
 	settle(t, h, res)
 	assert.Equal(t, StateFailed, res.State)
 	assert.Contains(t, res.Error, "a conversion reads")
-	assert.Contains(t, res.Error, "max_upload_bytes")
+	assert.Contains(t, res.Error, "Admin > Settings > Resources")
 	assert.Empty(t, w.puts)
 	assert.Contains(t, w.deletes, "artifacts/u1/asset_1/_tables/reg_1/data.parquet")
 

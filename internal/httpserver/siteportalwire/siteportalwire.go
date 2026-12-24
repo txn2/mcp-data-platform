@@ -14,10 +14,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
-	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/servedat"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
@@ -84,6 +84,17 @@ func BindExports(p *platform.Platform, links sitetool.LinkMinter) {
 	p.Endpoints().Sites.Exports.Bind(links, served)
 }
 
+// ServedAt registers where a file answers on sites (#3568), read by whoever
+// claims says may read the file. Nothing where the deployment has no sites.
+func ServedAt(mux *http.ServeMux, p *platform.Platform, claims func(*http.Request) (*resource.Claims, error)) {
+	if p == nil || p.Endpoints() == nil || p.Endpoints().Sites == nil || p.DB() == nil {
+		return
+	}
+	servedat.Handler{
+		Files: p.ResourceStore(), Finder: &servedat.Finder{DB: p.DB(), Sites: p.Endpoints().Sites.Service}, Claims: claims,
+	}.Register(mux)
+}
+
 // siteReader is what finding the sites of a file asks of the site service.
 type siteReader interface {
 	Find(ctx context.Context, ref string) (*site.Site, error)
@@ -115,9 +126,7 @@ func sitesShowing(sites siteReader, of contentSites) func(ctx context.Context, c
 		if err != nil || len(ids) == 0 {
 			return nil, false, err
 		}
-		who := sitesvc.Actor{
-			Email: claims.Email, Persona: strings.Join(claims.Personas, personaname.Separator), Admin: claims.IsAdmin, EmailUnverified: claims.EmailUnverified,
-		}
+		who := servedat.ActorOf(claims)
 		for _, id := range ids {
 			name, open, err := opens(ctx, sites, who, id)
 			switch {

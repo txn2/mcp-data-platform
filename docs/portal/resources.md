@@ -36,7 +36,7 @@ Uploading opens a modal for the file plus its folder, display name, description,
 
 Files dropped from the desktop onto the listing, onto a folder row or onto a tree node open this dialog with the dropped files in it and that folder as the base folder. What is shared is set once for the whole batch: the top-level folder, the base folder, the tags, and a description with `{name}` standing for each file's display name. Each file's display name defaults to its file name without the extension and can be changed in the list before the upload starts. The list shows where each file will be filed and marks the ones a generated document can reference directly as an image (PNG, JPEG, GIF, WebP, AVIF and SVG); source art such as EPS and PDF is stored as uploaded and is not converted.
 
-A batch holds at most 5,000 files, each within the deployment's upload ceiling (`resources.managed.max_upload_bytes`, 1 GiB unless it is set), and an archive at most 1 GiB. A file over a limit, a blocked type, or two files that would land at the same folder and name are listed as not sent before anything is uploaded. Files are sent four at a time, each as its own upload, so a file that fails leaves the ones already stored in place; the list shows each file's progress and result, and **Retry failed** sends the failures again.
+A batch holds at most 5,000 files, each within the deployment's upload limit (1 GiB unless an administrator sets another under **Admin > Settings > Resources** or in the configuration file, #3572), and an archive at most 1 GiB. A file over a limit, a blocked type, or two files that would land at the same folder and name are listed as not sent before anything is uploaded. Files are sent four at a time, each as its own upload, so a file that fails leaves the ones already stored in place; the list shows each file's progress and result, and **Retry failed** sends the failures again.
 
 Sending a folder a second time does not file a second copy of it. A file whose folder and name already hold a resource is compared with it by content: the same bytes are reported **Unchanged** and nothing is written, and different bytes become that resource's next version, keeping its id, address, name, description and tags. A resource uploaded before content hashes were recorded has nothing to compare against, so its first re-upload is recorded as a new version.
 
@@ -118,7 +118,10 @@ routes report it, and every download offers the file under it: the portal's
 Download, a download link and an old version's download. It reaches the
 `Content-Disposition` header as a quoted ASCII `filename` and, when it is not
 plain ASCII, an RFC 6266 `filename*` encoded value; it is never written there
-raw, and a file is never looked up by it.
+raw. A site that serves the file's folder answers at the path it was given as well as at
+its address (#3568, [Media folders](../server/sites.md#media-folders)): the file's details
+list its **Addresses on sites**, each site and environment that serves it, for the sites
+you can open, and say when it also answers where you cannot.
 
 ## When sites show a file
 
@@ -281,7 +284,7 @@ Drawing an image tile is a real read of the bytes, and it is audited as one — 
 
 ## Acting on several files, and on a folder
 
-Selection works the way it does in a file manager: a click selects one row, Shift-click selects the range from the last row clicked, Cmd- or Ctrl-click adds or removes one, Cmd- or Ctrl-A selects everything in the folder, and Escape clears. The checkbox column does the same thing with the mouse alone. A bar above the listing offers **Download** (for two or more items, [below](#downloading-a-selection)), **Move to**, **Tag** and **Delete** over the selection. Each file is its own request, so the ones that could move do, the ones that were refused stay where they were, and the report names what happened to each. **Move to** picks the destination from the top-level folder's tree and states it as a path. **Tag** adds to whatever each file already carries rather than replacing it, and a selected folder stands for every file inside it. Re-filing forty resources used to mean opening forty Edit dialogs.
+Selection works the way it does in a file manager: a click selects one row, Shift-click selects the range from the last row clicked, Cmd- or Ctrl-click adds or removes one, Cmd- or Ctrl-A selects everything in the folder, and Escape clears. The checkbox column does the same thing with the mouse alone. A bar above the listing offers **Download** (for two or more items, [below](#downloading-a-selection)), **Move to**, **Tag** and **Delete** over the selection. Each file is its own request, so the ones that could move do, the ones that were refused stay where they were, and the report names what happened to each. **Move to** picks the destination from the top-level folder's tree and states it as a path; on a single folder it also moves the folder to another library ([Moving a folder to another library](#moving-a-folder-to-another-library)). **Tag** adds to whatever each file already carries rather than replacing it, and a selected folder stands for every file inside it. Re-filing forty resources used to mean opening forty Edit dialogs.
 
 ![Several files selected](../images/screenshots/light/user-resources-multi-select-light.webp#only-light)![Several files selected](../images/screenshots/dark/user-resources-multi-select-dark.webp#only-dark)
 
@@ -297,7 +300,7 @@ Right-clicking a row opens a menu with **Open**, **Rename**, **Move to**, **Tag*
 
 **Delete** on a selection that includes a folder names everything that will go before anything does. The dialog opens at once and counts the files inside the folder itself, showing *Counting files...* with its Delete button held until the count is in, and a count that fails is shown in the dialog with **Retry**. It then deletes each file inside the folder through the same route a single delete takes (its stored content and versions go with it), and finally the folder, which the server removes only once nothing is filed in it (`DELETE /api/v1/resources/folders`). A folder whose files could not all be deleted stays, with the reason in the report. **New folder** records an empty folder (`POST /api/v1/resources/folders`), and needs the same authority an upload into that top-level folder does.
 
-Renaming a folder, or nesting it under another, rewrites the path of every resource beneath it, and of every stored folder beneath it, at every depth, in one transaction: a half-renamed folder is not a state anyone can observe. Each of those resources records the address it left, so a citation written against the old address keeps resolving. The whole move is refused if any destination address is already taken, if you cannot change one of the files beneath the folder, or if it would put a folder inside itself — and a refusal moves nothing. One rename covers at most 500 resources; a larger subtree is refused with its true count rather than moved in part, and is moved a subfolder at a time.
+Renaming a folder, or nesting it under another, rewrites the path of every resource beneath it, and of every stored folder beneath it, at every depth, in one transaction: a half-renamed folder is not a state anyone can observe. Each of those resources records the address it left, so a citation written against the old address keeps resolving. The whole move is refused if any destination address is already taken, if you cannot change one of the files beneath the folder, or if it would put a folder inside itself — and a refusal moves nothing. One move covers up to 20,000 files. A folder a site serves is moved only after you confirm it, and a folder moves to another library the same way ([Moving a folder to another library](#moving-a-folder-to-another-library)).
 
 The Resources page provides:
 
@@ -387,7 +390,22 @@ A move into a library that already holds a file at that folder and name is refus
 
 Changing the **folder** works the same way and is the other half of the same address. Editing it rewrites the URI's path exactly as a library move rewrites its prefix, records the address vacated, and refuses a collision by name; a library and a folder changed in the same save produce one URI carrying both, one alias for the one address left, and one audit event. Before this, editing the folder changed where the portal filed the file and left the URI alone, so a resource's own page printed two different paths for it — the breadcrumb from one column and the Details panel from the other.
 
-Agents do not move resources. `manage_resource` writes, reads and removes files where they are; deciding that a file becomes a persona's or the whole platform's is a human act, and nothing an agent does needs it.
+Agents move files and folders too, with `manage_resource action=move`, under the authority of the person they work for.
+
+### Moving a folder to another library
+
+**Move to** on one folder moves the folder and everything in it, empty folders included, to another folder of its library or to another library, in one step or not at all (#3570). The dialog has the **Library**, which lists the ones you can write to with your projects under their own heading, the **Folder** in it, and the **Folder name** it takes there. Every file keeps its id, versions, tags, tables and references, and its old address keeps answering for people who may open the file where it now is. Someone who could open the folder before and cannot after is answered at the old address as for a file that does not exist.
+
+Before you move it, the dialog says:
+
+- how many files move, their size and how many folders;
+- who can open the files now and who can after the move;
+- the names already taken there. One is enough to refuse the whole move, and a folder of that name already in the other library is one: two libraries' folders are never merged;
+- the sites that serve the folder, a folder in it or a folder holding it. A site keeps the library and path it was given, so its pages stop serving the files. The move waits for **Move it anyway**. A site you cannot open is counted and not named.
+
+You need to be able to change every file in the folder and to write where it goes, and both are checked before anything changes. A folder that leaves Global loses its write grants; a file shared with someone on its own stays shared with them. An upload link issued for the old folder keeps filing into the old folder and never writes to a file that moved. One move covers up to 20,000 files. The audit trail has one `resource_folder_move` row naming both libraries, the folder and the number of files, beside the row each file has.
+
+Renaming a folder a site serves, or dropping it on another folder, opens the same dialog, because it stops the site serving it in the same way. An agent does all of this with `manage_resource action=move` and `folder` ([manage_resource](../server/tools.md#manage_resource)).
 
 ## Revising a resource's content
 

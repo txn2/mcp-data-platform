@@ -220,10 +220,39 @@ export interface FolderMoveEntry {
   from_uri: string;
 }
 
-// FolderMoveResult is what a completed folder move reports. The whole move is
-// one transaction, so a result means every entry moved.
-export interface FolderMoveResult {
+// FolderMovePlan is what a folder move does, or with dry_run would do (#3570):
+// what it carries, what stands in its way, and who can open the files. The
+// whole move is one transaction, so a completed one lists every file in moved.
+export interface FolderMovePlan {
   from: string;
   to: string;
+  files: number;
+  size_bytes: number;
+  folders: number;
+  // conflicts are the first names already taken at the target; name is empty
+  // for a file the caller cannot open. conflict_count is all of them.
+  conflicts: { uri: string; name: string }[];
+  conflict_count: number;
+  // sites serve files of the folder and stop when it moves: the ones the
+  // caller can open by name, the others by count.
+  sites: { names: string[]; others?: number };
+  // confirm is what the move passes back once somebody accepts that; empty
+  // when no site serves the folder.
+  confirm?: string;
+  readers_now: string;
+  readers_after: string;
   moved: FolderMoveEntry[];
+}
+
+// FolderMoveRequest names a folder in one library and where it goes; without
+// to_scope it stays in its own.
+export interface FolderMoveRequest {
+  scope: string;
+  scope_id?: string;
+  from: string;
+  to: string;
+  to_scope?: string;
+  to_scope_id?: string;
+  dry_run?: boolean;
+  confirm?: string;
 }

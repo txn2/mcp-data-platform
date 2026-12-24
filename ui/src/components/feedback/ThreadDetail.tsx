@@ -36,6 +36,8 @@ interface Props {
   // scroll as one surface, and the reply box waits as one "Reply…" row.
   sheet?: PanelSheetState | null;
   onClose?: () => void;
+  // readOnly offers no reply, edit or status change: the panel says why (#3575).
+  readOnly?: boolean;
 }
 
 type Viewer = ReturnType<typeof useAuthStore.getState>["user"];
@@ -56,9 +58,10 @@ function canApplyKnowledge(me: Viewer): boolean {
 // change the status is the server's answer on the thread (#2908): its
 // author, the item's owner or editor, an administrator, or on a General
 // thread a person on the General feedback list.
-function useThreadPermissions(thread: Thread | undefined, canModerate: boolean) {
+function useThreadPermissions(thread: Thread | undefined, canModerate: boolean, readOnly?: boolean) {
   const me = useAuthStore((s) => s.user);
   const isAuthor = isThreadAuthor(me, thread);
+  if (readOnly) return { isAuthor, mayModerate: false, mayChangeStatus: false, canApply: false };
   const mayModerate = canModerate || me?.is_admin === true || isAuthor;
   return {
     isAuthor,
@@ -134,13 +137,16 @@ function ThreadPanels({
   loading,
   canApply,
   isAuthor,
+  readOnly,
 }: {
   thread: Thread;
   events: ThreadEvent[] | undefined;
   loading: boolean;
   canApply: boolean;
   isAuthor: boolean;
+  readOnly?: boolean;
 }) {
+  if (readOnly) return thread.insight_id ? <KnowledgeChainPanel threadId={thread.id} insightId={thread.insight_id} /> : null;
   return (
     <>
       <GeneralListNote thread={thread} isAuthor={isAuthor} />
@@ -214,13 +220,23 @@ function useStatusChange(threadId: string, events: ThreadEvent[] | undefined, th
   return { update, undo, toast, undoableId, change };
 }
 
-export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, onClose }: Props) {
+/** timelineRights is what the reader may do on the timeline: nothing when it is only read. */
+function timelineRights<T extends object>(readOnly: boolean | undefined, rights: T): Partial<T> {
+  return readOnly ? {} : rights;
+}
+
+/** Reply is the reply box, absent where the discussion is only read. */
+function Reply({ readOnly, ...props }: React.ComponentProps<typeof ReplyComposer> & { readOnly?: boolean }) {
+  return readOnly ? null : <ReplyComposer {...props} />;
+}
+
+export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, onClose, readOnly }: Props) {
   const { data: thread } = useThread(threadId);
   useMarkReadAbout(thread ? threadId : undefined);
   const { data: events, isLoading } = useThreadEvents(threadId);
   const del = useDeleteThread();
   const [askingDelete, setAskingDelete] = useState(false);
-  const { isAuthor, mayModerate, mayChangeStatus, canApply } = useThreadPermissions(thread, canModerate);
+  const { isAuthor, mayModerate, mayChangeStatus, canApply } = useThreadPermissions(thread, canModerate, readOnly);
   const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
   const status = useStatusChange(threadId, events, thread);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -271,27 +287,26 @@ export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, 
         {/* On a sheet the comments come first: what may be done with the
             thread follows the conversation rather than pushing it down. */}
         {!sheet && (
-          <ThreadPanels thread={thread} events={events} loading={isLoading} canApply={canApply} isAuthor={isAuthor} />
+          <ThreadPanels thread={thread} events={events} loading={isLoading} canApply={canApply} isAuthor={isAuthor} readOnly={readOnly} />
         )}
 
         <ThreadTimeline
           events={events}
           isLoading={isLoading}
-          threadId={threadId}
+          {...timelineRights(readOnly, { threadId, canRemoveAny: canModerate || isAdmin, undoableId: status.undoableId })}
           target={targetOfThread(thread)}
-          canRemoveAny={canModerate || isAdmin}
-          undoableId={status.undoableId}
           onUndo={(eventId) => status.undo.mutate({ threadId, eventId })}
           undoing={status.undo.isPending}
           flow={Boolean(sheet)}
         />
 
         {sheet && (
-          <ThreadPanels thread={thread} events={events} loading={isLoading} canApply={canApply} isAuthor={isAuthor} />
+          <ThreadPanels thread={thread} events={events} loading={isLoading} canApply={canApply} isAuthor={isAuthor} readOnly={readOnly} />
         )}
       </div>
 
-      <ReplyComposer
+      <Reply
+        readOnly={readOnly}
         threadId={threadId}
         thread={thread}
         mayResolve={mayChangeStatus}

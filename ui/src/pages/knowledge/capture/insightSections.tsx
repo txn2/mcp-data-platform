@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatUser } from "@/lib/formatUser";
+import { AppliedTo } from "./ChangesetTargets";
 import { LabeledBlock, MetaField, MetaGrid } from "./fields";
 import { isReturnedToReview } from "./helpers";
 
@@ -119,6 +120,7 @@ export function InsightLifecycle({
           )}
         </MetaGrid>
       )}
+      {insight.applied_by && insight.changeset_ref && <AppliedTo changesetId={insight.changeset_ref} />}
 
       {insight.status === "superseded" && (
         <SupersededBlock insight={insight} userLabels={userLabels} at={at} />

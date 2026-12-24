@@ -56,7 +56,7 @@ func (f *fakeConfigStore) Delete(_ context.Context, key, _ string) error {
 
 func (*fakeConfigStore) List(context.Context) ([]configstore.Entry, error) { return nil, nil }
 
-func (*fakeConfigStore) Changelog(context.Context, int, int) ([]configstore.ChangelogEntry, int, error) {
+func (*fakeConfigStore) Changelog(context.Context, configstore.ChangelogQuery) ([]configstore.ChangelogEntry, int, error) {
 	return nil, 0, nil
 }
 

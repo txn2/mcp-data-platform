@@ -470,6 +470,29 @@ than ending it. What was
 alerting is kept in the database (`alert_conditions`), so a restart, or the
 next evaluation running on another replica, still sends the resolution.
 
+## Who notify is for
+
+`notify` tells the people who use the platform, and the people who run what is
+built on it, about something. An application or a site mails its own customers
+through a connection to its own email service (#3576).
+
+| Message | Sent with |
+| --- | --- |
+| A site's owner is told that someone filled in the contact form | `notify` |
+| The team is told that a job failed or a report is ready | `notify` |
+| A customer is told that an order was placed or shipped | the application's email service connection |
+| A person who filled in a form gets a confirmation | the application's email service connection |
+| Subscribers get the site's newsletter | the application's email service connection |
+
+The email service is an `api` connection, and a script calls it with
+`platform.call("api_invoke_endpoint", ...)`: the mail goes out under the
+product's own name and domain, through the account the product has with its
+provider. `notify` with an address that nobody in the user directory has is
+refused, naming that connection, and an email channel mails only the fixed list
+an administrator entered. The built-in knowledge page
+`platform-application-email` has the connection and a script that confirms a
+form submission.
+
 ## Notification channels
 
 ![Admin Settings: the notification channels section](../images/screenshots/light/admin-admin-settings-channels-light.webp#only-light)![Admin Settings: the notification channels section](../images/screenshots/dark/admin-admin-settings-channels-dark.webp#only-dark)

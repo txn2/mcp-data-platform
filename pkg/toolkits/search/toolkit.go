@@ -62,6 +62,9 @@ type searchInput struct {
 	// entry and no intent/entity_urns: it is the 0-based start of the page. It is
 	// ignored in search (relevance) mode.
 	Offset int `json:"offset,omitempty"`
+	// Archived adds a project's archived work items to what the work source
+	// answers (#3575).
+	Archived bool `json:"archived,omitempty"`
 }
 
 // browseOutput is the enumeration response (#695): the source enumerated, its total
@@ -141,6 +144,10 @@ var searchSchema = json.RawMessage(`{
     "offset": {
       "type": "integer",
       "description": "Browse (enumeration) mode only: the 0-based start of the page. Use with exactly one sources entry and no intent/entity_urns to page the complete set of that source (the response carries a total so you know how many pages remain). Ignored in search mode."
+    },
+    "archived": {
+      "type": "boolean",
+      "description": "With sources [\"work\"]: also answer archived work items, each with archived: true. They are left out otherwise. No other source reads this."
     }
   }
 }`)
@@ -416,6 +423,7 @@ func (t *Toolkit) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, inpu
 		Caller:     caller,
 		Limit:      input.Limit,
 		Attributes: attributes,
+		Archived:   input.Archived,
 	})
 	op.End(ctx, err)
 	if refused, ok := knowledge.AsRefused(err); ok {

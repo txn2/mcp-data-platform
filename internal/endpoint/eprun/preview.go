@@ -63,9 +63,9 @@ func (r *Runner) ServePreview(ctx context.Context, p Preview, req Request) (Resp
 		if err != nil {
 			return errorResponse(http.StatusInternalServerError, "form_spec failed: "+err.Error()), err
 		}
-		return r.specResponse(t)(v)
+		return r.specResponse(ctx, t)(v)
 	}
-	ok, refusal := r.checkSubmission(t, req)
+	ok, refusal := r.checkSubmission(ctx, t, req)
 	if refusal != nil {
 		return *refusal, nil
 	}

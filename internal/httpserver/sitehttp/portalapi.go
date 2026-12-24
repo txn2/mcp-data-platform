@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/branchhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/certhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/comparehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/dnshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/exporthttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/pathcheckhttp"
@@ -110,7 +111,7 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	if a.d.Runtime.Teams != nil {
 		teamhttp.Register(mux, teamhttp.Deps{Teams: a.d.Runtime.Teams, Fail: fail, Who: a.teamCaller})
 	}
-	mux.HandleFunc("GET "+pathSite+"/compare", a.compare)
+	comparehttp.Register(mux, comparehttp.Deps{Files: a.svc(), Pages: a.d.Runtime.Compare, Fail: fail, Who: a.actorOf})
 	mux.HandleFunc("GET "+pathSite+"/deployments", a.deployments)
 	mux.HandleFunc("GET "+pathSite+"/traffic", a.traffic)
 	mux.HandleFunc("POST "+pathSite+"/publish", a.publish)
@@ -889,46 +890,6 @@ func (a *portalAPI) release(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ReleaseDetail{
 		ReleaseView: ss.scope.releaseView(ss.Site, *rel, kept[number]), Files: files, Deployments: moves, Warnings: warnings,
 	})
-}
-
-// compare handles GET /api/v1/portal/sites/{site}/compare.
-//
-// @Summary      Compare two releases
-// @Description  The files changed, added and removed and the redirects added and removed by moving from one release to another, read from each release's file digests.
-// @Tags         Sites
-// @Produce      json
-// @Param        site  path      string  true   "Site name or id"
-// @Param        from  query     int     false  "The release served now; 0 or absent for none"
-// @Param        to    query     int     true   "The release that would be served"
-// @Success      200   {object}  sitesvc.Comparison
-// @Failure      404   {object}  httpjson.ProblemDetail
-// @Security     ApiKeyAuth
-// @Security     BearerAuth
-// @Router       /portal/sites/{site}/compare [get]
-func (a *portalAPI) compare(w http.ResponseWriter, r *http.Request) {
-	_, r, ok := a.who(w, r)
-	if !ok {
-		return
-	}
-	q := r.URL.Query()
-	to, err := strconv.Atoi(q.Get("to"))
-	if err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "to: a release number")
-		return
-	}
-	from := 0
-	if raw := q.Get("from"); raw != "" {
-		if from, err = strconv.Atoi(raw); err != nil {
-			httpjson.WriteError(w, http.StatusBadRequest, "from: a release number")
-			return
-		}
-	}
-	out, err := a.svc().Compare(r.Context(), r.PathValue(paramSite), from, to)
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // applicationAddresses handles GET /api/v1/portal/application-addresses/{name}.

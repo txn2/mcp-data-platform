@@ -1,4 +1,6 @@
-package workitem
+// Package worksearch is a project's epics and work items as search answers
+// them (#3261), and where each opens in the portal.
+package worksearch
 
 import (
 	"context"
@@ -7,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 )
 
@@ -16,7 +19,7 @@ const Source = knowledge.SourceWork
 
 // Searcher is work as a search source.
 type Searcher struct {
-	Service *Service
+	Service *workitem.Service
 	// Actor is the person a search is made for.
 	Actor func(knowledge.Caller) project.Actor
 	// PortalBase is the portal's address, "" for none.
@@ -33,44 +36,28 @@ func (*Searcher) Scope() knowledge.Scope { return knowledge.ScopePerUser }
 
 // Search is the epics and work items whose title, text or discussion holds
 // the query, or that it names by reference (WEB-42), of the projects the
-// caller opens now. The statements join those projects, and each hit is
-// checked again against them before it is returned.
+// caller opens now. Archived work items are left out unless the query asks for
+// them, and each one answered is marked.
 func (s *Searcher) Search(ctx context.Context, q knowledge.Query) ([]knowledge.Hit, error) {
 	if !named(q.Sources) || strings.TrimSpace(q.Intent) == "" || s.Service == nil || s.Actor == nil {
 		return []knowledge.Hit{}, nil
-	}
-	r, err := s.Service.readable(ctx, s.Actor(q.Caller))
-	if err != nil {
-		return nil, err
 	}
 	limit := q.Limit
 	if limit <= 0 || limit > maxHits {
 		limit = maxHits
 	}
-	return s.found(ctx, r, q.Intent, limit)
-}
-
-// found is the epics and work items r opens that the query finds, at most
-// limit of them, epics first.
-func (s *Searcher) found(ctx context.Context, r *reader, query string, limit int) ([]knowledge.Hit, error) {
-	epics, err := s.Service.epicList(ctx, r, EpicFilter{Query: query, Limit: limit})
-	if err != nil {
-		return nil, err
-	}
-	items, err := s.Service.items(ctx, r, ItemFilter{Query: query, Limit: limit})
+	epics, items, err := s.Service.Find(ctx, s.Actor(q.Caller), workitem.Search{Query: q.Intent, Archived: q.Archived, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
 	out := []knowledge.Hit{}
 	for _, e := range epics {
-		if r.opens(e.Project) {
-			out = append(out, s.hit(workHit{id: e.ID, project: e.Project, ref: e.Reference, text: epicText(&e), status: e.Status}, len(out)))
-		}
+		out = append(out, s.hit(workHit{id: e.ID, project: e.Project, ref: e.Reference, text: epicText(&e), status: e.Status}, len(out)))
 	}
 	for _, it := range items {
-		if r.opens(it.Project) {
-			out = append(out, s.hit(workHit{id: it.ID, project: it.Project, ref: it.Reference, text: itemText(&it), status: it.State}, len(out)))
-		}
+		out = append(out, s.hit(workHit{
+			id: it.ID, project: it.Project, ref: it.Reference, text: itemText(&it), status: it.State, archived: it.ArchivedAt != nil,
+		}, len(out)))
 	}
 	if len(out) > limit {
 		out = out[:limit]
@@ -88,8 +75,11 @@ func named(sources []string) bool {
 
 // itemText is a work item as a hit reads: its reference, title, state,
 // assignee, epic and project.
-func itemText(it *Item) string {
+func itemText(it *workitem.Item) string {
 	text := it.Reference + " " + it.Title + " (" + it.State
+	if it.ArchivedAt != nil {
+		text += ", archived"
+	}
 	if it.Assignee != "" {
 		text += ", " + it.Assignee
 	}
@@ -97,7 +87,7 @@ func itemText(it *Item) string {
 }
 
 // epicText is an epic as a hit reads.
-func epicText(e *Epic) string {
+func epicText(e *workitem.Epic) string {
 	text := "Epic " + e.Reference + " " + e.Title + " (" + e.Status
 	if e.Owner != "" {
 		text += ", " + e.Owner
@@ -106,11 +96,14 @@ func epicText(e *Epic) string {
 }
 
 // workHit is an epic or a work item as search answers it.
-type workHit struct{ id, project, ref, text, status string }
+type workHit struct {
+	id, project, ref, text, status string
+	archived                       bool
+}
 
 // hit is w as a search hit at rank, 0 the first.
 func (s *Searcher) hit(w workHit, rank int) knowledge.Hit {
-	h := knowledge.Hit{Text: w.text, Source: Source, Ref: w.id, Score: 1 / float64(rank+1), Status: w.status}
+	h := knowledge.Hit{Text: w.text, Source: Source, Ref: w.id, Score: 1 / float64(rank+1), Status: w.status, Archived: w.archived}
 	if s.PortalBase != "" {
 		h.PortalURL = strings.TrimRight(s.PortalBase, "/") + WorkPath(w.project, w.ref)
 	}
@@ -130,51 +123,31 @@ func WithPortalURLs(base string, v any) any {
 		return v
 	}
 	switch x := v.(type) {
-	case *Item:
-		x.link(base)
-	case *Epic:
-		x.link(base)
-	case []Item:
+	case *workitem.Item:
+		linkItem(base, x)
+	case *workitem.Epic:
+		linkEpic(base, x)
+	case []workitem.Item:
 		itemURLs(base, x)
-	case []Epic:
+	case []workitem.Epic:
 		epicURLs(base, x)
-	case *Board:
-		x.link(base)
-	case *Standing:
-		x.link(base)
-	case *MyWork:
-		x.link(base)
+	case *workitem.Board:
+		if x != nil {
+			itemURLs(base, x.Items)
+			epicURLs(base, x.Epics)
+		}
+	case *workitem.Standing:
+		if x != nil {
+			epicURLs(base, x.Epics)
+			itemURLs(base, x.Late, x.Blocked, x.ClosedLately, x.OffTeam)
+		}
+	case *workitem.MyWork:
+		linkMine(base, x)
 	}
 	return v
 }
 
-func (it *Item) link(base string) {
-	if it != nil {
-		it.PortalURL = base + WorkPath(it.Project, it.Reference)
-	}
-}
-
-func (e *Epic) link(base string) {
-	if e != nil {
-		e.PortalURL = base + WorkPath(e.Project, e.Reference)
-	}
-}
-
-func (b *Board) link(base string) {
-	if b != nil {
-		itemURLs(base, b.Items)
-		epicURLs(base, b.Epics)
-	}
-}
-
-func (st *Standing) link(base string) {
-	if st != nil {
-		epicURLs(base, st.Epics)
-		itemURLs(base, st.Late, st.Blocked, st.ClosedLately, st.OffTeam)
-	}
-}
-
-func (m *MyWork) link(base string) {
+func linkMine(base string, m *workitem.MyWork) {
 	if m != nil {
 		for i := range m.Groups {
 			itemURLs(base, m.Groups[i].Items)
@@ -182,16 +155,28 @@ func (m *MyWork) link(base string) {
 	}
 }
 
-func itemURLs(base string, lists ...[]Item) {
+func linkItem(base string, it *workitem.Item) {
+	if it != nil {
+		it.PortalURL = base + WorkPath(it.Project, it.Reference)
+	}
+}
+
+func linkEpic(base string, e *workitem.Epic) {
+	if e != nil {
+		e.PortalURL = base + WorkPath(e.Project, e.Reference)
+	}
+}
+
+func itemURLs(base string, lists ...[]workitem.Item) {
 	for _, list := range lists {
 		for i := range list {
-			list[i].link(base)
+			linkItem(base, &list[i])
 		}
 	}
 }
 
-func epicURLs(base string, list []Epic) {
+func epicURLs(base string, list []workitem.Epic) {
 	for i := range list {
-		list[i].link(base)
+		linkEpic(base, &list[i])
 	}
 }

@@ -44,14 +44,14 @@ func newExtractFixture(t *testing.T, lim unarchive.Limits, uploadCeiling int64) 
 	t.Helper()
 	lf := &landFixture{fixture: newFixture(t)}
 	lf.lander = resourcewrite.NewLander(resourcewrite.LanderDeps{
-		Writer: lf.writer, MaxUploadBytes: uploadCeiling,
+		Writer: lf.writer, MaxUploadBytes: ceilingOf(uploadCeiling),
 		Claims: func(context.Context) resource.Claims { return analyst() },
 	})
 	lf.lander.SetTableFollower(func(_ context.Context, _ string, version int) []string {
 		lf.followed = append(lf.followed, version)
 		return lf.tables
 	})
-	x := resourcewrite.NewExtractor(resourcewrite.ExtractorDeps{Lander: lf.lander, Ranges: lf.blobs, Limits: lim})
+	x := resourcewrite.NewExtractor(resourcewrite.ExtractorDeps{Lander: lf.lander, Ranges: lf.blobs, Limits: always(lim)})
 	require.NotNil(t, x)
 	return &extractFixture{landFixture: lf, extractor: x}
 }
@@ -282,7 +282,7 @@ func TestMembersAreBoundByTheExtractLimitsNotTheUploadCeiling(t *testing.T) {
 	archive = tight.storeArchive(t, zipOf(t, member{"big.csv", body}))
 	_, err = tight.extract(t, resourcewrite.Extraction{ArchiveID: archive.ID, Path: "staging"})
 	require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
-	assert.Contains(t, err.Error(), "resources.managed.extract.max_member_bytes")
+	assert.Contains(t, err.Error(), `an administrator raises "Largest extracted file" in Admin > Settings > Resources`)
 }
 
 func TestExtractNeedsAnArchiveTheCallerCanSee(t *testing.T) {

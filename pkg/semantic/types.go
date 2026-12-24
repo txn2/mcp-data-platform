@@ -263,6 +263,9 @@ type TableSearchResult struct {
 	Tags         []string `json:"tags,omitempty"`
 	Domain       string   `json:"domain,omitempty"`
 	MatchedField string   `json:"matched_field,omitempty"`
+	// ColumnText is the description of each column that has one, a
+	// "name: description" line each. The search index keeps it.
+	ColumnText string `json:"-"`
 }
 
 // StructuredProperty represents a typed custom property.

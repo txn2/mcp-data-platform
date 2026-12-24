@@ -251,7 +251,7 @@ func TestBuildThumbnailClaim_BoundsTheSourceSizePerFamily(t *testing.T) {
 	// squirrel renumbers the "?" the expression is written with, so the
 	// statement is matched on the shape either side of the placeholder.
 	assert.Regexp(t,
-		`size_bytes <= CASE WHEN content_type ILIKE ANY\(\$\d+\) THEN 33554432::bigint ELSE 1048576::bigint END`,
+		`size_bytes <= CASE WHEN left\(content_type, 255\) = ANY\(ARRAY\(SELECT t FROM due_types WHERE t ILIKE ANY\(\$\d+\)\)\) THEN 33554432::bigint ELSE 1048576::bigint END`,
 		stmt)
 
 	large, err := pq.Array(thumbtypes.Patterns(thumbtypes.LargeSourceFamilies)).Value()

@@ -10,11 +10,13 @@
 # tools and shared. A composition entry needs the reason it is one: composition
 # may import any area and has no import ceiling, so it holds wiring and no
 # product logic.
+internal/platform/foldermove	resources
 internal/platform/resourceaudit	resources
 internal/platform/resourcedownload	resources
 internal/platform/resourceholds	resources
 internal/platform/resourceindex	resources
 internal/platform/resourcelayer	resources
+internal/platform/resourcelimits	resources
 internal/platform/resourcereclass	resources
 internal/platform/resourcetemplates	resources
 internal/platform/resourceupload	resources
@@ -262,6 +264,7 @@ internal/appdbhealth	shared
 internal/appdbops	shared
 internal/appdbwatch	shared
 internal/approval/...	shared
+internal/archivedwork	shared
 internal/auditredact	shared
 internal/bgloop	shared
 internal/blobsheets	shared
@@ -277,6 +280,7 @@ internal/calltransform	shared
 internal/capturegate	shared
 internal/catalogfake	shared
 internal/cfgmap	shared
+internal/configlog	shared
 internal/conncatchup	shared
 internal/connkeys	shared
 internal/connledger	shared
@@ -317,6 +321,7 @@ internal/inprocess	shared
 internal/jmespath	shared
 internal/jsonnum	shared
 internal/jsonwalk	shared
+internal/libscope	shared
 internal/listcut	shared
 internal/logsan	shared
 internal/mailtrust	shared
@@ -364,6 +369,7 @@ internal/secretscan	shared
 internal/secretset	shared
 internal/secretstore	shared
 internal/selfcall	shared
+internal/sharedtx	shared
 internal/shutdown	shared
 internal/soap	shared
 internal/sourcecheck	shared

@@ -270,7 +270,7 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 		rt.Captures.People = id
 	}
 	if rt != nil && deps.BindSiteContent != nil {
-		deps.BindSiteContent(&sitetool.Content{Service: rt.Service, ToolAllowed: func(name string) bool {
+		deps.BindSiteContent(&sitetool.Content{Service: rt.Service, Compare: rt.Compare, ToolAllowed: func(name string) bool {
 			return deps.Personas.ToolAllowed(name, ToolManageSite)
 		}})
 	}

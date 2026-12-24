@@ -16,12 +16,15 @@ flowchart LR
     W["webhook source<br/>(outbox mode)"]
     R["managed resources<br/>(files)"]
     E["endpoints<br/>(HTTP handlers)"]
-    N["notify<br/>(email, channels)"]
+    N["notify<br/>(the team)"]
+    M["an api connection to<br/>an email service (customers)"]
   end
   O --> W --> X["scripts run per row"]
   S --> X
   E --> T
   X --> T
+  X --> N
+  X --> M
 ```
 
 | What an application needs | Built in PostgreSQL | What the platform provides |
@@ -34,7 +37,8 @@ flowchart LR
 | Serve an HTTP API | a separate service | an endpoint: a managed script bound to `/endpoints/{name}/...`, with authentication, rate limits and an audit row |
 | Serve a browser page or a static site | a web host and a CDN | an endpoint with `response_mode: "page"` on the application's own origin, or `manage_site`: see mcp:knowledge_page:platform-pages-and-sites |
 | A form on a page | a forms service storing rows | a form script: previewed by its owner unbound, published to signed-in people by its owner, and served to everyone at a version an administrator approved; each accepted submission is stored for it |
-| Send an email or a chat message | a mail extension | `platform.notify` to a channel an administrator configured: an email list, Slack, Mattermost or an incoming webhook; or, with `people=`, to people who sign in here, by address or name |
+| Tell the team, or the people who run the application | a mail extension | `platform.notify` to a channel an administrator configured: an email list, Slack, Mattermost or an incoming webhook; or, with `people=`, to people who sign in here, by address or name |
+| Email a customer (an order confirmation, a form confirmation, a newsletter) | a mail extension | a script calling the application's own email service through an `api` connection, never `notify`: see mcp:knowledge_page:platform-application-email |
 | Maintenance on a timer | `pg_cron` running `VACUUM` | a scheduled script calling `platform.maintain` |
 
 A queue table in the application's database is still right when the queue is

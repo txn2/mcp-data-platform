@@ -20,7 +20,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
-	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 )
@@ -111,6 +110,9 @@ type Deps struct {
 	// holds: the file goes from the request into the multipart uploader
 	// without being assembled anywhere (#1631).
 	MaxUploadBytes int64
+	// UploadLimit is the limit in force where one can be saved over
+	// MaxUploadBytes, read for each upload (#3572); nil is MaxUploadBytes.
+	UploadLimit func(ctx context.Context) int64
 	// ReadRecorder audits served content reads. Absent when audit is disabled,
 	// which silences read events without affecting the reads themselves.
 	ReadRecorder ReadRecorder
@@ -178,7 +180,12 @@ type Handler struct {
 // rejection (ErrForbidden) maps to 403 so the SPA surfaces a recoverable error
 // rather than force-logging-out the user; every other failure maps to 401.
 func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request) (*Claims, bool) {
-	claims, err := h.extractFn(r)
+	return Authenticate(w, r, h.extractFn)
+}
+
+// Authenticate is authenticate for a resources route served beside the handler.
+func Authenticate(w http.ResponseWriter, r *http.Request, extract ClaimsExtractor) (*Claims, bool) {
+	claims, err := extract(r)
 	if err != nil {
 		var refused refusal
 		if errors.As(err, &refused) {
@@ -240,7 +247,6 @@ func (h *Handler) registerRoutesOn(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/resources/facets", h.handleFacets)
 	mux.HandleFunc("GET /api/v1/resources/{id}/thumbnail", h.handleGetThumbnail)
 	mux.HandleFunc("DELETE /api/v1/resources/{id}/thumbnail", h.handleClearThumbnail)
-	mux.HandleFunc("POST /api/v1/resources/folders/move", h.handleFolderMove)
 	mux.HandleFunc("POST /api/v1/resources/folders", h.handleFolderCreate)
 	mux.HandleFunc("DELETE /api/v1/resources/folders", h.handleFolderDelete)
 	mux.HandleFunc("GET /api/v1/resources/folders/description", h.handleFolderDescription)
@@ -388,7 +394,7 @@ var errFilePartLast = errors.New("the file part is not the last part of the form
 // exactly the ceiling still fits (#1628). The ceiling itself is enforced on
 // the file's own bytes, below.
 func (h *Handler) openUpload(w http.ResponseWriter, r *http.Request, what string) (*multipart.Reader, int64, bool) {
-	limit := h.maxUploadBytes()
+	limit := h.maxUploadBytes(r.Context())
 	r.Body = http.MaxBytesReader(w, r.Body, limit+multipartFramingBytes)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -565,7 +571,7 @@ func (b *boundedUpload) Read(p []byte) (int, error) {
 	n, err := b.r.Read(p)
 	b.read += int64(n)
 	if b.read > b.limit {
-		return n, fmt.Errorf("file exceeds %s limit: %w", DescribeUploadLimit(b.limit), errUploadTooLarge)
+		return n, fmt.Errorf("reading the upload: %w: %w", &UploadLimitError{Max: b.limit}, errUploadTooLarge)
 	}
 	return n, err //nolint:wrapcheck // transparent pass-through of the wrapped reader's error
 }
@@ -594,7 +600,7 @@ func refusalFor(err error, limit int64) string {
 func uploadRefusal(err error, limit int64) (string, bool) {
 	var tooLarge *http.MaxBytesError
 	if errors.Is(err, errUploadTooLarge) || errors.As(err, &tooLarge) {
-		return fmt.Sprintf("file exceeds %s limit", DescribeUploadLimit(limit)), true
+		return (&UploadLimitError{Max: limit}).Error(), true
 	}
 	if errors.Is(err, errFilePartLast) {
 		return msgFilePartLast, true
@@ -632,7 +638,7 @@ type facetsResponse struct { //nolint:unused // swagger model
 // @Tags         Resources
 // @Accept       multipart/form-data
 // @Produce      json
-// @Param        file         formData  file    true   "File to upload; the ceiling is resources.managed.max_upload_bytes (default 100 MB)"
+// @Param        file         formData  file    true   "File to upload; at most the upload limit set in Admin > Settings > Resources, else resources.managed.max_upload_bytes (default 1 GiB)"
 // @Param        display_name formData  string  true   "Human-readable display name"
 // @Param        scope        formData  string  true   "Visibility scope"  Enums(global, persona, user, project)
 // @Param        scope_id     formData  string  false  "Persona name or user sub (required for persona/user scopes)"
@@ -1295,10 +1301,7 @@ const msgStorageRefused = "The storage backend did not accept the file. Nothing 
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set(headerContentType, "application/json")
-	w.WriteHeader(status)
-	if err := wirejson.Encode(w, v); err != nil {
-		slog.Error("failed to write JSON response", msgError, logsan.SanitizeForLog(err.Error()))
-	}
+	httpjson.WriteJSON(w, status, v)
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
@@ -1306,9 +1309,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	if status >= http.StatusInternalServerError {
 		msg = strings.SplitN(msg, ":", 2)[0]
 	}
-	w.Header().Set(headerContentType, "application/json")
-	w.WriteHeader(status)
-	_ = wirejson.Encode(w, map[string]string{msgError: msg})
+	writeJSON(w, status, map[string]string{msgError: msg})
 }
 
 // mayDeleteMounted refuses deleting a file a site serves from a mounted media

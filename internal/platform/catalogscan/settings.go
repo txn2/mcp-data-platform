@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 )
 
 // SettingsSection is the platform_settings row the catalog's settings live in.
@@ -124,21 +126,13 @@ func (s *Store) Get(ctx context.Context) (Settings, error) {
 	return set, nil
 }
 
-const upsertSettings = `
-INSERT INTO platform_settings (section, value, updated_by) VALUES ($1, $2, $3)
-ON CONFLICT (section) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`
-
 // Set saves the settings after validating them.
 func (s *Store) Set(ctx context.Context, in Settings, author string) error {
 	if err := in.Validate(); err != nil {
 		return err
 	}
 	in.UpdatedBy, in.UpdatedAt = "", nil
-	raw, err := json.Marshal(in)
-	if err != nil {
-		return fmt.Errorf("encoding catalog settings: %w", err)
-	}
-	if _, err := s.db.ExecContext(ctx, upsertSettings, SettingsSection, raw, author); err != nil {
+	if err := configlog.SaveSection(ctx, s.db, SettingsSection, in, author); err != nil {
 		return fmt.Errorf("saving catalog settings: %w", err)
 	}
 	return nil

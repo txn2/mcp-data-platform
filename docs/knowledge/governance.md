@@ -321,6 +321,43 @@ Source insights move to `applied` status with a reference to the changeset. `cat
 
 `revertible` is `true` for every catalog changeset except one that created a prompt, which a rollback does not delete.
 
+### Several targets in one call
+
+One insight often changes several places: a column's description, the glossary term it is measured by, and the pages that explain both. `targets` writes all of them in one call (#3573):
+
+```json
+{
+  "action": "apply",
+  "insight_ids": ["a1b2c3d4e5f6"],
+  "targets": [
+    {
+      "entity_urn": "mcp:dataset:(trino,warehouse,hive.sales.orders)",
+      "changes": [{"change_type": "update_description", "target": "column:amount", "detail": "Gross margin before returns"}]
+    },
+    {
+      "entity_urn": "mcp:glossary_term:gross-margin",
+      "changes": [{"change_type": "update_description", "target": "", "detail": "Sales less cost of goods, before returns"}]
+    },
+    {
+      "page": {"id": "margin-reporting", "base_version": 4, "edits": [{"find": "after returns", "replace": "before returns"}]}
+    },
+    {
+      "page": {"slug": "returns", "title": "Returns", "body": "Goods sent back.", "references": ["mcp:knowledge_page:margin-reporting"]}
+    }
+  ]
+}
+```
+
+Each target is a catalog entity with its `changes`, or a knowledge `page`, written as its own single call takes it, the version it was composed against included. A page in the list can cite another page the same call creates.
+
+**All or nothing.** Every target is checked before anything is written, and all of them are written in one transaction. If any is refused, nothing is written, and the error names each refused target with its reason.
+
+**One confirmation.** With `require_confirmation` on, the first call writes nothing and answers `confirmation_required`, each target's change, and a `confirmation`. Send the same list again with `confirm: true` and that `confirmation`. It holds for exactly the list shown: another list, other insights, or a target written in the meantime is shown again.
+
+**One changeset.** The list is recorded as one changeset, whose `targets` holds each place with what it held before and what was written. `list_changesets` returns it for any of its targets, and `rollback` restores all of them or, when one was written again since, none.
+
+**Limits.** A list takes at most 20 targets and 50 insights. It does not take agent instructions, a prompt (`add_prompt`), or a glossary term the catalog does not hold yet, since a rollback would not undo the last two; apply each of those in its own call. One place is named once, and one value is written by one target.
+
 ## Changeset Tracking
 
 Every `apply` action creates a changeset record in the `knowledge_changesets` table:
@@ -328,10 +365,11 @@ Every `apply` action creates a changeset record in the `knowledge_changesets` ta
 | Field | Description |
 |-------|-------------|
 | `id` | Unique changeset identifier |
-| `target_urn` | The catalog reference of the entity the apply named |
+| `target_urn` | The catalog reference of the entity the apply named, or `multiple targets` |
 | `change_type` | Summary of change types applied (or `multiple`) |
 | `previous_value` | The entity's description, tags, glossary terms and owners before the apply |
 | `new_value` | The changes that were applied, and `catalog_changes`: the ids of the catalog changes the apply wrote |
+| `targets` | Each place an apply of several wrote, with its own `target_urn`, `change_type`, `previous_value` and `new_value`; empty when `target_urn` is the one place |
 | `source_insight_ids` | Insights that produced this changeset |
 | `applied_by` | User who applied the changes |
 | `rolled_back` | Whether this changeset has been reverted |
@@ -347,6 +385,8 @@ Use the `list_changesets` action to find an entity's changesets without already 
 ```json
 { "action": "list_changesets", "entity_urn": "mcp:dataset:(trino,warehouse,hive.sales.orders)" }
 ```
+
+`entity_urn` also takes a knowledge page (`mcp:knowledge_page:<id or slug>`). A changeset of several targets is returned for each of them, with its `targets`; places your persona does not reach are counted in `hidden_targets` and not named.
 
 Each entry returns `changeset_id`, `created_at`, `applied_by`, `change_type`, `source_insight_ids`, the current `rolled_back` status, and the same `revertible` boolean (plus `unrevertible_change_types` when `false`) the apply response carries.
 
@@ -389,6 +429,7 @@ Returning them is the point: reverting an application usually means the promotio
 
 - The changeset has already been rolled back.
 - An aspect it wrote has been written again since, by any writer. Reverting would discard that newer write, so the rollback names it (the aspect, the entity, who wrote it and when); roll that change back first, or restore the desired state with a fresh apply.
+- It wrote several targets and one of them was written again since. The refusal names each such target, and none of the others is restored.
 - It created a prompt, which a rollback does not delete.
 - It was written before the platform catalog held its entities, by a release that wrote to an external catalog, so its writes are not in the catalog's history. Restore the desired state with a fresh apply.
 

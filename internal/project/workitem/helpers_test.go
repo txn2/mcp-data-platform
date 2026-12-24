@@ -102,13 +102,14 @@ func mocked(t *testing.T, list ...project.Summary) (*Service, sqlmock.Sqlmock) {
 
 var itemCols = []string{
 	"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-	"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank",
+	"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 }
 
 // row is one work item row.
 type row struct {
 	id, project, epic, title, state, assignee, due, reason, blockedBy, outcome string
 	number                                                                     int
+	archived                                                                   bool
 }
 
 func itemRows(rows ...row) *sqlmock.Rows {
@@ -126,15 +127,20 @@ func itemRows(rows ...row) *sqlmock.Rows {
 		if epic == "" {
 			epic = "kp_epic"
 		}
+		var archivedAt any
+		archivedBy := ""
+		if x.archived {
+			archivedAt, archivedBy = now.Add(-time.Minute), "lead@example.com"
+		}
 		r.AddRow(x.id, x.project, "Acme website", "WEB", x.number, epic, 1, "Ongoing work", x.title, "the text", 2,
-			"dana@example.com", now.Add(-48*time.Hour), now, state, now.Add(-time.Hour), x.assignee, x.due, x.reason, x.blockedBy, outcome, float64(x.number))
+			"dana@example.com", now.Add(-48*time.Hour), now, state, now.Add(-time.Hour), x.assignee, x.due, x.reason, x.blockedBy, outcome, float64(x.number), archivedAt, archivedBy)
 	}
 	return r
 }
 
 var epicCols = []string{
 	"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
-	"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked", "doing",
+	"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked",
 }
 
 // epicRow is one epic row.
@@ -152,7 +158,7 @@ func epicRows(rows ...epicRow) *sqlmock.Rows {
 			status = optionPrefixEpic + x.status
 		}
 		r.AddRow(x.id, x.project, "Acme website", "WEB", x.number, x.title, "", 1, x.perpetual, x.sub, status, "dana@example.com", x.due,
-			"dana@example.com", now, now, x.open+1, x.open, 1, 1, 0, 0, 0)
+			"dana@example.com", now, now, x.open+1, x.open, 1, 1, 0, 0)
 	}
 	return r
 }

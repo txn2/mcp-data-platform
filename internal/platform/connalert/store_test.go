@@ -69,7 +69,7 @@ func TestPostgresStore_Settings(t *testing.T) {
 	t.Run("Set upserts the section", func(t *testing.T) {
 		store, mock := newMockStore(t)
 		mock.ExpectExec("INSERT INTO platform_settings").
-			WithArgs(SettingsSection, sqlmock.AnyArg(), "admin@example.com").
+			WithArgs(SettingsSection, sqlmock.AnyArg(), "admin@example.com", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		require.NoError(t, store.Set(t.Context(),

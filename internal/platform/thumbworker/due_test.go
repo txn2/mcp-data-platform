@@ -100,6 +100,76 @@ func TestPass_StopsClearingAtTheBoundAndComesBack(t *testing.T) {
 	}
 }
 
+// clearClock is a clock a clear moves on by how long it takes.
+type clearClock struct {
+	fakeResources
+	at   time.Time
+	took time.Duration
+}
+
+func (c *clearClock) ClearThumbnailWork(ctx context.Context, renderer, limit int) (int64, error) {
+	c.at = c.at.Add(c.took)
+	return c.fakeResources.ClearThumbnailWork(ctx, renderer, limit)
+}
+
+// A clear that found the due set settled is not repeated before every claim
+// (#3564): it read every due row, so the next waits as many times as long as it
+// took. The wait ends, so a row that settles later still leaves; one that is
+// owed a tile is claimed on every pass; and a kind that filled a batch is read
+// again at once.
+func TestPass_RestsAClearInProportionToWhatItCost(t *testing.T) {
+	for name, tc := range map[string]struct{ took, rest time.Duration }{
+		"a long backlog":       {time.Second, clearRest * time.Second},
+		"past the bound":       {time.Minute, maxClearRest},
+		"a clear that is free": {0, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := &clearClock{at: time.Unix(1000, 0), took: tc.took}
+			w := New(Tuning{}, Deps{Drawer: &fakeDrawer{}, Resources: res})
+			w.now = func() time.Time { return res.at }
+			cleared := func() int { _, n := res.counts(); return n }
+
+			w.pass(context.Background())
+			if cleared() != 1 {
+				t.Fatalf("the first pass cleared %d times, want 1", cleared())
+			}
+			ended := res.at
+			if tc.rest > 0 {
+				res.at = ended.Add(tc.rest - 1)
+				w.pass(context.Background())
+				if cleared() != 1 {
+					t.Error("cleared again before the rest was over")
+				}
+			}
+			res.at = ended.Add(tc.rest)
+			w.pass(context.Background())
+			if cleared() != 2 {
+				t.Errorf("cleared %d times once the rest was over, want 2", cleared())
+			}
+		})
+	}
+}
+
+// Kinds rest apart, and a drain that stopped on a full batch does not rest.
+func TestPass_AFullDrainDoesNotRest(t *testing.T) {
+	clears := make([]int64, maxClearRounds+1)
+	for i := range clears {
+		clears[i] = clearBatch
+	}
+	res := &clearClock{clears: clears, at: time.Unix(1000, 0), took: time.Second}
+	assets := &fakeAssets{}
+	w := New(Tuning{}, Deps{Drawer: &fakeDrawer{}, Assets: assets, Resources: res})
+	w.now = func() time.Time { return res.at }
+	w.pass(context.Background())
+	w.pass(context.Background())
+	if _, n := res.counts(); n != maxClearRounds+2 {
+		t.Errorf("resources were cleared %d times over two passes, want %d", n, maxClearRounds+2)
+	}
+	if _, n := assets.counts(); n != 2 {
+		t.Errorf("assets were cleared %d times, want 2: their clear cost nothing", n)
+	}
+}
+
 // A context ended between batches stops the drain after the batch in hand.
 func TestDrainDue_StopsWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

@@ -143,7 +143,7 @@ func TestSettingsRoundTripThroughTheSection(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	store := NewSettingsStore(db)
-	mock.ExpectExec(`INSERT INTO platform_settings`).WithArgs("storage", sqlmock.AnyArg(), "admin").
+	mock.ExpectExec(`INSERT INTO platform_settings`).WithArgs("storage", sqlmock.AnyArg(), "admin", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.Set(context.Background(), Defaults(), "admin"))
 	mock.ExpectQuery(`FROM platform_settings WHERE section = \$1`).WithArgs("storage").

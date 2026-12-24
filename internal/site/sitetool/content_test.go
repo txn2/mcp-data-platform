@@ -34,7 +34,7 @@ func seededContent(t *testing.T) (*fixture, *Content) {
 		{Path: "logo.bin", Content: new("AAEC"), Encoding: "base64"},
 		{Path: "_redirects", Content: new("/a /b 301\n")},
 	}})
-	return f, &Content{Service: f.tool.Service, ToolAllowed: func(string) bool { return true }}
+	return f, &Content{Service: f.tool.Service, Compare: f.tool.Compare, ToolAllowed: func(string) bool { return true }}
 }
 
 func editsOf(t *testing.T, find, replace string) []textpatch.Edit {
@@ -288,4 +288,78 @@ func pathsOf(t *testing.T, list any) []any {
 		out = append(out, m["path"])
 	}
 	return out
+}
+
+// changedLayout is a site whose layout changed twice: release 2 indents it, and
+// release 3 changes a word of it.
+func changedLayout(t *testing.T) (*fixture, *Content) {
+	t.Helper()
+	f, c := seededContent(t)
+	layout := func(indent, word string) File {
+		return File{Path: "_layouts/default.html", Content: new("<body>\n" + indent + "{{ content }}\n" + indent + "<footer>Open " + word + "</footer>\n</body>\n")}
+	}
+	page := func(title string) *string { return new("---\nlayout: default\n---\n<h1>" + title + "</h1>\n") }
+	call(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Files: []File{
+		layout("", "daily"), {Path: indexName, Content: page("Home")}, {Path: "about.html", Content: page("About")}, {Path: "_redirects", Content: new("/a /b 301\n")},
+	}})
+	call(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 2, Files: []File{layout("    ", "daily")}})
+	call(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 3, Files: []File{layout("    ", "weekly")}})
+	return f, c
+}
+
+// TestCompare_ALayoutChange holds #3571 at the tool: a layout that is only
+// indented leaves every page whitespace alone, and one that changes a word shows
+// it on each page.
+func TestCompare_ALayoutChange(t *testing.T) {
+	f, _ := changedLayout(t)
+	ask := func(in Input) map[string]any {
+		in.Command, in.Site = CmdCompare, contentSite
+		return call(t, f, admin(), in)
+	}
+	indented := ask(Input{From: "2", To: "3"})
+	assert.Equal(t, map[string]any{"different": 0.0, "added": 0.0, "removed": 0.0, "whitespace": 2.0, "identical": 0.0}, indented["counts"])
+	assert.Equal(t, []any{}, indented["redirects_added"])
+
+	worded := ask(Input{})
+	assert.Equal(t, map[string]any{"site": contentSite, "environment": site.EnvDev, "release": 4.0}, worded["to"])
+	assert.Equal(t, map[string]any{"site": contentSite, "release": 3.0}, worded["from"])
+	assert.Equal(t, []any{"about.html", indexName}, pathsOf(t, worded["pages"]))
+	raw, err := json.Marshal(worded["pages"])
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "Open daily")
+	assert.Contains(t, string(raw), "Open weekly")
+
+	assert.Equal(t, []any{"about.html"}, pathsOf(t, ask(Input{PathPattern: "about*"})["pages"]))
+	assert.Equal(t, []any{}, ask(Input{Change: "added"})["pages"])
+	first := ask(Input{Limit: 1})
+	assert.EqualValues(t, 1, first["next_offset"])
+	assert.Equal(t, []any{indexName}, pathsOf(t, ask(Input{Limit: 1, Offset: 1})["pages"]))
+
+	for _, in := range []Input{{From: "nope!"}, {To: "nope!"}, {From: "9"}, {Change: "moved"}} {
+		in.Command, in.Site = CmdCompare, contentSite
+		assert.NotEmpty(t, refusal(t, f, admin(), in))
+	}
+	other := ctxAs("other@example.com", false, "")
+	assert.NotContains(t, refusal(t, f, other, Input{Command: CmdCompare, Site: contentSite}), "Open", "someone who cannot read the site reads no page text")
+}
+
+// TestContent_DiffOfAPageAsServed: diff with rendered is one page's whole diff.
+func TestContent_DiffOfAPageAsServed(t *testing.T) {
+	_, c := changedLayout(t)
+	in := portalkit.SiteContentInput{Action: actionDiff, Target: homeTarget, Rendered: true}
+	got := contentCallOK(t, c, admin(), in)
+	assert.EqualValues(t, 3, got["from_version"])
+	assert.EqualValues(t, 4, got["to_version"])
+	assert.Equal(t, "different", got["change"])
+	assert.Contains(t, got[textpatch.FieldDiff], "-    <footer>Open daily</footer>\n+    <footer>Open weekly</footer>")
+	assert.Equal(t, false, got[textpatch.FieldTruncated])
+	in.FromVersion, in.ToVersion = 2, 3
+	assert.Equal(t, "whitespace", contentCallOK(t, c, admin(), in)["change"])
+
+	image := portalkit.SiteContentInput{Action: actionDiff, Target: treeTarget + "/logo.bin", Rendered: true, FromVersion: 1, ToVersion: 2}
+	assert.Contains(t, contentCallOK(t, c, admin(), image)[fieldMessage], "Not a text file")
+	in.Target = treeTarget
+	assert.Contains(t, contentRefusal(t, c, admin(), in), "manage_site compare")
+	in.Target = homeTarget
+	assert.NotContains(t, contentRefusal(t, c, ctxAs("other@example.com", false, ""), in), "Open")
 }

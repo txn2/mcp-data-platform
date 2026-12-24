@@ -46,7 +46,7 @@ func TestSection(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrNotFound)
 
 	mock.ExpectExec(`INSERT INTO platform_settings`).
-		WithArgs("storage", []byte(`{"channels":["ops"]}`), "admin").WillReturnResult(sqlmock.NewResult(0, 1))
+		WithArgs("storage", []byte(`{"channels":["ops"]}`), "admin", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Set(ctx, value{Channels: []string{"ops"}}, "admin"))
 	mock.ExpectExec(`INSERT INTO platform_settings`).WillReturnError(errors.New("down"))
 	require.Error(t, s.Set(ctx, value{}, "admin"))

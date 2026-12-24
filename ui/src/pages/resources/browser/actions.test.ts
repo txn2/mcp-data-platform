@@ -115,3 +115,24 @@ describe("describing a folder", () => {
     await expect(describeFolder(root, "x", "y")).rejects.toThrow("you may not change folders");
   });
 });
+
+// #3570: a folder a site serves moves only when somebody confirms it, which is
+// its own dialog; among several items the report says so.
+describe("a folder a site serves", () => {
+  it("is reported as held, naming the sites, with where it was going", async () => {
+    const plan = { conflict_count: 0, confirm: "c1", sites: { names: ["docs", "shop"] } };
+    fetchJSON.mockRejectedValueOnce(Object.assign(new Error("send the same move with confirm"), { body: { plan } }));
+    const { outcomes, undo } = await moveMany(root, { files: [], folders: ["a"] }, "dest");
+    expect(outcomes).toEqual([
+      { name: "a", error: "its files are served by the sites docs, shop; move it on its own to confirm", confirm: { folder: "a", to: "dest/a" } },
+    ]);
+    expect(undo).toEqual([]);
+  });
+
+  it("keeps the server's words when a name is taken too", async () => {
+    const plan = { conflict_count: 1, confirm: "c1", sites: { names: ["docs"] } };
+    fetchJSON.mockRejectedValueOnce(Object.assign(new Error("x.csv already answers there"), { body: { plan } }));
+    const { outcomes } = await moveMany(root, { files: [], folders: ["a"] }, "dest");
+    expect(outcomes).toEqual([{ name: "a", error: "x.csv already answers there" }]);
+  });
+});

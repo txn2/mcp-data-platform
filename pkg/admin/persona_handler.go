@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
 	"github.com/txn2/mcp-data-platform/internal/admin/personarules"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -513,7 +514,7 @@ func (h *Handler) deletePersonaFromStore(r *http.Request, name string) error {
 	if h.deps.PersonaStore == nil {
 		return nil
 	}
-	err := h.deps.PersonaStore.Delete(r.Context(), name)
+	err := h.deps.PersonaStore.Delete(configlog.WithAuthor(r.Context(), extractAuthor(r)), name)
 	if err == nil {
 		return nil
 	}

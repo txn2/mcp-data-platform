@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
-	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -65,10 +65,9 @@ func (i *items) automationID(ctx context.Context, item string) (string, error) {
 // folderForm refuses a resource folder named without its library.
 func folderForm(item string) error {
 	scope, _, _ := strings.Cut(item, "/")
-	switch resource.Scope(scope) {
-	case resource.ScopeGlobal, resource.ScopePersona, resource.ScopeUser, resource.ScopeProject:
+	if libscope.Known(scope) {
 		return nil
 	}
 	return &project.RefusedError{Msg: fmt.Sprintf("the resource folder %q names no library: write it as global/<path>, "+
-		"persona/<name>/<path> or user/<id>/<path>, or pass scope (and scope_id) with the plain path", item)}
+		"persona/<name>/<path>, project/<id>/<path> or user/<id>/<path>, or pass scope (and scope_id) with the plain path", item)}
 }

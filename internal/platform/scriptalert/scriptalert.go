@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -86,16 +87,7 @@ func (s *postgresStore) Get(ctx context.Context) (*Settings, error) {
 
 // Set upserts the configuration.
 func (s *postgresStore) Set(ctx context.Context, in Settings, author string) error {
-	raw, err := json.Marshal(in)
-	if err != nil {
-		return fmt.Errorf("encoding script run alert settings: %w", err)
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO platform_settings (section, value, updated_by)
-		 VALUES ($1, $2, $3)
-		 ON CONFLICT (section) DO UPDATE SET
-		   value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-		SettingsSection, raw, author); err != nil {
+	if err := configlog.SaveSection(ctx, s.db, SettingsSection, in, author); err != nil {
 		return fmt.Errorf("storing script run alert settings: %w", err)
 	}
 	return nil

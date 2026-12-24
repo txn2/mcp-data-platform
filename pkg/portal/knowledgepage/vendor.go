@@ -229,7 +229,7 @@ func (s *postgresStore) reconcileVendorPage(ctx context.Context, catalog string,
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 
-	w, err := writeVendorPage(ctx, tx, catalog, p)
+	w, err := writeVendorPage(ctx, tx.Tx, catalog, p)
 	if err != nil {
 		return builtinSkipped, err
 	}

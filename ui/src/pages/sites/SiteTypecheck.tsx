@@ -116,16 +116,20 @@ function PackageNotes({ check }: { check: TypecheckCheck }) {
       {missing.length > 0 && (
         <Alert>
           <AlertDescription>
-            {plural(missing.length, "package")} imported by the code {missing.length === 1 ? "is" : "are"} not in the
-            lockfile, so their types were not read: <span className="font-mono text-xs">{missing.join(", ")}</span>.
+            <p>
+              {plural(missing.length, "package")} imported by the code {missing.length === 1 ? "is" : "are"} not in the
+              lockfile, so their types were not read: <span className="font-mono text-xs">{missing.join(", ")}</span>.
+            </p>
           </AlertDescription>
         </Alert>
       )}
       {unverifiable.length > 0 && (
         <Alert>
           <AlertDescription>
-            The lockfile gives no integrity hash for <span className="font-mono text-xs">{unverifiable.join(", ")}</span>,
-            so their types were not read.
+            <p>
+              The lockfile gives no integrity hash for{" "}
+              <span className="font-mono text-xs">{unverifiable.join(", ")}</span>, so their types were not read.
+            </p>
           </AlertDescription>
         </Alert>
       )}

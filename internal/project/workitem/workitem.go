@@ -12,14 +12,19 @@
 // reader can open at that moment, joined in the statement, so a list, a count
 // and a total hold only what the reader may see. A reference in a project the
 // reader cannot open answers exactly as one that does not exist.
+//
+// An archived item (#3575) keeps its state and its reference and is out of
+// every list, count and total that does not ask for it. workarchive puts items
+// in the archive and takes them out; everything here refuses to change one.
 package workitem
 
 import (
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/project/workref"
 )
 
 // The two kinds.
@@ -32,13 +37,12 @@ const (
 const (
 	StateBacklog = "backlog"
 	StateTodo    = "todo"
-	StateDoing   = "doing"
 	StateBlocked = "blocked"
 	StateClosed  = "closed"
 )
 
 // States is every state, in the board's order.
-var States = []string{StateBacklog, StateTodo, StateDoing, StateBlocked, StateClosed}
+var States = []string{StateBacklog, StateTodo, StateBlocked, StateClosed}
 
 // The outcomes of a closed work item.
 const (
@@ -77,6 +81,10 @@ const (
 	groupEpic         = "agr_project_epic"
 	optionPrefixWork  = "ato_work_"
 	optionPrefixEpic  = "ato_epic_"
+	// optionDoing is the state v1.196 and before had between To Do and
+	// Blocked. Migration 000341 left none; a replica still on that version
+	// may write one during an upgrade, and it reads as To Do.
+	optionDoing = "ato_work_doing"
 )
 
 // dateForm is how a due date is written and read.
@@ -99,6 +107,11 @@ func (e *RefusedError) Error() string { return e.Msg }
 
 func refused(msg string) error { return &RefusedError{Msg: msg} }
 
+// archivedRefusal refuses a change to an archived item.
+func archivedRefusal(ref string) error {
+	return refused(ref + " is archived: a Lead restores it before it can be changed")
+}
+
 // ConflictError is a change made against a version that is no longer the
 // current one. It says who changed it since and what they changed.
 type ConflictError struct{ Msg string }
@@ -110,35 +123,10 @@ func (e *ConflictError) Error() string { return e.Msg }
 type NotFoundError struct{ Ref string }
 
 func (e *NotFoundError) Error() string {
-	return "no epic or work item " + quoted(e.Ref) + " in a project you are on the team of"
+	return "no epic or work item " + workref.Quoted(e.Ref) + " in a project you are on the team of"
 }
 
 func (*NotFoundError) Unwrap() error { return ErrNotFound }
-
-// quoted is a reference as an answer repeats it: one that is not in a
-// reference's form is not repeated, as it may be anything.
-func quoted(ref string) string {
-	if refForm(ref) {
-		return `"` + ref + `"`
-	}
-	return "(not a reference)"
-}
-
-// maxRefLen is the longest text read as a reference or a page id.
-const maxRefLen = 80
-
-// refForm reports whether s looks like a reference or a page id.
-func refForm(s string) bool {
-	if s == "" || len(s) > maxRefLen {
-		return false
-	}
-	return strings.IndexFunc(s, func(r rune) bool { return !refRune(r) }) < 0
-}
-
-// refRune reports whether r may be in a reference or a page id.
-func refRune(r rune) bool {
-	return r == '-' || r == '_' || ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z') || ('0' <= r && r <= '9')
-}
 
 // AmbiguousError is a reference that fits several items the reader opens, as
 // two projects may share a key: it lists them.
@@ -161,7 +149,7 @@ func (e *AmbiguousError) Error() string {
 	for _, m := range e.Matches {
 		parts = append(parts, m.Title+" in "+m.ProjectName+" (id "+m.ID+")")
 	}
-	return quoted(e.Ref) + " is in more than one of your projects: " + strings.Join(parts, "; ") + ". Name it by its id, or with project"
+	return workref.Quoted(e.Ref) + " is in more than one of your projects: " + strings.Join(parts, "; ") + ". Name it by its id, or with project"
 }
 
 // Epic is an epic as its reader sees it.
@@ -215,7 +203,6 @@ type Counts struct {
 	ClosedLately int `json:"closed_lately"`
 	Late         int `json:"late"`
 	Blocked      int `json:"blocked"`
-	Doing        int `json:"doing"`
 }
 
 // Ref names another item briefly.
@@ -224,6 +211,8 @@ type Ref struct {
 	Reference string `json:"reference"`
 	Title     string `json:"title"`
 	Due       string `json:"due,omitempty"`
+	// Archived marks an item in the archive.
+	Archived bool `json:"archived,omitempty"`
 }
 
 // Item is a work item as its reader sees it.
@@ -242,7 +231,7 @@ type Item struct {
 	// Version rises with every change; a change sent with an older one is
 	// refused.
 	Version int    `json:"version"`
-	State   string `json:"state" example:"doing"`
+	State   string `json:"state" example:"todo"`
 	// Rank is where the item stands in its board column, lowest first.
 	Rank float64 `json:"rank"`
 	// BlockedReason is the line a Blocked item gives, and BlockedBy the work
@@ -255,12 +244,16 @@ type Item struct {
 	AssigneeOffTeam bool   `json:"assignee_off_team,omitempty"`
 	Due             string `json:"due,omitempty" example:"2026-12-19"`
 	// Late is an item past its due date and not closed.
-	Late      bool      `json:"late"`
-	StateAt   time.Time `json:"state_at"`
-	CreatedBy string    `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	PortalURL string    `json:"portal_url,omitempty"`
+	Late    bool      `json:"late"`
+	StateAt time.Time `json:"state_at"`
+	// ArchivedAt and ArchivedBy are when the item was archived and by whom;
+	// both are left out of an item that is not. It keeps its state.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+	ArchivedBy string     `json:"archived_by,omitempty" example:"dana@example.com"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	PortalURL  string     `json:"portal_url,omitempty"`
 	// History is each change of state, assignee, due date and epic, oldest
 	// first, read with one item and never in a list: what its discussion
 	// shows between the replies.
@@ -317,84 +310,4 @@ func parseDue(raw string) (string, error) {
 		return t.UTC().Format(dateForm), nil
 	}
 	return "", refused("a due date is written as YYYY-MM-DD")
-}
-
-// Reference is a project's key and a number, as in WEB-42.
-func Reference(key string, n int) string {
-	if key == "" {
-		key = "WORK"
-	}
-	return key + "-" + strconv.Itoa(n)
-}
-
-// splitRef reads WEB-42 as the key and the number; ok is false for anything
-// else.
-func splitRef(ref string) (key string, n int, ok bool) {
-	ref = strings.TrimSpace(ref)
-	i := strings.LastIndexByte(ref, '-')
-	if i <= 0 || i == len(ref)-1 {
-		return "", 0, false
-	}
-	for _, r := range ref[i+1:] {
-		if r < '0' || r > '9' {
-			return "", 0, false
-		}
-		n = n*decimal + int(r-'0')
-		if n > maxNumber {
-			return "", 0, false
-		}
-	}
-	return strings.ToUpper(ref[:i]), n, true
-}
-
-// decimal is the base a reference's number is written in.
-const decimal = 10
-
-// MaxKeyLen is the longest project key.
-const MaxKeyLen = 10
-
-// ValidKey reports whether k is a project key: 1 to 10 capital letters and
-// digits, starting with a letter.
-func ValidKey(k string) bool {
-	if k == "" || len(k) > MaxKeyLen || k[0] < 'A' || k[0] > 'Z' {
-		return false
-	}
-	return strings.IndexFunc(k, notKeyRune) < 0
-}
-
-// notKeyRune reports whether r is neither a capital letter nor a digit.
-func notKeyRune(r rune) bool {
-	return (r < 'A' || r > 'Z') && (r < '0' || r > '9')
-}
-
-const (
-	// suggestedFromOne is how many letters of a one-word name a suggested
-	// key takes, and suggestedWords how many words' first letters a longer
-	// name's does.
-	suggestedFromOne = 3
-	suggestedWords   = 4
-	// maxNumber is the largest number a reference is read with.
-	maxNumber = 1 << 30
-)
-
-// SuggestKey is the key suggested from a project's name, as migration 000335
-// writes it: the first letters of its first four words, or the first three
-// letters of a one-word name.
-func SuggestKey(name string) string {
-	words := strings.FieldsFunc(strings.ToUpper(name), notKeyRune)
-	switch {
-	case len(words) == 0:
-		return "WORK"
-	case len(words) == 1:
-		w := words[0]
-		if len(w) > suggestedFromOne {
-			w = w[:suggestedFromOne]
-		}
-		return w
-	}
-	initials := make([]byte, 0, suggestedWords)
-	for i := 0; i < len(words) && i < suggestedWords; i++ {
-		initials = append(initials, words[i][0])
-	}
-	return string(initials)
 }

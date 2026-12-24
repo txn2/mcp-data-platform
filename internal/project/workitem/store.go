@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
-	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/workpage"
 )
 
 // change runs fn in one transaction, with the project events it returns
@@ -49,104 +49,14 @@ func next(ctx context.Context, tx *sql.Tx, projectID string, count int) (int, er
 	return n, nil
 }
 
-// page is a new epic's or work item's page.
-type page struct {
-	id, project, title, body, epic string
-	number                         int
-}
-
-// pages is new pages of one kind, by one person.
-type pages struct {
-	kind, by  string
-	perpetual bool
-	list      []page
-}
-
-// insert writes the pages, their first versions, their places in project_work
-// and the built-in group they carry: a statement each, however many pages.
-func insert(ctx context.Context, tx *sql.Tx, p pages) error {
-	n := len(p.list)
-	ids, projects, titles, bodies := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
-	epics, versions, numbers := make([]string, n), make([]string, n), make([]int64, n)
-	for i, x := range p.list {
-		ids[i], projects[i], titles[i], bodies[i], epics[i], numbers[i] = x.id, x.project, x.title, x.body, x.epic, int64(x.number)
-		versions[i] = "kpv_" + uuid.NewString()
+// retext saves a page's new title, text or both; one deleted meanwhile is not
+// found.
+func retext(ctx context.Context, tx *sql.Tx, w workpage.Edit, newTitle, newBody *string) error {
+	err := workpage.Retext(ctx, tx, w, newTitle, newBody)
+	if errors.Is(err, workpage.ErrNoPage) {
+		return &NotFoundError{Ref: w.Page}
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO portal_knowledge_pages (id, title, summary, body, created_by, created_email, updated_by, current_version, project_id, work_kind)
-		SELECT n.id, n.title, '', n.body, $5, $5, $5, 1, n.project, $6
-		  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS n(id, title, body, project)`,
-		pq.Array(ids), pq.Array(titles), pq.Array(bodies), pq.Array(projects), p.by, p.kind); err != nil {
-		return fmt.Errorf("write work page: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO portal_knowledge_page_versions (id, page_id, version, title, summary, body, tags, created_by, change_summary, by_agent)
-		SELECT n.id, n.page, 1, n.title, '', n.body, '[]'::jsonb, $5, 'Created', $6
-		  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS n(id, page, title, body)`,
-		pq.Array(versions), pq.Array(ids), pq.Array(titles), pq.Array(bodies), p.by, producedby.ByAgent(ctx)); err != nil {
-		return fmt.Errorf("write work version: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO project_work (page_id, project_id, kind, number, epic_id, perpetual, created_by, rank)
-		SELECT n.id, n.project, $5, n.number, NULLIF(n.epic, ''), $6, $7,
-		       COALESCE(m.top, 0) + ROW_NUMBER() OVER (PARTITION BY n.project ORDER BY n.number)
-		  FROM unnest($1::text[], $2::text[], $3::int[], $4::text[]) AS n(id, project, number, epic)
-		  LEFT JOIN (SELECT project_id, MAX(rank) AS top FROM project_work WHERE project_id = ANY($2) GROUP BY project_id) m
-		    ON m.project_id = n.project`,
-		pq.Array(ids), pq.Array(projects), pq.Array(numbers), pq.Array(epics), p.kind, p.perpetual, p.by); err != nil {
-		return fmt.Errorf("place work: %w", err)
-	}
-	group := groupItem
-	if p.kind == KindEpic {
-		group = groupEpic
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO item_attribute_groups (item_kind, item_id, group_id, added_by)
-		SELECT 'knowledge_page', id, $2, $3 FROM unnest($1::text[]) AS id
-		ON CONFLICT DO NOTHING`, pq.Array(ids), group, p.by); err != nil {
-		return fmt.Errorf("add work group: %w", err)
-	}
-	return nil
-}
-
-// pageWrite is the page a write changes and who changes it.
-type pageWrite struct{ page, by string }
-
-// pageText is one version of a page's text and what changed it.
-type pageText struct{ title, body, summary string }
-
-// version records version n of a page's text.
-func version(ctx context.Context, tx *sql.Tx, w pageWrite, n int, t pageText) error {
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO portal_knowledge_page_versions (id, page_id, version, title, summary, body, tags, created_by, change_summary, by_agent)
-		VALUES ($1, $2, $3, $4, '', $5, '[]'::jsonb, $6, $7, $8)`,
-		"kpv_"+uuid.NewString(), w.page, n, t.title, t.body, w.by, t.summary, producedby.ByAgent(ctx)); err != nil {
-		return fmt.Errorf("write work version: %w", err)
-	}
-	return nil
-}
-
-// retext saves a page's new title, text or both as its next page version;
-// nil keeps what the row holds, so a change naming only the title never puts
-// back text read before another change saved it. The item's own version,
-// which bump checks, guards it.
-func retext(ctx context.Context, tx *sql.Tx, w pageWrite, newTitle, newBody *string) error {
-	var (
-		n           int
-		title, body string
-	)
-	err := tx.QueryRowContext(ctx, `
-		UPDATE portal_knowledge_pages SET title = COALESCE($2, title), body = COALESCE($3, body),
-		       current_version = current_version + 1, updated_by = $4, updated_at = NOW()
-		 WHERE id = $1 AND deleted_at IS NULL
-		RETURNING current_version, title, body`, w.page, newTitle, newBody, w.by).Scan(&n, &title, &body)
-	if errors.Is(err, sql.ErrNoRows) {
-		return &NotFoundError{Ref: w.page}
-	}
-	if err != nil {
-		return fmt.Errorf("save work text: %w", err)
-	}
-	return version(ctx, tx, w, n, pageText{title: title, body: body, summary: "Edited"})
+	return err
 }
 
 // lockEpic locks an epic's row until the transaction ends. A change that adds
@@ -209,12 +119,13 @@ type lastChange struct{ by, action, to string }
 
 // bump raises a page's version for a change, recording it as the last one. A
 // base other than 0 that is no longer the version refuses the change, saying
-// who changed it since and what they changed.
+// who changed it since and what they changed; so does an item archived since
+// it was read.
 func bump(ctx context.Context, tx *sql.Tx, pageID string, base int, c lastChange) error {
 	var n int
 	err := tx.QueryRowContext(ctx, `
 		UPDATE project_work SET version = version + 1, changed_by = $3, changed_action = $4, changed_to = $5
-		 WHERE page_id = $1 AND ($2 = 0 OR version = $2)
+		 WHERE page_id = $1 AND archived_at IS NULL AND ($2 = 0 OR version = $2)
 		RETURNING version`, pageID, base, c.by, c.action, c.to).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return stale(ctx, tx, pageID)
@@ -228,13 +139,18 @@ func bump(ctx context.Context, tx *sql.Tx, pageID string, base int, c lastChange
 // stale is the refusal of a change made against an older version.
 func stale(ctx context.Context, tx *sql.Tx, pageID string) error {
 	var c lastChange
-	err := tx.QueryRowContext(ctx, `SELECT changed_by, changed_action, changed_to FROM project_work WHERE page_id = $1`, pageID).
-		Scan(&c.by, &c.action, &c.to)
+	var archived bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT changed_by, changed_action, changed_to, archived_at IS NOT NULL FROM project_work WHERE page_id = $1`, pageID).
+		Scan(&c.by, &c.action, &c.to, &archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &NotFoundError{Ref: pageID}
 	}
 	if err != nil {
 		return fmt.Errorf("read work version: %w", err)
+	}
+	if archived {
+		return archivedRefusal("The work item")
 	}
 	who := c.by
 	if who == "" {
@@ -262,6 +178,8 @@ func changedWords(action, to string) string {
 		return "moved it in its column"
 	case changedText:
 		return "edited it"
+	case projectevent.WorkRestored:
+		return "restored it from the archive"
 	}
 	return "changed it"
 }
@@ -273,10 +191,14 @@ func personWords(set, cleared, to string) string {
 	return set + to
 }
 
-// stateWords is a state or an epic's status as the board names it.
+// stateWords is a state or an epic's status as the board names it. History
+// written before v1.197 may name Doing.
 func stateWords(s string) string {
-	if s == "" {
+	switch s {
+	case "":
 		return "none"
+	case StateTodo:
+		return "To Do"
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
 }
@@ -299,10 +221,10 @@ func lastOf(by string, events []projectevent.Event, ranked, edited bool) (lastCh
 // already held keeps when it was set, which is what "closed lately" reads.
 // None is searchable as an attribute: search_text stays empty, so the
 // attribute search never answers with a work item.
-func setValue(ctx context.Context, tx *sql.Tx, w pageWrite, attr, text string) error {
+func setValue(ctx context.Context, tx *sql.Tx, w workpage.Edit, attr, text string) error {
 	if text == "" {
 		if _, err := tx.ExecContext(ctx, `
-			DELETE FROM item_attribute_values WHERE item_kind = 'knowledge_page' AND item_id = $1 AND attribute_id = $2`, w.page, attr); err != nil {
+			DELETE FROM item_attribute_values WHERE item_kind = 'knowledge_page' AND item_id = $1 AND attribute_id = $2`, w.Page, attr); err != nil {
 			return fmt.Errorf("clear work value: %w", err)
 		}
 		return nil
@@ -313,7 +235,7 @@ func setValue(ctx context.Context, tx *sql.Tx, w pageWrite, attr, text string) e
 		ON CONFLICT (item_kind, item_id, attribute_id, position) DO UPDATE
 		   SET text_value = EXCLUDED.text_value, match_text = EXCLUDED.match_text, set_by = EXCLUDED.set_by, set_at = NOW()
 		 WHERE item_attribute_values.text_value IS DISTINCT FROM EXCLUDED.text_value`,
-		"atv_"+uuid.NewString(), w.page, attr, text, matchOf(attr, text), w.by); err != nil {
+		"atv_"+uuid.NewString(), w.Page, attr, text, matchOf(attr, text), w.By); err != nil {
 		return fmt.Errorf("write work value: %w", err)
 	}
 	return nil
@@ -377,7 +299,7 @@ func (v values) held(pageID string) []held {
 }
 
 // write sets every value of v that differs from was.
-func (v values) write(ctx context.Context, tx *sql.Tx, pw pageWrite, was values) error {
+func (v values) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was values) error {
 	for _, w := range []struct{ attr, now, then string }{
 		{attrState, optionPrefixWork + v.state, optionPrefixWork + was.state},
 		{attrAssignee, v.assignee, was.assignee},
@@ -428,7 +350,7 @@ type epicValues struct {
 }
 
 // write sets every value of v that differs from was, or every one when fresh.
-func (v epicValues) write(ctx context.Context, tx *sql.Tx, pw pageWrite, was epicValues, fresh bool) error {
+func (v epicValues) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was epicValues, fresh bool) error {
 	for _, w := range []struct{ attr, now, then string }{
 		{attrEpicStatus, optionPrefixEpic + v.status, optionPrefixEpic + was.status},
 		{attrEpicOwner, v.owner, was.owner},

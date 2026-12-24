@@ -11,6 +11,8 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/workpage"
+	"github.com/txn2/mcp-data-platform/internal/project/workref"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
@@ -162,7 +164,7 @@ func (s *Service) checkValues(ctx context.Context, r *reader, at itemAt, v *valu
 	projectID, self := at.project, at.id
 	v.state = strings.ToLower(strings.TrimSpace(v.state))
 	if !validState(v.state) {
-		return refused("a state is one of " + strings.Join(States, ", "))
+		return stateRefusal()
 	}
 	if err := s.blocked(ctx, r, projectID, self, v); err != nil {
 		return err
@@ -247,7 +249,7 @@ func (w *Writer) UpdateItem(ctx context.Context, ref, in string, c ItemChange) (
 		return nil, err
 	}
 	if f.kind != KindItem {
-		return nil, refused(quoted(ref) + " is an epic; change it with epic_update")
+		return nil, refused(workref.Quoted(ref) + " is an epic; change it with epic_update")
 	}
 	cur, err := s.item(ctx, r, f.id, true)
 	if err != nil {
@@ -255,6 +257,9 @@ func (w *Writer) UpdateItem(ctx context.Context, ref, in string, c ItemChange) (
 	}
 	if !r.writes(cur.Project) {
 		return nil, viewerRefusal(cur.ProjectName)
+	}
+	if cur.ArchivedAt != nil {
+		return nil, archivedRefusal(cur.Reference)
 	}
 	return s.applyItem(ctx, r, cur, c)
 }
@@ -325,11 +330,11 @@ func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemS
 			return nil, err
 		}
 		if c.textChange() {
-			if err := retext(ctx, tx, pageWrite{page: cur.ID, by: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
+			if err := retext(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
 				return nil, err
 			}
 		}
-		if err := e.v.write(ctx, tx, pageWrite{page: cur.ID, by: e.by}, e.was); err != nil {
+		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was); err != nil {
 			return nil, err
 		}
 		return events, e.place(ctx, tx, cur)
@@ -371,7 +376,7 @@ func (s *Service) moveTo(ctx context.Context, r *reader, cur *Item, to *string) 
 		return "", err
 	}
 	if f.kind != KindEpic {
-		return "", refused(quoted(*to) + " is a work item; name an epic")
+		return "", refused(workref.Quoted(*to) + " is a work item; name an epic")
 	}
 	if f.project != cur.Project {
 		return "", refused("a work item moves only between epics of its own project")
@@ -423,6 +428,9 @@ func (s *Service) beside(ctx context.Context, r *reader, cur *Item, ref string, 
 	if err != nil {
 		return nil, err
 	}
+	if x.ArchivedAt != nil {
+		return nil, refused(x.Reference + " is archived; place it beside an item on the board")
+	}
 	near, op, step := "MAX", "<", -rankStep
 	if !before {
 		near, op, step = "MIN", ">", rankStep
@@ -460,7 +468,7 @@ type Changed struct {
 // ones asked for.
 type newItem struct {
 	at int
-	page
+	workpage.Page
 	values values
 }
 
@@ -518,7 +526,7 @@ func (w *Writer) check(ctx context.Context, in ItemInput) (*newItem, error) {
 	if err := w.s.checkValues(ctx, w.r, itemAt{project: epic.Project}, &v, values{}); err != nil {
 		return nil, err
 	}
-	return &newItem{id: w.s.newID(), project: epic.Project, title: title, body: text, epic: epic.ID, values: v}, nil
+	return &newItem{ID: w.s.newID(), Project: epic.Project, Title: title, Body: text, Epic: epic.ID, values: v}, nil
 }
 
 // placeFor is the epic a new item goes in, read once for the entries that
@@ -560,24 +568,31 @@ func (w *Writer) add(ctx context.Context, ready []newItem, out []Changed) {
 func (w *Writer) read(ctx context.Context, written []newItem, out []Changed) {
 	ids := make([]string, len(written))
 	for i, n := range written {
-		ids[i] = n.id
+		ids[i] = n.ID
 	}
+	byID, err := w.ByID(ctx, ids)
+	for _, n := range written {
+		it, ok := byID[n.ID]
+		switch {
+		case err != nil:
+			out[n.at].Err = err
+		case !ok:
+			out[n.at].Err = &NotFoundError{Ref: n.ID}
+		default:
+			out[n.at].Item = it
+		}
+	}
+}
+
+// ByID is the work items with ids as they stand now, by id. One the caller does
+// not open is left out.
+func (w *Writer) ByID(ctx context.Context, ids []string) (map[string]*Item, error) {
 	list, err := w.s.items(ctx, w.r, ItemFilter{IDs: ids, Body: true})
 	byID := make(map[string]*Item, len(list))
 	for i := range list {
 		byID[list[i].ID] = &list[i]
 	}
-	for _, n := range written {
-		it, ok := byID[n.id]
-		switch {
-		case err != nil:
-			out[n.at].Err = err
-		case !ok:
-			out[n.at].Err = &NotFoundError{Ref: n.id}
-		default:
-			out[n.at].Item = it
-		}
-	}
+	return byID, err
 }
 
 // addItems writes new work items, their values and their history. Epics are
@@ -587,8 +602,8 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		epics, perProject := map[string]bool{}, map[string]int{}
 		for _, n := range list {
-			epics[n.epic] = true
-			perProject[n.project]++
+			epics[n.Epic] = true
+			perProject[n.Project]++
 		}
 		for _, id := range slices.Sorted(maps.Keys(epics)) {
 			if err := takesWork(ctx, tx, id); err != nil {
@@ -599,17 +614,17 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 		if err != nil {
 			return nil, err
 		}
-		added := pages{kind: KindItem, by: by, list: make([]page, len(list))}
+		added := workpage.Pages{Kind: KindItem, Group: groupItem, By: by, List: make([]workpage.Page, len(list))}
 		start := []held{}
 		events := []projectevent.Event{}
 		for i, n := range list {
-			n.number = number[n.project]
-			number[n.project]++
-			added.list[i] = n.page
-			start = append(start, n.values.held(n.id)...)
+			n.Number = number[n.Project]
+			number[n.Project]++
+			added.List[i] = n.Page
+			start = append(start, n.values.held(n.ID)...)
 			events = append(events, n.created(by)...)
 		}
-		if err := insert(ctx, tx, added); err != nil {
+		if err := workpage.Insert(ctx, tx, added); err != nil {
 			return nil, err
 		}
 		return events, setValues(ctx, tx, by, start)
@@ -633,7 +648,7 @@ func numbers(ctx context.Context, tx *sql.Tx, perProject map[string]int) (map[st
 // created is the history of a new item: its state, and its assignee and due
 // date when it has them.
 func (n *newItem) created(by string) []projectevent.Event {
-	base := projectevent.Event{Project: n.project, Actor: by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: n.id}
+	base := projectevent.Event{Project: n.Project, Actor: by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: n.ID}
 	out := []projectevent.Event{}
 	for _, c := range []struct{ action, to string }{
 		{projectevent.WorkCreated, n.values.state},

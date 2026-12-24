@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, Layers } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, Layers } from "lucide-react";
 import { ApiError } from "@/api/portal/client";
 import type { ProjectView } from "@/api/portal/hooks/projects";
-import { useBoard, useChangeWork, useWork, WORK_STATES, type Epic, type WorkChange, type WorkItem, type WorkPatch, type WorkState } from "@/api/portal/hooks/work";
+import { useArchiveItems, useBoard, useChangeWork, useWork, WORK_STATES, type Board, type Epic, type WorkChange, type WorkItem, type WorkPatch, type WorkState } from "@/api/portal/hooks/work";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -32,11 +32,12 @@ export function WorkPage({ view, reference, onNavigate }: { view: ProjectView; r
     return <NotFound what="Work item not found" />;
   }
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  const archived = !!data.work_item?.archived_at;
   return (
     <div className="space-y-4">
-      <button type="button" className="inline-flex items-center gap-1 text-sm text-primary hover:underline" onClick={() => onNavigate(board)}>
+      <button type="button" className="inline-flex items-center gap-1 text-sm text-primary hover:underline" onClick={() => onNavigate(archived ? `${board}?view=archive` : board)}>
         <ArrowLeft className="size-3.5" aria-hidden="true" />
-        Open on the board
+        {archived ? "Open the archive" : "Open on the board"}
       </button>
       {data.work_item && <ItemPage item={data.work_item} view={view} onNavigate={onNavigate} />}
       {data.epic && <EpicPage epic={data.epic} view={view} onNavigate={onNavigate} />}
@@ -79,29 +80,40 @@ function useSetter(project: string, id: string, version: number, fallback: strin
   return { set, failure, refused, dismiss: () => setFailure(null) };
 }
 
+/** rightsOn is what the reader does with an item of a board: an archived one is only read until it is restored (#3575). */
+function rightsOn(board: Board | undefined, item: WorkItem) {
+  return {
+    epics: board?.epics ?? [],
+    items: board?.items ?? [],
+    canWrite: !!board?.can_write && !item.archived_at,
+    canArchive: !!board?.can_archive,
+    viewer: board?.can_write === false,
+  };
+}
+
 function ItemPage({ item, view, onNavigate }: { item: WorkItem; view: ProjectView; onNavigate: Nav }) {
   const { data: board } = useBoard(view.id);
-  const canWrite = !!board?.can_write;
-  const epics = board?.epics ?? [];
-  const moves = useMoves({ all: board?.items ?? [] });
+  const { epics, items, canWrite, canArchive, viewer } = rightsOn(board, item);
+  const moves = useMoves({ all: items });
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0 space-y-4">
         <p className="text-sm text-muted-foreground">
           {item.project_name} / {item.epic_title}
         </p>
+        <ArchivedBanner item={item} project={view.id} canRestore={canArchive} />
         <TextBlock reference={item.reference} title={item.title} text={item.text ?? ""} version={item.version} canWrite={canWrite} project={view.id} id={item.id} onNavigate={onNavigate} />
         <History changes={item.history ?? []} epics={epics} />
-        <FeedbackButton target={{ type: "knowledge_page", id: item.id }} canModerate={canWrite} />
+        <Discussion item={item} canModerate={canWrite} />
       </div>
-      <ItemProperties item={item} view={view} epics={epics} canWrite={canWrite} read={!!board} moves={moves} />
+      <ItemProperties item={item} view={view} epics={epics} canWrite={canWrite} viewer={viewer} moves={moves} />
       {moves.dialog}
       <RefusalToast refusal={moves.refusal} onDismiss={moves.dismiss} onReload={moves.dismiss} />
     </div>
   );
 }
 
-function ItemProperties({ item, view, epics, canWrite, read, moves }: { item: WorkItem; view: ProjectView; epics: Epic[]; canWrite: boolean; read: boolean; moves: Moves }) {
+function ItemProperties({ item, view, epics, canWrite, viewer, moves }: { item: WorkItem; view: ProjectView; epics: Epic[]; canWrite: boolean; viewer: boolean; moves: Moves }) {
   const { set, failure } = useSetter(view.id, item.id, item.version, "The work item was not changed");
   return (
     <aside aria-label="Properties" className="space-y-3 rounded-md border p-3 text-sm">
@@ -116,8 +128,37 @@ function ItemProperties({ item, view, epics, canWrite, read, moves }: { item: Wo
         {formatDate(item.created_at)} by {person(item.created_by)}
       </Field>
       <Failure text={failure} />
-      {read && !canWrite && <p className="text-xs text-muted-foreground">You are a viewer on this project. You can read it and join the discussion.</p>}
+      {viewer && !item.archived_at && <p className="text-xs text-muted-foreground">You are a viewer on this project. You can read it and join the discussion.</p>}
     </aside>
+  );
+}
+
+/** Discussion is an item's threads, only read while it is archived. */
+function Discussion({ item, canModerate }: { item: WorkItem; canModerate: boolean }) {
+  return <FeedbackButton target={{ type: "knowledge_page", id: item.id }} canModerate={canModerate} readOnly={item.archived_at ? "This work item is archived. It can be discussed again once it is restored." : undefined} />;
+}
+
+/** ArchivedBanner marks an archived item with who archived it and when, and restores it for a Lead. */
+function ArchivedBanner({ item, project, canRestore }: { item: WorkItem; project: string; canRestore: boolean }) {
+  const restore = useArchiveItems(project, "restore");
+  const failure = restore.error ? errorText(restore.error, "The work item was not restored.") : (restore.data?.refused[0]?.reason ?? null);
+  if (!item.archived_at) return null;
+  return (
+    <section aria-label="Archived" className="space-y-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Archive className="size-4 flex-none text-muted-foreground" aria-hidden="true" />
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">Archived</span> by {person(item.archived_by)} on {formatDate(item.archived_at)}. {canRestore ? "Restore it to change it or join its discussion." : "It can be read, not changed. A Lead can restore it."}
+        </p>
+        {canRestore && (
+          <Button size="sm" variant="outline" disabled={restore.isPending} onClick={() => restore.mutate([item.reference])}>
+            <ArchiveRestore aria-hidden="true" />
+            {restore.isPending ? "Restoring…" : "Restore"}
+          </Button>
+        )}
+      </div>
+      <Failure text={failure} />
+    </section>
   );
 }
 
@@ -126,7 +167,7 @@ function stateNote(item: WorkItem): string {
   if (item.state === "closed") return item.outcome ? (OUTCOME_LABEL[item.outcome] ?? "") : "";
   if (item.state !== "blocked") return "";
   if (item.blocked_reason) return item.blocked_reason;
-  return item.blocked_by ? `Blocked by ${item.blocked_by.reference} ${item.blocked_by.title}` : "";
+  return item.blocked_by ? `Blocked by ${item.blocked_by.reference} ${item.blocked_by.title}${item.blocked_by.archived ? " (Archived)" : ""}` : "";
 }
 
 function StateField({ item, shown, canWrite, onMove }: { item: WorkItem; shown: WorkState; canWrite: boolean; onMove: (s: WorkState) => void }) {
@@ -383,7 +424,7 @@ function EpicItems({ epic, items, onOpen }: { epic: Epic; items: WorkItem[]; onO
           {r.reference} is due {dueText(r.due)}, after the epic
         </p>
       ))}
-      {items.length === 0 && <p className="text-sm text-muted-foreground">No work items in this epic yet.</p>}
+      {items.length === 0 && <p className="text-sm text-muted-foreground">No work items on the board in this epic.</p>}
       <ul className="divide-y rounded-md border">
         {items.map((it) => (
           <li key={it.id} className="flex items-center gap-2 px-3 py-2 text-sm">

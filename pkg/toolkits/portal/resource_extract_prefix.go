@@ -55,7 +55,7 @@ func (t *Toolkit) handleExtractPrefix(ctx context.Context, input manageResourceI
 		return t.prefixExtractor.MeasurePrefix(ctx, req)
 	}, func(ctx context.Context, x extractanswer.Call) *mcp.CallToolResult {
 		out, err := t.prefixExtractor.ExtractPrefix(ctx, req, claims)
-		return extractanswer.PrefixAnswer(x, out, err)
+		return extractanswer.PrefixAnswer(ctx, x, out, err)
 	}), nil, nil
 }
 

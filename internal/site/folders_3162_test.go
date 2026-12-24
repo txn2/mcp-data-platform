@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 )
 
 // TestFoldersOf_AnEnvironmentsOwnFolderKeepsItsContent is #3162: an
@@ -12,20 +14,20 @@ import (
 func TestFoldersOf_AnEnvironmentsOwnFolderKeepsItsContent(t *testing.T) {
 	st := &Site{
 		Media: []Mount{
-			{Prefix: "/content/", Scope: scopeGlobal, Folder: "news/live", Content: true},
-			{Prefix: "/media/", Scope: scopeGlobal, Folder: "images"},
+			{Prefix: "/content/", Scope: libscope.Global, Folder: "news/live", Content: true},
+			{Prefix: "/media/", Scope: libscope.Global, Folder: "images"},
 		},
 		Environments: []Environment{
-			{Name: "dev", Media: []Mount{{Prefix: "/content/", Scope: scopePersona, ScopeID: "press", Folder: "news/raw"}}},
+			{Name: "dev", Media: []Mount{{Prefix: "/content/", Scope: libscope.Persona, ScopeID: "press", Folder: "news/raw"}}},
 			{Name: "prod"},
 		},
 	}
-	shared := EnvironmentFolder{Prefix: "/media/", Scope: scopeGlobal, Folder: "images"}
+	shared := EnvironmentFolder{Prefix: "/media/", Scope: libscope.Global, Folder: "images"}
 	assert.Equal(t, []EnvironmentFolder{
-		{Prefix: "/content/", Scope: scopePersona, ScopeID: "press", Folder: "news/raw", Own: true}, shared,
+		{Prefix: "/content/", Scope: libscope.Persona, ScopeID: "press", Folder: "news/raw", Own: true}, shared,
 	}, st.FoldersOf("dev"))
 	assert.Equal(t, []EnvironmentFolder{
-		{Prefix: "/content/", Scope: scopeGlobal, Folder: "news/live", Content: true}, shared,
+		{Prefix: "/content/", Scope: libscope.Global, Folder: "news/live", Content: true}, shared,
 	}, st.FoldersOf("prod"))
 	assert.False(t, st.HasContent("dev"), "dev serves its records as files")
 	assert.True(t, st.HasContent("prod"))
@@ -36,19 +38,19 @@ func TestFoldersOf_AnEnvironmentsOwnFolderKeepsItsContent(t *testing.T) {
 func TestFolderChange_MountIsPagesOnlyWhenSaid(t *testing.T) {
 	yes, no := true, false
 	for content, want := range map[*bool]bool{nil: false, &no: false, &yes: true} {
-		got := FolderChange{Prefix: "/content/", Scope: scopeGlobal, Folder: "news", Content: content}.Mount()
-		assert.Equal(t, Mount{Prefix: "/content/", Scope: scopeGlobal, Folder: "news", Content: want}, got)
+		got := FolderChange{Prefix: "/content/", Scope: libscope.Global, Folder: "news", Content: content}.Mount()
+		assert.Equal(t, Mount{Prefix: "/content/", Scope: libscope.Global, Folder: "news", Content: want}, got)
 	}
 }
 
 func TestMount_Same(t *testing.T) {
-	m := Mount{Prefix: "/content/", Scope: scopeGlobal, Folder: "news", Content: true}
+	m := Mount{Prefix: "/content/", Scope: libscope.Global, Folder: "news", Content: true}
 	stamped := m
 	stamped.CreatedBy = "jane@example.com"
 	assert.True(t, m.Same(stamped), "who made it does not change what is served")
 	for name, change := range map[string]func(*Mount){
 		"prefix": func(o *Mount) { o.Prefix = "/other/" }, "folder": func(o *Mount) { o.Folder = "old" },
-		"library": func(o *Mount) { o.Scope, o.ScopeID = scopePersona, "press" }, "content": func(o *Mount) { o.Content = false },
+		"library": func(o *Mount) { o.Scope, o.ScopeID = libscope.Persona, "press" }, "content": func(o *Mount) { o.Content = false },
 	} {
 		o := m
 		change(&o)

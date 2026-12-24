@@ -61,7 +61,11 @@ func (s *Store) LiveCopies(ctx context.Context, connectionKind, path string, con
 // any), and $7 whether only the "kind/name" connections in $8 are searched.
 const searchDatasets = `
 SELECT e.reference, e.connection_kind, e.connection_name, e.path, e.name, e.dataset_type,
-       COALESCE(d.value #>> '{}', ''), COALESCE(t.value, '[]'::jsonb), COALESCE(m.value #>> '{}', '')
+       COALESCE(d.value #>> '{}', ''), COALESCE(t.value, '[]'::jsonb), COALESCE(m.value #>> '{}', ''),
+       COALESCE((SELECT string_agg(c.column_name || ': ' || regexp_replace(cd.value #>> '{}', '\s+', ' ', 'g'), E'\n' ORDER BY c.ordinal, c.column_name)
+                   FROM catalog_entities c
+                   JOIN catalog_aspects cd ON cd.entity_id = c.id AND cd.aspect = 'description'
+                  WHERE c.parent_id = e.id AND c.kind = 'column' AND c.removed_at IS NULL AND cd.value #>> '{}' <> ''), '')
 FROM catalog_entities e
 LEFT JOIN catalog_aspects d ON d.entity_id = e.id AND d.aspect = 'description'
 LEFT JOIN catalog_aspects t ON t.entity_id = e.id AND t.aspect = 'tags'
@@ -116,7 +120,7 @@ func (s *Store) SearchDatasets(ctx context.Context, q catalog.DatasetQuery) ([]c
 		var typ string
 		var tagsJSON []byte
 		if err := rows.Scan(&d.Reference, &d.ConnectionKind, &d.Connection, &d.Path, &d.Name, &typ,
-			&d.Description, &tagsJSON, &d.Domain); err != nil {
+			&d.Description, &tagsJSON, &d.Domain, &d.ColumnText); err != nil {
 			return nil, fmt.Errorf("scanning dataset: %w", err)
 		}
 		d.Type = catalog.DatasetType(typ)

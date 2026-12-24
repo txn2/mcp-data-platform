@@ -338,7 +338,7 @@ func TestRegister_UnsignedParquetRefusals(t *testing.T) {
 		return err
 	}
 	h, _ := unsignedHarness(t, body)
-	h.reg.deps.MaxConvertBytes = 10
+	h.reg.deps.MaxConvertBytes = func(context.Context) int64 { return 10 }
 	assert.ErrorContains(t, register(h, downloadsKey), "store them as signed integers")
 
 	readOnly := parquetHarness(t, body)

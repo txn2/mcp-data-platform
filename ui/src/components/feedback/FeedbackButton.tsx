@@ -20,6 +20,9 @@ interface Props {
   // compact is the icon form a phone's one-row toolbar takes (#2601): the
   // speech bubble with the open-thread count on it.
   compact?: boolean;
+  // readOnly is why the discussion can be read but not joined, shown where the
+  // reply box would be: an archived work item (#3575).
+  readOnly?: string;
 }
 
 // FeedbackButton is the single drop-in entry point a viewer mounts in its
@@ -36,7 +39,7 @@ export function FeedbackButton(props: Props) {
   return feedback ? <FeedbackToggle {...props} /> : null;
 }
 
-function FeedbackToggle({ target, canModerate = false, compact = false }: Props) {
+function FeedbackToggle({ target, canModerate = false, compact = false, readOnly }: Props) {
   // A notification's link names the thread it is about (#2906): the panel
   // opens on it, and opening it marks the reader's rows about it read.
   const [linked] = useState(threadInHash);
@@ -67,6 +70,7 @@ function FeedbackToggle({ target, canModerate = false, compact = false }: Props)
           <FeedbackPanel
             target={target}
             canModerate={canModerate}
+            readOnly={readOnly}
             onClose={() => setOpen(false)}
             sheet={slot ? sheet : null}
             initialThreadId={linked}

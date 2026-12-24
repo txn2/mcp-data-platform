@@ -145,7 +145,7 @@ func TestRoutes(t *testing.T) {
 	assert.Equal(t, []string{"ann@b.io"}, view.People)
 
 	saved, _ := json.Marshal(Settings{Recipients: notification.Routing{Personas: []string{"analyst"}, People: []string{"team@b.io"}}, AcknowledgeAuthor: true})
-	mock.ExpectExec("INSERT INTO platform_settings").WithArgs(SettingsSection, sqlmock.AnyArg(), "admin@b.io").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO platform_settings").WithArgs(SettingsSection, sqlmock.AnyArg(), "admin@b.io", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT value, updated_by, updated_at FROM platform_settings").WillReturnRows(
 		sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow(saved, "admin@b.io", time.Now()))
 	got = do(http.MethodPut, settingsPath, `{"recipients":{"personas":["analyst"],"people":["Team@B.io"],"channels":[]},"acknowledge_author":true}`)

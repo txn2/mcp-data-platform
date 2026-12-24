@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -44,11 +45,12 @@ type Lander struct {
 	// surfaces whose caller is a request. A caller that holds the identity
 	// itself uses Land.
 	claims func(ctx context.Context) resource.Claims
-	// maxBytes is the managed-resource library's own upload ceiling. It is the
+	// maxBytes is the managed-resource library's own upload limit, read for
+	// each landing so one an administrator saves applies at once. It is the
 	// destination's limit rather than the export's: a file this platform would
 	// refuse at the upload form is one it refuses here, at the same size, so
 	// the two doors into the library cannot disagree about what fits through.
-	maxBytes int64
+	maxBytes func(ctx context.Context) int64
 }
 
 // LanderDeps is what a lander is assembled from.
@@ -58,9 +60,9 @@ type LanderDeps struct {
 	// CallerClaims, which is what every request-driven surface uses; a test
 	// substitutes its own.
 	Claims func(ctx context.Context) resource.Claims
-	// MaxUploadBytes is resources.managed.max_upload_bytes; non-positive takes
-	// the library's default.
-	MaxUploadBytes int64
+	// MaxUploadBytes is the upload limit in force (#3572); nil takes the
+	// library's default.
+	MaxUploadBytes func(ctx context.Context) int64
 }
 
 // NewLander builds the lander, or nil when there is no writer to land through.
@@ -75,11 +77,11 @@ func NewLander(d LanderDeps) *Lander {
 	if claims == nil {
 		claims = CallerClaims
 	}
-	return &Lander{
-		w:        d.Writer,
-		claims:   claims,
-		maxBytes: resource.NormalizeMaxUploadBytes(d.MaxUploadBytes),
+	maxBytes := d.MaxUploadBytes
+	if maxBytes == nil {
+		maxBytes = func(context.Context) int64 { return resource.MaxUploadBytes }
 	}
+	return &Lander{w: d.Writer, claims: claims, maxBytes: maxBytes}
 }
 
 // CallerClaims derives the managed-resource identity of whoever a tool call
@@ -142,7 +144,7 @@ func (l *Lander) Land(
 		return nil, err
 	}
 	return l.landPlanned(ctx, plan, landInput{
-		dest: dest, content: content, contentType: contentType, claims: claims, ceiling: l.maxBytes,
+		dest: dest, content: content, contentType: contentType, claims: claims, ceiling: l.maxBytes(ctx),
 	})
 }
 
@@ -288,16 +290,24 @@ func (l *Lander) plan(ctx context.Context, dest toolkit.ResourceDestination, cla
 	if err != nil {
 		return landing{}, err
 	}
+	// A file the caller cannot open is not confirmed to them: where they cannot
+	// write either, the answer is the one an empty address gets (#3567).
+	hidden := existing == nil || !resource.CanAccessResource(claims, existing)
+	if hidden && !claims.CanWriteFolder(p.scope, p.scopeID, p.path) {
+		return landing{}, fmt.Errorf("you cannot write to %s: %w", FolderPhrase(claims, p.scope, p.scopeID, p.path), ErrRefused)
+	}
 	if existing == nil {
-		if !claims.CanWriteFolder(p.scope, p.scopeID, p.path) {
-			return landing{}, fmt.Errorf("you cannot write to %s: %w", FolderPhrase(claims, p.scope, p.scopeID, p.path), ErrRefused)
-		}
-		return p, nil
+		return p, libscope.CheckExists(ctx, string(p.scope), p.scopeID)
 	}
 	if dest.CreateOnly {
 		return landing{}, &ExistsError{Filename: p.filename, Folder: p.path}
 	}
-	if !resource.CanAccessResource(claims, existing) || !resource.CanModifyResource(claims, existing) {
+	return p.over(existing, hidden, claims)
+}
+
+// over is the landing as a new version of the file at its address.
+func (p landing) over(existing *resource.Resource, hidden bool, claims resource.Claims) (landing, error) {
+	if hidden || !resource.CanModifyResource(claims, existing) {
 		return landing{}, fmt.Errorf("there is already a file at %s that you cannot replace: %w", p.uri, ErrRefused)
 	}
 	p.existing = existing
@@ -412,7 +422,7 @@ func (c *ceilingReader) Read(p []byte) (int, error) {
 	c.n += int64(n)
 	if c.max > 0 && c.n > c.max {
 		c.exceeded = true
-		return n, fmt.Errorf("content is larger than %s: %w", resource.DescribeUploadLimit(c.max), ErrTooLarge)
+		return n, fmt.Errorf("reading the content: %w: %w", ErrTooLarge, &resource.UploadLimitError{Max: c.max})
 	}
 	return n, err //nolint:wrapcheck // transparent pass-through of the wrapped reader's error
 }
@@ -422,9 +432,7 @@ func (c *ceilingReader) Read(p []byte) (int, error) {
 // error text, because the storage layer wraps a read failure in its own.
 func (c *ceilingReader) refuseOr(err error) error {
 	if c.exceeded {
-		return fmt.Errorf("the response is larger than %s, the managed-resource upload ceiling "+
-			"(resources.managed.max_upload_bytes); nothing was written: %w",
-			resource.DescribeUploadLimit(c.max), ErrTooLarge)
+		return fmt.Errorf("nothing was written: %w: %w", &resource.UploadLimitError{Max: c.max}, ErrTooLarge)
 	}
 	return err
 }
