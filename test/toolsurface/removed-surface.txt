@@ -16,3 +16,6 @@
 #   v1.195.0 | tool-value manage_asset action=archive | action=delete
 #   v1.195.0 | route GET /api/v1/portal/old/{} | GET /api/v1/portal/new/{}
 #   v1.195.0 | config-key workflow.old_key | workflow.new_key
+v1.197.0 | tool-value manage_project state=doing | state=todo, where the upgrade moves the items in Doing (#3575)
+v1.197.0 | tool-value manage_project states[]=doing | states ["todo"] (#3575)
+v1.197.0 | tool-value manage_project work_items[].state=doing | state=todo (#3575)
