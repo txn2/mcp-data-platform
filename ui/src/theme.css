@@ -38,44 +38,58 @@
     color-scheme: dark;
   }
 
-  :root {
-    --background: 210 40% 96.5%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 94.5%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 94.5%;
-    /* 44%, not the stock 46.9%: secondary copy has to clear WCAG AA (4.5:1)
-       on the tinted page, where 46.9% lands at 4.39:1. At 44% it clears on
-       all three surfaces — 4.86:1 on the page, 5.27:1 on a card, 4.63:1 on a
-       muted fill. */
-    --muted-foreground: 215.4 16.3% 44%;
-    --accent: 210 40% 94.5%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    /* --destructive is the colour destructive TEXT is set in, because that is
-       what almost every use of it is: 100 places in this UI set text with it
-       against 2 that fill a shape. It is read against the surface it sits on,
-       so it clears WCAG AA (4.5:1) on all three -- 6.47:1 on a card, 6.17:1
-       on the page, 5.68:1 on a muted fill.
+  /* The Workbench look (#3265). Every value here is the approved one, and
+     src/theme.contrast.test.ts measures each text color on each surface it is
+     used on: 4.5:1 for text, 3:1 for the edge of a control.
 
-       It used to be the FILL value (0 84.2% 60.2%), which put every refusal
-       in the product at 3.76:1 here and 1.78:1 in dark mode, where the fill is
-       darker still. A fill moves TOWARD the surface as the theme darkens and
-       text moves AWAY from it, so one token could not do both jobs (#1780). */
-    --destructive: 0 72% 42%;
-    /* The fill a destructive button and a status dot are painted with, read
-       against --destructive-foreground rather than against the page. */
-    --destructive-fill: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 88%;
-    --input: 214 32% 88%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
+     --destructive is text on a surface and --destructive-fill is the fill of
+     a destructive button, whose own text is --destructive-foreground. */
+  :root {
+    --background: 210.0 20.0% 96.1%;
+    --foreground: 215.0 18.8% 12.5%;
+    --card: 0.0 0.0% 100.0%;
+    --card-foreground: 215.0 18.8% 12.5%;
+    --popover: 0.0 0.0% 100.0%;
+    --popover-foreground: 215.0 18.8% 12.5%;
+    --primary: 189.9 86.4% 28.8%;
+    --primary-foreground: 0.0 0.0% 100.0%;
+    --secondary: 210.0 22.2% 92.9%;
+    --secondary-foreground: 215.0 18.8% 12.5%;
+    --muted: 210.0 22.2% 92.9%;
+    --muted-foreground: 211.4 10.8% 38.2%;
+    --accent: 210.0 21.4% 94.5%;
+    --accent-foreground: 215.0 18.8% 12.5%;
+    --destructive: 3.2 71.3% 41.0%;
+    --destructive-fill: 3.2 71.3% 41.0%;
+    --destructive-foreground: 0.0 0.0% 100.0%;
+    --border: 212.7 16.4% 86.9%;
+    --input: 211.3 9.7% 53.5%;
+    --ring: 189.9 86.4% 28.8%;
+    /* Long text beside a name. */
+    --soft-foreground: 213.3 14.3% 24.7%;
+    /* Text that leads somewhere. */
+    --link: 188.0 87.6% 25.3%;
+    /* The fill of what is chosen. */
+    --selected: 189.5 48.7% 92.4%;
+    /* Status words and their signs. */
+    --ok: 152.5 67.6% 27.8%;
+    --warn: 39.0 100.0% 26.3%;
+    /* What a warning and an error stand on. */
+    --warn-surface: 41.8 89.2% 92.7%;
+    --error-surface: 6.3 82.6% 95.5%;
+    --radius: 6px;
+    /* Seven kinds of text and no others. A phone reads everything at 14px or
+       more, and a field at 16px so that iOS does not zoom in on focus. */
+    --size-title: 18px;
+    --size-section: 15px;
+    --size-text: 13px;
+    --size-small: 12px;
+    --size-code: 12px;
+    --size-field: 13px;
+    --size-figure: 24px;
+    /* The height of a button and of a field, 44px where a finger presses. */
+    --control-height: 32px;
+    --field-height: 36px;
     --sidebar-width: 16rem;
     --sidebar-width-collapsed: 4rem;
     /* The fixed header's height. A token rather than a Tailwind class on the
@@ -97,31 +111,33 @@
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 218 33% 11%;
-    --card-foreground: 210 40% 98%;
-    --popover: 218 33% 11%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    /* LIGHTER than its light-mode counterpart, which is the point: text moves
-       away from the surface it is read on, and here the surface is dark.
-       5.39:1 on a card, 5.78:1 on the page, 4.49:1 on a muted fill. */
-    --destructive: 0 70% 65%;
-    /* The fill moves the other way, toward the surface, so white on it stays
-       readable: 10:1 against --destructive-foreground. */
-    --destructive-fill: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 24% 20%;
-    --input: 217 24% 20%;
-    --ring: 224.3 76.3% 48%;
+    --background: 217.5 16.0% 9.8%;
+    --foreground: 213.3 20.0% 91.2%;
+    --card: 216.0 15.6% 12.5%;
+    --card-foreground: 213.3 20.0% 91.2%;
+    --popover: 216.0 15.6% 12.5%;
+    --popover-foreground: 213.3 20.0% 91.2%;
+    --primary: 188.1 56.5% 51.4%;
+    --primary-foreground: 214.3 17.9% 7.6%;
+    --secondary: 213.8 16.0% 19.6%;
+    --secondary-foreground: 213.3 20.0% 91.2%;
+    --muted: 213.8 16.0% 19.6%;
+    --muted-foreground: 212.7 13.1% 67.1%;
+    --accent: 213.8 17.4% 18.0%;
+    --accent-foreground: 213.3 20.0% 91.2%;
+    --destructive: 5.4 100.0% 78.2%;
+    --destructive-fill: 5.4 100.0% 78.2%;
+    --destructive-foreground: 216.0 15.6% 12.5%;
+    --border: 214.7 15.4% 24.1%;
+    --input: 212.5 9.5% 50.6%;
+    --ring: 188.1 56.5% 51.4%;
+    --soft-foreground: 213.8 15.4% 79.6%;
+    --link: 187.6 61.8% 65.1%;
+    --selected: 191.7 43.9% 16.1%;
+    --ok: 152.5 50.4% 53.3%;
+    --warn: 40.9 71.8% 59.6%;
+    --warn-surface: 41.8 45.2% 14.3%;
+    --error-surface: 3.9 34.8% 17.5%;
     /* The same five hues stepped for the dark card, not a flip of the light
        ones; every slot clears 3:1 here. */
     --chart-1: 213 77% 56%;
@@ -132,17 +148,27 @@
   }
 }
 
+@media (max-width: 767.98px) {
+  :root {
+    --size-text: 14px;
+    --size-small: 14px;
+    --size-code: 14px;
+    --size-field: 16px;
+    --size-figure: 22px;
+    --control-height: 44px;
+    --field-height: 44px;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
   }
   body {
     @apply bg-background text-foreground;
-    font-family:
-      "Inter",
-      system-ui,
-      -apple-system,
-      sans-serif;
+    font-family: var(--font-sans);
+    font-size: var(--size-text);
+    line-height: 1.45;
   }
 }
 
@@ -194,6 +220,41 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+  --color-soft-foreground: hsl(var(--soft-foreground));
+  --color-link: hsl(var(--link));
+  --color-selected: hsl(var(--selected));
+  --color-ok: hsl(var(--ok));
+  --color-warn: hsl(var(--warn));
+  --color-warn-surface: hsl(var(--warn-surface));
+  --color-error-surface: hsl(var(--error-surface));
+  --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Tailwind's own size names read the scale, so a page that asks for text-sm
+     gets the size every other page uses. */
+  --text-xs: var(--size-small);
+  --text-xs--line-height: 1.45;
+  --text-sm: var(--size-text);
+  --text-sm--line-height: 1.45;
+  --text-base: var(--size-section);
+  --text-base--line-height: 1.35;
+  --text-lg: var(--size-title);
+  --text-lg--line-height: 1.3;
+  --text-xl: var(--size-title);
+  --text-xl--line-height: 1.3;
+  --text-2xl: var(--size-figure);
+  --text-2xl--line-height: 1.2;
+  --text-code: var(--size-code);
+  --text-code--line-height: 1.5;
+  --text-field: var(--size-field);
+  --text-field--line-height: 1.45;
+  /* 4px on a control, 6px on a panel. */
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  /* h-control, size-control, min-h-field and the rest. */
+  --spacing-control: var(--control-height);
+  --spacing-field: var(--field-height);
   --color-chart-1: hsl(var(--chart-1));
   --color-chart-2: hsl(var(--chart-2));
   --color-chart-3: hsl(var(--chart-3));
@@ -294,5 +355,35 @@
 @media (max-width: 767.98px) {
   main [data-slot="table-container"] table.table-fixed {
     table-layout: auto;
+  }
+}
+
+/* On a phone a menu is a sheet at the bottom of the screen, where a thumb
+   reaches it. Radix places a menu beside its button with an inline transform
+   on a wrapper of its own, which only !important overrides. */
+@media (max-width: 767.98px) {
+  [data-radix-popper-content-wrapper]:has(> [data-slot="dropdown-menu-content"]) {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    transform: none !important;
+    min-width: 100% !important;
+  }
+  [data-slot="dropdown-menu-content"] {
+    width: 100% !important;
+    max-height: 80dvh !important;
+    padding: 8px 8px max(16px, env(safe-area-inset-bottom)) !important;
+    border-radius: 12px 12px 0 0 !important;
+    box-shadow: 0 0 0 200vmax rgb(16 20 26 / 50%) !important;
+  }
+  [data-slot^="dropdown-menu-"]:is([role^="menuitem"]) {
+    min-height: 44px;
+  }
+}
+
+/* Windows, menus and hints appear at once for a person who asked for less
+   motion. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot]:is(.animate-in, .animate-out, [data-state]) {
+    animation-duration: 0s !important;
   }
 }

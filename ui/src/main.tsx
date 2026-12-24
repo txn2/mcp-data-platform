@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./stores/theme"; // Apply system theme before first paint
@@ -19,10 +19,23 @@ async function enableMocking() {
 // (#2727).
 installBuildWatch();
 
+// The component gallery (#3267) is a development page: the build drops this
+// branch and everything it imports.
+const Gallery =
+  import.meta.env.DEV && window.location.pathname.startsWith("/portal/gallery")
+    ? lazy(() => import("./gallery/Gallery").then((m) => ({ default: m.Gallery })))
+    : null;
+
 function render() {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App />
+      {Gallery ? (
+        <Suspense>
+          <Gallery />
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </StrictMode>,
   );
 }

@@ -1,37 +1,35 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as Slot from "@radix-ui/react-slot";
+import { Check, LoaderCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Hint } from "./hint";
 
+// Every size is as high as a finger needs on a phone (--control-height), and
+// differs only beside a mouse. aria-disabled is how a button that says why it
+// cannot be used stays reachable, so both forms of "off" look the same.
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-55 aria-disabled:cursor-default aria-disabled:opacity-55 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive-fill text-white hover:bg-destructive-fill/90 focus-visible:ring-destructive-fill/20 dark:bg-destructive-fill/60 dark:focus-visible:ring-destructive-fill/40",
-        outline:
-          // `bg-card`, not stock `bg-background`: an outline button is a raised
-          // control, and on the tinted page `bg-background` would sit two
-          // lightness points from its own `hover:bg-accent`.
-          "border bg-card shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+        default: "bg-primary text-primary-foreground hover:brightness-108 active:brightness-95",
+        destructive: "bg-destructive-fill text-destructive-foreground hover:brightness-108 active:brightness-95",
+        outline: "border-input bg-card text-foreground hover:bg-accent active:bg-muted",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-accent active:bg-muted",
+        ghost: "text-foreground hover:bg-accent active:bg-muted",
+        link: "text-link underline underline-offset-2 hover:decoration-2",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8",
-        "icon-lg": "size-10",
+        default: "h-control px-3",
+        xs: "h-control gap-1 px-2 text-xs md:h-7 [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-control px-3",
+        lg: "h-field px-4",
+        icon: "size-control",
+        "icon-xs": "size-control md:size-6 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-sm": "size-control md:size-7",
+        "icon-lg": "size-field",
       },
     },
     defaultVariants: {
@@ -41,27 +39,95 @@ const buttonVariants = cva(
   },
 );
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  asChild = false,
-  ...props
-}: React.ComponentProps<"button"> &
+type ButtonProps = React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
-  }) {
-  const Comp = asChild ? Slot.Root : "button";
+    /** Why the action cannot be used now. The button stays reachable and says so. */
+    reason?: React.ReactNode;
+    /** What the button is doing. It keeps its width and cannot be pressed again. */
+    busy?: string | false | null;
+    /** What it has just done, shown until the caller clears it. */
+    done?: string | false | null;
+    /** For a label that names something of any length: it wraps and is never cut. */
+    wrap?: boolean;
+  };
 
+/** The label, what replaces it while it runs, and when it is done, in one cell:
+ * the button is as wide as the widest, so nothing beside it moves. */
+function Faces({ children, busy, done }: Pick<ButtonProps, "children" | "busy" | "done">) {
+  const face = "col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5";
+  const replaced = Boolean(busy || done);
   return (
-    <Comp
-      data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
+    <span className="grid">
+      <span className={cn(face, replaced && "invisible")} aria-hidden={replaced || undefined}>
+        {children}
+      </span>
+      {replaced && (
+        <span className={face}>
+          {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Check aria-hidden />}
+          {busy || done}
+        </span>
+      )}
+    </span>
   );
 }
 
-export { Button, buttonVariants };
+/** The real button, which reads as off while it runs or has a reason to be. */
+function PlainButton({ busy, done, reason, onClick, children, ...props }: Omit<ButtonProps, "asChild" | "variant" | "size" | "wrap">) {
+  const off = Boolean(reason || busy);
+  const button = (
+    <button
+      aria-disabled={off || undefined}
+      aria-busy={busy ? true : undefined}
+      onClick={off ? (e) => e.preventDefault() : onClick}
+      {...props}
+    >
+      {busy || done ? <Faces busy={busy} done={done}>{children}</Faces> : children}
+    </button>
+  );
+  return reason ? <Hint text={reason}>{button}</Hint> : button;
+}
+
+function Button({ className, variant = "default", size = "default", asChild = false, wrap, busy, done, reason, ...props }: ButtonProps) {
+  const shared = {
+    "data-slot": "button",
+    "data-variant": variant,
+    "data-size": size,
+    className: cn(
+      buttonVariants({ variant, size }),
+      wrap && "h-auto min-h-control min-w-0 shrink py-1.5 text-left [overflow-wrap:anywhere] whitespace-normal",
+      className,
+    ),
+  };
+  // A link dressed as a button goes somewhere: it is never running or off.
+  if (asChild) return <Slot.Root {...shared} {...props} />;
+  return <PlainButton {...shared} busy={busy} done={done} reason={reason} {...props} />;
+}
+
+/** A button that shows only an icon. Its name is read aloud, and shown when it
+ * is pointed at, reached by keyboard or touched while it is off. */
+function IconButton({
+  label,
+  reason,
+  size = "icon",
+  variant = "ghost",
+  onClick,
+  ...props
+}: Omit<ButtonProps, "asChild" | "busy" | "done" | "aria-label"> & { label: string }) {
+  return (
+    <Hint text={reason ? <>{label}. {reason}</> : label} describes={Boolean(reason)} touch={Boolean(reason)}>
+      <Button
+        type="button"
+        size={size}
+        variant={variant}
+        aria-label={label}
+        aria-disabled={reason ? true : undefined}
+        onClick={reason ? (e) => e.preventDefault() : onClick}
+        {...props}
+      />
+    </Hint>
+  );
+}
+
+export { Button, IconButton, buttonVariants };
+export type { ButtonProps };
