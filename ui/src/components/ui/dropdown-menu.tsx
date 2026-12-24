@@ -4,6 +4,7 @@ import * as React from "react"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 
+import { MOBILE_BREAKPOINT } from "@/hooks/useIsMobile"
 import { cn } from "@/lib/utils"
 
 function DropdownMenu({
@@ -34,13 +35,29 @@ function DropdownMenuTrigger({
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onPointerDownCapture,
+  onPointerUpCapture,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  // Radix chooses the item a press is released on, even when the press began on
+  // the menu's button. On a phone's width the menu is a sheet that can open
+  // right under the pointer, so letting go would run whatever lies there. There
+  // a press counts only when it began inside the menu.
+  const pressed = React.useRef(false)
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        onPointerDownCapture={(e) => {
+          pressed.current = true
+          onPointerDownCapture?.(e)
+        }}
+        onPointerUpCapture={(e) => {
+          if (!pressed.current && window.innerWidth < MOBILE_BREAKPOINT) e.stopPropagation()
+          pressed.current = false
+          onPointerUpCapture?.(e)
+        }}
         className={cn(
           "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className

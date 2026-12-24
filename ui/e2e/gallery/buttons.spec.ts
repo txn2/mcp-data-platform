@@ -60,3 +60,20 @@ test("on a phone a menu is a sheet along the bottom", async ({ page }) => {
   expect(Math.round(box.width)).toBe(390);
   expect(Math.round(box.y + box.height)).toBe(800);
 });
+
+test("on a phone, letting go of the menu's button chooses nothing, and a press on an item does", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const open = page.getByRole("button", { name: "More actions" });
+  await open.scrollIntoViewIfNeeded();
+  const box = (await open.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // The case this is about: the sheet lies under the pointer.
+  expect((await menu.boundingBox())!.y).toBeLessThan(box.y);
+  await page.mouse.up();
+  await expect(menu).toBeVisible();
+  await page.getByRole("menuitem", { name: /Copy link/ }).click();
+  await expect(menu).toBeHidden();
+});
