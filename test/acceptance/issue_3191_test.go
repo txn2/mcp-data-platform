@@ -72,21 +72,17 @@ func read3191(c *client, uri string) (content, refusal string) {
 	return res.Contents[0].Text + string(res.Contents[0].Blob), ""
 }
 
-// listed3191 is whether resources/list offers the address. Each replica lists
-// the files it was told of as they were filed, so the stack behind the proxy is
-// asked several times, another request in between moving to the next replica.
+// listed3191 is whether resources/list offers the address on any replica. Each
+// replica lists the files filed through it, so each is asked on its own, every
+// page of its list: through the proxy the pages of one walk come from different
+// lists, and a file on a later page is passed over.
 func listed3191(c *client, uri string) bool {
 	c.t.Helper()
-	const asks = 6
-	for n := range asks {
-		if n%2 == 1 {
-			if _, err := c.session.ListPrompts(c.ctx, nil); err != nil {
-				c.t.Fatalf("prompts/list: %v", err)
-			}
-		}
-		for r, err := range c.session.Resources(c.ctx, nil) {
+	for _, rep := range replicas(c.t) {
+		one := connectAt(c.t, rep.base, c.apiKey)
+		for r, err := range one.session.Resources(one.ctx, nil) {
 			if err != nil {
-				c.t.Fatalf("resources/list: %v", err)
+				c.t.Fatalf("resources/list on %s: %v", rep.name, err)
 			}
 			if r.URI == uri {
 				return true

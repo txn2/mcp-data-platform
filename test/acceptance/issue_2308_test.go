@@ -87,11 +87,11 @@ func TestIssue2308_AnAnimationSentEveryWayPlaysWhereItIsRead(t *testing.T) {
 		{
 			Name: "Lottie JSON sent as a string", Kind: "lottie", Asset: asString,
 			AuthShare: issue2373Share(t, c, asString, "authenticated"), PublicShare: issue2373Share(t, c, asString, "public"),
-			SourceLabel: "View JSON", SourceText: `"fr"`, Playback: true,
+			SourceText: `"fr"`, Playback: true,
 		},
 		{
 			Name: "Lottie JSON sent as an object", Kind: "lottie", Asset: asObject,
-			PublicShare: issue2373Share(t, c, asObject, "public"), SourceLabel: "View JSON", SourceText: `"fr"`,
+			PublicShare: issue2373Share(t, c, asObject, "public"), SourceText: `"fr"`,
 		},
 	})
 	runDrawnSuite(t, []drawnCase{{

@@ -214,9 +214,11 @@ func TestIssue2259_APublicEndpointAnswersWithNoCheckWhereABotCheckOneRefuses(t *
 // TestIssue2259_TwoProofOfWorkChecksIssueAtTheirOwnDifficultyAndRefuseEachOther.
 func TestIssue2259_TwoProofOfWorkChecksIssueAtTheirOwnDifficultyAndRefuseEachOther(t *testing.T) {
 	admin := connect(t)
-	easy := putBotCheck(t, admin, issue2173Quick)
+	easy := putBotCheck(t, admin, map[string]any{
+		"provider": "pow", "difficulty": 8, "max_difficulty": 12, "rate_threshold": 50, "challenge_ttl_seconds": 60,
+	})
 	hard := putBotCheck(t, admin, map[string]any{
-		"provider": "pow", "difficulty": 11, "max_difficulty": 14, "rate_threshold": 50, "challenge_ttl_seconds": 30,
+		"provider": "pow", "difficulty": 11, "max_difficulty": 14, "rate_threshold": 50, "challenge_ttl_seconds": 60,
 	})
 	onEasy, onHard := checkedEndpoint(t, admin, "acc-2259-easy", easy), checkedEndpoint(t, admin, "acc-2259-hard", hard)
 

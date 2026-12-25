@@ -9,7 +9,7 @@ import (
 
 // Acceptance for #3542: Settings > Embed hosts opens once its list is empty.
 // The form opening on an empty list is the vitest cases of
-// ui/src/pages/settings/settingsLoadFailed.test.tsx; this criterion holds the
+// ui/src/pages/settings/SettingsPage.test.tsx; this criterion holds the
 // route to answering an empty list as [], which the form opens on, and never
 // as null.
 //

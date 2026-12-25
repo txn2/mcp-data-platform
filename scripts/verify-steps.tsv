@@ -6,11 +6,14 @@
 #            order because every later step reads what they produce.
 #            preamble: verify's serial steps before the lanes.
 #            verify-go, verify-static, verify-docker, verify-ui: one lane each.
+#            verify-checks: the steps after the last lane, which read what two
+#            of them wrote.
 #   seconds  the step's measured wall clock when it runs. A diff-scoped step
 #            costs a tenth of a second when the diff gives it nothing to do;
 #            the figure here is its cost when it runs.
 #   after    a step this one reads the output of, so it runs after that step
-#            whatever it costs; "-" when it has none.
+#            whatever it costs; "-" when it has none. Several are separated by
+#            commas.
 #   inputs   what the step reads, besides what every step reads (the Makefile,
 #            scripts/, the Go and Node versions, the base it diffs against).
 #            A step that passed is skipped while these are unchanged (#2548);
@@ -71,14 +74,14 @@ verify-go	bench-test	1.6	-	bench
 verify-go	bench-allocs	4.3	-	.
 verify-go	schedule-lane	141.4	-	.
 verify-go	test	338.0	-	. out:coverage.out
-verify-go	coverage-summary	2.7	test	-
-verify-go	patch-coverage-check	0.2	test	-
 verify-static	load-lint	2.1	-	test/load
 verify-static	bench-lint	3.1	-	bench .golangci.yml
 verify-static	semgrep	9.7	-	-
 verify-static	security	55.6	-	-
 verify-docker	migrate-check-lane	31.5	-	@go dev/seed.sql
-verify-docker	test-realdb	301.0	-	.
+verify-docker	test-realdb	301.0	-	. out:coverage-realdb.out
 verify-ui	schedule-lane-ui	53.7	-	ui internal/apidocs internal/platform/knowledgebuiltin/pages test/acceptance/testdata
 verify-ui	frontend-e2e	104.7	-	ui internal/apidocs test/acceptance/testdata
 verify-ui	release-check	169.0	frontend-e2e	.
+verify-checks	coverage-summary	2.7	test,test-realdb	-
+verify-checks	patch-coverage-check	0.2	test,test-realdb	-

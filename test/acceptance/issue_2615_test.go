@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,16 +39,17 @@ func findings2615(t *testing.T, c *client, app string) map[string]string {
 	return out
 }
 
-// runtimeWrites2615 is the runtime_writes finding manage_application get
-// reports: the one sentence naming the scripts that write a table named only
-// when they run (#2699), empty for none.
+// runtimeWrites2615 is the names of the scripts the unwritten_table findings
+// manage_application get reports say may write a table, because they choose one
+// when they run (#2699, in each table's sentence since #3369), a line each.
 func runtimeWrites2615(t *testing.T, c *client, app string) string {
 	t.Helper()
 	var out []string
 	for _, f := range asList(get2539(c, app)["findings"]) {
-		if f["kind"] == "runtime_writes" {
-			msg, _ := f["message"].(string)
-			out = append(out, msg)
+		for _, p := range asList(f["parts"]) {
+			if name, _ := p["name"].(string); p["role"] == "may_write" && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
 		}
 	}
 	return strings.Join(out, "\n")
@@ -122,15 +124,15 @@ func TestIssue2615_AStatementChosenWhenItRunsMayBeTheWriter(t *testing.T) {
 		t.Fatalf("manage_application get reports no unwritten table; want each read table reported as possibly written by %s", name)
 	}
 	for node, msg := range found {
-		if strings.Contains(msg, "written by no part") {
+		if strings.Contains(msg, "writes it.") {
 			t.Errorf("%s is reported written by no part while %s may write it: %s", node, name, msg)
 		}
-		if !strings.Contains(msg, "a script that writes a table named only when it runs may") || strings.Contains(msg, name) {
-			t.Errorf("the finding for %s does not say a run-time writer may write it, or repeats the script list: %s", node, msg)
+		if !strings.Contains(msg, "is known to write it. “"+name+"” may, because it chooses a table when it runs.") {
+			t.Errorf("the finding for %s does not say that %s may write it: %s", node, name, msg)
 		}
 	}
-	if msg := runtimeWrites2615(t, admin, app); !strings.Contains(msg, name+" writes a table named only when it runs") {
-		t.Errorf("the scripts that write a table named only when they run are not named once: %q", msg)
+	if names := runtimeWrites2615(t, admin, app); names != name {
+		t.Errorf("the scripts that may write a table are %q, want %q", names, name)
 	}
 }
 
@@ -142,7 +144,7 @@ func TestIssue2615_ATableNothingWritesIsStillReported(t *testing.T) {
 	found := findings2615(t, admin, app)
 	for _, table := range []string{"inv", "doc"} {
 		node := "table:" + conn2539 + "/" + schema + "." + table
-		if msg, ok := found[node]; !ok || !strings.Contains(msg, "written by no part") {
+		if msg, ok := found[node]; !ok || !strings.Contains(msg, "no part of this application writes it") {
 			t.Errorf("%s is not reported written by no part: %q (findings %v)", node, msg, found)
 		}
 	}

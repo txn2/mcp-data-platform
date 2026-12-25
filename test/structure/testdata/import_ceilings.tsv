@@ -29,7 +29,7 @@ internal/site/sitetool	40
 internal/upstreamauth	17
 pkg/knowledge	24
 pkg/middleware	32
-pkg/portal	53
+pkg/portal	52
 pkg/resource	16
 pkg/toolkits/apigateway	50
 pkg/toolkits/graphql	26

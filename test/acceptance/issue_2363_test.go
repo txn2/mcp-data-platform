@@ -706,7 +706,12 @@ func (k *canary2363) searchStore(label string, store *s3client.Client, forms map
 				}
 				obj, err := store.GetObject(ctx, b.Name, o.Key)
 				if err != nil {
-					k.t.Errorf("reading s3://%s/%s: %v", b.Name, o.Key, err)
+					// A criterion beside this one removes its own objects
+					// between the listing and the read; one that is still
+					// there has to be read.
+					if still, lerr := store.ListObjects(ctx, b.Name, o.Key, "", 1, ""); lerr != nil || len(still.Objects) > 0 {
+						k.t.Errorf("reading s3://%s/%s: %v", b.Name, o.Key, err)
+					}
 					continue
 				}
 				read++

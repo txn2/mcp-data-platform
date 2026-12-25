@@ -149,8 +149,8 @@ func TestIssue2590_TwoEditorsOnOneFileCannotOverwriteEachOther(t *testing.T) {
 	if status != http.StatusConflict {
 		t.Fatalf("the second save against release %d: got %d, want 409: %v", ownerBase, status, second["_raw"])
 	}
-	if !strings.Contains(second["_raw"].(string), "current version "+strconv.Itoa(ownerBase+1)) {
-		t.Errorf("the conflict does not name the release dev serves: %v", second["_raw"])
+	if second["latest_version"] != strconv.Itoa(ownerBase+1) || second["changed_by"] != emailPeer2604 {
+		t.Errorf("the conflict does not name the release dev serves and who made it: %v", second["_raw"])
 	}
 	if now, at := read2590(t, s, keyOwner2604, pricing2590); at != ownerBase+1 || now != peerText {
 		t.Fatalf("after the refused save dev serves release %d: %q; the first save must stand", at, now)

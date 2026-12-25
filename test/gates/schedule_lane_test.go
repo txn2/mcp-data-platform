@@ -12,7 +12,10 @@ package gates
 // real race would make the control itself flaky, which is the defect the lane
 // exists to catch.
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const laneScriptRelPath = "scripts/schedule-lane.py"
 
@@ -87,9 +90,8 @@ func TestExitsMidTest(t *testing.T) {
 `
 
 	// verbose prints more than a pipe holds (64 KiB on Linux) before passing.
-	// The lane collects its packages one at a time after starting them
-	// together; a package read late must not lose the run it finished
-	// while it waited (#2045).
+	// A package's output is read after it ended, and none of it may be lost
+	// (#2045).
 	verbose = `package verbose
 
 import (
@@ -102,6 +104,29 @@ func TestVerbose(t *testing.T) {
 	line := strings.Repeat("x", 100)
 	for i := 0; i < 3000; i++ {
 		fmt.Println(line)
+	}
+}
+`
+
+	// alone fails when another package's test runs at the same time: each holds
+	// a directory beside the packages while it runs, and one that finds it held
+	// says so. The wait is for the other one to come, which it does at once when
+	// both were started together.
+	alone = `package PKG
+
+import (
+	"os"
+	"testing"
+	"time"
+)
+
+func TestAlone(t *testing.T) {
+	if err := os.Mkdir("../held", 0o700); err != nil {
+		t.Fatal("two packages ran at the same time")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := os.Remove("../held"); err != nil {
+		t.Fatal(err)
 	}
 }
 `
@@ -181,6 +206,21 @@ func TestScheduleLane(t *testing.T) {
 				"schedule-lane: example.com/lanefixture/verbose: 1 test(s) x 5 at -cpu=1 in",
 				"schedule-lane: 2 changed test(s) in 2 package(s) passed 5 runs at -cpu=1,2.",
 			}, mustNot: []string{"FAIL", "I/O incomplete"}},
+		},
+		{
+			name: "no more packages run at a time than GOMAXPROCS says, and all of them run",
+			files: map[string]string{
+				"one/one_test.go":     strings.Replace(alone, "PKG", "one", 1),
+				"three/three_test.go": strings.Replace(alone, "PKG", "three", 1),
+				"two/two_test.go":     strings.Replace(alone, "PKG", "two", 1),
+			},
+			baseEnvs: []string{"GOMAXPROCS=1"},
+			pass:     true,
+			want: []string{
+				"(3 test(s) in 3 package(s), 1 at a time)",
+				"schedule-lane: 3 changed test(s) in 3 package(s) passed 5 runs at -cpu=1,2.",
+			},
+			mustNot: []string{"FAIL", "at the same time"},
 		},
 		{
 			name:   "a change to a package's source alone repeats none of its tests",

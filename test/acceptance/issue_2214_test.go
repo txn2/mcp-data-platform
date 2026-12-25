@@ -64,7 +64,13 @@ func TestIssue2214_ACommentEmailRendersItsMarkdown(t *testing.T) {
 		}
 		return false, "no email naming the asset yet"
 	})
-	for _, want := range []string{"<strong>Fixed</strong>", "<code>join</code>", "<li>west</li>", "@admin@example.com"} {
+	// The mention is the person's name, as the portal shows it.
+	_, person := owner.rest(http.MethodGet, "/api/v1/admin/users/admin@example.com", http.NoBody)
+	name := strings.TrimSpace(asString(person["first_name"]) + " " + asString(person["last_name"]))
+	if name == "" {
+		t.Fatalf("the person mentioned has no name: %v", person)
+	}
+	for _, want := range []string{"<strong>Fixed</strong>", "<code>join</code>", "<li>west</li>", "@" + name} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the HTML part lacks %q", want)
 		}

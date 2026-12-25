@@ -96,7 +96,7 @@ def main():
 
 // TestIssue2699_RunTimeWritesAreOneCardAndNamedOnce: two scripts whose
 // statements are built when they run, one with three such steps, are drawn
-// with one card each on the connection, and the findings name both once.
+// with one card each on the connection, and each finding names both once.
 func TestIssue2699_RunTimeWritesAreOneCardAndNamedOnce(t *testing.T) {
 	admin := connectFor(t, 5*time.Minute)
 	app, schema := shop2615(t, admin, "runtime")
@@ -127,13 +127,12 @@ func TestIssue2699_RunTimeWritesAreOneCardAndNamedOnce(t *testing.T) {
 		t.Fatalf("no table of %s is reported unwritten while only run-time statements may write them", schema)
 	}
 	for node, msg := range found {
-		if strings.Contains(msg, first) || strings.Contains(msg, second) {
-			t.Errorf("the finding for %s repeats the script list: %s", node, msg)
+		if strings.Count(msg, first) != 1 || strings.Count(msg, second) != 1 || !strings.Contains(msg, " may, because they choose a table when they run.") {
+			t.Errorf("the finding for %s does not name both scripts once, in the plural: %s", node, msg)
 		}
 	}
-	msg := runtimeWrites2615(t, admin, app)
-	if strings.Count(msg, first) != 1 || strings.Count(msg, second) != 1 || !strings.Contains(msg, " write tables named only when they run") {
-		t.Errorf("the scripts that write tables named only when they run are not named once, in the plural: %q", msg)
+	if names := strings.Split(runtimeWrites2615(t, admin, app), "\n"); len(names) != 2 {
+		t.Errorf("the scripts that may write a table are %q, want two", names)
 	}
 }
 

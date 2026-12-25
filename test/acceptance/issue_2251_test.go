@@ -24,7 +24,7 @@ import (
 // the three bound here among them; a filter narrows the total; and
 // handler_list cut at one says how many there are.
 func TestIssue2251_TheEndpointListReachesEveryEndpointAndCountsThem(t *testing.T) {
-	admin := connect(t)
+	admin := connectFor(t, 15*time.Minute) // hundreds of pages, walked more than once
 	names := []string{endpointName("acc-2251-a"), endpointName("acc-2251-b"), endpointName("acc-2251-c")}
 	for _, name := range names {
 		saveEndpointScript(t, admin, name, issue2171EchoHandler, `{"params": {}, "caller": None}`)
@@ -40,6 +40,32 @@ func TestIssue2251_TheEndpointListReachesEveryEndpointAndCountsThem(t *testing.T
 		t.Fatalf("the first page: total %v, page %v, per_page %v", first["total"], first["page"], first["per_page"])
 	}
 
+	// Another test that binds an endpoint meanwhile moves the pages: then the
+	// count and the walk are of different lists, and both are made again.
+	undisturbed := false
+	for try := 0; try < 5 && !undisturbed; try++ {
+		_, total = issue2208AllPages(t, admin, "range=day", 200)
+		found := endpointsFound2251(t, admin, total, names)
+		_, after := issue2208AllPages(t, admin, "range=day", 200)
+		if undisturbed = after == total; undisturbed {
+			for _, problem := range found {
+				t.Error(problem)
+			}
+		}
+	}
+	if !undisturbed {
+		t.Fatal("endpoints were added or removed during each of five walks of the list")
+	}
+	if status, _ := admin.rest(http.MethodGet, "/api/v1/admin/endpoints?access=everyone", nil); status != http.StatusBadRequest {
+		t.Errorf("an unknown access: %d, want 400", status)
+	}
+}
+
+// endpointsFound2251 walks the list one endpoint a page and reads it by kind of
+// access, and answers what does not fit total.
+func endpointsFound2251(t *testing.T, admin *client, total int, names []string) (problems []string) {
+	t.Helper()
+	say := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	// One a page, to the end: every endpoint, each once.
 	seen := map[string]int{}
 	for page := 1; page <= total+1; page++ {
@@ -50,41 +76,44 @@ func TestIssue2251_TheEndpointListReachesEveryEndpointAndCountsThem(t *testing.T
 		rows, _ := list["endpoints"].([]any)
 		if page > total {
 			if len(rows) != 0 || int(number(t, list, "total")) != total {
-				t.Errorf("past the last page: %d endpoints, total %v", len(rows), list["total"])
+				say("past the last page: %d endpoints, total %v", len(rows), list["total"])
 			}
 			break
 		}
 		if len(rows) != 1 {
-			t.Fatalf("page %d of %d holds %d endpoints", page, total, len(rows))
+			say("page %d of %d holds %d endpoints", page, total, len(rows))
+			return problems
 		}
 		e, _ := rows[0].(map[string]any)
 		seen[fmt.Sprint(e["name"])]++
 	}
 	if len(seen) != total {
-		t.Errorf("%d pages named %d distinct endpoints", total, len(seen))
+		say("%d pages named %d distinct endpoints", total, len(seen))
 	}
 	for _, name := range names {
 		if seen[name] != 1 {
-			t.Errorf("%s was listed %d times across the pages", name, seen[name])
+			say("%s was listed %d times across the pages", name, seen[name])
 		}
 	}
 
-	// A filter narrows the count, not only the page.
-	_, authed := issue2208AllPages(t, admin, "range=day&access=authenticated", 200)
-	_, public := issue2208AllPages(t, admin, "range=day&access=public", 200)
-	_, checked := issue2208AllPages(t, admin, "range=day&access=bot_check", 200)
-	if authed < len(names) || authed+public+checked != total {
-		t.Errorf("authenticated %d, public %d and bot_check %d endpoints of %d", authed, public, checked, total)
+	// A filter narrows the count, not only the page. The kinds of access hold
+	// every endpoint between them, those of an application's own people (#2878)
+	// too.
+	sum := 0
+	counts := map[string]int{}
+	for _, access := range []string{"authenticated", "public", "bot_check", "application"} {
+		_, counts[access] = issue2208AllPages(t, admin, "range=day&access="+access, 200)
+		sum += counts[access]
 	}
-	if status, _ := admin.rest(http.MethodGet, "/api/v1/admin/endpoints?access=everyone", nil); status != http.StatusBadRequest {
-		t.Errorf("an unknown access: %d, want 400", status)
+	if counts["authenticated"] < len(names) || sum != total {
+		say("by access %v, of %d endpoints", counts, total)
 	}
-
 	// The MCP listing says what it left out.
 	out := admin.call("manage_script", map[string]any{"command": "handler_list", "kind": "endpoint", "limit": 1})
 	if number(t, out, "count") != 1 || int(number(t, out, "total")) != total {
-		t.Fatalf("handler_list kind=endpoint limit=1: count %v, total %v (want 1 of %d)", out["count"], out["total"], total)
+		say("handler_list kind=endpoint limit=1: count %v, total %v (want 1 of %d)", out["count"], out["total"], total)
 	}
+	return problems
 }
 
 // TestIssue2251_AFreshCallIsFoundByAWordOnlyItHolds: once the call is

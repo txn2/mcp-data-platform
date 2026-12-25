@@ -114,3 +114,108 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+// TestIssue2718_AnExternalPersonIsNotToldWhoWorksHere: a file and a collection
+// a colleague shared with an external person and an administrator changed. The
+// person reads both, and the owner who shared them, as before. No answer names
+// the administrator: not the list of files, not the collection's page, not who
+// ended the share. Asking for the file again does not say whose it is.
+//
+// Wire forms: the file is changed with a JSON object whose description is a
+// string; a collection with a JSON object of strings; a share with a JSON
+// object {shared_with_persona|shared_with_email: string, permission: string,
+// notify: boolean}; the request for access with a JSON object of strings.
+func TestIssue2718_AnExternalPersonIsNotToldWhoWorksHere(t *testing.T) {
+	const boss = "admin@example.com"
+	admin, owner := connect(t), connectAs(t, keyOwner2604)
+	p := newPersona2290(t, admin, "names-2718", map[string]any{"external": true})
+	person := newPerson2290(t, admin, p, "names")
+	ownerEmail := asString(owner.got("/api/v1/portal/me")["email"])
+	ok := func(c *client, method, path string, body map[string]any) map[string]any {
+		t.Helper()
+		status, out := c.rest(method, path, jsonBody(t, body))
+		if !succeeded(status) {
+			t.Fatalf("%s %s: %d %v", method, path, status, out)
+		}
+		return out
+	}
+	reads := func(method, path string, body any, want int) (map[string]any, string) {
+		t.Helper()
+		status, out := person.do(t, method, path, body)
+		if status != want {
+			t.Fatalf("%s %s as the external person: %d %v; want %d", method, path, status, out, want)
+		}
+		raw := asJSON(out)
+		if strings.Contains(raw, boss) {
+			t.Errorf("%s %s names %s: %s", method, path, boss, firstRunes(raw, 600))
+		}
+		return out, raw
+	}
+
+	// A file: who changed it last.
+	file := issue2257Upload(t, owner, "user", "", "names-2718")
+	t.Cleanup(func() { owner.rest(http.MethodDelete, "/api/v1/resources/"+file, http.NoBody) })
+	share := ok(owner, http.MethodPost, "/api/v1/resources/"+file+"/shares", map[string]any{"shared_with_email": person.email, "permission": "viewer", "notify": false})
+	ok(admin, http.MethodPatch, "/api/v1/resources/"+file, map[string]any{"description": "Acceptance #2718: changed by an administrator."})
+	if by := listed2718(t, owner.got(files3349+"/list?library=mine&q=names-2718"), file)["changed_by"]; by != boss {
+		t.Fatalf("the owner reads that %v changed the file; want %s", by, boss)
+	}
+	list, _ := reads(http.MethodGet, files3349+"/list?library=shared", nil, http.StatusOK)
+	row := listed2718(t, list, file)
+	if asMap(row["shared"])["by"] != ownerEmail || asString(row["changed_by"]) != "" {
+		t.Errorf("the shared file: %s; want who shared it, and nobody who changed it", asJSON(row))
+	}
+
+	// A collection: who changed it last.
+	coll := asString(ok(owner, http.MethodPost, "/api/v1/portal/collections", map[string]any{"name": "acc2718 names", "description": "Acceptance #2718."})["id"])
+	t.Cleanup(func() { owner.rest(http.MethodDelete, "/api/v1/portal/collections/"+coll, http.NoBody) })
+	ok(owner, http.MethodPost, "/api/v1/portal/collections/"+coll+"/shares", map[string]any{"shared_with_email": person.email, "permission": "viewer"})
+	ok(admin, http.MethodPut, "/api/v1/portal/collections/"+coll, map[string]any{"name": "acc2718 names", "description": "Acceptance #2718: changed by an administrator."})
+	if by := owner.got("/api/v1/portal/collections/" + coll + "/page")["updated_by"]; by != boss {
+		t.Fatalf("the owner reads that %v changed the collection; want %s", by, boss)
+	}
+	page, _ := reads(http.MethodGet, "/api/v1/portal/collections/"+coll+"/page", nil, http.StatusOK)
+	if page["owner_email"] != ownerEmail || asString(page["updated_by"]) != "" {
+		t.Errorf("the collection's page: %s; want its owner, and nobody who changed it", firstRunes(asJSON(page), 600))
+	}
+
+	// The share ends: neither who ended it nor whose file it is.
+	if status, out := admin.rest(http.MethodDelete, "/api/v1/resources/"+file+"/shares/"+asString(share["id"]), http.NoBody); !succeeded(status) {
+		t.Fatalf("ending the share: %d %v", status, out)
+	}
+	ended, _ := reads(http.MethodGet, files3349+"/"+file+"/ended-share", nil, http.StatusOK)
+	if asString(ended["name"]) == "" || asString(ended["ended_at"]) == "" || asString(ended["ended_by"]) != "" {
+		t.Errorf("the ended share: %v; want the file and when, and not who", ended)
+	}
+	for _, ask := range []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{http.MethodGet, "/access-request", nil, http.StatusOK},
+		{http.MethodPost, "/access-requests", map[string]any{"message": "Acceptance #2718."}, http.StatusCreated},
+		{http.MethodGet, "/access-request", nil, http.StatusOK},
+	} {
+		if _, raw := reads(ask.method, files3349+"/"+file+ask.path, ask.body, ask.want); strings.Contains(raw, ownerEmail) {
+			t.Errorf("%s %s says whose the file is: %s", ask.method, ask.path, firstRunes(raw, 600))
+		}
+	}
+	// They take their request back, and are told no more by that (#3306).
+	page, _ = reads(http.MethodGet, files3349+"/"+file+"/access-request", nil, http.StatusOK)
+	pending, _ := page["pending"].(map[string]any)
+	if _, raw := reads(http.MethodDelete, "/api/v1/portal/access-requests/"+asString(pending["id"]), nil, http.StatusOK); strings.Contains(raw, ownerEmail) {
+		t.Errorf("taking the request back says whose the file is: %s", firstRunes(raw, 600))
+	}
+}
+
+// listed2718 is the file id in a list of files.
+func listed2718(t *testing.T, list map[string]any, id string) map[string]any {
+	t.Helper()
+	for _, row := range rows(t, list, "items") {
+		if row["id"] == id {
+			return row
+		}
+	}
+	t.Fatalf("the list does not hold the file %s: %s", id, firstRunes(asJSON(list), 600))
+	return nil
+}

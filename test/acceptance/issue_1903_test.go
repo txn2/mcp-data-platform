@@ -95,6 +95,11 @@ func TestIssue1903_ADeletedResourceLeavesNothingUnderItsKeyDirectory(t *testing.
 		t.Fatalf("DELETE resource %s: HTTP %d %v", id, status, body)
 	}
 	deleted = true
+	// A deleted file is in Trash for 30 days with its content (#3357); its
+	// objects go when it is deleted from there.
+	if status, body := c.rest(http.MethodDelete, "/api/v1/portal/trash/resource/"+id, http.NoBody); status != http.StatusNoContent && status != http.StatusOK {
+		t.Fatalf("DELETE resource %s from Trash: HTTP %d %v", id, status, body)
+	}
 	if left := issue1903List(t, c, issue1903ResourceBucket, dir); len(left) != 0 {
 		t.Errorf("objects left under %s after the resource was deleted: %v", dir, left)
 	}

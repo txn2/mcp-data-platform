@@ -142,7 +142,7 @@ func TestIssue2041_OneFailureEmailThenOneRecoveredEmail(t *testing.T) {
 		t.Errorf("the incident is still open after the recovery")
 	}
 	waitFor(t, "the recovered post", func() (bool, string) {
-		return postsContain(t, env, fmt.Sprintf("%q recovered", name)), "waiting for a post saying " + name + " recovered"
+		return postsContain(t, env, "Works again: "+name), "waiting for a post saying " + name + " works again"
 	})
 }
 

@@ -87,7 +87,7 @@ func TestIssue2136_TheReconcileFindsAndRepairsWhatIsProvable(t *testing.T) {
 	if first["done"] != true {
 		t.Fatalf("the provable orphan was not dropped: %v", first)
 	}
-	if second["done"] != false || !strings.Contains(fmt.Sprintf("%v", second["reason"]), "not the platform's") {
+	if second["done"] != false || !strings.Contains(fmt.Sprintf("%v", second["reason"]), "made outside this portal") {
 		t.Fatalf("the unprovable table was not refused: %v", second)
 	}
 	remaining := c.call("trino_query", map[string]any{

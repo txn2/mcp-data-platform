@@ -62,8 +62,17 @@ func TestIssue2889_ADeletedCatalogsPagesAreNeverServedAgain(t *testing.T) {
 	if retired, live := retired2889(t, v.catalog); retired != 2 || live != 0 {
 		t.Fatalf("after the delete %d pages are retired and %d live, want 2 and 0", retired, live)
 	}
-	if after := len(v.versions(asString(row["id"]))); after < before {
+	// The versions are kept, and shown to nobody: nobody can bring back a page
+	// of a catalog that is gone (#3584).
+	var after int
+	if err := devDB(t).QueryRowContext(context.Background(), `SELECT count(*) FROM portal_knowledge_page_versions WHERE page_id = $1`, asString(row["id"])).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after < before || before == 0 {
 		t.Errorf("the retired page kept %d of its %d versions", after, before)
+	}
+	if shown := v.versions(asString(row["id"])); len(shown) != 0 {
+		t.Errorf("the versions of a retired page are still served: %v", shown)
 	}
 
 	if code := admin.restJSON(http.MethodPost, "/api/v1/admin/api-catalogs", map[string]any{

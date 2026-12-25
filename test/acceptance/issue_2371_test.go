@@ -144,13 +144,12 @@ func TestIssue2371_EveryTargetTakesAThread(t *testing.T) {
 		_, _, _ = owner.callRaw("manage_asset", map[string]any{"action": "delete_collection", "collection_id": collID})
 	})
 	prompt := createPrompt1586(t, admin, fmt.Sprintf("acc-2371-%d", time.Now().UnixNano()), "acc-2371 prompt body")
-	status, pages := admin.rest(http.MethodGet, "/api/v1/portal/knowledge-pages", http.NoBody)
-	list, _ := pages["pages"].([]any)
-	if status != http.StatusOK || len(list) == 0 {
-		t.Fatalf("listing knowledge pages: %d %v", status, pages)
+	// A page of its own: one of the list may be another test's, deleted a
+	// moment later. The owner writes on it, so the owner opens it.
+	pageID := knowledgePage2908(t, admin)
+	if status, page := owner.rest(http.MethodGet, "/api/v1/portal/knowledge-pages/"+pageID, http.NoBody); status != http.StatusOK {
+		t.Fatalf("the owner opening the page: %d %v", status, page)
 	}
-	page, _ := list[0].(map[string]any)
-	pageID, _ := page["id"].(string)
 
 	for _, tc := range []struct {
 		target string

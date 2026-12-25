@@ -143,8 +143,8 @@ func TestIssue2837_EachLevelOfALargeLibraryAnswersWithinASecond(t *testing.T) {
 	}
 }
 
-// Criterion 2: in a real browser, the page loads, the tree opens the folder
-// holding 5,000 folders, and the listing scrolls through them, each
+// Criterion 2: in a real browser, the page loads, the folders beside the list open the folder
+// holding 5,000 folders, and the list turns its pages of them, each
 // interaction answering within a second.
 func TestIssue2837_TheResourcesPageStaysResponsiveOnALargeLibrary(t *testing.T) {
 	top := issue2837Seed(t)

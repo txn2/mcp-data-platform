@@ -169,7 +169,7 @@ func TestIssue2908_EveryTargetListsReadsAndRepliesThroughTheTool(t *testing.T) {
 		_, _, _ = owner.callRaw("manage_asset", map[string]any{"action": "delete_collection", "collection_id": collID})
 	})
 	prompt := createPrompt1586(t, admin, fmt.Sprintf("acc-2908-%d", stamp), "acc-2908 prompt body")
-	pageID := knowledgePage2908(t, owner)
+	pageID := knowledgePage2908(t, admin)
 
 	for _, tc := range []struct {
 		target string
@@ -224,16 +224,19 @@ func TestIssue2908_EveryTargetListsReadsAndRepliesThroughTheTool(t *testing.T) {
 	}
 }
 
-// knowledgePage2908 is the id of a knowledge page the caller can open.
-func knowledgePage2908(t *testing.T, c *client) string {
+// knowledgePage2908 is the id of a knowledge page written for the test: the
+// first of the list may be another test's, deleted a moment later.
+func knowledgePage2908(t *testing.T, admin *client) string {
 	t.Helper()
-	status, pages := c.rest(http.MethodGet, "/api/v1/portal/knowledge-pages", http.NoBody)
-	list, _ := pages["pages"].([]any)
-	if status != http.StatusOK || len(list) == 0 {
-		t.Fatalf("listing knowledge pages: %d %v", status, pages)
-	}
-	page, _ := list[0].(map[string]any)
+	title := fmt.Sprintf("Acceptance 2908 %d", time.Now().UnixNano())
+	status, page := admin.rest(http.MethodPost, "/api/v1/portal/knowledge-pages", jsonBody(t, map[string]any{
+		"title": title, "body": "# " + title + "\n", "force_new": true,
+	}))
 	id, _ := page["id"].(string)
+	if status >= http.StatusBadRequest || id == "" {
+		t.Fatalf("writing a knowledge page: %d %v", status, page)
+	}
+	t.Cleanup(func() { _, _ = admin.rest(http.MethodDelete, "/api/v1/portal/knowledge-pages/"+id, http.NoBody) })
 	return id
 }
 
@@ -510,7 +513,7 @@ func TestIssue2908_AResolvedThreadTellsTheAuthorWhenTheUndoWindowCloses(t *testi
 	if held, shown := statusRows2908(t, author.email, told); held != 1 || shown != 0 {
 		t.Fatalf("right after the change the author has %d held and %d shown notices, want 1 held", held, shown)
 	}
-	subject := fmt.Sprintf("%s resolved your feedback on %q", devOwnerEmail, name)
+	subject := "Resolved: your feedback on “" + name + "”"
 	for _, r := range inbox2906(t, sessionInbox(t, author.externalSession), author.email, name) {
 		if r["subject"] == subject {
 			t.Fatalf("the notice is in the author's Inbox inside the undo window: %v", r)
@@ -530,7 +533,7 @@ func TestIssue2908_AResolvedThreadTellsTheAuthorWhenTheUndoWindowCloses(t *testi
 		}
 		return false, "no row saying " + subject
 	})
-	mailTo2743(t, "resolved your feedback", author.email)
+	mailTo2743(t, "Resolved: your feedback", author.email)
 
 	// Undone within the window: nothing is held, nothing is shown, nothing sent.
 	undone := open2908(t, author.mcp, map[string]any{"target_type": "asset", "asset_id": assetID, "body": "acc-2908 typo in the title"})
@@ -558,7 +561,7 @@ func TestIssue2908_AResolvedThreadTellsTheAuthorWhenTheUndoWindowCloses(t *testi
 
 // TestIssue2908_TheOwnerAsksTheAuthorToValidateFromThePortal: in the portal
 // the owner asks the person who raised a thread to validate it; the thread is
-// in the author's Waiting on you list and their Awaiting my validation
+// in the author's Waiting for you list and their Awaiting my validation
 // worklist, and they validate it there. Asking someone who can no longer open
 // the item is refused, through the portal and the tool alike.
 func TestIssue2908_TheOwnerAsksTheAuthorToValidateFromThePortal(t *testing.T) {
@@ -583,7 +586,7 @@ func TestIssue2908_TheOwnerAsksTheAuthorToValidateFromThePortal(t *testing.T) {
 		t.Errorf("the thread is not in the analyst's Awaiting my validation list: %v", sme["data"])
 	}
 
-	threadBrowser2908(t, "validates from Waiting on you", devAnalystKey, "THREAD_ID="+id)
+	threadBrowser2908(t, "says from the Inbox that it is fixed", devAnalystKey, "THREAD_ID="+id)
 	if _, thread := owner.rest(http.MethodGet, "/api/v1/portal/threads/"+id, http.NoBody); thread["validation_state"] != "validated" {
 		t.Errorf("after the analyst answered, the thread's validation is %v, want validated", thread["validation_state"])
 	}

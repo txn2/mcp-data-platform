@@ -122,9 +122,10 @@ func runnerSteps(t *testing.T, makefile, target string) (ran []string, keepGoing
 }
 
 // assertGroupOrder checks that a recipe runs exactly the table's steps for the
-// group, in the table's order, and that the table runs them cheapest first,
-// apart from a step that reads another step's output.
-func assertGroupOrder(t *testing.T, target string, ran []string, rows []timedStep, ascending bool) {
+// group, in the table's order, and that a step that reads another step's output
+// runs after it. written are the steps of the groups that are done when this one
+// starts.
+func assertGroupOrder(t *testing.T, target string, ran []string, rows []timedStep, written ...string) {
 	t.Helper()
 	names := make([]string, len(rows))
 	for i, r := range rows {
@@ -133,15 +134,28 @@ func assertGroupOrder(t *testing.T, target string, ran []string, rows []timedSte
 	if !slices.Equal(ran, names) {
 		t.Errorf("%s runs\n  %v\nscripts/verify-steps.tsv lists\n  %v", target, ran, names)
 	}
-	last := -1.0
 	for i, r := range rows {
-		if r.after != "-" {
-			if j := slices.Index(names, r.after); j < 0 || j > i {
-				t.Errorf("%s: %s reads %s's output but runs before it", target, r.name, r.after)
-			}
+		if r.after == "-" {
 			continue
 		}
-		if ascending && r.seconds < last {
+		for after := range strings.SplitSeq(r.after, ",") {
+			if !slices.Contains(names[:i], after) && !slices.Contains(written, after) {
+				t.Errorf("%s: %s reads %s's output but does not run after it", target, r.name, after)
+			}
+		}
+	}
+}
+
+// assertCheapestFirst checks that the table runs a group's steps cheapest first,
+// apart from a step that reads another step's output.
+func assertCheapestFirst(t *testing.T, target string, rows []timedStep) {
+	t.Helper()
+	last := -1.0
+	for _, r := range rows {
+		if r.after != "-" {
+			continue
+		}
+		if r.seconds < last {
 			t.Errorf("%s: %s (%.1fs) runs after a step that costs %.1fs; the cheapest step runs first", target, r.name, r.seconds, last)
 		}
 		last = max(last, r.seconds)
@@ -164,15 +178,18 @@ func TestVerifyRunsTheCheapestStepFirst(t *testing.T) {
 	if len(verify) < rewrite {
 		t.Fatalf("verify runs %v; it must start with the %d steps that rewrite the tree", verify, rewrite)
 	}
-	assertGroupOrder(t, "verify (rewrite)", verify[:rewrite], table["rewrite"], false)
-	assertGroupOrder(t, "verify (preamble)", verify[rewrite:], table["preamble"], true)
+	assertGroupOrder(t, "verify (rewrite)", verify[:rewrite], table["rewrite"])
+	assertGroupOrder(t, "verify (preamble)", verify[rewrite:], table["preamble"])
+	assertCheapestFirst(t, "verify (preamble)", table["preamble"])
 	assertPreambleKeepsGoing(t, makefile, rewrite)
 	assertInputsExist(t, table)
 	for _, lane := range []string{"verify-go", "verify-static", "verify-docker", "verify-ui"} {
-		assertGroupOrder(t, lane, steps(t, makefile, lane), table[lane], true)
+		assertGroupOrder(t, lane, steps(t, makefile, lane), table[lane])
+		assertCheapestFirst(t, lane, table[lane])
 	}
-	if len(table) != 6 {
-		t.Errorf("scripts/verify-steps.tsv has groups %v; want rewrite, preamble and the four lanes", slices.Sorted(maps.Keys(table)))
+	assertCoverageAfterTheLanes(t, makefile, table)
+	if len(table) != 7 {
+		t.Errorf("scripts/verify-steps.tsv has groups %v; want rewrite, preamble, the four lanes and verify-checks", slices.Sorted(maps.Keys(table)))
 	}
 	if !strings.Contains(strings.Join(recipe(t, makefile, "verify"), "\n"), "-j4 verify-checks") {
 		t.Error("verify no longer starts its lanes together")
@@ -196,6 +213,38 @@ func TestVerifyRunsTheCheapestStepFirst(t *testing.T) {
 	}
 	assertOneUnitRun(t, makefile)
 	assertStaticChecksInALane(t, makefile)
+}
+
+// assertCoverageAfterTheLanes: the two steps that read the profiles of the unit
+// run and of the RealDB run are the recipe of verify-checks, whose
+// prerequisites are the lanes, so both profiles are written when they start. A
+// skipped run of either suite needs its profile unchanged.
+func assertCoverageAfterTheLanes(t *testing.T, makefile string, table map[string][]timedStep) {
+	t.Helper()
+	var written []string
+	for _, lane := range []string{"verify-go", "verify-docker"} {
+		if !slices.Contains(prerequisites(makefile, "verify-checks"), lane) {
+			t.Errorf("verify-checks does not wait for %s", lane)
+		}
+		for _, r := range table[lane] {
+			written = append(written, r.name)
+			if out := map[string]string{"test": "out:coverage.out", "test-realdb": "out:coverage-realdb.out"}[r.name]; out != "" && !slices.Contains(r.inputs, out) {
+				t.Errorf("%s is skipped without its profile: its inputs do not name %s", r.name, out)
+			}
+		}
+	}
+	assertGroupOrder(t, "verify-checks", steps(t, makefile, "verify-checks"), table["verify-checks"], written...)
+	for _, r := range table["verify-checks"] {
+		if r.after != "test,test-realdb" {
+			t.Errorf("%s runs after %q; it reads the profiles of test and test-realdb", r.name, r.after)
+		}
+	}
+	if lane := strings.Join(recipe(t, makefile, "test-realdb"), "\n"); !strings.Contains(lane, `-covermode=atomic -coverprofile="$$cover"`) || !strings.Contains(lane, `echo "mode: atomic" > "$$cover"`) {
+		t.Error("test-realdb does not write a profile, or none when it has no package to run")
+	}
+	if one := strings.Join(recipe(t, makefile, "route-template-diff"), "\n"); !strings.HasSuffix(one, "REALDB_COVERAGE=") {
+		t.Error("route-template-diff runs one test and replaces the profile of the whole lane with its own")
+	}
 }
 
 // assertPreambleKeepsGoing pins #2548's first ask: the steps that rewrite the
@@ -289,18 +338,18 @@ func TestVerifyStepPrintsItsCost(t *testing.T) {
 // assertOneUnitRun pins #2053's first ask: a verify prints "Running tests..."
 // once. Every $(MAKE) line is its own invocation, so a step whose target
 // lists `test` as a prerequisite runs the race unit suite again; verify-go
-// runs `test` once and only steps that read the coverage.out it wrote.
+// runs `test` once, and verify-checks only steps that read the profile it wrote.
 func assertOneUnitRun(t *testing.T, makefile string) {
 	t.Helper()
 	runs := 0
-	for _, step := range recipe(t, makefile, "verify-go") {
+	for _, step := range slices.Concat(recipe(t, makefile, "verify-go"), recipe(t, makefile, "verify-checks")) {
 		target := step[strings.LastIndex(step, " ")+1:]
 		if target == "test" {
 			runs++
 			continue
 		}
 		if slices.Contains(prerequisites(makefile, target), "test") {
-			t.Errorf("verify-go runs %s, which runs the unit suite again through its test prerequisite", target)
+			t.Errorf("verify runs %s, which runs the unit suite again through its test prerequisite", target)
 		}
 	}
 	if runs != 1 {

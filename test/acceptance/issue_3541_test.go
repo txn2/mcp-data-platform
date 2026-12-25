@@ -10,7 +10,7 @@ import (
 // Acceptance for #3541: when the people a settings page tells cannot be
 // loaded, the page says so and offers no Save, so nothing is saved over the
 // stored list. What the pages show is the vitest cases of
-// ui/src/pages/settings/settingsLoadFailed.test.tsx, which fail each section's
+// ui/src/pages/settings/SettingsPage.test.tsx, which fail each section's
 // read; these criteria hold the routes the two pages read to what the pages
 // tell a loaded list from a failed one by.
 //

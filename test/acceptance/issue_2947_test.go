@@ -168,8 +168,9 @@ func TestIssue2947_TheirGroupStillHasIt(t *testing.T) {
 		t.Fatalf("sharing with %s: %d %v", personaAnalyst2604, status, got)
 	}
 	for email, want := range map[string]string{
-		emailKCAnalyst:   "They can still open it: the " + personaAnalyst2604 + " group has access.",
-		devPeerEmailAddr: "could not be checked", // a key's person, whose groups the directory does not hold
+		emailKCAnalyst: "They can still open it: the " + personaAnalyst2604 + " group has access.",
+		// Somebody who never signed in, whose groups the directory does not hold.
+		"acc-2947-" + strings.ToLower(unique1579()) + "@example.com": "could not be checked",
 	} {
 		owner.share2947(id, email, "viewer")
 		held := with2947(t, owner, id, email)

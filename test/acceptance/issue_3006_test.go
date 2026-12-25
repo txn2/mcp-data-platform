@@ -28,9 +28,10 @@ import (
 // cross-site.
 
 // person3006 is the dev realm's administrator, whose persona reaches
-// manage_site. The stack's admin API key carries the same email and is another
-// platform user, so it stands for anybody else.
+// manage_site. The stack's admin API key acts as the same person;
+// keyOther3006 is an administrator who is somebody else.
 const (
+	keyOther3006    = "acme-setup-key"
 	pathConfirm3006 = "/_auth/app/capture"
 	emailPerson3006 = "admin@example.com"
 	passPerson3006  = "admin-password"
@@ -126,7 +127,7 @@ func confirm3006(t *testing.T, host string) string {
 	t.Helper()
 	session := signedIn2878(t, host, emailDana2878).session
 	cookies, page := confirmPage3006(t, host, session)
-	if r := press3006(t, host, cookies, "same-origin", account3006(t, page)); r.status != http.StatusOK || !strings.Contains(r.body, "Your account is confirmed") {
+	if r := press3006(t, host, cookies, "same-origin", account3006(t, page)); r.status != http.StatusOK || !strings.Contains(r.body, "Pictures use this account now") {
 		t.Fatalf("confirming: %d %s", r.status, r.body)
 	}
 	return session
@@ -233,8 +234,8 @@ func TestIssue3006_WithoutTheAccountSignedInThereIsNoPicture(t *testing.T) {
 	if got := account(); got["confirmed"] != true || got["signed_in"] != true || got["email"] != emailDana2878 {
 		t.Errorf("the confirmed account: %v", got)
 	}
-	refused("another person, while the account is signed in", a.admin, "you have not confirmed one")
-	if status, got := rest2559(t, keyAdmin2604, http.MethodGet, a.site.path("/environments/dev/capture-account"), nil); status != http.StatusOK || got["confirmed"] != false || strings.Contains(asJSON(got), emailDana2878) {
+	refused("another person, while the account is signed in", connectAs(t, keyOther3006), "you have not confirmed one")
+	if status, got := rest2559(t, keyOther3006, http.MethodGet, a.site.path("/environments/dev/capture-account"), nil); status != http.StatusOK || got["confirmed"] != false || strings.Contains(asJSON(got), emailDana2878) {
 		t.Errorf("an administrator reads another person's account: %d %v", status, got)
 	}
 

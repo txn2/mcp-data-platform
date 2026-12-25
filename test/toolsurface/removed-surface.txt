@@ -19,3 +19,78 @@
 v1.197.0 | tool-value manage_project state=doing | state=todo, where the upgrade moves the items in Doing (#3575)
 v1.197.0 | tool-value manage_project states[]=doing | states ["todo"] (#3575)
 v1.197.0 | tool-value manage_project work_items[].state=doing | state=todo (#3575)
+v1.200.0 | route-required PATCH /portal/threads/{}/events/{} body.body | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/api-catalogs body.display_name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/api-catalogs body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/auth/keys body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/index-jobs/dismiss body.kind | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/index-jobs/dismiss body.source_id | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/index-jobs/reindex body.kind | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/oauth-clients body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/oauth-clients body.redirect_uris | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/people body.email | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/personas body.api_routes[].connection | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/personas body.display_name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/personas/effective-access body.api_routes[].connection | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/prompt-collections body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/prompts body.content | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/prompts body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/prompts/{}/attachments body.resource_id | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/resources/folder-grants body.folder | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/tables/reconcile body.connection | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/tables/reconcile body.repair | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/tools/call body.tool_name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/webhooks/sources body.config.imap.allow_senders | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/webhooks/sources body.config.imap.folders | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/webhooks/sources body.config.imap.host | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /admin/webhooks/sources body.config.postgres.connection | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /gateway/{}/invoke body.method | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /gateway/{}/invoke body.path | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /gateway/{}/invoke-raw body.method | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /gateway/{}/invoke-raw body.path | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/api-keys body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/applications body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/approvals/{}/decide body.decision | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets body.content | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets body.content_type | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets/bulk body.action | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets/bulk body.asset_ids | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets/{}/channel-shares body.channel | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/assets/{}/tables body.connection | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/collections/{}/items body.asset_id | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/projects body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/projects/{}/epics body.title | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/projects/{}/work body.title | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/prompt-collections body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/prompts/{}/attachments body.resource_id | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/sites body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/sites/check-name body.name | a body without it still answers why the name is refused; the reference says now that the name is what is checked
+v1.200.0 | route-required POST /portal/sites/{}/copy body.url | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/sites/{}/publish body.from_bucket.bucket | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /portal/sites/{}/publish body.from_bucket.connection | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /resources/{}/channel-shares body.channel | refused without it before too; the reference says so now
+v1.200.0 | route-required POST /resources/{}/tables body.connection | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/oauth-clients/{} body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/oauth-clients/{} body.redirect_uris | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/personas/{} body.api_routes[].connection | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/personas/{} body.display_name | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/prompt-collections/{} body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/webhooks/sources/{} body.config.imap.allow_senders | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/webhooks/sources/{} body.config.imap.folders | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/webhooks/sources/{} body.config.imap.host | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /admin/webhooks/sources/{} body.config.postgres.connection | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/assets/{}/sharing body.editors_share | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/assets/{}/status body.status | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/mailbox-passwords/{} body.password | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/projects/{}/work-key body.key | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/prompt-collections/{} body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/scripts/{}/exclusive body.exclusive | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/scripts/{}/name body.name | refused without it before too; the reference says so now
+v1.200.0 | route-required PUT /portal/scripts/{}/state body.state | refused without it before too; the reference says so now
+# v1.200.0 takes away three things more that no gate reads: the kind asset for a
+# new part in manage_application add_part (remove_part still takes it) | a site
+# for the pages; the route POST /portal/view/{token}/resubscribe, which the
+# reference never had | the page behind an email's last line; chartCDN,
+# defaultChartType and maxTableRows in the config of the MCP app query-results |
+# nothing: they are read by nothing.

@@ -23,7 +23,8 @@ verify` runs.
       change wrote; `make test` runs every test once regardless. A package
       whose changed tests do not finish inside PACKAGE_TIMEOUT fails as too
       large for the lane rather than running on, and each package's time is
-      printed.
+      printed. SCHEDULE_LANE_PART=2/4 runs the second of four parts, which
+      together hold every changed test once: CI gives each a runner.
 
   ui  The full vitest suite runs, and beside it every changed *.test.ts(x)
       file runs five times, so the files under test run on a loaded machine
@@ -44,6 +45,7 @@ import tempfile
 import sys
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -56,6 +58,10 @@ RUNS = 5
 # instead of running on.
 PACKAGE_TIMEOUT = "10m"
 TEST_FUNC = re.compile(r"^func (Test[A-Za-z0-9_]*)\s*\(", re.MULTILINE)
+# What a package costs before its first test, counted in tests: its build and
+# link. Measured on #3584, a package of a few tests took about 8 seconds and
+# one of 409 took 94.
+PACKAGE_COST = 40
 # How many runs a reproduction command asks for. At the rates this lane exists
 # for, 300 runs at the failing CPU setting reproduce the failure every time.
 REPRO_COUNT = 300
@@ -177,6 +183,27 @@ def packages_with_tests(dirs: list[str]) -> dict[str, str]:
     return found
 
 
+def packages_of_part(packages: dict[str, str], tests: dict[str, set[str]], part: str) -> dict[str, str]:
+    """The packages that part ("2/4") runs, or all of them when it is empty.
+
+    The costliest package goes first, each to the part that has the least so
+    far, so the parts take about as long as each other and every package is in
+    exactly one. The same change gives the same parts on every runner.
+    """
+    if not part:
+        return packages
+    m = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", part)
+    if not m or int(m.group(1)) > int(m.group(2)):
+        raise SystemExit(f"FAIL schedule-lane: SCHEDULE_LANE_PART is '{part}'; give a part and how many there are, as 2/4")
+    held: list[dict[str, str]] = [{} for _ in range(int(m.group(2)))]
+    cost = [0] * len(held)
+    for pkg, rel in sorted(packages.items(), key=lambda item: (-len(tests[item[1]]), item[0])):
+        least = cost.index(min(cost))
+        held[least][pkg] = rel
+        cost[least] += PACKAGE_COST + len(tests[rel])
+    return held[int(m.group(1)) - 1]
+
+
 def run_pattern(names: set[str]) -> str:
     return "^(" + "|".join(sorted(names)) + ")$"
 
@@ -185,39 +212,59 @@ def top_level(test: str) -> str:
     return test.split("/", 1)[0]
 
 
+def go_processes() -> int:
+    """How many packages run at a time: GOMAXPROCS when it is set, as it bounds
+    `go test ./...`, and the machine's CPUs otherwise."""
+    try:
+        return max(1, int(os.environ.get("GOMAXPROCS", "")))
+    except ValueError:
+        return os.cpu_count() or 1
+
+
+def run_package(rel: str, names: set[str], cpu: int, builds: int):
+    """Run one package's changed tests; return the exit code, the seconds it
+    took and the file its -json stream is in.
+
+    The stream goes to a file, never to a pipe this script reads later
+    (#2045): a package whose binary wrote more than a pipe holds (64 KiB on
+    Linux) blocked `go test` on its write while the binary finished and
+    exited, and after `go test`'s one-minute WaitDelay the run was reported as
+    "Test I/O incomplete 1m0s after exiting" with the rest of the stream lost,
+    which the lane read as a binary that died mid-test.
+    """
+    cmd = ["go", "test", "-race", f"-p={builds}", f"-cpu={cpu}", f"-count={RUNS}", f"-timeout={PACKAGE_TIMEOUT}",
+           "-run", run_pattern(names), "-json", rel]
+    out = tempfile.TemporaryFile(mode="w+", encoding="utf-8")  # noqa: SIM115 -- closed by collect
+    started = time.monotonic()
+    code = subprocess.run(cmd, cwd=REPO_ROOT, stdout=out, text=True, check=False).returncode
+    return code, time.monotonic() - started, out
+
+
 def run_go_setting(packages: dict[str, str], tests: dict[str, set[str]], cpu: int) -> list[str]:
     """Run each package's changed tests at one CPU setting; return a report per failure.
 
-    One `go test` per package, since -run takes one pattern: the packages run
-    in parallel up to GOMAXPROCS, as `go test ./...` does.
-
-    Each process writes its -json stream to a file of its own, never to a
-    pipe this script reads later (#2045). The processes start together and
-    are collected one at a time, so a pipe would be drained only when its
-    turn came; a package whose binary wrote more than the pipe holds (64 KiB
-    on Linux) blocked `go test` on its write while the binary finished and
-    exited, and after `go test`'s one-minute WaitDelay the run was reported
-    as "Test I/O incomplete 1m0s after exiting" with the rest of the stream
-    lost. The lane then read that as a binary that died mid-test: that is
-    what killed pkg/observability on #2043's first CI run and five packages
-    on each of #2046's, and it never reproduced alone, because alone the
-    reader was never behind.
+    One `go test` per package, since -run takes one pattern. As many run at a
+    time as `go test ./...` would run, and they share the CPUs for their
+    builds: a change to 517 packages started 517 race builds at once, more
+    than the memory of a CI runner or a developer machine holds. The package
+    with the most changed tests starts first, so that the last one to end is
+    a short one.
     """
     total = sum(len(tests[rel]) for rel in packages.values())
-    print(f"schedule-lane: go test -race -cpu={cpu} -count={RUNS} ({total} test(s) in {len(packages)} package(s))", flush=True)
-    procs = {}
-    for pkg, rel in sorted(packages.items()):
-        cmd = ["go", "test", "-race", f"-cpu={cpu}", f"-count={RUNS}", f"-timeout={PACKAGE_TIMEOUT}",
-               "-run", run_pattern(tests[rel]), "-json", rel]
-        out = tempfile.TemporaryFile(mode="w+", encoding="utf-8")  # noqa: SIM115 -- closed by collect
-        procs[pkg] = (subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=out, text=True), time.monotonic(), out)
-    reports = []
-    for pkg, (proc, started, out) in procs.items():
-        reports += collect(proc, out, pkg, packages[pkg], tests[packages[pkg]], cpu, started)
-    return reports
+    at_once = min(go_processes(), len(packages))
+    print(f"schedule-lane: go test -race -cpu={cpu} -count={RUNS} ({total} test(s) in {len(packages)} package(s), {at_once} at a time)", flush=True)
+    order = sorted(packages.items(), key=lambda item: (-len(tests[item[1]]), item[0]))
+    reports: dict[str, list[str]] = {}
+    with ThreadPoolExecutor(max_workers=at_once) as pool:
+        runs = {pool.submit(run_package, rel, tests[rel], cpu, go_processes() // at_once): (pkg, rel) for pkg, rel in order}
+        for done in as_completed(runs):
+            pkg, rel = runs[done]
+            code, elapsed, out = done.result()
+            reports[pkg] = collect(code, out, pkg, rel, tests[rel], cpu, elapsed)
+    return [report for pkg in sorted(reports) for report in reports[pkg]]
 
 
-def collect(proc: subprocess.Popen, out, pkg: str, rel: str, names: set[str], cpu: int, started: float) -> list[str]:
+def collect(code: int, out, pkg: str, rel: str, names: set[str], cpu: int, elapsed: float) -> list[str]:
     # The reproduce commands name the package the way a developer types it.
     rel = rel + "/" if rel != "." else "./"
     fails: dict[str, int] = defaultdict(int)
@@ -228,10 +275,6 @@ def collect(proc: subprocess.Popen, out, pkg: str, rel: str, names: set[str], cp
     # it printed before the death is attributed to it and is the only clue.
     running: set[str] = set()
     package_failed = False
-    # The whole stream is on disk once the process has exited; nothing here
-    # was ever waiting on this reader.
-    proc.wait()
-    elapsed = time.monotonic() - started
     out.seek(0)
     for line in out:
         try:
@@ -272,8 +315,8 @@ def collect(proc: subprocess.Popen, out, pkg: str, rel: str, names: set[str], cp
             f"  reproduce: go test -race -cpu={cpu} -count={RUNS} -timeout={PACKAGE_TIMEOUT} -run '{run_pattern(names)}' {rel}\n"
             + indent(tail)
         )
-    if proc.returncode != 0 and not reports:
-        reports.append(f"FAIL go test exited {proc.returncode} for {pkg} at -cpu={cpu} and named no test")
+    if code != 0 and not reports:
+        reports.append(f"FAIL go test exited {code} for {pkg} at -cpu={cpu} and named no test")
     return reports
 
 
@@ -287,6 +330,13 @@ def lane_go(base_branch: str) -> int:
     packages = {pkg: rel for pkg, rel in packages_with_tests(sorted(tests)).items() if tests.get(rel)}
     if not packages:
         print(f"schedule-lane: no test function changed against {base_branch}; nothing to run.")
+        return 0
+    part = os.environ.get("SCHEDULE_LANE_PART", "").strip()
+    changed = len(packages)
+    packages = packages_of_part(packages, tests, part)
+    if part:
+        print(f"schedule-lane: part {part} runs {len(packages)} of the {changed} changed package(s)", flush=True)
+    if not packages:
         return 0
     reports = []
     for cpu in CPU_SETTINGS:

@@ -4,7 +4,9 @@ package acceptance
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,12 +135,18 @@ func TestIssue2540_TheDiagramDrawsEveryLinkOfTheApplication(t *testing.T) {
 		admin.call("manage_application", map[string]any{"command": "add_part", "application": app, "kind": "script", "part_id": id})
 	}
 	for _, id := range []string{store, dash} {
-		admin.call("manage_application", map[string]any{"command": "add_part", "application": app, "kind": "asset", "part_id": id})
+		heldAsset3367(t, app, id)
 	}
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": app, "kind": "source", "part_id": source})
 	admin.call("manage_application", map[string]any{"command": "release", "application": app})
 
-	runsBefore := platformCount2539(t, "SELECT count(*) FROM script_runs")
+	// The runs of the scripts drawn: others on the same platform run theirs meanwhile.
+	drawn := strings.Join(slices.Collect(maps.Values(ids)), ",")
+	const itsRuns = "SELECT count(*) FROM script_runs WHERE script_id::text = ANY(string_to_array($1, ','))"
+	runsBefore := platformCount2539(t, itsRuns, drawn)
+	if runsBefore == 0 {
+		t.Errorf("no run of the drawn scripts is counted, though the dashboard was made by one")
+	}
 	d := diagram2540(t, admin, app, "?version=current")
 	signups := "table:" + conn2539 + "/" + schema + ".signups"
 	got := links2540(d)
@@ -177,7 +185,7 @@ func TestIssue2540_TheDiagramDrawsEveryLinkOfTheApplication(t *testing.T) {
 		t.Errorf("the latest diagram compared with release 1 is not marked: %v", latest["compared_with"])
 	}
 	diagram2540(t, admin, app, "?version=1")
-	if after := platformCount2539(t, "SELECT count(*) FROM script_runs"); after != runsBefore {
+	if after := platformCount2539(t, itsRuns, drawn); after != runsBefore {
 		t.Errorf("drawing the diagram created %d runs", after-runsBefore)
 	}
 	if status, _ := admin.rest(http.MethodGet, "/api/v1/portal/applications/"+app+"/diagram?version=nope", http.NoBody); status != http.StatusUnprocessableEntity {
@@ -249,14 +257,14 @@ func TestIssue2540_FindingsAreReportedAndALibraryAtAnUnpinnedVersionRefusesTheRe
 		}
 	}
 	problems := asJSON(get2539(admin, app)["problems"])
-	for _, want := range []string{"loads library " + lib + " at version 1", schema + ".lonely", "public.customers"} {
+	for _, want := range []string{"uses version 1 of the library “" + lib + "”", "the table “lonely”", "the table “customers” in the schema “public”"} {
 		if !strings.Contains(problems, want) {
 			t.Errorf("manage_application get problems do not report %q: %s", want, problems)
 		}
 	}
 
 	text := refused2539(t, admin, "manage_application", map[string]any{"command": "release", "application": app})
-	if !strings.Contains(text, caller) || !strings.Contains(text, "at version 1") || !strings.Contains(text, `lib:`+lib+`@2`) {
+	if !strings.Contains(text, caller) || !strings.Contains(text, "uses version 1") || !strings.Contains(text, "Change the number in the automation to 2.") {
 		t.Errorf("the release is not refused naming the script, the version it loads and the one to load: %s", text)
 	}
 	admin.saveEdit(map[string]any{"command": "update", "name": caller, "source": issue1941Caller(lib, 2)}, nil)
@@ -270,7 +278,7 @@ func TestIssue2540_FindingsAreReportedAndALibraryAtAnUnpinnedVersionRefusesTheRe
 
 	// A save that loads the library at the old version again reports it.
 	out := admin.saveEdit(map[string]any{"command": "update", "name": caller, "source": issue1941Caller(lib, 1)}, nil)
-	if !strings.Contains(asJSON(out["application_findings"]), "loads library "+lib+" at version 1") {
+	if !strings.Contains(asJSON(out["application_findings"]), "uses version 1 of the library “"+lib+"”") {
 		t.Errorf("the save does not report the finding it introduced: %v", out)
 	}
 }

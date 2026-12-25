@@ -4,7 +4,10 @@ package acceptance
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -25,8 +28,25 @@ func (c *client) handlerSet(name, kind string, args map[string]any) map[string]a
 	return out
 }
 
+// versionAsked is the version a refusal asks an administrator to read and name
+// before their save approves it.
+var versionAsked = regexp.MustCompile(`read (?:it|its code), then send (?:approve=true with )?version=(\d+)`)
+
+// namingVersion is args with the version refusal asks for, false when it asks for
+// none (#3584).
+func namingVersion(args map[string]any, refusal string) (map[string]any, bool) {
+	m := versionAsked.FindStringSubmatch(refusal)
+	if m == nil || args["version"] != nil {
+		return nil, false
+	}
+	named := maps.Clone(args)
+	named["version"], _ = strconv.Atoi(m[1])
+	return named, true
+}
+
 // handlerSetRaw is handler_set as c, returning the handler or, refused, nil
-// and the refusal.
+// and the refusal. An approval that names no version is sent again with the one
+// the refusal names.
 func (c *client) handlerSetRaw(name, kind string, args map[string]any) (map[string]any, string) {
 	c.t.Helper()
 	params := map[string]any{"command": "handler_set", "name": name, "kind": kind}
@@ -38,6 +58,9 @@ func (c *client) handlerSetRaw(name, kind string, args map[string]any) (map[stri
 		c.t.Fatalf("handler_set kind=%s on %s: %v", kind, name, err)
 	}
 	if res.IsError {
+		if named, ok := namingVersion(args, text); ok {
+			return c.handlerSetRaw(name, kind, named)
+		}
 		return nil, text
 	}
 	return c.call("manage_script", map[string]any{"command": "handler_get", "handler": idOf(c.parse(text))}), ""
@@ -191,6 +214,15 @@ func listOf(m map[string]any, key string) []map[string]any {
 // endpoint handler changed with PUT /portal/handlers/{id} when it has one,
 // added with POST /portal/scripts/{id}/handlers when it has none.
 func (c *client) portalEndpointSet(scriptID string, body map[string]any) (int, map[string]any) {
+	c.t.Helper()
+	status, out := c.portalEndpointSetOnce(scriptID, body)
+	if named, ok := namingVersion(body, asString(out["detail"])); ok && status == http.StatusBadRequest {
+		return c.portalEndpointSetOnce(scriptID, named)
+	}
+	return status, out
+}
+
+func (c *client) portalEndpointSetOnce(scriptID string, body map[string]any) (int, map[string]any) {
 	c.t.Helper()
 	if status, page := c.portalEndpointOf(scriptID); status == http.StatusOK && page["bound"] == true {
 		return c.rest(http.MethodPut, "/api/v1/portal/handlers/"+idOf(page), jsonBody(c.t, body))

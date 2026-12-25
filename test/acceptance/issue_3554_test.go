@@ -9,7 +9,8 @@ import (
 
 // Acceptance for #3554: a site's domain is private unless it is made public,
 // as both Domains pages now say in one shared sentence. The sentence on both
-// pages is the vitest case of ui/src/pages/sites/AdminDomainsPage.test.tsx;
+// pages is the vitest case of ui/src/pages/sites/domains/domains.test.tsx
+// and allDomains/allDomains.test.tsx beside it;
 // this criterion holds the platform to it: a domain added with nothing said
 // about who opens it is private on the site and in the administrators' list.
 //

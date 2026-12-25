@@ -39,7 +39,7 @@ import (
 // record hidden until later, or any count of it.
 //
 // How the view is drawn, in both themes and at phone width, is what a person
-// looks at: ui/src/pages/sites/SiteComparePages.test.tsx holds its groups, its
+// looks at: ui/src/pages/sites/releases/releases.test.tsx holds its groups, its
 // counts and its dialog.
 //
 // Wire forms: manage_site compare takes site, from, to, path_pattern and change

@@ -156,7 +156,7 @@ func TestIssue2603_ANewGeneralPostReachesTheList(t *testing.T) {
 			t.Errorf("the email to %s links to %q; want one ending %s", to, row.Link, link)
 		}
 	}
-	ack := issue2603Await(t, admin, issue2603Author, title, "Your feedback was received")
+	ack := issue2603Await(t, admin, issue2603Author, title, "We got your feedback")
 	if !strings.HasSuffix(ack.Link, link) {
 		t.Errorf("the acknowledgement links to %q", ack.Link)
 	}
@@ -196,7 +196,7 @@ func TestIssue2603_AReplyReachesTheListAndTheAuthor(t *testing.T) {
 	}
 	if got := issue2603Rows(t, admin, issue2603Author, title); len(got) > 0 {
 		for _, r := range got {
-			if strings.Contains(r.Subject, "Your feedback was received") {
+			if strings.Contains(r.Subject, "We got your feedback") {
 				t.Errorf("acknowledgement off, yet the author was told: %+v", r)
 			}
 		}

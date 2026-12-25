@@ -304,7 +304,7 @@ func TestIssue2494_APreviewIsTheOwners(t *testing.T) {
 	name := issue2494Save(t, owner, "acc-2494-mine")
 	path := issue2494Preview(t, owner, name, nil)
 	status, viewer, refused := issue2494PageViewer(t, owner.base, path, devPeerAPIKey)
-	if status != http.StatusForbidden || viewer != "" || !strings.Contains(refused, "belongs to the person who opened it") {
+	if status != http.StatusForbidden || viewer != "" || refused != "not_yours" {
 		t.Fatalf("the peer opening the owner's preview: %d viewer=%q refused=%q", status, viewer, refused)
 	}
 	api := strings.Replace(path, "/forms/_preview/", "/endpoints/_preview/", 1)
@@ -368,7 +368,7 @@ func issue2494RequestNotices(t *testing.T, admin *client, name string, version i
 		t.Fatalf("reading the notification history: %d %v", status, body)
 	}
 	rows, _ := body["data"].([]any)
-	want := fmt.Sprintf("asked for approval of version %d of the form %s ", version, name)
+	want := fmt.Sprintf("needs your approval: Version %d of the form %s", version, name)
 	got := map[string]int{}
 	for _, r := range rows {
 		row, _ := r.(map[string]any)
@@ -427,9 +427,12 @@ func TestIssue2494_APublicFormNeedsAnApprovedVersion(t *testing.T) {
 		}
 	}
 	// 8: a non-administrator deciding, the requester included, is refused.
-	for who, c := range map[string]*client{"the requester": owner, "another person": peer} {
+	for who, c := range map[string]struct {
+		*client
+		says string
+	}{"the requester": {owner, "administrators decide requests"}, "another person, who cannot read it": {peer, "no such request"}} {
 		res, text, err := c.callRaw("manage_approval", map[string]any{"command": "decide", "id": id, "decision": "approve"})
-		if err != nil || !res.IsError || !strings.Contains(text, "administrators decide requests") {
+		if err != nil || !res.IsError || !strings.Contains(text, c.says) {
 			t.Fatalf("%s deciding the request: %v %s", who, err, text)
 		}
 	}

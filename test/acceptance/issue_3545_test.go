@@ -10,7 +10,7 @@ import (
 // Acceptance for #3545: a list that cannot be loaded says so and offers Retry,
 // on Resources, Trash, Assets and the other lists checked with them. What each
 // page shows is the vitest cases of ui/src/pages/listLoadFailed.test.tsx and
-// ui/src/pages/settings/settingsLoadFailed.test.tsx, which fail each page's
+// ui/src/pages/settings/SettingsPage.test.tsx, which fail each page's
 // read. This criterion holds the three routes to what the pages tell the two
 // apart by: a loaded list is a list, never null, and a refused read is an
 // error with no list in it.

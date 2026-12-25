@@ -264,6 +264,50 @@ func TestIssue2436_ANonAdministratorsVersionWaitsForApproval(t *testing.T) {
 	awaitCodeFor(t, peer, world, "POLICY_DENIED", "the approved version did not take over with its approver's roles")
 }
 
+// TestIssue2436_AnAdministratorsSaveApprovesOnlyWhatTheyRead (#3584): a patch by an
+// administrator on top of a version somebody else saved, and nobody approved,
+// waits like that version, and the answer says whose code it is. An approval names
+// its version; the whole code, sent with the version it is based on, is approved.
+func TestIssue2436_AnAdministratorsSaveApprovesOnlyWhatTheyRead(t *testing.T) {
+	admin := connect(t)
+	owner := connectAs(t, devOwnerAPIKey)
+	name := handlerNonce("acc-2436-read-first")
+	saveHandlerScript(t, owner, name, allowPolicy, "decide")
+	id := fmt.Sprint(owner.call("manage_script", map[string]any{"command": "get", "name": name})["id"])
+	status, out := admin.rest(http.MethodPost, "/api/v1/portal/scripts/"+id+"/handlers",
+		jsonBody(t, map[string]any{"kind": "policy", "connection": handlerConnection, "everyone": true, "operations": []string{"PUT /v1/no-such"}, "approve": true}))
+	if status != http.StatusBadRequest || !strings.Contains(asString(out["detail"]), "version=1") {
+		t.Fatalf("an approval that names no version: want 400 naming version 1, got %d %v", status, out)
+	}
+	bindHandler(t, admin, name, devOwnerEmail, "policy", map[string]any{"operations": []string{"PUT /v1/no-such"}})
+
+	theirs := drafted(allowPolicy, "decide") + "# Saved by the owner.\n"
+	owner.saveEdit(map[string]any{"command": "update", "name": name, "source": theirs}, nil)
+	answered := func(out map[string]any) map[string]any {
+		t.Helper()
+		answer, _ := out["handler_approval"].(map[string]any)
+		if answer == nil {
+			t.Fatalf("the save says nothing about the handlers of calls: %v", out)
+		}
+		return answer
+	}
+	got := answered(admin.call("manage_script", map[string]any{
+		"command": "patch", "name": name, "owner_email": devOwnerEmail,
+		"change_summary": "Read by an administrator.", "user_agreed": true,
+		"edits": []map[string]any{{"find": "# Saved by the owner.", "replace": "# Saved by the owner. Read."}},
+	}))
+	if raw, _ := json.Marshal(got); got["approved"] != false || got["running_version"] != float64(1) || asString(got["request"]) == "" || !strings.Contains(string(raw), devOwnerEmail) {
+		t.Errorf("an administrator's patch on top of the owner's version 2: %s", raw)
+	}
+	if req := pendingHandlerApproval(t, admin, name); req != got["request"] {
+		t.Errorf("request %v waits, the answer names %v", req, got["request"])
+	}
+	got = answered(admin.saveEdit(map[string]any{"command": "update", "name": name, "owner_email": devOwnerEmail, "source": theirs + "# Read in full.\n", "base_version": 3}, nil))
+	if got["approved"] != true || got["running_version"] != float64(4) {
+		t.Errorf("the whole code, based on version 3: %v", got)
+	}
+}
+
 // TestIssue2436_APolicyScriptCannotWriteAndItsReadsAreNotEvaluated: a policy
 // script calling a write tool is refused (the call is held and the write never
 // reaches the upstream); the policy's own reads are not evaluated by policies.

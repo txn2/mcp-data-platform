@@ -173,7 +173,7 @@ func refused2604(t *testing.T, host, cookie, what string) {
 		r := onHost(t, host, http.MethodGet, "/", withCookie2559(cookie), "")
 		return r, r.status == http.StatusForbidden
 	})
-	if strings.Contains(r.body, marker2604) || !strings.Contains(r.body, "You don't have access to this site") {
+	if strings.Contains(r.body, marker2604) || !strings.Contains(r.body, "You cannot open this site") {
 		t.Errorf("%s: the refusal is not the no-access page, or holds the release: %s", what, r.body)
 	}
 }
@@ -406,7 +406,7 @@ func TestIssue2604_TheMainAddressMovesCleanly(t *testing.T) {
 		r := onHost(t, s.host(""), http.MethodGet, "/", nil, "")
 		return r, r.status == http.StatusNotFound
 	})
-	if !strings.Contains(r.body, "Nothing is published here") || strings.Contains(r.body, marker2604) {
+	if !strings.Contains(r.body, "There is no site here") || strings.Contains(r.body, marker2604) {
 		t.Errorf("the main address given to none: %s", r.body)
 	}
 }

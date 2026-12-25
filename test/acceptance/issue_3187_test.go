@@ -78,16 +78,6 @@ func held3187(t *testing.T, owner *client, collection, email string) []map[strin
 	return held
 }
 
-// account3187 puts an API key's person in the directory, where signing in puts a
-// person who does: an editor has an account.
-func account3187(t *testing.T, email string) {
-	t.Helper()
-	if status, out := connect(t).rest(http.MethodPost, "/api/v1/admin/people", jsonBody(t, map[string]any{"email": email, "first_name": "Asset", "last_name": "Peer"})); !succeeded(status) && status != http.StatusConflict {
-		t.Fatalf("adding %s to the directory: %d %v", email, status, out)
-	}
-	t.Cleanup(func() { _, _ = devDB(t).Exec(`DELETE FROM users WHERE email = $1`, email) })
-}
-
 // opens3187 reports whether c opens an item on its portal page.
 func opens3187(c *client, kind, id string) bool {
 	c.t.Helper()
@@ -128,7 +118,6 @@ func TestIssue3187_OneCallSharesACollectionWithTwoPeople(t *testing.T) {
 func TestIssue3187_SharingACollectionAgainChangesTheShare(t *testing.T) {
 	owner, peer := connectAs(t, devOwnerAPIKey), connectAs(t, devPeerAPIKey)
 	id, _ := shared3187(t, owner, "again")
-	account3187(t, devPeerEmailAddr)
 	dialog := func(permission string) map[string]any {
 		t.Helper()
 		status, out := owner.rest(http.MethodPost, "/api/v1/portal/collections/"+id+"/shares",
@@ -291,7 +280,6 @@ func TestIssue3187_AnUnknownNameStopsNobodyElse(t *testing.T) {
 func TestIssue3187_AnEditorOfACollectionMayNotShareIt(t *testing.T) {
 	owner, editor, other := connectAs(t, devOwnerAPIKey), connectAs(t, devPeerAPIKey), connectAs(t, devIngestAPIKey)
 	id, name := shared3187(t, owner, "editor")
-	account3187(t, devPeerEmailAddr)
 	owner.share3187(id, map[string]any{"recipient": devPeerEmailAddr, "permission": "editor"})
 	const third = "marcus.johnson@example.com"
 	if status, _ := editor.rest(http.MethodPost, "/api/v1/portal/collections/"+id+"/shares", jsonBody(t, map[string]any{"shared_with_email": third})); status != http.StatusForbidden {

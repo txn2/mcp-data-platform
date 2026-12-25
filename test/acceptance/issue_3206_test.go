@@ -17,7 +17,7 @@ import (
 // an administrator deletes one, or learns from the answer whether it exists;
 // and the audit row names the group and holds no value. The settings page, its
 // confirmation and its refusal are
-// ui/src/pages/settings/attributes/AttributesSettingsCard.test.tsx.
+// ui/src/pages/settings/attributeGroups.
 //
 // Wire forms: DELETE /api/v1/admin/attribute-groups/{group} takes the group's
 // key in its path and no body, so it has one form; manage_project takes

@@ -147,8 +147,10 @@ func TestIssue3100_AMentionNeverReachesAnAdministratorWhoCannotOpen(t *testing.T
 	}); status != http.StatusCreated && status != http.StatusOK {
 		t.Fatalf("sharing the collection: %d %v", status, out)
 	}
-	if got := status3100(t, outsider, "/api/v1/portal/collections/"+collID); got != http.StatusForbidden {
-		t.Fatalf("the administrator's GET of the collection answered %d, want 403", got)
+	// An administrator opens every collection (#3361), and is told of a thread
+	// on it no more than of one on an asset.
+	if got := status3100(t, outsider, "/api/v1/portal/collections/"+collID); got != http.StatusOK {
+		t.Fatalf("the administrator's GET of the collection answered %d, want 200", got)
 	}
 	status, thread := owner.do(t, http.MethodPost, "/api/v1/portal/threads", map[string]any{
 		"kind": "comment", "target_type": "collection", "collection_id": collID, "body": body,
@@ -159,10 +161,10 @@ func TestIssue3100_AMentionNeverReachesAnAdministratorWhoCannotOpen(t *testing.T
 	}
 	awaitAbout3100(t, reader, collID, collName)
 	if rows := about3100(t, outsider, collID, collName); len(rows) != 0 {
-		t.Errorf("an administrator who cannot open the collection was told of its thread: %v", rows)
+		t.Errorf("an administrator the collection is not shared with was told of its thread: %v", rows)
 	}
 	if got := status3100(t, outsider, "/api/v1/portal/threads/"+collThread); got != http.StatusForbidden {
-		t.Errorf("the administrator opened a thread on a collection the portal refuses them: %d", got)
+		t.Errorf("the administrator opened a thread on a collection that is not shared with them: %d", got)
 	}
 }
 

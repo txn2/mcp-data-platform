@@ -143,7 +143,7 @@ func listedTraffic2647(list map[string]any, name string) (requests, p95 float64)
 
 // TestIssue2647_ReplicasAndNoVisitorData: the per-replica view names each
 // replica that answered, with its own figures; someone who cannot view the
-// site gets its refusal from the traffic route; the distinctive path, query
+// site gets the traffic route's answer for a site that is not there; the distinctive path, query
 // and user agent appear in no traffic row and no traffic answer.
 func TestIssue2647_ReplicasAndNoVisitorData(t *testing.T) {
 	s, _ := trafficSite2647(t)
@@ -167,8 +167,11 @@ func TestIssue2647_ReplicasAndNoVisitorData(t *testing.T) {
 	// A public domain lets anyone view what it serves, so the refusal is read
 	// on a site whose environments are all private.
 	private := newSite2604(t, keyOwner2604, "acc2647-private-")
-	if status, got := private.rest(t, keyPeer2604, http.MethodGet, "/traffic", nil); status != http.StatusForbidden {
-		t.Errorf("someone who cannot view the site read its traffic: %d %v", status, got["_raw"])
+	// It answers as a site that is not there, so that nobody learns of it.
+	status, got := private.rest(t, keyPeer2604, http.MethodGet, "/traffic", nil)
+	none, absent := rest2559(t, keyPeer2604, http.MethodGet, "/api/v1/portal/sites/acc2647-no-such-site/traffic", nil)
+	if status != http.StatusNotFound || none != status || got["detail"] == nil || got["detail"] != absent["detail"] {
+		t.Errorf("someone who cannot view the site: %d %v; want the answer for a site that is not there: %d %v", status, got["_raw"], none, absent["_raw"])
 	}
 
 	_, view := s.rest(t, s.key, http.MethodGet, "/traffic?range=1h", nil)
@@ -211,6 +214,7 @@ func TestIssue2647_RecordingOffRecordsNothing(t *testing.T) {
 	t.Cleanup(func() {
 		off["traffic_enabled"] = true
 		_, _ = rest2559(t, keyAdmin2604, http.MethodPut, "/api/v1/admin/settings/sites", off)
+		time.Sleep(sitesFlushWait2647 / 2) // a replica records again from its next flush on, for the criterion after this one
 	})
 	time.Sleep(10 * time.Second) // every replica reads a saved setting within its refresh interval
 

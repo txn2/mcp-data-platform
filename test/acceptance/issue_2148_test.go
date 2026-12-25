@@ -245,12 +245,12 @@ func TestIssue2148_FillingTheSpoolVolumeWalksWarningToCritical(t *testing.T) {
 
 	issue2148FillTo(t, mount, "fill", 80)
 	waitFor(t, "the warning", func() (bool, string) {
-		n := issue2148Count(t, env, "WARNING: "+name)
+		n := issue2148Count(t, env, "Warning: "+name)
 		return n == 1, fmt.Sprintf("%d warning posts", n)
 	})
 	issue2148FillTo(t, mount, "fill", 93)
 	waitFor(t, "the critical", func() (bool, string) {
-		n := issue2148Count(t, env, "CRITICAL: "+name)
+		n := issue2148Count(t, env, "Critical: "+name)
 		return n == 1, fmt.Sprintf("%d critical posts", n)
 	})
 	if err := os.Remove(filepath.Join(mount, "fill")); err != nil {
@@ -260,7 +260,7 @@ func TestIssue2148_FillingTheSpoolVolumeWalksWarningToCritical(t *testing.T) {
 		n := issue2148Count(t, env, "Resolved: "+name)
 		return n >= 1, fmt.Sprintf("%d resolved posts", n)
 	})
-	for _, level := range []string{"WARNING: ", "CRITICAL: "} {
+	for _, level := range []string{"Warning: ", "Critical: "} {
 		if n := issue2148Count(t, env, level+name); n != 1 {
 			t.Fatalf("%s%s was posted %d times; each step posts once", level, name, n)
 		}

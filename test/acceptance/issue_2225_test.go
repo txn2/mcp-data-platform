@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 )
@@ -228,5 +229,31 @@ func TestIssue2225_ASwitchOffRefusesItsRoutes(t *testing.T) {
 	}
 	if portal := issue2225Me(t, admin); portal["knowledge"] != "write" || portal["resources"] != "persona" || portal["automations"] != true {
 		t.Errorf("an administrator's /me portal = %v, want every area at its highest", portal)
+	}
+}
+
+// TestIssue2225_AutomationsAreChangedByWhoHasTheTool: a persona with the
+// Automations area and without manage_script reads automations in the portal and
+// creates none; the page is told by the person's own tools.
+func TestIssue2225_AutomationsAreChangedByWhoHasTheTool(t *testing.T) {
+	admin := connect(t)
+	m := newIssue2241Member(t, admin, "2225-reads", map[string]any{
+		"allow_tools": []any{"platform_info", "search", "run_script"}, "portal": map[string]any{"automations": true},
+	})
+	if status, out := m.client.rest(http.MethodGet, "/api/v1/portal/scripts/list", http.NoBody); status != http.StatusOK {
+		t.Fatalf("reading the list: %d %v", status, out)
+	}
+	may := func(c *client) bool {
+		_, me := c.rest(http.MethodGet, "/api/v1/portal/me", http.NoBody)
+		tools, _ := me["tools"].([]any)
+		return slices.Contains(tools, any("manage_script"))
+	}
+	if may(m.client) || !may(connectAs(t, devOwnerAPIKey)) {
+		t.Error("the tools of a person do not say whether they may")
+	}
+	name := nonce("acc2225")
+	status, out := m.client.rest(http.MethodPost, "/api/v1/portal/scripts", jsonBody(t, map[string]any{"display_name": name, "name": name}))
+	if status != http.StatusForbidden || out["tool"] != "manage_script" {
+		t.Errorf("creating an automation: %d %v, want 403 naming the tool", status, out)
 	}
 }

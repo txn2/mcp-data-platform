@@ -49,7 +49,7 @@ func bind3178(t *testing.T) *bound2659 {
 		_, _, _ = admin.callRaw("manage_script", map[string]any{"command": "delete", "name": name})
 	})
 	status, got := rest2559(t, keyAdmin2604, http.MethodPut, adminIntegrations2659+"/"+op2659,
-		map[string]any{"script_id": id, "interval_seconds": 3600, "approve": true})
+		map[string]any{"script_id": id, "interval_seconds": 3600, "approve": true, "version": 1})
 	want2559(t, "choosing the route script", status, http.StatusOK, got)
 	t.Cleanup(func() { clear2659(t) })
 	return &bound2659{id: id, name: name, admin: admin}

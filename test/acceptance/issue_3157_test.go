@@ -492,7 +492,9 @@ func TestIssue3157_AnAssetWithACodeOfItsOwnIsWorkWithThatCode(t *testing.T) {
 }
 
 // TestIssue3157_DeletingAnItemDeletesItsValues covers criterion 7 on each
-// kind, with the count of items on Settings > Attributes.
+// kind, with the count of items on Settings > Attributes. An asset, a
+// collection and a file go to Trash, where they keep their values unseen and
+// uncounted until they are restored or removed for good (#3584).
 func TestIssue3157_DeletingAnItemDeletesItsValues(t *testing.T) {
 	g := newGroup3157(t)
 	uses := func(kind string) float64 {
@@ -525,12 +527,12 @@ func TestIssue3157_DeletingAnItemDeletesItsValues(t *testing.T) {
 		}
 	}
 	db := issue2257DB(t)
-	var left int
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM item_attribute_values WHERE text_value LIKE '%' || $1 || '%'`, "GONE-"+g.stamp).Scan(&left); err != nil {
+	var left string
+	if err := db.QueryRowContext(t.Context(), `SELECT COALESCE(string_agg(item_kind, ' ' ORDER BY item_kind), '') FROM item_attribute_values WHERE text_value LIKE '%' || $1 || '%'`, "GONE-"+g.stamp).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
-	if left != 0 {
-		t.Errorf("%d values of deleted items are left", left)
+	if left != "asset collection resource" {
+		t.Errorf("values are left of these deleted items: %q; want those of the asset, the collection and the file in Trash", left)
 	}
 }
 

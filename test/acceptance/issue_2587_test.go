@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// Issue #2587: the whole row of the Sites list opens the site, and one Share
+// Issue #2587: a row of the Sites list opens the site, and one Share
 // dialog offers Can view and Can manage. Both are what a person sees and
 // clicks, so the criteria run in Chromium (ui/e2e/sites-list) against the dev
 // stack, signed in as a site's owner.
@@ -34,11 +34,11 @@ func browser2587(t *testing.T, grep string) {
 	}
 }
 
-// TestIssue2587_TheWholeRowOpensTheSite is criteria 1 and 2: a click anywhere
-// on a row but its address, or Enter on the focused row, opens the site's
-// page, and the address still opens the live site in a new tab.
+// TestIssue2587_TheWholeRowOpensTheSite is criteria 1 and 2: a click on a
+// row's name, or Enter on it, opens the site's page (since #3378 the name is
+// the row's link, as on every list), and the address still opens the live site in a new tab.
 func TestIssue2587_TheWholeRowOpensTheSite(t *testing.T) {
-	browser2587(t, "click anywhere on a row|Enter on the focused row|the address opens the live site")
+	browser2587(t, "click on a row's name|Enter on the focused name|the address opens the live site")
 }
 
 // TestIssue2587_ShareOffersTheOwnerCanManage is criterion 3: the owner's

@@ -118,6 +118,7 @@ v1.195.0 | route GET /a | GET /b
 	}, Unlisted([]string{"tool old", "tool other"}, list, "v1.194.0", ToolKinds))
 	assert.Equal(t, []string{"removed since v1.195.0 and not listed: tool old"},
 		Unlisted([]string{"tool old"}, list, "v1.195.0", ToolKinds), "a past release's line excuses nothing now")
+	assert.Empty(t, Unlisted(nil, list, "v1.196.0-rc1", ToolKinds), "a candidate comes after the releases before it")
 	assert.Empty(t, Unlisted([]string{"route GET /a"}, list, "v1.194.0", SourceKinds))
 
 	for _, bad := range []string{"v1.2.3 | tool x", "v1.2 | tool x | y", "1.2.3 | tool x | y", "v1.2.x | tool x | y", "v1.2.3 | gadget x | y", "v1.2.3 | tool x |"} {

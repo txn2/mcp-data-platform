@@ -293,7 +293,7 @@ func (f *acc2745Flow) answer(t *testing.T, page, decision string) *http.Response
 // for another host is refused; a self-registered client gets an authorization
 // code only after the person allows it on the platform's consent page, which
 // names the deployment, the person and where they are sent, and cannot be
-// framed; Deny sends access_denied; the page is answered once, and not from
+// framed; Do not allow sends access_denied; the page is answered once, and not from
 // another browser; a registration body past its bound is refused. On the same
 // process, a token Keycloak issued to another of its clients is refused while
 // the portal client's is accepted (no audience is configured), and a stored
@@ -335,12 +335,12 @@ func TestIssue2745_OAuthDynamicRegistrationAndConsent(t *testing.T) {
 		if res.StatusCode != http.StatusOK || res.Header.Get("Location") != "" {
 			t.Fatalf("the callback did not answer with the consent page: %d %q %.300s", res.StatusCode, res.Header.Get("Location"), page)
 		}
-		for _, want := range []string{acc2745Title, acc2745Person, "An application on this computer", f.redirect, "Acceptance Client", "Allow", "Deny"} {
+		for _, want := range []string{acc2745Title, acc2745Person, "A program on this computer", f.redirect, "Acceptance Client", "Allow", "Do not allow"} {
 			if !strings.Contains(page, want) {
 				t.Errorf("the consent page does not show %q", want)
 			}
 		}
-		if res.Header.Get("X-Frame-Options") != "DENY" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		if res.Header.Get("X-Frame-Options") != "DENY" || !strings.HasSuffix(res.Header.Get("Content-Security-Policy"), "; base-uri 'none'; frame-ancestors 'none'") {
 			t.Errorf("the consent page can be framed: %v", res.Header)
 		}
 
@@ -377,7 +377,7 @@ func TestIssue2745_OAuthDynamicRegistrationAndConsent(t *testing.T) {
 		again := f.answer(t, page, "allow")
 		body, _ := io.ReadAll(again.Body)
 		_ = again.Body.Close()
-		if again.StatusCode != http.StatusBadRequest || again.Header.Get("Location") != "" || !strings.Contains(string(body), "This request has ended") {
+		if again.StatusCode != http.StatusBadRequest || again.Header.Get("Location") != "" || !strings.Contains(string(body), "This question was answered before") {
 			t.Errorf("the consent page was answered twice: %d %q", again.StatusCode, again.Header.Get("Location"))
 		}
 	})

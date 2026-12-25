@@ -576,14 +576,14 @@ func TestIssue2906_UnsubscribingFromFeedbackLeavesTheRestAndTheInbox(t *testing.
 	}
 
 	status, page := unsubscribe2906(t, http.MethodGet, link, nil)
-	if status != http.StatusOK || !strings.Contains(page, "Stop Feedback emails?") || !strings.Contains(page, "They keep reaching your Inbox") {
+	if status != http.StatusOK || !strings.Contains(page, "Stop emails about feedback on your things?") || !strings.Contains(page, "They still arrive in your Inbox") {
 		t.Fatalf("the confirmation page: %d\n%s", status, page)
 	}
 	if got := setPrefs2906(t, owner.externalSession, map[string]string{}); got["comment"] != "immediate" {
 		t.Errorf("opening the page changed the preferences: %v", got)
 	}
-	status, page = unsubscribe2906(t, http.MethodPost, link, url.Values{"scope": {"category"}})
-	if status != http.StatusOK || !strings.Contains(page, "Feedback emails are off") || !strings.Contains(page, "Feedback still reaches your Inbox") {
+	status, page = unsubscribe2906(t, http.MethodPost, link, url.Values{"act": {"one"}})
+	if status != http.StatusOK || !strings.Contains(page, "These emails are off") || !strings.Contains(page, "They still arrive in your Inbox") {
 		t.Fatalf("the confirmed page: %d\n%s", status, page)
 	}
 	got := setPrefs2906(t, owner.externalSession, map[string]string{})

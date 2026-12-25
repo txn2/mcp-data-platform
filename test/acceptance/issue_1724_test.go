@@ -4,6 +4,7 @@ package acceptance
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -53,6 +54,21 @@ func routedChannels(out map[string]any) []any {
 	return channels
 }
 
+// withoutGone is an alert's recipients without the channels that were deleted
+// since: another criterion's channel may have been among them for a moment, and
+// a save that names a deleted channel is refused.
+func withoutGone(c *client, recipients map[string]any) map[string]any {
+	kept := maps.Clone(recipients)
+	channels := []any{}
+	for _, name := range asAnyList(recipients["channels"]) {
+		if code, _ := c.rest(http.MethodGet, "/api/v1/admin/notification-channels/"+fmt.Sprint(name), http.NoBody); code != http.StatusNotFound {
+			channels = append(channels, name)
+		}
+	}
+	kept["channels"] = channels
+	return kept
+}
+
 func putSettings(t *testing.T, c *client, path string, body map[string]any) map[string]any {
 	t.Helper()
 	code, before := c.rest(http.MethodGet, path, nil)
@@ -66,7 +82,12 @@ func putSettings(t *testing.T, c *client, path string, body map[string]any) map[
 				restore[k] = v
 			}
 		}
-		c.rest(http.MethodPut, path, jsonBody(t, restore))
+		if r, ok := before["recipients"].(map[string]any); ok {
+			restore["recipients"] = withoutGone(c, r)
+		}
+		if code, out := c.rest(http.MethodPut, path, jsonBody(t, restore)); code != http.StatusOK {
+			t.Logf("restoring %s: %d %v", path, code, out)
+		}
 	})
 	code, out := c.rest(http.MethodPut, path, jsonBody(t, body))
 	if code != http.StatusOK {
@@ -151,8 +172,8 @@ func TestIssue1724_ARevokedConnectionPostsAtOnce(t *testing.T) {
 	waitFor(t, "the revocation post", func() (bool, string) {
 		return postsContain(t, env, name), "waiting for a post naming " + name
 	})
-	if !postsContain(t, env, "needs to be reauthorized") {
-		t.Error("the post does not say the connection needs to be reauthorized")
+	if !postsContain(t, env, "Sign in again: the connection") {
+		t.Error("the post does not say to sign in again")
 	}
 }
 

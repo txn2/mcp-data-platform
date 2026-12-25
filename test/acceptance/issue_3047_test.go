@@ -165,8 +165,7 @@ func TestIssue3047_TheWorkIsATableOfWhatItUses(t *testing.T) {
 		Table:  asString(use3047(t, deps, "dataset", table)["name"]),
 	}
 	for _, grep := range []string{
-		"each thing used is a row that sorts, opens and narrows",
-		"collapsed, it stays collapsed",
+		"each thing used says what uses it",
 		"on a phone the page does not scroll sideways",
 	} {
 		projectBrowser3047(t, grep, devAPIKey(), "USES", f)

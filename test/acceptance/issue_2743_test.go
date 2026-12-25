@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,23 +64,34 @@ type mail2743 struct {
 
 func mailTo2743(t *testing.T, marker, recipient string) mail2743 {
 	t.Helper()
-	var id string
-	waitFor(t, "the email to "+recipient, func() (bool, string) {
+	return mailsTo2743(t, marker, recipient, 1)[0]
+}
+
+// mailsTo2743 waits for n such messages and returns them, the newest first.
+func mailsTo2743(t *testing.T, marker, recipient string, n int) []mail2743 {
+	t.Helper()
+	var ids []string
+	waitFor(t, fmt.Sprintf("%d email(s) to %s", n, recipient), func() (bool, string) {
+		ids = nil
 		out := getJSON(t, mailpitBase()+"/api/v1/search?query="+url.QueryEscape(fmt.Sprintf("to:%s subject:%q", recipient, marker)), "")
 		items, _ := out["messages"].([]any)
 		for _, it := range items {
 			m, _ := it.(map[string]any)
-			if s, _ := m["Subject"].(string); strings.Contains(s, marker) {
-				id, _ = m["ID"].(string)
-				return id != "", ""
+			id, _ := m["ID"].(string)
+			if s, _ := m["Subject"].(string); id != "" && strings.Contains(s, marker) {
+				ids = append(ids, id)
 			}
 		}
-		return false, fmt.Sprint(len(items), " matches")
+		return len(ids) >= n, fmt.Sprint(len(items), " matches")
 	})
-	msg := getJSON(t, mailpitBase()+"/api/v1/message/"+id, "")
-	html, _ := msg["HTML"].(string)
-	text, _ := msg["Text"].(string)
-	return mail2743{html: html, text: text, headers: getJSON(t, mailpitBase()+"/api/v1/message/"+id+"/headers", "")}
+	out := make([]mail2743, 0, len(ids))
+	for _, id := range ids {
+		msg := getJSON(t, mailpitBase()+"/api/v1/message/"+id, "")
+		html, _ := msg["HTML"].(string)
+		text, _ := msg["Text"].(string)
+		out = append(out, mail2743{html: html, text: text, headers: getJSON(t, mailpitBase()+"/api/v1/message/"+id+"/headers", "")})
+	}
+	return out
 }
 
 func (m mail2743) hasHeader(name string) bool {
@@ -95,7 +107,7 @@ func (m mail2743) hasHeader(name string) bool {
 // unsubscribe line.
 func (m mail2743) footer() bool {
 	body := strings.ToLower(m.html + m.text)
-	return strings.Contains(body, "unsubscribe") || strings.Contains(body, "manage preferences") || strings.Contains(body, "notification preferences")
+	return strings.Contains(body, "unsubscribe") || strings.Contains(body, "stop these emails") || strings.Contains(body, "notification settings")
 }
 
 // TestIssue2743_ADeliveryListReachesEveryAddressWithNoUnsubscribe: every
@@ -165,7 +177,7 @@ func TestIssue2743_AnOrdinaryListSaysWhoItDidNotReach(t *testing.T) {
 	if !m.footer() || !m.hasHeader("List-Unsubscribe") {
 		t.Error("an ordinary list's message lost its unsubscribe footer or header")
 	}
-	if strings.Contains(m.html, ">Open<") {
+	if strings.Contains(m.html, `class="mf-button"`) {
 		t.Error(`a notify send with link "" carries an Open button`)
 	}
 
@@ -210,13 +222,19 @@ def main():
 		t.Fatalf("run: %v", run)
 	}
 
+	// Two of each: the draft that was tried before the save sent them too, and
+	// has no run to lead back to.
+	const sent = 2
 	for _, form := range []string{"none", "empty"} {
-		m := mailTo2743(t, marker(form), "acc-2743-c@example.com")
-		if strings.Contains(m.html, "/runs/") || strings.Contains(m.text, "/runs/") || strings.Contains(m.html, ">Open<") {
-			t.Errorf("link=%s: the email links to the run or carries an Open button", form)
+		for _, m := range mailsTo2743(t, marker(form), "acc-2743-c@example.com", sent) {
+			if strings.Contains(m.html, "/runs/") || strings.Contains(m.text, "/runs/") || strings.Contains(m.html, `class="mf-button"`) {
+				t.Errorf("link=%s: the email links to the run or carries an Open button", form)
+			}
 		}
 	}
-	if m := mailTo2743(t, marker("default"), "acc-2743-c@example.com"); !strings.Contains(m.html, "/runs/"+runID) {
+	if !slices.ContainsFunc(mailsTo2743(t, marker("default"), "acc-2743-c@example.com", sent), func(m mail2743) bool {
+		return strings.Contains(m.html, "/runs/"+runID)
+	}) {
 		t.Error("with no link, the email does not lead back to the run")
 	}
 

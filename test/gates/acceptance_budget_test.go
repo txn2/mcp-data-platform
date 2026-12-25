@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,7 +19,8 @@ type gateStep struct {
 }
 
 // verifyMinutes is verify's measured wall clock from scripts/verify-steps.tsv:
-// the serial steps (rewrite and preamble) in turn, then the slowest lane, the
+// the serial steps (rewrite, preamble and, after the lanes, verify-checks) in
+// turn, and the slowest lane, the
 // static and UI groups being one lane (verify-static-ui). It returns the total
 // and the steps that make it up.
 func verifyMinutes(t *testing.T, table string) (float64, []gateStep) {
@@ -45,7 +47,7 @@ func verifyMinutes(t *testing.T, table string) (float64, []gateStep) {
 		}
 		return m
 	}
-	steps := append(append([]gateStep{}, groups["rewrite"]...), groups["preamble"]...)
+	steps := slices.Concat(groups["rewrite"], groups["preamble"], groups["verify-checks"])
 	total := sum(steps)
 	slowest := ""
 	for _, lane := range []string{"verify-go", "verify-static-ui", "verify-docker"} {
@@ -115,13 +117,13 @@ func TestLocalGateTimeIsWithinBudget(t *testing.T) {
 func TestVerifyMinutesTakesTheSlowestLane(t *testing.T) {
 	table := "# comment\nrewrite\tfmt\t60\t-\t-\npreamble\tlint\t120\t-\t-\n" +
 		"verify-go\ttest\t600\t-\t.\nverify-static\tdead-code\t60\t-\t.\nverify-ui\tfrontend-e2e\t600\t-\tui\n" +
-		"verify-docker\ttest-realdb\t300\t-\t.\n"
+		"verify-docker\ttest-realdb\t300\t-\t.\nverify-checks\tcoverage-summary\t60\ttest\t-\n"
 	got, parts := verifyMinutes(t, table)
-	if want := 3.0 + 11.0; got != want {
-		t.Fatalf("verify minutes = %v, want %v (serial 3 + the static-ui lane 11)", got, want)
+	if want := 4.0 + 11.0; got != want {
+		t.Fatalf("verify minutes = %v, want %v (serial 4 + the static-ui lane 11)", got, want)
 	}
-	if len(parts) != 4 {
-		t.Fatalf("parts = %v, want the two serial steps and the slowest lane's two", parts)
+	if len(parts) != 5 {
+		t.Fatalf("parts = %v, want the three serial steps and the slowest lane's two", parts)
 	}
 }
 

@@ -63,7 +63,7 @@ func TestIssue3046_HealthShowsWhatEachReplicaServed(t *testing.T) {
 	for _, grep := range []string{
 		"an administrator reads each replica's figures on Health",
 		"the figures show with no metrics backend",
-		"a failed read of the replicas leaves the rest of Health",
+		"a failed read of the numbers leaves the rest of the Dashboard",
 		"a replica that stands out is marked",
 	} {
 		replicaBrowser3046(t, grep, keyAdmin2604)

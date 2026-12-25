@@ -56,7 +56,9 @@ func issue2212Await(t *testing.T, c *client, tool string, args map[string]any, k
 // TestIssue2212_AGraphQLWalkRunsInTheBackgroundAndIsReadAgainByItsKey.
 func TestIssue2212_AGraphQLWalkRunsInTheBackgroundAndIsReadAgainByItsKey(t *testing.T) {
 	requireGraphQLUpstream(t)
-	c := connect(t)
+	// A briefing names a finished export once, to the next session of the same
+	// caller, so the walk belongs to a caller nobody else signs in as.
+	c := issue2089Key(t, connect(t), "acc-2212-"+unique1579(), "dp_admin")
 	name := issue1277Connect(t, c, "bg2212", nil)
 	args := map[string]any{
 		"connection": name, "query": issue2212Document, "name": "acc-2212-datasets.json",
@@ -80,7 +82,7 @@ func TestIssue2212_AGraphQLWalkRunsInTheBackgroundAndIsReadAgainByItsKey(t *test
 
 	// The caller's next briefing names the export that finished: the
 	// platform_info a session opens with, which delivers it once.
-	later := connect(t)
+	later := connectAs(t, c.apiKey)
 	exports, _ := later.info["background_exports"].([]any)
 	found := false
 	for _, raw := range exports {

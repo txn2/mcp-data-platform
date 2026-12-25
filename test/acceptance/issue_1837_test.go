@@ -27,7 +27,7 @@ import (
 // The first two are criteria about what the portal's routes answer, and are
 // checked here against the running stack. Throughput and Embed latency are read
 // from Prometheus through the platform's PromQL proxy, with the queries the
-// dashboard sends (ui/src/pages/indexing/metrics.ts). The coverage figure is a
+// dashboard sends (ui/src/pages/dashboard/indexing/metrics.ts). The coverage figure is a
 // rendering rule over counts the summary already reported exactly, and is
 // checked on the portal page (build/1837/acceptance.md).
 

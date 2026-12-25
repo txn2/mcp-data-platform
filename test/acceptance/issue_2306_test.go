@@ -61,8 +61,8 @@ func TestIssue2306_ASceneSentEitherWayStoresAndDrawsTheSameScene(t *testing.T) {
 		t.Errorf("get_content did not return the scene sent as a string unchanged")
 	}
 	runDrawnSuite(t, []drawnCase{
-		{Name: "a scene sent as a string", Kind: "excalidraw", Asset: asString, SourceLabel: "View Scene", SourceText: "Ingest"},
-		{Name: "a scene sent as an object", Kind: "excalidraw", Asset: asObject, SourceLabel: "View Scene", SourceText: "Ingest"},
+		{Name: "a scene sent as a string", Kind: "excalidraw", Asset: asString, SourceText: "Ingest"},
+		{Name: "a scene sent as an object", Kind: "excalidraw", Asset: asObject, SourceText: "Ingest"},
 	})
 }
 
@@ -72,7 +72,7 @@ func TestIssue2306_AnEditorEditsAndSavesAndReadersGetNoEditor(t *testing.T) {
 	runDrawnSuite(t, []drawnCase{{
 		Name: "a scene its owner edits", Kind: "excalidraw", Asset: id,
 		PublicShare: issue2373Share(t, c, id, "public"), ViewerShare: issue2373Share(t, c, id, "authenticated"),
-		SourceLabel: "View Scene", SourceText: "Ingest", EditorForOwnerOnly: true, DrawAndSave: true,
+		SourceText: "Ingest", EditorForOwnerOnly: true, DrawAndSave: true,
 	}})
 	versions := c.call("manage_asset", map[string]any{"action": "list_versions", "asset_id": id, "purpose": issue2306Purpose})
 	listed, _ := versions["versions"].([]any)

@@ -55,7 +55,7 @@ func issue2725Notices(t *testing.T, admin *client, name string) (map[string]int,
 		t.Fatalf("reading the notification history: %d %v", status, body)
 	}
 	rows, _ := body["data"].([]any)
-	want := fmt.Sprintf("asked for approval of version 1 of the form %s ", name)
+	want := fmt.Sprintf("needs your approval: Version 1 of the form %s", name)
 	got := map[string]int{}
 	var links []string
 	for _, r := range rows {

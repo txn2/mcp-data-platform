@@ -13,7 +13,7 @@ import (
 )
 
 // Issue #2546: Capture as insight failed on a thread whose text was over the
-// 4,000-byte limit and the portal did not say why. The panel now shows the
+// 4,000-character limit and the portal did not say why. The panel now shows the
 // server's message, and a reviewer shortens over-limit text in an editable
 // field. Nothing is cut silently. The refusal is logged, without the text.
 //
@@ -26,11 +26,22 @@ const (
 	limit2546      = 4000
 )
 
-// world2546 is a correction thread with one message on a new asset.
+// world2546 is a correction thread with one message on a new asset. A message
+// has at most 2,000 characters since #3584 (Limits, #3307), and one stored
+// before stays as it is, so the long text is put in as an earlier release
+// stored it.
 func world2546(t *testing.T, admin *client, body string) (id string) {
 	t.Helper()
 	asset := issue2290Asset(t, admin, "2546 capture")
-	return openThread2580(t, admin, map[string]any{"kind": "correction", "target_type": "asset", "asset_id": asset, "body": body})
+	open := func(text string) string {
+		return openThread2580(t, admin, map[string]any{"kind": "correction", "target_type": "asset", "asset_id": asset, "body": text})
+	}
+	if len(body) <= 2000 {
+		return open(body)
+	}
+	id = open(body[:2000])
+	platformQuery2532(t, fmt.Sprintf("UPDATE portal_thread_events SET body = '%s' WHERE thread_id = '%s'", body, id))
+	return id
 }
 
 // exactly2546 is text of exactly n bytes starting with marker.
@@ -90,7 +101,7 @@ func TestIssue2546_ARefusedCaptureShowsTheServersMessage(t *testing.T) {
 	marker := fmt.Sprintf("c%07d", time.Now().UnixNano()%10_000_000)
 	id := world2546(t, admin, marker)
 	browser2580(t, "capture refused", "FEEDBACK_API_KEY="+defaultDevAPIKey, "FEEDBACK_MARKER="+marker,
-		"FEEDBACK_REFUSAL=content must be at least 10 bytes (got 8)")
+		"FEEDBACK_REFUSAL=content must be at least 10 characters (got 8)")
 	assertNotCaptured2546(t, admin, id)
 }
 
@@ -102,11 +113,11 @@ func TestIssue2546_TheServerRefusesTextOverTheLimitLogsWhyAndNotTheText(t *testi
 		body              func(text string) io.Reader
 	}{
 		{
-			"the default text, with no body", "2546-default", "content must be at most 4000 bytes (got 4357)", 4357,
+			"the default text, with no body", "2546-default", "content must be at most 4000 characters (got 4357)", 4357,
 			func(string) io.Reader { return http.NoBody },
 		},
 		{
-			"content past the limit", "2546-sent", "content must be at most 4000 bytes (got 4001)", limit2546 + 1,
+			"content past the limit", "2546-sent", "content must be at most 4000 characters (got 4001)", limit2546 + 1,
 			func(text string) io.Reader { return jsonBody(t, map[string]any{"content": text}) },
 		},
 	}

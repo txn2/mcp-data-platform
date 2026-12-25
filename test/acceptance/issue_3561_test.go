@@ -83,6 +83,33 @@ func (p *person2269) detail3561() map[string]any {
 	return detail
 }
 
+// actsUnverified3561 goes on with the address the platform gives a person whose
+// own is stated as not verified. What names their own address reaches nobody
+// who signs in this way.
+func (p *person2269) actsUnverified3561(s externalSession) {
+	p.o.t.Helper()
+	_, me := s.do(p.o.t, http.MethodGet, "/api/v1/portal/me", nil)
+	own, _ := me["email"].(string)
+	if own == p.email && me["unverified_email"] == nil {
+		// Refused for want of a persona: they are told the address they signed
+		// in with, and only the list of people holds the one they act as.
+		known := strings.NewReplacer("@", ".", "-", ".").Replace(p.email)
+		known = known[:min(len(known), 36)]
+		waitFor(p.o.t, "their row in the list of people", func() (bool, string) {
+			_, list := p.o.admin.rest(http.MethodGet, "/api/v1/admin/people?q="+url.QueryEscape(known), http.NoBody)
+			for _, row := range rows(p.o.t, list, "people") {
+				own = asString(row["email"])
+			}
+			return own != p.email, own
+		})
+	}
+	if own == p.email || !strings.HasSuffix(own, "@unverified.local") {
+		p.o.t.Fatalf("a person whose address %s is not verified acts as %q", p.email, own)
+	}
+	p.email = own
+	p.o.t.Cleanup(func() { p.o.admin.rest(http.MethodDelete, "/api/v1/admin/users/"+own, http.NoBody) })
+}
+
 // row3561 is the person's row in the list of people.
 func (p *person2269) row3561() map[string]any {
 	p.o.t.Helper()
@@ -185,6 +212,7 @@ func TestIssue3561_AnUnverifiedPersonKeepsTheirRolesAndGainsNothing(t *testing.T
 	p := o.kcPerson2269("unverified", false, o.salesRole)
 	s := signIn2290(t, p.email)
 	awaitPersona2269(t, s, o.sales)
+	p.actsUnverified3561(s)
 	p.awaitVerified3561(false)
 	o.assign2269(p, o.csr)
 	if status, out := o.admin.rest(http.MethodPost, p.path("/roles"), jsonBody(t, map[string]any{"role": o.csrRole})); status != http.StatusOK {
@@ -234,6 +262,7 @@ func TestIssue3561_AnUnverifiedPersonWithNoRolesReachesNothing(t *testing.T) {
 		t.Fatalf("adding the person: %d %v", status, out)
 	}
 	s := signIn2290(t, p.email)
+	p.actsUnverified3561(s)
 	p.awaitVerified3561(false)
 	if got := persona2269(t, s); got != "" {
 		t.Errorf("the portal resolves them to %s, want no persona", got)
@@ -291,7 +320,10 @@ func TestIssue3561_ThePageSaysWhereEachPersonaCameFrom(t *testing.T) {
 	verified := o.kcHolding3561("page", true, inSales)
 	unverified := o.kcHolding3561("pagenot", false, inSales)
 	for p, v := range map[*person2269]bool{verified: true, unverified: false} {
-		signIn2290(t, p.email)
+		s := signIn2290(t, p.email)
+		if !v {
+			p.actsUnverified3561(s)
+		}
 		p.awaitVerified3561(v)
 	}
 	o.assign2269(unverified, o.csr)
@@ -308,6 +340,24 @@ func TestIssue3561_ThePageSaysWhereEachPersonaCameFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the browser case failed: %v", err)
 	}
-	awaitAudit2269(t, start, "people.assign_personas", verified.email, o.csr)
-	awaitAudit2269(t, start, "people.return_to_identity_provider", verified.email)
+	// The page saves every change of access in one way since #3485.
+	awaitAccess3561(t, start, verified.email, "add_personas", o.csr)
+	awaitAccess3561(t, start, verified.email, "remove_personas", o.csr)
+}
+
+// awaitAccess3561 waits for the audit row of a change of access made on a
+// person's page.
+func awaitAccess3561(t *testing.T, start time.Time, email, change, persona string) {
+	t.Helper()
+	db := devDB(t)
+	waitFor(t, "an audit row of "+change+" for "+email, func() (bool, string) {
+		var user string
+		err := db.QueryRowContext(t.Context(), `SELECT coalesce(user_id, '') FROM audit_logs
+			WHERE tool_name = 'people.change_access' AND success AND parameters->'people' ? $1 AND parameters->$2 ? $3 AND timestamp >= $4 LIMIT 1`,
+			email, change, persona, start).Scan(&user)
+		if err != nil {
+			return false, err.Error()
+		}
+		return user != "", user
+	})
 }

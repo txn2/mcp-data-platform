@@ -78,8 +78,10 @@ func startSecond2412(t *testing.T) *second2412 {
 		"AWS_CA_BUNDLE="+filepath.Join(root, "dev", ".tls", "seaweedfs", "public.crt"))
 	env = append(env, issue2121DotEnv(filepath.Join(root, ".env"))...)
 	r := &issue2121Replica{env: env, base: "http://127.0.0.1:" + api}
-	r.startWith(t, bin, cfgPath)
+	// Before the start: one that takes too long is stopped too.
 	t.Cleanup(r.stop)
+	r.startWith(t, bin, cfgPath)
+	seedPeople2412(t, root, platformDB, r.base)
 
 	s := &second2412{issue2121Replica: r, db: appDB}
 	s.admin = connectAtFor(t, r.base, devAPIKey(), 5*time.Minute)
@@ -121,6 +123,28 @@ func (r *issue2121Replica) startWith(t *testing.T, bin, cfg string) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	t.Fatalf("the second deployment did not answer within three minutes; its log is %s:\n%s", r.log, issue2121Tail(r.log))
+}
+
+// seedPeople2412 gives the second deployment the people of dev/seed.sql and
+// their keys: a key of the configuration file acts as itself since #3421, so
+// the keys of people are in the database. Listing the keys reads them again.
+func seedPeople2412(t *testing.T, root, db, base string) {
+	t.Helper()
+	seed, err := os.ReadFile(filepath.Join(root, "dev", "seed.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const first, last = "CREATE TEMP TABLE dev_people", "DROP TABLE dev_people;"
+	_, people, found := strings.Cut(string(seed), first)
+	people, _, ended := strings.Cut(people, last)
+	if !found || !ended {
+		t.Fatal("dev/seed.sql makes no people")
+	}
+	devPSQL(t, db, first+people+last)
+	setup := &client{t: t, ctx: t.Context(), base: base, apiKey: "acme-setup-key"}
+	if status, out := setup.rest(http.MethodGet, "/api/v1/admin/auth/keys", http.NoBody); status != http.StatusOK {
+		t.Fatalf("reading the keys of the second deployment: %d %v", status, out)
+	}
 }
 
 // devPSQL2412 runs one statement on the dev stack's platform database server.

@@ -322,6 +322,22 @@ func TestCIDeltaCarriesLintTestAndBuildPastAChangeTheyDoNotRead(t *testing.T) {
 	}
 }
 
+// The jobs skip_test skips are carried together: one of them that failed is
+// not skipped on the next push because the others passed.
+func TestCIDeltaCarriesTestOnlyWithEveryJobItSkips(t *testing.T) {
+	for _, job := range []string{"Test suite", "Schedule lane (3)", "Benchmark allocations"} {
+		failed := strings.Replace(greenRunJobs, `{"name": "Build"`, `{"name": "`+job+`", "conclusion": "failure"},
+ {"name": "Build"`, 1)
+		got := carried(t, failed, map[string]string{"osv-scanner.toml": "# accepted\n"})
+		if _, ok := got["test"]; ok {
+			t.Errorf("test was carried from a run on which %s failed", job)
+		}
+		if _, ok := got["build"]; !ok {
+			t.Errorf("a failed %s stopped Build being carried: %v", job, groupsOf(got))
+		}
+	}
+}
+
 // TestCIDeltaRunsLintTestAndBuildOnAGoChange pins #2690's other half: a
 // change to a Go file runs all three, and a file Go tests read (a doc, a UI
 // source) runs Test.

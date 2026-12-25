@@ -575,11 +575,12 @@ func TestIssue2602_PinnedAndPendingReleasesAreKept(t *testing.T) {
 	}
 }
 
-// TestIssue2602_WhatKeepsAReleaseIsTheManagersToKnow: someone who does not
-// manage a site reads its releases, a release, its history and its running
-// jobs without the name of an environment they cannot open, without the
+// TestIssue2602_WhatKeepsAReleaseIsTheManagersToKnow: someone who can view one
+// environment of a site reads its releases, a release, its history and its
+// running jobs without the name of an environment they cannot open, without the
 // application whose pin keeps a release, and without where a release came
-// from; the owner reads all of it. It is #2604's rule for the site itself,
+// from; to someone who can open none there is no such site; the owner reads all
+// of it. It is #2604's rule for the site itself,
 // held on what this ticket adds to the release routes.
 func TestIssue2602_WhatKeepsAReleaseIsTheManagersToKnow(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2602p-")
@@ -603,9 +604,15 @@ func TestIssue2602_WhatKeepsAReleaseIsTheManagersToKnow(t *testing.T) {
 		t.Fatalf("the owner does not read what keeps the releases: %s", raw)
 	}
 
-	for _, path := range []string{"/releases", "/releases/1", "/releases/2", "/deployments", "/jobs"} {
+	paths := []string{"/releases", "/releases/1", "/releases/2", "/deployments", "/jobs"}
+	for _, path := range paths {
 		status, got := s.rest(t, keyPeer2604, http.MethodGet, path, nil)
-		want2559(t, "someone with no access reading "+path, status, http.StatusOK, got)
+		want2559(t, "someone who can open nothing of the site reading "+path, status, http.StatusNotFound, got)
+	}
+	s.share(t, keyOwner2604, map[string]any{"email": emailPeer2604, "level": "view", "environments": []string{"prod"}})
+	for _, path := range paths {
+		status, got := s.rest(t, keyPeer2604, http.MethodGet, path, nil)
+		want2559(t, "a viewer of prod reading "+path, status, http.StatusOK, got)
 		raw, _ := got["_raw"].(string)
 		for _, secret := range []string{hidden, app, `"dev"`, `"source"`} {
 			if strings.Contains(raw, secret) {

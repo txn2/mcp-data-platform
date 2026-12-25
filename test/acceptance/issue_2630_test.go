@@ -67,7 +67,7 @@ func TestIssue2630_RenameUatToQa(t *testing.T) {
 	served2518For(t, s, "qa", "uat")
 	pollUntil2518(t, func() (pageResponse, bool) {
 		r := onHost(t, s.host("uat"), http.MethodGet, "/", nil, "")
-		return r, strings.Contains(r.body, "Nothing is published here")
+		return r, strings.Contains(r.body, "There is no site here")
 	})
 	member := signIn2604(t, s.host("qa"), emailKCAnalyst, passKCAnalyst)
 	opens2604(t, s.host("qa"), member, "uat")

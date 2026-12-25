@@ -4,6 +4,7 @@ package acceptance
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -93,6 +94,12 @@ func TestIssue2679_AContractThatBreaksAFrontEndIsRefused(t *testing.T) {
 	}
 	if !res.IsError || !strings.Contains(text, part) || !strings.Contains(text, "=2") {
 		t.Fatalf("a release with contract 4 over a front end needing =2 was not refused naming the part and range: %s", text)
+	}
+	// A page reads the code and can_force, not the words (#3371).
+	status, refusal := admin.rest(http.MethodPost, "/api/v1/portal/applications/"+app+"/release", jsonBody(t, map[string]any{"contract": 4}))
+	if status != http.StatusUnprocessableEntity || !strings.HasSuffix(asString(refusal["type"]), ":site-contract") ||
+		refusal["can_force"] != true || !strings.Contains(asJSON(refusal["sites"]), part) {
+		t.Errorf("the refusal has no code, force or site: %d %v", status, refusal)
 	}
 	forced := admin.call("manage_application", map[string]any{"command": "release", "application": app, "contract": 4, "force": true})
 	if !strings.Contains(fmt.Sprint(forced["changes"]), part) {

@@ -70,8 +70,9 @@ go/sql-injection pkg/audit/postgres/store.go:201
 # import and the refusal of a client that is not registered yet (5 lines
 # above); same sink, same exchange, unchanged.
 # Line moved 512 -> 510 by #3289, which draws the error page above it from the
-# shared page frame. The flagged statement itself is unchanged.
-go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:510
+# shared page frame, then 510 -> 514 by #3584 (lines above it). The flagged
+# statement itself is unchanged.
+go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:514
 
 # request-forgery on the requests of a client registration (#3249): the first
 # request to the MCP server, and the registration itself. The MCP server's
@@ -112,4 +113,4 @@ go/request-forgery internal/site/sitecrawl/asset.go:125
 # issuer is an administrator's, or an application author's fetched through
 # internal/egressguard, which refuses private addresses unless the sites
 # settings list them.
-go/request-forgery pkg/oidcdiscovery/oidcdiscovery.go:56
+go/request-forgery pkg/oidcdiscovery/oidcdiscovery.go:59

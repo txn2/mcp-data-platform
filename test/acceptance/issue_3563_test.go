@@ -23,7 +23,7 @@ import (
 // config an object whose values are strings, objects and booleans; GET
 // /api/v1/admin/config/changelog takes kind, limit and offset in the query.
 //
-// The page is ui/src/pages/settings/ChangelogPage.test.tsx: its description,
+// The page is ui/src/pages/changelog/ChangeLogPage.test.tsx: its description,
 // its filter by kind and what one entry shows. This drives the route it reads.
 
 // logged3563 is the newest entries of one kind for one thing.
@@ -150,14 +150,24 @@ func TestIssue3563_AConnectionsChangesAreRecordedByFieldName(t *testing.T) {
 
 	// A secret sent back as the page shows it is the one kept: nothing changed.
 	config["credential"] = "[REDACTED]"
+	saved3563(t, c, http.MethodPut, path, map[string]any{"config": config, "description": "About it, " + secret})
+	expect3563(t, c, since, "connection", key, "update", "description")
+
+	// It goes only to the address it was saved for: with another address it is
+	// entered again, and a save that was refused is no change.
 	config["base_url"] = "https://api2.example.com"
-	saved3563(t, c, http.MethodPut, path, map[string]any{"config": config, "description": "About " + secret})
+	body := map[string]any{"config": config, "description": "About it, " + secret}
+	if status, out := c.rest(http.MethodPut, path, jsonBody(t, body)); status != http.StatusBadRequest || out["type"] != "urn:mcp-data-platform:problem:enter-secret-again" {
+		t.Fatalf("a kept secret and another address: %d %v", status, out)
+	}
+	config["credential"] = secret + "2"
+	saved3563(t, c, http.MethodPut, path, body)
 	expect3563(t, c, since, "connection", key, "update", "base_url")
 
 	saved3563(t, c, http.MethodDelete, path, nil)
 	expect3563(t, c, since, "connection", key, "delete", "auth_mode", "base_url", "credential", "description", "other fields")
-	if n := len(logged3563(t, c, "connection", key)); n != 4 {
-		t.Errorf("%d entries for four changes", n)
+	if n := len(logged3563(t, c, "connection", key)); n != 5 {
+		t.Errorf("%d entries for five changes", n)
 	}
 	for _, value := range []string{secret, pasted, "api2.example.com"} {
 		absent3563(t, c, since, value)

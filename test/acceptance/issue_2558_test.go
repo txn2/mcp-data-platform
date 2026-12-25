@@ -453,7 +453,7 @@ func TestIssue2558_ASignInLinkWorksOnce(t *testing.T) {
 	}
 	cartCookie2558(t, first)
 	second := s.call(t, http.MethodPost, "signin/verify", "", map[string]any{"token": token})
-	if second.status != http.StatusForbidden || !strings.Contains(second.body, "used or has expired") {
+	if second.status != http.StatusForbidden || !strings.Contains(second.body, "this link was used or has expired; ask for a new one") {
 		t.Fatalf("the link's second use answered %d: %s", second.status, second.body)
 	}
 }

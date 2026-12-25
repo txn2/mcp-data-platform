@@ -163,9 +163,11 @@ func issue2381Await(t *testing.T, within time.Duration, what string, ok func() b
 }
 
 // Draining the first start's queue is bounded by progress, not by a fixed
-// time: it fails when no job finishes for issue2381Stall, which is a queue
-// that stopped, and otherwise waits up to issue2381DrainCap, since a CI
-// runner's embedding speed is the dev stack's shared CPU.
+// time: it fails when no job finishes and no running job embeds an item for
+// issue2381Stall, which is a queue that stopped, and otherwise waits up to
+// issue2381DrainCap, since a CI runner's embedding speed is the dev stack's
+// shared CPU. The items count because one job holds the whole platform-admin
+// catalog, 800 of them: two minutes on most runners, over five on one (#3585).
 const (
 	issue2381Stall    = 5 * time.Minute
 	issue2381DrainCap = 25 * time.Minute
@@ -176,7 +178,7 @@ const (
 func issue2381Drain(t *testing.T, db *sql.DB) {
 	t.Helper()
 	start := time.Now()
-	last, moved := -1, start
+	last, lastItems, moved := -1, -1, start
 	for {
 		left := issue2381Count(t, db, `SELECT COUNT(*) FROM index_jobs WHERE status IN ('pending', 'running')`)
 		if left == 0 {
@@ -186,8 +188,11 @@ func issue2381Drain(t *testing.T, db *sql.DB) {
 			t.Logf("the first start has %d index jobs left after %s", left, time.Since(start).Round(time.Second))
 			last, moved = left, time.Now()
 		}
+		if items := issue2381Count(t, db, `SELECT COALESCE(SUM(items_done), 0) FROM index_jobs WHERE status = 'running'`); items != lastItems {
+			lastItems, moved = items, time.Now()
+		}
 		if time.Since(moved) > issue2381Stall {
-			t.Fatalf("the first start's index queue stopped: %d jobs left and none finished in %s", left, issue2381Stall)
+			t.Fatalf("the first start's index queue stopped: %d jobs left, and no job or item finished in %s", left, issue2381Stall)
 		}
 		if time.Since(start) > issue2381DrainCap {
 			t.Fatalf("the first start's index queue still has %d jobs after %s", left, issue2381DrainCap)

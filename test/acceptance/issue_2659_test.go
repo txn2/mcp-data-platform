@@ -102,7 +102,7 @@ func bind2659(t *testing.T, interval int) *bound2659 {
 	t.Helper()
 	admin, id, name := routeScript2659(t)
 	status, got := rest2559(t, keyAdmin2604, http.MethodPut, adminIntegrations2659+"/"+op2659,
-		map[string]any{"script_id": id, "interval_seconds": interval, "approve": true})
+		map[string]any{"script_id": id, "interval_seconds": interval, "approve": true, "version": 1})
 	want2559(t, "choosing the route script", status, http.StatusOK, got)
 	t.Cleanup(func() { clear2659(t) })
 	return &bound2659{id: id, name: name, admin: admin}
@@ -285,16 +285,16 @@ func TestIssue2659_ThePickerOffersOnlyRouteScripts(t *testing.T) {
 
 	status, got := rest2559(t, keyAdmin2604, http.MethodGet, adminIntegrations2659+"/"+op2659+"/scripts?search=acc-2659-", nil)
 	want2559(t, "listing the picker's scripts", status, http.StatusOK, got)
-	raw, _ := got["_raw"].(string)
-	if !strings.Contains(raw, routeID) {
-		t.Errorf("the picker does not offer %s, which defines route(req): %s", routeName, raw)
+	offered := offered2683(t, got)
+	if !strings.Contains(offered, routeID) {
+		t.Errorf("the picker does not offer %s, which defines route(req): %s", routeName, offered)
 	}
-	if strings.Contains(raw, plainID) {
-		t.Errorf("the picker offers %s, which does not define route(req): %s", plain, raw)
+	if strings.Contains(offered, plainID) {
+		t.Errorf("the picker offers %s, which does not define route(req): %s", plain, offered)
 	}
 
 	status, got = rest2559(t, keyAdmin2604, http.MethodPut, adminIntegrations2659+"/"+op2659,
-		map[string]any{"script_id": plainID, "interval_seconds": 900, "approve": true})
+		map[string]any{"script_id": plainID, "interval_seconds": 900, "approve": true, "version": 1})
 	if status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(got["_raw"]), "route(req)") {
 		t.Fatalf("choosing a script without route(req) answered %d, not a refusal naming route(req): %v", status, got["_raw"])
 	}
@@ -456,17 +456,38 @@ func TestIssue2659_AReaderRetriesOnlyWhatFailed(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2659-ok-")
 	b := bind2659(t, 900)
 	waitPages2659(t, s, "dev")
-	before := len(b.routeRuns(t))
+	before := b.unchangedRuns(t)
 	status, got := s.rest(t, s.key, http.MethodPost, "/routing/retry", nil)
 	if status != http.StatusConflict {
 		t.Fatalf("an owner's retry with nothing failed answered %d: %v", status, got["_raw"])
 	}
 	time.Sleep(3 * time.Second)
-	if n := len(b.routeRuns(t)); n != before {
+	if n := b.unchangedRuns(t); n != before {
 		t.Errorf("a refused retry started a run (%d runs, then %d)", before, n)
 	}
 	status, got = s.rest(t, keyAdmin2604, http.MethodPost, "/routing/retry", nil)
 	want2559(t, "an administrator's retry", status, http.StatusAccepted, got)
+}
+
+// unchangedRuns counts the runs started though no host had changed, as a retry
+// starts one. A site that another criterion makes meanwhile starts a run too,
+// with its host in added. What a run was handed is read once it has finished.
+func (b *bound2659) unchangedRuns(t *testing.T) int {
+	t.Helper()
+	n := 0
+	waitFor(t, "the runs of the route script to finish", func() (bool, string) {
+		n = 0
+		for _, run := range b.routeRuns(t) {
+			if !finished2659(run) {
+				return false, fmt.Sprint(run["id"], " is ", run["status"])
+			}
+			if request2659(run)["reason"] == "timer" {
+				n++
+			}
+		}
+		return true, ""
+	})
+	return n
 }
 
 func startedAfter2659(run map[string]any, at time.Time) bool {

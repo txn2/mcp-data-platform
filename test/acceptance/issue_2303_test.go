@@ -61,7 +61,6 @@ type drawnCase struct {
 	Asset           string          `json:"asset"`
 	AuthShare       string          `json:"authShare,omitempty"`
 	PublicShare     string          `json:"publicShare,omitempty"`
-	SourceLabel     string          `json:"sourceLabel"`
 	SourceText      string          `json:"sourceText"`
 	NoLinks         bool            `json:"noLinks,omitempty"`
 	LeavesShareARow *bool           `json:"leavesShareARow,omitempty"`
@@ -176,11 +175,11 @@ func TestIssue2303_ADOTSourceDrawsWhereItIsReadAndReadsBackUnchanged(t *testing.
 		{
 			Name: "DOT fan laid out by dot", Kind: "graphviz", Asset: fan,
 			AuthShare: issue2373Share(t, c, fan, "authenticated"), PublicShare: issue2373Share(t, c, fan, "public"),
-			SourceLabel: "View DOT", SourceText: "root -> middle", NoLinks: true, LeavesShareARow: &dot,
+			SourceText: "root -> middle", NoLinks: true, LeavesShareARow: &dot,
 		},
 		{
 			Name: "DOT fan laid out by neato", Kind: "graphviz", Asset: neato,
-			SourceLabel: "View DOT", SourceText: "layout=neato", LeavesShareARow: &neatoLayout,
+			SourceText: "layout=neato", LeavesShareARow: &neatoLayout,
 		},
 	})
 }

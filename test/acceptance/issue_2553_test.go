@@ -70,7 +70,7 @@ func newApp2553(t *testing.T) *app2553 {
 	if id == "" {
 		t.Fatalf("save_asset carried no asset_id: %v", saved)
 	}
-	admin.call("manage_application", map[string]any{"command": "add_part", "application": name, "kind": "asset", "part_id": id})
+	heldAsset3367(t, name, id)
 	admin.call("manage_application", map[string]any{"command": "release", "application": name, "note": "first"})
 	return &app2553{admin: admin, name: name, other: other, host: name + "." + pagesDomain2517}
 }

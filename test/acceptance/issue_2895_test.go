@@ -241,7 +241,7 @@ func browser2895(t *testing.T, grep string) {
 
 // TestIssue2895_TheListFitsAndEachRowOpens: at 1280px every column is inside
 // the card with no sideways scroll, each note shows at most two lines, each
-// row names when and by whom; a click anywhere on a row, or Enter on it,
+// row names when and by whom; a click on a row's name, or Enter on it,
 // opens the release.
 func TestIssue2895_TheListFitsAndEachRowOpens(t *testing.T) {
 	browser2895(t, "fits at desktop width|opens from a click|opens from Enter")

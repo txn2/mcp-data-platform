@@ -12,7 +12,7 @@ import (
 // description, the agent instructions, the hidden tools, tool descriptions and,
 // since #3563, Settings, connections and personas, whose entries are held by
 // issue_3563_test.go. The sentence is the vitest case of
-// ui/src/pages/settings/ChangelogPage.test.tsx.
+// ui/src/pages/changelog/ChangeLogPage.test.tsx.
 //
 // Wire forms: PUT /api/v1/admin/config/entries/{key} takes a JSON object of
 // value, a string; PUT /api/v1/admin/settings/embed-hosts takes hosts, an
