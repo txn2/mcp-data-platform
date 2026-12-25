@@ -287,9 +287,11 @@ type role2908 struct {
 // alike, one for the portal and one for the tool.
 func TestIssue2908_EveryThreadActionAllowsAndRefusesAsThePortalDoes(t *testing.T) {
 	admin := connect(t)
-	owner := connectAs(t, devOwnerAPIKey)
 	peer := connectAs(t, devPeerAPIKey)
 	internal := newPersona2290(t, admin, "2908roles", nil)
+	// An owner of its own: the table makes some twenty changes as the owner,
+	// and one person's changes send 30 notices at once and then 6 a minute.
+	owner := newPerson2906(t, admin, internal, "2908own").mcp
 	ext := newPersona2290(t, admin, "2908ext", map[string]any{"external": true})
 	author := newPerson2906(t, admin, internal, "2908au")
 	editor := newPerson2906(t, admin, internal, "2908ed")
@@ -676,18 +678,7 @@ func TestIssue2908_APersonOnTheGeneralListChangesAGeneralThreadsStatus(t *testin
 	analyst := connectAs(t, devAnalystKey)
 	peer := connectAs(t, devPeerAPIKey)
 	notOnList := connectAs(t, devOwnerAPIKey)
-	const path = "/api/v1/admin/settings/general-feedback"
-	status, before := admin.rest(http.MethodGet, path, http.NoBody)
-	if status != http.StatusOK {
-		t.Fatalf("reading the General feedback settings: %d %v", status, before)
-	}
-	t.Cleanup(func() {
-		admin.rest(http.MethodPut, path, jsonBody(t, map[string]any{"recipients": before["recipients"], "acknowledge_author": before["acknowledge_author"]}))
-	})
-	putSettings(t, admin, path, map[string]any{
-		"recipients":         map[string]any{"people": []string{devPeerEmailAddr}, "personas": []string{}, "channels": []string{}},
-		"acknowledge_author": before["acknowledge_author"],
-	})
+	issue2603Save(t, admin, map[string]any{"recipients": issue2603List([]string{devPeerEmailAddr}, []string{}), "acknowledge_author": false})
 	stamp := time.Now().UnixNano()
 	general := func(label string) string {
 		return open2908(t, analyst, map[string]any{"target_type": "standalone", "body": fmt.Sprintf("acc-2908 general %s %d", label, stamp)})
