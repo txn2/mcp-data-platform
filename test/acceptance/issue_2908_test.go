@@ -492,8 +492,10 @@ func statusRows2908(t *testing.T, recipient, threadID string) (held, shown int) 
 // time to now, which is what ten minutes passing does to it.
 func TestIssue2908_AResolvedThreadTellsTheAuthorWhenTheUndoWindowCloses(t *testing.T) {
 	admin := connect(t)
-	owner := connectAs(t, devOwnerAPIKey)
 	p := newPersona2290(t, admin, "2908st", nil)
+	// An owner of its own: one person's changes send a limited number of
+	// notices a minute, and other criteria use up the shared owner's.
+	owner := newPerson2906(t, admin, p, "2908own").mcp
 	author := newPerson2906(t, admin, p, "2908st")
 	assetID := issue2290Asset(t, owner, "2908 status")
 	share2908(t, owner, assetID, author.email, "viewer")
