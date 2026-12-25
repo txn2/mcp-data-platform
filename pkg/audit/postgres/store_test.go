@@ -42,7 +42,7 @@ var selectColumns = []string{
 	"enrichment_tokens_full", "enrichment_tokens_dedup",
 	"enrichment_mode", "enrichment_match_kind", "authorized",
 	"event_kind", "call_site", "handlers", "personas", "allowed_by", "signed_in_email", "signed_in_subject",
-	"arguments_not_kept",
+	"arguments_not_kept", "api_key", "secrets",
 }
 
 const (
@@ -141,7 +141,7 @@ func TestLog_Success(t *testing.T) {
 		event.Authorized,
 		string(event.EventKind),
 		pq.Array(event.CallSite),
-		nil, nil, "", "", "", "", false,
+		nil, nil, "", "", "", "", false, "", "{}",
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = store.Log(context.Background(), event)
@@ -174,7 +174,7 @@ func TestLog_NilParameters(t *testing.T) {
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized,
 		string(event.EventKind),
 		pq.Array(event.CallSite),
-		nil, nil, "", "", "", "", false,
+		nil, nil, "", "", "", "", false, "", "{}",
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = store.Log(context.Background(), event)
@@ -219,7 +219,7 @@ func testEventRows(mock sqlmock.Sqlmock, events ...audit.Event) {
 			event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized,
 			string(event.EventKind),
 			nil,
-			nil, nil, nil, nil, nil, false,
+			nil, nil, nil, nil, nil, false, "", "{}",
 		)
 	}
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
@@ -281,7 +281,7 @@ func TestQuery_AllFilters(t *testing.T) {
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized,
 		string(event.EventKind),
 		nil,
-		nil, nil, nil, nil, nil, false,
+		nil, nil, nil, nil, nil, false, "", "{}",
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WithArgs(
@@ -471,7 +471,7 @@ func TestScanEvent_AllFields(t *testing.T) {
 		event.Authorized,
 		string(event.EventKind),
 		"{9:6,31:20}",
-		nil, nil, nil, nil, nil, false,
+		nil, nil, nil, nil, nil, false, "", "{}",
 	)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
 
@@ -533,7 +533,7 @@ func TestScanEvent_CorruptParametersJSON(t *testing.T) {
 		event.Authorized,
 		string(event.EventKind),
 		nil,
-		nil, nil, nil, nil, nil, false,
+		nil, nil, nil, nil, nil, false, "", "{}",
 	)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
 
@@ -558,6 +558,8 @@ func TestCleanup(t *testing.T) {
 
 		mock.ExpectExec("DELETE FROM audit_logs WHERE timestamp").
 			WillReturnResult(sqlmock.NewResult(0, 5))
+		mock.ExpectExec("DELETE FROM audit_sessions WHERE last_active_at").
+			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		err = store.Cleanup(context.Background())
 		assert.NoError(t, err)
@@ -857,7 +859,7 @@ func TestQuery_MultipleRows(t *testing.T) {
 			ev.EnrichmentMode, ev.EnrichmentMatchKind, ev.Authorized,
 			string(ev.EventKind),
 			nil,
-			nil, nil, nil, nil, nil, false,
+			nil, nil, nil, nil, nil, false, "", "{}",
 		)
 	}
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
@@ -894,7 +896,7 @@ func TestQuery_EmptyParameters(t *testing.T) {
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized,
 		string(event.EventKind),
 		nil,
-		nil, nil, nil, nil, nil, false,
+		nil, nil, nil, nil, nil, false, "", "{}",
 	)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
 
@@ -985,7 +987,7 @@ func TestQuery_IDFilter(t *testing.T) {
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized,
 		string(event.EventKind),
 		nil,
-		nil, nil, nil, nil, nil, false,
+		nil, nil, nil, nil, nil, false, "", "{}",
 	)
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WithArgs("evt-specific").WillReturnRows(rows)
 
@@ -1467,6 +1469,7 @@ func TestLogAndQuery_PersonasAndAlias(t *testing.T) {
 	event.SignedInEmail = "dana.reyes@example.com"
 	event.SignedInSubject = "sub-alias"
 	event.ArgumentsNotKept = true
+	event.KeyName, event.Secrets = "nightly", []string{"crm-token"}
 
 	mock.ExpectExec("INSERT INTO audit_logs").WithArgs(
 		sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
@@ -1476,6 +1479,7 @@ func TestLogAndQuery_PersonasAndAlias(t *testing.T) {
 		sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 		sqlmock.AnyArg(), sqlmock.AnyArg(),
 		pq.Array([]string{"sales", "csr"}), "csr", "dana.reyes@example.com", "sub-alias", "", true,
+		"nightly", pq.Array([]string{"crm-token"}),
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.Log(context.Background(), event))
 
@@ -1487,7 +1491,7 @@ func TestLogAndQuery_PersonasAndAlias(t *testing.T) {
 		event.ResponseChars, event.RequestChars, event.ContentBlocks, event.Transport, event.Source,
 		event.EnrichmentApplied, event.EnrichmentTokensFull, event.EnrichmentTokensDedup,
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized, string(event.EventKind), nil, nil,
-		"{sales,csr}", "csr", "dana.reyes@example.com", "sub-alias", true)
+		"{sales,csr}", "csr", "dana.reyes@example.com", "sub-alias", true, "nightly", "{crm-token}")
 	mock.ExpectQuery("SELECT .+ FROM audit_logs").WillReturnRows(rows)
 	got, err := store.Query(context.Background(), audit.QueryFilter{})
 	require.NoError(t, err)
@@ -1497,5 +1501,7 @@ func TestLogAndQuery_PersonasAndAlias(t *testing.T) {
 	assert.Equal(t, "dana.reyes@example.com", got[0].SignedInEmail)
 	assert.Equal(t, "sub-alias", got[0].SignedInSubject)
 	assert.True(t, got[0].ArgumentsNotKept)
+	assert.Equal(t, "nightly", got[0].KeyName)
+	assert.Equal(t, []string{"crm-token"}, got[0].Secrets)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

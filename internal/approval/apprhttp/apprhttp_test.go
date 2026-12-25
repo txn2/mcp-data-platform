@@ -72,6 +72,10 @@ func (*store) LatestApproved(context.Context, string, string) (*approval.Request
 	return nil, approval.ErrNotFound
 }
 
+func (*store) Unapproved(context.Context, string, int, string) ([]approval.Lines, error) {
+	return nil, nil
+}
+
 type scripts struct{}
 
 var errNoScript = errors.New("no such script")
@@ -229,6 +233,41 @@ func TestRecentCallsRoute(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, get().Code)
 	who = &approval.Actor{Email: "bob@example.com"}
 	assert.Equal(t, http.StatusNotFound, get().Code, "someone who may not read the request")
+}
+
+// filteredStore records the filter a list was asked with.
+type filteredStore struct {
+	*store
+	last approval.Filter
+	err  error
+}
+
+func (s *filteredStore) List(ctx context.Context, f approval.Filter) ([]approval.Request, error) {
+	s.last = f
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.store.List(ctx, f)
+}
+
+func waitingRows() map[string]*approval.Request {
+	at := time.Date(2026, 12, 5, 7, 0, 0, 0, time.UTC)
+	call := func(id, requester string, approvers ...string) *approval.Request {
+		return &approval.Request{
+			ID: id, SubjectKind: approval.SubjectCall, Purpose: approval.PurposeCallAllowance, RequesterEmail: requester,
+			Status: approval.StatusPending, CreatedAt: at,
+			CallOperation: "addSubscribers", CallConnection: "billing-api", CallsAsked: 3, Approvers: approvers,
+		}
+	}
+	return map[string]*approval.Request{
+		"apr_named": call("apr_named", "jane@example.com", "sam@example.com"),
+		"apr_own":   call("apr_own", "sam@example.com", "sam@example.com"),
+		"apr_other": call("apr_other", "jane@example.com", "kim@example.com"),
+		"apr_form": {
+			ID: "apr_form", SubjectKind: "script_version", Purpose: approval.PurposeFormPublic, ScriptName: "intake", Version: 2,
+			RequesterEmail: "jane@example.com", Status: approval.StatusPending, CreatedAt: at,
+		},
+	}
 }
 
 // #2725: decided_since is an RFC 3339 time; anything else is refused.

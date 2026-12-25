@@ -91,13 +91,9 @@ func TestChannelEmail_StatesTheSuppressedCount(t *testing.T) {
 	n := channelNotification("Feed stale", "Last row 41 minutes ago.", "")
 	since := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
 	n.Payload.Document.Suppressed, n.Payload.Document.SuppressedSince = 3, &since
-	item := buildItem(n)
 	want := "3 repeats of this alert since 2026-10-10 09:00 UTC were not posted."
-	if !strings.HasPrefix(item.Body, want) {
-		t.Errorf("Body = %q, want it to open with %q", item.Body, want)
-	}
-	if !strings.Contains(string(item.BodyHTML), want) {
-		t.Error("the HTML body did not state the suppressed count")
+	if l := compose(n, facts{}); len(l.After) != 1 || l.After[0] != want {
+		t.Errorf("After = %q, want %q", l.After, want)
 	}
 }
 
@@ -138,7 +134,7 @@ func TestRenderDocument_CarriesFilesAndNamesTheRestByLink(t *testing.T) {
 	if len(email.Attachments) != 1 || email.Attachments[0].Name != "chart.png" {
 		t.Errorf("Attachments = %+v, want the one file", email.Attachments)
 	}
-	for _, want := range []string{"Attachment: raw.csv https://p.example.com/portal/resources/r1", "Attachment: gone.pdf"} {
+	for _, want := range []string{"3 files:\n- chart.png, 3 bytes\n- raw.csv, open it in the portal: https://p.example.com/portal/resources/r1\n- gone.pdf, it could not be sent"} {
 		if !strings.Contains(email.Text, want) {
 			t.Errorf("the text part did not name %q:\n%s", want, email.Text)
 		}
@@ -166,26 +162,56 @@ func TestFirstParagraph(t *testing.T) {
 }
 
 func TestCommentMessagesRenderAsMarkdown(t *testing.T) {
-	item := buildItem(notification.Notification{Payload: notification.Payload{
-		Kind: notification.KindComment, Message: "**Fixed** in `v2`, thanks @ada.l(example.com)\n\n- one\n- two",
-	}})
-	html := string(item.MessageHTML)
+	comment := func(kind, message string) letter {
+		return compose(notification.Notification{Payload: notification.Payload{Kind: kind, Message: message}}, facts{})
+	}
+	l := comment(notification.KindComment, "**Fixed** in `v2`, thanks @ada.l(example.com)\n\n- one\n- two")
 	for _, want := range []string{"<strong>Fixed</strong>", "<code>v2</code>", "<li>one</li>", "@ada.l@example.com"} {
-		if !strings.Contains(html, want) {
-			t.Errorf("MessageHTML %q does not contain %q", html, want)
+		if !strings.Contains(string(l.QuoteHTML), want) {
+			t.Errorf("QuoteHTML %q does not contain %q", l.QuoteHTML, want)
 		}
 	}
-	if item.Message == "" {
+	if l.Quote == "" {
 		t.Error("the text part lost the message")
 	}
-	raw := buildItem(notification.Notification{Payload: notification.Payload{
-		Kind: notification.KindMention, Message: "<script>alert(1)</script> [x](javascript:alert(1))",
-	}})
-	if strings.Contains(string(raw.MessageHTML), "<script>") || strings.Contains(string(raw.MessageHTML), "javascript:") {
-		t.Errorf("raw HTML or a script link reached the email: %s", raw.MessageHTML)
+	raw := comment(notification.KindMention, "<script>alert(1)</script> [x](javascript:alert(1))")
+	if strings.Contains(string(raw.QuoteHTML), "<script>") || strings.Contains(string(raw.QuoteHTML), "javascript:") {
+		t.Errorf("raw HTML or a script link reached the email: %s", raw.QuoteHTML)
 	}
-	share := buildItem(notification.Notification{Payload: notification.Payload{Kind: notification.KindAsset, Message: "**hi**"}})
-	if share.MessageHTML != "" {
+	if share := comment(notification.KindAsset, "**hi**"); share.QuoteHTML != "" {
 		t.Error("a share's note was rendered as a comment")
+	}
+}
+
+// An email loads nothing from another host, which would tell that host who
+// opened it: a picture in a document is a link.
+func TestMarkdownHTML_APictureIsALink(t *testing.T) {
+	out := string(markdownHTML("![Sales](https://elsewhere.example.net/p.png) and [![Logo](https://a.example/l.png)](https://a.example)"))
+	if strings.Contains(out, "<img") {
+		t.Errorf("a picture is loaded from another host: %s", out)
+	}
+	for _, want := range []string{`<a href="https://elsewhere.example.net/p.png">Picture: Sales</a>`, `<a href="https://a.example">Picture: Logo</a>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%s has no %s", out, want)
+		}
+	}
+}
+
+// A document past what mail programs show whole ends at a paragraph, and says
+// where the rest is. Without a link it is sent whole.
+func TestLongDocumentGoesOnInThePortal(t *testing.T) {
+	r, err := NewRenderer(Branding{Name: "ACME Data"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("A paragraph of a report.\n\n", 4000) + "The end."
+	for link, whole := range map[string]bool{"https://p.example.com/portal/assets/a1": false, "": true} {
+		email, err := r.Render([]notification.Notification{channelNotification("Weekly", long, link)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(email.HTML, "The end.") != whole || strings.Contains(email.HTML, "The report goes on.") == whole {
+			t.Errorf("link %q: the end is there = %v, want %v", link, strings.Contains(email.HTML, "The end."), whole)
+		}
 	}
 }

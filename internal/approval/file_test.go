@@ -358,7 +358,7 @@ func fileRow() *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(
 		"apr_5", SubjectFile, PurposeFileRead, "s1", "sync-locations", 7, "abc", "sam@example.com", "", "", []byte(`{}`), StatusPending, "", nil,
 		"", false, at, "", "", "", "", "{}", "", "", "", nil, "", []byte(`[]`), `{"dana@example.com"}`, 0, 0, 0, nil, "", "", "", nil, at,
-		[]byte(`{"kind":"resource","id":"res1","reference":"mcp:resource:res1","name":"locations.csv","version":7}`), true)
+		[]byte(`{"kind":"resource","id":"res1","reference":"mcp:resource:res1","name":"locations.csv","version":7}`), true, false)
 }
 
 func TestStoreReadsAFileRequest(t *testing.T) {

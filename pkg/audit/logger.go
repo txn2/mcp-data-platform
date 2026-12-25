@@ -104,6 +104,11 @@ type Event struct {
 	// what callers send (#3183): its path values, query, headers and body are
 	// recorded as "[REDACTED]", and an upstream's error as its status.
 	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty"`
+	// KeyName is the name of the API key the caller used, "" for any other
+	// sign-in (#3486), and Secrets the names of the stored secrets the call
+	// sent, never a value (#3489).
+	KeyName string   `json:"api_key,omitempty"`
+	Secrets []string `json:"secrets,omitempty"`
 }
 
 // Error categories of calls that ran nothing because a person was asked
@@ -169,6 +174,12 @@ type QueryFilter struct {
 	Connection string
 	Source     string
 	EventKind  string
+	// APIKey is the exact name of the API key the caller used, and Secret of
+	// a stored secret the call sent. SecretConnections are the connections
+	// whose own configuration names that secret: their calls count as its.
+	APIKey            string
+	Secret            string
+	SecretConnections []string
 	// Search matches part of the user id, tool name, toolkit kind,
 	// connection, persona, error message or purpose, ignoring case.
 	Search string

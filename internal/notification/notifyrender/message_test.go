@@ -26,15 +26,18 @@ func TestMessageEmail_SaysWhoSentIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if email.Subject != "Dana Reyes sent you Weekly store report" {
-		t.Errorf("Subject = %q", email.Subject)
+	if email.Subject != "Weekly store report" || email.SenderName("") != "Dana Reyes via ACME Data" {
+		t.Errorf("From = %q, Subject = %q", email.SenderName(""), email.Subject)
 	}
-	for _, want := range []string{"From Dana Reyes (dana@example.com), from the automation weekly-report.", "Two stores are below target."} {
+	if got := Subject(n); got != "Dana Reyes sent you “Weekly store report”" {
+		t.Errorf("the Inbox line = %q", got)
+	}
+	for _, want := range []string{"Sent by Dana Reyes (dana@example.com), by the automation weekly-report.", "Two stores are below target."} {
 		if !strings.Contains(email.Text, want) {
 			t.Errorf("the text part does not say %q:\n%s", want, email.Text)
 		}
 	}
-	if !strings.Contains(email.HTML, "Open report") {
+	if !strings.Contains(email.HTML, "Open the report") {
 		t.Error("the button does not say it opens a report")
 	}
 	if got := Excerpt(n); !strings.HasPrefix(got, "Bookings are up 6%") {
@@ -44,31 +47,67 @@ func TestMessageEmail_SaysWhoSentIt(t *testing.T) {
 
 func TestMessageEmail_WithNoNameInTheDirectory(t *testing.T) {
 	n := message(nil)
-	n.Payload.ItemID, n.Payload.Document.Body = "", ""
-	item := buildItem(n)
-	if item.Detail != "dana@example.com sent you Weekly store report" || item.Body != "From dana@example.com." || item.LinkText != channelLinkText {
-		t.Errorf("item = %+v", item)
-	}
-	named := notification.Payload{Actor: "d@example.com", People: &notification.PeopleMessage{SenderName: "*Dana* [x](y)"}}
-	if got := messageBody(named, ""); !strings.Contains(got, `\*Dana\* \[x\](y) (d@example.com)`) {
-		t.Errorf("a name is read as markdown: %q", got)
+	n.Payload.ItemID, n.Payload.Link, n.Payload.Document.Body = "", "", ""
+	l := compose(n, facts{})
+	if l.Line != "dana@example.com sent you “Weekly store report”" || l.Paras[0].String() != "Sent by dana@example.com." || l.Button != openIt {
+		t.Errorf("letter = %+v", l)
 	}
 }
 
-func TestMessageDigest_KeepsTheSenderAndTheFirstParagraph(t *testing.T) {
+// A person writes their own name, so it can neither end the name in the
+// header nor stand there as another address.
+func TestSender(t *testing.T) {
+	for person, want := range map[string]string{
+		"":                                  "ACME Data",
+		"Dana Reyes":                        "Dana Reyes via ACME Data",
+		"Support\" <boss@example.com>\r\nX": "Support boss example.com X via ACME Data",
+		strings.Repeat("Alexandra ", 20):    strings.TrimSpace(strings.Repeat("Alexandra ", 8)) + "… via ACME Data",
+	} {
+		if got := sender(person, "ACME Data"); got != want {
+			t.Errorf("sender(%q) = %q, want %q", person, got, want)
+		}
+	}
+	if got := sender("Dana", ""); got != "Dana" {
+		t.Errorf("sender without a brand = %q", got)
+	}
+}
+
+func TestMessageDaily_KeepsTheSenderAndTheFirstParagraph(t *testing.T) {
 	r, err := NewRenderer(Branding{Name: "ACME Data"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := r.buildData([]notification.Notification{
+	email, err := r.Render([]notification.Notification{
 		message(&notification.PeopleMessage{SenderName: "Dana Reyes"}),
 		channelNotification("Other", "One.\n\nTwo.", ""),
 	})
-	body := data.Items[0].Body
-	if !strings.Contains(body, "From Dana Reyes") || !strings.Contains(body, "Bookings are up") || strings.Contains(body, "Two stores") {
-		t.Errorf("digest body = %q", body)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data.Items[1].Body != "One." {
-		t.Errorf("a channel document's digest body = %q", data.Items[1].Body)
+	for _, want := range []string{"Dana Reyes sent you “Weekly store report”", "Bookings are up", "- Other\n  One."} {
+		if !strings.Contains(email.Text, want) {
+			t.Errorf("the daily email does not say %q:\n%s", want, email.Text)
+		}
+	}
+	if strings.Contains(email.Text, "Two") {
+		t.Error("the daily email goes on past a first paragraph")
+	}
+}
+
+// TestWho_AnAddressNobodyConfirmedIsNotWritten: the reader sees who it is, and
+// never the address the platform made for them.
+func TestWho_AnAddressNobodyConfirmedIsNotWritten(t *testing.T) {
+	const made = "dana.example.com-1f2e@unverified.local"
+	for want, people := range map[string]map[string]string{
+		"Dana Reyes (address not confirmed)": {made: "Dana Reyes"},
+		"Somebody (address not confirmed)":   {},
+	} {
+		f := facts{people: people}
+		if f.who(made) != want || f.full(made) != want {
+			t.Errorf("who %q, full %q; want %q", f.who(made), f.full(made), want)
+		}
+	}
+	if got := (facts{people: map[string]string{"dana@example.com": "Dana Reyes"}}).full("dana@example.com"); got != "Dana Reyes (dana@example.com)" {
+		t.Errorf("full = %q", got)
 	}
 }

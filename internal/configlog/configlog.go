@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -142,14 +143,69 @@ var saveSection = Change{
 // of platform_settings, so a section added later is recorded without being
 // named here. The names recorded are those of T's JSON fields.
 func SaveSection[T any](ctx context.Context, db *sql.DB, section string, v T, author string) error {
+	return Based(ctx, db, KindSetting, section, func(on DB) error { return writeSection(ctx, on, section, v, author) })
+}
+
+func writeSection[T any](ctx context.Context, on DB, section string, v T, author string) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("encoding: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, saveSection, section, raw, author, Names[T]()); err != nil {
+	if _, err := on.ExecContext(ctx, saveSection, section, raw, author, Names[T]()); err != nil {
 		return fmt.Errorf("writing: %w", err)
 	}
 	return nil
+}
+
+// ChangeSection changes a part of a settings section: change gets what is
+// stored, or found false, and returns what to store. The read and the write are
+// one transaction that holds the section, so of two people who change different
+// parts at the same moment neither undoes the other (#3490). An error of change
+// stores nothing.
+func ChangeSection[T any](ctx context.Context, db *sql.DB, section, author string, change func(stored T, found bool) (T, error)) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning the change: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := hold(ctx, tx, KindSetting, section); err != nil {
+		return err
+	}
+	if err := Compare(ctx, tx, KindSetting, section); err != nil {
+		return err
+	}
+	stored, found, err := readSection[T](ctx, tx, section)
+	if err != nil {
+		return err
+	}
+	next, err := change(stored, found)
+	if err != nil {
+		return err
+	}
+	if err := writeSection(ctx, tx, section, next, author); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("finishing the change: %w", err)
+	}
+	return nil
+}
+
+// readSection reads a section and holds its row, so that a save that names no
+// version waits too.
+func readSection[T any](ctx context.Context, tx DB, section string) (stored T, found bool, err error) {
+	var raw []byte
+	err = tx.QueryRowContext(ctx, `SELECT value FROM platform_settings WHERE section = $1 FOR UPDATE`, section).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return stored, false, nil
+	}
+	if err != nil {
+		return stored, false, fmt.Errorf("reading: %w", err)
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return stored, false, fmt.Errorf("decoding: %w", err)
+	}
+	return stored, true, nil
 }
 
 // Names is the names T's fields have in JSON, as a Change's Known takes them.
@@ -205,27 +261,37 @@ type Connection struct {
 // SaveConnection upserts a connection and records the names of the fields it
 // changed.
 func SaveConnection(ctx context.Context, db *sql.DB, c Connection, changed []string) error {
-	_, err := db.ExecContext(ctx, saveConnection, c.Kind, c.Name, c.Config, c.Description, c.By, c.At, pq.Array(changed))
-	if err != nil {
-		return fmt.Errorf("writing: %w", err)
-	}
-	return nil
+	return Based(ctx, db, KindConnection, c.Kind+"/"+c.Name, func(on DB) error {
+		_, err := on.ExecContext(ctx, saveConnection, c.Kind, c.Name, c.Config, c.Description, c.By, c.At, pq.Array(changed))
+		if err != nil {
+			return fmt.Errorf("writing: %w", err)
+		}
+		return nil
+	})
 }
 
-var deleteConnection = Change{
+// The examples of an API are of its connection: a later one with the same name
+// is another service, and must not show what was sent to this one.
+var deleteConnection = `WITH examples AS (DELETE FROM api_endpoint_examples WHERE $1::text = 'api' AND connection = $2::text
+	AND EXISTS (SELECT 1 FROM connection_instances c WHERE c.kind = $1::text AND c.name = $2::text)), ` + strings.TrimPrefix(Change{
 	Kind: KindConnection, Key: "$1::text || '/' || $2::text", By: "$3", Known: "$4::text[]",
 	Write: `DELETE FROM connection_instances WHERE kind = $1 AND name = $2
 	RETURNING config || jsonb_build_object('description', description) AS row`,
-}.Deleted()
+}.Deleted(), "WITH ")
 
 // DeleteConnection removes a connection and records it, by the author the
-// context names. It affects no row when there is none.
+// context names. It affects no row when there is none, and refuses one changed
+// since the version the context says the delete began from.
 func DeleteConnection(ctx context.Context, db *sql.DB, kind, name string) (sql.Result, error) {
-	res, err := db.ExecContext(ctx, deleteConnection, kind, name, Author(ctx), pq.Array(knownFields(kind)))
-	if err != nil {
-		return nil, fmt.Errorf("removing: %w", err)
-	}
-	return res, nil
+	var res sql.Result
+	err := Based(ctx, db, KindConnection, kind+"/"+name, func(on DB) (err error) {
+		res, err = on.ExecContext(ctx, deleteConnection, kind, name, Author(ctx), pq.Array(knownFields(kind)))
+		if err != nil {
+			return fmt.Errorf("removing: %w", err)
+		}
+		return nil
+	})
+	return res, err
 }
 
 // fieldDescription is a connection's description, which is beside its config.

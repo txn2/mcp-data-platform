@@ -43,9 +43,7 @@ test("the email's link opens the thread it is about", async ({ page }) => {
   const link = env("INBOX_LINK");
   const read = markedRead(page, link.slice(link.indexOf("#thread-") + "#thread-".length));
   await page.goto(link);
-  const panel = page.getByTestId("feedback-panel");
-  await expect(panel).toBeVisible();
-  await expect(panel.getByText(env("INBOX_FIRST")).first()).toBeVisible();
+  await expect(page.getByTestId("feedback-panel").getByText(env("INBOX_FIRST")).first()).toBeVisible();
   await read;
 });
 

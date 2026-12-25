@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFeedback } from "./openFeedback";
 
 // #2705: an asset's feedback on a phone. The panel is a sheet under the item;
 // with a thread open over a reply box of one line, the comments get most of
@@ -29,7 +30,7 @@ async function signInWithKey(page: Page): Promise<void> {
 /** openLongThread opens the asset's feedback sheet and the long thread in it. */
 async function openLongThread(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
-  await page.getByRole("main").getByRole("button", { name: /Feedback/ }).first().click();
+  await openFeedback(page);
   await page.getByRole("button", { name: new RegExp(env("FEEDBACK_LONG_MARKER")) }).first().click();
   await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
   await expect(page.getByTestId("thread-timeline")).toBeVisible();

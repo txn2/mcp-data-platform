@@ -27,13 +27,13 @@ func TestExcerpt(t *testing.T) {
 	}
 
 	long := strings.Repeat("word ", 80)
-	got := cutExcerpt(strings.TrimSpace(long))
-	if utf8.RuneCountInString(got) > maxExcerptRunes+1 || !strings.HasSuffix(got, "word…") {
-		t.Errorf("cutExcerpt(long) = %q; want it cut at a word and marked", got)
+	got := cut(strings.TrimSpace(long), quoteLength)
+	if utf8.RuneCountInString(got) > quoteLength+1 || !strings.HasSuffix(got, "word…") {
+		t.Errorf("cut(long) = %q; want it cut at a word and marked", got)
 	}
-	unbroken := strings.Repeat("é", maxExcerptRunes+10)
-	if got := cutExcerpt(unbroken); utf8.RuneCountInString(got) != maxExcerptRunes+1 || !utf8.ValidString(got) {
-		t.Errorf("cutExcerpt(no spaces) = %d runes; want the cut on a rune boundary", utf8.RuneCountInString(got))
+	unbroken := strings.Repeat("é", quoteLength+10)
+	if got := cut(unbroken, quoteLength); utf8.RuneCountInString(got) != quoteLength+1 || !utf8.ValidString(got) {
+		t.Errorf("cut(no spaces) = %d runes; want the cut on a rune boundary", utf8.RuneCountInString(got))
 	}
 }
 
@@ -41,7 +41,7 @@ func TestExcerpt(t *testing.T) {
 // a persona share reads who it was shared with.
 func TestSubject_NamesThePersonaAShareWasAddressedTo(t *testing.T) {
 	n := notification.Notification{Payload: notification.Payload{Kind: notification.KindAsset, Actor: "alice@example.com", ItemTitle: "Q3", Persona: "Finance"}}
-	if got := Subject(n); got != `alice@example.com shared the asset "Q3" with Finance` {
+	if got := Subject(n); got != "alice@example.com shared “Q3” with Finance" {
 		t.Errorf("Subject = %q", got)
 	}
 	n.Payload.Persona = ""

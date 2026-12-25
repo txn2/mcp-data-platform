@@ -49,7 +49,7 @@ func (p prefs) Get(_ context.Context, email string) (notification.Prefs, error) 
 func enqueuer(t *testing.T, modes map[string]string) (*notification.Enqueuer, *queue) {
 	t.Helper()
 	q := &queue{}
-	e := notification.NewEnqueuer(prefs{modes: modes}, q, 13)
+	e := notification.NewEnqueuer(prefs{modes: modes}, q, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	return e, q
 }

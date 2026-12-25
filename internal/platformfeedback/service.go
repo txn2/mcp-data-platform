@@ -15,7 +15,9 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -132,14 +134,8 @@ func (s *Service) Settings(ctx context.Context) settingsjson.Stored[Settings] {
 
 // SaveSettings validates and stores the settings.
 func (s *Service) SaveSettings(ctx context.Context, in Settings, author string) (settingsjson.Stored[Settings], error) {
-	knownChannel := func(name string) bool {
-		if s.d.Channels == nil {
-			return false
-		}
-		_, err := s.d.Channels.Get(ctx, name)
-		return err == nil
-	}
-	if err := in.validate(s.d.KnownPersona, knownChannel); err != nil {
+	channels := func(names []string) error { return notifyalert.Validate(ctx, s.d.Channels, names) }
+	if err := in.validate(s.d.KnownPersona, channels); err != nil {
 		return settingsjson.Stored[Settings]{}, err
 	}
 	if s.d.Section == nil {
@@ -526,26 +522,35 @@ const (
 	maxReason  = 1000
 )
 
-// SetStatus moves a post to a status.
-func (s *Service) SetStatus(ctx context.Context, id string, ch StatusChange, by string) error {
+// Checked is the change as it is stored, or an InvalidError.
+func (ch StatusChange) Checked() (StatusChange, error) {
 	ch.Release, ch.Reason = strings.TrimSpace(ch.Release), strings.TrimSpace(ch.Reason)
 	switch {
 	case !validStatus(ch.Status):
-		return &InvalidError{Msg: "status: one of open, planned, done, declined"}
+		return ch, &InvalidError{Msg: "status: one of open, planned, done, declined"}
 	case ch.Status == StatusDone && ch.Release == "":
-		return &InvalidError{Msg: "release: required when a post is marked shipped"}
+		return ch, &InvalidError{Msg: "release: required when a post is marked shipped"}
 	case ch.Status == StatusDeclined && ch.Reason == "":
-		return &InvalidError{Msg: "reason: required when a post is declined"}
-	case len(ch.Release) > maxRelease:
-		return &InvalidError{Msg: fmt.Sprintf("release: at most %d bytes", maxRelease)}
-	case len(ch.Reason) > maxReason:
-		return &InvalidError{Msg: fmt.Sprintf("reason: at most %d bytes", maxReason)}
+		return ch, &InvalidError{Msg: "reason: required when a post is declined"}
+	case utf8.RuneCountInString(ch.Release) > maxRelease:
+		return ch, &InvalidError{Msg: fmt.Sprintf("release: at most %d characters", maxRelease)}
+	case utf8.RuneCountInString(ch.Reason) > maxReason:
+		return ch, &InvalidError{Msg: fmt.Sprintf("reason: at most %d characters", maxReason)}
 	}
 	if ch.Status != StatusDone {
 		ch.Release = ""
 	}
 	if ch.Status != StatusDeclined {
 		ch.Reason = ""
+	}
+	return ch, nil
+}
+
+// SetStatus moves a post to a status.
+func (s *Service) SetStatus(ctx context.Context, id string, ch StatusChange, by string) error {
+	ch, err := ch.Checked()
+	if err != nil {
+		return err
 	}
 	return s.store.setStatus(ctx, id, ch, by)
 }

@@ -209,9 +209,9 @@ func TestValidateDocument(t *testing.T) {
 	}{
 		{"a titleless document", Document{Body: "x"}, "needs a title"},
 		{"a whitespace title", Document{Title: "   "}, "needs a title"},
-		{"an oversized title", Document{Title: strings.Repeat("a", MaxDocumentTitleBytes+1)}, "title is at most"},
-		{"an oversized body", Document{Title: "t", Body: strings.Repeat("a", MaxDocumentBytes+1)}, "link to the asset instead"},
-		{"an oversized link", Document{Title: "t", Link: strings.Repeat("a", MaxDocumentLinkBytes+1)}, "link is at most"},
+		{"an oversized title", Document{Title: strings.Repeat("a", maxDocumentTitleBytes+1)}, "title is at most"},
+		{"an oversized body", Document{Title: "t", Body: strings.Repeat("a", maxDocumentBytes+1)}, "link to the asset instead"},
+		{"an oversized link", Document{Title: "t", Link: strings.Repeat("a", maxDocumentLinkBytes+1)}, "link is at most"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

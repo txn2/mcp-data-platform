@@ -1,0 +1,177 @@
+package notifyrender
+
+import (
+	"strings"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
+	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
+)
+
+// feedbackPage is the button that leads to a conversation the reader began.
+const feedbackPage = "See your feedback"
+
+// writtenLetter is a comment, feedback or a mention: who wrote it, and the
+// start of what they wrote.
+func writtenLetter(n notification.Notification, f facts) letter {
+	p := n.Payload
+	l := letter{Person: p.Actor, Heading: p.ItemTitle, Do: "Read it"}
+	quote := cut(mentions(p.Message, f), quoteLength)
+	l.Quote, l.QuoteHTML = quote, markdownHTML(quote)
+	l.Pre, l.Extra = oneLine(quote), oneLine(quote)
+	var did, first string
+	switch p.Kind {
+	case notification.KindMention:
+		did, first, l.Button = " mentioned you on ", " mentioned you:", "Open the comment"
+		l.Pre = firstOf(l.Pre, "Open it to read what was written.")
+	case notification.KindFeedback:
+		did, first, l.Button = " left feedback on ", " left feedback"+onItem(n)+".", "Open the feedback"
+		l.Pre = firstOf(l.Pre, "Open it to read the feedback.")
+	default:
+		did, first, l.Button = " commented on ", " wrote:", "Open the comment"
+		l.Pre = firstOf(l.Pre, "Open it to read the comment.")
+	}
+	l.Subject = f.who(p.Actor) + did + titled(p.ItemTitle, subjectName)
+	l.Paras = []para{say(f.full(p.Actor) + first)}
+	return l
+}
+
+// onItem names what feedback is about: " on this asset", and that it is the
+// reader's when it is.
+func onItem(n notification.Notification) string {
+	about := n.Payload.About
+	if about == nil || nouns[about.Kind] == "" {
+		return ""
+	}
+	if mine(about.Owner, n.Recipient) {
+		return " on this " + nouns[about.Kind] + ". It is yours"
+	}
+	return " on this " + nouns[about.Kind]
+}
+
+// mine reports whether owner is the recipient.
+func mine(owner, recipient string) bool {
+	owner = notification.NormalizeAddress(owner)
+	return owner != "" && owner == notification.NormalizeAddress(recipient)
+}
+
+// mentions writes each @local(domain) token as the person it names, so that
+// the reader sees a name or an address and markdown does not read its
+// parentheses as a link (#2214). The tokens are read by the platform's one
+// mention grammar, pkg/portal/mention.
+func mentions(source string, f facts) string {
+	for _, m := range mention.Scan(source) {
+		source = strings.ReplaceAll(source, m.Raw, "@"+plainText(f.who(m.Email)))
+	}
+	return source
+}
+
+// receivedLetter is what the author of a General post is told (#2603). It
+// never says who was told.
+func receivedLetter(n notification.Notification, _ facts) letter {
+	const heading, later = "We got your feedback", "You get an email when someone answers."
+	return letter{
+		Subject: heading + ": " + cut(oneLine(n.Payload.ItemTitle), shorterName), Pre: later, Heading: heading,
+		Paras:  []para{say(bold(n.Payload.ItemTitle)), say("It went to the people who look after feedback. " + later)},
+		Button: feedbackPage, Do: seeIt,
+	}
+}
+
+// statusWords are what a change to a conversation is told as: the word that
+// opens the subject, what the reader's own email is headed, what someone
+// else's is, what the change is in a sentence, and the line after the subject.
+type statusWords struct{ subject, yours, theirs, marked, pre string }
+
+var statuses = map[string]statusWords{
+	"resolved": {
+		"Resolved", "Your feedback was resolved", "The feedback was resolved", "as resolved", " marked it as resolved.",
+	},
+	"open": {"Open again", "Your feedback is open again", "The feedback is open again", "", " opened it again."},
+	"wont_fix": {
+		"Won’t fix", "Your feedback will not be done", "The feedback will not be done", "as Won’t fix", " decided not to change it.",
+	},
+	"answered": {
+		"Answered", "Your feedback was answered", "The feedback was answered", "as answered", " marked it as answered.",
+	},
+	"acknowledged": {
+		"Acknowledged", "Your feedback was seen", "The feedback was seen", "as acknowledged", " has seen it.",
+	},
+}
+
+// statusLetter is a change to a conversation (#2908), in one form for the
+// person whose feedback it is and in another for the others who take part.
+func statusLetter(n notification.Notification, f facts) letter {
+	p := n.Payload
+	w, known := statuses[p.Status]
+	if !known {
+		w = statusWords{"Changed", "Your feedback was changed", "The feedback was changed", "", " changed it."}
+	}
+	whose, heading, button := "your feedback", w.yours, feedbackPage
+	if !p.Yours {
+		whose, heading, button = "the feedback", w.theirs, "See the feedback"
+	}
+	l := letter{
+		Person: p.Actor, Subject: w.subject + ": " + whose + " on " + titled(p.ItemTitle, subjectName),
+		Pre: f.who(p.Actor) + w.pre, Heading: heading, Button: button, Do: seeIt,
+	}
+	verb, tail := " marked ", " "+w.marked+"."
+	switch {
+	case p.Status == "open":
+		verb, tail = " opened ", " again."
+	case !known:
+		verb, tail = " changed ", "."
+	}
+	switch {
+	case !p.Yours:
+		tail += " You take part in this conversation."
+	case p.Status == "acknowledged":
+		tail += " It is still open."
+	}
+	l.Paras = []para{say(f.full(p.Actor)+verb+whose+" on ", bold(p.ItemTitle), tail)}
+	if p.Yours && p.Status == "resolved" {
+		l.Paras = append(l.Paras, say("Is it not? Open it and write an answer."))
+	}
+	return l
+}
+
+// checkLetter asks the author of feedback whether it is solved (#2908).
+func checkLetter(n notification.Notification, f facts) letter {
+	p := n.Payload
+	return letter{
+		Person: p.Actor, Subject: "Is it solved? Your feedback on " + titled(p.ItemTitle, subjectName),
+		Pre: "Please look at it and say yes or no.", Heading: "Is it solved now?",
+		Paras: []para{
+			say(f.full(p.Actor)+" worked on your feedback on ", bold(p.ItemTitle), " and asks you to check it."),
+			say("If you say no, it is opened again."),
+		},
+		Button: "Check it", Do: "Check it", Needs: true,
+	}
+}
+
+// checkedLetter is the answer to that, for whoever asked (#3306).
+func checkedLetter(n notification.Notification, f facts) letter {
+	p := n.Payload
+	l := letter{
+		Person: p.Actor, Subject: "Solved: the feedback on " + titled(p.ItemTitle, subjectName),
+		Pre: f.who(p.Actor) + " looked at it and said yes.", Heading: "It is solved",
+		Paras:  []para{say(f.full(p.Actor)+" checked the feedback on ", bold(p.ItemTitle), " and says that it is solved.")},
+		Button: "See the feedback", Do: seeIt,
+	}
+	if p.Status == "disputed" {
+		quote := cut(p.Message, quoteLength)
+		l.Subject = "Not solved: the feedback on " + titled(p.ItemTitle, subjectName)
+		l.Pre, l.Heading = firstOf(oneLine(quote), f.who(p.Actor)+" looked at it and said no."), "It is not solved yet"
+		l.Paras = []para{say(f.full(p.Actor)+" checked the feedback on ", bold(p.ItemTitle), " and says that it is not solved. It is open again.")}
+		l.Quote, l.Extra, l.Needs = quote, oneLine(quote), true
+	}
+	return l
+}
+
+// mentioned are the addresses a comment mentions.
+func mentioned(source string) []string {
+	found := mention.Scan(source)
+	out := make([]string, 0, len(found))
+	for _, m := range found {
+		out = append(out, m.Email)
+	}
+	return out
+}

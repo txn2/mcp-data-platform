@@ -187,6 +187,10 @@ const (
 	// verification expires soon (#2503). ItemTitle names the asset and
 	// Message carries the expiry date.
 	KindVerificationExpiring = "verification_expiring"
+	// KindAssetGone tells the owner of an asset that an asset it uses was
+	// moved to Trash (#3364). ItemTitle names the recipient's own asset and
+	// Message says which one is gone.
+	KindAssetGone = "asset_gone"
 	// KindAddressAdded tells a person an administrator added an address to
 	// their account (#2883). Actor is the administrator, ItemTitle the address
 	// added, and Message when it was added.
@@ -204,12 +208,21 @@ const (
 	// KindValidationRequest tells the author of feedback that someone asks
 	// them to confirm it was resolved correctly (#2908). ItemID is the thread.
 	KindValidationRequest = "validation_request"
+	// KindValidationAnswer tells the person who asked what the author of the
+	// feedback answered (#3306): Status is validated or disputed, Message what
+	// they say is still wrong. ItemID is the thread.
+	KindValidationAnswer = "validation_answer"
+	// KindInsightDecision tells the person whose assistant noted an insight
+	// what a reviewer decided (#3339). ItemID is the insight, ItemTitle its
+	// first sentence, Status approved, declined or outdated, and Message the
+	// reason.
+	KindInsightDecision = "insight_decision"
 )
 
 // threadKinds are the kinds about a feedback thread. A person whose persona
 // has no Feedback area reads no thread, so they are told none of these and
 // their Inbox lists none (#2907).
-var threadKinds = []string{KindComment, KindFeedback, KindMention, KindThreadStatus, KindValidationRequest, KindFeedbackReceived}
+var threadKinds = []string{KindComment, KindFeedback, KindMention, KindThreadStatus, KindValidationRequest, KindValidationAnswer, KindFeedbackReceived}
 
 // ThreadKinds returns the kinds about a feedback thread.
 func ThreadKinds() []string { return slices.Clone(threadKinds) }
@@ -281,6 +294,9 @@ type ConnectionAuth struct {
 	AuthorizedBy string `json:"authorized_by,omitempty"`
 	// RevokedAt is when the credential was discarded.
 	RevokedAt time.Time `json:"revoked_at,omitzero"`
+	// EndsAt is when somebody has to sign in again, on the message sent some
+	// days before (#3462). Zero on an alert about a credential that is gone.
+	EndsAt time.Time `json:"ends_at,omitzero"`
 	// Escalated marks the second alert: the connection was still unauthorized
 	// after the operator's escalation window, so it went to the addresses the
 	// operator named rather than to the person who authorized it. The two
@@ -308,6 +324,24 @@ type ScriptRecovery struct {
 	// OpeningLink is the opening run's page, empty when the deployment does
 	// not know its own public address.
 	OpeningLink string `json:"opening_link,omitempty"`
+}
+
+// About names an item: its kind (asset, collection, prompt, resource, site,
+// knowledge_page), its id and its owner's address, which only the owner's own
+// email uses, to say that the item is theirs.
+type About struct {
+	Kind  string `json:"kind,omitempty"`
+	ID    string `json:"id,omitempty"`
+	Owner string `json:"owner,omitempty"`
+}
+
+// RunFacts are what an email about an automation's run says beside its result
+// (#3538): when it started, when the schedule runs it next, and the file whose
+// new version started it.
+type RunFacts struct {
+	StartedAt time.Time `json:"started_at,omitzero"`
+	NextAt    time.Time `json:"next_at,omitzero"`
+	File      string    `json:"file,omitempty"`
 }
 
 // Payload carries the event details a template needs to render an email.
@@ -380,6 +414,19 @@ type Payload struct {
 	// off (#2743), so the run that sent it says who it did not reach. Zero
 	// for every other row.
 	OptedOut int `json:"opted_out,omitempty"`
+	// About is the item the update is about, so its email names what kind of
+	// thing it is and a daily email joins several updates about it (#3538).
+	About *About `json:"about,omitempty"`
+	// Access is what a share or an approved request lets the recipient do, or
+	// what a request asks for: viewer or editor (#3538).
+	Access string `json:"access,omitempty"`
+	// Assets is how many assets a shared collection holds, zero where that
+	// was not read.
+	Assets int `json:"assets,omitempty"`
+	// Until is when a request ends unanswered, or a verification ends (#3538).
+	Until time.Time `json:"until,omitzero"`
+	// Run is when a KindScriptRun alert's run started and runs next.
+	Run *RunFacts `json:"run,omitempty"`
 	// DeliveryList marks a row of a delivery-list channel (#2743): its email
 	// carries no preferences or unsubscribe link and no List-Unsubscribe
 	// header.

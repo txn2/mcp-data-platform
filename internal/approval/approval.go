@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // The subject kinds and purposes a request has.
@@ -144,7 +145,7 @@ const (
 )
 
 // MaxReason bounds the reason a requester gives and the comment a decision
-// carries.
+// carries, in characters.
 const MaxReason = 2000
 
 // maxDiff bounds the source diff a request carries.
@@ -212,7 +213,9 @@ type Request struct {
 	DecidedAt       *time.Time `json:"decided_at,omitempty"`
 	DecisionComment string     `json:"decision_comment,omitempty"`
 	SelfApproved    bool       `json:"self_approved"`
-	CreatedAt       time.Time  `json:"created_at"`
+	// ByAgent is whether an assistant made the request (#3331).
+	ByAgent   bool      `json:"by_agent,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 	// Kind is what the request is about: call, handler_version, form, site,
 	// application, plan or file.
 	Kind string `json:"kind"`
@@ -266,6 +269,10 @@ type Store interface {
 	// LatestApproved is the highest version approved for a script and
 	// purpose, ErrNotFound for none.
 	LatestApproved(ctx context.Context, scriptID, purpose string) (*Request, error)
+	// Unapproved is the code in version of a script, or since the version
+	// approved for handlers last, that somebody other than besides wrote and
+	// no approval covers.
+	Unapproved(ctx context.Context, scriptID string, version int, besides string) ([]Lines, error)
 	// ReleaseApproved reports whether a site release is approved for a
 	// target at the digest.
 	ReleaseApproved(ctx context.Context, releaseID, target, digest string) (bool, error)
@@ -290,8 +297,8 @@ func SourceHash(source string) string {
 // limitReason trims and bounds a reason or comment.
 func limitReason(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	if len(s) > MaxReason {
-		return "", refused("at most %d bytes", MaxReason)
+	if n := utf8.RuneCountInString(s); n > MaxReason {
+		return "", refused("%s characters is too long: write at most %s", grouped(n), grouped(MaxReason))
 	}
 	return s, nil
 }

@@ -1,8 +1,17 @@
 <h1 [[title]]>{{.Heading}}</h1>
-{{range .Items}}{{if $.Digest}}<div [[item]]>
-<p [[text]]>{{.Detail}}</p>{{end}}
-{{if .BodyHTML}}<div [[text]]>{{.BodyHTML}}</div>{{else if .Body}}<p [[text]]>{{.Body}}</p>{{end}}
-{{range .Links}}<p [[text]]>Attachment: {{if .URL}}<a href="{{.URL}}" [[link]]>{{.Name}}</a>{{else}}{{.Name}}{{end}}</p>{{end}}
-{{if .MessageHTML}}<div [[quote]]>{{.MessageHTML}}</div>{{else if .Message}}<p [[quote]]>&ldquo;{{.Message}}&rdquo;</p>{{end}}
-{{if .Link}}<a href="{{.Link}}" [[button]]>{{if .LinkText}}{{.LinkText}}{{else}}Open {{if .Title}}&ldquo;{{.Title}}&rdquo;{{else}}in portal{{end}}{{end}}</a>{{end}}
-{{if $.Digest}}</div>{{end}}{{end}}
+{{if .Sub}}<p [[text]]>{{.Sub}}</p>{{end}}
+{{range .Paras}}<p [[text]]>{{range .}}{{if .Bold}}<b>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{end}}{{if .QuoteHTML}}<div [[quote]]>{{.QuoteHTML}}</div>{{else if .Quote}}<p [[typed]]>{{.Quote}}</p>{{end}}
+{{if .Code}}<pre [[code]]>{{.Code}}</pre>{{end}}
+{{range .More}}<p [[text]]>{{range .}}{{if .Bold}}<b>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{end}}{{if .BodyHTML}}<div [[text]]>{{.BodyHTML}}</div>{{else if .Body}}<p [[text]]>{{.Body}}</p>{{end}}
+{{if .Rest}}<p [[small]]>The report goes on. <a href="{{.Link}}" [[link]]>Read all of it in the portal</a></p>{{end}}
+{{range .Groups}}<h2 [[group]]>{{.Title}}</h2>
+{{range .Rows}}<div [[item]]><p [[row]]>{{.Text}}</p>{{if .Extra}}<p [[extra]]>{{.Extra}}</p>{{end}}{{if .Do}}<p [[row]]><a href="{{.Link}}" [[link]]>{{.Do}}</a></p>{{end}}</div>
+{{end}}{{if .Left}}<p [[small]]>and <a href="{{.Inbox}}" [[link]]>{{.Left}} more in your Inbox</a></p>{{end}}{{end}}
+{{if .Files}}<h2 [[group]]>{{.FilesTitle}}</h2>
+{{range .Files}}<p [[row]]>{{if .URL}}<a href="{{.URL}}" [[link]]>{{.Name}}</a>{{else}}<b>{{.Name}}</b>{{end}} <span [[note]]>{{.Note}}</span></p>
+{{end}}{{end}}
+{{if .Button}}<table role="presentation" cellpadding="0" cellspacing="0" [[press]]><tr><td [[plate]]><a href="{{.Link}}" [[button]]>{{.Button}}</a></td></tr></table>{{end}}
+{{range .After}}<p [[small]]>{{.}}</p>
+{{end}}

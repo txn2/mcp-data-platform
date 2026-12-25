@@ -155,7 +155,7 @@ func (f *fakeQueueStore) enqueuedCopy() []Notification {
 
 func TestEnqueuer_Notify_Immediate(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 
 	_, err := e.Notify(context.Background(), "USER@Example.com", CategoryShare,
 		Payload{Kind: KindAsset, Actor: "owner@example.com", ItemTitle: "Report"})
@@ -179,7 +179,7 @@ func TestEnqueuer_Notify_DailySchedulesDigest(t *testing.T) {
 	prefs := &fakePrefsStore{prefs: map[string]Prefs{
 		"a@b.io": allPrefs(ModeDaily),
 	}}
-	e := NewEnqueuer(prefs, queue, 13)
+	e := NewEnqueuer(prefs, queue, DailyAt{Hour: 13})
 	now := time.Date(2026, 7, 19, 14, 0, 0, 0, time.UTC)
 	e.now = func() time.Time { return now }
 
@@ -200,7 +200,7 @@ func TestEnqueuer_Notify_DailySchedulesDigest(t *testing.T) {
 // configured with a real mailbox is a person's inbox and keeps its mail.
 func TestEnqueuer_Notify_APIKeyWithARealAddressStillGetsMail(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 
 	if _, err := e.Notify(context.Background(), "ci@example.com", CategoryComment,
 		Payload{Actor: "human@example.com"}); err != nil {
@@ -216,7 +216,7 @@ func TestEnqueuer_Notify_APIKeyWithARealAddressStillGetsMail(t *testing.T) {
 // taking the human recipients of the same event with it.
 func TestEnqueuer_NotifyFanout_DropsOnlyTheSyntheticRecipient(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 
 	sent := e.NotifyFanout(context.Background(),
 		[]string{"ci@apikey.local", "reviewer@example.com", "lead@example.com"},
@@ -262,7 +262,7 @@ func TestEnqueuer_Notify_Drops(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			queue := &fakeQueueStore{}
-			e := NewEnqueuer(&fakePrefsStore{prefs: tc.prefs}, queue, 13)
+			e := NewEnqueuer(&fakePrefsStore{prefs: tc.prefs}, queue, DailyAt{Hour: 13})
 			if _, err := e.Notify(context.Background(), tc.recipient, tc.category, tc.payload); err != nil {
 				t.Fatalf("Notify: %v", err)
 			}
@@ -292,7 +292,7 @@ func TestEnqueuer_Notify_EmailOffStillReachesTheInbox(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			queue := &fakeQueueStore{}
-			e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{"p@b.io": tc.prefs}}, queue, 13)
+			e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{"p@b.io": tc.prefs}}, queue, DailyAt{Hour: 13})
 			defer e.Close()
 			queued, err := e.Notify(context.Background(), "p@b.io", tc.category,
 				Payload{Kind: tc.kind, Actor: "x@b.io", Message: "hello"})
@@ -318,7 +318,7 @@ func TestEnqueuer_Notify_EachCategoryHasItsOwnChoice(t *testing.T) {
 	e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{
 		"ops@b.io": prefsOff(CategoryShare, CategoryComment, CategoryMention),
 		"off@b.io": allPrefs(ModeOff),
-	}}, queue, 13)
+	}}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 
 	if _, err := e.Notify(context.Background(), "ops@b.io", CategoryReviewQueue,
@@ -347,7 +347,7 @@ func TestEnqueuer_Notify_EachCategoryHasItsOwnChoice(t *testing.T) {
 // is shown, and emailed, no sooner than it becomes visible (#2908).
 func TestEnqueuer_NotifyAt_WaitsUntilVisible(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{"d@b.io": allPrefs(ModeDaily)}}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{"d@b.io": allPrefs(ModeDaily)}}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 	now := time.Date(2026, 7, 19, 12, 55, 0, 0, time.UTC)
 	e.now = func() time.Time { return now }
@@ -381,14 +381,14 @@ func TestEnqueuer_Notify_NilEnqueuer(t *testing.T) {
 }
 
 func TestEnqueuer_Notify_PrefsError(t *testing.T) {
-	e := NewEnqueuer(&fakePrefsStore{err: errors.New("db down")}, &fakeQueueStore{}, 13)
+	e := NewEnqueuer(&fakePrefsStore{err: errors.New("db down")}, &fakeQueueStore{}, DailyAt{Hour: 13})
 	if _, err := e.Notify(context.Background(), "a@b.io", CategoryShare, Payload{}); err == nil {
 		t.Fatal("expected prefs error")
 	}
 }
 
 func TestEnqueuer_Notify_EnqueueError(t *testing.T) {
-	e := NewEnqueuer(&fakePrefsStore{}, &fakeQueueStore{enqErr: errors.New("insert failed")}, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, &fakeQueueStore{enqErr: errors.New("insert failed")}, DailyAt{Hour: 13})
 	if _, err := e.Notify(context.Background(), "a@b.io", CategoryShare, Payload{}); err == nil {
 		t.Fatal("expected enqueue error")
 	}
@@ -396,7 +396,7 @@ func TestEnqueuer_Notify_EnqueueError(t *testing.T) {
 
 func TestEnqueuer_Notify_PerActorRateLimit(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 
 	// Well past the burst allowance: excess events drop without error.
@@ -416,7 +416,7 @@ func TestEnqueuer_Notify_PerActorRateLimit(t *testing.T) {
 	}
 }
 
-func TestNextDigestTime(t *testing.T) {
+func TestDailyAtNext(t *testing.T) {
 	tests := []struct {
 		name string
 		now  time.Time
@@ -450,8 +450,8 @@ func TestNextDigestTime(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := NextDigestTime(tc.now, tc.hour); !got.Equal(tc.want) {
-				t.Errorf("NextDigestTime(%v, %d) = %v, want %v", tc.now, tc.hour, got, tc.want)
+			if got := (DailyAt{Hour: tc.hour}).Next(tc.now); !got.Equal(tc.want) {
+				t.Errorf("DailyAt{%[2]d}.Next(%[1]v) = %[3]v, want %[4]v", tc.now, tc.hour, got, tc.want)
 			}
 		})
 	}
@@ -459,7 +459,7 @@ func TestNextDigestTime(t *testing.T) {
 
 func TestNotifyFanout_ChargesOneTokenAndReportsQueued(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 
 	// More recipients than the per-actor burst: a fan-out the actor did not
@@ -487,7 +487,7 @@ func TestNotifyFanout_ChargesOneTokenAndReportsQueued(t *testing.T) {
 // email stops at the cap (#2906).
 func TestNotifyFanout_PastTheCapReachesTheInboxOnly(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 
 	recipients := make([]string, 0, maxFanout+5)
@@ -515,7 +515,7 @@ func TestNotifyFanout_OptedOutRecipientsReachTheInbox(t *testing.T) {
 	e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{
 		"a@b.io": allPrefs(ModeOff),
 		"c@b.io": prefsOff(CategoryComment),
-	}}, queue, 13)
+	}}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 
 	sent := e.NotifyFanout(context.Background(), []string{"a@b.io", "c@b.io"}, CategoryComment, Payload{Kind: KindComment, Actor: "x@b.io"})
@@ -533,7 +533,7 @@ func TestNotifyFanout_NilAndEmpty(_ *testing.T) {
 	var nilEnqueuer *Enqueuer
 	nilEnqueuer.NotifyFanout(context.Background(), []string{"a@b.io"}, CategoryComment, Payload{})
 
-	e := NewEnqueuer(&fakePrefsStore{}, &fakeQueueStore{}, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, &fakeQueueStore{}, DailyAt{Hour: 13})
 	defer e.Close()
 	e.NotifyFanout(context.Background(), nil, CategoryComment, Payload{})
 }
@@ -545,7 +545,7 @@ func TestEnqueuer_Notify_ScriptRunIsItsOwnCategory(t *testing.T) {
 	queue := &fakeQueueStore{}
 	e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{
 		"jane@b.io": prefsOff(CategoryShare, CategoryComment, CategoryMention),
-	}}, queue, 13)
+	}}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 
 	queued, err := e.Notify(context.Background(), "jane@b.io", CategoryScriptRun,
@@ -593,7 +593,7 @@ func TestEnqueuer_NotifyEither(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			q := &fakeQueueStore{}
-			e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{"bob@example.com": tc.prefs}}, q, 13)
+			e := NewEnqueuer(&fakePrefsStore{prefs: map[string]Prefs{"bob@example.com": tc.prefs}}, q, DailyAt{Hour: 13})
 			defer e.Close()
 			queued, err := e.NotifyEither(context.Background(), "bob@example.com", CategoryMention, CategoryComment,
 				Payload{Kind: KindMention, Actor: "alice@example.com"})
@@ -616,7 +616,7 @@ func TestEnqueuer_NotifyEither(t *testing.T) {
 // (#2908).
 func TestNotifyFanoutAt_HoldsEveryRowUntilItIsVisible(t *testing.T) {
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 	defer e.Close()
 	at := time.Now().Add(10 * time.Minute).UTC()
 
@@ -641,8 +641,8 @@ func TestNotifyFanoutAt_HoldsEveryRowUntilItIsVisible(t *testing.T) {
 // removing the guard changes nothing after.
 func TestSetGuard(t *testing.T) {
 	queue, other := &fakeQueueStore{}, &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{}, queue, 13)
-	built := NewEnqueuer(&fakePrefsStore{}, other, 13)
+	e := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
+	built := NewEnqueuer(&fakePrefsStore{}, other, DailyAt{Hour: 13})
 	SetGuard(func(_ context.Context, recipient string, p Payload) (string, bool) {
 		if IsThreadKind(p.Kind) {
 			return "", false

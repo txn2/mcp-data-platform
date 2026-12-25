@@ -14,6 +14,7 @@ password encrypted via `FieldEncryptor`, write-only in the API).
 ```yaml
 notifications:
   enabled: false        # opt out of email notifications
+  digest_hour: 7        # hour (0-23) in portal.timezone daily digests are sent; unset, digest_hour_utc decides
   digest_hour_utc: 13   # UTC hour (0-23) daily digests are sent
   people_per_hour: 100  # people one person's messages by name may reach in an hour (#3044)
 ```

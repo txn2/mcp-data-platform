@@ -12,6 +12,7 @@ import { LoadingRows, Note, Say } from "@/components/ui/say";
 import { Sheet } from "@/components/ui/sheet";
 import { useOwnHeading } from "@/lib/pageHeading";
 import { isRefUrn } from "@/lib/entityRefs";
+import { inBase } from "@/lib/inApp";
 import { refOf } from "@/lib/refScheme";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { plural } from "@/lib/values";
@@ -142,21 +143,23 @@ const figure = (n: number, more?: boolean) => (more ? `${n}+` : String(n));
 
 function KindRow({ icon: Icon, label, on, off, figure: count, onClick }: { icon: typeof Search; label: string; on: boolean; off?: boolean; figure?: string; onClick: () => void }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      wrap
       aria-current={on ? "true" : undefined}
       aria-disabled={off || undefined}
       onClick={off ? undefined : onClick}
       className={cn(
-        "flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-12",
-        off ? "cursor-default text-muted-foreground" : "cursor-pointer hover:bg-accent",
-        on && "bg-selected font-medium text-link",
+        "w-full justify-start gap-2 px-1.5 py-1 font-normal max-md:min-h-12 md:min-h-8",
+        off && "text-muted-foreground hover:bg-transparent active:bg-transparent aria-disabled:opacity-100",
+        on && "bg-selected font-medium text-link hover:bg-selected",
       )}
     >
-      <Icon aria-hidden className="size-4 shrink-0" />
+      <Icon aria-hidden />
       <span className="min-w-0 flex-1">{label}</span>
       {count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
-    </button>
+    </Button>
   );
 }
 
@@ -269,8 +272,6 @@ function OneKind({ hits, found, kind, words, onNavigate }: BodyProps & { hits: S
     </>
   );
 }
-
-const inBase = (href: string) => import.meta.env.BASE_URL.replace(/\/+$/, "") + href;
 
 function Hit({ hit, words, onNavigate }: { hit: SearchHit; words: string; onNavigate: (path: string) => void }) {
   const isAdmin = useAuthStore((s) => s.isAdmin());

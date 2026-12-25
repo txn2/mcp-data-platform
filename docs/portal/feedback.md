@@ -5,39 +5,41 @@ description: "The Inbox: what is waiting on you, the feedback you take part in, 
 # Inbox
 
 The section is **Inbox**: one place for everything addressed to you (#2907). Every
-signed-in person reaches it, and it opens on **Waiting on you**. Its tabs are:
+signed-in person reaches it, and it opens on **Waiting for you**. Its tabs are:
 
 | Tab | What it lists |
 |-----|---------------|
-| **Waiting on you** | Everything that needs you to act, newest first, each acted on where it is listed. Its count is on the tab, on the Inbox in the bar and on Home. |
+| **Waiting for you** | Everything that needs you to act, newest first, each acted on where it is listed. Its count is on the tab, on the Inbox in the bar and on Home. |
 | **Recent** | The latest activity on threads you can open: on assets, collections, prompts and knowledge pages. |
 | **General** | The General (standalone) channel's threads. |
 | **Notifications** | Everything you were told, emailed or not, with an unread count. |
 
 Recent, General and **New feedback** need your persona's portal Feedback area. A
-persona without it still has Waiting on you (its approval and access requests)
+persona without it still has Waiting for you (its approval and access requests)
 and Notifications, and its people are sent no thread's title or id. Which kinds
 of notification are also emailed is set in [Settings](../server/notifications.md#user-notification-preferences).
 
-## Waiting on you
+## Waiting for you
 
-| Kind | When it is listed | Acted on in place |
+| Kind | When it is listed | Answered in place |
 |------|-------------------|-------------------|
-| **Approval** | A request you can decide, such as an agent's request to make a site public. | **Approve**, **Decline** (with a reason), **Open request** |
-| **Access request** | Someone asked for access to an item you own. See [Requesting access](assets.md#requesting-access). | **Approve as viewer**, **Approve as editor**, **Decline** |
-| **Feedback** | An open thread needing resolution on what you own or edit, or a General thread when the General feedback list reaches you. | **Reply**, the status, **Ask <author> to validate**, **Open thread** |
-| **Mention** | A message names you and you have not read it. | **Reply**, **Mark read** |
-| **Validation** | Someone asked you to confirm your feedback was resolved correctly. | **Validate**, **Dispute** (with a reason), **Open thread** |
-| **Insight** | An insight is waiting in the knowledge review queue (administrators). | **Open review** |
+| **Approval** | A request you can decide, such as an agent's request to make a site public. | **See what it does**, then **Approve**; **Decline…** with a reason |
+| **Access request** | Someone asked for access to an item you own, to look at it or to change it. See [Requesting access](assets.md#requesting-access). | **Let them look**, **Let them change it**, **Decline…** with a reason if you give one |
+| **Feedback** | An open thread needing resolution on what you own or edit, or a General thread when the General feedback list reaches you. | **Answer**, **Mark it resolved**, or ask the author whether it is fixed |
+| **Mention** | A message names you and you have not read it. | **Answer**, **No answer needed** |
+| **Validation** | Someone asked you to confirm your feedback was resolved correctly. | **Yes, it is fixed**, or **No…** with what is still wrong |
+| **Insight** | An insight is waiting in the knowledge review queue (administrators). It names the page it would be added to, when one fits. | Opens the insight |
 
-Each entry says what it is, who asked, what it is about and how long it has
-waited; a thread on an asset or collection shared with others also shows its
-[sign-off](#sign-off). An entry you act on says what happened and leaves the
-list. When someone else decided it first, the entry says so ("Declined by
-lee@example.com. Nothing is left to do.") and **Dismiss** removes it. Each kind
-is the list its own page keeps, chosen by the check that page uses, so Waiting
-on you shows nothing those pages would not; a kind that could not be read this
-time is named above the list and the rest is current.
+Each entry says what it is, who asked, what it is about, why it waits for you and
+since when. An answer is given in the row, and the row then says what happened
+and, where the answer can be taken back, offers **Undo**. What you typed is kept
+until you send it, and leaving asks first. Saying that something is fixed, and
+the answer to it, can be undone for 10 minutes; the other person hears of it only
+after that. When someone else answered first, the entry says so and
+**Remove from this list** takes it away. Each kind is the list its own page
+keeps, chosen by the check that page uses, so Waiting for you shows nothing those
+pages would not; a kind that could not be read this time is named above the list
+and the rest is current.
 
 ```
 GET /api/v1/portal/waiting?limit=50&offset=0
@@ -47,14 +49,17 @@ It answers `data` (each entry's `kind`, `id`, `title`, `asked_by`, `about`,
 `since`, `link`, and `record`, the source's own record), `total`, which is the
 one count the bar, the tab and Home show, and `unavailable`, the kinds that
 could not be read. A person of an external persona reaches it too, and every
-source applies their areas. Home's **Waiting on you** card lists the newest
+source applies their areas. Home's **Waiting for you** part lists the newest
 entries from the same route and links to the rest.
 
 A link in an approval email opens the request on its own page,
 `/portal/approvals/<id>`, which its approver can open whatever their portal
-areas: **Approve** and **Decline** are there. A request already decided says
-who decided it and how, **Approved** or **Declined**, and one the reader cannot
-see sends them to their Inbox.
+areas. The page says what a yes does and what a no does before the question, and
+**Approve…** and **Decline…** ask once more; declining needs a reason, and an
+approval cannot be undone. Approving a release, a public address, a redirect or
+a change of name allows it and does not carry it out: the page says what happens
+next and who does it, and the person who asked finds the button for it there. A
+request already decided says who decided it, when and how.
 
 Feedback lets the people who review your work, including subject-matter experts and stakeholders who do not use an agent, leave structured corrections and questions on the things you share with them, instead of relaying that feedback over email.
 
@@ -74,7 +79,7 @@ On a phone the panel is a sheet under the item (#2705). It opens at 60% of the s
 
 ![Asset feedback panel](../images/screenshots/light/user-asset-feedback-light.webp#only-light)![Asset feedback panel](../images/screenshots/dark/user-asset-feedback-dark.webp#only-dark)
 
-Opening a thread shows its full timeline: each message is a card with its author's name, and each status or visibility change is a thin line between them ("Name marked Answered"). Anyone can reply; the item's owner, an editor, or an admin can change the status or delete the thread. Deleting asks first, naming the thread and how many replies go with it; it cannot be undone (#3550). The status is a button in the thread's header that opens the statuses, each with a line saying what it means.
+Opening a thread shows its full timeline: each message is a card with its author's name, and each status or visibility change is a thin line between them ("Name marked Answered"). Anyone can reply; the item's owner, an editor, or an admin can change the status or delete the thread. Deleting asks first, naming the thread and how many replies go with it (#3550), and **Undo** brings it back for a short time. The status is a button in the thread's header that opens the statuses, each with a line saying what it means.
 
 Picking a status shows a notice with **Undo**, and the line the change wrote carries the same Undo. Undo restores the previous status and removes the line, so the thread reads as if the change never happened; nobody is notified of either, and the audit log records both (`POST /api/v1/portal/threads/{id}/events/{eventID}/undo`). It is offered to the person who made the change, for 10 minutes, and only until someone else adds to the thread; after that a change is reverted by picking the earlier status, which writes a line of its own.
 
@@ -88,15 +93,15 @@ A thread is **Internal** or **Shared** (#2227). An internal thread is for the or
 
 ## Sign-off
 
-An asset or collection shared with others shows how many people have approved it where its threads are listed (#603, #2908): **N of M people have approved this** in its feedback panel, and **Signed off by N of M** on its threads in Waiting on you. M is the item's owner and the people it is shared with (a share to a persona adds no one), and N is how many of them left an Approval; each person counts once. The panel says who the count is out of. An item shared with nobody shows no badge, since its owner alone is not a sign-off. It is read from `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff`.
+An asset or collection shared with others shows how many people have approved it where its threads are listed (#603, #2908): **N of M people have approved this** in its feedback panel, and **Signed off by N of M** on its threads in Waiting for you. M is the item's owner and the people it is shared with (a share to a persona adds no one), and N is how many of them left an Approval; each person counts once. The panel says who the count is out of. An item shared with nobody shows no badge, since its owner alone is not a sign-off. It is read from `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff`.
 
 ## Asking the author to validate
 
-The item's owner, an editor, an administrator, or on a General thread a person the General feedback list reaches, can ask the person who raised a thread to confirm it was resolved correctly: **Ask if it is fixed** in the thread's **…** menu, or **Ask <author> to validate** in Waiting on you (#2908). The thread then waits on the author, who answers **Yes, it is fixed** or **No, still wrong** on the thread, or **Validate** or **Dispute** in Waiting on you; disputing re-opens the thread. While it waits, the thread says who was asked and when. The author cannot ask themselves, and the ask is refused when the author can no longer open what the thread is about, saying to share it with them first. It is `POST /api/v1/portal/threads/{id}/validation-request`, and `manage_feedback action=request_validation` asks through the same route.
+The item's owner, an editor, an administrator, or on a General thread a person the General feedback list reaches, can ask the person who raised a thread to confirm it was resolved correctly: **Ask if it is fixed** in the thread's **…** menu, or in Waiting for you (#2908). The thread then waits on the author, who answers **Yes, it is fixed** or that it is still wrong, on the thread or in Waiting for you; saying that it is still wrong re-opens the thread. While it waits, the thread says who was asked and when. The author cannot ask themselves, and the ask is refused when the author can no longer open what the thread is about, saying to share it with them first. It is `POST /api/v1/portal/threads/{id}/validation-request`, and `manage_feedback action=request_validation` asks through the same route.
 
 ## Starting a thread
 
-A thread is its messages, like a comment on a document (#2513). **Add** asks for the kind and the message, and no title. Wherever a thread is listed (the item's feedback panel, Recent, Waiting on you, notification emails, and the session-start notice an agent receives) it is shown by who wrote it, the first line of its first message, and the item it is on. A thread opened before titles were dropped keeps its stored title as its heading. A thread whose first message was deleted is listed by its next message with text, and one with no text at all (a rating left without words) by its kind.
+A thread is its messages, like a comment on a document (#2513). **Add** asks for the kind and the message, and no title. Wherever a thread is listed (the item's feedback panel, Recent, Waiting for you, notification emails, and the session-start notice an agent receives) it is shown by who wrote it, the first line of its first message, and the item it is on. A thread opened before titles were dropped keeps its stored title as its heading. A thread whose first message was deleted is listed by its next message with text, and one with no text at all (a rating left without words) by its kind.
 
 The message box starts four lines high and the reply box one, and both grow with what you type up to a limit, then scroll, and take the full width of the panel. **Cmd+Enter** (macOS) or **Ctrl+Enter** sends; **Enter** starts a new line.
 
@@ -116,7 +121,7 @@ Whether a mention is delivered is decided by the same rule that decides who can 
 
 You can still type an address by hand. If it belongs to someone without access, the composer says so while you are writing and the mention posts as ordinary text: it is not recorded, not rendered as a chip, and delivers nothing. Share the item with them first, then mention them.
 
-Being mentioned is its own kind of notification, separate from Feedback, so someone who turned Feedback email off still hears when a comment names them. An unread mention is listed in Waiting on you until it is read or answered.
+Being mentioned is its own kind of notification, separate from Feedback, so someone who turned Feedback email off still hears when a comment names them. An unread mention is listed in Waiting for you until it is read or answered.
 
 ## Who hears about a reply
 
@@ -124,13 +129,17 @@ A message notifies the item's owner, the people it is shared with, and everyone 
 
 A status change tells the thread's author and the others in it who can still open it, with a sentence naming the change ("resolved your feedback on ..."), when its 10-minute undo window closes (#2908). The notice that the status changed says who will be told and when ("Resolved. ann@example.com and 2 other people in this thread are told at 3:10 PM."), and an undo inside the window tells nobody. A person of an external persona is never told about an internal thread.
 
-A thread on the General (standalone) channel has no item, so no owner and nobody it is shared with. Who hears about it is the General feedback list (#2603): the people of the personas it names (everyone in the user directory whose roles map to one of them, which leaves out someone who only uses an API key), addresses it names such as a team list, and notification channels. They are told of a new post and of every reply, as an item's owner is, and they change a General thread's status, which the thread says to them (#2908); a channel gets the new post only. The email links to the thread in the Inbox (`/portal/feedback#thread-<id>`). The list can also send the author a "Your feedback was received" email, which never names the recipients and is sent only when someone was told. A new post that reaches nobody is logged as a warning. Until an administrator saves a list, it is `portal.feedback.standalone_recipients`, and with that unset the administrator persona. An administrator sets it in Admin > Settings > General feedback ([Settings](admin-settings.md#settings)), with the same **Who is told** every alert has (personas, people and channels, [Who an alert tells](../server/notifications.md#who-an-alert-tells)); it is read and saved at `GET`/`PUT /api/v1/admin/settings/general-feedback` (the `general_feedback` section, its `recipients` object); `GET /api/v1/portal/feedback/general` answers only whether anyone is told. A thread on an item whose owner cannot be found (a deleted item, a page with no recorded author) falls back to the same list, each person still held to the item's access.
+A thread on the General (standalone) channel has no item, so no owner and nobody it is shared with. Who hears about it is the General feedback list (#2603): the people of the personas it names (everyone in the user directory whose roles map to one of them, which leaves out someone who only uses an API key), addresses it names such as a team list, and notification channels. They are told of a new post and of every reply, as an item's owner is, and they change a General thread's status, which the thread says to them (#2908); a channel gets the new post only. The email links to the thread in the Inbox (`/portal/feedback#thread-<id>`). The list can also send the author a "Your feedback was received" email, which never names the recipients and is sent only when someone was told. A new post that reaches nobody is logged as a warning. Until an administrator saves a list, it is `portal.feedback.standalone_recipients`, and with that unset the administrator persona. An administrator sets it in Admin > Settings > General feedback ([Settings](admin-settings.md#settings)), with the same field every alert has (people, personas and channels, [Who an alert tells](../server/notifications.md#who-an-alert-tells)); it is read and saved at `GET`/`PUT /api/v1/admin/settings/general-feedback` (the `general_feedback` section, its `recipients` object); `GET /api/v1/portal/feedback/general` answers only whether anyone is told. A thread on an item whose owner cannot be found (a deleted item, a page with no recorded author) falls back to the same list, each person still held to the item's access.
 
 ## Platform feedback from agents
 
 An agent that the platform could not serve (a refusal it cannot fix, a parameter or tool it needed that does not exist, a gate that forced a workaround) can report it to whoever runs the platform with `manage_feedback` `action=report` (#2820, #2891), and so can one that found a change that would have saved it calls, tokens or a workaround, with `kind=improvement` (#2885). Such a post is not a thread: it is not listed among the Inbox's threads, and it is sent to the people, personas and notification channels an administrator names (each person finds it in their Inbox's Notifications), never to the General feedback list. It is off until an administrator turns it on through `PUT /api/v1/admin/settings/platform-feedback`. See [Platform feedback](../server/tools.md#platform-feedback).
 
-Administrators read the posts in **Admin > Platform feedback**. A line at the top counts reports and prompts this week, refused posts when there are any, and failed deliveries, which opens the posts they are of. The list starts on **Open**; **Planned**, **Shipped**, **Declined** and **All** show the rest. A post's status in the list opens a menu that changes it. **Blocked** lists what stopped agents; **Improvements** lists the changes agents proposed, each with Observed, Proposal and Benefit, ordered by **Most reported** (reports, then how many personas and sessions raised it, then the benefit it claims) or **Last reported**. A post's page shows the reports, the personas and sessions they came from, and the deliveries. **Change status** marks a post Open, Planned, **Shipped** (with the release it shipped in, required) or Declined (with the reason, required); an agent that posts the same thing again after it is shipped or declined is told the release or the reason instead. **Prompts and posts** shows, over the last 7, 30 or 90 days and per persona, how often agents were prompted to report (a refusal, a missing capability, a gate, a pattern in their calls) and how many posts followed. A managed script's calls are never prompted.
+Administrators read the posts in **Admin > Platform feedback**. **Blocked** lists what agents could not do, **Improvements** the changes they proposed. A line above each list says how many reports came in the last 7 days, how often agents were asked for one, and how many were not accepted. The list starts on **Open**; **Planned**, **Shipped**, **Declined** and **All** show the rest, and it can be narrowed by tool, persona and delivery. A note above the list says when posts were not delivered, and shows them.
+
+A post has a page of its own: what the agent tried and what stopped it, or what it observed and proposes; the decision; the reports, with the personas and sessions they came from; and to whom it was sent, with **Send again** for a delivery that failed. The decision is **Planned**, **Shipped** (with the release it shipped in, required), **Declined** (with the reason, required) or **Open** again. An agent that posts the same thing after that is told the release or the reason instead. A task for a project can be made from a post.
+
+**How often asked** shows, over the last 7, 30 or 90 days and for each persona, how often agents were asked to report (a refusal, a missing capability, a gate, a pattern in their calls) and how many posts followed. A managed script's calls are never asked. A server without a database keeps no posts, and the page says so.
 
 ## Editing and deleting a message
 
@@ -138,15 +147,17 @@ The author of a message can edit it or delete it from the thread (#2514). An edi
 
 The item's owner or editor and an administrator can delete any message on it; only the author can edit one. Only messages can be changed: an approval, rejection, rating, status change or validation result records a decision and is never edited or deleted. Adding a mention by editing notifies the person newly named, once.
 
+A message has at most 2,000 characters, from the portal, the API and `manage_feedback` alike; a longer one is refused and nothing is changed (#3584). A longer message from before the limit stays as it is and can be read.
+
 Agents work on threads through the same routes: every `manage_feedback` action on a thread (list, get, create, reply, resolve, validation, edit and delete) is served by the portal's route as the calling person (#2371, #2908), so a thread an agent can read, write or resolve is one the person could in the portal, knowledge-page threads included, and a reply carries mentions and fires the same notifications. It needs the HTTP server; a stdio-only deployment answers that the HTTP API is not served. See [manage_feedback](../server/tools.md#manage_feedback).
 
 ## Turning feedback into knowledge
 
-A correction or suggestion is only useful if it can change something. When you have **apply_knowledge** access, an unresolved correction or suggestion thread has **Send to Knowledge** in its **…** menu. Capturing it creates a pending insight from the thread (its title and first comment) that enters the review queue alongside insights captured by agents, and resolves the thread with a link to that insight. If the title and first comment together are over the 4,000-byte limit for an insight, the panel shows the text in an editable field with a live byte count, and you shorten it before capturing; nothing is cut for you. When the server refuses a capture, the panel shows its reason. From there the normal apply_knowledge review and promote/apply pipeline takes over: once the insight is promoted to a knowledge page or applied to the catalog, the thread's knowledge chain shows the resulting change, closing the loop for both the reviewer and the person who raised the feedback. This is how feedback on any content becomes durable, reviewed knowledge rather than a dead-end comment.
+A correction or suggestion is only useful if it can change something. When you have **apply_knowledge** access, an unresolved correction or suggestion thread has **Send to Knowledge** in its **…** menu. Capturing it creates a pending insight from the thread (its title and first comment) that enters the review queue alongside insights captured by agents, and resolves the thread with a link to that insight. If the title and first comment together are over the 4,000-character limit for an insight, the panel shows the text in an editable field with a live count, and you shorten it before capturing; nothing is cut for you. When the server refuses a capture, the panel shows its reason. From there the normal apply_knowledge review and promote/apply pipeline takes over: once the insight is promoted to a knowledge page or applied to the catalog, the thread's knowledge chain shows the resulting change, closing the loop for both the reviewer and the person who raised the feedback. This is how feedback on any content becomes durable, reviewed knowledge rather than a dead-end comment.
 
 The Inbox's **General** tab is the standalone channel for general feedback. The My Assets and Collections lists show an open-thread badge on items you own so you can see at a glance where feedback is waiting.
 
-![The Inbox, open on Waiting on you](../images/screenshots/light/user-feedback-light.webp#only-light)![The Inbox, open on Waiting on you](../images/screenshots/dark/user-feedback-dark.webp#only-dark)
+![The Inbox, open on Waiting for you](../images/screenshots/light/user-feedback-light.webp#only-light)![The Inbox, open on Waiting for you](../images/screenshots/dark/user-feedback-dark.webp#only-dark)
 
 ## Leaving feedback through a public link
 

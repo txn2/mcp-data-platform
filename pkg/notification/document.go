@@ -157,17 +157,17 @@ func ValidateDocument(d Document) error {
 	if strings.TrimSpace(d.Title) == "" {
 		return errors.New("a notification document needs a title")
 	}
-	if len(d.Title) > MaxDocumentTitleBytes {
-		return fmt.Errorf("a notification title is at most %d bytes, not %d", MaxDocumentTitleBytes, len(d.Title))
+	if len(d.Title) > maxDocumentTitleBytes {
+		return fmt.Errorf("a notification title is at most %d bytes, not %d", maxDocumentTitleBytes, len(d.Title))
 	}
-	if len(d.Body) > MaxDocumentBytes {
-		return fmt.Errorf("a notification body is at most %d bytes, not %d; link to the asset instead", MaxDocumentBytes, len(d.Body))
+	if len(d.Body) > maxDocumentBytes {
+		return fmt.Errorf("a notification body is at most %d bytes, not %d; link to the asset instead", maxDocumentBytes, len(d.Body))
 	}
-	if len(d.Link) > MaxDocumentLinkBytes {
-		return fmt.Errorf("a notification link is at most %d bytes, not %d", MaxDocumentLinkBytes, len(d.Link))
+	if len(d.Link) > maxDocumentLinkBytes {
+		return fmt.Errorf("a notification link is at most %d bytes, not %d", maxDocumentLinkBytes, len(d.Link))
 	}
-	if len(d.Key) > MaxDocumentKeyBytes {
-		return fmt.Errorf("a notification key is at most %d bytes, not %d", MaxDocumentKeyBytes, len(d.Key))
+	if len(d.Key) > maxDocumentKeyBytes {
+		return fmt.Errorf("a notification key is at most %d bytes, not %d", maxDocumentKeyBytes, len(d.Key))
 	}
 	if len(d.Data) > MaxDocumentDataBytes {
 		return fmt.Errorf("notification data is at most %d bytes of JSON, not %d; link to an asset for more", MaxDocumentDataBytes, len(d.Data))
@@ -201,14 +201,14 @@ func validateAttachments(atts []Attachment) error {
 // Document bounds. The body cap is what a queue row may carry; each kind's
 // own cap, which is smaller, decides how much of it a reader sees.
 const (
-	// MaxDocumentTitleBytes bounds a document title.
-	MaxDocumentTitleBytes = 512
-	// MaxDocumentBytes bounds the markdown body a queue row carries.
-	MaxDocumentBytes = 256 * 1024
-	// MaxDocumentLinkBytes bounds the link.
-	MaxDocumentLinkBytes = 2048
-	// MaxDocumentKeyBytes bounds a suppression key.
-	MaxDocumentKeyBytes = 256
+	// maxDocumentTitleBytes bounds a document title.
+	maxDocumentTitleBytes = 512
+	// maxDocumentBytes bounds the markdown body a queue row carries.
+	maxDocumentBytes = 256 * 1024
+	// maxDocumentLinkBytes bounds the link.
+	maxDocumentLinkBytes = 2048
+	// maxDocumentKeyBytes bounds a suppression key.
+	maxDocumentKeyBytes = 256
 	// MaxDocumentDataBytes bounds the structured data a document carries
 	// to a JSON webhook channel.
 	MaxDocumentDataBytes = 64 * 1024

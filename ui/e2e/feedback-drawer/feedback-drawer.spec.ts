@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openFeedback } from "./openFeedback";
 
 function env(name: string): string {
   const v = process.env[name];
@@ -34,17 +35,18 @@ function threadRow(page: Page): Locator {
   return page.getByRole("button", { name: new RegExp(env("FEEDBACK_MARKER")) }).first();
 }
 
-/** openInDrawer opens the thread in the Inbox's slide-over (ThreadSlideOver). */
+/** openInDrawer opens the thread beside the Inbox. */
 async function openInDrawer(page: Page): Promise<void> {
   await page.goto("/portal/feedback#recent");
-  await threadRow(page).click();
-  await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
+  await page.getByRole("link", { name: new RegExp(env("FEEDBACK_MARKER")) }).first().click();
+  // Somebody who may not change the status reads it as a word, not a button.
+  await expect(page.getByRole("dialog", { name: "Conversation" }).getByText(env("FEEDBACK_MARKER")).first()).toBeVisible();
 }
 
 /** openInPanel opens the thread in the item's own FeedbackPanel. */
 async function openInPanel(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
-  await page.getByRole("button", { name: /^Feedback(,|$)/ }).first().click();
+  await openFeedback(page);
   await threadRow(page).click();
   await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
 }
@@ -151,8 +153,11 @@ test("capture blocked: text over the limit cannot be submitted and the reviewer 
   await openInDrawer(page);
   const { field, capture } = await openCapture(page);
 
-  // 2,001 characters of two bytes each: under the limit counted in characters.
-  await field.fill("é".repeat(2001));
+  // Counted in characters, as the server does: 4,000 of two bytes each fit.
+  await field.fill("é".repeat(4000));
+  await expect(page.getByText("4,000 of 4,000")).toBeVisible();
+  await expect(capture).toBeEnabled();
+  await field.fill("é".repeat(4002));
   await expect(page.getByText("4,002 of 4,000")).toBeVisible();
   await expect(page.getByText("2 too many. Shorten it to send it.")).toBeVisible();
   await expect(capture).toBeDisabled();
@@ -189,7 +194,7 @@ const ITEM_SIZES = [
 
 async function openItemFeedback(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
-  await page.getByRole("main").getByRole("button", { name: /Feedback/ }).first().click();
+  await openFeedback(page);
   await expect(page.getByRole("heading", { name: "Feedback", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Add( feedback)?$/ }).click();
 }
@@ -271,7 +276,11 @@ for (const [label, viewport] of ITEM_SIZES) {
     } else {
       await expect(next).toBeHidden();
       // A wheel or a finger on the frame reaches the deck: nothing lies over it.
-      const area = (await iframe.boundingBox())!;
+      // The deck is taller than the space above the panel, so the part of it on screen is what is tried.
+      const [whole, shown] = [(await iframe.boundingBox())!, (await page.getByRole("main").boundingBox())!];
+      const top = Math.max(whole.y, shown.y);
+      const area = { x: whole.x, y: top, width: whole.width, height: Math.min(whole.y + whole.height, shown.y + shown.height) - top };
+      expect(area.height, "too little of the deck is left above the panel").toBeGreaterThan(150);
       const tags = await page.evaluate(
         ([x, y, w, h]) =>
           [[x! + 4, y! + 4], [x! + w! - 4, y! + 4], [x! + w! / 2, y! + h! / 2], [x! + 4, y! + h! - 4], [x! + w! - 4, y! + h! - 4]].map(
@@ -293,11 +302,15 @@ for (const [label, viewport] of ITEM_SIZES) {
     await messageBox(page).fill(message);
 
     const main = page.getByRole("main");
-    await expect(main.getByText("Paragraph 80 of the long document.")).toBeAttached();
+    const last = main.getByText("Paragraph 80 of the long document.");
+    await expect(last).toBeAttached();
+    // The document scrolls in its own box on a wide screen and with the page on a phone.
+    const top = () => last.evaluate((el) => el.getBoundingClientRect().top);
+    const before = await top();
     const area = (await main.boundingBox())!;
     await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
     await page.mouse.wheel(0, 600);
-    await expect.poll(() => main.evaluate((el) => el.scrollTop), "the document did not scroll").toBeGreaterThan(0);
+    await expect.poll(top, "the document did not scroll").toBeLessThan(before - 100);
 
     await expectKeptAndPost(page, message);
   });

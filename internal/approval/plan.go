@@ -64,9 +64,13 @@ type Plan struct {
 	Result *PlanResult `json:"result,omitempty"`
 }
 
+// GroupOutput is the kind of a group of outputs in a plan.
+const GroupOutput = "output"
+
 // PlanGroup is one operation's share of a plan.
 type PlanGroup struct {
-	// Kind is call, database, output, message, state or other.
+	// Kind is call, database, output, message, state or other. An output's
+	// Connection is where it is written: resources, a bucket or a table.
 	Kind       string `json:"kind" example:"call"`
 	Operation  string `json:"operation" example:"addMembers"`
 	Route      string `json:"route,omitempty" example:"POST /lists/{id}/members"`
@@ -135,13 +139,15 @@ func (r *Request) holdsRuns() bool {
 // version: approved or declined by the approvers it names or an administrator,
 // withdrawn by its requester. Every run waiting on it is moved on at once.
 func (s *Service) decideWaited(ctx context.Context, actor Actor, cur *Request, decision, comment string) (*Request, error) {
-	if !mayRead(actor, cur) {
-		return nil, ErrNotFound
-	}
 	d := Decision{By: actor.Email, Comment: comment, At: s.now(), AsAdmin: actor.Admin}
 	var err error
 	if d.Status, err = waitedStatus(actor, cur, decision); err != nil {
 		return nil, err
+	}
+	if d.Status == StatusApproved {
+		if err := s.stillConnected(ctx, cur); err != nil {
+			return nil, err
+		}
 	}
 	d.SelfApproved = d.Status == StatusApproved && strings.EqualFold(cur.RequesterEmail, actor.Email)
 	if cur.Status == StatusPending && cur.ExpiresAt != nil && !cur.ExpiresAt.After(s.now()) {
@@ -155,6 +161,7 @@ func (s *Service) decideWaited(ctx context.Context, actor Actor, cur *Request, d
 	if s.Runs != nil {
 		s.Runs.Settle(ctx, r.ID)
 	}
+	r.hideOthers(actor)
 	return r, nil
 }
 

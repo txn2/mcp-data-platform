@@ -23,6 +23,10 @@ type memStore struct {
 	failList     error
 	failDecide   error
 	failApproved error
+	// unapproved is what Unapproved answers, and asked who it was asked for.
+	unapproved     []Lines
+	failUnapproved error
+	asked          []string
 }
 
 func newMem() *memStore { return &memStore{rows: map[string]*Request{}} }
@@ -151,6 +155,11 @@ func (m *memStore) LatestApproved(_ context.Context, scriptID, purpose string) (
 	return best, nil
 }
 
+func (m *memStore) Unapproved(_ context.Context, _ string, _ int, besides string) ([]Lines, error) {
+	m.asked = append(m.asked, besides)
+	return m.unapproved, m.failUnapproved
+}
+
 // fakeScripts holds one form script with three versions.
 type fakeScripts struct{ versions map[int]string }
 
@@ -235,10 +244,10 @@ func TestSubmitAndDecide(t *testing.T) {
 	var refused *RefusedError
 	require.ErrorAs(t, err, &refused, "one request waits per version")
 
-	for _, who := range []Actor{jane, bob} {
-		_, err = svc.Decide(ctx, who, r.ID, DecisionApprove, "")
-		require.ErrorIs(t, err, ErrNotAllowed, who.Email)
-	}
+	_, err = svc.Decide(ctx, jane, r.ID, DecisionApprove, "")
+	require.ErrorIs(t, err, ErrNotAllowed, "who asked does not decide")
+	_, err = svc.Decide(ctx, bob, r.ID, DecisionApprove, "")
+	require.ErrorIs(t, err, ErrNotFound, "a stranger is not told there is one")
 	assert.Zero(t, svc.Approved(ctx, "s1", PurposeFormPublic))
 
 	got, err := svc.Decide(ctx, admin, r.ID, DecisionApprove, "fine")
@@ -378,8 +387,13 @@ func TestRecordSelfApproval(t *testing.T) {
 	assert.Equal(t, 2, svc.Approved(ctx, "s1", PurposeFormPublic))
 
 	before := len(st.rows)
-	require.NoError(t, svc.RecordSelfApproval(ctx, admin, sc, 1), "an older version is already covered")
-	assert.Len(t, st.rows, before)
+	require.NoError(t, svc.RecordSelfApproval(ctx, admin, sc, 2))
+	assert.Len(t, st.rows, before, "it is approved already")
+	require.NoError(t, svc.RecordSelfApproval(ctx, admin, sc, 1))
+	assert.Len(t, st.rows, before+1, "an older one, which a release serves, is approved on its own (#3584)")
+	require.NoError(t, svc.RecordSelfApproval(ctx, admin, sc, 1))
+	assert.Len(t, st.rows, before+1)
+	assert.Equal(t, 2, svc.Approved(ctx, "s1", PurposeFormPublic))
 }
 
 func TestChangesSinceAnApprovedVersionThatIsGone(t *testing.T) {

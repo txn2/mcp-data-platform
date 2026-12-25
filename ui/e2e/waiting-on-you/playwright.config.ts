@@ -6,7 +6,7 @@ import { acceptanceOutput } from "../acceptanceOutput";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // The browser half of #2907's acceptance criteria, against the dev stack:
-// Waiting on you lists every source with one count on the rail, the tab and
+// Waiting for you lists every source with one count on the rail, the tab and
 // Home; a thread, an access request and an approval request are acted on in
 // place; a person with neither Feedback nor Automations decides the request
 // an email names them on; Home opens a knowledge page's thread; and a

@@ -1,30 +1,11 @@
-import { CallsPage } from "./CallsPage";
-import { goBack } from "@/lib/goBack";
-import { CallDetailPage } from "./CallDetailPage";
+import { CallsList } from "./CallsList";
+import { CallPage } from "./page/CallPage";
 
-// CallRoutes is the admin's call-catalog section: the recorded calls, and one
-// of them. It owns its own route matching so the shell composes the section
-// rather than each of its pages, the same shape the admin session section
-// takes.
+type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
-export function CallRoutes({
-  route,
-  onNavigate,
-}: {
-  route: string;
-  onNavigate: (path: string) => void;
-}) {
-  if (route === "/admin/calls") return <CallsPage onNavigate={onNavigate} />;
-
-  // The detail is addressable so an operator can hand a record to a colleague
-  // as a link, the same way a session is.
-  const detail = route.match(/^\/admin\/calls\/(.+)$/);
-  if (!detail) return null;
-  return (
-    <CallDetailPage
-      callId={decodeURIComponent(detail[1]!)}
-      onNavigate={onNavigate}
-      onBack={() => goBack(onNavigate, "/admin/calls")}
-    />
-  );
+/** Everyone's calls, and one of them, for an administrator. */
+export function CallRoutes({ route, currentPath, onNavigate }: { route: string; currentPath: string; onNavigate: Navigate }) {
+  const [, id] = /^\/admin\/calls\/(.+)$/.exec(route) ?? [];
+  if (id) return <CallPage all id={decodeURIComponent(id)} onNavigate={onNavigate} />;
+  return route === "/admin/calls" ? <CallsList all currentPath={currentPath} onNavigate={onNavigate} /> : null;
 }

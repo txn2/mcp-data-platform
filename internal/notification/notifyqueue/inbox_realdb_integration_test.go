@@ -148,6 +148,8 @@ func TestWithdrawStatusRealDB(t *testing.T) {
 	}
 	enqueue("author@example.com", notification.KindThreadStatus, "evt_1", notification.StatusPending)
 	enqueue("helper@example.com", notification.KindThreadStatus, "evt_1", notification.StatusInbox)
+	enqueue("asked@example.com", notification.KindValidationRequest, "evt_1", notification.StatusPending)
+	enqueue("asker@example.com", notification.KindValidationAnswer, "evt_1", notification.StatusInbox)
 	enqueue("sent@example.com", notification.KindThreadStatus, "evt_1", notification.StatusPending)
 	enqueue("author@example.com", notification.KindThreadStatus, "evt_2", notification.StatusPending)
 	enqueue("author@example.com", notification.KindComment, "evt_1", notification.StatusPending)
@@ -157,7 +159,7 @@ func TestWithdrawStatusRealDB(t *testing.T) {
 
 	withdrawn, err := store.WithdrawStatus(ctx, "evt_1")
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), withdrawn)
+	assert.Equal(t, int64(4), withdrawn)
 	var left []string
 	rows, err := db.QueryContext(ctx, `SELECT recipient || ':' || (payload ->> 'kind') || ':' || (payload ->> 'event_id')
 	                                     FROM notifications ORDER BY 1`)

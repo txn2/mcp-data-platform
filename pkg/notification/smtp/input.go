@@ -1,8 +1,10 @@
 package smtp
 
 import (
+	"fmt"
 	"net/mail"
 	"time"
+	"unicode/utf8"
 )
 
 // defaultPort is the STARTTLS submission port applied when unset.
@@ -14,6 +16,15 @@ const implicitTLSPort = 465
 
 // maxTCPPort is the highest valid TCP port number.
 const maxTCPPort = 65535
+
+// The longest values a save accepts (#3504), in characters. A stored value that
+// is longer stays valid until it is changed.
+const (
+	maxHostLen     = 253
+	maxAddressLen  = 254
+	maxUsernameLen = 254
+	maxFromNameLen = 80
+)
 
 // SettingsInput is the write shape for the admin SMTP configuration. An
 // empty password keeps the currently stored one.
@@ -35,7 +46,28 @@ func (in *SettingsInput) Validate() string {
 	if msg := in.normalizeTransport(); msg != "" {
 		return msg
 	}
+	if msg := in.validateLengths(); msg != "" {
+		return msg
+	}
 	return in.validateSender()
+}
+
+// validateLengths refuses a value longer than its field takes.
+func (in *SettingsInput) validateLengths() string {
+	for _, f := range []struct {
+		name, value string
+		most        int
+	}{
+		{"The server", in.Host, maxHostLen},
+		{"The sign-in name", in.Username, maxUsernameLen},
+		{"The sender address", in.From, maxAddressLen},
+		{"The sender name", in.FromName, maxFromNameLen},
+	} {
+		if n := utf8.RuneCountInString(f.value); n > f.most {
+			return fmt.Sprintf("%s can have up to %d characters. This has %d.", f.name, f.most, n)
+		}
+	}
+	return ""
 }
 
 // normalizeTransport defaults and validates tls_mode and port.

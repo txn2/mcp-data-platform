@@ -136,3 +136,52 @@ func (r *Request) fileState(actor Actor) FileState {
 	}
 	return st
 }
+
+// Disconnected are the requests among of, by id, that wait for a yes to calls
+// on a connection that was deleted since. They can only be declined.
+func (s *Service) Disconnected(ctx context.Context, of []*Request) map[string]bool {
+	names := map[string][]string{}
+	for _, r := range of {
+		if used := r.connections(); r.Status == StatusPending && len(used) > 0 {
+			names[r.ID] = used
+		}
+	}
+	if s.Connections == nil || len(names) == 0 {
+		return nil
+	}
+	have := s.Connections(ctx)
+	if have == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for id, used := range names {
+		out[id] = slices.ContainsFunc(used, func(name string) bool { return !have[name] })
+	}
+	return out
+}
+
+// connections names the connections of the calls r asks for. An output's group
+// names where the output is written, which is no connection.
+func (r *Request) connections() []string {
+	if r.SubjectKind == SubjectCall && r.CallConnection != "" {
+		return []string{r.CallConnection}
+	}
+	if r.Plan == nil {
+		return nil
+	}
+	var out []string
+	for _, g := range r.Plan.Groups {
+		if g.Connection != "" && g.Kind != GroupOutput {
+			out = append(out, g.Connection)
+		}
+	}
+	return out
+}
+
+// stillConnected refuses approving calls on a connection that is gone.
+func (s *Service) stillConnected(ctx context.Context, r *Request) error {
+	if s.Disconnected(ctx, []*Request{r})[r.ID] {
+		return refused("the connection was deleted since. There is nothing left to approve, so the request can only be declined")
+	}
+	return nil
+}

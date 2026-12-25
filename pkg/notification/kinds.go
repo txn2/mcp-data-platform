@@ -17,6 +17,7 @@ var kindCategory = map[string]string{
 	KindFeedbackReceived:  CategoryComment,
 	KindThreadStatus:      CategoryComment,
 	KindValidationRequest: CategoryComment,
+	KindValidationAnswer:  CategoryComment,
 
 	KindMention: CategoryMention,
 
@@ -25,6 +26,7 @@ var kindCategory = map[string]string{
 	KindAccessRequest:    CategoryApproval,
 	KindAccessDecision:   CategoryApproval,
 	KindApprovalQueue:    CategoryApproval,
+	KindInsightDecision:  CategoryApproval,
 
 	KindScriptRun:              CategoryScriptRun,
 	KindVendorLibraryUntrusted: CategoryScriptRun,
@@ -32,6 +34,7 @@ var kindCategory = map[string]string{
 	KindConnectionAuth:       CategoryConnectionAuth,
 	KindReviewQueue:          CategoryReviewQueue,
 	KindVerificationExpiring: CategoryVerification,
+	KindAssetGone:            CategoryMessage,
 	KindChannel:              CategoryChannel,
 	KindAlert:                CategoryAlert,
 	KindMessage:              CategoryMessage,

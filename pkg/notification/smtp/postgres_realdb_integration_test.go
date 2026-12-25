@@ -40,12 +40,22 @@ func TestSettingsStoreRealDB(t *testing.T) {
 	require.Equal(t, "admin@example.com", got.UpdatedBy)
 	require.False(t, got.UpdatedAt.IsZero())
 
-	// Empty password on update keeps the stored one.
-	in.Password = ""
+	// Without a password the stored one stays, for the server it was typed for
+	// and for no other.
+	in.Password, in.FromName = "", "Reports"
+	require.NoError(t, store.Set(ctx, in, "admin2@example.com"))
 	in.Host = "smtp2.example.com"
+	require.ErrorIs(t, store.Set(ctx, in, "admin2@example.com"), ErrPasswordNeeded)
+	got, err = store.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "Reports", got.FromName)
+	require.Equal(t, "smtp.example.com", got.Host)
+	require.Equal(t, "secret", got.Password)
+
+	in.Password = "typed again"
 	require.NoError(t, store.Set(ctx, in, "admin2@example.com"))
 	got, err = store.Get(ctx)
 	require.NoError(t, err)
 	require.Equal(t, "smtp2.example.com", got.Host)
-	require.Equal(t, "secret", got.Password)
+	require.Equal(t, "typed again", got.Password)
 }

@@ -43,7 +43,7 @@ func TestRender_FooterOnAllMailTypes(t *testing.T) {
 			}})
 		},
 		"guest link": func() (*Email, error) {
-			return r.RenderGuestLink("a@b.io", "https://x.io/portal/view/t/guest?otk=o")
+			return r.RenderGuestLink(GuestLink{To: "a@b.io", URL: "https://x.io/portal/view/t/guest?otk=o", Item: "Report", Kind: "asset"})
 		},
 		"admin test": func() (*Email, error) { return r.RenderTest("a@b.io") },
 	}
@@ -68,55 +68,21 @@ func TestRender_FooterOnAllMailTypes(t *testing.T) {
 	}
 }
 
-// TestRender_UnsetFooterIsByteIdentical pins the #1023 acceptance criterion:
-// with no footer configured, rendered output carries no footer artifact and
-// no whitespace residue at the template seams the footer block was spliced
-// into, so the bytes match pre-feature output exactly.
-func TestRender_UnsetFooterIsByteIdentical(t *testing.T) {
-	r := testRenderer(t)
-	withZero, err := r.RenderTest("a@b.io")
+// With nothing configured the footer is the line that says why the email came.
+func TestRender_NothingConfiguredLeavesNothing(t *testing.T) {
+	r, err := NewRenderer(Branding{Name: "ACME Data Platform"})
 	if err != nil {
-		t.Fatalf("render: %v", err)
+		t.Fatal(err)
 	}
-	for _, artifact := range []string{"Need help", "padding-top:12px"} {
-		if strings.Contains(withZero.HTML, artifact) {
-			t.Errorf("unset footer must leave no artifact %q in HTML", artifact)
-		}
-	}
-	if strings.Contains(withZero.Text, "Need help") {
-		t.Error("unset footer must leave no artifact in text part")
-	}
-	// Whitespace seams: the HTML footer cell must keep exactly its
-	// pre-feature byte layout, two whitespace-only lines (the unrendered
-	// unsubscribe and legal-link conditionals) between the preferences line
-	// and the closing tag, with nothing spliced in after them. The text part
-	// must still end at the implementor line with the single trailing
-	// newline it always had.
-	if !strings.Contains(withZero.HTML, "Manage preferences</a></p>\n            \n            \n          </td>") {
-		t.Error("HTML footer cell bytes changed with the footer unset")
-	}
-	if !strings.HasSuffix(withZero.Text, "Provided by ACME Corp (https://acme.example.com)\n") {
-		t.Errorf("text part must end at the implementor line with one newline, got tail %q",
-			withZero.Text[max(0, len(withZero.Text)-60):])
-	}
-}
-
-// TestRender_FooterSpliceSeams pins the configured-footer whitespace: the
-// block splices in on its own line after the existing footer content in both
-// parts, with no doubled blank lines.
-func TestRender_FooterSpliceSeams(t *testing.T) {
-	r := footerRenderer(t)
 	email, err := r.RenderTest("a@b.io")
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(email.HTML, "Manage preferences</a></p>\n            \n            \n            <p style=\"margin:14px 0 0 0;") {
-		t.Error("HTML footer block must splice in on its own indented line before the cell closes")
+	if strings.Contains(email.HTML, "Need help") || strings.Contains(email.HTML, "is run by") || strings.Count(email.HTML, `class="mf-small"`) != 1 {
+		t.Errorf("a footer line nobody configured is drawn:\n%s", email.HTML)
 	}
-	wantTextTail := "Provided by ACME Corp (https://acme.example.com)\n\n" +
-		footerBranding().AboutText + "\nNeed help? Contact: help@example.com\n"
-	if !strings.HasSuffix(email.Text, wantTextTail) {
-		t.Errorf("text footer block tail wrong, got %q", email.Text[max(0, len(email.Text)-160):])
+	if want := "\n--\nYou get this because an administrator sent a test to this address.\nACME Data Platform\n"; !strings.HasSuffix(email.Text, want) {
+		t.Errorf("the text part ends with %q", email.Text[max(0, len(email.Text)-160):])
 	}
 }
 
@@ -136,7 +102,7 @@ func TestRender_FooterURLContact(t *testing.T) {
 	if !strings.Contains(email.HTML, `href="https://help.example.com/support"`) {
 		t.Error("HTML must link a URL support contact directly")
 	}
-	if !strings.Contains(email.Text, "Need help? Contact: https://help.example.com/support") {
+	if !strings.Contains(email.Text, "Need help? Write to https://help.example.com/support") {
 		t.Error("text part missing the support contact line")
 	}
 	if strings.Contains(email.HTML, "mailto:") {

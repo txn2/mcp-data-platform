@@ -11,6 +11,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -45,9 +46,9 @@ func (fakeChannels) List(context.Context) ([]notification.Channel, error) { retu
 
 func (f fakeChannels) Get(_ context.Context, name string) (*notification.Channel, error) {
 	if !f.names[name] {
-		return nil, errors.New("channel not found")
+		return nil, notifychannel.ErrChannelNotFound
 	}
-	return &notification.Channel{Name: name, Kind: "webhook"}, nil
+	return &notification.Channel{Name: name, Kind: "webhook", Enabled: true}, nil
 }
 
 func (fakeChannels) Set(context.Context, notification.Channel) error { return nil }

@@ -27,6 +27,9 @@ func TestEnsureConnectionIndex_BuildsEachPartitionConcurrently(t *testing.T) {
 	mock.ExpectExec(`DROP INDEX CONCURRENTLY IF EXISTS "audit_logs_default_connection_timestamp_idx"`).WillReturnResult(done)
 	mock.ExpectExec(`CREATE INDEX CONCURRENTLY "audit_logs_default_connection_timestamp_idx" ON "audit_logs_default" \(connection, timestamp\)`).WillReturnResult(done)
 	mock.ExpectExec(`ALTER INDEX idx_audit_logs_connection ATTACH PARTITION "audit_logs_default_connection_timestamp_idx"`).WillReturnResult(done)
+	for range laterIndexes[1:] {
+		mock.ExpectQuery("SELECT c.relname").WillReturnRows(sqlmock.NewRows([]string{"relname"}))
+	}
 	require.NoError(t, store.EnsureConnectionIndex(t.Context()))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -38,7 +41,7 @@ func TestEnsureConnectionIndex_SaysWhatFailed(t *testing.T) {
 
 	mock.ExpectQuery("SELECT c.relname").WillReturnRows(sqlmock.NewRows([]string{"relname"}).AddRow("audit_logs_default"))
 	mock.ExpectExec("DROP INDEX").WillReturnError(errors.New("lock timeout"))
-	require.ErrorContains(t, store.connectionIndexStep(t.Context()), "indexing the connections of audit_logs_default: lock timeout")
+	require.ErrorContains(t, store.connectionIndexStep(t.Context()), "building idx_audit_logs_connection for audit_logs_default: lock timeout")
 }
 
 // Until every partition is indexed the connections are listed over the last

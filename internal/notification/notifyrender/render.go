@@ -12,12 +12,14 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	htmltemplate "html/template"
 	"io/fs"
 	"strings"
 	texttemplate "text/template"
+	"time"
+	"unicode"
 
 	"github.com/txn2/mcp-data-platform/internal/emailframe"
+	"github.com/txn2/mcp-data-platform/internal/timewords"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -56,6 +58,10 @@ type Branding struct {
 	// applies it as the Reply-To header and recipient replies reach a
 	// monitored mailbox (#1023). From portal.reply_to.
 	ReplyTo string
+	// Zone is the time zone times are written in; nil is UTC. Daily is when the
+	// daily emails are sent.
+	Zone  *time.Location
+	Daily notification.DailyAt
 	// LogoPNG is the raster logo from portal.logo_email, resolved once at
 	// startup. When non-empty it is attached to every message as an inline
 	// (cid:) part and rendered above the wordmark; recipients never fetch it
@@ -70,10 +76,13 @@ const LogoContentID = "logo.png"
 
 // Email is one rendered message ready for an SMTP sender.
 type Email struct {
-	To      string
-	Subject string
-	HTML    string
-	Text    string
+	To string
+	// Person is the name of whoever did what the email is about, "" for one
+	// nobody did or without a name, and Brand the deployment's. See SenderName.
+	Person, Brand string
+	Subject       string
+	HTML          string
+	Text          string
 	// LogoPNG is the inline logo the sender must attach under LogoContentID
 	// when non-empty. The HTML references it but cannot carry the bytes.
 	LogoPNG []byte
@@ -92,9 +101,10 @@ type Email struct {
 
 // Renderer renders queued notifications into branded multipart emails.
 type Renderer struct {
-	branding Branding
-	html     *emailframe.Frame
-	text     *texttemplate.Template
+	branding  Branding
+	directory Directory
+	html      *emailframe.Frame
+	text      *texttemplate.Template
 	// unsubURL builds the no-login unsubscribe link for a recipient address
 	// (#1001) and the category its email is of, "" for several (#2906). nil
 	// omits the footer link.
@@ -108,6 +118,20 @@ type Renderer struct {
 func (r *Renderer) SetUnsubscribeURLFn(fn func(email, category string) string) {
 	r.unsubURL = fn
 }
+
+// Directory is what an email looks up when it is written, once for a batch.
+type Directory struct {
+	// People gives the name of each address that has an account, "" for one
+	// without a name, and leaves out an address that has none. Nil when they
+	// could not be read.
+	People func(addresses []string) map[string]string
+	// Gone lists which of the items were deleted, by kind and id.
+	Gone func(items []notification.About) []notification.About
+}
+
+// SetDirectory installs the lookups. Without them an email names people by
+// their addresses.
+func (r *Renderer) SetDirectory(d Directory) { r.directory = d }
 
 // NewRenderer parses the embedded templates for the given branding.
 func NewRenderer(b Branding) (*Renderer, error) {
@@ -136,21 +160,135 @@ func newRendererFromFS(fsys fs.FS, b Branding) (*Renderer, error) {
 	return &Renderer{branding: b, html: html, text: text}, nil
 }
 
-// Render renders one email covering the given notifications. A single
-// notification renders the per-event template; multiple render the digest
-// layout. All notifications must target the same recipient.
+// now is the clock an email's "today" is read from.
+var now = time.Now
+
+// Render renders one email covering the given notifications: one as its own
+// email, several as the daily email. All of them must have one recipient.
 func (r *Renderer) Render(ns []notification.Notification) (*Email, error) {
 	if len(ns) == 0 {
 		return nil, errors.New("rendering email: no notifications")
 	}
-	data := r.buildData(ns)
-	r.footer(&data, ns)
-	email, err := r.execute(ns[0].Recipient, data)
+	var l letter
+	if len(ns) == 1 && !ns[0].Digest {
+		l = r.single(ns[0])
+	} else {
+		l = dailyLetter(ns, r.factsOf(ns), joinURL(r.branding.BaseURL, inboxPath))
+	}
+	email, err := r.execute(l, r.closing(ns))
 	if err != nil {
 		return nil, err
 	}
 	applyReplyTo(email, ns)
 	return email, nil
+}
+
+// single is the letter of one notification, with its link and its sender.
+func (r *Renderer) single(n notification.Notification) letter {
+	f := r.factsOf([]notification.Notification{n})
+	l := compose(n, f)
+	l.Link = n.Payload.Link
+	if l.From == "" {
+		l.From = f.name(l.Person)
+	}
+	l.shorten()
+	return l
+}
+
+// factsOf looks up what a batch's words depend on.
+func (r *Renderer) factsOf(ns []notification.Notification) facts {
+	f := facts{zone: r.branding.Zone, now: now(), help: r.branding.SupportContact}
+	if r.directory.People != nil {
+		f.people = r.directory.People(people(ns))
+	}
+	if about := items(ns); r.directory.Gone != nil && len(ns) > 1 && len(about) > 0 {
+		f.gone = map[string]bool{}
+		for _, a := range r.directory.Gone(about) {
+			f.gone[a.Kind+":"+a.ID] = true
+		}
+	}
+	return f
+}
+
+// The portal pages an email leads to.
+const (
+	inboxPath    = "/portal/feedback#notifications"
+	settingsPath = "/portal/settings"
+)
+
+// closing is how an email ends: to whom it goes, why it came, and where its
+// reader stops it. An email made only of delivery-list rows (#2743) has no
+// link that stops it, and so no List-Unsubscribe headers: its recipients'
+// preferences do not apply, and an unsubscribe that a mail program acted on
+// would stop a data feed while the sender saw it accepted.
+type closing struct {
+	To, Why            string
+	PrefsURL, UnsubURL string
+	// StopWords are the words of UnsubURL's link, when it stands alone.
+	StopWords string
+}
+
+func (r *Renderer) closing(ns []notification.Notification) closing {
+	c := closing{To: ns[0].Recipient}
+	f := facts{}
+	if r.directory.People != nil {
+		f.people = r.directory.People([]string{c.To})
+	}
+	stranger := f.stranger(c.To)
+	c.Why = r.why(ns, stranger)
+	if deliveryList(ns) || ns[0].Category == notification.CategoryAccount {
+		return c
+	}
+	if !stranger {
+		c.PrefsURL = joinURL(r.branding.BaseURL, settingsPath)
+	}
+	if r.unsubURL != nil {
+		c.UnsubURL = r.unsubURL(c.To, oneCategory(ns))
+	}
+	return c
+}
+
+// settingNames are what the notification settings call each category.
+var settingNames = map[string]string{
+	notification.CategoryShare: "Shares", notification.CategoryComment: "Feedback", notification.CategoryMention: "Mentions",
+	notification.CategoryApproval: "Approvals", notification.CategoryAlert: "Alerts", notification.CategoryScriptRun: "Automations",
+	notification.CategoryConnectionAuth: "Connections", notification.CategoryReviewQueue: "Knowledge review",
+	notification.CategoryVerification: "Verification", notification.CategoryChannel: "Channels", notification.CategoryMessage: "Messages",
+}
+
+// why says why the reader gets this email.
+func (r *Renderer) why(ns []notification.Notification, stranger bool) string {
+	n := ns[0]
+	switch {
+	case deliveryList(ns):
+		tell := "To be taken off, tell the organization that sends it."
+		if r.branding.SupportContact != "" {
+			tell = "To be taken off, write to " + r.branding.SupportContact + "."
+		}
+		return "You get this because this address is on the list of this report. " + tell
+	case n.Category == notification.CategoryAccount:
+		return "Emails about how you sign in are always sent."
+	case oneChannel(ns) != "":
+		return "You get this because an administrator put this address on the channel " + n.Channel + "."
+	case len(ns) > 1 || n.Digest:
+		why := "You get this once a day, at about " + r.dailyHour() + ", because you chose one email a day"
+		if stranger {
+			return why + "."
+		}
+		return why + " for some kinds of emails."
+	case stranger:
+		return "You get this because someone shared something with this address."
+	}
+	name := settingNames[n.Category]
+	if name == "" {
+		return "You get this because of your notification settings."
+	}
+	return "You get this because " + quoted(name) + " is on in your notification settings."
+}
+
+// dailyHour is the hour daily emails are sent, on the clock of the emails.
+func (r *Renderer) dailyHour() string {
+	return timewords.Clock(r.branding.Daily.Next(now()), r.branding.Zone)
 }
 
 // applyReplyTo gives an email the Reply-To its channel documents carry
@@ -170,21 +308,6 @@ func applyReplyTo(email *Email, ns []notification.Notification) {
 	}
 	if addr, err := notification.ReplyTo(replyTo); err == nil && addr != "" {
 		email.ReplyTo = addr
-	}
-}
-
-// footer sets the preferences and unsubscribe links the message ends with,
-// and so its List-Unsubscribe headers. A message made only of delivery-list
-// rows (#2743) carries neither: its recipients' preferences do not apply, and
-// an unsubscribe a mail client acted on would stop a data feed while the
-// sender saw it accepted. A digest holding any other row keeps both.
-func (r *Renderer) footer(data *emailData, ns []notification.Notification) {
-	if deliveryList(ns) {
-		data.PrefsURL = ""
-		return
-	}
-	if r.unsubURL != nil {
-		data.UnsubURL = r.unsubURL(ns[0].Recipient, oneCategory(ns))
 	}
 }
 
@@ -214,399 +337,148 @@ func deliveryList(ns []notification.Notification) bool {
 	return len(ns) > 0
 }
 
-// execute runs both templates over data and assembles the Email. It is the
-// one place the inline logo, the branding footer block, and the Reply-To are
-// applied, so every message the renderer produces carries them uniformly.
-func (r *Renderer) execute(to string, data emailData) (*Email, error) {
-	if len(r.branding.LogoPNG) > 0 {
-		data.LogoCID = LogoContentID
+// execute writes both parts of an email. It is the one place the logo, the
+// branding and the Reply-To are applied, so every email carries them alike.
+func (r *Renderer) execute(l letter, c closing) (*Email, error) {
+	b := r.branding
+	if l.Link == "" {
+		l.Button = ""
 	}
-	data.AboutText = r.branding.AboutText
-	data.SupportContact = r.branding.SupportContact
+	logo := ""
+	if len(b.LogoPNG) > 0 {
+		logo = LogoContentID
+	}
+	framed := emailframe.Email{
+		Subject: l.Subject, Pre: cut(l.Pre, preLength), Name: b.Name, URL: b.BaseURL, LogoCID: logo,
+		Why: c.Why, PrefsURL: c.PrefsURL, UnsubURL: c.UnsubURL, StopWords: c.StopWords,
+		TermsURL: b.TermsURL, PrivacyURL: b.PrivacyURL,
+		About: b.AboutText, Help: b.SupportContact, RunBy: b.ImplementorName, RunByURL: b.ImplementorURL, Body: l,
+	}
 	var htmlBuf, textBuf strings.Builder
-	if err := r.html.Execute(&htmlBuf, data.framed()); err != nil {
+	if err := r.html.Execute(&htmlBuf, framed); err != nil {
 		return nil, fmt.Errorf("rendering html email: %w", err)
 	}
-	if err := r.text.Execute(&textBuf, data); err != nil {
+	if err := r.text.Execute(&textBuf, framed); err != nil {
 		return nil, fmt.Errorf("rendering text email: %w", err)
 	}
+	// The link that stops other emails from a one-time link's is for a person
+	// to press. A mail program is not told of it.
+	unsub := c.UnsubURL
+	if c.StopWords != "" {
+		unsub = ""
+	}
 	return &Email{
-		To:       to,
-		Subject:  data.Subject,
-		HTML:     htmlBuf.String(),
-		Text:     textBuf.String(),
-		LogoPNG:  r.branding.LogoPNG,
-		UnsubURL: data.UnsubURL,
-		ReplyTo:  r.branding.ReplyTo,
+		To: c.To, Person: l.From, Brand: b.Name, Subject: l.Subject, HTML: htmlBuf.String(), Text: strings.TrimSpace(textBuf.String()) + "\n",
+		LogoPNG: b.LogoPNG, UnsubURL: unsub, ReplyTo: b.ReplyTo,
 	}, nil
 }
 
-// RenderGuestLink renders the one-time view link email a share recipient
-// requests from the landing page (#1001). It is transactional, not a
-// notification: the recipient asked for it, so it carries no unsubscribe
-// footer and its delivery bypasses the queue and preference gating.
-func (r *Renderer) RenderGuestLink(to, link string) (*Email, error) {
-	data := emailData{
-		Brand:   r.branding,
-		Subject: fmt.Sprintf("%s: your one-time view link", r.branding.Name),
-		Heading: "Your one-time view link",
-		Items: []emailItem{{
-			Message: "Use this link to open the item shared with you. " +
-				"It works once and expires in 15 minutes. " +
-				"You can request another from the share page whenever you need one.",
-			Link:     link,
-			LinkText: "Open the shared item",
-		}},
-	}
-	return r.execute(to, data)
+// senderName is how much of a person's name the sender's carries.
+const senderName = 80
+
+// SenderName is the name an email is from: "Lena Fischer via Data Platform",
+// or the deployment's alone. configured is the name an administrator set for
+// the mail server, in place of the deployment's. A person writes their own
+// name, so what could end the name in the header, or look like another address,
+// is taken out.
+func (e Email) SenderName(configured string) string {
+	return sender(e.Person, firstOf(configured, e.Brand))
 }
 
-// RenderTest renders the admin "send test email" message used to verify a
-// new SMTP configuration end to end.
+func sender(person, brand string) string {
+	person = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || strings.ContainsRune(`"\<>@,;:`, r) {
+			return ' '
+		}
+		return r
+	}, person)
+	person = cut(oneLine(person), senderName)
+	switch {
+	case person == "":
+		return brand
+	case brand == "":
+		return person
+	}
+	return person + " via " + brand
+}
+
+// RenderTest renders the email an administrator checks the mail settings
+// with.
 func (r *Renderer) RenderTest(to string) (*Email, error) {
-	data := emailData{
-		Brand:    r.branding,
-		Subject:  fmt.Sprintf("%s SMTP test", r.branding.Name),
-		Heading:  "SMTP configuration test",
-		PrefsURL: joinURL(r.branding.BaseURL, "/portal/settings"),
-		Items: []emailItem{{
-			Message: "This is a test email. Receiving it confirms the SMTP configuration works.",
-		}},
-	}
-	return r.execute(to, data)
+	const works = "The mail settings work"
+	return r.execute(letter{
+		Subject: "Test email from " + cut(r.branding.Name, shorterName), Pre: works + ".", Heading: works,
+		Paras: []para{say("An administrator sent this test. There is nothing to do.")},
+	}, closing{To: to, Why: "You get this because an administrator sent a test to this address."})
 }
 
-// emailData is the template context shared by the HTML and text templates.
-type emailData struct {
-	Brand   Branding
-	Subject string
-	Heading string
-	Digest  bool
-	Items   []emailItem
-	// LogoCID is the Content-ID the HTML template points its logo <img> at.
-	// Empty when no raster logo is configured, which renders the wordmark
-	// alone. The text template ignores it.
-	LogoCID  string
-	PrefsURL string
-	// UnsubURL is the no-login unsubscribe link for this recipient. Empty
-	// omits the footer line; see SetUnsubscribeURLFn.
-	UnsubURL string
-	// AboutText and SupportContact render the branding's help/about
-	// footer block (#1023); both empty omits the block entirely.
-	// Stamped from Branding in execute.
-	AboutText      string
-	SupportContact string
+// writers are the words of each kind.
+var writers = map[string]func(notification.Notification, facts) letter{
+	notification.KindAsset: shareLetter, notification.KindCollection: shareLetter, notification.KindPrompt: shareLetter,
+	notification.KindResource: shareLetter, notification.KindSite: shareLetter,
+	notification.KindComment: writtenLetter, notification.KindFeedback: writtenLetter, notification.KindMention: writtenLetter,
+	notification.KindFeedbackReceived: receivedLetter, notification.KindThreadStatus: statusLetter,
+	notification.KindValidationRequest: checkLetter, notification.KindValidationAnswer: checkedLetter,
+	notification.KindApprovalRequest: approvalLetter, notification.KindApprovalDecision: approvedLetter,
+	notification.KindApprovalQueue: approvalsLetter, notification.KindReviewQueue: insightsLetter,
+	notification.KindAccessRequest: accessLetter, notification.KindAccessDecision: admittedLetter,
+	notification.KindInsightDecision: insightLetter, notification.KindVerificationExpiring: verifyLetter,
+	notification.KindAssetGone: goneLetter, notification.KindAddressAdded: addressLetter,
+	notification.KindVendorLibraryUntrusted: libraryLetter, notification.KindScriptRun: runLetter,
+	notification.KindConnectionAuth: connectionLetter, notification.KindMessage: messageLetter,
+	notification.KindChannel: documentLetter, notification.KindAlert: documentLetter,
 }
 
-// framed is the message in the frame every email is drawn in.
-func (d emailData) framed() emailframe.Email {
-	return emailframe.Email{
-		Subject: d.Subject, Name: d.Brand.Name, URL: d.Brand.BaseURL, LogoCID: d.LogoCID,
-		PrefsURL: d.PrefsURL, UnsubURL: d.UnsubURL, TermsURL: d.Brand.TermsURL, PrivacyURL: d.Brand.PrivacyURL,
-		About: d.AboutText, Help: d.SupportContact, RunBy: d.Brand.ImplementorName, RunByURL: d.Brand.ImplementorURL,
-		Body: d,
+// compose writes the letter of one notification.
+func compose(n notification.Notification, f facts) letter {
+	write, known := writers[n.Payload.Kind]
+	if !known {
+		write = neutralLetter
 	}
+	return write(n, f)
 }
 
-// emailItem is one event line in an email.
-type emailItem struct {
-	Title  string
-	Detail string
-	// Body is prose the platform wrote about the event, rendered plainly.
-	// Message is text a person wrote, rendered as a quotation -- an alert
-	// must not appear to be quoting someone.
-	Body    string
-	Message string
-	// BodyHTML is a channel document's markdown rendered by markdownHTML,
-	// and set by nothing else. The HTML template writes it unescaped in
-	// place of Body; the text template keeps Body.
-	BodyHTML htmltemplate.HTML
-	// MessageHTML is a comment's markdown rendered by markdownHTML (#2214),
-	// set for the kinds whose Message a person wrote in a feedback thread.
-	// The HTML template writes it in place of the quoted Message; the text
-	// template keeps Message, whose markdown source reads as plain text.
-	MessageHTML htmltemplate.HTML
-	// Links are attachments named by link rather than carried.
-	Links []AttachmentLink
-	Link  string
-	// LinkText overrides the default "Open ..." button label.
-	LinkText string
+// neutralLetter is a kind this build does not know, from a newer one (#2876).
+// It names the item and claims nothing about what happened.
+// TestSubject_EveryKindHasItsOwnSentence fails on a declared kind that
+// reaches it.
+func neutralLetter(n notification.Notification, _ facts) letter {
+	p := n.Payload
+	subject := "News about " + titled(p.ItemTitle, subjectName)
+	if p.ItemTitle == "" {
+		subject = "News from the portal"
+	}
+	l := letter{Subject: subject, Heading: subject, Button: openIt}
+	if p.Message != "" {
+		l.Paras = []para{say(p.Message)}
+	}
+	return l
 }
 
-// buildData assembles the template context for a batch of notifications.
-func (r *Renderer) buildData(ns []notification.Notification) emailData {
-	data := emailData{
-		Brand:    r.branding,
-		Digest:   len(ns) > 1,
-		PrefsURL: joinURL(r.branding.BaseURL, "/portal/settings"),
+// Subject returns the one line a notification is told in: the subject of its
+// email, with the address of whoever did it in place of their name. The
+// administrator's list of deliveries and the Inbox show the same line, so that
+// a reader comparing them with the email they got sees one sentence.
+func Subject(n notification.Notification) string {
+	l := compose(n, facts{now: now()})
+	if n.Payload.Kind == notification.KindMessage {
+		return l.Line
 	}
-	for _, n := range ns {
-		item := buildItem(n)
-		if data.Digest && carriesDocument(n.Payload.Kind) {
-			// A digest is a bulletin: each document's first paragraph,
-			// with its link carrying the rest.
-			item.Body = digestBody(n.Payload)
-			item.BodyHTML = markdownHTML(item.Body)
-		}
-		data.Items = append(data.Items, item)
-	}
-	if data.Digest {
-		data.Subject = fmt.Sprintf("%s: %d updates in your daily digest", r.branding.Name, len(ns))
-		data.Heading = "Your daily digest"
-	} else {
-		data.Subject = subjectFor(ns[0])
-		data.Heading = data.Items[0].Detail
-	}
-	return data
+	return l.Subject
 }
-
-// buildItem converts one notification into an email line item.
-func buildItem(n notification.Notification) emailItem {
-	item := emailItem{
-		Title:   n.Payload.ItemTitle,
-		Detail:  subjectFor(n),
-		Message: n.Payload.Message,
-		Link:    n.Payload.Link,
-	}
-	switch n.Payload.Kind {
-	case notification.KindComment, notification.KindFeedback, notification.KindMention:
-		item.MessageHTML = markdownHTML(mentionsAsAddresses(item.Message))
-	case notification.KindReviewQueue:
-		item.Body = reviewQueueBody(n.Payload.Review)
-		item.LinkText = reviewQueueLinkText
-	case notification.KindApprovalQueue:
-		item.Body = approvalQueueBody(n.Payload.Review)
-		item.LinkText = approvalQueueLinkText
-	case notification.KindScriptRun:
-		// The failure detail moves from Message to Body: Message renders as a
-		// quotation, and a backtrace is not something a colleague said.
-		item.Body = scriptRunBody(n.Payload)
-		item.Message = ""
-	case notification.KindConnectionAuth:
-		item.Body = connAuthBody(n.Payload.Connection)
-		item.LinkText = connAuthLinkTextFor(n.Payload.Connection)
-	case notification.KindAccessRequest:
-		item.LinkText = "Approve or decline"
-	case notification.KindApprovalRequest:
-		item.LinkText = "Approve or deny"
-	case notification.KindApprovalDecision:
-		item.Body, item.Message = item.Message, ""
-		if item.Link != "" {
-			item.LinkText = "Open it"
-		}
-	case notification.KindAccessDecision:
-		item.Body, item.Message = item.Message, ""
-		if item.Link != "" {
-			item.LinkText = "Open it"
-		}
-	case notification.KindVerificationExpiring:
-		item.Body, item.Message = item.Message, ""
-		if item.Link != "" {
-			item.LinkText = "Open the asset"
-		}
-	case notification.KindAddressAdded:
-		item.Body, item.Message = addressAddedBody(n.Payload), ""
-	case notification.KindVendorLibraryUntrusted:
-		item.Body, item.Message = vendorUntrustedBody(n.Payload), ""
-		if item.Link != "" {
-			item.LinkText = "Open the automation"
-		}
-	case notification.KindFeedbackReceived:
-		item.Body = feedbackReceivedBody
-		item.Message = ""
-		if item.Link != "" {
-			item.LinkText = "Open the thread"
-		}
-	case notification.KindThreadStatus:
-		item.Message = ""
-		if item.Link != "" {
-			item.LinkText = "Open the thread"
-		}
-	case notification.KindValidationRequest:
-		item.Body, item.Message = validationRequestBody, ""
-		if item.Link != "" {
-			item.LinkText = "Validate"
-		}
-	case notification.KindMessage:
-		item.Body = messageBody(n.Payload, channelBody(n.Payload))
-		item.BodyHTML = markdownHTML(item.Body)
-		item.Message = ""
-		if item.Link != "" {
-			item.LinkText = messageLinkText(n.Payload)
-		}
-	case notification.KindChannel, notification.KindAlert:
-		item.Body = channelBody(n.Payload)
-		item.BodyHTML = markdownHTML(item.Body)
-		item.Message = ""
-		if item.Link != "" {
-			item.LinkText = channelLinkText
-		}
-	}
-	return item
-}
-
-// feedbackReceivedBody is what the author of a General post is told (#2603).
-// It never names who was told.
-const feedbackReceivedBody = "Your post to the General channel was sent to the people who handle feedback. " +
-	"You'll get an email when someone replies."
-
-// validationRequestBody is what the author of feedback is asked (#2908).
-const validationRequestBody = "Open the thread and say whether it was resolved correctly. " +
-	"Disputing it reopens the thread."
-
-// threadStatusSubject is the line a status change is told in (#2908): the
-// change, and whose feedback it was.
-func threadStatusSubject(p notification.Payload) string {
-	whose := "the feedback"
-	if p.Yours {
-		whose = "your feedback"
-	}
-	switch p.Status {
-	case "resolved":
-		return fmt.Sprintf("%s resolved %s on %q", p.Actor, whose, p.ItemTitle)
-	case "open":
-		return fmt.Sprintf("%s reopened %s on %q", p.Actor, whose, p.ItemTitle)
-	case "wont_fix":
-		return fmt.Sprintf("%s marked %s on %q Won't fix", p.Actor, whose, p.ItemTitle)
-	case "answered":
-		return fmt.Sprintf("%s marked %s on %q Answered", p.Actor, whose, p.ItemTitle)
-	case "acknowledged":
-		return fmt.Sprintf("%s marked %s on %q Acknowledged", p.Actor, whose, p.ItemTitle)
-	}
-	return fmt.Sprintf("%s changed the status of %s on %q", p.Actor, whose, p.ItemTitle)
-}
-
-// addressAddedBody is what a person is told when an administrator adds an
-// address to their account (#2883).
-func addressAddedBody(p notification.Payload) string {
-	return fmt.Sprintf("%s, an administrator, added %s to your account on %s.\n\n"+
-		"Signing in through that address now opens your account: everything you own, everything shared with you, and your personas.\n\n"+
-		"If you don't recognize this address, tell your administrator. They can remove it from Admin > Users.",
-		p.Actor, p.ItemTitle, p.Message)
-}
-
-// Subject returns the one-line summary of a single notification: the subject
-// its email carries, and the same line the admin monitoring tab and a user's
-// own notification history show for the row.
-//
-// Those surfaces read it from here rather than composing their own so a
-// reader comparing a queue row against the mail they received sees one
-// sentence, not two spellings of it.
-func Subject(n notification.Notification) string { return subjectFor(n) }
 
 // Excerpt returns what a person's Inbox row quotes from the email (#2906):
-// the message it quotes, else the start of what it says, cut to
-// maxExcerptRunes at a word.
+// what a person wrote, else the start of what it says.
 func Excerpt(n notification.Notification) string {
-	if n.Payload.Kind == notification.KindMessage {
-		// The line saying who sent it is in the row's own words already.
-		return cutExcerpt(strings.TrimSpace(channelBody(n.Payload)))
+	l := compose(n, facts{now: now()})
+	text := firstOf(l.Quote, l.Body)
+	if text == "" && !written(n.Payload.Kind) && !shares(n.Payload.Kind) {
+		text = l.plainWords()
 	}
-	item := buildItem(n)
-	text := item.Message
-	if text == "" {
-		text = item.Body
-	}
-	return cutExcerpt(strings.TrimSpace(text))
+	return cut(strings.TrimSpace(text), quoteLength)
 }
 
-// maxExcerptRunes bounds an Inbox row's excerpt: about two lines.
-const maxExcerptRunes = 240
-
-// cutExcerpt cuts text to maxExcerptRunes, at the last space before the cut
-// when there is one, and marks the cut.
-func cutExcerpt(text string) string {
-	runes := []rune(text)
-	if len(runes) <= maxExcerptRunes {
-		return text
-	}
-	cut := string(runes[:maxExcerptRunes])
-	if i := strings.LastIndexAny(cut, " \n"); i > maxExcerptRunes/2 {
-		cut = cut[:i]
-	}
-	return strings.TrimRight(cut, " \n.,;:") + "…"
-}
-
-// sharedWith names who a share was addressed to: "you", or the persona the
-// recipient is in (#2906).
-func sharedWith(p notification.Payload) string {
-	if p.Persona != "" {
-		return p.Persona
-	}
-	return "you"
-}
-
-// subjectFor returns the single-event subject/heading line.
-func subjectFor(n notification.Notification) string {
-	switch n.Payload.Kind {
-	case notification.KindAsset, notification.KindCollection, notification.KindPrompt:
-		return fmt.Sprintf("%s shared the %s %q with %s", n.Payload.Actor, n.Payload.Kind, n.Payload.ItemTitle, sharedWith(n.Payload))
-	case notification.KindResource:
-		return fmt.Sprintf("%s shared the file %q with %s", n.Payload.Actor, n.Payload.ItemTitle, sharedWith(n.Payload))
-	case notification.KindSite:
-		return fmt.Sprintf("%s shared the site %q with %s", n.Payload.Actor, n.Payload.ItemTitle, sharedWith(n.Payload))
-	case notification.KindComment:
-		return fmt.Sprintf("%s commented on %q", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindFeedback:
-		return fmt.Sprintf("%s left feedback on %q", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindMention:
-		return fmt.Sprintf("%s mentioned you on %q", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindReviewQueue:
-		return reviewQueueSubject(n.Payload.Review)
-	case notification.KindApprovalQueue:
-		return approvalQueueSubject(n.Payload.Review)
-	case notification.KindScriptRun:
-		return scriptRunSubject(n.Payload)
-	case notification.KindConnectionAuth:
-		return connAuthSubject(n.Payload.Connection)
-	case notification.KindChannel, notification.KindAlert:
-		return channelSubject(n.Payload)
-	case notification.KindMessage:
-		return messageSubject(n.Payload)
-	case notification.KindAccessRequest:
-		return fmt.Sprintf("%s asked for access to %q", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindAccessDecision:
-		return fmt.Sprintf("%s answered your request for access to %q", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindApprovalRequest:
-		return fmt.Sprintf("%s asked for approval of %s", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindApprovalDecision:
-		return fmt.Sprintf("%s decided your request for approval of %s", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindFeedbackReceived:
-		return fmt.Sprintf("Your feedback was received: %q", n.Payload.ItemTitle)
-	case notification.KindThreadStatus:
-		return threadStatusSubject(n.Payload)
-	case notification.KindValidationRequest:
-		return fmt.Sprintf("%s asks you to validate your feedback on %q", n.Payload.Actor, n.Payload.ItemTitle)
-	case notification.KindVerificationExpiring:
-		return fmt.Sprintf("The verification of %q expires soon", n.Payload.ItemTitle)
-	case notification.KindAddressAdded:
-		return "An address was added to your account"
-	case notification.KindVendorLibraryUntrusted:
-		return fmt.Sprintf("The %s catalog is no longer trusted", n.Payload.ItemTitle)
-	default:
-		return neutralSubject(n.Payload)
-	}
-}
-
-// vendorUntrustedBody tells an owner what an untrusted catalog means for the
-// automations of theirs that load its libraries.
-func vendorUntrustedBody(p notification.Payload) string {
-	return fmt.Sprintf("No connection of the %s catalog is trusted now. These automations of yours load its "+
-		"libraries: %s. They keep running the versions they load, and none can load a newer version until a "+
-		"connection is trusted again.", p.ItemTitle, p.Message)
-}
-
-// neutralSubject is the line a kind with no sentence of its own is given
-// (#2876): it names the item and the kind, and claims nothing about what
-// happened. It was the comment sentence, so a site share read "alice
-// commented on ...". TestSubject_EveryKindHasItsOwnSentence fails on a
-// declared kind that reaches it.
-func neutralSubject(p notification.Payload) string {
-	if p.ItemTitle == "" {
-		return fmt.Sprintf("A notification (%s)", p.Kind)
-	}
-	return fmt.Sprintf("A notification about %q (%s)", p.ItemTitle, p.Kind)
-}
+func shares(kind string) bool { return nouns[kind] != "" }
 
 // joinURL joins a base URL and a path without doubling slashes. An empty
 // base yields an empty string so templates can omit the link.

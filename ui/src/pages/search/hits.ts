@@ -1,5 +1,5 @@
 import type { SearchHit, SearchResponse } from "@/api/portal/types";
-import { hitDestination } from "@/pages/knowledge/hub/hitDestination";
+import { hitDestination } from "./hitDestination";
 
 /** The service gives one text for each result: its first line names it, the rest says more. */
 export function hitWords(hit: SearchHit): { name: string; more: string } {
@@ -10,9 +10,7 @@ export function hitWords(hit: SearchHit): { name: string; more: string } {
 
 /** Where a result opens, or undefined for one that has no page. */
 export function hitHref(hit: SearchHit, isAdmin: boolean): string | undefined {
-  const to = hitDestination(hit, isAdmin);
-  if (!to) return undefined;
-  return "href" in to ? to.href : `/knowledge#${to.tab}`;
+  return hitDestination(hit, isAdmin) ?? undefined;
 }
 
 export const hitKey = (hit: SearchHit) => `${hit.source}:${hit.dimension ?? ""}:${hit.ref}`;

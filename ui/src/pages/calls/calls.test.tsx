@@ -1,296 +1,236 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import type { CallRecord } from "@/api/admin/types";
-import { callListQuery } from "@/api/admin/types";
-import { mockCallRecords, mockCitingAssets } from "@/mocks/data/calls";
-import { mockAssets } from "@/mocks/data/assets";
-import { CallFilters, NO_CALL_FILTERS } from "./CallFilters";
-import { CallsTable } from "./CallsTable";
-import { CallDetailView } from "./CallDetailView";
-import { connectionsIn } from "./CallsPage";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-function record(overrides: Partial<CallRecord> = {}): CallRecord {
-  return {
-    id: "call-1",
-    event_id: "evt-1",
-    reference: "mcp:call:evt-1",
-    kind: "sql",
-    tool_name: "trino_query",
-    connection: "acme-warehouse",
-    statement: "SELECT region, SUM(amount) FROM sales.orders GROUP BY region",
-    targets: ["mcp:dataset:(trino,acme-warehouse,sales.orders)"],
-    purpose: "Sizing Q3 revenue by region for the board deck.",
-    user_id: "analyst@example.com",
-    user_email: "analyst@example.com",
-    session_id: "dps_9f2c1a4b",
-    persona: "data-engineer",
-    success: true,
-    duration_ms: 143,
-    response_chars: 2450,
-    outcome: "satisfied",
-    satisfied_by: "asset",
-    artifacts: [{ kind: "asset", id: "ast-001", name: "Q4 Revenue Dashboard" }],
-    reuse_count: 2,
-    created_at: "2026-08-16T10:00:00Z",
-    ...overrides,
-  };
+import type { CallRecord } from "@/api/admin/types/calls";
+import { Toasts } from "@/components/ui/toast";
+import { hushToast } from "@/lib/toast";
+import { mockCallRecords } from "@/mocks/data/calls";
+import { callHandlers } from "@/mocks/handlers/calls";
+import { sessionHandlers } from "@/mocks/handlers/sessions";
+import { sharedHandlers } from "@/mocks/handlers/shared";
+import { signIn } from "@/test/applicationHarness";
+import { renderAt, serve } from "@/test/serve";
+import { CallRoutes } from "./CallRoutes";
+import { CallsList } from "./CallsList";
+import { CallPage } from "./page/CallPage";
+import { requestText } from "./page/requestText";
+
+const ME = "sarah.chen@example.com";
+const waits = (c: CallRecord) => c.outcome === "satisfied" && !c.promoted_urn && !c.rejected_at && c.kind !== "graphql";
+const queue = () => mockCallRecords.filter(waits).sort((a, b) => b.reuse_count - a.reuse_count);
+const undecided = mockCallRecords.map((c) => ({ ...c }));
+
+beforeEach(() => signIn(ME, true));
+afterEach(() => {
+  cleanup();
+  act(() => hushToast());
+  vi.unstubAllGlobals();
+  // Each test finds the calls as they were.
+  mockCallRecords.forEach((c, i) => {
+    for (const key of ["promoted_urn", "promoted_at", "promoted_by", "rejected_at", "rejected_by", "rejection_note"] as const) c[key] = undecided[i]![key];
+  });
+});
+
+function open(address: string, ...first: HttpHandler[]) {
+  const sent = serve(...first, ...callHandlers, ...sessionHandlers, ...sharedHandlers);
+  renderAt(address, (at) => <><CallRoutes route={at.currentPath.split("?")[0]!} {...at} /><Toasts /></>);
+  return sent;
 }
+function openMine(id: string, ...first: HttpHandler[]) {
+  serve(...first, ...callHandlers, ...sessionHandlers, ...sharedHandlers);
+  renderAt(`/activity/calls/${id}`, (at) => <CallPage all={false} id={id} onNavigate={at.onNavigate} />);
+}
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
 
-// A caller and two of the scripts they own: every one of them labelled with
-// the same address before #1523.
-const PRINCIPAL_FACET = {
-  users: ["analyst@example.com", "script:acme-revenue-pulse", "script:acme-top-stores-drop"],
-  user_labels: {
-    "analyst@example.com": "analyst@example.com",
-    "script:acme-revenue-pulse": "analyst@example.com",
-    "script:acme-top-stores-drop": "analyst@example.com",
-  },
-  tools: [],
-  toolkit_kinds: [],
-  connections: [],
-  sources: [],
-};
-
-afterEach(cleanup);
-
-describe("the call catalog list", () => {
-  it("shows what a call was for, what ran, and how it ended", () => {
-    render(<CallsTable records={[record()]} isLoading={false} onOpen={vi.fn()} />);
-
-    expect(screen.getByText("Sizing Q3 revenue by region for the board deck.")).toBeTruthy();
-    expect(screen.getByText(/SELECT region, SUM\(amount\)/)).toBeTruthy();
-    expect(screen.getByText("satisfied")).toBeTruthy();
-    expect(screen.getByText("analyst@example.com")).toBeTruthy();
+describe("The list of calls (#3313)", () => {
+  it("shows an administrator what waits for review, and declines one with a reason", async () => {
+    const [first] = queue();
+    const sent = open("/admin/calls?f.review=waiting&s=-reuse");
+    const [actions] = await screen.findAllByRole("button", { name: /^Actions for/ });
+    fireEvent.keyDown(actions!, { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Publish for everyone…" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Decline…" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "It counts returns twice." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith("/reject"))?.body).toEqual({ note: "It counts returns twice." }));
+    fireEvent.click(await button("Undo"));
+    await waitFor(() => expect(sent.some((s) => s.path.endsWith("/put-back"))).toBe(true));
+    expect(queue().map((c) => c.id)).toContain(first!.id);
   });
 
-  it("opens the record on row click, like every other portal list", () => {
-    const onOpen = vi.fn();
-    render(<CallsTable records={[record()]} isLoading={false} onOpen={onOpen} />);
-
-    fireEvent.click(screen.getByText("Sizing Q3 revenue by region for the board deck."));
-    expect(onOpen).toHaveBeenCalledWith("call-1");
+  it("lets a person take back in their list only what they decided", async () => {
+    const [own, other] = mockCallRecords.filter((c) => c.user_id === ME && waits(c));
+    Object.assign(own!, { promoted_urn: "x", promoted_by: "Sarah.Chen@example.com" });
+    Object.assign(other!, { promoted_urn: "x", promoted_by: "marcus.johnson@example.com" });
+    serve(...callHandlers, ...sessionHandlers, ...sharedHandlers);
+    renderAt("/activity/calls?f.review=published", (at) => <CallsList {...at} />);
+    const offered: string[] = [];
+    for (const actions of await screen.findAllByRole("button", { name: /^Actions for/ })) {
+      fireEvent.keyDown(actions, { key: "Enter" });
+      const menu = await screen.findByRole("menu");
+      offered.push(within(menu).queryByRole("menuitem", { name: "Take it back…" }) ? "taken back" : "not");
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+    expect(offered.sort()).toEqual(["not", "taken back"]);
   });
 
-  it("drops the user column on a reader's own calls", () => {
-    render(
-      <CallsTable records={[record()]} isLoading={false} onOpen={vi.fn()} showUser={false} />,
-    );
-
-    expect(screen.queryByText("analyst@example.com")).toBeNull();
-  });
-
-  it("says so when the catalog holds nothing", () => {
-    render(<CallsTable records={[]} isLoading={false} onOpen={vi.fn()} />);
-    expect(screen.getByText("No calls found")).toBeTruthy();
-  });
-
-  it("marks a call a script made rather than reading as its owner", () => {
-    render(
-      <CallsTable
-        records={[record({ user_id: "script:acme-revenue-pulse" })]}
-        isLoading={false}
-        onOpen={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("script")).toBeTruthy();
-    expect(screen.getByText("acme-revenue-pulse - analyst@example.com")).toBeTruthy();
-  });
-
-  it("offers only the connections present on the page as a facet", () => {
-    expect(connectionsIn([{ connection: "b" }, { connection: "a" }, {}])).toEqual(["a", "b"]);
+  it("says what each result means, and how long a call is kept", async () => {
+    open("/admin/calls");
+    expect(await screen.findByText(/One that nobody used is deleted after 90 days\./)).toBeInTheDocument();
+    fireEvent.click(await button("More filters"));
+    expect(await screen.findByText("It worked, but a later call in the same session asked the same data again")).toBeInTheDocument();
   });
 });
 
-describe("the call catalog filters", () => {
-  it("omits the user facet on a reader's own calls", () => {
-    render(
-      <CallFilters
-        value={NO_CALL_FILTERS}
-        onChange={vi.fn()}
-        showUserFacet={false}
-      />,
-    );
-
-    expect(screen.queryByLabelText("Filter by user")).toBeNull();
-    expect(screen.getByLabelText("Filter by kind")).toBeTruthy();
+describe("One call (#3314)", () => {
+  it("leads to the operation a request called, and says when nothing describes it", async () => {
+    const api = mockCallRecords.find((c) => c.kind === "api" && c.user_id === ME)!;
+    const page = { ...api, reads: [], tool_title: "Call an API", retention_days: 90, queue: { total: 0, position: 0 } };
+    const asked = { operation_id: "getForecast", spec: "weather", method: "GET", path: "/v1/forecast", summary: "Get the weekly forecast" };
+    const answer = (more: object) => http.get("/api/v1/portal/calls/:id/page", () => HttpResponse.json({ ...page, connection: "weather-api", ...more }));
+    openMine(api.id, answer({ asked }));
+    expect(await screen.findByRole("link", { name: "Get the weekly forecast" })).toHaveAttribute("href", expect.stringContaining("/apis?connection=weather-api&spec=weather&op=getForecast"));
+    expect(screen.getByText("GET /v1/forecast · weather-api")).toBeInTheDocument();
+    expect(screen.getByText("Call an API")).toBeInTheDocument();
+    cleanup();
+    openMine(api.id, answer({}));
+    expect(await screen.findByText("No description of this request was found in the API catalog.")).toBeInTheDocument();
   });
 
-  it("gives a caller and each script they own a distinguishable option", () => {
-    const onChange = vi.fn();
-    render(
-      <CallFilters filters={PRINCIPAL_FACET} value={NO_CALL_FILTERS} onChange={onChange} />,
-    );
-
-    // jsdom has no PointerEvent, so the trigger's pointerdown handler never
-    // runs and the listbox is opened from the keyboard (see ui/README.md).
-    fireEvent.keyDown(screen.getByLabelText("Filter by user"), { key: "Enter" });
-    const labels = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(new Set(labels).size).toBe(labels.length);
-
-    fireEvent.click(screen.getByRole("option", { name: /acme-revenue-pulse/ }));
-    expect(onChange).toHaveBeenCalledWith({ userId: "script:acme-revenue-pulse" });
+  it("publishes a call after asking, says who did it, and goes on to the next one", async () => {
+    const [first] = queue();
+    const sent = open(`/admin/calls/${first!.id}`);
+    expect(await screen.findByText(/^1 of \d+ waiting for review/)).toBeInTheDocument();
+    fireEvent.click(await button("Publish…"));
+    const dialog = await screen.findByRole("dialog", { name: "Publish this for everyone?" });
+    expect(dialog).toHaveTextContent("Results are not published.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
+    const said = await screen.findByRole("heading", { level: 2, name: "Published" });
+    await waitFor(() => expect(said).toHaveFocus());
+    expect(sent.some((s) => s.path.endsWith(`/${first!.id}/promote`))).toBe(true);
+    fireEvent.click(await button("Next one waiting"));
+    expect(await button("Publish…")).toBeInTheDocument();
   });
 
-  it("asks for the review queue by name rather than as a boolean facet", () => {
-    expect(callListQuery({ promotable: true })).toBe("?queue=promotable");
-    expect(callListQuery({ kind: "sql", outcome: "satisfied" })).toBe(
-      "?kind=sql&outcome=satisfied",
-    );
-  });
-});
+  const VALUES = { path_params: { id: "INV-7" }, query_params: { full: true }, body: { note: "Paid twice", document: { content_ref: "mcp:asset:a1" } } };
+  function askToPublish(...first: HttpHandler[]) {
+    const [call] = queue();
+    const page = http.get("/api/v1/admin/calls/:id/page", () => HttpResponse.json({ ...call, kind: "api", method: "GET", path: "/invoices/{id}", statement: "", review: "waiting", reads: [], values: VALUES, can_take_back: true, tool_title: "Call an API", retention_days: 90, queue: { total: 1, position: 1 } }));
+    const sent = open(`/admin/calls/${call!.id}`, ...first, page, http.post("/api/v1/admin/calls/:id/promote", () => HttpResponse.json(call)));
+    return { sent, body: () => sent.find((s) => s.path.endsWith("/promote"))?.body };
+  }
 
-describe("one call opened", () => {
-  it("shows what was built from it and links to the session that ran it", () => {
-    const onNavigate = vi.fn();
-    render(
-      <CallDetailView
-        record={record()}
-        sessionPath={(id) => `/activity/sessions/${id}`}
-        assetPath={(id) => `/assets/${id}`}
-        onNavigate={onNavigate}
-      />,
-    );
-
-    expect(screen.getByText("Q4 Revenue Dashboard")).toBeTruthy();
-    fireEvent.click(screen.getByText("dps_9f2c1a4b"));
-    expect(onNavigate).toHaveBeenCalledWith("/activity/sessions/dps_9f2c1a4b");
+  it("shows all that a request sent before it is published with it", async () => {
+    const { body } = askToPublish();
+    fireEvent.click(await button("Publish…"));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Colleagues who can use this API see these values.")).toBeInTheDocument();
+    const shown = within(dialog).getByRole("region", { name: "What was sent" });
+    for (const line of ["id: INV-7", "full: true", "note: Paid twice", 'document: {"content_ref":"mcp:asset:a1"}']) expect(shown).toHaveTextContent(line);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(body()).toEqual({ with_values: true }));
   });
 
-  it("drops the caller on a reader's own record, as the list drops its column", () => {
-    render(<CallDetailView record={record()} showUser={false} />);
-
-    expect(screen.queryByText("analyst@example.com")).toBeNull();
-    expect(screen.getByText("Where it came from")).toBeTruthy();
+  it("publishes a request without what it sent, when that is left out", async () => {
+    const { body } = askToPublish();
+    fireEvent.click(await button("Publish…"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /^Leave these values out/ }));
+    expect(within(dialog).getByText("These values are left out.")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(body()).toEqual({ with_values: false }));
   });
 
-  it("offers the decision only on a record that answered something", () => {
-    render(<CallDetailView record={record({ outcome: "ran", satisfied_by: undefined })} onPromote={vi.fn()} />);
-
-    expect(screen.queryByText("Publish")).toBeNull();
-    expect(screen.getByText("Not yet publishable")).toBeTruthy();
+  it("does not offer to take back what somebody else decided", async () => {
+    const mine = mockCallRecords.find((c) => c.user_id === ME && waits(c))!;
+    Object.assign(mine, { promoted_urn: "x", promoted_by: "marcus.johnson@example.com", promoted_at: new Date().toISOString() });
+    openMine(mine.id);
+    expect(await screen.findByText("Only an administrator can take this back.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Take it back…" })).toBeNull();
   });
 
-  it("publishes on request, and reports a refusal rather than swallowing it", () => {
-    const onPromote = vi.fn();
-    render(
-      <CallDetailView record={record()} onPromote={onPromote} actionError="the call addressed no catalog dataset" />,
-    );
-
-    fireEvent.click(screen.getByText("Publish"));
-    expect(onPromote).toHaveBeenCalled();
-    expect(screen.getByText("the call addressed no catalog dataset")).toBeTruthy();
+  it("does not offer to put back what somebody else declined, and leaves it to an administrator", async () => {
+    const mine = mockCallRecords.find((c) => c.user_id === ME && waits(c))!;
+    Object.assign(mine, { rejected_by: "marcus.johnson@example.com", rejected_at: new Date().toISOString() });
+    openMine(mine.id);
+    expect(await screen.findByText("Only an administrator can take this back.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put it back for review" })).toBeNull();
+    cleanup();
+    open(`/admin/calls/${mine.id}`);
+    expect(await button("Put it back for review")).toBeEnabled();
   });
 
-  it("shows what a promoted record became instead of offering to promote it again", () => {
-    render(
-      <CallDetailView
-        record={record({ promoted_urn: "mcp:dataset:(trino,acme,hive.sales.orders)", promoted_by: "admin@example.com" })}
-        onPromote={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("mcp:dataset:(trino,acme,hive.sales.orders)")).toBeTruthy();
-    expect(screen.getByText(/as a curated query on/)).toBeTruthy();
-    expect(screen.queryByText("Publish")).toBeNull();
+  it("takes a published call back", async () => {
+    const [first] = queue();
+    Object.assign(first!, { promoted_urn: "x", promoted_by: ME, promoted_at: new Date().toISOString() });
+    open(`/admin/calls/${first!.id}`);
+    fireEvent.click(await button("Take it back…"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take it back" }));
+    expect(await screen.findByRole("heading", { name: "Publish it for everyone?" })).toBeInTheDocument();
   });
 
-  it("declines with the note the reviewer typed", () => {
-    const onReject = vi.fn();
-    render(<CallDetailView record={record()} onReject={onReject} />);
-
-    fireEvent.change(screen.getByLabelText("Why this call is not worth publishing"), {
-      target: { value: "Superseded by the revenue view." },
+  it("shows the answer of the person who was faster, and changes nothing", async () => {
+    const [first] = queue();
+    const faster = http.post("/api/v1/admin/calls/:id/promote", () => {
+      Object.assign(first!, { rejected_at: new Date().toISOString(), rejected_by: "marcus.johnson@example.com", rejection_note: "Old prices." });
+      return HttpResponse.json({ detail: "faster", review: "declined", decided_by: "marcus.johnson@example.com" }, { status: 409 });
     });
-    fireEvent.click(screen.getByText("Decline"));
-    expect(onReject).toHaveBeenCalledWith("Superseded by the revenue view.");
+    open(`/admin/calls/${first!.id}`, faster);
+    fireEvent.click(await button("Publish…"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your answer was not used.")).toBeInTheDocument();
+    expect(await screen.findByText("Old prices.")).toBeInTheDocument();
+    expect(screen.queryByText("Published")).toBeNull();
+  });
+
+  it("keeps what was typed when declining does not work", async () => {
+    const [first] = queue();
+    open(`/admin/calls/${first!.id}`, http.post("/api/v1/admin/calls/:id/reject", () => HttpResponse.json({ detail: "The database is away." }, { status: 503 })));
+    fireEvent.click(await button("Decline…"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Old prices." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
+    expect(await within(dialog).findByText("It was not declined.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox")).toHaveValue("Old prices.");
+  });
+
+  it("says why a failed call failed, and that it cannot be published", async () => {
+    const failed = mockCallRecords.find((c) => c.user_id === ME && c.outcome === "failed")!;
+    openMine(failed.id);
+    expect(await screen.findByText("Why it failed")).toBeInTheDocument();
+    expect(screen.getByText("A call that failed cannot be published.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
+  });
+
+  it("names the files that were sent for a reader who may open them, and only for them (#3201)", async () => {
+    const sent = mockCallRecords.find((c) => c.files_sent?.length)!;
+    openMine(sent.id);
+    expect(await screen.findByText("Files it sent")).toBeInTheDocument();
+    expect((await screen.findAllByText("A file you cannot open")).length).toBeGreaterThan(0);
+  });
+
+  it("does not say whose a call is that is not the reader's", async () => {
+    openMine(mockCallRecords.find((c) => c.user_id !== ME)!.id);
+    expect(await screen.findByText("This call is not here")).toBeInTheDocument();
+    expect(screen.getByText(/A call that nothing came of is deleted after 90 days\./)).toBeInTheDocument();
   });
 });
 
-describe("the mock catalog", () => {
-  // The fixture names the assets its records are satisfied by. If an id or a
-  // name drifts from the asset fixture, the UI would show a record satisfied
-  // by an asset that does not exist under that name, which the server could
-  // never produce.
-  it("cites assets that exist, under the names they carry", () => {
-    for (const citing of mockCitingAssets) {
-      const asset = mockAssets.find((a) => a.id === citing.assetId);
-      expect(asset, `mock asset ${citing.assetId}`).toBeTruthy();
-      expect(asset!.name).toBe(citing.assetName);
-    }
-  });
+describe("The text of a request", () => {
+  const call = { kind: "api", tool_name: "api_invoke_endpoint", method: "POST", path: "/envelopes" } as CallRecord;
 
-  // Satisfaction is read off the citing asset's own provenance, so a record
-  // the catalog calls satisfied must be named by the asset it names.
-  it("gives every satisfied record a citing artifact", () => {
-    const satisfied = mockCallRecords.filter((r) => r.outcome === "satisfied");
-    expect(satisfied.length).toBeGreaterThan(0);
-    for (const rec of satisfied) {
-      expect(rec.artifacts?.length, rec.id).toBeGreaterThan(0);
-      expect(rec.satisfied_by, rec.id).toBeTruthy();
-    }
-  });
-
-  it("records the cited call ids on the assets that cite them", () => {
-    for (const citing of mockCitingAssets) {
-      const asset = mockAssets.find((a) => a.id === citing.assetId)!;
-      const cited = mockCallRecords
-        .filter((r) => r.artifacts?.some((a) => a.id === citing.assetId))
-        .map((r) => r.event_id);
-      const recorded = (asset.provenance?.captures ?? []).flatMap(
-        (c) => c.event_ids ?? [],
-      );
-      for (const eventID of cited) {
-        expect(recorded, `${citing.assetId} provenance`).toContain(eventID);
-      }
-    }
-  });
-
-  // The server reads satisfaction from an asset having NAMED the call, so a
-  // fixture whose assets merely captured it would be showing a state the
-  // server cannot produce (#1353).
-  it("has the citing assets name the calls, not merely capture them", () => {
-    for (const citing of mockCitingAssets) {
-      const asset = mockAssets.find((a) => a.id === citing.assetId)!;
-      const cited = mockCallRecords
-        .filter((r) => r.artifacts?.some((a) => a.id === citing.assetId))
-        .map((r) => r.event_id);
-      expect(cited.length, citing.assetId).toBeGreaterThan(0);
-      for (const eventID of cited) {
-        const named = (asset.provenance?.captures ?? []).some(
-          (c) =>
-            (c.event_ids ?? []).includes(eventID) &&
-            (c.explicit === true ||
-              (c.calls ?? []).some((call) => call.event_id === eventID && call.cited)),
-        );
-        expect(named, `${citing.assetId} must name ${eventID}`).toBe(true);
-      }
-    }
-  });
-
-  // Supersession is a read-shaped idea, and an API target carries the resource
-  // it addressed rather than the template (#1352).
-  it("supersedes only reads, over targets that name a resource", () => {
-    const superseded = mockCallRecords.filter((r) => r.outcome === "superseded");
-    for (const rec of superseded) {
-      expect(rec.targets.length, rec.id).toBeGreaterThan(0);
-      if (rec.kind === "api") {
-        expect(rec.method, rec.id).toBe("GET");
-      } else {
-        expect(rec.statement, rec.id).toMatch(/^\s*(with|select|show)/i);
-      }
-    }
-    const mutations = mockCallRecords.filter(
-      (r) => r.kind === "sql" && /^\s*insert/i.test(r.statement ?? ""),
+  it("names each value that was sent, and a stored file by its part only", () => {
+    const body = JSON.stringify({ subject: "Sign it", tags: ["a", "b"], document: { content_ref: "mcp:asset:a1" }, note: { content: "x", filename: "note.txt" } });
+    expect(requestText({ ...call, files_sent: [{ part: "document", reference: "mcp:asset:a1", version: 3, size_bytes: 10 }] } as CallRecord, { path_params: { id: 7 }, query_params: { full: true }, body })).toBe(
+      "POST /envelopes\n\nid: 7\nfull: true\nsubject: Sign it\ntags: a\ntags: b\nnote: note.txt\ndocument: a file, version 3",
     );
-    expect(mutations.length).toBeGreaterThan(0);
-    for (const rec of mutations) {
-      expect(rec.outcome, rec.id).not.toBe("superseded");
-    }
-    for (const rec of mockCallRecords.filter((r) => r.kind === "api")) {
-      for (const target of rec.targets) {
-        expect(target, rec.id).not.toContain("{");
-      }
-    }
+  });
+
+  it("is only its line when nothing else is kept, and keeps a content that is no list of values", () => {
+    expect(requestText(call)).toBe("POST /envelopes");
+    expect(requestText(call, { body: "a,b" })).toBe("POST /envelopes\n\na,b");
   });
 });

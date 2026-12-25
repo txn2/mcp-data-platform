@@ -144,7 +144,7 @@ func TestValidateDocument_Attachments(t *testing.T) {
 	if err := ValidateDocument(Document{Title: "t", Attachments: ok}); err != nil {
 		t.Errorf("valid attachments refused: %v", err)
 	}
-	if err := ValidateDocument(Document{Title: "t", Key: strings.Repeat("k", MaxDocumentKeyBytes+1)}); err == nil {
+	if err := ValidateDocument(Document{Title: "t", Key: strings.Repeat("k", maxDocumentKeyBytes+1)}); err == nil {
 		t.Error("an oversized key was accepted")
 	}
 }

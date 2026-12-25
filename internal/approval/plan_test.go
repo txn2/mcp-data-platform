@@ -284,3 +284,37 @@ func TestAResultIsKeptWhereTheStoreKeepsPlans(t *testing.T) {
 	assert.Contains(t, p.queue.results, "apr_1")
 	assert.NoError(t, (&Service{Store: newMem()}).RecordPlanResult(context.Background(), "apr_1", PlanResult{}))
 }
+
+func TestCallsOnADeletedConnectionAreOnlyDeclined(t *testing.T) {
+	admin := Actor{Email: "admin@example.com", Admin: true}
+	ctx, p := context.Background(), planService(t)
+	r := filePlan(t, p.Service)
+	assert.Empty(t, p.Disconnected(ctx, []*Request{r}), "nothing says which connections there are")
+	var have map[string]bool
+	p.Connections = func(context.Context) map[string]bool { return have }
+	assert.Empty(t, p.Disconnected(ctx, []*Request{r}), "the connections could not be read")
+	have = map[string]bool{"other": true}
+	assert.Equal(t, map[string]bool{r.ID: true}, p.Disconnected(ctx, []*Request{r, {ID: "f", Status: StatusPending}}))
+	_, err := p.Decide(ctx, admin, r.ID, DecisionApprove, "")
+	var refusal *RefusedError
+	require.ErrorAs(t, err, &refusal)
+	assert.Empty(t, p.runs.settled)
+	report := &Request{ID: "p", Status: StatusPending, Plan: &Plan{Groups: []PlanGroup{
+		{Kind: "call", Operation: "putFile", Connection: "other"}, {Kind: GroupOutput, Operation: "report", Connection: "resources"},
+	}}}
+	assert.False(t, p.Disconnected(ctx, []*Request{report})["p"], "where an output is written is no connection")
+	_, err = p.Decide(ctx, Actor{Email: "eve@example.com"}, r.ID, DecisionApprove, "")
+	require.ErrorIs(t, err, ErrNotFound, "who may not read it is not told")
+	got, err := p.Decide(ctx, admin, r.ID, DecisionDeny, "")
+	require.NoError(t, err)
+	assert.Equal(t, StatusDenied, got.Status)
+	assert.Empty(t, p.Disconnected(ctx, []*Request{got}))
+
+	call, err := p.SubmitCall(ctx, jane, heldCall("carol@example.com"))
+	require.NoError(t, err)
+	_, err = p.Decide(ctx, carol, call.ID, DecisionApprove, "")
+	require.ErrorAs(t, err, &refusal)
+	have[call.CallConnection] = true
+	_, err = p.Decide(ctx, carol, call.ID, DecisionApprove, "")
+	require.NoError(t, err)
+}

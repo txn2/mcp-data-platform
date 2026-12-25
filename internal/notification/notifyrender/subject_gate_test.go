@@ -54,8 +54,9 @@ func TestSubject_EveryKindHasItsOwnSentence(t *testing.T) {
 			Review:     &notification.ReviewQueue{Pending: 2},
 			Connection: &notification.ConnectionAuth{},
 		}
-		got := subjectFor(notification.Notification{Payload: p})
-		if got == neutralSubject(p) {
+		n := notification.Notification{Payload: p}
+		got := compose(n, facts{}).Subject
+		if got == "" || got == neutralLetter(n, facts{}).Subject {
 			t.Errorf("kind %q has no sentence of its own: it reads %q", kind, got)
 		}
 	}

@@ -46,16 +46,11 @@ func TestChannelEmail_SubjectIsTheDocumentsOwnTitle(t *testing.T) {
 }
 
 func TestChannelEmail_TheBodyIsProseNotAQuotation(t *testing.T) {
-	// Message renders as a quotation, and a report is not something a
-	// colleague said.
 	n := channelNotification("Alert", "queue depth 812", "")
 	n.Payload.Message = "should not be quoted"
-	item := buildItem(n)
-	if item.Message != "" {
-		t.Errorf("Message = %q; a channel document renders as prose", item.Message)
-	}
-	if item.Body != "queue depth 812" {
-		t.Errorf("Body = %q, want the document's body", item.Body)
+	l := compose(n, facts{})
+	if l.Quote != "" || l.Body != "queue depth 812" {
+		t.Errorf("Quote = %q and Body = %q; a document is not something a colleague said", l.Quote, l.Body)
 	}
 }
 
@@ -67,19 +62,34 @@ func TestChannelEmail_FallsBackToTheItemTitle(t *testing.T) {
 	if got := Subject(n); got != "Fallback title" {
 		t.Errorf("Subject = %q, want the payload's item title", got)
 	}
-	if got := channelBody(n.Payload); got != "" {
-		t.Errorf("channelBody = %q, want empty for a row with no document", got)
+	if got := compose(n, facts{}).Body; got != "" {
+		t.Errorf("Body = %q, want empty for a row with no document", got)
 	}
 }
 
-func TestChannelEmail_LinkTextIsOmittedWithoutALink(t *testing.T) {
-	item := buildItem(channelNotification("No link", "body", ""))
-	if item.LinkText != "" {
-		t.Errorf("LinkText = %q for a document with no link", item.LinkText)
+// The button says where it leads, and an email without a link has none.
+func TestDocumentEmail_TheButtonSaysWhereItLeads(t *testing.T) {
+	r, err := NewRenderer(Branding{Name: "ACME Data", BaseURL: "https://p.example.com"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	withLink := buildItem(channelNotification("Link", "body", "https://example.com"))
-	if withLink.LinkText != channelLinkText {
-		t.Errorf("LinkText = %q, want %q", withLink.LinkText, channelLinkText)
+	for link, words := range map[string]string{
+		"https://p.example.com/portal/admin/storage":          "Open Storage:",
+		"https://p.example.com/portal/automations/s1/runs/r1": "See the run:",
+		"https://p.example.com/portal/assets/a1":              "Open the report:",
+		"https://elsewhere.example.net/anything":              "Open it:",
+		"":                                                    "",
+	} {
+		email, err := r.Render([]notification.Notification{channelNotification("Weekly", "Body.", link)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link == "" && strings.Contains(email.HTML, `class="mf-button"`) {
+			t.Error("a document with no link has a button")
+		}
+		if !strings.Contains(email.Text, words) {
+			t.Errorf("%s: the text part has no %q", link, words)
+		}
 	}
 }
 
@@ -97,7 +107,7 @@ func TestAlertDocument_SaysWhatTheEmailSays(t *testing.T) {
 		t.Errorf("body = %q, want the failure", doc.Body)
 	}
 	quoted := AlertDocument(notification.Payload{Kind: notification.KindAsset, ItemTitle: "x", Actor: "a@example.com", Message: "look"})
-	if quoted.Body != "look" {
+	if !strings.HasSuffix(quoted.Body, "look") {
 		t.Errorf("a payload with only a message: body = %q", quoted.Body)
 	}
 }

@@ -65,6 +65,9 @@ type File struct {
 	Script string `json:"script,omitempty" example:"sync-locations"`
 	// NeededBy are the scripts whose runs asked, by name.
 	NeededBy []FileNeed `json:"needed_by"`
+	// Others is how many more scripts need it, which belong to other people
+	// and are named only to those who decide.
+	Others int `json:"others,omitempty" example:"1"`
 }
 
 // FileApproved is an earlier version that was approved.
@@ -259,6 +262,23 @@ func (r *Request) needs(email string) bool {
 		return false
 	}
 	return slices.ContainsFunc(r.File.NeededBy, func(n FileNeed) bool { return strings.EqualFold(n.Owner, email) })
+}
+
+// hideOthers leaves out the automations of other people that need the version,
+// for a reader who does not decide on it, and counts them.
+func (r *Request) hideOthers(actor Actor) {
+	if r.File == nil || actor.Admin || namedApprover(actor, r) {
+		return
+	}
+	mine := []FileNeed{}
+	for _, n := range r.File.NeededBy {
+		if strings.EqualFold(n.Owner, actor.Email) {
+			mine = append(mine, n)
+		}
+	}
+	file := *r.File
+	file.NeededBy, file.Others = mine, len(file.NeededBy)-len(mine)
+	r.File = &file
 }
 
 // mayDecideFile refuses an actor who may not decide a file request: one whose

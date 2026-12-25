@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,6 +84,9 @@ type Service struct {
 	Runs WaitingRuns
 	// Plans reads a plan's recorded calls (#2438); nil has none.
 	Plans PlanReader
+	// Connections names the connections the platform has, nil when they cannot
+	// be read; without it no connection counts as deleted.
+	Connections func(ctx context.Context) map[string]bool
 }
 
 // Submit is what a requester asks for.
@@ -132,7 +136,7 @@ func (s *Service) Submit(ctx context.Context, actor Actor, in Submit) (*Request,
 	r := &Request{
 		ID: NewID(), SubjectKind: SubjectScriptVersion, Purpose: in.Purpose, ScriptID: sc.ID, ScriptName: sc.Name,
 		Version: v.Version, SourceSHA256: SourceHash(v.Source), RequesterEmail: actor.Email,
-		RequesterPersona: actor.Persona, Reason: reason,
+		RequesterPersona: actor.Persona, Reason: reason, ByAgent: actor.Agent,
 	}
 	if r.Changes, err = s.changesSince(ctx, sc.ID, in.Purpose, v); err != nil {
 		return nil, err
@@ -167,7 +171,7 @@ func requesterReason(actor Actor, reason string) (string, error) {
 	}
 	out, err := limitReason(reason)
 	if err != nil {
-		return "", refused("reason: at most %d bytes", MaxReason)
+		return "", refused("reason: %s", err.Error())
 	}
 	return out, nil
 }
@@ -175,6 +179,7 @@ func requesterReason(actor Actor, reason string) (string, error) {
 // file stores r and tells the approvers, answering the request already
 // waiting through pending when one is.
 func (s *Service) file(ctx context.Context, actor Actor, r *Request, pending func() (*Request, error)) (*Request, error) {
+	r.ByAgent = actor.Agent
 	if err := s.Store.Insert(ctx, r); err != nil {
 		if errors.Is(err, ErrPending) {
 			return pending()
@@ -251,7 +256,16 @@ func (s *Service) List(ctx context.Context, actor Actor, f Filter) ([]Request, e
 	if err != nil {
 		return nil, err
 	}
-	return s.Store.List(ctx, f)
+	return s.shown(ctx, actor, f)
+}
+
+// shown is the requests f finds, as actor is shown them.
+func (s *Service) shown(ctx context.Context, actor Actor, f Filter) ([]Request, error) {
+	list, err := s.Store.List(ctx, f)
+	for i := range list {
+		list[i].hideOthers(actor)
+	}
+	return list, err
 }
 
 // Page is one page of the requests actor may read and how many f finds in all.
@@ -262,25 +276,8 @@ func (s *Service) Page(ctx context.Context, actor Actor, f Filter) (list []Reque
 	if total, err = s.Store.Count(ctx, f); err != nil {
 		return nil, 0, err
 	}
-	list, err = s.Store.List(ctx, f)
+	list, err = s.shown(ctx, actor, f)
 	return list, total, err
-}
-
-// Every is every request actor may read that f finds, read a page at a time.
-func (s *Service) Every(ctx context.Context, actor Actor, f Filter) ([]Request, error) {
-	f.Limit, f.Offset = MaxLimit, 0
-	out := []Request{}
-	for {
-		list, err := s.List(ctx, actor, f)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, list...)
-		if len(list) < MaxLimit {
-			return out, nil
-		}
-		f.Offset += MaxLimit
-	}
 }
 
 // readableBy is f narrowed to the requests actor may read.
@@ -303,6 +300,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, id string) (*Request, er
 	if !mayRead(actor, r) {
 		return nil, ErrNotFound
 	}
+	r.hideOthers(actor)
 	return r, nil
 }
 
@@ -320,11 +318,14 @@ func (s *Service) Decide(ctx context.Context, actor Actor, id, decision, comment
 func (s *Service) DecideAllowance(ctx context.Context, actor Actor, id string, r Ruling) (*Request, error) {
 	comment, err := limitReason(r.Comment)
 	if err != nil {
-		return nil, refused("comment: at most %d bytes", MaxReason)
+		return nil, refused("comment: %s", err.Error())
 	}
 	cur, err := s.Store.Get(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if !mayRead(actor, cur) {
+		return nil, ErrNotFound
 	}
 	if cur.holdsRuns() {
 		return s.decideWaited(ctx, actor, cur, r.Decision, comment)
@@ -340,9 +341,6 @@ func (s *Service) DecideAllowance(ctx context.Context, actor Actor, id string, r
 			"give the person the request and the dev address to look at.")
 	}
 	if cur.SubjectKind == SubjectCall {
-		if !mayRead(actor, cur) {
-			return nil, ErrNotFound
-		}
 		return s.decideCall(ctx, actor, cur, Ruling{Decision: status, Comment: comment, Allowance: r.Allowance})
 	}
 	return s.decideVersion(ctx, actor, cur, status, comment)
@@ -468,12 +466,14 @@ func (s *Service) Approved(ctx context.Context, scriptID, purpose string) int {
 // RecordSelfApproval records an administrator's approval of a version they
 // serve publicly without a request: an administrator binding a form public
 // approves the version served, and the record says it was self-approved.
-// A version already approved records nothing.
+// A version already approved records nothing. One older than the version
+// approved last is recorded: the release of an application serves it, and the
+// approval of a newer one is not of its code (#3584).
 func (s *Service) RecordSelfApproval(ctx context.Context, actor Actor, sc *script.Script, version int) error {
 	if !actor.Admin {
 		return ErrNotAllowed
 	}
-	if s.Approved(ctx, sc.ID, PurposeFormPublic) >= version {
+	if s.approvedItself(ctx, sc.ID, version) {
 		return nil
 	}
 	id, err := s.selfRequest(ctx, actor, sc, version)
@@ -482,6 +482,16 @@ func (s *Service) RecordSelfApproval(ctx context.Context, actor Actor, sc *scrip
 	}
 	_, err = s.Store.Decide(ctx, id, Decision{Status: StatusApproved, By: actor.Email, SelfApproved: true, At: s.now()})
 	return err
+}
+
+// approvedItself reports whether version of a form is approved, and not only a
+// newer one.
+func (s *Service) approvedItself(ctx context.Context, scriptID string, version int) bool {
+	if last := s.Approved(ctx, scriptID, PurposeFormPublic); last <= version {
+		return last == version
+	}
+	earlier, err := s.Store.List(ctx, Filter{Status: StatusApproved, Purpose: PurposeFormPublic, ScriptID: scriptID})
+	return err == nil && slices.ContainsFunc(earlier, func(r Request) bool { return r.Version == version })
 }
 
 // selfRequest files the request an administrator's binding decides, or names

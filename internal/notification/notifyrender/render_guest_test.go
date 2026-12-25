@@ -14,18 +14,36 @@ func TestRenderGuestLink(t *testing.T) {
 	require.NoError(t, err)
 
 	link := "https://platform.example.com/portal/view/tok1/guest?otk=abc123"
-	email, err := r.RenderGuestLink("bob@example.com", link)
+	stop := "https://platform.example.com/portal/notifications/unsubscribe?tok=x"
+	email, err := r.RenderGuestLink(GuestLink{
+		To: "bob@example.com", URL: link, StopURL: stop, Item: "Store traffic", Kind: "asset",
+		SharedBy: "Lena Fischer", SharedByEmail: "lena@example.com", Until: time.Date(2026, 12, 22, 16, 25, 0, 0, time.UTC), Again: true,
+	})
 	require.NoError(t, err)
 
 	assert.Equal(t, "bob@example.com", email.To)
-	assert.Equal(t, "ACME Data: your one-time view link", email.Subject)
-	for _, body := range []string{email.HTML, email.Text} {
-		assert.Contains(t, body, link)
-		assert.Contains(t, body, "expires in 15 minutes")
+	assert.Equal(t, "Lena Fischer via ACME Data", email.SenderName(""))
+	assert.Equal(t, "Your link to “Store traffic”", email.Subject)
+	for _, body := range []string{email.Text, htmlWords(email.HTML)} {
+		for _, want := range []string{
+			"Lena Fischer (lena@example.com) shared this asset with you. This link opens it.", "It works once, until 4:25 PM, UTC.",
+			"You asked for more than one link. Each one works, once.", "Too late, or used already? Press it anyway",
+			"If it was not you, do nothing.", "Stop other emails from here, or turn them on again",
+		} {
+			assert.Contains(t, body, want)
+		}
 	}
-	assert.Contains(t, email.HTML, "Open the shared item", "the guest link button carries its own label")
-	assert.NotContains(t, email.HTML, "Unsubscribe", "a transactional send carries no unsubscribe footer")
+	for _, body := range []string{email.Text, email.HTML} {
+		assert.Contains(t, body, link)
+		assert.Contains(t, body, stop)
+	}
 	assert.Empty(t, email.UnsubURL, "a transactional send must not trigger List-Unsubscribe headers")
+
+	email, err = r.RenderGuestLink(GuestLink{To: "bob@example.com", URL: link})
+	require.NoError(t, err)
+	assert.Equal(t, "ACME Data", email.SenderName(""))
+	assert.Contains(t, email.Text, "Someone shared this item with you.")
+	assert.NotContains(t, email.Text, "Stop other emails")
 }
 
 func TestRenderIncludesUnsubscribeFooter(t *testing.T) {
@@ -73,13 +91,16 @@ func TestRenderUnsubscribeNamesOneCategory(t *testing.T) {
 	}{
 		{"one category", []notification.Notification{row(notification.CategoryComment, notification.KindComment), row(notification.CategoryComment, notification.KindComment)}, "comment"},
 		{"several", []notification.Notification{row(notification.CategoryComment, notification.KindComment), row(notification.CategoryShare, notification.KindAsset)}, ""},
-		{"account", []notification.Notification{row(notification.CategoryAccount, notification.KindAddressAdded)}, ""},
 	}
 	for _, tc := range cases {
 		e, err := r.Render(tc.rows)
 		require.NoError(t, err, tc.name)
 		assert.Equal(t, "https://p.example.com/u?c="+tc.want, e.UnsubURL, tc.name)
 	}
+	e, err := r.Render([]notification.Notification{row(notification.CategoryAccount, notification.KindAddressAdded)})
+	require.NoError(t, err)
+	assert.Empty(t, e.UnsubURL, "an email about how someone signs in is always sent")
+	assert.Contains(t, e.Text, "Emails about how you sign in are always sent.")
 }
 
 func TestRenderOmitsUnsubscribeFooterWithoutBuilder(t *testing.T) {
@@ -92,7 +113,7 @@ func TestRenderOmitsUnsubscribeFooterWithoutBuilder(t *testing.T) {
 		Payload:   notification.Payload{Kind: notification.KindAsset, ItemTitle: "Report", Actor: "alice@example.com"},
 	}})
 	require.NoError(t, err)
-	assert.NotContains(t, email.HTML, "unsubscribe")
-	assert.NotContains(t, email.Text, "Unsubscribe")
+	assert.NotContains(t, email.HTML, "stop these emails")
+	assert.NotContains(t, email.Text, "Stop these emails")
 	assert.Empty(t, email.UnsubURL)
 }

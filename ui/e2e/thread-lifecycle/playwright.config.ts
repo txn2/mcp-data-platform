@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // The browser half of #2908's acceptance criteria, against the dev stack: an
 // owner asks a thread's author to validate and the author answers from
-// Waiting on you, an asset's sign-off shows where its threads are listed, a
+// the Inbox, an asset's sign-off shows where its threads are listed, a
 // knowledge page's thread is in Recent, and a person on the General feedback
 // list resolves a General thread. The Go criteria check what each one did.
 export default defineConfig({

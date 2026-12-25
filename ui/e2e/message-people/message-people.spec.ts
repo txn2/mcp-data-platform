@@ -22,37 +22,41 @@ test.beforeEach(({ page }) => signIn(page));
 
 test("the run page lists who it was sent to", async ({ page }) => {
   await page.goto(env("MSG_RUN_PATH"));
-  const message = page.getByTestId("run-message");
-  await expect(message).toContainText("Sent to 2 people");
-  const row = message.getByRole("row").filter({ hasText: env("MSG_READER") });
-  await expect(row).toContainText("In Inbox");
-  await expect(row).toContainText("Already had access");
-  await message.getByRole("button", { name: env("MSG_TITLE") }).click();
+  await expect(page.getByRole("heading", { name: "Messages" })).toBeVisible();
+  await expect(page.getByText("To 2 people, all in their Inbox")).toBeVisible();
+  // By name, as every list of the portal names a person (#3584).
+  const reader = page.getByRole("listitem").filter({ hasText: env("MSG_READER") });
+  await expect(reader).toBeVisible();
+  // Nobody had to be given access: both could open the report before.
+  await expect(reader).not.toContainText("This run gave them access to the file");
+  await page.getByRole("link", { name: env("MSG_TITLE") }).first().click();
   await expect(page).toHaveURL(new RegExp(`/portal/assets/${env("MSG_ASSET")}`));
 });
 
 test("the Inbox shows who sent it, and opens the report", async ({ page }) => {
   await page.goto("/portal/feedback#notifications");
-  const item = page.getByRole("listitem").filter({ hasText: `sent you ${env("MSG_TITLE")}` }).first();
+  const item = page.getByRole("listitem").filter({ hasText: `sent you “${env("MSG_TITLE")}` }).first();
   await expect(item).toContainText(`from the automation ${env("MSG_SCRIPT")}`);
   await expect(item).toContainText("Message");
-  await item.getByText("Open report").click();
+  await item.getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/portal/assets/${env("MSG_ASSET")}`));
 });
 
 test("Settings offers the choice for messages", async ({ page }) => {
   await page.goto("/portal/settings");
   await expect(page.getByText("Messages", { exact: true })).toBeVisible();
-  await expect(page.getByText("Someone, or their automation, sends you a message or a report.")).toBeVisible();
+  await expect(page.getByText("A person or an automation sends you a message or a report.")).toBeVisible();
 });
 
 test("an administrator lets a persona message people", async ({ page }) => {
-  await page.goto(`/portal/admin/personas?persona=${env("MSG_PERSONA")}`);
-  const box = page.getByRole("checkbox", { name: /^Message people/ });
-  await expect(box).not.toBeChecked();
-  await box.check();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
+  await page.goto(`/portal/admin/personas/${encodeURIComponent(env("MSG_PERSONA"))}/portal`);
+  const messages = page.getByRole("switch", { name: "Messages to people" });
+  await expect(messages).not.toBeChecked();
+  await messages.click();
+  const unsaved = page.getByRole("region", { name: "Changes that are not saved" });
+  await expect(unsaved).toContainText("Messages to people");
+  await unsaved.getByRole("button", { name: "Save" }).click();
+  await expect(unsaved).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: /^Message people/ })).toBeChecked();
+  await expect(messages).toBeChecked();
 });

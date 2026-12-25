@@ -13,7 +13,7 @@ import (
 func channelEnqueuer(t *testing.T, prefs map[string]Prefs) (*Enqueuer, *fakeQueueStore) {
 	t.Helper()
 	queue := &fakeQueueStore{}
-	e := NewEnqueuer(&fakePrefsStore{prefs: prefs}, queue, 13)
+	e := NewEnqueuer(&fakePrefsStore{prefs: prefs}, queue, DailyAt{Hour: 13})
 	e.now = func() time.Time { return time.Date(2026, 9, 20, 9, 0, 0, 0, time.UTC) }
 	t.Cleanup(e.Close)
 	return e, queue

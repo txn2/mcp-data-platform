@@ -47,7 +47,7 @@ func TestPeopleCap_ConcurrentSendersOfOnePerson_RealDB(t *testing.T) {
 	)
 	for i := range 8 {
 		wg.Go(func() {
-			e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), NewPostgresStore(db), 13)
+			e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), NewPostgresStore(db), notification.DailyAt{Hour: 13})
 			defer e.Close()
 			s := peopleMessage("Weekly", fmt.Sprintf("run_%d", i), "a@example.com", "b@example.com")
 			s.Script = fmt.Sprintf("scr_%d", i)
@@ -72,7 +72,7 @@ func TestPeopleCap_ConcurrentSendersOfOnePerson_RealDB(t *testing.T) {
 	require.Equal(t, 10, rows)
 
 	// Another person's messages are counted apart.
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), NewPostgresStore(db), 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), NewPostgresStore(db), notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	other := peopleMessage("Hi", "", "a@example.com")
 	other.Sender = "lee@example.com"
@@ -93,7 +93,7 @@ func TestPeopleMessages_KeyInboxAndRunPage_RealDB(t *testing.T) {
 		notification.CategoryMessage: notification.ModeOff,
 	}})
 	require.NoError(t, err)
-	e := notification.NewEnqueuer(prefs, store, 13)
+	e := notification.NewEnqueuer(prefs, store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 
 	s := peopleMessage("Weekly", "run_1", "dana@example.com", "off@example.com")

@@ -1,260 +1,134 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import type {
-  SessionSummary,
-  SessionTimelineEntry,
-} from "@/api/admin/types";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CallOutcomeBadge } from "@/components/cards/CallOutcomeBadge";
-import { isHeld } from "@/lib/heldCall";
-import { SessionFilters, NO_SESSION_FILTERS } from "./SessionFilters";
-import { SessionsTable } from "./SessionsTable";
-import { SessionTimeline } from "./SessionTimeline";
-import { SessionAssets, SessionInsights } from "./SessionOutputs";
-import { kindLabel, shortSessionId } from "./kind";
+import type { SessionPage as Page, SessionStep } from "@/api/portal/hooks/sessions";
+import { mockSessionPage, mockSessions, mockSteps } from "@/mocks/data/sessions";
+import { callHandlers } from "@/mocks/handlers/calls";
+import { sessionHandlers } from "@/mocks/handlers/sessions";
+import { sharedHandlers } from "@/mocks/handlers/shared";
+import { signIn } from "@/test/applicationHarness";
+import { renderAt, serve } from "@/test/serve";
+import { SessionRoutes } from "./SessionRoutes";
+import { SessionPage } from "./page/SessionPage";
 
-const AGENT_ID = "dps_9f2c1a4b8e7d6c5a4b3e2d1c0f9e8a7b";
+const ME = "sarah.chen@example.com";
+const mine = mockSessions.filter((s) => s.person === ME);
+const theirs = mockSessions.find((s) => s.person !== ME && s.kind === "agent")!;
 
-function session(overrides: Partial<SessionSummary> = {}): SessionSummary {
-  return {
-    session_id: AGENT_ID,
-    kind: "agent",
-    user_id: "analyst@example.com",
-    user_email: "analyst@example.com",
-    persona: "data-engineer",
-    started_at: "2026-08-16T10:00:00Z",
-    last_active_at: "2026-08-16T10:05:00Z",
-    call_count: 5,
-    failure_count: 1,
-    tools: ["search", "trino_query"],
-    connections: ["acme-warehouse"],
-    asset_count: 1,
-    insight_count: 2,
-    ...overrides,
-  };
+beforeEach(() => signIn(ME, true));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function open(address: string, ...first: HttpHandler[]) {
+  const sent = serve(...first, ...sessionHandlers, ...callHandlers, ...sharedHandlers);
+  renderAt(address, (at) => <SessionRoutes route={at.currentPath.split("?")[0]!} {...at} />);
+  return sent;
 }
 
-function entry(overrides: Partial<SessionTimelineEntry> = {}): SessionTimelineEntry {
-  return {
-    event_id: "evt-1",
-    timestamp: "2026-08-16T10:00:00Z",
-    tool_name: "trino_query",
-    purpose: "Sizing Q3 revenue by region for the board deck.",
-    toolkit_kind: "trino",
-    connection: "acme-warehouse",
-    success: true,
-    duration_ms: 143,
-    ...overrides,
-  };
+function openMine(id: string, search = "", ...first: HttpHandler[]) {
+  const sent = serve(...first, ...sessionHandlers, ...sharedHandlers);
+  renderAt(`/activity/sessions/${id}${search}`, (at) => <SessionPage all={false} id={id} {...at} />);
+  return sent;
 }
 
-// A person and two of the scripts they own: every one of them labelled with
-// the same address before #1523.
-const PRINCIPAL_FACET = {
-  users: ["analyst@example.com", "script:acme-revenue-pulse", "script:acme-top-stores-drop"],
-  user_labels: {
-    "analyst@example.com": "analyst@example.com",
-    "script:acme-revenue-pulse": "analyst@example.com",
-    "script:acme-top-stores-drop": "analyst@example.com",
-  },
-  tools: [],
-  toolkit_kinds: [],
-  connections: [],
-  sources: [],
-};
-
-afterEach(cleanup);
-
-describe("the sessions list", () => {
-  it("shows one row per session with its kind, counts, and output", () => {
-    render(
-      <SessionsTable sessions={[session()]} isLoading={false} onOpen={vi.fn()} />,
-    );
-
-    expect(screen.getByText(shortSessionId(AGENT_ID))).toBeTruthy();
-    expect(screen.getByText(kindLabel("agent"))).toBeTruthy();
-    expect(screen.getByText("analyst@example.com")).toBeTruthy();
-    expect(screen.getByText("data-engineer")).toBeTruthy();
-    expect(screen.getByText("1 asset, 2 insights")).toBeTruthy();
+describe("The list of sessions (#3311)", () => {
+  it("says who, what kind, how many calls and what was saved, and opens one", async () => {
+    const saved = mockSessions.find((s) => s.person === ME && s.assets > 0)!;
+    open("/admin/sessions?f.saved=yes");
+    const row = (await screen.findAllByRole("row")).find((r) => within(r).queryByRole("link", { name: saved.title }) && r.textContent?.includes("asset"))!;
+    await waitFor(() => expect(row).toHaveTextContent("Sarah Chen"));
+    expect(row).toHaveTextContent(/2 assets, \d+ insights/);
+    expect(screen.getByText(/Sessions are kept for 90 days/)).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("link", { name: saved.title }));
+    expect(await screen.findByRole("heading", { level: 1, name: saved.title })).toBeInTheDocument();
   });
 
-  it("opens the session on row click, the way every portal list opens", () => {
-    const onOpen = vi.fn();
-    render(
-      <SessionsTable sessions={[session()]} isLoading={false} onOpen={onOpen} />,
-    );
-
-    fireEvent.click(screen.getByText(shortSessionId(AGENT_ID)));
-    expect(onOpen).toHaveBeenCalledWith(AGENT_ID);
+  it("names the tool by its title where no reason was given, and finds it by that", async () => {
+    const without = mockSessions.filter((s) => s.title_from === "tool" || s.title_from === "tried");
+    expect(without.length).toBeGreaterThan(0);
+    for (const s of without) {
+      const [first] = mockSteps(s.id);
+      expect(s.title).toBe(s.title_from === "tried" ? `Tried the tool “${first!.tool_title}”` : `Began with “${first!.tool_title}”, no purpose given`);
+      expect(s.title).not.toContain(first!.tool.replace(/_/g, " "));
+    }
+    open(`/admin/sessions?${new URLSearchParams({ q: without[0]!.title })}`);
+    expect((await screen.findAllByRole("link", { name: without[0]!.title })).length).toBeGreaterThan(0);
   });
 
-  it("reads as empty rather than broken when nothing matches", () => {
-    render(<SessionsTable sessions={[]} isLoading={false} onOpen={vi.fn()} />);
-    expect(screen.getByText("No sessions found")).toBeTruthy();
-  });
-
-  it("says a session that produced nothing produced nothing", () => {
-    render(
-      <SessionsTable
-        sessions={[session({ asset_count: 0, insight_count: 0, failure_count: 0 })]}
-        isLoading={false}
-        onOpen={vi.fn()}
-      />,
-    );
-    // The produced cell and the failure cell both fall back to a dash.
-    expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(2);
+  it("asks the server for the sessions that failed", async () => {
+    const sent = open("/admin/sessions");
+    fireEvent.click(await screen.findByRole("button", { name: "More filters" }));
+    fireEvent.click(within(await screen.findByRole("group", { name: "With failures" })).getByRole("checkbox"));
+    await waitFor(() => expect(sent.some((s) => s.path.includes("f.failed=yes"))).toBe(true));
   });
 });
 
-describe("who a session belongs to", () => {
-  it("marks a script run rather than reading as its owner", () => {
-    render(
-      <SessionsTable
-        sessions={[session({ kind: "script", user_id: "script:acme-revenue-pulse" })]}
-        isLoading={false}
-        onOpen={vi.fn()}
-      />,
+describe("One session (#3312)", () => {
+  it("lists what was done in order, and what was saved", async () => {
+    const session = mine.find((s) => s.assets > 0)!;
+    const page = mockSessionPage(session);
+    openMine(session.id);
+    expect(await screen.findByRole("heading", { level: 1, name: session.title })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: page.saved_assets[0]!.name })).toHaveAttribute("href", expect.stringContaining(`/assets/${page.saved_assets[0]!.id}`));
+    expect((await screen.findAllByText(/, acme-warehouse$/)).length).toBeGreaterThan(0);
+  });
+
+  it("shows a failed step with its reason, and goes on to the next one", async () => {
+    const session = mine.find((s) => s.failed > 1)!;
+    const [first] = mockSteps(session.id).filter((s) => s.failed);
+    openMine(session.id, "?f.failed=yes");
+    const [link] = await screen.findAllByRole("link", { name: first!.purpose ?? [first!.tool_title, first!.connection].filter(Boolean).join(", ") });
+    fireEvent.click(link!);
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("Why it failed")).toBeInTheDocument();
+    expect(drawer).toHaveTextContent(first!.error!.split("\n")[0]!);
+    // Running it again is for an administrator.
+    expect(within(drawer).queryByRole("link", { name: /Run again/ })).toBeNull();
+    fireEvent.click(within(drawer).getByRole("button", { name: /Next/ }));
+    await waitFor(() => expect(within(drawer).getByText(/2 of/)).toBeInTheDocument());
+  });
+
+  it("tells an administrator who a guest is, every persona held, and the address signed in through (#2290, #2882)", async () => {
+    const [step] = mockSteps(theirs.id);
+    const event = { id: step!.event_id, timestamp: step!.at, user_id: "u", user_email: "u@example.com", signed_in_email: "dr@example.com", persona: "client-a", personas: ["client-a", "support"], allowed_by: "support", tool_name: "fetch", toolkit_kind: "search", success: true, duration_ms: 1, response_chars: 1, request_chars: 1, parameters: {} };
+    open(
+      `/admin/sessions/${theirs.id}?open=${step!.event_id}`,
+      http.get("/api/v1/admin/audit/events/:id", () => HttpResponse.json(event)),
+      http.get("/api/v1/admin/personas", () => HttpResponse.json({ personas: [{ name: "client-a", external: true }], total: 1 })),
+      http.get("/api/v1/admin/tools/schemas", () => HttpResponse.json({ schemas: { fetch: { title: "Fetch" } } })),
     );
-
-    expect(screen.getByText("script", { selector: "[data-slot='badge']" })).toBeTruthy();
-    expect(screen.getByText("acme-revenue-pulse - analyst@example.com")).toBeTruthy();
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("External")).toBeInTheDocument();
+    expect(within(drawer).getByText("Signed in as dr@example.com")).toBeInTheDocument();
+    expect(await within(drawer).findByRole("link", { name: /Run again/ })).toHaveAttribute("href", expect.stringContaining("/admin/tools/"));
+    fireEvent.click(within(drawer).getByRole("button", { name: /technical details/i }));
+    expect(within(drawer).getByText("client-a, support")).toBeInTheDocument();
+    expect(within(drawer).getByText("Allowed by support")).toBeInTheDocument();
   });
 
-  it("gives the person and each script they own a distinguishable option", () => {
-    const onChange = vi.fn();
-    render(
-      <SessionFilters
-        filters={PRINCIPAL_FACET}
-        value={NO_SESSION_FILTERS}
-        onChange={onChange}
-      />,
+  it("reads a running session again by itself, and says that it goes on", async () => {
+    const page: Page = { ...mockSessionPage(mine[0]!), running: true };
+    const steps: SessionStep[] = mockSteps(mine[0]!.id).slice(0, 1);
+    openMine(
+      page.id, "",
+      http.get("/api/v1/portal/sessions/:id/page", () => HttpResponse.json(page)),
+      http.get("/api/v1/portal/sessions/:id/steps", () => HttpResponse.json({ items: steps, total: 1, all: 1, page: 1, per_page: 50, filters: {}, names: {} })),
     );
-
-    // jsdom has no PointerEvent, so the trigger's pointerdown handler never
-    // runs and the listbox is opened from the keyboard (see ui/README.md).
-    fireEvent.keyDown(screen.getByLabelText("Filter by user"), { key: "Enter" });
-    const labels = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(new Set(labels).size).toBe(labels.length);
-
-    fireEvent.click(screen.getByRole("option", { name: /acme-revenue-pulse/ }));
-    expect(onChange).toHaveBeenCalledWith({ userId: "script:acme-revenue-pulse" });
-  });
-});
-
-describe("the session timeline", () => {
-  it("shows the purpose the agent stated for each call", () => {
-    render(
-      <SessionTimeline
-        entries={[entry()]}
-        isLoading={false}
-        onSelect={vi.fn()}
-        titleMap={{}}
-      />,
-    );
-    expect(screen.getByRole("columnheader", { name: "Purpose" })).toBeTruthy();
-    expect(
-      screen.getByText("Sizing Q3 revenue by region for the board deck."),
-    ).toBeTruthy();
+    expect((await screen.findAllByText(/Running now/)).length).toBeGreaterThan(0);
   });
 
-  it("marks a failed call and opens its event on click", () => {
-    const onSelect = vi.fn();
-    render(
-      <SessionTimeline
-        entries={[entry({ success: false, purpose: "" })]}
-        isLoading={false}
-        onSelect={onSelect}
-        titleMap={{}}
-      />,
-    );
-
-    expect(screen.getByText("ERR")).toBeTruthy();
-    fireEvent.click(screen.getByText("ERR"));
-    expect(onSelect).toHaveBeenCalledWith("evt-1");
-  });
-});
-
-describe("a held call (#2438)", () => {
-  it("reads as held in a session, never as an error", () => {
-    render(<SessionTimeline entries={[entry({ success: false, held: true })]} isLoading={false} onSelect={vi.fn()} titleMap={{}} />);
-    expect(screen.getByText("HELD")).toBeInTheDocument();
-    expect(screen.queryByText("ERR")).not.toBeInTheDocument();
-  });
-  it("is one waiting for a person or one a planned run recorded", () => {
-    expect(["planned", "input_required", "tool_error", undefined].map((error_category) => isHeld({ error_category }))).toEqual([true, true, false, false]);
-    const { rerender } = render(<CallOutcomeBadge success={false} held long />);
-    expect(screen.getByText("Held, not made")).toBeInTheDocument();
-    rerender(<CallOutcomeBadge success={false} long />);
-    expect(screen.getByText("Error")).toBeInTheDocument();
-    rerender(<CallOutcomeBadge success long />);
-    expect(screen.getByText("Success")).toBeInTheDocument();
-  });
-});
-
-describe("what a session produced", () => {
-  const asset = {
-    id: "ast-1",
-    name: "Q3 revenue by region",
-    content_type: "text/csv",
-    created_at: "2026-08-16T10:04:00Z",
-  };
-
-  it("opens an asset where an admin already reads assets", () => {
-    const onNavigate = vi.fn();
-    render(
-      <SessionAssets
-        assets={[asset]}
-        onNavigate={onNavigate}
-        assetPath={(id) => `/admin/assets/${id}`}
-      />,
-    );
-
-    fireEvent.click(screen.getByText("Q3 revenue by region"));
-    expect(onNavigate).toHaveBeenCalledWith("/admin/assets/ast-1");
+  it("does not say whose a session is that is not the reader's", async () => {
+    openMine(theirs.id);
+    expect(await screen.findByText("This session is not here")).toBeInTheDocument();
+    expect(screen.queryByText(theirs.title)).toBeNull();
   });
 
-  it("states plainly that a session saved no assets", () => {
-    render(
-      <SessionAssets assets={[]} onNavigate={vi.fn()} assetPath={(id) => id} />,
-    );
-    expect(screen.getByText("This session saved no assets.")).toBeTruthy();
-    expect(screen.getByText("Assets (0)")).toBeTruthy();
-  });
-
-  it("shows a captured insight with the review status it sits at", () => {
-    render(
-      <SessionInsights
-        insights={[
-          {
-            id: "ins-1",
-            category: "correction",
-            text: "revenue.amount excludes returns.",
-            status: "pending",
-            created_at: "2026-08-16T10:05:00Z",
-          },
-        ]}
-      />,
-    );
-    expect(screen.getByText("revenue.amount excludes returns.")).toBeTruthy();
-    expect(screen.getByText("pending")).toBeTruthy();
-  });
-
-  it("states plainly that a session captured no insights", () => {
-    render(<SessionInsights insights={[]} />);
-    expect(screen.getByText("This session captured no insights.")).toBeTruthy();
-  });
-});
-
-describe("the session filter bar", () => {
-  it("opens on a bounded window, and offers the reader a wider one", () => {
-    const onChange = vi.fn();
-    render(<SessionFilters value={NO_SESSION_FILTERS} onChange={onChange} />);
-
-    const windowFacet = screen.getByLabelText("Filter by time window");
-    expect(windowFacet.textContent).toContain("Last 7 Days");
-
-    fireEvent.click(windowFacet);
-    fireEvent.click(screen.getByRole("option", { name: "All Time" }));
-    expect(onChange).toHaveBeenCalledWith({ window: "all" });
+  it("offers to try again when it did not load", async () => {
+    openMine(mine[0]!.id, "", http.get("/api/v1/portal/sessions/:id/page", () => HttpResponse.json({ detail: "away" }, { status: 503 })));
+    expect(await screen.findByText(/The session could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });

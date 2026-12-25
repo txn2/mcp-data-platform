@@ -147,8 +147,14 @@ func (s *PostgresStore) Set(ctx context.Context, ch notification.Channel) error 
 	if err != nil {
 		return fmt.Errorf("encoding notification channel config: %w", err)
 	}
-	_, err = s.db.ExecContext(ctx, saveChannel,
-		ch.Name, ch.Kind, cfg, ch.Enabled, ch.CreatedBy, configlog.Author(ctx), channelFields())
+	err = configlog.Based(ctx, s.db, configlog.KindSetting, "channel/"+ch.Name, func(on configlog.DB) error {
+		_, err := on.ExecContext(ctx, saveChannel,
+			ch.Name, ch.Kind, cfg, ch.Enabled, ch.CreatedBy, configlog.Author(ctx), channelFields())
+		if err != nil {
+			return fmt.Errorf("writing: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("writing notification channel: %w", err)
 	}
