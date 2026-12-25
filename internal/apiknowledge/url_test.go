@@ -19,7 +19,7 @@ func TestValidateURL(t *testing.T) {
 	}
 	err := ValidateURL("https://user:pw@kb.example/x")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "put a key in its query")
+	assert.Contains(t, err.Error(), "without a name and a password")
 }
 
 func TestDisplayAndMaskedURL(t *testing.T) {
@@ -29,8 +29,21 @@ func TestDisplayAndMaskedURL(t *testing.T) {
 	assert.Equal(t, "https://kb.example/vl.zip?••••••", MaskedURL("https://kb.example/vl.zip?sekret-123"),
 		"a bare name may be the key")
 	assert.Equal(t, "https://kb.example/vl.zip", MaskedURL("https://kb.example/vl.zip"))
+	assert.Equal(t, "https://erp.example/Orders.svc?WSDL", MaskedURL("https://erp.example/Orders.svc?WSDL"))
 	assert.Empty(t, DisplayURL("not a url"))
 	assert.Empty(t, MaskedURL(""))
+}
+
+func TestAShownAddressStandsForTheStoredOne(t *testing.T) {
+	const stored = "https://kb.example/vl.zip?key=sekret-123"
+	shown := MaskedURL(stored)
+	assert.Equal(t, stored, Unmasked(" "+shown+" ", stored))
+	assert.Equal(t, "https://kb.example/new.zip?key=x", Unmasked("https://kb.example/new.zip?key=x", stored))
+	assert.Equal(t, shown, Unmasked(shown, "https://other.example/vl.zip?key=sekret-123"), "not that of another address")
+	assert.Empty(t, Unmasked("", "not an address"), "none is none")
+	assert.True(t, IsMasked(shown))
+	assert.True(t, IsMasked("https://kb.example/vl.zip?key="+url.QueryEscape(mask)))
+	assert.False(t, IsMasked(stored))
 }
 
 func TestScrubEveryForm(t *testing.T) {

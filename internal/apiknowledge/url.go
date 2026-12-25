@@ -1,7 +1,6 @@
 package apiknowledge
 
 import (
-	"errors"
 	"net/url"
 	"sort"
 	"strings"
@@ -10,16 +9,22 @@ import (
 // mask stands for a query value wherever a knowledge URL is shown.
 const mask = "••••••"
 
+// AddressError is why an address is refused, a sentence for the person who
+// typed it.
+type AddressError string
+
+func (e AddressError) Error() string { return string(e) }
+
 // ValidateURL refuses a knowledge URL that is not an absolute http(s)
 // address with a host. Whether http and a private host are allowed is the
 // fetch's guard to decide, as it decides for a spec URL.
 func ValidateURL(raw string) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return errors.New("a knowledge URL is an https address of the vendor's archive")
+		return AddressError("Type a full address that starts with https://.")
 	}
 	if u.User != nil {
-		return errors.New("a knowledge URL may not carry a user name or password; put a key in its query instead")
+		return AddressError("Type the address without a name and a password. A key can stand at its end, such as ?key=….")
 	}
 	return nil
 }
@@ -36,7 +41,7 @@ func DisplayURL(raw string) string {
 
 // MaskedURL is the URL an administrator is shown: its query's names, each
 // value masked. A name with no value may be the key itself (?<token>), so it
-// is masked whole.
+// is masked whole, but for ?wsdl, which asks a SOAP service for its description.
 func MaskedURL(raw string) string {
 	base := DisplayURL(raw)
 	u, err := url.Parse(raw)
@@ -45,6 +50,10 @@ func MaskedURL(raw string) string {
 	}
 	names := make([]string, 0)
 	for name, values := range u.Query() {
+		if strings.Join(values, "") == "" && strings.EqualFold(name, "wsdl") {
+			names = append(names, name)
+			continue
+		}
 		if strings.Join(values, "") == "" {
 			names = append(names, mask)
 			continue
@@ -53,6 +62,22 @@ func MaskedURL(raw string) string {
 	}
 	sort.Strings(names)
 	return base + "?" + strings.Join(names, "&")
+}
+
+// Unmasked is the address meant by one a page sends back: the stored one when
+// it is as MaskedURL shows that, so its key stays, and otherwise the one sent.
+func Unmasked(sent, stored string) string {
+	sent = strings.TrimSpace(sent)
+	if sent != "" && sent == MaskedURL(stored) {
+		return stored
+	}
+	return sent
+}
+
+// IsMasked reports whether an address still has a mask in the place of a
+// value, so that nothing can be read from it.
+func IsMasked(address string) bool {
+	return strings.Contains(address, mask) || strings.Contains(address, url.QueryEscape(mask))
 }
 
 // minScrubbed is the shortest secret Scrub replaces: a shorter one would

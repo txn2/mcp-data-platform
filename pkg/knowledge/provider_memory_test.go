@@ -152,8 +152,8 @@ func TestMemoryProvider_EntityLookupScopedToCaller(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// Scope key forwarded.
-	if len(store.gotEntity) != 1 || store.gotEntity[0].createdBy != "a@example.com" || store.gotEntity[0].persona != "analyst" {
+	// By the address alone: what somebody kept with another persona is theirs.
+	if len(store.gotEntity) != 1 || store.gotEntity[0].createdBy != "a@example.com" || store.gotEntity[0].persona != "" {
 		t.Fatalf("entity lookup not scoped to caller: %+v", store.gotEntity)
 	}
 	// Knowledge-dimension row excluded (owned by insights provider).

@@ -398,7 +398,7 @@ func TestFanOut_RunsProvidersConcurrentlyInRegistrationOrder(t *testing.T) {
 
 	done := make(chan []sourceResult, 1)
 	go func() {
-		pp, _, _ := r.fanOut(context.Background(), Query{Intent: "x"}, candidateLimitPerSource)
+		pp := r.fanOut(context.Background(), Query{Intent: "x"}, candidateLimitPerSource).results
 		done <- pp
 	}()
 
@@ -431,13 +431,17 @@ func TestFanOut_RecoversProviderPanicWithoutBlankingSearch(t *testing.T) {
 	bad := panicProvider{name: "bad"}
 	r := NewRouter(nil, nil, bad, good)
 
-	pp, attempted, errs := r.fanOut(context.Background(), Query{Intent: "x"}, candidateLimitPerSource)
+	got := r.fanOut(context.Background(), Query{Intent: "x"}, candidateLimitPerSource)
+	pp, attempted, failed, errs := got.results, got.attempted, got.failed, got.errs
 	if attempted != 2 {
 		t.Errorf("attempted = %d, want 2", attempted)
 	}
 	// The panic is recovered into a collected error, not a process crash.
 	if len(errs) != 1 {
 		t.Fatalf("errs = %d, want 1 (panic collected as an error)", len(errs))
+	}
+	if len(failed) != 1 || failed[0] != "bad" {
+		t.Errorf("failed = %v, want the source that did not answer named", failed)
 	}
 	// The healthy provider's hits still surface: one panicking provider blanks neither
 	// the search nor the server.

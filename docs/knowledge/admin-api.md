@@ -84,9 +84,9 @@ curl -s "https://mcp.example.com/api/v1/admin/knowledge/insights?status=pending&
 
 ### Get Insight
 
-![An insight's detail drawer in the portal](../images/screenshots/light/admin-knowledge-insight-detail-light.webp#only-light)![An insight's detail drawer in the portal](../images/screenshots/dark/admin-knowledge-insight-detail-dark.webp#only-dark)
+![An insight's page in the portal](../images/screenshots/light/admin-knowledge-insight-detail-light.webp#only-light)![An insight's page in the portal](../images/screenshots/dark/admin-knowledge-insight-detail-dark.webp#only-dark)
 
-The portal's review drawer shows the same insight; the fields below are what
+The portal's page of an insight shows the same insight; the fields below are what
 this endpoint returns for it.
 
 ```
@@ -219,6 +219,7 @@ Approve or reject an insight.
 |-------|------|----------|-------------|
 | `status` | string | Yes | Target status: `approved` or `rejected` |
 | `review_notes` | string | No | Notes explaining the decision |
+| `version` | string | No | The `version` the insight was read with. When it changed since, the answer is `409` with `version`, `latest_version`, `changed_by` and `changed_at`, and nothing is decided |
 
 **Valid Transitions:**
 

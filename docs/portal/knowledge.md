@@ -1,27 +1,41 @@
 ---
-description: "Knowledge and memory in the portal: promoted pages, the catalog, the graph, insights, and captured memory."
+description: "Knowledge and memory in the portal: search, pages, the catalog, the graph, insights and their review, changesets, and memory."
 ---
 
 # Knowledge and Memory
 
-The Knowledge page is the single home for the **Memory to Insight to Knowledge** lifecycle. A short header teaches the model so a first-time reader can state what each stage is and how one becomes the next:
+Everything the platform learns is a **memory**. A memory that others would benefit from becomes an **insight**, a proposal that waits for a review. Whoever holds the `apply_knowledge` tool reviews insights, and an approved one is written into **knowledge**: business and domain facts into pages, technical facts into the data catalog.
 
-> Everything the platform learns is a **Memory**. Most memories are personal or operational and stay yours. When a memory asserts something true about the business or the data that others would benefit from, it becomes an **Insight**, a proposal awaiting review. Whoever holds the `apply_knowledge` capability reviews insights and promotes the good ones into **Knowledge**: shared, trusted, and canonical. Business and domain facts become knowledge pages; technical and entity facts go to the catalog.
+**Knowledge** has one row of tabs, each with an address of its own:
 
-The page has three tabs. Review and promote affordances appear only when your persona grants the `apply_knowledge` tool (a capability check, not an admin role).
+| Tab | Address | Shown to |
+|-----|---------|----------|
+| Search all | `/portal/knowledge` | whoever may search |
+| Pages | `/portal/knowledge/pages` | whoever may read pages |
+| Catalog | `/portal/knowledge/catalog` | whoever's persona grants `fetch` |
+| Insights | `/portal/knowledge/insights` | whoever's persona keeps memories |
+| Memory | `/portal/knowledge/memory` | whoever's persona keeps memories |
+| Changesets | `/portal/knowledge/changes` | holders of `apply_knowledge` |
 
-Knowledge pages are facts to be searched and synthesized into new answers. A file you wrote and want reproduced verbatim belongs in [Resources](resources.md) instead, where its bytes and formatting survive; the knowledge pages empty state says so.
+Addresses of earlier releases (`/portal/knowledge#review`, `/portal/knowledge/catalog#tags`, `/portal/my-knowledge`) open the same thing at its new address.
 
-## Knowledge (default)
+Knowledge pages are facts to be searched and combined into new answers. A file you wrote and want reproduced verbatim belongs in [Resources](resources.md), where its bytes and formatting survive.
 
-- **Unified search** - One query fans across every source you can access (the catalog and its glossary, tags and domains, canonical knowledge pages, your memory, captured insights, saved assets, uploaded resources, prompts, managed scripts, API endpoints, and connections) and returns results grouped by source with a coverage summary. It is the same federation behind the `search` tool, exposed over `GET /api/v1/portal/search`. It ranks semantically when an embedding provider is configured and degrades to lexical search otherwise
-- **Attributes** - The filter beside the search box finds work by what it holds, such as every item with one billing code, with words or without any. Those results come under **Attributes**, each saying which value matched and whether it is on the item or through its project (#3156). See [Attributes](attributes.md#in-search)
-- **Browse** - With the search box empty, the tab browses the canonical knowledge pages. Personas with `apply_knowledge` can create, edit, and remove pages
-- **Changesets** (`apply_knowledge` holders) - The record of insights promoted into knowledge: the catalog and knowledge-page changes applied when your agent runs `apply_knowledge`, with rollback to undo a changeset's writes. An apply that wrote several places is one entry: its row names the first and how many more, it opens each place's previous and new value, and rolling it back restores all of them or none. They live here, with the promoted knowledge, rather than with the unpromoted insights in the review pipeline
+## Search all
 
-One query returns results grouped by source (catalog, knowledge pages, insights, memory, assets, prompts) with a per-source coverage summary and source filter chips. The coverage line reads "3 of 14 shown"; a source with more matches than the search ranked reads "3 of 25+ shown", because the count is a floor rather than a total and a bare 25 would say the list on screen is the whole of it.
+One search covers every source you can open: the catalog with its glossary, tags and domains, knowledge pages, your memories, insights, assets, resources, prompts, scripts, API endpoints and connections. It is the federation behind the `search` tool, served at `GET /api/v1/portal/search`. It ranks by meaning when an embedding provider is configured; otherwise it compares words, and the page says so.
 
-![Unified search](../images/screenshots/light/user-knowledge-knowledge-light.webp#only-light)![Unified search](../images/screenshots/dark/user-knowledge-knowledge-dark.webp#only-dark)
+Results stand under their kind, and one kind can be shown alone. The page says how much is hidden from you and which sources did not answer, so that an empty result is not mistaken for "nobody wrote about it". The filter for [attributes](attributes.md#in-search) finds work by what it holds, with words or without any.
+
+![Search in Knowledge](../images/screenshots/light/user-knowledge-knowledge-light.webp#only-light)![Search in Knowledge](../images/screenshots/dark/user-knowledge-knowledge-dark.webp#only-dark)
+
+## Pages
+
+The list shows every page you can read, with where it comes from, its tags, its open feedback and who changed it last. It is searched, filtered and sorted, and a page opens at `/portal/knowledge/pages/<id>`; the page's slug works there as well.
+
+A page says where its text comes from, who changed it and when, and who confirmed since that it is still right. A page that nobody changed or confirmed for a long time says so, and whoever may write can confirm it with one button. Beside the text stand its tags, its projects, its attributes, what it refers to, the pages that mention it and the insights it was written from.
+
+With `apply_knowledge` you write and change pages. A new page warns while you type its title when there is one of nearly the same name. When a page says nearly the same, creating it is refused first: the other pages are named with who changed them, your text can be added to one that you may change, or yours is created all the same. Saving a page that somebody else saved meanwhile is refused, with both texts kept. Text that was typed and not saved is offered again. **Versions** shows what each version changed and goes back to an older one. Deleting asks first, and a deleted page stays in **Trash** until it is restored.
 
 ### Built-in pages
 
@@ -29,88 +43,72 @@ The platform ships a set of its own knowledge pages — the rationale behind the
 
 The pages cite one another, and **What the platform documents about itself** (`platform-index`) lists every one with a one-line summary, generated from the shipped set so it cannot leave one out. Each page ends with the pages a reader goes to next. A citation by slug is stored as a reference to that page's id on the deployment, so the portal links it and shows it as an edge in the graph and in the cited page's backlinks, in both directions; the references are derived on every start, after every page is written, so a deployment upgraded from a release that dropped them gains them with no page changed. The same holds for a deployment's own page citing a built-in one by slug.
 
-Each carries a **Built-in** badge and is read-only where people edit: the portal offers no Edit, and the update paths refuse a change that the next start would overwrite anyway. A deployment that wants its own version of a topic hides the built-in page (**Hide**, the same action Remove is on an ordinary page) and writes its own — the startup reconcile respects the hide instead of resurrecting the page, and a deployment page holding the topic's slug is left alone. Hiding is not a one-way door: **Restore built-in** on the Knowledge list (apply_knowledge access, also `POST /api/v1/portal/knowledge-pages/restore-builtin`) brings hidden built-in pages back, refreshed to the running release; a hidden page whose topic a deployment page has since taken stays hidden, since that page owns the slug. An edited page reaches a deployment on its next start with nothing to restore, and an unchanged release writes no page, so a page's version history records exactly the releases that changed it, and a page a release stops shipping is retired everywhere — which, unlike a hide, does not survive the page being shipped again later.
+Each says that it comes with the platform and is read-only where people edit: the portal offers no Edit, and the update paths refuse a change that the next start would overwrite anyway. A deployment that wants its own version of a topic hides the built-in page (**Hide**, the same action Remove is on an ordinary page) and writes its own — the startup reconcile respects the hide instead of resurrecting the page, and a deployment page holding the topic's slug is left alone. Hiding is not a one-way door: the pages list offers whoever holds `apply_knowledge` to bring them back (also `POST /api/v1/portal/knowledge-pages/restore-builtin`) brings hidden built-in pages back, refreshed to the running release; a hidden page whose topic a deployment page has since taken stays hidden, since that page owns the slug. An edited page reaches a deployment on its next start with nothing to restore, and an unchanged release writes no page, so a page's version history records exactly the releases that changed it, and a page a release stops shipping is retired everywhere — which, unlike a hide, does not survive the page being shipped again later.
 
-### Cards and graph
+### How it is connected
 
-The **Knowledge Pages** sub-tab offers two layouts of the same corpus, switched with the Cards/Graph toggle. Cards is the browse list. **Graph** draws the corpus as its reference network: every page is a node, so is every entity the pages reference (assets, prompts, collections, connections, managed scripts, catalog URNs, and other pages), and every edge is a stored reference, drawn as an arrow from the page to what it cites. A cited script also draws what its runs produced (#1985): an arrow from the script to each asset, collection or resource it wrote that you can open. The outputs you cannot open are not drawn or named; the inspector counts them on the script ("2 more outputs you cannot open"). Both cover the script's 50 most recent outputs, and the inspector says so when it wrote older ones too. Selecting a script lists its outputs under **Produced**, and selecting a file lists the script that wrote it under **Produced by**, apart from the pages that cite it.
+The graph at `/portal/knowledge/graph` draws what refers to what. Pages, and everything that pages refer to, are boxes with their names; an arrow leads from what refers to what is referred to. A cited script also leads to what its runs produced (#1985). What you cannot open is counted and not named.
 
-**It opens on one node, not the whole corpus.** A whole-corpus force layout is a hairball that answers nothing, so the view starts at the corpus's strongest *bridge* — the node the most shortest paths run through — and shows its neighbourhood. **Hops** widens that neighbourhood one step at a time, and **Whole corpus** drops back to the overview when you want the shape of the entire knowledgebase.
+- **Around one item** puts one item in the middle: what refers to it on the left, what it refers to on the right, one to three steps away.
+- **The way between two items** names both ends and says each step in a sentence, or that nothing connects them.
+- **Everything** draws the whole of it, all with one tag, only the pages that stand alone, or only references to something that was deleted.
 
-The structure is measured, not just drawn. The corpus is partitioned into clusters (Louvain community detection) and each node is scored for how much of the graph it bridges (betweenness centrality). Node size is that bridge score, so the entities holding otherwise separate topics together are the largest marks on screen; node shape and colour stay with the type. In the whole-corpus overview each substantial cluster is tinted as a region behind its members, and the layout pulls a cluster's members together so those regions are actually distinct. The summary line states how many clusters were found and the partition's modularity, so you can tell whether the corpus really has topic structure rather than inferring it from a picture.
+Choosing an item tells what it is, without leaving the drawing. A table that the catalog does not have is said to be missing there. Kinds can be left out, and a drawing that was cut says so.
 
-Clicking a node **inspects** it rather than navigating away. The inspector reports how many references run each way, the node's bridge score and its rank among everything that bridges anything, and its cluster; it lists both directions of references, each selectable in place so you can walk the corpus without a single page load. For anything that is not a knowledge page it also shows the reference's **URN** — the identifier the node's label is derived from, and the only string you can search or act on elsewhere. Its actions are **Focus** (re-centre the view here), **Expand** (pull in this node's neighbours), **Path from** (then click any other node to trace the shortest chain of references between them, highlighted on the canvas and listed hop by hop), and **Open**, which is the only thing that leaves the graph. A connection has no per-instance portal page, and a reference whose target has been removed has nothing left to open, so neither offers Open.
+![What is connected with one page](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![What is connected with one page](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
 
-Selecting a **catalog** node looks the entity up in the platform catalog and shows what is actually there — its description, domain, owners, and tags. When the catalog does not have it, the inspector says so: a knowledge page citing a dataset that is not in your catalog is a real gap, not an ordinary node, and the graph states it rather than drawing it as if it resolved. **Open** deep-links the entity in the Knowledge > Catalog tab (`/knowledge/catalog?ref=...`), which is also what a catalog reference chip links to anywhere else in the portal.
-
-Hovering a node lights its immediate neighbourhood and dims the rest; dragging pulls a cluster apart and it stays where you drop it (**Reset layout** releases every pin). Scroll to zoom and drag the canvas to pan. The **Show** chips filter by node type — knowledge pages are always shown, since they are the corpus the view is of — the tag facet narrows which pages are in the graph at all, and the search box focuses matching nodes rather than removing the rest. Switching between Cards and Graph preserves both the search text and the tag filter.
-
-Entities you cannot access are absent from the graph entirely — neither node nor edge — which is the same visibility rule the per-page reference list applies; a script's outputs follow the same rule, counted rather than named. A very large corpus is capped, and the cap is always stated in a notice above the canvas rather than applied silently.
-
-![Knowledge graph](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![Knowledge graph](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
-
-The whole-corpus overview, with the detected clusters drawn as regions:
-
-![Knowledge graph, whole corpus](../images/screenshots/light/user-knowledge-graph-corpus-light.webp#only-light)![Knowledge graph, whole corpus](../images/screenshots/dark/user-knowledge-graph-corpus-dark.webp#only-dark)
+![Everything that is connected](../images/screenshots/light/user-knowledge-graph-corpus-light.webp#only-light)![Everything that is connected](../images/screenshots/dark/user-knowledge-graph-corpus-dark.webp#only-dark)
 
 ### What a page links to
 
-A knowledge page's **Manual references** panel is where an editor states what the page is about. It searches the portal's own entities — assets, collections, pages, prompts — and, for a reader who may read the catalog, its definitions: **glossary terms**, **tags**, and **domains**. Every type is searched by display name, so attaching the term *Net Revenue* never means typing the id the catalog gave it. A reader who may not read the catalog is offered only the four portal types, rather than three that could never return a match.
+**It refers to** lists the assets, collections, pages, prompts, tables, terms, tags and domains a page is about, found in its text or added by hand. Whoever may write adds and removes them; the catalog's kinds are offered only to a reader of the catalog. Everything is found by its name.
 
-An attached reference renders as a named chip in the **Related** panel and links to where that entity is managed: a glossary term to the Glossary tab, a tag to Tags, a domain to Domains, a table to Tables. The names are resolved from the catalog itself, because the key inside a definition's reference is an id, not a name, so a chip built from the reference alone would read as `8f3c1a94` where the page meant *Net Revenue*. When the catalog cannot be read, the chip falls back to that key rather than failing the page.
+A page can also cite a **managed script** (`mcp:script:<id>`). A script's definition is readable by everyone signed in (#2027), so every reader sees the citation. Scripts are cited through `apply_knowledge` (`page.references`, or the reference written in the body).
 
-A page can also cite a **managed script** (`mcp:script:<id>`), which is how a page that says which script keeps a dataset current names the script rather than describing it in prose. A script's definition is readable by everyone signed in (#2027), so every reader sees the citation in **Related** and as a chip in the body, linking to the script's page. Deleting the script removes the citation. Scripts are cited through `apply_knowledge` (`page.references`, or the reference written in the body); the Manual references picker does not search scripts.
-
-The link runs both ways: each dataset and definition page lists the knowledge pages that reference its entity, so a steward reading a term sees what has been written about it. References you cannot access are omitted from both directions.
+The link runs both ways: a table, a term, a tag or a domain lists the pages that refer to it. References you cannot open are left out in both directions.
 
 ## Catalog
 
-The **Catalog** sub-tab is the platform's own [data catalog](../server/catalog.md) inside the portal, and the second of the two knowledge sinks. It is shown to a reader whose persona grants `fetch`, the tool that reads the catalog over MCP; editing takes `apply_knowledge`, the tool that curates it. An administrator reaches everything.
+The **Catalog** tab is the platform's own [data catalog](../server/catalog.md). Reading takes `fetch` on your persona and changing takes `apply_knowledge`; an administrator reaches everything. Its lists are **Tables** (`/portal/knowledge/catalog`), **Glossary** (`/glossary`), **Tags** (`/tags`), **Domains** (`/domains`) and **Data products** (`/data-products`). One table or definition is addressed by its reference, `/portal/knowledge/catalog?ref=...`, which is what a reference to the catalog opens from anywhere in the portal.
 
 ![Catalog](../images/screenshots/light/user-knowledge-catalog-light.webp#only-light)![Catalog](../images/screenshots/dark/user-knowledge-catalog-dark.webp#only-dark)
 
-Catalog holds its own inner tabs: **Tables**, **Glossary**, **Tags**, **Domains**, and **Data products** — the described things first, the vocabularies that describe them second. The section is URL-addressable at `/knowledge/catalog`, and the inner tab is carried in the hash (`/knowledge/catalog#tags`), so a refresh and browser back/forward land where you were. A single entity stays addressable at `/knowledge/catalog?ref=...`, which is what a catalog reference links to from anywhere in the portal; the link names the tab that manages that kind of entity (`?ref=mcp%3Aglossary_term%3A...#glossary`). Each tab claims only its own kinds, so a stale or hand-edited link opens the list rather than a read that could not succeed. Going back from a deep-linked entity drops the `?ref=` so a refresh does not reopen what you just left, and switching tab drops it too.
-
 ### Tables
 
-The **Tables** tab searches the datasets of every connection your persona reaches, by text in the name, path or description, and filters to one connection. Opening one shows its description, tags, glossary terms, owners, domain and properties; its columns, each opened with **Edit** to change its own description, tags and glossary terms; its context documents (markdown notes with a title and a category, added, edited and removed in place); its lineage, each upstream and downstream dataset a link that opens it; the schema document an API or GraphQL operation was read from; the knowledge pages that cite it; and its history. With `apply_knowledge`, each facet is editable; otherwise the view is read-only with no edit controls. Tags, glossary terms and domains are chosen through name-search pickers: type `Reven` and select **Revenue**, and the reference is resolved for you; a tag may also be a new name. Descriptions and notes are markdown, edited in the split source/preview editor used for knowledge pages and prompts. Owners are whatever identifies them to your organization, an email address most often.
+The list covers the tables and operations of every connection your persona reaches. It says of each what it holds, where it is, how many of its columns are described, and which have no description. A search looks in the names and descriptions of the columns too, and names the columns it found.
 
-The **History** panel lists every change written to the dataset, newest first: which aspect, who wrote it, when, what it now holds and what it replaced. **Roll back** restores the value a change replaced and is recorded as a change of its own. A column's history is on its editor.
+A table's page shows its description, tags, terms, owners, domain and further facts; its columns; its notes; what it is made from and what is made from it; the schema of an operation; the pages that refer to it; and its history. A column is described in its row, one after the other, or opened in full with its tags and terms. Every change can be undone at once, and the history puts an older value back. When somebody else changed the same text meanwhile, both are shown and you choose.
 
-The catalog scan finds tables; this tab describes them. There is no table create or delete here.
+The catalog scan finds tables; people describe them here. There is no creating or deleting of a table.
 
-### Glossary
+### Glossary, tags, domains and data products
 
-The **Glossary** tab lists the top of the glossary — the terms and nodes filed under no node, each node with a count of its entries — or every term and node matching a filter. Opening a node shows its definition and what is filed under it; opening a term shows its definition, the node it sits under, the datasets and columns that carry it (those on connections your persona does not reach are counted, not named), and the knowledge pages that cite it. With `apply_knowledge` you create a term or a node at the top or under the node you have open, edit any definition, and delete one. Definitions are markdown.
+Each list shows the names from A to Z with their meanings. A definition's page says what it means, which tables and columns use it (those on connections you do not reach are counted, not named), which pages refer to it, and its history. With `apply_knowledge` you create, describe and rename definitions, put them on tables and columns, take them off, and put one tag into another where a name was misspelt. A tag cannot be renamed to a name that tables already carry: put the two together instead. Terms can stand in groups.
 
-### Tags, Domains and Data products
-
-The **Tags**, **Domains** and **Data products** tabs list their definitions with their descriptions, filter by name, and open one to see what it means, what carries it, and its history. With `apply_knowledge` you create, describe and delete them.
-
-A definition still in use is not deleted: a node with entries under it, and a term, tag or domain a dataset or column carries, is refused with what still uses it. Delete says so before you confirm.
+A definition that is still used says so in the question before it is deleted: it is taken off every table and column that has it, and what stood in a group moves up; the question names what would then be there twice. Deleting can be undone. Where it is on tables you do not reach, an administrator has to delete it.
 
 ### Catalog endpoints
 
-These tabs are backed by the portal catalog API at `/api/v1/portal/catalog`, listed on [Platform Catalog](../server/catalog.md#portal-catalog-api). Reads take `fetch` on your persona and writes `apply_knowledge`, and a dataset, its columns and its schema document are read and written only on connections your persona reaches; both checks are enforced server-side whatever the UI shows, and every write is recorded in the audit log as an `apply_knowledge` call from the portal. A malformed value is `400`; a reference the catalog does not hold is `404`, which is how the portal says a cited dataset is not in the catalog rather than that the read failed; a delete of a definition still in use is `409`.
+These pages use the portal catalog API at `/api/v1/portal/catalog`, listed on [Platform Catalog](../server/catalog.md#portal-catalog-api). The permissions above are enforced by the server whatever the portal shows, and every write is recorded in the audit log as an `apply_knowledge` call from the portal.
 
 ## Insights
 
-The review pipeline for insights, which are the only memories that cross between users. A pending-review count is shown on Knowledge in the bar and the Insights tab so reviewers notice work without opening it.
-
-- **Your insights** - The insights captured from your sessions, with status (pending, approved, applied, rejected) and relevance search
-- **Review queue** (`apply_knowledge` holders) - Every user's captured insights. Approving and rejecting curates which insights are worth promoting; the actual promotion into durable knowledge happens when you ask your agent to run `apply_knowledge`, whose synthesize step gathers the approved insights and writes business and domain facts to knowledge pages and technical and entity facts to the catalog
+**Mine** is what you and your assistant found: what waits for a review, what was approved, and what was declined with the reason. An insight that was declined can be corrected and sent again; one that waits can be taken back. Until it is written into knowledge, only you and the reviewers can read it.
 
 ![Insights](../images/screenshots/light/user-knowledge-insights-light.webp#only-light)![Insights](../images/screenshots/dark/user-knowledge-insights-dark.webp#only-dark)
 
+With `apply_knowledge`, **To review** shows what waits, **Everyone's** shows all insights, and the number waiting stands on the tab and on Knowledge in the bar. See [Knowledge Review](admin-knowledge.md).
+
+## Changesets
+
+What approved insights changed in pages, tables and terms, with the values before and after. An apply that wrote several places is one entry. **Undo this change** takes a reason and restores all of its places or none. The list is shown to holders of `apply_knowledge`.
+
 ## Memory
 
-Memory is personal: this tab is scoped to your own records. The only memory that crosses to other users is an insight, reviewed in the Insights tab, and it crosses when it is applied: applying an insight writes it to a canonical sink and makes it findable by everyone through `search`, attributed to whoever captured it. An insight that is still pending or approved stays yours alone.
+What your assistant remembers about you and your work. Each memory says who can read it: you, you and your assistant, the reviewers while it waits as an insight, or everyone once it is written into knowledge. Administrators can always read it.
 
-- **Your memory** - The raw substrate captured from your sessions, classified by lifecycle **class** (`sink_class`): Preference, Event, Business knowledge, Operational rule, and Schema/entity. The class is why something is "just memory" versus a candidate for promotion
+A memory says what kind it is, when and in which session it was recorded, and why it may be out of date. You can say that it is still right, correct it, or let the assistant forget it, one or several at a time. A forgotten memory can be remembered again or deleted for good.
 
 ![Memory](../images/screenshots/light/user-knowledge-memory-light.webp#only-light)![Memory](../images/screenshots/dark/user-knowledge-memory-dark.webp#only-dark)
 
-The former Knowledge Pages, Knowledge & Memory, and admin Knowledge & Memory routes now redirect into this one page.
-
-See [Knowledge Capture](../knowledge/overview.md) and [Memory Layer](../memory/overview.md) for how these are created during sessions.
-
+See [Knowledge Capture](../knowledge/overview.md) and [Memory Layer](../memory/overview.md) for how these are recorded during sessions.

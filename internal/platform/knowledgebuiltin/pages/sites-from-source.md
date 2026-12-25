@@ -81,13 +81,13 @@ manage_site command=publish site=marketing archive=mcp:resource:<id> note="From 
 ```
 
 The archive is read where it is stored, by range, and the release is rendered at
-publish. A tree already in a bucket publishes from the bucket prefix instead, which
-the portal's Publish dialog offers as Bucket prefix. The bucket is read as you:
-your persona must hold `s3_list` and `s3_object` and the connection, and the bucket
-must be inside the connection's `bucket_prefix`. Either way the release limits
-apply (`sites.max_release_files`, `max_release_bytes`, `max_file_bytes`) and a
-refusal names the file and the limit. Large publishes run as a job with progress in
-the portal.
+publish. A tree already in a bucket publishes from the bucket prefix instead,
+which the portal offers as In cloud storage when a person publishes files. The
+bucket is read as you: your persona must hold `s3_list` and `s3_object` and the
+connection, and the bucket must be inside the connection's `bucket_prefix`.
+Either way the release limits apply (`sites.max_release_files`,
+`max_release_bytes`, `max_file_bytes`) and a refusal names the file and the
+limit. Large publishes run as a job with progress in the portal.
 
 ## 4. Load the media into a mounted folder
 
@@ -122,16 +122,18 @@ manage_resource action=extract path=sites/marketing/media scope=global
   from_bucket={"connection":"media-s3","bucket":"harbor-media","prefix":"uploads/"}
 ```
 
-Four limits bound this, and an administrator changes each in **Admin > Settings >
-Resources**: the largest file a person or an upload link may upload (1 GiB unless changed),
-the files one archive may hold (100,000), the largest one of them (2 GiB) and what they
-may come to together, uncompressed (4 GiB). A refusal names the limit it met. Ask an administrator to raise it there, split the media
-over several archives, or use a bucket prefix, which the upload limit does not touch. A
-proxy in front of the platform may have an upload limit of its own. Writing into a Global folder takes an administrator, or a person an
-administrator granted write on that folder or one above it (Permissions on the
-folder in Resources). A persona's folder takes the persona's people when the
-persona's Resources level is Own and persona folders; an upload link carries the
-folders its issuer could write when it was issued.
+Four limits bound this, and an administrator changes each in
+**Admin > Settings > Resources**: the largest file a person or an upload link may upload (1 GiB
+unless changed), the files one archive may hold (100,000), the largest one of
+them (2 GiB) and what they may come to together, uncompressed (4 GiB). A refusal
+names the limit it met. Ask an administrator to raise it there, split the media
+over several archives, or use a bucket prefix, which the upload limit does not
+touch. A proxy in front of the platform may have an upload limit of its own.
+Writing into a Global folder takes an administrator, or a person an
+administrator granted write on that folder or one above it (Who can change it,
+in the folder's menu in Resources). A persona's folder takes the persona's
+people when the persona's Resources level is Also write to the persona's folder;
+an upload link carries the folders its issuer could write when it was issued.
 
 ## 5. Redirects and dynamic features
 

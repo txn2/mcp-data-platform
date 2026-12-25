@@ -1,5 +1,5 @@
 ---
-description: Persistent memory for agent and analyst sessions. Accumulates preferences, corrections, domain knowledge, and institutional facts across sessions with persona-scoped visibility and automatic cross-enrichment.
+description: Persistent memory for agent and analyst sessions. Accumulates preferences, corrections, domain knowledge, and institutional facts across sessions kept for the person who wrote them, with automatic cross-enrichment.
 ---
 
 # Memory Layer
@@ -10,7 +10,7 @@ Stateless LLMs treat each session as a clean slate. Without memory, agents repea
 
 ## How It Works
 
-The memory layer stores everything agents accumulate across sessions in a single `memory_records` table backed by PostgreSQL with pgvector for semantic search. Memories are scoped by two axes: **user** (who created it) and **persona** (who can see it).
+The memory layer stores everything agents accumulate across sessions in a single `memory_records` table backed by PostgreSQL with pgvector for semantic search. A memory belongs to the **user** who created it. Its **persona** decides whose assistants also get it beside a table it is about.
 
 ```mermaid
 flowchart TB
@@ -42,9 +42,9 @@ flowchart TB
 
 ![Knowledge: the Memory tab](../images/screenshots/light/user-knowledge-memory-light.webp#only-light)![Knowledge: the Memory tab](../images/screenshots/dark/user-knowledge-memory-dark.webp#only-dark)
 
-The portal lists what has been captured under **Knowledge > Memory**: counts
-of total, active, stale and archived records above a searchable list, each
-record carrying its state, its category, and the entity it hangs off.
+The portal lists what has been captured under **Knowledge > Memory**: a list that
+is searched and filtered, each memory with its kind, its state and the tables it
+is about. One opens to be confirmed, corrected or forgotten.
 
 Memories are classified by LOCOMO dimension for structured retrieval:
 
@@ -61,7 +61,7 @@ Memories are classified by LOCOMO dimension for structured retrieval:
 | Axis | Field | Purpose |
 |------|-------|---------|
 | **User** | `created_by` (email) | Ownership. Users can only update/forget their own memories unless admin. |
-| **Persona** | `persona` | Visibility. Memories created under a persona are visible to that persona. Admin sees all. |
+| **Persona** | `persona` | Whose assistants get it with a result. A memory about a table, that is in use and does not wait for a review, is given to the assistants of people with the same persona when a result of theirs names the table. Nobody but its author, and administrators, can list it. |
 
 ## Tools
 
@@ -79,8 +79,8 @@ Lifecycle operations for existing memory records. Opt-in per persona (requires `
 |---------|---------|
 | `update` | Revise content, category, tags on an existing record |
 | `forget` | Soft-delete (archive) a memory |
-| `list` | Query memories with filters, persona-scoped by default |
-| `review_stale` | List memories flagged as stale by the lineage watcher: an administrator sees every one, anyone else the ones they created in their persona |
+| `list` | Your own memories, with filters. An administrator gets everybody's |
+| `review_stale` | List memories flagged as stale by the lineage watcher: an administrator sees every one, anyone else the ones they created |
 | `review_duplicates` | List the caller's high-similarity active memory pairs for consolidation review |
 | `consolidate` | Supersede a duplicate record by the record kept (`id` = keep, `duplicate_id` = supersede) |
 
@@ -127,7 +127,7 @@ Memory is a consumer of the shared index-jobs framework (`source_kind = memory`)
 
 - A memory saved while the embedder was down (`embedding IS NULL`) is re-embedded automatically once the provider returns, with no manual re-save.
 - A provider model swap re-embeds rows stamped with the previous model (`embedding_model` differs from the current model).
-- The `memory` kind appears on the admin Indexing dashboard with a real indexed/expected coverage ratio.
+- **Admin > Dashboard > Indexing** has memory as a kind of its own, with how many of its records are indexed.
 
 The write path stamps `embedding_model` and `embedding_text_hash` (SHA-256 of the content) alongside each vector, so a healthy row is never flagged as a gap and the worker's text-hash dedup skips re-embedding unchanged content.
 
@@ -135,7 +135,7 @@ The write path stamps `embedding_model` and `embedding_text_hash` (SHA-256 of th
 
 Writes memory records to `memory_records` with insight-specific metadata (suggested_actions, related_columns). Generates embeddings via Ollama when available.
 
-Ownership is keyed on the user's **email** (`created_by`), the same key `memory_manage` uses and the one the portal scopes by, so a person's insights and memories share an owner and both appear under their **My Knowledge** view. Insights captured before this was unified were keyed on the OIDC subject; the `000056_knowledge_owner_email_backfill` migration rewrites those rows to the email last seen for that subject in `audit_logs` (stashing the original in `metadata.legacy_created_by` so it is reversible). Rows with no audit mapping are left unchanged.
+Ownership is keyed on the user's **email** (`created_by`), the same key `memory_manage` uses and the one the portal scopes by, so a person's insights and memories share an owner and both appear under **Knowledge** in the portal. Insights captured before this was unified were keyed on the OIDC subject; the `000056_knowledge_owner_email_backfill` migration rewrites those rows to the email last seen for that subject in `audit_logs` (stashing the original in `metadata.legacy_created_by` so it is reversible). Rows with no audit mapping are left unchanged.
 
 ### apply_knowledge (existing, refactored)
 
@@ -147,13 +147,13 @@ The existing bidirectional enrichment middleware automatically attaches relevant
 
 No explicit recall call is needed for this; it happens transparently on every enriched tool response.
 
-Each rendered record carries the canonical reference the agent fetches the full record by, in the namespace `fetch` actually resolves it from: `mcp:memory:<id>` for a memory, `mcp:insight:<id>` for a knowledge-dimension record. Because this push path is persona-scoped rather than caller-scoped, it delivers other people's records and cannot know whose, so only an *applied* insight is given a reference — `fetch` serves an insight to its capturer or, once applied, to everyone, and a record that fits neither case is delivered with no reference rather than one that answers not-found.
+Each rendered record carries the canonical reference the agent fetches the full record by, in the namespace `fetch` actually resolves it from: `mcp:memory:<id>` for a memory, `mcp:insight:<id>` for a knowledge-dimension record. Because this push path is persona-scoped rather than caller-scoped, it delivers records that other people with the same persona wrote about the table,. A preference that names no table, an insight that waits for a review, and a record that is out of date, replaced or forgotten are never delivered to somebody else, and a record written without a persona goes only to people without one. It cannot know whose a record is, so only an *applied* insight is given a reference — `fetch` serves an insight to its capturer or, once applied, to everyone, and a record that fits neither case is delivered with no reference rather than one that answers not-found.
 
 An insight entry additionally carries a `verifiable` block naming the table and connection one query would settle its claim against, whenever the entity it is about resolves through the query provider — see [Knowledge: delivered insights say when they are checkable](../knowledge/overview.md#delivered-insights-say-when-they-are-checkable).
 
 ## Staleness Detection
 
-A background watcher periodically checks active memories against the catalog's state for the entities they name. When a referenced entity has changed underneath a memory, the memory is flagged as `stale` with a reason. Stale memories are excluded from default recall and surfaced via `memory_manage(command='review_stale')`: an administrator reviews every stale memory, and anyone else reviews the stale memories they created, in their persona. Changing a memory (`update`, `forget`, `consolidate`) is its creator's, matched by email; a caller whose identity carries no email changes none.
+A background watcher periodically checks active memories against the catalog's state for the entities they name. When the catalog marks one of them as deprecated, the memory is flagged as `stale` with a reason that names the table; a catalog that does not answer flags nothing. In the portal its owner says **It is still right**, corrects it or forgets it, and is not asked again about the same table. Stale memories are excluded from default recall and surfaced via `memory_manage(command='review_stale')`: an administrator reviews every stale memory, and anyone else reviews the stale memories they created. Changing a memory (`update`, `forget`, `consolidate`) is its creator's, matched by email; a caller whose identity carries no email changes none, and `list` and `review_stale` tell them why instead of listing anything. A change is refused when the memory was changed or reviewed between reading and writing it, and `update` does not change an insight that is approved or applied: the correction is captured as a new one, and reviewed as well.
 
 ## Correction Chains
 

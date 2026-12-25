@@ -73,6 +73,9 @@ type Result struct {
 	// typo or an unsupported source), so a caller is told why a narrowed search
 	// returned little or nothing instead of being silently given an empty result.
 	UnknownSources []string
+	// Failed is the sources that did not answer, whose results are missing
+	// (#3333).
+	Failed []string
 }
 
 // LineageExpander optionally widens a set of entity URNs along lineage so an
@@ -382,21 +385,22 @@ func (r *Router) Search(ctx context.Context, q Query) (Result, error) {
 		q.EntityURNs = r.lineage.Expand(ctx, q.EntityURNs)
 	}
 
-	results, attempted, errs := r.fanOut(ctx, q, depth)
+	found := r.fanOut(ctx, q, depth)
 
 	// Every queried provider failed: surface the failure rather than an empty
 	// success.
-	if attempted > 0 && len(errs) == attempted {
-		return Result{Ranking: ranking}, fmt.Errorf("all knowledge providers failed: %w", errors.Join(errs...))
+	if found.attempted > 0 && len(found.errs) == found.attempted {
+		return Result{Ranking: ranking}, fmt.Errorf("all knowledge providers failed: %w", errors.Join(found.errs...))
 	}
 
-	groups, coverage := allocate(results, displayBudget)
+	groups, coverage := allocate(found.results, displayBudget)
 	return Result{
 		Groups:         groups,
 		Coverage:       coverage,
 		Ranking:        ranking,
 		RankingNote:    r.rankingNote(ranking, q.Intent),
 		UnknownSources: unknownSources(q.Sources),
+		Failed:         found.failed,
 	}, nil
 }
 
@@ -439,10 +443,19 @@ func (r *Router) selectProviders(q Query) []Provider {
 	return selected
 }
 
+// fanned is what a fan-out came back with: each provider's hits, how many
+// providers were queried, and the names and the errors of those that failed.
+type fanned struct {
+	results   []sourceResult
+	attempted int
+	failed    []string
+	errs      []error
+}
+
 // fanOut queries every applicable provider with the prepared query, returning each
 // provider's hits (plus the count its connection boundary withheld and whether it
-// had more than depth to give), the number of providers actually queried, and any
-// errors. A provider error is logged and collected so a single unhealthy store does
+// had more than depth to give), the number of providers actually queried, the names
+// of those that failed, and their errors. A provider error is logged and collected so a single unhealthy store does
 // not blank the search.
 //
 // The query carries depth+1 as its limit, so an arm that comes back with more than
@@ -465,10 +478,10 @@ func (r *Router) selectProviders(q Query) []Provider {
 //
 // Each arm gets its own copy of the query carrying its own connection gate, so the
 // concurrent arms record their withheld counts without sharing state.
-func (r *Router) fanOut(ctx context.Context, q Query, depth int) (out []sourceResult, attempted int, errs []error) {
+func (r *Router) fanOut(ctx context.Context, q Query, depth int) fanned {
 	selected := r.selectProviders(q)
 	if len(selected) == 0 {
-		return nil, 0, nil
+		return fanned{}
 	}
 
 	type providerResult struct {
@@ -508,16 +521,16 @@ func (r *Router) fanOut(ctx context.Context, q Query, depth int) (out []sourceRe
 	}
 	wg.Wait()
 
-	attempted = len(selected)
+	out := fanned{attempted: len(selected)}
 	for i := range selected {
 		if results[i].err != nil {
 			slog.Warn("knowledge provider search failed", "provider", selected[i].Name(), "error", results[i].err)
-			errs = append(errs, results[i].err)
+			out.failed, out.errs = append(out.failed, selected[i].Name()), append(out.errs, results[i].err)
 			continue
 		}
 		if len(results[i].hits) > 0 || results[i].withheld > 0 {
 			hits, capped := trimToDepth(results[i].hits, depth)
-			out = append(out, sourceResult{
+			out.results = append(out.results, sourceResult{
 				source:   selected[i].Name(),
 				hits:     hits,
 				withheld: results[i].withheld,
@@ -525,7 +538,7 @@ func (r *Router) fanOut(ctx context.Context, q Query, depth int) (out []sourceRe
 			})
 		}
 	}
-	return out, attempted, errs
+	return out
 }
 
 // trimToDepth cuts a provider's candidate list back to the depth the router

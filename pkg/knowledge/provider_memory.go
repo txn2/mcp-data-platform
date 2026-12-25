@@ -100,7 +100,9 @@ func (p *MemoryProvider) searchByEntity(ctx context.Context, q Query, seen map[s
 
 	var hits []Hit
 	for _, urn := range q.EntityURNs {
-		records, err := p.store.EntityLookup(ctx, urn, q.Caller.Persona, q.Caller.Email)
+		// Their own of every persona: what they kept before their personas
+		// changed is still theirs, and the search by text finds it too.
+		records, err := p.store.EntityLookup(ctx, urn, "", q.Caller.Email)
 		if err != nil {
 			return nil, fmt.Errorf("memory entity lookup: %w", err)
 		}
@@ -201,7 +203,7 @@ func (p *MemoryProvider) Fetch(ctx context.Context, ref string, caller Caller) (
 	// Fail closed: a non-owner, knowledge-dimension (insight), inactive, or missing
 	// record is all indistinguishable to the caller, so neither content nor existence
 	// of a record the caller could not search leaks.
-	if rec == nil || rec.CreatedBy != caller.Email ||
+	if rec == nil || !(memory.Reader{Email: caller.Email}).CanRead(rec) ||
 		rec.Dimension == memory.DimensionKnowledge || rec.Status != memory.StatusActive {
 		return nil, true, ErrNotFound
 	}

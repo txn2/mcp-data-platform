@@ -3,8 +3,11 @@ package catalogapi
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
 )
 
 const metadataSpec = "openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths:\n  /orders:\n    get:\n      operationId: listOrders\n      responses: {'200': {description: ok}}\n"
@@ -88,5 +91,39 @@ func TestCatalog_UpsertSpecMetadataOnlyInvalidBasePath(t *testing.T) {
 	saved, _ := store.GetSpec(context.Background(), "p", "default")
 	if saved.BasePath != "/" {
 		t.Errorf("a refused change was stored: %q", saved.BasePath)
+	}
+}
+
+// TestCatalog_ShowsNoValueOfAnAddress proves that the address a spec comes from
+// is shown with its values masked, in every answer and in the error of a fetch,
+// and that the masked one sent back means the stored one.
+func TestCatalog_ShowsNoValueOfAnAddress(t *testing.T) {
+	t.Parallel()
+	h, store := newCatalogTestHandler(t)
+	seedMetadataSpec(t, h)
+	const path = "/api/v1/admin/api-catalogs/p/specs/default"
+	// 127.0.0.1 is refused by the fetch, with the address in no error.
+	const address, shown = "https://127.0.0.1/spec.yaml?key=k-4711", "https://127.0.0.1/spec.yaml?key=••••••"
+	if err := store.UpsertSpec(context.Background(), "p", apicatalog.SpecEntry{
+		SpecName: "default", SourceKind: apicatalog.SourceURL, SourceURL: address, Content: metadataSpec,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range []*httptest.ResponseRecorder{
+		doJSON(t, h, http.MethodGet, path, nil),
+		doJSON(t, h, http.MethodGet, "/api/v1/admin/api-catalogs/p/specs", nil),
+		doJSON(t, h, http.MethodPut, path, map[string]any{"title": "Orders"}),
+	} {
+		if body := res.Body.String(); strings.Contains(body, "4711") || !strings.Contains(body, shown) {
+			t.Errorf("got %d %s", res.Code, body)
+		}
+	}
+	res := doJSON(t, h, http.MethodPut, path, map[string]any{"source_kind": "url", "source_url": shown})
+	if body := res.Body.String(); res.Code == http.StatusOK || strings.Contains(body, "masked") || strings.Contains(body, "4711") {
+		t.Errorf("the stored address was not used: %d %s", res.Code, body)
+	}
+	res = doJSON(t, h, http.MethodPut, "/api/v1/admin/api-catalogs/p/specs/other", map[string]any{"source_kind": "url", "source_url": shown})
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "masked") {
+		t.Errorf("got %d %s", res.Code, res.Body.String())
 	}
 }

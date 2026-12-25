@@ -49,7 +49,7 @@ func (c Checker) Check(ctx context.Context, a *Archive) ([]Finding, error) {
 	for _, p := range a.Pages {
 		key := itemKey(KindPage, p.Slug)
 		if unknown := toolnames.Unknown(p.Title+"\n"+p.Summary+"\n"+p.Body, registered); len(unknown) > 0 {
-			held[key] = "Names a tool this platform doesn't have: " + strings.Join(unknown, ", ")
+			held[key] = unknownTools(unknown)
 		}
 		fields = append(fields,
 			secretscan.Field{Name: key + "\x00title", Value: p.Title},
@@ -59,7 +59,7 @@ func (c Checker) Check(ctx context.Context, a *Archive) ([]Finding, error) {
 	for _, au := range a.Automations {
 		key := itemKey(KindAutomation, au.Name)
 		if unknown := toolnames.Unknown(au.Source, registered); len(unknown) > 0 {
-			held[key] = "Names a tool this platform doesn't have: " + strings.Join(unknown, ", ")
+			held[key] = unknownTools(unknown)
 		}
 		fields = append(fields, secretscan.Field{Name: key + "\x00source", Value: au.Source})
 	}
@@ -70,10 +70,20 @@ func (c Checker) Check(ctx context.Context, a *Archive) ([]Finding, error) {
 	for _, f := range found {
 		key, field, _ := strings.Cut(f.Field, "\x00")
 		if _, ok := held[key]; !ok {
-			held[key] = fmt.Sprintf("Holds %s in its %s", f.Kind, field)
+			held[key] = fmt.Sprintf("It holds what looks like %s, in the %s. The vendor has to take it out.", f.Kind, places[field])
 		}
 	}
 	return findings(held), nil
+}
+
+// places are the fields of an item in the words of a reader.
+var places = map[string]string{"title": "title", "summary": "short text", "body": "text of the page", "source": "code"}
+
+func unknownTools(names []string) string {
+	if len(names) == 1 {
+		return "It names a tool that this portal does not have: " + names[0] + "."
+	}
+	return "It names tools that this portal does not have: " + strings.Join(names, ", ") + "."
 }
 
 func clean(a *Archive) {

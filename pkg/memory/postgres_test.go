@@ -210,7 +210,8 @@ func TestPostgresStore_Update_Success(t *testing.T) {
 
 	mock.ExpectExec("UPDATE memory_records SET").
 		WithArgs(
-			sqlmock.AnyArg(), // content
+			"Updated content for the record.",
+			nil, "", nil, // what the search by meaning kept of the old text
 			sqlmock.AnyArg(), // updated_at
 			sqlmock.AnyArg(), // id
 		).
@@ -515,9 +516,7 @@ func TestPostgresStore_EntityLookup_WithPersona(t *testing.T) {
 			sqlmock.AnyArg(), // entity_urns @> JSON
 			StatusActive,
 			"analyst",
-			MetaKeyInsightStatus, // authoritative pending marker (push path)
-			MetaKeyLegacyStatus,  // fallback marker (migrated candidates)
-			InsightStatusPending,
+			DimensionKnowledge, InsightStatusPending, InsightStatusPending, // one without a review status waits
 		).
 		WillReturnRows(rows)
 
@@ -529,10 +528,8 @@ func TestPostgresStore_EntityLookup_WithPersona(t *testing.T) {
 }
 
 // TestPostgresStore_EntityLookup_WithoutPersona covers the persona-scoped enrichment
-// push path (persona == "", createdBy == ""). It asserts the precedence-honoring
-// COALESCE(insight_status, legacy_status) pending-exclusion predicate is emitted so an
-// un-evaluated candidate (live or migrated) is never pushed into an agent's context
-// before it is grounded (#745).
+// push path (persona == "", createdBy == ""): no persona is a persona of its
+// own, not every one, and what waits for a review is left out (#745).
 func TestPostgresStore_EntityLookup_WithoutPersona(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
@@ -540,13 +537,12 @@ func TestPostgresStore_EntityLookup_WithoutPersona(t *testing.T) {
 
 	store := NewPostgresStore(db)
 
-	mock.ExpectQuery("SELECT .+ FROM memory_records WHERE .+COALESCE.NULLIF.metadata ->> .+ IS DISTINCT FROM").
+	mock.ExpectQuery("SELECT .+ FROM memory_records WHERE .+persona = .+COALESCE.COALESCE.NULLIF.metadata->>'insight_status'").
 		WithArgs(
 			sqlmock.AnyArg(), // entity_urns @> JSON
 			StatusActive,
-			MetaKeyInsightStatus, // authoritative pending marker (push path)
-			MetaKeyLegacyStatus,  // fallback marker (migrated candidates)
-			InsightStatusPending,
+			"",
+			DimensionKnowledge, InsightStatusPending, InsightStatusPending,
 		).
 		WillReturnRows(sqlmock.NewRows(memorySelectColumns))
 

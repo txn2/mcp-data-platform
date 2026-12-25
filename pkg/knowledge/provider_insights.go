@@ -252,7 +252,7 @@ func (p *InsightsProvider) searchByEntity(ctx context.Context, q Query, seen map
 			if seen[insights[i].ID] {
 				continue
 			}
-			if q.Status == "" && !isLiveInsightStatus(insights[i].Status) {
+			if leftOut(q, insights[i], shared) {
 				continue
 			}
 			seen[insights[i].ID] = true
@@ -303,13 +303,23 @@ func (p *InsightsProvider) searchByText(ctx context.Context, q Query, seen map[s
 		// Same retraction as the entity path: with no explicit status requested, a
 		// rejected/superseded/rolled-back insight is no longer in force and must not
 		// surface in a "what do we know" lookup (#684).
-		if q.Status == "" && !isLiveInsightStatus(scored[i].Insight.Status) {
+		if leftOut(q, scored[i].Insight, shared) {
 			continue
 		}
 		seen[scored[i].Insight.ID] = true
 		hits = append(hits, insightHit(scored[i].Insight, scored[i].Score))
 	}
 	return hits, nil
+}
+
+// leftOut reports that a search does not answer an insight. One its author
+// forgot is never answered. Without a status that was asked for, neither is one
+// that is no longer in force, nor one of the caller's own notes about a table
+// that was marked as outdated, until the caller says that it is still right
+// (#3341). An applied one stays for everybody, the caller included: the shared
+// arm answers it.
+func leftOut(q Query, in knowledgekit.Insight, shared bool) bool {
+	return in.Withdrawn || q.Status == "" && (!isLiveInsightStatus(in.Status) || in.MayBeOutdated && !shared)
 }
 
 // insightHit maps an insight to a knowledge hit, carrying its review status and
@@ -340,7 +350,9 @@ func insightHit(in knowledgekit.Insight, score float64) Hit {
 // surfaces them, so a caller can search any of their own insights by status and
 // fetch must dereference any reference search hands out. The knowledge-dimension
 // scope is enforced by the store adapter's Get, so a reference that names a
-// non-knowledge memory record resolves to not-found here.
+// non-knowledge memory record resolves to not-found here. An applied insight
+// that was superseded later (#3022) stays readable to everybody, so that a
+// citation of it resolves to what says so and names its replacement.
 func (p *InsightsProvider) Fetch(ctx context.Context, ref string, caller Caller) (*Document, bool, error) {
 	parsed, err := knowledgepage.ParseEntityRef(ref)
 	if err != nil || parsed.TargetType != knowledgepage.RefTargetInsight {
@@ -359,7 +371,7 @@ func (p *InsightsProvider) Fetch(ctx context.Context, ref string, caller Caller)
 		}
 		return nil, true, fmt.Errorf("getting insight %s: %w", parsed.InsightID, err)
 	}
-	if in == nil || !readableBy(*in, caller) {
+	if in == nil || !in.ReadableBy(memory.Reader{Email: caller.Email}) {
 		return nil, true, ErrNotFound
 	}
 	return &Document{
@@ -385,20 +397,6 @@ func (p *InsightsProvider) verifiableFor(ctx context.Context, urns []string, cal
 		return nil
 	}
 	return firstVerifiable(urns, p.verifier.Verifiables(ctx, reachable), caller)
-}
-
-// readableBy reports whether a caller may read an insight: their own at any
-// status, or anyone's once it is applied. It is the read-side statement of the
-// two Search arms, so the set fetch dereferences and the set search returns
-// cannot drift apart.
-//
-// An applied insight later superseded (#3022) stays readable by fetch to every
-// caller who could read it before, so a citation of it resolves to the record
-// that says it is superseded and names its replacement; search no longer
-// returns it (isLiveInsightStatus, and the shared arm requires applied).
-func readableBy(in knowledgekit.Insight, caller Caller) bool {
-	return in.CapturedBy == caller.Email || in.Status == knowledgekit.StatusApplied ||
-		(in.Status == knowledgekit.StatusSuperseded && in.AppliedAt != nil)
 }
 
 // isLiveInsightStatus reports whether an insight status represents knowledge

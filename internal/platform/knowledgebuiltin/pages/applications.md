@@ -2,7 +2,7 @@
 
 An application is a system built entirely in the platform: its data in an
 application database, its API and pages as endpoints and forms, its side
-effects as events, its user interface as portal assets, and its upkeep as
+effects as events, its user interface as a site, and its upkeep as
 scheduled scripts. `manage_application` names all of it as one record and
 releases it as a pinned set. This page builds one end to end, a small shop,
 with platform tools alone. Its customers are platform users; a shop for the
@@ -22,7 +22,7 @@ flowchart LR
   D -- "outbox trigger" --> W["webhook source<br/>postgres outbox"]
   W --> C["confirmation script<br/>per event"]
   M["maintenance script<br/>scheduled"] --> D
-  U["storefront asset"] --> A
+  U["storefront site"] --> A
   R["manage_application<br/>release"] -. "pins" .-> F & A & C & M & U & S
 ```
 
@@ -37,15 +37,15 @@ flowchart LR
 2. Scripts against the schema, each with tests that run on a throwaway copy
    of the database (`testing.database`).
 3. The front: an endpoint for the JSON API, a form for anything a person
-   submits, a portal asset for the pages.
+   submits, a site for the pages.
 4. Side effects as events: a row the application writes becomes an event a
    script handles, never a call made inside the transaction.
 5. Upkeep as a schedule: maintenance and reports run on a timer.
 6. A release, which pins all of it.
 
 A system usually grows into this order rather than starting from it: an
-application that began on scratch tables or files, with a few scripts and an
-asset, gains a database when it needs one. It takes the schema on the same
+application that began on scratch tables or files, with a few scripts and a
+site, gains a database when it needs one. It takes the schema on the same
 way, `add_part` with `kind: "schema"`, at any time; nothing is deleted or
 created again, and its releases keep their history. A schema whose migrations
 were applied before it was added is adopted: the next release applies nothing
@@ -409,9 +409,9 @@ A scheduled script keeps the database healthy: the built-in example
 `example-nightly-maintenance` analyzes it and vacuums the tables that churn,
 outside any transaction. Give it a schedule with `manage_script`
 `handler_set` and `kind: "schedule"`. Its author's persona must be the administrator or one the
-connection's `schema_apply_personas` names. The connection page's Health card
-shows what it is keeping in check: a status (healthy, needs attention,
-critical) judged by the same thresholds the database alerts are posted by,
+connection's `schema_apply_personas` names. The connection page's Health tab
+shows what needs attention, what is worth a look and what was checked and is
+fine, judged by the same thresholds the database alerts are posted by,
 each finding with its threshold, and the application's slowest statements
 when the database installs `pg_stat_statements` (the platform's own
 statements are left out, and those of other roles the connection's login
@@ -419,12 +419,13 @@ cannot read are counted rather than listed).
 
 ## 6. The storefront
 
-The pages are portal assets: an HTML asset that presents the shop and links
-to the checkout form, which the platform renders at `/forms/checkout`, saved
-with `save_asset`. A product list on it is kept current by a scheduled script
-that rewrites its data with `platform.publish_data`
-(mcp:knowledge_page:platform-semi-dynamic-dashboards); a client of the shop
-reads the same list from `/endpoints/shop/products`.
+The pages are files of a site, `shop-web`, made with `manage_site`
+(mcp:knowledge_page:platform-building-a-website): a page that presents the shop
+and links to the checkout form, which the platform renders at
+`/forms/checkout`. The site's environment becomes a part of the application
+(section 7), so the page's script reads the product list from
+`/endpoints/shop/products` on the site's own address, as the person signed in
+there.
 
 ## 7. The release
 
@@ -440,12 +441,14 @@ reads the same list from `/endpoints/shop/products`.
    command=run_draft application=shop`: a script that is not a part yet
    belongs to no application, and its unqualified SQL finds no table.
    `add_part` for each script (`kind: "script"`, its id: checkout, API,
-   confirmation, maintenance), the storefront asset (`kind: "asset"`), and the
-   outbox webhook source (`kind: "source"`, its name). A part belongs to one
+   confirmation, maintenance), the storefront's environment (`kind: "site"`,
+   `shop-web/prod`), and the outbox webhook source (`kind: "source"`, its
+   name). An asset can no longer be added; one that is a part already stays
+   one, and is released with the rest. A part belongs to one
    application; adding one held by another is refused naming it. The owner
    adds the parts they own; an administrator adds a webhook source. On the
    application's portal page the parts are listed by name, and Add parts
-   searches the owner's scripts, assets and site environments
+   searches the owner's scripts and site environments
    (`<site>/<environment>`, for the sites they own) and, for an
    administrator, webhook sources and every site, by name, and adds several
    at once.
@@ -461,18 +464,19 @@ reads the same list from `/endpoints/shop/products`.
    constants or constants of a library the script loads, and pass them as
    lists, through helpers, loops and `+` as you like. A statement built from
    values the script only has when it runs (a table name from a parameter)
-   reads as a write to a table named only when it runs, and a table no part
-   is known to write is then reported as one such a script may write.
+   reads as a write to a table chosen when it runs, and a table no part is
+   known to write is then reported with the scripts that may write it.
+   Each of `findings` holds the parts its sentence names in `parts`.
 4. `release` (an administrator) applies the pending migrations to the first
-   environment's schema and pins each script's and asset's newest version,
+   environment's schema and pins each script's newest version,
    and moves each coupled site environment calling the first environment,
    and each linked one `move_sites` names, to the release the environment
    before it serves (dev at the site's newest), as promoting it would. A
    migration that fails refuses the release and changes nothing.
 
 From then on the endpoints, the forms, the schedules, the events and
-`run_script` run the pinned script versions, and the portal serves the pinned
-asset version. Saving a script or a new asset version changes nothing live
+`run_script` run the pinned script versions, and an asset that is a part is
+served at its pinned version. Saving a script changes nothing live
 until the next release, so an application is edited and tested, then released
 as a whole. `rollback` restores the previous release's pins, and reverts the
 migrations applied since when each has a down migration; when one has none it
@@ -481,18 +485,21 @@ changed.
 
 `export` writes a release as a bundle (a managed resource) carrying the
 migrations, script versions with every handler each holds (its endpoints,
-schedules and webhook sources, each schedule with its environment) and the recorded runs their tests replay, and asset versions, and naming the
-connections, secrets, webhook sources and bot checks they use; it carries no
-secret value, credential, script state or run history. A recording holds the
-answers its run's calls were given, which can include rows. On another
-deployment `import` reads the bundle with `map` naming the local connection,
-secret, source and bot check for each name, is refused until every name is
-mapped, puts every script through this deployment's save gate (format, lint,
-its tests against the carried recordings, coverage) and refuses the import
-naming any script the gate refuses, all before anything is written, then
-creates or releases the application there. A migration that writes a
-credential (`PASSWORD '...'`) is refused when it is added, so no bundle ever
-carries one.
+schedules and webhook sources, each schedule with its environment) and the
+recorded runs their tests replay, and naming the connections, secrets, webhook
+sources and bot checks they use, and its sites, whose files `manage_site`
+exports on their own; it carries no secret value, credential, script state or
+run history. A recording holds the answers its run's calls were given, which can
+include rows. On another deployment `import` reads the bundle with `map` naming
+the local connection, secret, source and bot check for each name, is refused
+until every name is mapped, puts every script through this deployment's save
+gate (format, lint, its tests against the carried recordings, coverage) and
+refuses the import naming any script the gate refuses, all before anything is
+written, then creates or releases the application there. The answer counts the
+schedules it added in `schedules_off`, each turned off until someone turns it
+on, and names in `left_out` the sites and assets the application there does not
+have. A migration that writes a credential (`PASSWORD '...'`) is refused when it
+is added, so no bundle ever carries one.
 
 **Environments (#2696, #2709).** An application starts with one environment,
 prod. `add_environment` with `environment: "dev"` and no `after` puts dev

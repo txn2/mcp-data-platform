@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/storeresync"
@@ -149,11 +150,21 @@ type Config struct {
 	// Toolkits is the live toolkit registry used to reload this replica's
 	// api and graphql connections after a catalog mutation.
 	Toolkits ToolkitReloader
+	// Connections are the connections that use each catalog, those of the
+	// configuration file too (#3457). Nil asks the stored ones alone.
+	Connections func(ctx context.Context) (map[string][]apicatalog.UsingConnection, error)
+	// Settle ends the change that waits for a decision when a person puts
+	// another text in use (#3458). Nil without a database.
+	Settle func(ctx context.Context, catalog, spec, content, by string) error
 	// Mutable reports database config mode; false registers the read
 	// routes only, matching the other admin configuration surfaces.
 	Mutable bool
 	// Author resolves the acting admin for audit columns.
 	Author func(*http.Request) string
+	// OldDescription is the API description an api connection of an early
+	// release has in its settings, "" for none; nil leaves the route that makes
+	// a catalog of it out (#3477).
+	OldDescription func(ctx context.Context, connection string) (string, error)
 	// Decode is the parent's strict JSON body decoder (unknown fields
 	// rejected, size-capped); its error text is safe to return as the
 	// problem detail.
@@ -189,6 +200,9 @@ func Register(mux *http.ServeMux, cfg Config) {
 		return
 	}
 	mux.HandleFunc("POST /api/v1/admin/api-catalogs", h.createCatalog)
+	if cfg.OldDescription != nil {
+		mux.HandleFunc("POST /api/v1/admin/connection-instances/api/{name}/description-to-catalog", h.fromConnection)
+	}
 	mux.HandleFunc("PUT /api/v1/admin/api-catalogs/{id}", h.updateCatalog)
 	mux.HandleFunc("DELETE /api/v1/admin/api-catalogs/{id}", h.deleteCatalog)
 	mux.HandleFunc("POST /api/v1/admin/api-catalogs/{id}/clone", h.cloneCatalog)
@@ -283,9 +297,9 @@ func (h *handler) getCatalog(w http.ResponseWriter, r *http.Request) {
 // createCatalogRequest is the body for POST /api/v1/admin/api-catalogs.
 type createCatalogRequest struct {
 	ID          string `json:"id"`
-	Name        string `json:"name"`
+	Name        string `json:"name" validate:"required"`
 	Version     string `json:"version,omitempty"`
-	DisplayName string `json:"display_name"`
+	DisplayName string `json:"display_name" validate:"required"`
 	Description string `json:"description,omitempty"`
 }
 
@@ -374,6 +388,9 @@ type updateCatalogRequest struct {
 // @Router       /admin/api-catalogs/{id} [put]
 func (h *handler) updateCatalog(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue(catalogPathID)
+	if h.keptByPortal(w, id) {
+		return
+	}
 	var req updateCatalogRequest
 	if err := h.cfg.Decode(w, r, &req); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
@@ -408,7 +425,7 @@ func (h *handler) updateCatalog(w http.ResponseWriter, r *http.Request) {
 // deleteCatalog handles DELETE /api/v1/admin/api-catalogs/{id}.
 //
 // @Summary      Delete API catalog
-// @Description  Deletes a catalog. Rejected with 409 if any connection still references it.
+// @Description  Deletes a catalog. Answers 409 with the names of the connections when any uses it, those of the configuration file too, and for a catalog the platform keeps itself.
 // @Tags         API Catalogs
 // @Produce      json
 // @Param        id  path  string  true  "Catalog ID"
@@ -421,18 +438,17 @@ func (h *handler) updateCatalog(w http.ResponseWriter, r *http.Request) {
 // @Router       /admin/api-catalogs/{id} [delete]
 func (h *handler) deleteCatalog(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue(catalogPathID)
-	refs, err := h.cfg.Catalogs.ReferencingConnections(r.Context(), id)
+	if h.keptByPortal(w, id) {
+		return
+	}
+	users, err := h.usersOf(r.Context(), id)
 	if err != nil {
+		slog.WarnContext(r.Context(), "deleteCatalog", logKeyError, logsan.SanitizeForLog(err.Error()))
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to check catalog references")
 		return
 	}
-	if len(refs) > 0 {
-		names := make([]string, 0, len(refs))
-		for _, ref := range refs {
-			names = append(names, ref.Kind+"/"+ref.Name)
-		}
-		httpjson.WriteError(w, http.StatusConflict,
-			"catalog still referenced by: "+strings.Join(names, ", "))
+	if len(users) > 0 {
+		httpjson.WriteError(w, http.StatusConflict, h.inUse(r.Context(), id, users))
 		return
 	}
 	err = h.cfg.Catalogs.DeleteCatalog(r.Context(), id)
@@ -540,7 +556,7 @@ func (h *handler) copyCatalogSpecs(w http.ResponseWriter, r *http.Request, srcID
 		clone := apicatalog.SpecEntry{
 			SpecName:       s.SpecName,
 			Content:        s.Content,
-			SourceKind:     s.SourceKind,
+			SourceKind:     copiedKind(s.SourceKind),
 			SourceURL:      s.SourceURL,
 			ETag:           s.ETag,
 			BasePath:       s.BasePath,
@@ -601,9 +617,10 @@ type specResponse struct {
 	// Swagger 2.0 document the platform converts to OpenAPI 3 on every save
 	// and refresh (#2005). Absent otherwise.
 	ConvertedFrom string `json:"converted_from,omitempty"`
-	SourceURL     string `json:"source_url,omitempty"`
-	ETag          string `json:"etag,omitempty"`
-	BasePath      string `json:"base_path,omitempty"`
+	// SourceURL has the values of its query masked: one can be a key.
+	SourceURL string `json:"source_url,omitempty"`
+	ETag      string `json:"etag,omitempty"`
+	BasePath  string `json:"base_path,omitempty"`
 	// Title and Description are the operator-set per-spec summary
 	// overrides. Empty means "derive from the spec's info.title /
 	// info.description". See catalog.NormalizeSpecTitle /
@@ -776,6 +793,9 @@ func (r upsertCatalogSpecRequest) applyMetadata(entry *apicatalog.SpecEntry) {
 func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue(catalogPathID)
 	specName := r.PathValue(catalogPathSpec)
+	if h.keptByPortal(w, id) {
+		return
+	}
 	var req upsertCatalogSpecRequest
 	// The inline `content` field carries a full OpenAPI spec, which routinely
 	// exceeds the small default admin body cap; allow the same 10 MiB bound the
@@ -787,6 +807,10 @@ func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.metadataOnly() {
 		h.updateSpecMetadata(w, r, id, specName, req)
+		return
+	}
+	if err := h.storedAddress(r.Context(), id, specName, &req); err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to get spec")
 		return
 	}
 	entry, err := h.materializeSpec(r.Context(), specName, req)
@@ -801,7 +825,7 @@ func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 		if isFetchError(err) {
 			status = h.specErrorStatus(err)
 		}
-		httpjson.WriteError(w, status, err.Error())
+		httpjson.WriteError(w, status, apiknowledge.Scrub(err.Error(), req.SourceURL))
 		return
 	}
 	if err := prepareSpec(&entry); err != nil {
@@ -812,7 +836,25 @@ func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, h.specErrorStatus(err), "failed to save spec: "+err.Error())
 		return
 	}
+	h.settle(r, id, entry)
 	h.savedSpec(w, r, id, entry.SpecName)
+}
+
+// storedAddress puts the address the spec has in the place of the masked one
+// an answer showed, so a client that sends the spec back keeps it.
+func (h *handler) storedAddress(ctx context.Context, id, specName string, req *upsertCatalogSpecRequest) error {
+	if req.SourceURL == "" {
+		return nil
+	}
+	was, err := h.cfg.Catalogs.GetSpec(ctx, id, specName)
+	if err != nil && !errors.Is(err, apicatalog.ErrNotFound) {
+		return fmt.Errorf("reading the spec: %w", err)
+	}
+	if was == nil {
+		return nil
+	}
+	req.SourceURL = apiknowledge.Unmasked(req.SourceURL, was.SourceURL)
+	return nil
 }
 
 // savedSpec enqueues a saved spec's embedding, reloads the connections its
@@ -882,6 +924,9 @@ func (*handler) materializeSpec(ctx context.Context, specName string, req upsert
 	case apicatalog.SourceURL:
 		if req.SourceURL == "" {
 			return apicatalog.SpecEntry{}, errors.New("source_url is required for source_kind=url")
+		}
+		if apiknowledge.IsMasked(req.SourceURL) {
+			return apicatalog.SpecEntry{}, errors.New("source_url has a masked value; send the whole address")
 		}
 		res, err := apicatalog.FetchFromURL(ctx, req.SourceURL, apicatalog.FetchOptions{})
 		if err != nil {
@@ -1046,6 +1091,9 @@ func applyUploadSpecMetadata(entry *apicatalog.SpecEntry, q url.Values, existing
 func (h *handler) uploadCatalogSpec(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue(catalogPathID)
 	specName := r.PathValue(catalogPathSpec)
+	if h.keptByPortal(w, id) {
+		return
+	}
 	body, ok := readSpecUpload(w, r)
 	if !ok {
 		return
@@ -1074,14 +1122,8 @@ func (h *handler) uploadCatalogSpec(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, h.specErrorStatus(err), "failed to save spec: "+err.Error())
 		return
 	}
-	catalogindex.EnqueueBestEffort(r.Context(), h.cfg.EmbedJobs, id, entry.SpecName)
-	h.reloadConnectionsForCatalog(id)
-	saved, _ := h.cfg.Catalogs.GetSpec(r.Context(), id, specName)
-	if saved != nil {
-		httpjson.WriteJSON(w, http.StatusOK, h.specToResponseWithEmbedding(r.Context(), id, *saved, false))
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, httpjson.StatusResponse{Status: "ok"})
+	h.settle(r, id, entry)
+	h.savedSpec(w, r, id, entry.SpecName)
 }
 
 // deleteCatalogSpec handles DELETE /api/v1/admin/api-catalogs/{id}/specs/{spec}.
@@ -1101,6 +1143,9 @@ func (h *handler) uploadCatalogSpec(w http.ResponseWriter, r *http.Request) {
 func (h *handler) deleteCatalogSpec(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue(catalogPathID)
 	specName := r.PathValue(catalogPathSpec)
+	if h.keptByPortal(w, id) {
+		return
+	}
 	err := h.cfg.Catalogs.DeleteSpec(r.Context(), id, specName)
 	switch {
 	case errors.Is(err, apicatalog.ErrNotFound):
@@ -1149,7 +1194,7 @@ func specToResponse(s apicatalog.SpecEntry, includeContent bool) specResponse {
 		SourceKind:    s.SourceKind,
 		SpecFormat:    s.Format(),
 		ConvertedFrom: s.ConvertedFrom(),
-		SourceURL:     s.SourceURL,
+		SourceURL:     apiknowledge.MaskedURL(s.SourceURL),
 		ETag:          s.ETag,
 		BasePath:      s.BasePath,
 		Title:         s.Title,
@@ -1445,7 +1490,7 @@ func embeddingJobResponseFromJob(j catalogindex.Job) embeddingJobResponse {
 // is brought up to it from the store without waiting for the announcement
 // (#1951).
 func (h *handler) reloadConnectionsForCatalog(catalogID string) {
-	h.cfg.reloadCatalog(catalogID)
+	h.cfg.ReloadCatalog(catalogID)
 }
 
 // WriteSpec saves entry as the spec in use, as every admin spec write does:
@@ -1459,11 +1504,13 @@ func (cfg Config) WriteSpec(ctx context.Context, catalogID string, entry apicata
 		return fmt.Errorf("saving spec %s: %w", entry.SpecName, err)
 	}
 	catalogindex.EnqueueBestEffort(ctx, cfg.EmbedJobs, catalogID, entry.SpecName)
-	cfg.reloadCatalog(catalogID)
+	cfg.ReloadCatalog(catalogID)
 	return nil
 }
 
-func (cfg Config) reloadCatalog(catalogID string) {
+// ReloadCatalog has the connections of a catalog read it again, on this replica
+// and its peers.
+func (cfg Config) ReloadCatalog(catalogID string) {
 	if cfg.Toolkits != nil {
 		storeresync.Catalog(cfg.Toolkits.All(), catalogID)
 	}

@@ -35,7 +35,7 @@ The application answers at `https://<application>.<pages_domain>/`:
 | `/` | the page endpoint named after the application |
 | any other path | that endpoint too, when its path ends in a catch-all `{route...}`; otherwise 404 |
 | `/endpoints/<name>/...` | any endpoint of this application |
-| `/_static/<asset name>` | an asset part, at the version the release pins |
+| `/_static/<asset name>` | an asset that is a part from before, at the version the release pins; no asset can be added now |
 | `/_viewer` | who is signed in on this origin, as JSON |
 
 Renaming the application moves this address: the old one stops working at
@@ -63,8 +63,9 @@ def handle(req):
     return {"headers": {"Content-Type": "text/html; charset=utf-8"}, "body": body}
 ```
 
-A script with no nonce does not run, and the browser's console says so. Move it
-to an asset and load it from `/_static/app.js`, or give it the nonce. Inline
+A script with no nonce does not run, and the browser's console says so. Give it
+the nonce, or make the page a file of a site that is a part of the application,
+with its script beside it. Inline
 style is allowed. Requests go to the page's own origin (`connect-src 'self'`),
 so a page calls its application's endpoints at `/endpoints/<name>`.
 
@@ -182,7 +183,8 @@ administrator sets in the portal.
 true`) and the other a redirect (`set_domain mode: redirect`): the platform
 answers it with a permanent redirect to the primary, path and query kept. Do not
 build a second site holding a `_redirects` file for this. A redirect needs a
-primary on its environment, and a primary others redirect to cannot be removed.
+primary on its environment: a primary others redirect to is given up only by
+making another domain primary, and when it is removed the others serve the site.
 
 ```
 manage_site command=create name=marketing          # dev and prod; prod holds the main address
@@ -191,11 +193,11 @@ manage_site command=promote site=marketing to=prod # from dev; waits on the pers
 ```
 
 **Environments are in order, and a release moves one step at a time.** `dev` is
-always first and `prod` always last. An environment you add goes between them:
-`set_environment site=marketing environment=stage` when there is one place, and
-`after=dev` or `after=stage` when there are more, naming the environment it follows
-(left out, the call is refused naming them; nothing goes after `prod`). The same
-call with `after` moves an existing one.
+always first and `prod` always last, and a site has at most 10. An environment
+you add goes between them: `set_environment site=marketing environment=stage`
+when there is one place, and `after=dev` or `after=stage` when there are more,
+naming the environment it follows (left out, the call is refused naming them;
+nothing goes after `prod`). The same call with `after` moves an existing one.
 `promote` names the target: it takes only the release the environment before it
 serves, and `from`, when you give it, must be that environment. With `dev`,
 `stage`, `prod`, promote to `stage` first, then to `prod`. A refusal names the
@@ -253,14 +255,16 @@ environment's `<site>--<env>` or main address, which answers only where the
 deployment's ingress routes it. Give people the address in `addresses`. A site
 named with two characters before that rule has no pages address for its
 environments other than the main one, and `get` says so in `address_note`: give
-those environments a domain.
+those environments a domain. Of a site the person can open nothing of, `get`
+answers its name and its owner, whom they can ask, and every other command
+answers that there is no such site.
 
-`list` takes `query` (a part of a site's name, description, owner or domain),
-`limit` (at most 200) and `offset`, and answers the page of `sites`, `total`, how
-many sites match, and `production_addresses`, each listed site's production
-address by name. An endpoint's answer on a site's or an application's
-address is sent compressed when the client accepts it, unless it may hold one of
-the platform's tokens.
+`list` holds the sites the person can open, and takes `query` (a part of a
+site's name, description, owner or domain), `limit` (at most 200) and `offset`,
+and answers the page of `sites`, `total`, how many sites match, and
+`production_addresses`, each listed site's production address by name. An
+endpoint's answer on a site's or an application's address is sent compressed
+when the client accepts it, unless it may hold one of the platform's tokens.
 
 ### Private and public
 
@@ -687,11 +691,20 @@ administrator adds it. `set_environment ... internal_view=true` opens one privat
 environment to everyone internal, for an intranet.
 
 A person finds the environments a grant opens for them on the portal's Home,
-under **Sites shared with you**, each with its address and an Open link, an
+under **Sites shared with you**, each with its address, which opens it, an
 external person included: the Sites area is for people who publish and manage
 sites and stays closed to an external persona. Nothing else of the site is
 listed there, not its other environments and not who else it is shared with
 (`GET /api/v1/portal/shared-sites`, #2718).
+
+Somebody signed in whom an environment does not open for sees a page that offers
+to ask the owner for access, at most three times a day. The owner answers in the
+portal's Inbox.
+
+Most changes of a site made in the portal can be undone there for 10 minutes by
+the person who made them, unless somebody changed the same thing since. What you
+change with `manage_site` has no such undo: `rollback` returns an environment to
+an earlier release.
 
 ### Inside a private environment
 
@@ -844,16 +857,16 @@ manage_site command=update site=marketing
   media=[{"prefix":"/media/","scope":"global","folder":"sites/marketing/media"}]
 ```
 
-`media` is every mount, replacing the list (`[]` removes them all). A mounted file
-answers on every environment after the release's own files, so a release file at the
-same path wins, JSON, CSV and other text is sent compressed, a name carrying a
-content hash is kept by browsers, and it is public at a public domain: mounting publishes the
-folder, so it needs manage access to the site and read access to the folder. Publish,
-promote and rollback leave media alone, it counts toward no release limit, and a file
-replaced with `manage_resource replace_content` shows at once, and a file moved out
-of the folder stops answering at its old address. HTML, SVG, JavaScript and XML in a
-mount are sent as downloads. A file in a mounted folder cannot be
-deleted unless forced.
+`media` is every mount, at most 20, replacing the list (`[]` removes them all).
+A mounted file answers on every environment after the release's own files, so a
+release file at the same path wins, JSON, CSV and other text is sent compressed,
+a name carrying a content hash is kept by browsers, and it is public at a public
+domain: mounting publishes the folder, so it needs manage access to the site and
+read access to the folder. Publish, promote and rollback leave media alone, it
+counts toward no release limit, and a file replaced with `manage_resource
+replace_content` shows at once, and a file moved out of the folder stops
+answering at its old address. HTML, SVG, JavaScript and XML in a mount are sent
+as downloads. A file in a mounted folder cannot be deleted unless forced.
 
 ### Offline, redirect, rename, remove, traffic
 
@@ -880,13 +893,14 @@ the site slow" without Prometheus.
 ### Domains
 
 `add_domain` maps a hostname to an environment, creating the environment when it
-does not exist (placed with `after`), or an administrator's
-`application` maps it to an application's endpoints and pages. The domain is
-private unless the owner or an administrator asks for `public=true`: a private one
-signs people in on that domain and sends them back to it. It routes as soon as it
-is added. The platform does not check DNS, certificates or who owns the name; a
-system administrator adds the ingress, and whoever owns the domain points its DNS
-at the deployment. `dev` cannot have a domain: it is where changes are made.
+does not exist (placed with `after`), or an administrator's `application` maps
+it to an application's endpoints and pages. The domain is private unless the
+owner or an administrator asks for `public=true`: a
+private one signs people in on that domain and sends them back to it. It routes
+as soon as it is added. The platform does not check DNS, certificates or who
+owns the name; a system administrator adds the ingress, and whoever owns the
+domain points its DNS at the deployment. A site has at most 50 domains, and `dev`
+cannot have one: it is where changes are made.
 
 Which DNS record to create is the deployment administrator's to say.
 `add_domain` answers it as `dns_instructions` filled in for the domain it added
@@ -974,21 +988,20 @@ excludes the application's contract.
 An environment that is a part of an application may open to the people that
 application's own OpenID Connect provider signs in, rather than to platform
 users (#2878). The application environment names the provider
-(`manage_application command=set_identity_provider`, with the client secret
-as a stored secret allowed for `application_identity`), and the site
-environment sets `access=application` (`manage_site command=set_environment`,
-or Who can open in the portal); `access=platform`, the default, keeps the
-platform's sign-in. With `access=application` a visitor with no session is
-sent to `/_auth/app/start`, the site's grants and personas no longer apply,
-`/_viewer` answers `auth_type` `application` with `issuer`, `subject`, `email`,
-`email_verified`, `name` and `claims`, and the application's endpoints bound
-with `auth_mode: "application"` run as that person. A request to `/endpoints/`
-is admitted by the endpoint's own access mode, so another front end's bearer
-token reaches it. They are not platform
-users and cannot open the portal or any other site. Opening an environment
-that requires approval this way, or an agent doing so outside dev, waits on a
-person in Approvals. The whole walk-through is in
-mcp:knowledge_page:platform-public-applications.
+(`manage_application command=set_identity_provider`, with the client secret as a
+stored secret allowed for `application_identity`), and the site environment sets
+`access=application` (`manage_site command=set_environment`, or People sign in,
+in the environment's settings in the portal); `access=platform`, the default,
+keeps the platform's sign-in. With `access=application` a visitor with no
+session is sent to `/_auth/app/start`, the site's grants and personas no longer
+apply, `/_viewer` answers `auth_type` `application` with `issuer`, `subject`,
+`email`, `email_verified`, `name` and `claims`, and the application's endpoints
+bound with `auth_mode: "application"` run as that person. A request to
+`/endpoints/` is admitted by the endpoint's own access mode, so another front
+end's bearer token reaches it. They are not platform users and cannot open the
+portal or any other site. Opening an environment that requires approval this
+way, or an agent doing so outside dev, waits on a person in Approvals. The whole
+walk-through is in mcp:knowledge_page:platform-public-applications.
 
 The rest of building an application is in mcp:knowledge_page:platform-applications,
 and every built-in page is listed in mcp:knowledge_page:platform-index.

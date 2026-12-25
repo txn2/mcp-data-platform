@@ -63,8 +63,8 @@ first and the application's own after.
 - `platform.secret_delete(name, for_person = False)` removes it; runs that use
   it fail until it is stored again.
 - The owner and administrators see every stored secret under **Secrets** on
-  the application's page: its name, whom it is for, who set it and when, and a
-  Delete button. There is no way to show a value.
+  the application's page: its name, whom it is for, who set it and when, with
+  Delete in its menu. There is no way to show a value.
 
 ## 5. What never holds the value
 

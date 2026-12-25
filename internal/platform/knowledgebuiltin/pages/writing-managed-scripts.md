@@ -102,7 +102,7 @@ loading the version it loads if the catalog stops being trusted, but no script
 can start loading one while it is. `manage_script command=help` lists the
 vendor templates you may read (`vendor_templates`), and `command=get` with a
 template's name reads one; a template is not run itself: a person copies one
-with Use this in the portal, or you copy its source into `command=create`. A
+with Use this template in the portal, or you copy its source into `command=create`. A
 script of your own cannot be named `lib:<catalog>/<name>`.
 
 A save that goes through answers `shared_code`: each function in the source
@@ -210,6 +210,11 @@ script stops counting as failing, and its next failed run is a new failure.
   `manage_asset` takes `asset_ids` and `manage_resource` `delete` takes
   `references` or `filenames` (up to 500 files, each checked and audited on
   its own, the answer listing what was deleted and what was skipped and why).
+- **A deleted file, asset or collection is in Trash first**, for 30 days unless
+  the deployment sets another time, and its content stays stored. A script that
+  has to delete personal data passes `permanent = True` to `manage_resource`
+  `delete` or `manage_asset` `delete`: the content and every version are
+  removed at once, and nothing brings them back.
 - **A run that hits its step limit is reshaped, not retried.** A draft
   answers `steps_by_function`: the functions that spent the most steps, each
   one's own and not what it calls, and a draft stopped at the limit names them
@@ -406,11 +411,12 @@ release, and a rollback puts the earlier version back. `get` reports
 `released_version` beside `version` for such a script.
 
 A script is yours to act on: you are the only person who edits it, runs it, and
-sets its handlers, and administrators do all three on every script. Everyone signed in
-reads its source and versions, and on the portal its schedules and how its runs
-have gone; what a run was given, printed and wrote stays yours and an
-administrator's. An administrator can also move a script to another owner, which
-hands over all of that at once.
+sets its handlers, and administrators do all three on every script. Everyone
+signed in reads its source and versions, and on the portal its schedules and how
+its runs have gone; what a run was given, printed and wrote stays yours and an
+administrator's, and the error of a run that a watch or an integration started
+is an administrator's alone. An administrator can also move a script to another
+owner, which hands over all of that at once.
 
 ## What starts a script: handlers
 
@@ -418,7 +424,11 @@ A script's handlers are what start it besides someone running it, and
 `manage_script command=handler_set` adds one of a `kind`:
 
 - `schedule` runs `main()` on a cadence: `cron`, `timezone` and the `args`
-  every fire binds.
+  every fire binds. `L` as the day of the month is its last day
+  (`0 7 L * *`), and `ends_on` is the last day it fires. A value in `args` may
+  hold `${fire_date}`, `${fire_date-7}` (days before it),
+  `${last_month_first}` or `${last_month_last}`, also as the ends of a date
+  range.
 - `endpoint` answers HTTP requests at `/endpoints/<endpoint>` with
   `handle(req)`; a form (a script defining `form_spec` and `form_submit`) is an
   endpoint. An administrator adds one; you add one to a form you own.
@@ -541,8 +551,8 @@ refused naming its replacement.
 ## Renaming a script
 
 `manage_script update name=<name> rename_to=<new>` renames a script, sent with
-`owner_email` and `reason` only (its owner and administrators; Rename beside
-its name in the portal). It keeps its id, versions, handlers (an endpoint's
+`owner_email` and `reason` only (its owner and administrators; Rename in
+its menu in the portal). It keeps its id, versions, handlers (an endpoint's
 name and address are its handler's), run history, state, grants and release
 pins, and the same version keeps running. Its runs act as `script:<new>` from
 then on, and the files they created move with it, so the next

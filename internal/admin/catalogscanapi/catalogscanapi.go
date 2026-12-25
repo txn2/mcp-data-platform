@@ -9,8 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"slices"
+	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogscan"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
@@ -22,6 +26,13 @@ const (
 	settingsPath  = "/api/v1/admin/catalog/settings"
 	scansPath     = "/api/v1/admin/catalog/scans"
 	documentsPath = "/api/v1/admin/catalog/documents"
+
+	// What the lists are filtered and sorted by, and the addresses name.
+	fieldResult     = "result"
+	fieldKind       = "kind"
+	fieldConnection = "connection"
+
+	float64Bits = 64
 )
 
 // maxBodyBytes bounds a settings body.
@@ -33,12 +44,18 @@ type Store interface {
 	Get(ctx context.Context) (catalogscan.Settings, error)
 	Set(ctx context.Context, s catalogscan.Settings, author string) error
 	Outcomes(ctx context.Context) ([]catalogscan.Outcome, error)
+	State(ctx context.Context, interval time.Duration) (catalogscan.State, error)
+	Kept(ctx context.Context, of []catalogscan.ConnectionName) (map[catalogscan.ConnectionName]int, error)
+	Parts(ctx context.Context, c catalogscan.ConnectionName, words []string) ([]catalogscan.Part, int, error)
 }
 
 // Scanner records a request for a scan without waiting for it.
 // catalogscan.Loop satisfies it.
 type Scanner interface {
 	ScanNow(ctx context.Context, by string) error
+	ScanOne(ctx context.Context, c catalogscan.ConnectionName, by string) error
+	// Connections are the connections that can be scanned.
+	Connections() []catalogscan.ConnectionName
 }
 
 // Documents reads the schema documents the scan keeps.
@@ -57,8 +74,20 @@ type Config struct {
 	// Documents reads the kept schema documents. nil leaves their routes
 	// unmounted.
 	Documents Documents
+	// Known lists every connection there is, one that cannot be scanned at the
+	// moment too.
+	Known func(ctx context.Context) ([]catalogscan.ConnectionName, error)
 	// Author resolves the acting admin.
 	Author func(*http.Request) string
+}
+
+// SettingsView is the settings and what they mean for the next scan.
+type SettingsView struct {
+	catalogscan.Settings
+	// NextAt is when the next scan of everything is due.
+	NextAt time.Time `json:"next_at"`
+	// Deleted are the connections of an exclusion that no longer exist.
+	Deleted []catalogscan.ConnectionName `json:"deleted_connections"`
 }
 
 // ScanList is the last scan of every connection.
@@ -90,8 +119,12 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	mux.Handle("GET "+scansPath, wrap(http.HandlerFunc(h.listScans)))
 	if cfg.Scanner != nil {
 		mux.Handle("POST "+scansPath, wrap(http.HandlerFunc(h.requestScan)))
+		mux.Handle("GET "+scansPath+"/list", wrap(http.HandlerFunc(h.listScanRows)))
+		mux.Handle("GET "+scansPath+"/list/export", wrap(http.HandlerFunc(h.exportScanRows)))
+		mux.Handle("GET "+scansPath+"/parts", wrap(http.HandlerFunc(h.listParts)))
 	}
 	if cfg.Documents != nil {
+		mux.Handle("GET "+documentsPath+"/list", wrap(http.HandlerFunc(h.listDocumentRows)))
 		mux.Handle("GET "+documentsPath, wrap(http.HandlerFunc(h.listDocuments)))
 		mux.Handle("GET "+documentsPath+"/{kind}/{connection}/{filename}", wrap(http.HandlerFunc(h.getDocument)))
 	}
@@ -100,10 +133,10 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // getSettings handles GET /api/v1/admin/catalog/settings.
 //
 // @Summary      Get catalog settings
-// @Description  Returns how often every connection is scanned into the catalog and the dotted catalog, schema or operation prefixes each connection keeps out of it. A deployment that never saved settings reads the defaults.
+// @Description  Returns how often every connection is scanned into the catalog and the dotted catalog, schema or operation prefixes each connection keeps out of it, with the version a save sends back in If-Match, who saved them last, when the next scan is due, and which connections of an exclusion were deleted. A deployment that never saved settings reads the defaults.
 // @Tags         Catalog
 // @Produce      json
-// @Success      200  {object}  catalogscan.Settings
+// @Success      200  {object}  SettingsView
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -114,19 +147,44 @@ func (h *handler) getSettings(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "reading catalog settings failed")
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, s)
+	h.writeSettings(w, r, s)
+}
+
+// writeSettings answers the settings with what they mean.
+func (h *handler) writeSettings(w http.ResponseWriter, r *http.Request, s catalogscan.Settings) {
+	out := SettingsView{Settings: s, Deleted: []catalogscan.ConnectionName{}}
+	state, err := h.cfg.Store.State(r.Context(), s.Interval())
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "reading the last scan failed")
+		return
+	}
+	out.NextAt = state.NextAt
+	known, err := h.cfg.Known(r.Context())
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "reading the connections failed")
+		return
+	}
+	for _, x := range s.Exclusions {
+		c := catalogscan.ConnectionName{Kind: x.ConnectionKind, Name: x.Connection}
+		if !slices.Contains(known, c) && !slices.Contains(out.Deleted, c) {
+			out.Deleted = append(out.Deleted, c)
+		}
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // putSettings handles PUT /api/v1/admin/catalog/settings.
 //
 // @Summary      Save catalog settings
-// @Description  Replaces the catalog settings. scan_interval is a duration such as 6h, at least 5m. Each exclusion names a connection by kind and name and lists dotted prefixes: a Trino catalog, catalog.schema, or catalog.schema.table; an operation id; a GraphQL query or mutation path. The next scan leaves excluded datasets out and marks any it cataloged before as removed.
+// @Description  Replaces the catalog settings. scan_interval is a duration such as 6h, from 5m to 720h, which is 30 days. Each exclusion names a connection by kind and name and lists dotted prefixes: a Trino catalog, catalog.schema, or catalog.schema.table; an operation id; a GraphQL query or mutation path. The next scan leaves excluded datasets out and marks any it cataloged before as removed. With If-Match, settings somebody else saved since are not replaced: 409 says who saved them and when.
 // @Tags         Catalog
 // @Accept       json
 // @Produce      json
-// @Param        body  body      catalogscan.Settings  true  "The settings"
-// @Success      200   {object}  catalogscan.Settings
+// @Param        If-Match  header    string                false  "The version the change began from"
+// @Param        body      body      catalogscan.Settings  true   "The settings"
+// @Success      200   {object}  SettingsView
 // @Failure      400   {object}  httpjson.ProblemDetail
+// @Failure      409   {object}  basedon.Conflict
 // @Failure      500   {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -143,11 +201,15 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 	if in.Exclusions == nil {
 		in.Exclusions = make([]catalogscan.Exclusion, 0)
 	}
-	if err := in.Validate(); err != nil {
+	err := h.cfg.Store.Set(r.Context(), in, h.author(r))
+	if invalid := (*catalogscan.InvalidError)(nil); errors.As(err, &invalid) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := h.cfg.Store.Set(r.Context(), in, h.author(r)); err != nil {
+	if err != nil {
+		if basedon.Write(w, err) {
+			return
+		}
 		httpjson.WriteError(w, http.StatusInternalServerError, "saving catalog settings failed")
 		return
 	}
@@ -156,7 +218,7 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "reading catalog settings failed")
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, saved)
+	h.writeSettings(w, r, saved)
 }
 
 // listScans handles GET /api/v1/admin/catalog/scans.
@@ -181,17 +243,36 @@ func (h *handler) listScans(w http.ResponseWriter, r *http.Request) {
 
 // requestScan handles POST /api/v1/admin/catalog/scans.
 //
-// @Summary      Scan every connection now
-// @Description  Records a request to scan every connection without waiting for the interval, and returns before the scan runs. Whichever replica next takes the scan lock runs it, so a request made while another replica is scanning is kept. Read its outcome from GET /admin/catalog/scans.
+// @Summary      Scan now
+// @Description  Records a request to scan every connection, or the one the body names, without waiting for the interval, and returns before the scan runs. The other connections to the engine of a Trino connection are scanned with it. Whichever replica next takes the scan lock runs it, so a request made while another replica is scanning is kept. Read its outcome from GET /admin/catalog/scans/list.
 // @Tags         Catalog
+// @Accept       json
 // @Produce      json
+// @Param        body  body      catalogscan.ConnectionName  false  "The connection to scan; empty for every one"
 // @Success      202  {object}  ScanRequested
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/catalog/scans [post]
 func (h *handler) requestScan(w http.ResponseWriter, r *http.Request) {
-	if err := h.cfg.Scanner.ScanNow(r.Context(), h.author(r)); err != nil {
+	var one catalogscan.ConnectionName
+	if err := httpjson.DecodeBody(w, r, &one, maxBodyBytes); err != nil && !errors.Is(err, io.EOF) {
+		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("the body names no connection: %v", err))
+		return
+	}
+	var err error
+	if one == (catalogscan.ConnectionName{}) {
+		err = h.cfg.Scanner.ScanNow(r.Context(), h.author(r))
+	} else {
+		err = h.cfg.Scanner.ScanOne(r.Context(), one, h.author(r))
+	}
+	if errors.Is(err, catalogscan.ErrNoConnection) {
+		httpjson.WriteError(w, http.StatusNotFound, "This connection cannot be scanned. It was deleted, or it does not start.")
+		return
+	}
+	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "requesting a scan failed")
 		return
 	}
@@ -234,7 +315,7 @@ func (h *handler) listDocuments(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/catalog/documents/{kind}/{connection}/{filename} [get]
 func (h *handler) getDocument(w http.ResponseWriter, r *http.Request) {
-	ref := catalog.SchemaDocumentRef(r.PathValue("kind"), r.PathValue("connection"), r.PathValue("filename"))
+	ref := catalog.SchemaDocumentRef(r.PathValue(fieldKind), r.PathValue(fieldConnection), r.PathValue("filename"))
 	doc, err := h.cfg.Documents.GetDocument(r.Context(), ref)
 	if errors.Is(err, catalog.ErrNotFound) {
 		httpjson.WriteError(w, http.StatusNotFound, "no such schema document")

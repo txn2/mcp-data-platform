@@ -14,10 +14,10 @@ All captured insights start with status `pending`. Admins review them through th
 
 ![The review queue: pending insights with age, category, and confidence](../images/screenshots/light/user-knowledge-review-light.webp#only-light)![The review queue: pending insights with age, category, and confidence](../images/screenshots/dark/user-knowledge-review-dark.webp#only-dark)
 
-The portal carries the same queue under **Knowledge > Insights > Review
-queue**: pending count and the age of the oldest item above the list, then
-every insight with who captured it, its category, its confidence, and its
-status.
+The portal carries the same queue under **Knowledge > Insights**, at **To
+review**: how many wait, the longest waiting first, each with who captured
+it and how sure they were. They are decided one after the other by keyboard; see
+[Knowledge Review](../portal/admin-knowledge.md).
 
 ### Bulk Review
 
@@ -125,13 +125,13 @@ This side-by-side view helps admins assess whether an insight adds value compare
 
 Some claims are about entities the platform can query itself, and those are exactly the claims worth checking before promotion: a record count is settled by one query, and once the gate certifies it, every identity downstream inherits its standing.
 
-So the review path shows the reviewer what it can see. When a pending insight's entity URN resolves through the configured query provider to an available table, the admin insights endpoints and the portal review drawer carry the observation beside the claim: what the entity is queryable as, which connection it lives on, and the rows it currently estimates. When the claim states a number that the table disagrees with, the item carries an advisory conflict marker naming both numbers.
+So the review path shows the reviewer what it can see. When a pending insight's entity URN resolves through the configured query provider to an available table, the admin insights endpoints and the insight's page in the portal carry the observation beside the claim: what the entity is queryable as, which connection it lives on, and the rows it currently estimates. When the claim states a number that the table disagrees with, the item carries an advisory conflict marker naming both numbers.
 
 The marker is advisory in the strict sense: it changes what a reviewer sees, never what a reviewer may do. Estimates are estimates, the number in a claim may be about something else entirely, and promotion is never refused mechanically.
 
 Row counts require `enrichment.estimate_row_counts` ([Configuration](../server/configuration.md)), which is off by default because `COUNT(*)` can scan a whole table. With it off, the observation still states that the entity exists and is queryable — which is the larger half of the question — and claims no count.
 
-A deployment with no query provider, an entity URN that does not resolve, a table reported unavailable, and an insight already decided all carry no observation at all: the payload and the drawer are exactly what they were. See the [Admin REST API](admin-api.md#observed-warehouse-state) for the field shape and the [Admin Portal guide](../portal/admin-knowledge.md#observed-warehouse-state) for the review surface.
+A deployment with no query provider, an entity URN that does not resolve, a table reported unavailable, and an insight already decided all carry no observation at all: the payload and the page leave it out. See the [Admin REST API](admin-api.md#observed-warehouse-state) for the field shape and the [Admin Portal guide](../portal/admin-knowledge.md#observed-warehouse-state) for the review surface.
 
 ![A pending insight with the warehouse observation beside the claim](../images/screenshots/light/admin-knowledge-insight-observed-light.webp#only-light)![A pending insight with the warehouse observation beside the claim](../images/screenshots/dark/admin-knowledge-insight-observed-dark.webp#only-dark)
 
@@ -164,6 +164,8 @@ Transition insight statuses with optional review notes:
   "review_notes": "Already documented in the column description"
 }
 ```
+
+With one insight, `approve`, `reject` and `supersede` take an optional `version`: the `version` the insight had when it was read. When it was corrected or decided since, nothing is changed and the answer says who did it and when.
 
 Response:
 
@@ -295,7 +297,7 @@ A dataset and its columns carry every kind of curation; curated queries, inciden
 | `raise_incident` / `resolve_incident` | Open an incident, or resolve one by id | Title / incident id | Description / resolution message |
 | `add_context_document` / `update_context_document` / `remove_context_document` | Keep a document about the dataset | Title / document id | Content (`query_sql` a new title, `query_description` the category) |
 | `set_custom_property` / `remove_custom_property` | Set or remove a custom property | Key | Value |
-| `delete_tag` | Take the tag `entity_urn` names (`mcp:tag:<name>`) off every dataset and column carrying it | (ignored) | (ignored) |
+| `delete_tag` | Take the tag `entity_urn` names (`mcp:tag:<name>`) off every dataset and column carrying it; refused when one of them is on a connection your persona does not reach | (ignored) | (ignored) |
 
 ### Apply Response
 
@@ -428,6 +430,7 @@ Returning them is the point: reverting an application usually means the promotio
 **When rollback is refused, and nothing is reverted:**
 
 - The changeset has already been rolled back.
+- It wrote a dataset or column on a connection your persona does not reach. The refusal does not name it. An administrator can roll it back.
 - An aspect it wrote has been written again since, by any writer. Reverting would discard that newer write, so the rollback names it (the aspect, the entity, who wrote it and when); roll that change back first, or restore the desired state with a fresh apply.
 - It wrote several targets and one of them was written again since. The refusal names each such target, and none of the others is restored.
 - It created a prompt, which a rollback does not delete.

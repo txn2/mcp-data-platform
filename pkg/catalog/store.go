@@ -58,6 +58,9 @@ type Store interface {
 	// with a *ConflictError, reverting none, when an aspect one of them wrote
 	// has been written again since, and with ErrNotFound for an unknown change.
 	RevertChanges(ctx context.Context, changeIDs []string, by string) ([]Change, error)
+	// ChangedEntities returns the references of the entities that changes were
+	// made to, each once, ordered by reference. An unknown change is left out.
+	ChangedEntities(ctx context.Context, changeIDs []string) ([]string, error)
 	// TaggedEntities returns the references of the datasets and columns whose
 	// tags aspect holds the tag, ordered by reference, at most limit of them.
 	TaggedEntities(ctx context.Context, tag string, limit int) ([]string, error)
@@ -95,6 +98,13 @@ type AspectEdit struct {
 	// replaces a write made since.
 	Expect  json.RawMessage
 	Checked bool
+	// Base, when set, is the version of the aspect the change began from, "0"
+	// for one never written. WriteAspects refuses the whole write, saying who
+	// changed it and when, when the aspect has another version (#3343).
+	Base string
+	// AnyLength leaves out the limits on text, for values carried over from
+	// another catalog as they are.
+	AnyLength bool
 }
 
 // ErrInvalidDefinition refuses a definition that cannot be stored as given: no

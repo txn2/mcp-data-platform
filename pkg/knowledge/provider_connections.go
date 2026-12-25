@@ -244,3 +244,22 @@ func connectionHitText(c ConnectionInfo) string {
 	}
 	return strings.TrimSpace(head + "\n" + c.Description)
 }
+
+// Reachable is how many connections a caller's persona may reach, the number
+// the portal shows beside them before a search (#3333).
+func (r *Router) Reachable(caller Caller) int {
+	caller, _ = r.scoped(caller)
+	n := 0
+	for _, p := range r.providers {
+		conns, ok := p.(*ConnectionsProvider)
+		if !ok {
+			continue
+		}
+		for _, c := range conns.lister.Connections() {
+			if c.gateable() && caller.allowsConnection(c.Bound) {
+				n++
+			}
+		}
+	}
+	return n
+}
