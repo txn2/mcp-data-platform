@@ -16,6 +16,12 @@ type Match struct {
 	// Text is the value as it is shown, and ValueID the stored value's id.
 	Text    string `json:"text,omitempty" example:"ACME-2041"`
 	ValueID string `json:"-"`
+	// Value is the value in the JSON form its type has, and ByID that a portal
+	// address names it by its id.
+	Value any  `json:"-"`
+	ByID  bool `json:"-"`
+	// Beside is the short word beside the value: Mobile, Office.
+	Beside string `json:"-"`
 }
 
 // Holding is the items that match t themselves and that who sees the matched
@@ -177,7 +183,7 @@ func (s *Service) seen(ctx context.Context, who Who, groups []Group, held []Entr
 			!(sight{who, may.levels[e.Kind][e.ItemID]}).reads(a) || s.hidden(ctx, who, a, e) {
 			continue
 		}
-		out = append(out, Match{Kind: e.Kind, ItemID: e.ItemID, Attribute: name(g, a), Label: a.Label, Text: e.shown(a), ValueID: e.ID})
+		out = append(out, Match{Kind: e.Kind, ItemID: e.ItemID, Attribute: name(g, a), Label: a.Label, Text: e.shown(a), ValueID: e.ID, Value: e.typed(a), ByID: a.byID(), Beside: e.Label})
 	}
 	return out, nil
 }

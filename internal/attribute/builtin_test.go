@@ -35,7 +35,7 @@ func TestBuiltinGroupsAreLocked(t *testing.T) {
 	_, err := s.SaveGroup(ctx, admin, attribute.Group{Key: "client-project", Label: "Renamed", Kinds: []string{project}}, false)
 	require.ErrorAs(t, err, &r)
 	assert.Contains(t, r.Msg, "is built in")
-	_, err = s.SaveAttribute(ctx, admin, "client-project", attribute.Attribute{Label: "Another", Type: attribute.TypeText}, true)
+	_, err = s.SaveConfirmed(ctx, admin, "client-project", attribute.Attribute{Label: "Another", Type: attribute.TypeText}, nil)
 	require.ErrorAs(t, err, &r)
 	_, err = s.Merge(ctx, admin, "client-project.service-level", "priority", "standard")
 	require.ErrorAs(t, err, &r)

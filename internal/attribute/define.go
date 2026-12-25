@@ -54,6 +54,11 @@ func newID(prefix string) string {
 // NewValueID is a fresh id for a stored value.
 func NewValueID() string { return newID("atv_") }
 
+// InUseError refuses the delete of a group items use, saying how many.
+type InUseError struct{ Msg string }
+
+func (e *InUseError) Error() string { return e.Msg }
+
 // Counts is how many items hold a value: by group and kind, by attribute, and
 // by option.
 type Counts struct {
@@ -85,12 +90,47 @@ func (s *Service) SaveGroup(ctx context.Context, who Who, g Group, isNew bool) (
 	if err := locked(old); err != nil {
 		return nil, err
 	}
+	if !isNew && plain(old.Label) != plain(g.Label) {
+		if err := s.alikeGroups(ctx, slices.DeleteFunc(slices.Clone(groups), func(o Group) bool { return o.ID == old.ID }), g.Label); err != nil {
+			return nil, err
+		}
+	}
 	g.ID, g.Position, g.Attributes = old.ID, old.Position, old.Attributes
 	if err := s.Repo.UpdateGroup(ctx, &g); err != nil {
 		return nil, err
 	}
 	s.record(ctx, who, "save_attribute_group", groupDetail(&g))
 	return &g, nil
+}
+
+// DeleteGroup deletes a group nothing uses, with its attributes and their
+// options. An item that has the group, or holds a value of one of its
+// attributes, refuses it; a group on every project is used only by the projects
+// that hold a value.
+func (s *Service) DeleteGroup(ctx context.Context, who Who, key string) error {
+	if !who.Admin {
+		return errAdmin
+	}
+	groups, err := s.Repo.Groups(ctx)
+	if err != nil {
+		return err
+	}
+	g := group(groups, key)
+	if g == nil {
+		return ErrNotFound
+	}
+	if err := locked(g); err != nil {
+		return err
+	}
+	used, err := s.Repo.DeleteGroup(ctx, g.ID)
+	if err != nil {
+		return err
+	}
+	if words := used.Words(g.everywhere, Kinds); words != "" {
+		return &InUseError{Msg: words}
+	}
+	s.record(ctx, who, "delete_attribute_group", map[string]any{"group": g.Key, fieldLabel: g.Label})
+	return nil
 }
 
 func (s *Service) newGroup(ctx context.Context, who Who, groups []Group, g Group, isNew bool) (*Group, error) {
@@ -186,11 +226,54 @@ func keyFor(label string, taken []string) string {
 
 // SaveAttribute adds an attribute to a group, or changes the one its key names.
 // Its key and, while an item holds a value, its type stay. An option left out
-// of a change stays too: options are retired or merged, never deleted.
-func (s *Service) SaveAttribute(ctx context.Context, who Who, groupKey string, a Attribute, isNew bool) (*Attribute, error) {
+// of a change stays too: options are retired or merged, never deleted. merging
+// is the options that become others in the same step.
+func (s *Service) SaveAttribute(ctx context.Context, who Who, groupKey string, a Attribute, merging []Merging) (*Attribute, error) {
+	return s.saveInto(ctx, who, attributeSave{group: groupKey, attribute: a, merging: merging})
+}
+
+// SaveConfirmed is SaveAttribute for a name that is meant to be new although it
+// looks like one in use.
+func (s *Service) SaveConfirmed(ctx context.Context, who Who, groupKey string, a Attribute, merging []Merging) (*Attribute, error) {
+	return s.saveInto(ctx, who, attributeSave{group: groupKey, attribute: a, merging: merging, isNew: true})
+}
+
+type attributeSave struct {
+	group     string
+	attribute Attribute
+	merging   []Merging
+	isNew     bool
+}
+
+func (s *Service) saveInto(ctx context.Context, who Who, save attributeSave) (*Attribute, error) {
+	a, merging, isNew := save.attribute, save.merging, save.isNew
 	if !who.Admin {
 		return nil, errAdmin
 	}
+	g, err := s.checkedAttribute(ctx, save.group, &a, isNew)
+	if err != nil {
+		return nil, err
+	}
+	if a.Key == "" {
+		err = s.newAttribute(ctx, who, g, &a)
+	} else {
+		err = s.changeAttribute(ctx, g, &a, merging, isNew)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, who, "save_attribute", map[string]any{
+		"attribute": name(g, &a), fieldLabel: a.Label, "type": a.Type, "visibility": a.Visibility, "retired": a.Retired,
+	})
+	for _, m := range merging {
+		s.record(ctx, who, "merge_attribute_option", merged(name(g, &a), m.From, m.Into))
+	}
+	return &a, nil
+}
+
+// checkedAttribute is the group a goes into, once a is written the one way,
+// its values are allowed and no other attribute is called alike.
+func (s *Service) checkedAttribute(ctx context.Context, groupKey string, a *Attribute, isNew bool) (*Group, error) {
 	groups, err := s.Repo.Groups(ctx)
 	if err != nil {
 		return nil, err
@@ -199,26 +282,20 @@ func (s *Service) SaveAttribute(ctx context.Context, who Who, groupKey string, a
 	if err != nil {
 		return nil, err
 	}
-	if err := normalizeAttribute(&a, g.Visibility); err != nil {
+	if err := normalizeAttribute(a, g.Visibility); err != nil {
 		return nil, err
 	}
-	if a.Key == "" && !isNew {
-		if err := s.alikeAttributes(ctx, groups, a.Label); err != nil {
+	if old := g.attribute(a.Key); !isNew && (old == nil || plain(old.Label) != plain(a.Label)) {
+		if err := s.alikeAttributes(ctx, groups, old, a.Label); err != nil {
 			return nil, err
 		}
 	}
-	if a.Key == "" {
-		err = s.newAttribute(ctx, who, g, &a)
-	} else {
-		err = s.changeAttribute(ctx, g, &a, isNew)
-	}
-	if err != nil {
-		return nil, err
-	}
-	s.record(ctx, who, "save_attribute", map[string]any{
-		"attribute": name(g, &a), fieldLabel: a.Label, "type": a.Type, "visibility": a.Visibility, "retired": a.Retired,
-	})
-	return &a, nil
+	return g, nil
+}
+
+// merged is what the record of a merged option says.
+func merged(attribute, from, into string) map[string]any {
+	return map[string]any{"attribute": attribute, "from": from, "into": into}
 }
 
 func (s *Service) newAttribute(ctx context.Context, who Who, g *Group, a *Attribute) error {
@@ -227,13 +304,16 @@ func (s *Service) newAttribute(ctx context.Context, who Who, g *Group, a *Attrib
 		taken = append(taken, o.Key)
 	}
 	a.ID, a.GroupID, a.Key, a.Position, a.Retired = newID("atr_"), g.ID, keyFor(a.Label, taken), len(g.Attributes), false
-	if err := placeOptions(a, nil); err != nil {
+	if err := textFits(a, nil); err != nil {
+		return err
+	}
+	if _, err := placeOptions(a, nil, nil); err != nil {
 		return err
 	}
 	return s.Repo.InsertAttribute(ctx, a, who.Email)
 }
 
-func (s *Service) changeAttribute(ctx context.Context, g *Group, a *Attribute, isNew bool) error {
+func (s *Service) changeAttribute(ctx context.Context, g *Group, a *Attribute, merging []Merging, isNew bool) error {
 	old := g.attribute(a.Key)
 	if old == nil {
 		return refused(fmt.Sprintf("%s has no attribute %q", g.Label, a.Key))
@@ -242,7 +322,11 @@ func (s *Service) changeAttribute(ctx context.Context, g *Group, a *Attribute, i
 	if err := s.fits(ctx, old, a); err != nil {
 		return err
 	}
-	if err := placeOptions(a, old.Options); err != nil {
+	if err := textFits(a, old); err != nil {
+		return err
+	}
+	moved, err := placeOptions(a, old.Options, merging)
+	if err != nil {
 		return err
 	}
 	if !isNew {
@@ -250,7 +334,7 @@ func (s *Service) changeAttribute(ctx context.Context, g *Group, a *Attribute, i
 			return err
 		}
 	}
-	return s.Repo.UpdateAttribute(ctx, a)
+	return s.Repo.UpdateAttribute(ctx, a, moved)
 }
 
 // fits refuses a change the values already held do not fit.
@@ -310,23 +394,28 @@ func startsIn(a *Attribute) error {
 }
 
 // placeOptions gives a choice's options their ids, keys and order, keeps the
-// ones a change leaves out, and refuses two that mean the same.
-func placeOptions(a *Attribute, old []Option) error {
+// ones a change leaves out, merges those that become others, and refuses two
+// that mean the same.
+func placeOptions(a *Attribute, old []Option, merging []Merging) ([]Moved, error) {
 	if a.Type != TypeChoice {
-		return nil
+		return nil, nil
 	}
 	if err := keyOptions(a.Options, old); err != nil {
-		return err
+		return nil, err
 	}
 	for _, o := range old {
 		if a.optionByID(o.ID) == nil {
 			a.Options = append(a.Options, o)
 		}
 	}
+	moved, err := mergeOptions(a, merging)
+	if err != nil {
+		return nil, err
+	}
 	for i := range a.Options {
 		a.Options[i].Position = i
 	}
-	return distinct(a)
+	return moved, distinct(a)
 }
 
 // keyOptions gives each option the id and key it had, or new ones.
@@ -413,7 +502,7 @@ func (s *Service) Merge(ctx context.Context, who Who, of, from, into string) (*A
 	if err := s.Repo.Merge(ctx, a.ID, gone.ID, to); err != nil {
 		return nil, err
 	}
-	s.record(ctx, who, "merge_attribute_option", map[string]any{"attribute": name(g, a), "from": gone.Key, "into": to.Key})
+	s.record(ctx, who, "merge_attribute_option", merged(name(g, a), gone.Key, to.Key))
 	out := *a
 	out.Options = slices.DeleteFunc(slices.Clone(a.Options), func(o Option) bool { return o.ID == gone.ID })
 	*out.optionByID(to.ID) = to
@@ -548,8 +637,8 @@ func (s *Service) alikeGroups(ctx context.Context, groups []Group, label string)
 }
 
 // alikeAttributes refuses an attribute name that looks like one in use, in any
-// group.
-func (s *Service) alikeAttributes(ctx context.Context, groups []Group, label string) error {
+// group. old is the attribute that gets the name, when there is one.
+func (s *Service) alikeAttributes(ctx context.Context, groups []Group, old *Attribute, label string) error {
 	n, err := s.Repo.Counts(ctx)
 	if err != nil {
 		return err
@@ -557,7 +646,7 @@ func (s *Service) alikeAttributes(ctx context.Context, groups []Group, label str
 	out := []Alike{}
 	for _, g := range groups {
 		for _, a := range g.Attributes {
-			if !a.Retired && looksLike(label, a.Label, a.Key) {
+			if !a.Retired && (old == nil || a.ID != old.ID) && looksLike(label, a.Label, a.Key) {
 				out = append(out, Alike{Group: g.Label, Attribute: a.Label, Type: a.Type, Uses: n.Attributes[a.ID]})
 			}
 		}

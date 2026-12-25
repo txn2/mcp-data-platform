@@ -11,6 +11,8 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/usecount"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 )
 
 // Store is the PostgreSQL store.
@@ -120,24 +122,29 @@ func (s *Store) Groups(ctx context.Context) ([]attribute.Group, error) {
 
 // InsertGroup adds a group.
 func (s *Store) InsertGroup(ctx context.Context, g *attribute.Group, by string) error {
-	if err := s.db.QueryRowContext(ctx, `
-		INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING updated_at`,
-		g.ID, g.Key, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by).Scan(&g.UpdatedAt); err != nil {
-		return fmt.Errorf("record attribute group: %w", err)
-	}
-	return nil
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
+			INSERT INTO attribute_groups (id, key, label, description, visibility, kinds, every_project, position, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING updated_at`,
+			g.ID, g.Key, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, g.Position, by).Scan(&g.UpdatedAt); err != nil {
+			return fmt.Errorf("record attribute group: %w", err)
+		}
+		return changed(ctx, tx, groupChange{action: "create", groupID: g.ID, by: by, fields: []string{"label", "description", "kinds"}})
+	})
 }
 
 // UpdateGroup writes a group's own fields.
 func (s *Store) UpdateGroup(ctx context.Context, g *attribute.Group) error {
-	if err := s.db.QueryRowContext(ctx, `
-		UPDATE attribute_groups SET label = $2, description = $3, visibility = $4, kinds = $5, every_project = $6, updated_at = NOW()
-		 WHERE id = $1 RETURNING updated_at`,
-		g.ID, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject).Scan(&g.UpdatedAt); err != nil {
-		return changing("change attribute group", err)
-	}
-	return nil
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := opened(ctx, tx, g.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, updateGroup,
+			g.ID, g.Label, g.Description, g.Visibility, pq.Array(g.Kinds), g.EveryProject, configlog.Author(ctx)).Scan(&g.UpdatedAt); err != nil {
+			return changing("change attribute group", err)
+		}
+		return nil
+	})
 }
 
 // foreignKey is PostgreSQL's code for a row naming one that is not there.
@@ -157,13 +164,19 @@ func changing(what string, err error) error {
 // something does (#3206). The group is locked first, which waits for every
 // write to an item that names the group (lockGroups) and holds off the next,
 // so what is counted is what the delete would take.
-func (s *Store) DeleteGroup(ctx context.Context, id string) (attribute.Usage, error) {
-	used := attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}
+func (s *Store) DeleteGroup(ctx context.Context, id string) (usecount.Usage, error) {
+	used := usecount.Usage{Added: map[string]int{}, Holding: map[string]int{}}
 	err := s.within(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM attribute_groups WHERE id = $1 FOR UPDATE`, id).Scan(&id); err != nil {
 			return changing("lock attribute group", err)
 		}
+		if err := opened(ctx, tx, id); err != nil {
+			return err
+		}
 		if err := countUsage(ctx, tx, id, used); err != nil || len(used.Added)+len(used.Holding) > 0 {
+			return err
+		}
+		if err := changed(ctx, tx, groupChange{action: "delete", groupID: id, by: configlog.Author(ctx)}); err != nil {
 			return err
 		}
 		return exec(ctx, tx, "delete attribute group", `DELETE FROM attribute_groups WHERE id = $1`, id)
@@ -171,17 +184,23 @@ func (s *Store) DeleteGroup(ctx context.Context, id string) (attribute.Usage, er
 	return used, err
 }
 
-// countUsage counts into used the items a group was added to, and the others
-// that hold a value of one of its attributes.
-func countUsage(ctx context.Context, tx *sql.Tx, id string, used attribute.Usage) error {
-	rows, err := tx.QueryContext(ctx, `
-		SELECT TRUE, item_kind, COUNT(*) FROM item_attribute_groups WHERE group_id = $1 GROUP BY item_kind
+// usageSQL counts the items of a group. It is put together from the text of
+// this package alone: the group is the parameter $1.
+func usageSQL() string {
+	return `
+		SELECT TRUE, c.item_kind, COUNT(*) FROM item_attribute_groups c WHERE c.group_id = $1 AND` + outOfTrash("c") + ` GROUP BY c.item_kind
 		UNION ALL
 		SELECT FALSE, v.item_kind, COUNT(DISTINCT v.item_id)
 		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id
-		 WHERE a.group_id = $1
+		 WHERE a.group_id = $1 AND` + outOfTrash("v") + `
 		   AND NOT EXISTS (SELECT 1 FROM item_attribute_groups g WHERE g.group_id = $1 AND g.item_kind = v.item_kind AND g.item_id = v.item_id)
-		 GROUP BY v.item_kind`, id)
+		 GROUP BY v.item_kind`
+}
+
+// countUsage counts into used the items a group was added to, and the others
+// that hold a value of one of its attributes.
+func countUsage(ctx context.Context, tx *sql.Tx, id string, used usecount.Usage) error {
+	rows, err := tx.QueryContext(ctx, usageSQL(), id)
 	if err != nil {
 		return fmt.Errorf("count what uses the attribute group: %w", err)
 	}
@@ -203,6 +222,9 @@ func countUsage(ctx context.Context, tx *sql.Tx, id string, used attribute.Usage
 // InsertAttribute adds an attribute with its options.
 func (s *Store) InsertAttribute(ctx context.Context, a *attribute.Attribute, by string) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := changedAttributes(ctx, tx, a.GroupID, by); err != nil {
+			return err
+		}
 		if err := tx.QueryRowContext(ctx, `
 			INSERT INTO attributes (id, group_id, key, label, help, type, visibility, multiple, required, unit, currency, show_in_lists, position, retired, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING updated_at`,
@@ -216,14 +238,22 @@ func (s *Store) InsertAttribute(ctx context.Context, a *attribute.Attribute, by 
 
 // UpdateAttribute writes an attribute and its options. A change of who reads
 // it moves its values into or out of what a text search reads.
-func (s *Store) UpdateAttribute(ctx context.Context, a *attribute.Attribute) error {
+func (s *Store) UpdateAttribute(ctx context.Context, a *attribute.Attribute, moved []attribute.Moved) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := changedAttributes(ctx, tx, a.GroupID, configlog.Author(ctx)); err != nil {
+			return err
+		}
 		if err := tx.QueryRowContext(ctx, `
 			UPDATE attributes SET label = $2, help = $3, type = $4, visibility = $5, multiple = $6, required = $7, unit = $8, currency = $9,
 			       show_in_lists = $10, retired = $11, updated_at = NOW()
 			 WHERE id = $1 RETURNING updated_at`,
 			a.ID, a.Label, a.Help, a.Type, a.Visibility, a.Multiple, a.Required, a.Unit, a.Currency, a.ShowInLists, a.Retired).Scan(&a.UpdatedAt); err != nil {
 			return changing("change attribute", err)
+		}
+		for _, m := range moved {
+			if err := merge(ctx, tx, a.ID, m.From, m.Into); err != nil {
+				return err
+			}
 		}
 		if err := saveOptions(ctx, tx, a); err != nil {
 			return err
@@ -255,54 +285,84 @@ const searchText = `
 	  FROM attributes a
 	 WHERE a.id = v.attribute_id`
 
-// Merge moves every value of option from to into, and removes from. An item
-// that held both holds into once.
+// Merge moves every value of option from to into, and removes from.
 func (s *Store) Merge(ctx context.Context, attributeID, from string, into attribute.Option) error {
 	return s.within(ctx, func(tx *sql.Tx) error {
-		if err := exec(ctx, tx, "drop values held twice", `
-			DELETE FROM item_attribute_values v WHERE v.attribute_id = $1 AND v.text_value = $2
-			   AND EXISTS (SELECT 1 FROM item_attribute_values w WHERE w.attribute_id = $1 AND w.text_value = $3
-			                  AND w.item_kind = v.item_kind AND w.item_id = v.item_id)`, attributeID, from, into.ID); err != nil {
+		var groupID string
+		if err := tx.QueryRowContext(ctx, `SELECT group_id FROM attributes WHERE id = $1`, attributeID).Scan(&groupID); err != nil {
+			return changing("read the attribute's group", err)
+		}
+		if err := changedAttributes(ctx, tx, groupID, configlog.Author(ctx)); err != nil {
 			return err
 		}
-		if err := exec(ctx, tx, "move values to the option", `
-			UPDATE item_attribute_values SET text_value = $3, match_text = $3 WHERE attribute_id = $1 AND text_value = $2`,
-			attributeID, from, into.ID); err != nil {
+		if err := merge(ctx, tx, attributeID, from, into.ID); err != nil {
 			return err
 		}
-		if err := exec(ctx, tx, "record the option's spellings", `
-			UPDATE attribute_options SET aliases = $2 WHERE id = $1`, into.ID, pq.Array(into.Aliases)); err != nil {
-			return err
-		}
-		return exec(ctx, tx, "remove the merged option", `DELETE FROM attribute_options WHERE id = $1 AND attribute_id = $2`, from, attributeID)
+		return exec(ctx, tx, "record the option's spellings", `
+			UPDATE attribute_options SET aliases = $2 WHERE id = $1`, into.ID, pq.Array(into.Aliases))
 	})
+}
+
+// merge makes every value of from one of into, and removes from. An item that
+// held both holds into once.
+func merge(ctx context.Context, tx *sql.Tx, attributeID, from, into string) error {
+	if err := exec(ctx, tx, "drop values held twice", `
+		DELETE FROM item_attribute_values v WHERE v.attribute_id = $1 AND v.text_value = $2
+		   AND EXISTS (SELECT 1 FROM item_attribute_values w WHERE w.attribute_id = $1 AND w.text_value = $3
+		                  AND w.item_kind = v.item_kind AND w.item_id = v.item_id)`, attributeID, from, into); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, "move values to the option", `
+		UPDATE item_attribute_values SET text_value = $3, match_text = $3 WHERE attribute_id = $1 AND text_value = $2`,
+		attributeID, from, into); err != nil {
+		return err
+	}
+	return exec(ctx, tx, "remove the merged option", `DELETE FROM attribute_options WHERE id = $1 AND attribute_id = $2`, from, attributeID)
 }
 
 // OrderGroups places the named groups first, in this order.
 func (s *Store) OrderGroups(ctx context.Context, ids []string) error {
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE attribute_groups g SET position = COALESCE(array_position($1::text[], g.id), $2 + g.position)`, pq.Array(ids), len(ids)+1); err != nil {
-		return fmt.Errorf("order attribute groups: %w", err)
-	}
-	return nil
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := configlog.Compare(ctx, tx, configlog.KindSetting, groupKey+orderKey); err != nil {
+			return fmt.Errorf("order attribute groups: %w", err)
+		}
+		if err := exec(ctx, tx, "record the order", `
+			INSERT INTO config_changelog (kind, key, action, fields, changed_by) VALUES ('setting', $1, 'update', '{position}', $2)`,
+			groupKey+orderKey, configlog.Author(ctx)); err != nil {
+			return err
+		}
+		return exec(ctx, tx, "order attribute groups", `
+			UPDATE attribute_groups g SET position = COALESCE(array_position($1::text[], g.id), $2 + g.position)`, pq.Array(ids), len(ids)+1)
+	})
 }
 
 // OrderAttributes places a group's named attributes first, in this order.
 func (s *Store) OrderAttributes(ctx context.Context, groupID string, ids []string) error {
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE attributes a SET position = COALESCE(array_position($2::text[], a.id), $3 + a.position) WHERE a.group_id = $1`,
-		groupID, pq.Array(ids), len(ids)+1); err != nil {
-		return fmt.Errorf("order attributes: %w", err)
-	}
-	return nil
+	return s.within(ctx, func(tx *sql.Tx) error {
+		if err := changedAttributes(ctx, tx, groupID, configlog.Author(ctx)); err != nil {
+			return err
+		}
+		return exec(ctx, tx, "order attributes", `
+			UPDATE attributes a SET position = COALESCE(array_position($2::text[], a.id), $3 + a.position) WHERE a.group_id = $1`,
+			groupID, pq.Array(ids), len(ids)+1)
+	})
 }
+
+var (
+	groupCountsSQL = `
+		SELECT a.group_id, v.item_kind, COUNT(DISTINCT v.item_id)
+		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id WHERE` + outOfTrash("v") + ` GROUP BY a.group_id, v.item_kind`
+	attributeCountsSQL = `
+		SELECT v.attribute_id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM item_attribute_values v WHERE` + outOfTrash("v") + ` GROUP BY v.attribute_id`
+	optionCountsSQL = `
+		SELECT o.id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM attribute_options o
+		  JOIN item_attribute_values v ON v.attribute_id = o.attribute_id AND v.text_value = o.id WHERE` + outOfTrash("v") + ` GROUP BY o.id`
+)
 
 // Counts is how many items hold a value.
 func (s *Store) Counts(ctx context.Context) (attribute.Counts, error) {
 	out := attribute.Counts{Groups: map[string]map[string]int{}, Attributes: map[string]int{}, Options: map[string]int{}}
-	err := s.each(ctx, "attribute group counts", `
-		SELECT a.group_id, v.item_kind, COUNT(DISTINCT v.item_id)
-		  FROM item_attribute_values v JOIN attributes a ON a.id = v.attribute_id GROUP BY a.group_id, v.item_kind`,
+	err := s.each(ctx, "attribute group counts", groupCountsSQL,
 		func(scan scanner) error {
 			var id, kind string
 			var n int
@@ -316,14 +376,11 @@ func (s *Store) Counts(ctx context.Context) (attribute.Counts, error) {
 	if err != nil {
 		return out, err
 	}
-	err = s.each(ctx, "attribute counts", `
-		SELECT attribute_id, COUNT(DISTINCT (item_kind, item_id)) FROM item_attribute_values GROUP BY attribute_id`, counted(out.Attributes))
+	err = s.each(ctx, "attribute counts", attributeCountsSQL, counted(out.Attributes))
 	if err != nil {
 		return out, err
 	}
-	return out, s.each(ctx, "attribute option counts", `
-		SELECT o.id, COUNT(DISTINCT (v.item_kind, v.item_id)) FROM attribute_options o
-		  JOIN item_attribute_values v ON v.attribute_id = o.attribute_id AND v.text_value = o.id GROUP BY o.id`, counted(out.Options))
+	return out, s.each(ctx, "attribute option counts", optionCountsSQL, counted(out.Options))
 }
 
 func counted(into map[string]int) func(scanner) error {

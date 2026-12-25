@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 )
 
@@ -35,7 +36,24 @@ func (d Deps) RecordDeleted(ctx context.Context, res *Resource, claims Claims) {
 	}
 }
 
-// DeleteResource removes a managed resource: the objects its content lives in,
+// trash keeps a deleted file until its days are up (#3349).
+type trash interface {
+	Put(ctx context.Context, res *Resource, by Claims) error
+}
+
+// Remove deletes a file as a person does: into Trash, where it keeps its
+// versions, shares and details, or for good on a deployment with no Trash.
+func (d Deps) Remove(ctx context.Context, res *Resource, by Claims) error {
+	if d.Trash == nil {
+		return DeleteResource(ctx, d, res)
+	}
+	if err := d.Trash.Put(ctx, res, by); err != nil {
+		return fmt.Errorf("moving the resource to Trash: %w", err)
+	}
+	return nil
+}
+
+// DeleteResource removes a managed resource for good: the objects its content lives in,
 // and then the record that points at them. The version rows go with the record
 // (ON DELETE CASCADE).
 //
@@ -52,8 +70,14 @@ func DeleteResource(ctx context.Context, deps Deps, res *Resource) error {
 	if err != nil {
 		return err
 	}
-	if err := deleteAllBlobs(ctx, deps, res); err != nil {
+	if err := deps.deleteHead(ctx, res); err != nil {
 		return fmt.Errorf("removing the resource's stored objects: %w (%w)", err, ErrDeleteContent)
+	}
+	// Best-effort: a superseded blob that resists deletion must not make the
+	// resource undeletable.
+	if err := deps.deleteOthers(ctx, res); err != nil {
+		slog.Warn("resource delete: earlier content left behind", msgError, logsan.SanitizeForLog(err.Error()),
+			logKeyResourceID, res.ID) // #nosec G706 -- server-generated ID
 	}
 	if err := deps.Store.Delete(ctx, res.ID); err != nil {
 		return fmt.Errorf("deleting the resource record: %w", err)
@@ -76,66 +100,61 @@ func asStored(ctx context.Context, deps Deps, res *Resource) (context.Context, *
 	return ctx, stored, nil
 }
 
-// deleteAllBlobs removes the head blob and every recorded version's blob.
-//
-// The head is the one that must succeed: leaving it behind is a live object no
-// row points at, and the caller reports the failure. Prior versions are
-// best-effort — an already-superseded blob that resists deletion must not make
-// the resource undeletable — and a failure is logged for reclamation.
-func deleteAllBlobs(ctx context.Context, deps Deps, res *Resource) error {
-	if deps.S3Client == nil {
+// DeleteContent removes every stored object of a resource: its content, that
+// of each earlier version, and every tile drawn of them. An error is something
+// still stored, so the caller keeps the record to try again by (#3349).
+func (d Deps) DeleteContent(ctx context.Context, res *Resource) error {
+	if err := d.deleteHead(ctx, res); err != nil {
+		return err
+	}
+	return d.deleteOthers(producedby.AsStored(ctx), res)
+}
+
+// deleteHead removes the content the resource has now. Leaving it behind is a
+// live object no row points at, so its failure always stops a delete.
+func (d Deps) deleteHead(ctx context.Context, res *Resource) error {
+	if d.S3Client == nil {
 		return nil
 	}
-	if err := deps.S3Client.DeleteObject(ctx, deps.S3Bucket, res.S3Key); err != nil {
+	if err := d.S3Client.DeleteObject(ctx, d.S3Bucket, res.S3Key); err != nil {
 		return fmt.Errorf("deleting resource blob: %w", err)
 	}
-	if deps.Versions == nil {
-		return nil
-	}
-	versions, err := deps.Versions.ListVersions(ctx, res.ID)
-	if err != nil {
-		slog.Warn("resource delete: version list failed, prior version blobs left behind",
-			msgError, err, logKeyResourceID, res.ID) // #nosec G706 -- server-generated ID
-		return nil
-	}
-	for _, v := range versions {
-		if v.S3Key == res.S3Key {
-			continue // already deleted above
-		}
-		if err := deps.S3Client.DeleteObject(ctx, deps.S3Bucket, v.S3Key); err != nil {
-			slog.Warn("resource delete: version blob not deleted", msgError, err,
-				logKeyResourceID, res.ID, // #nosec G706 -- server-generated ID
-				pathParamVersion, v.Version)
-		}
-	}
-	deleteTiles(ctx, deps, res, versions)
 	return nil
 }
 
-// deleteTiles removes every tile the resource ever had. A tile is stored
-// beside the head blob it was drawn from, and each revision moves the head to
-// a new directory, so a resource revised after it was drawn has tiles beside
-// earlier versions' keys as well as the ones its row names (#1903). Deleting
-// an object that was never written succeeds, so every place a tile could be
-// is asked. Best-effort, like the prior versions' blobs.
-func deleteTiles(ctx context.Context, deps Deps, res *Resource, versions []Version) {
-	keys := make([]string, 0, len(versions))
-	keys = append(keys, res.ThumbnailS3Key, res.ThumbnailDarkS3Key)
-	keys = append(keys, tileKeysBeside(res.S3Key)...)
-	for _, v := range versions {
-		keys = append(keys, tileKeysBeside(v.S3Key)...)
+// deleteOthers removes the earlier versions' content and every tile the
+// resource ever had, all it can. A tile is stored beside the head blob it was
+// drawn from, and each revision moves the head to a new directory, so a
+// resource revised after it was drawn has tiles beside earlier versions' keys
+// as well as the ones its row names (#1903). Deleting an object that was never
+// written succeeds, so every place a tile could be is asked.
+func (d Deps) deleteOthers(ctx context.Context, res *Resource) error {
+	if d.S3Client == nil || d.Versions == nil {
+		return nil
 	}
-	seen := make(map[string]bool, len(keys))
+	versions, err := d.Versions.ListVersions(ctx, res.ID)
+	if err != nil {
+		return fmt.Errorf("listing the earlier versions: %w", err)
+	}
+	keys := append([]string{res.ThumbnailS3Key, res.ThumbnailDarkS3Key}, tileKeysBeside(res.S3Key)...)
+	for _, v := range versions {
+		keys = append(append(keys, v.S3Key), tileKeysBeside(v.S3Key)...)
+	}
+	done := map[string]bool{"": true, res.S3Key: true}
+	var left []error
 	for _, key := range keys {
-		if key == "" || seen[key] {
+		if done[key] {
 			continue
 		}
-		seen[key] = true
-		if err := deps.S3Client.DeleteObject(ctx, deps.S3Bucket, key); err != nil {
-			slog.Warn("resource delete: tile not deleted", msgError, err,
-				logKeyResourceID, res.ID) // #nosec G706 -- server-generated ID
+		done[key] = true
+		if err := d.S3Client.DeleteObject(ctx, d.S3Bucket, key); err != nil {
+			left = append(left, err)
 		}
 	}
+	if len(left) == 0 {
+		return nil
+	}
+	return fmt.Errorf("deleting earlier versions or tiles: %w", errors.Join(left...))
 }
 
 // tileKeysBeside is where both variants of a tile drawn from the blob at

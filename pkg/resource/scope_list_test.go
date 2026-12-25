@@ -70,6 +70,16 @@ func TestProjectFileFollowsTheRole(t *testing.T) {
 	}
 }
 
+// TestAProjectsPictureIsReadByItsTeam (#3324): a picture put into a project's
+// page is a file of the project, so who opens the page sees it and nobody else.
+func TestAProjectsPictureIsReadByItsTeam(t *testing.T) {
+	installTeam(t)
+	picture := &Resource{Scope: ScopeProject, ScopeID: "prj_1", Path: "pictures", UploaderSub: "olive", UploaderEmail: "olive@example.com"}
+	for who, want := range map[string]bool{"priya": true, "victor": true, "olive": false, "marcus": false} {
+		assert.Equal(t, want, CanAccessResource(Claims{Sub: who, Email: who + "@example.com"}, picture), who)
+	}
+}
+
 // TestNothingIsFiledInAProjectThatDoesNotExist (#3567): an administrator, the
 // one caller the permission rule lets name any id, is refused one that is no
 // project, for a file, a folder and a move; a file a deleted project left

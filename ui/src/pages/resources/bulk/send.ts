@@ -10,7 +10,6 @@ import type { IndexPolicy } from "@/api/resources/types";
 
 import { applyCsrfHeader } from "@/api/csrf";
 import { BASE_URL } from "@/api/resources/client";
-import type { ScopeTarget } from "../scopes";
 import { useAuthStore } from "@/stores/auth";
 
 /**
@@ -25,8 +24,15 @@ export interface SendResult {
   ok: boolean;
   status: number;
   outcome?: UploadOutcome;
+  id?: string;
   /** The server's own reason, for a refused upload. */
   error?: string;
+}
+
+/** A library of files, as the create API names it. */
+interface ScopeTarget {
+  scope: "user" | "persona" | "global" | "project";
+  scope_id: string;
 }
 
 /** Everything one file's form carries. */
@@ -76,7 +82,7 @@ function readOutcome(body: { outcome?: string }): UploadOutcome | undefined {
 }
 
 /** parseBody reads a JSON body, or an empty object for one that is not JSON. */
-function parseBody(text: string): { outcome?: string; error?: string } {
+function parseBody(text: string): { id?: string; outcome?: string; error?: string } {
   try {
     const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === "object" ? (parsed as { outcome?: string; error?: string }) : {};
@@ -86,15 +92,15 @@ function parseBody(text: string): { outcome?: string; error?: string } {
 }
 
 /** settle turns a finished request into its result. */
-function settle(xhr: XMLHttpRequest): SendResult {
+function settle(xhr: XMLHttpRequest, replaces: boolean): SendResult {
   const body = parseBody(xhr.responseText ?? "");
   if (xhr.status === 401) useAuthStore.getState().expireSession();
   if (xhr.status >= 200 && xhr.status < 300) {
     const outcome = readOutcome(body);
     // Every create names what it did. An answer that names nothing is not one
     // this client can report as stored, so it is shown as the failure it is.
-    if (!outcome) return { ok: false, status: xhr.status, error: "The server did not say what it did with this file." };
-    return { ok: true, status: xhr.status, outcome };
+    if (!outcome && !replaces) return { ok: false, status: xhr.status, error: "The server did not say what it did with this file." };
+    return { ok: true, status: xhr.status, outcome, ...(body.id && { id: body.id }) };
   }
   return { ok: false, status: xhr.status, error: body.error || xhr.statusText || `HTTP ${xhr.status}` };
 }
@@ -108,10 +114,13 @@ export function sendFile(
   form: FormData,
   onProgress: (fraction: number) => void,
   makeRequest: () => XMLHttpRequest = () => new XMLHttpRequest(),
+  signal?: AbortSignal,
+  /** The file that gets this as its new version. Without it: a new file. */
+  replaces?: string,
 ): Promise<SendResult> {
   return new Promise((resolve) => {
     const xhr = makeRequest();
-    xhr.open("POST", BASE_URL);
+    xhr.open("POST", replaces ? `${BASE_URL}/${encodeURIComponent(replaces)}/content` : BASE_URL);
     xhr.withCredentials = true;
     const headers: Record<string, string> = {};
     const { apiKey, authMethod } = useAuthStore.getState();
@@ -121,9 +130,11 @@ export function sendFile(
     xhr.upload.onprogress = (e: ProgressEvent) => {
       if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(settle(xhr));
+    xhr.onload = () => resolve(settle(xhr, replaces !== undefined));
     xhr.onerror = () =>
       resolve({ ok: false, status: 0, error: "The connection closed before the server answered." });
+    xhr.onabort = () => resolve({ ok: false, status: 0, error: "Stopped" });
+    signal?.addEventListener("abort", () => xhr.abort());
     xhr.send(form);
   });
 }

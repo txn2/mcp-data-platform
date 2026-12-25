@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/usecount"
 )
 
 // Memory is attribute.Repo in memory. Err, when set, is what every call
@@ -72,8 +73,8 @@ func (m *Memory) UpdateGroup(_ context.Context, g *attribute.Group) error {
 }
 
 // DeleteGroup deletes a group nothing uses, and answers what does.
-func (m *Memory) DeleteGroup(_ context.Context, id string) (attribute.Usage, error) {
-	used := attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}
+func (m *Memory) DeleteGroup(_ context.Context, id string) (usecount.Usage, error) {
+	used := usecount.Usage{Added: map[string]int{}, Holding: map[string]int{}}
 	seen := map[[2]string]bool{}
 	for item, groups := range m.added {
 		if slices.Contains(groups, id) {
@@ -104,8 +105,9 @@ func (m *Memory) InsertAttribute(_ context.Context, a *attribute.Attribute, _ st
 }
 
 // UpdateAttribute changes an attribute.
-func (m *Memory) UpdateAttribute(_ context.Context, a *attribute.Attribute) error {
+func (m *Memory) UpdateAttribute(_ context.Context, a *attribute.Attribute, moved []attribute.Moved) error {
 	if m.Err == nil {
+		m.move(a.ID, moved)
 		*m.attribute(a.ID) = *a
 	}
 	return m.Err
@@ -123,12 +125,18 @@ func (m *Memory) Merge(_ context.Context, attributeID, from string, into attribu
 			a.Options[i] = into
 		}
 	}
-	for i := range m.held {
-		if m.held[i].AttributeID == attributeID && m.held[i].Text == from {
-			m.held[i].Text = into.ID
+	m.move(attributeID, []attribute.Moved{{From: from, Into: into.ID}})
+	return nil
+}
+
+func (m *Memory) move(attributeID string, moved []attribute.Moved) {
+	for _, to := range moved {
+		for i := range m.held {
+			if m.held[i].AttributeID == attributeID && m.held[i].Text == to.From {
+				m.held[i].Text = to.Into
+			}
 		}
 	}
-	return nil
 }
 
 // OrderGroups orders the groups.

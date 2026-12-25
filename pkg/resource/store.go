@@ -13,7 +13,8 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
-	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
+	"github.com/txn2/mcp-data-platform/internal/thumbdue/filetiles"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 )
 
@@ -224,7 +225,7 @@ func (s *postgresStore) Insert(ctx context.Context, r Resource) error { //nolint
 
 func (s *postgresStore) Get(ctx context.Context, id string) (*Resource, error) { //nolint:revive // interface impl
 	query := selectResource + `
-		FROM resources WHERE id = $1
+		FROM resources WHERE id = $1 AND deleted_at IS NULL
 	`
 	return s.scanOne(ctx, s.db.QueryRowContext(ctx, query, id))
 }
@@ -234,7 +235,7 @@ func (s *postgresStore) GetByIDs(ctx context.Context, ids []string) (map[string]
 		return map[string]*Resource{}, nil
 	}
 	query := selectResource + `
-		FROM resources WHERE id = ANY($1)
+		FROM resources WHERE id = ANY($1) AND deleted_at IS NULL
 	`
 	rows, err := s.db.QueryContext(ctx, query, pq.Array(ids))
 	if err != nil {
@@ -279,7 +280,7 @@ func (s *postgresStore) GetByURI(ctx context.Context, uri string) (*Resource, er
 	// other read in this file.
 	aliased := selectResource + `
 		FROM resources
-		WHERE id = (SELECT resource_id FROM resource_uri_aliases WHERE uri = $1)`
+		WHERE id = (SELECT resource_id FROM resource_uri_aliases WHERE uri = $1) AND deleted_at IS NULL`
 	return s.scanOne(ctx, s.db.QueryRowContext(ctx, aliased, uri))
 }
 
@@ -366,15 +367,15 @@ func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Resource, in
 // to the index worker instead of waiting for a reconciler sweep, exactly as the
 // portal asset store does (#1012, #1256); leaving them would rank the resource
 // on its pre-edit text forever.
-func buildUpdate(id string, u Update) (query string, args []any) {
+func buildUpdate(id, by string, u Update) (query string, args []any) {
 	// updated_at is the database's clock, as the insert's default is: a
 	// thumbnail failure is compared with it, and a platform clock behind the
 	// database's would make an edit read as older than the failure it clears.
-	setClauses := []string{"updated_at = now()"}
+	setClauses, args := []string{"updated_at = now()", "updated_by = $1"}, []any{by}
 	if !u.Times.Named() || u.reindexes() {
 		setClauses = append(setClauses, "embedding = NULL", "embedding_model = ''", "embedding_text_hash = NULL")
 	}
-	idx := 1
+	idx := 2
 
 	if u.DisplayName != nil {
 		setClauses = append(setClauses, fmt.Sprintf("display_name = $%d", idx))
@@ -410,7 +411,7 @@ func buildUpdate(id string, u Update) (query string, args []any) {
 		setClauses, args = append(setClauses, set...), append(args, at...)
 		idx += len(at)
 	}
-	query = fmt.Sprintf("UPDATE resources SET %s WHERE id = $%d"+ // #nosec G201 -- dynamic SET clause with parameterized values
+	query = fmt.Sprintf("UPDATE resources SET %s WHERE id = $%d AND deleted_at IS NULL"+ // #nosec G201 -- dynamic SET clause with parameterized values
 		" RETURNING index_policy, scope, COALESCE(scope_id, ''), path",
 		strings.Join(setClauses, ", "), idx)
 	return query, append(args, id)
@@ -596,10 +597,12 @@ func (s *postgresStore) Folders(ctx context.Context, filter Filter) ([]Folder, e
 }
 
 func (s *postgresStore) Update(ctx context.Context, id string, u Update) error { //nolint:revive // interface impl
-	query, args := buildUpdate(id, u)
+	query, args := buildUpdate(id, savedat.Actor(ctx), u)
 
 	t := indexTarget{id: id}
-	err := s.db.QueryRowContext(ctx, query, args...).Scan(&t.policy, &t.lib.Scope, &t.lib.ScopeID, &t.path)
+	err := savedat.Save(ctx, s.db, savedat.Files, id, func(on savedat.DB) error {
+		return on.QueryRowContext(ctx, query, args...).Scan(&t.policy, &t.lib.Scope, &t.lib.ScopeID, &t.path)
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("resource not found: %s", id)
 	}
@@ -694,7 +697,7 @@ func parkAddresses(ctx context.Context, tx *sql.Tx, moves []Move) error {
 	for _, m := range moves {
 		ids = append(ids, m.ID)
 	}
-	const park = `UPDATE resources SET uri = $1 || id WHERE id = ANY($2)`
+	const park = `UPDATE resources SET uri = $1 || id WHERE id = ANY($2) AND deleted_at IS NULL`
 	if _, err := tx.ExecContext(ctx, park, parkedURIPrefix, pq.Array(ids)); err != nil {
 		return fmt.Errorf("vacating resource addresses: %w", err)
 	}
@@ -720,7 +723,7 @@ func applyMove(ctx context.Context, tx *sql.Tx, m Move) error {
 			embedding           = CASE WHEN path = $4 THEN embedding           ELSE NULL END,
 			embedding_model     = CASE WHEN path = $4 THEN embedding_model     ELSE '' END,
 			embedding_text_hash = CASE WHEN path = $4 THEN embedding_text_hash ELSE NULL END
-		WHERE id = $1`
+		WHERE id = $1 AND deleted_at IS NULL`
 	res, err := tx.ExecContext(ctx, update, m.ID, string(m.Scope), scopeID, m.Path, m.URI)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -864,7 +867,7 @@ func (s *resourceScan) finish(r *Resource) {
 		r.ThumbnailFailedAt = &t
 	}
 	r.VisibleFrom, r.VisibleUntil = utcTime(s.from), utcTime(s.until)
-	r.ThumbnailSkipped, r.ThumbnailSourceLimit = thumbtypes.Skipped(r.MIMEType, r.SizeBytes)
+	r.ThumbnailSkipped, r.ThumbnailSourceLimit = filetiles.Skipped(r.MIMEType, r.SizeBytes)
 }
 
 // servedAt shows a resource at the version the script run reading it is held to
@@ -926,8 +929,13 @@ func scopeVisibilityWhere(scopes []ScopeFilter, startIdx int) (where string, arg
 // it (see ListScopes).
 const unrestrictedVisibility = "TRUE"
 
+// notInTrash leaves out the files in Trash (#3349), which are in no person's
+// library: a listing by library never meets one.
+const notInTrash = "deleted_at IS NULL"
+
 // listVisibilityWhere is the visibility clause a listing runs under: the
-// caller's scopes, or the constant TRUE for a listing that spans every library.
+// caller's scopes, or every file outside Trash for a listing that spans every
+// library.
 //
 // Separate from scopeVisibilityWhere because only the listing path can be
 // unrestricted. The ranked search shares the scope predicate and is deliberately
@@ -935,7 +943,7 @@ const unrestrictedVisibility = "TRUE"
 // surface is not a widening of what an agent reads (see ListScopes).
 func listVisibilityWhere(filter Filter) (where string, args []any, next int) {
 	if filter.AllScopes {
-		return unrestrictedVisibility, nil, 1
+		return notInTrash, nil, 1
 	}
 	return scopeVisibilityWhere(filter.Scopes, 1)
 }

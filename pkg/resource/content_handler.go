@@ -25,6 +25,10 @@ import (
 // registration both name what they did.
 const changeSummaryField = "change_summary"
 
+// maxVersionNote bounds what a person says about a version, in characters
+// (#3353).
+const maxVersionNote = 300
+
 // pathParamVersion is the path segment carrying a version number; it doubles as
 // the log key for the version a line is about.
 const pathParamVersion = "version"
@@ -110,7 +114,7 @@ func (h *Handler) resolveRevisable(w http.ResponseWriter, r *http.Request) (*Res
 // @Accept       multipart/form-data
 // @Produce      json
 // @Param        id    path      string  true  "Resource ID"
-// @Param        change_summary  formData  string  false  "Why the content changed, recorded on the version this writes so the version panel says what a revision did. Must precede the file part. Empty for a plain re-upload, which says nothing beyond that the file was replaced"
+// @Param        change_summary  formData  string  false  "Why the content changed, at most 300 characters, recorded on the version this writes so the version panel says what a revision did. Must precede the file part. Empty for a plain re-upload, which says nothing beyond that the file was replaced"
 // @Param        index  formData  string  false  "How search indexes the file from now on: full, metadata or none. Absent keeps the policy the file has. Must precede the file part"  Enums(full, metadata, none)
 // @Param        file  formData  file    true  "Replacement file; at most the upload limit set in Admin > Settings > Resources, else resources.managed.max_upload_bytes (default 1 GiB). It must be the last part of the multipart form: it is streamed to blob storage where the walk finds it"
 // @Success      200  {object}  resource.revisedResource
@@ -142,6 +146,11 @@ func (h *Handler) handleReplaceContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, refusalFor(err, limit))
 		return
 	}
+	note := strings.TrimSpace(fields.Get(changeSummaryField))
+	if len([]rune(note)) > maxVersionNote {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The note about the version can have at most %d characters.", maxVersionNote))
+		return
+	}
 	// A replacement keeps the file's index policy unless it names one (#2111).
 	index := fields.Get("index")
 	if index != "" {
@@ -163,7 +172,7 @@ func (h *Handler) handleReplaceContent(w http.ResponseWriter, r *http.Request) {
 	revised, err := h.storeRevision(r.Context(), res, claims, RevisionUpload{
 		Content:       file.body,
 		MIMEType:      file.mimeType,
-		ChangeSummary: strings.TrimSpace(fields.Get(changeSummaryField)),
+		ChangeSummary: note,
 		Index:         index,
 	})
 	if err != nil {
@@ -180,7 +189,7 @@ func (h *Handler) handleReplaceContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, revised)
+	writeJSON(w, http.StatusOK, revised.toldTo(*claims))
 	// The URI is unchanged, so this re-registers the same resource with its new
 	// type and size and fires resources/list_changed; a client holding the old
 	// content re-reads it.
@@ -198,6 +207,11 @@ type revisedResource struct {
 	// none. It reports what the revision did, which is why it is not named
 	// `tables`: those are the rows a caller queries (#1666).
 	TableChanges []string `json:"table_changes,omitempty"`
+}
+
+// toldTo is the answer as c may read it.
+func (r *revisedResource) toldTo(c Claims) *revisedResource {
+	return &revisedResource{Resource: r.ToldTo(c), TableChanges: r.TableChanges}
 }
 
 // RevisionUpload is the content a revision writes: the bytes, the type they are
@@ -584,7 +598,7 @@ func (h *Handler) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, revised)
+	writeJSON(w, http.StatusOK, revised.toldTo(*claims))
 	h.notifyCreate(revised.Resource)
 }
 

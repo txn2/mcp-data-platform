@@ -21,6 +21,10 @@ const (
 	Global  = "global"
 )
 
+// Trash is the scope_id of the user library the files in Trash are in (#3349).
+// No person's subject holds a unit separator, so it is nobody's.
+const Trash = "\x1ftrash"
+
 // JSON is All as a JSON array, for a tool schema written as text.
 const JSON = `["` + User + `", "` + Persona + `", "` + Project + `", "` + Global + `"]`
 

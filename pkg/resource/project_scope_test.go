@@ -37,6 +37,10 @@ func TestProjectFolders(t *testing.T) {
 	assert.False(t, CanWriteScope(viewer, ScopeProject, "prj_1"), "and writes nothing")
 	assert.False(t, CanSeeLibrary(stranger, lib))
 	assert.False(t, CanWriteScope(member, ScopeProject, ""))
+	outside := member
+	outside.NoGlobal = true
+	assert.False(t, CanSeeLibrary(outside, lib), "a person of an external persona is on no team")
+	assert.False(t, CanWriteScope(outside, ScopeProject, "prj_1"))
 	assert.Contains(t, VisibleScopes(member), ScopeFilter{Scope: ScopeProject, ScopeID: "prj_1"})
 	assert.True(t, CanReadResource(viewer, &Resource{Scope: ScopeProject, ScopeID: "prj_1"}))
 	assert.False(t, CanReadResource(stranger, &Resource{Scope: ScopeProject, ScopeID: "prj_1"}))

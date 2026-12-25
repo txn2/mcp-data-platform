@@ -17,6 +17,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
+	"github.com/txn2/mcp-data-platform/internal/thumbdue/filetiles"
 	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 )
 
@@ -194,9 +195,9 @@ func TestResourceThumbnailClaim_RealDB_ScaleIsTheDueRows(t *testing.T) {
 	_, err = db.ExecContext(ctx, `VACUUM ANALYZE resources`)
 	require.NoError(t, err)
 
-	claim, claimArgs := buildThumbnailClaim(thumbnailTestRenderer, time.Minute, 4)
-	clear, clearArgs := buildThumbnailClear(thumbnailTestRenderer, 1000)
-	backlog, backlogArgs := buildThumbnailBacklog(thumbnailTestRenderer)
+	claim, claimArgs := filetiles.Claim(selectColumns, thumbnailTestRenderer, time.Minute, 4)
+	clear, clearArgs := filetiles.Clear(thumbnailTestRenderer, 1000)
+	backlog, backlogArgs := filetiles.Backlog(thumbnailTestRenderer)
 
 	for name, stmt := range map[string]struct {
 		q    string
@@ -302,9 +303,9 @@ func TestResourceThumbnailWork_RealDB_ABacklogIsReadByType(t *testing.T) {
 	_, err = db.ExecContext(ctx, `VACUUM ANALYZE resources`)
 	require.NoError(t, err)
 
-	claim, claimArgs := buildThumbnailClaim(thumbnailTestRenderer, time.Minute, 4)
-	clear, clearArgs := buildThumbnailClear(thumbnailTestRenderer, 1000)
-	backlog, backlogArgs := buildThumbnailBacklog(thumbnailTestRenderer)
+	claim, claimArgs := filetiles.Claim(selectColumns, thumbnailTestRenderer, time.Minute, 4)
+	clear, clearArgs := filetiles.Clear(thumbnailTestRenderer, 1000)
+	backlog, backlogArgs := filetiles.Backlog(thumbnailTestRenderer)
 	for name, stmt := range map[string]struct {
 		q     string
 		args  []any
@@ -365,7 +366,7 @@ func TestResourceThumbnailClear_RealDB_ATypeItDidNotReadStaysDue(t *testing.T) {
 	ctx := context.Background()
 	insertDue(t, store, "res_race", "application/zip")
 
-	stmt, args := buildThumbnailClear(thumbnailTestRenderer, 100)
+	stmt, args := filetiles.Clear(thumbnailTestRenderer, 100)
 	paused := strings.Replace(stmt, "AND NOT COALESCE((", "AND (SELECT pg_sleep(1)::text) = '' AND NOT COALESCE((", 1)
 	require.NotEqual(t, stmt, paused)
 

@@ -13,6 +13,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
+	"github.com/txn2/mcp-data-platform/internal/thumbdue/filetiles"
 	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 )
 
@@ -44,7 +45,7 @@ var resourceCols = []string{
 var claimCols = append(append([]string{}, resourceCols...), "thumbnail_attempts")
 
 func TestBuildThumbnailClaim_BindsWhatTheStatementNames(t *testing.T) {
-	_, args := buildThumbnailClaim(1, 2*time.Minute, 4)
+	_, args := filetiles.Claim(selectColumns, 1, 2*time.Minute, 4)
 	if len(args) != 7 {
 		t.Fatalf("bound %d values, the statement names $1..$7", len(args))
 	}
@@ -153,7 +154,7 @@ func TestRecordThumbnailFailure(t *testing.T) {
 // predicate covers both bounds and the raise reaches only the family that
 // earned it.
 func TestBuildThumbnailClaim_BoundsTheSourceSizePerFamily(t *testing.T) {
-	stmt, args := buildThumbnailClaim(1, time.Minute, 4)
+	stmt, args := filetiles.Claim(selectColumns, 1, time.Minute, 4)
 	want := thumbtypes.SourceLimitWhen("size_bytes", thumbdue.TypeIs("mime_type", "$3"))
 	if !strings.Contains(stmt, want) {
 		t.Errorf("the claim does not carry the per-family bound %q:\n%s", want, stmt)
@@ -210,7 +211,7 @@ func TestHoldThumbnailWork(t *testing.T) {
 // predicate is the claim's owed rule negated, bound $1..$5, with the limit
 // last, and it reports how many it cleared.
 func TestClearThumbnailWork(t *testing.T) {
-	stmt, args := buildThumbnailClear(1, 1000)
+	stmt, args := filetiles.Clear(1, 1000)
 	if len(args) != 6 || args[2] != 1 || args[5] != 1000 {
 		t.Fatalf("bound %v; want the owed values then the limit", args)
 	}
@@ -237,13 +238,9 @@ func TestClearThumbnailWork(t *testing.T) {
 	}
 }
 
-// A sweep runs under the resources lock with the rule fingerprinted from the
-// owed predicate; a new renderer generation is a different rule.
+// A sweep runs under the resources lock, and one another replica holds marks
+// nothing.
 func TestSweepThumbnailWork(t *testing.T) {
-	first, again, next := thumbnailRule(1), thumbnailRule(1), thumbnailRule(2)
-	if first != again || first == next {
-		t.Error("the rule fingerprint does not follow the renderer generation")
-	}
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatal(err)

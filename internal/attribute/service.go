@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute/usecount"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
@@ -45,6 +46,9 @@ type Access interface {
 }
 
 // Repo is what the service keeps attributes in.
+//
+// Each write of a definition is in the Change Log under the author the
+// context names, and is refused when it is based on an older version.
 type Repo interface {
 	// Groups is every group with its attributes and their options, in order,
 	// retired ones included.
@@ -54,11 +58,12 @@ type Repo interface {
 	// DeleteGroup deletes a group nothing uses with its attributes, and
 	// deletes nothing when something does, answering what. The count and the
 	// delete are one step no write to the group's items comes between.
-	DeleteGroup(ctx context.Context, id string) (Usage, error)
+	DeleteGroup(ctx context.Context, id string) (usecount.Usage, error)
 	InsertAttribute(ctx context.Context, a *Attribute, by string) error
 	// UpdateAttribute writes a and its options: one with an id is changed, one
-	// without is added, and none is removed.
-	UpdateAttribute(ctx context.Context, a *Attribute) error
+	// without is added, and none is removed but those moved, whose values
+	// become another's in the same step.
+	UpdateAttribute(ctx context.Context, a *Attribute, moved []Moved) error
 	// Merge moves every value of option from to into, whose new aliases are
 	// given, and removes from.
 	Merge(ctx context.Context, attributeID, from string, into Option) error
@@ -91,6 +96,9 @@ type Service struct {
 	// Person reports whether an address is someone in the people directory;
 	// nil checks the address's form alone.
 	Person func(ctx context.Context, email string) (bool, error)
+	// Left reports whether an address is a person whose access was taken away;
+	// nil says it of nobody.
+	Left func(email string) bool
 	// ConnectionVisible reports whether who sees a connection by name; nil
 	// shows none, so a connection reads as set without its name.
 	ConnectionVisible func(ctx context.Context, who Who, name string) bool

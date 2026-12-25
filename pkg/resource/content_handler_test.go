@@ -1127,6 +1127,21 @@ func TestReplaceContent_RecordsTheChangeSummary(t *testing.T) {
 	}
 }
 
+// TestReplaceContent_RefusesALongNote: 300 characters, not bytes (#3353).
+func TestReplaceContent_RefusesALongNote(t *testing.T) {
+	for letters, want := range map[int]int{maxVersionNote: http.StatusOK, maxVersionNote + 1: http.StatusBadRequest} {
+		fx := newVersionedHandler(t, okExtractor)
+		seedResource(fx.store, fx.s3, "res-1", ScopeGlobal, "", "user-123")
+		req := buildMultipartRequest(t, map[string]string{"change_summary": strings.Repeat("ä", letters)}, []byte("a,b\n1,2\n"), "seasonal.csv")
+		req.URL.Path = "/api/v1/resources/res-1/content"
+		w := httptest.NewRecorder()
+		fx.handler.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("%d characters: status = %d, want %d: %s", letters, w.Code, want, w.Body.String())
+		}
+	}
+}
+
 // TestReplaceContent_ASummarylessReplacementSaysNothing is the other half: a
 // file picked off disk has no reason to give, and the route must not invent
 // one.

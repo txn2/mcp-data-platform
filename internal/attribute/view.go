@@ -2,6 +2,9 @@ package attribute
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +19,9 @@ type Card struct {
 	CanManage bool `json:"can_manage"`
 	// Addable is the groups the reader may add to the item.
 	Addable []GroupRef `json:"addable"`
+	// Version names what the reader sees now. A change that sends it in
+	// If-Match is refused when the item holds something else by then (#3328).
+	Version string `json:"version" example:"9f86d081884c7d65"`
 }
 
 // GroupRef names a group a person can add.
@@ -85,6 +91,7 @@ func (s *Service) Of(ctx context.Context, who Who, kind, id string) (*Card, erro
 		Groups:   s.groupViews(ctx, sight{who, level}, carriedOf(groups, kind, added[id]), held[id]),
 		CanWrite: level >= Write, CanManage: level >= Manage, Addable: []GroupRef{},
 	}
+	out.Version, _, _ = sight{who, level}.version(groups, added[id], held[id])
 	if out.CanManage {
 		out.Addable = addable(groups, kind, added[id])
 	}
@@ -211,6 +218,7 @@ func (s *Service) valueView(ctx context.Context, who Who, a *Attribute, e Entry)
 		o := a.optionByID(e.Text)
 		out.Retired = o != nil && o.Retired
 	}
+	out.Left = a.Type == TypePerson && s.Left != nil && s.Left(e.Text)
 	return out
 }
 
@@ -328,4 +336,34 @@ func Held(groups []GroupView) []GroupView {
 		out = append(out, g)
 	}
 	return out
+}
+
+// versionBytes is how much of the digest names a version.
+const versionBytes = 8
+
+// version names what one reader sees an item hold (#3328): the groups added to
+// it and the values, by their ids, which stay the same for a value that is
+// saved again unchanged. A value the reader does not read is left out, so the
+// version tells them nothing of it and a change to it is none of theirs. by and
+// at are the last of the values they read.
+func (v sight) version(groups []Group, added []string, held []Entry) (name, by string, at time.Time) {
+	sum := sha256.New()
+	for _, id := range slices.Sorted(slices.Values(added)) {
+		_, _ = fmt.Fprintf(sum, "%s\x00", id)
+	}
+	for i := range groups {
+		for j := range groups[i].Attributes {
+			a := &groups[i].Attributes[j]
+			if !v.reads(a) {
+				continue
+			}
+			for _, e := range entriesOf(held, a.ID) {
+				_, _ = fmt.Fprintf(sum, "%s\x01%s\x00", a.ID, e.ID)
+				if e.SetAt.After(at) {
+					by, at = e.SetBy, e.SetAt
+				}
+			}
+		}
+	}
+	return hex.EncodeToString(sum.Sum(nil)[:versionBytes]), by, at
 }

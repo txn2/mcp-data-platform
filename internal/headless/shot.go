@@ -62,6 +62,11 @@ type Shot struct {
 	// Accessibility is what the rule set found on the page, for a page that
 	// asks (Page.Accessibility); nil otherwise.
 	Accessibility *Accessibility
+	// Places is what is on the page, for a page that asks (Page.Places).
+	Places *Places
+	// Shows is the part of the page the picture is of, in the page's CSS
+	// pixels.
+	Shows Rect
 	// Unsettled is true for a page still busy when Page.SettleWithin passed,
 	// taken as it stood then (#3112).
 	Unsettled bool
@@ -94,6 +99,7 @@ func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 	}
 	out := &Shot{ContentType: "image/" + formatPNG}
 	img, err := r.drawNoting(ctx, p, noted, func(rs *render, ctx context.Context, session string) ([]byte, error) {
+		rs.page.at(StagePicture)
 		out.Unsettled = rs.unsettled
 		img, err := rs.shoot(ctx, session, out)
 		if err != nil {
@@ -122,7 +128,11 @@ func (rs *render) report(ctx context.Context, session string, out *Shot) error {
 		}
 	}
 	if rs.page.Accessibility {
+		rs.page.at(StageAccessibility)
 		out.Accessibility = rs.checkAccessibility(ctx, session)
+	}
+	if rs.page.Places {
+		out.Places = rs.readPlaces(ctx, session, out.Accessibility)
 	}
 	return nil
 }
@@ -272,6 +282,7 @@ func (rs *render) framing(ctx context.Context, session string, out *Shot) (frame
 		f.beyond = true
 	}
 	out.Width, out.Height = f.size()
+	out.Shows = f.clip
 	return f, nil
 }
 

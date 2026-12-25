@@ -48,85 +48,66 @@ async function timed(page: Page, what: string, fn: () => Promise<void>, done: ()
   return took;
 }
 
-test("a large library loads, opens a folder of 5,000 folders, and scrolls through them", async ({ page }) => {
+/** Whether something of the page is drawn, by a selector. */
+const drawn = (page: Page, selector: string) =>
+  frameWhen(page, (s) => (document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 0, selector);
+
+test("a large library loads, opens a folder of 5,000 folders, and turns its pages", async ({ page }) => {
   const c = JSON.parse(env("SCALE_CASE")) as { top: string; day: string };
   await signIn(page);
-  const tree = page.getByTestId("folder-tree");
-  const listing = page.getByTestId("listing");
+  const folders = page.getByRole("navigation", { name: "Folders" });
+  const list = page.getByRole("table");
 
   // The page opens on the folder holding every day.
   const load = await timed(
     page,
     "load the folder of 301 days",
     () => page.goto(`/portal/resources/lib/global/${c.top}`).then(() => undefined),
-    () => expect(listing.getByTestId(`row-d:${c.top}/${c.day}`)).toBeVisible(),
+    () => expect(list.getByRole("link", { name: c.day })).toBeVisible(),
   );
   // The load includes the portal's own scripts; the folder's answer is the part
   // this ticket is about, timed by the interactions below.
   expect(load).toBeLessThan(10_000);
 
-  // The tree opens the folder of days (the folder in view is highlighted, its
-  // ancestors open), then the day holding 5,000 folders.
-  const topNode = tree.getByTestId(`tree-node-global:${c.top}`);
-  await expect(topNode).toBeVisible();
-  const dayNode = tree.getByTestId(`tree-node-global:${c.top}/${c.day}`);
-  const dayID = `tree-node-global:${c.top}/${c.day}`;
+  // The folders beside the list: the folder of days, then the day holding 5,000.
   const days = await timed(
     page,
-    "open the folder of 301 days in the tree",
-    () => topNode.locator("span").first().click(),
-    () =>
-      frameWhen(page, (id) => (document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().height ?? 0) > 0, dayID),
+    "show the 301 days beside the list",
+    () => folders.getByRole("button", { name: `Show the folders in ${c.top}` }).click(),
+    () => drawn(page, `nav[aria-label="Folders"] [aria-label="Show the folders in ${c.day}"]`),
   );
   expect(days).toBeLessThan(INTERACTION_MS);
   const open = await timed(
     page,
-    "open the day of 5,000 folders in the tree",
-    () => dayNode.locator("span").first().click(),
-    () =>
-      frameWhen(
-        page,
-        ({ id, child }) =>
-          document.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-expanded") === "true" &&
-          (document.querySelector(`[data-node-id^="${child}"]`)?.getBoundingClientRect().height ?? 0) > 0,
-        { id: dayID, child: `global|${c.top}/${c.day}/` },
-      ),
+    "show the day's 5,000 folders beside the list",
+    () => folders.getByRole("button", { name: `Show the folders in ${c.day}` }).click(),
+    () => drawn(page, `nav[aria-label="Folders"] a[href*="/${c.day}/"]`),
   );
   expect(open).toBeLessThan(INTERACTION_MS);
+  await expect(folders.getByText(/^And 4,?940 more in the list$/)).toBeVisible();
 
-  // The listing shows the day's folders.
   const show = await timed(
     page,
-    "show the day's 5,000 folders in the listing",
-    () => dayNode.click(),
-    () =>
-      frameWhen(
-        page,
-        (prefix) => (document.querySelector(`[data-testid="listing"] [data-key^="${prefix}"]`)?.getBoundingClientRect().height ?? 0) > 0,
-        `d:${c.top}/${c.day}/`,
-      ),
+    "list the day's 5,000 folders",
+    () => folders.getByRole("link", { name: c.day, exact: true }).click(),
+    () => drawn(page, `[data-row] a[href*="/${c.day}/"]`),
   );
   expect(show).toBeLessThan(INTERACTION_MS);
 
-  // And scrolls through them: each scroll to the end draws the next rows.
-  const scroller = listing.locator("xpath=ancestor::*[@data-listing]");
-  const rows = listing.locator(`[data-key^="d:${c.top}/${c.day}/"]`);
-  let drawn = await rows.count();
-  for (let i = 0; i < 5; i++) {
-    const before = drawn;
+  // One page of them is drawn at a time, and each page answers as fast.
+  const rows = list.locator("[data-row]");
+  await expect(rows).toHaveCount(50);
+  const pages = page.getByRole("navigation", { name: /^Pages of / });
+  await expect(pages).toContainText("of 5,000");
+  for (let i = 2; i <= 6; i++) {
+    const before = (await rows.first().getAttribute("data-row"))!;
     const took = await timed(
       page,
-      `scroll to row ${before}`,
-      () => scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight)),
-      () =>
-        frameWhen(
-          page,
-          ({ prefix, n }) => document.querySelectorAll(`[data-testid="listing"] [data-key^="${prefix}"]`).length > n,
-          { prefix: `d:${c.top}/${c.day}/`, n: before },
-        ),
+      `page ${i}`,
+      () => pages.getByRole("button", { name: "Next page" }).click(),
+      () => frameWhen(page, (was) => { const now = document.querySelector("[data-row]")?.getAttribute("data-row"); return Boolean(now) && now !== was; }, before),
     );
     expect(took).toBeLessThan(INTERACTION_MS);
-    drawn = await rows.count();
+    await expect(rows).toHaveCount(50);
   }
-  expect(drawn).toBeGreaterThan(1000);
 });

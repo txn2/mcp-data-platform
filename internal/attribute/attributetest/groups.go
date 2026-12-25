@@ -31,7 +31,7 @@ func Define(tb testing.TB, s *attribute.Service) {
 			tb.Fatalf("group %s: %v", g.Label, err)
 		}
 		for _, a := range attributes {
-			if _, err := s.SaveAttribute(context.Background(), Admin, saved.Key, a, true); err != nil {
+			if _, err := s.SaveConfirmed(context.Background(), Admin, saved.Key, a, nil); err != nil {
 				tb.Fatalf("attribute %s: %v", a.Label, err)
 			}
 		}

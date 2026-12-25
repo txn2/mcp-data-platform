@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -103,6 +104,9 @@ func (p *Planned) Write(ctx context.Context) error {
 	if s.History != nil {
 		p.w.change.Then = s.History(p.who, p.w.changed)
 	}
+	p.w.change.Current = func(held []Entry, added []string) (version, by string, at time.Time) {
+		return sight{p.who, p.w.level}.version(p.w.groups, added, held)
+	}
 	if err := s.Repo.Write(ctx, p.w.change); err != nil {
 		return err
 	}
@@ -176,6 +180,9 @@ type Change struct {
 	Clear bool
 	// Set is the new entries of each attribute, none to clear it.
 	Set map[string][]Entry
+	// Current names what the change's author sees the item hold, and who set
+	// the last of it: what the version they began from is compared with.
+	Current func(held []Entry, added []string) (version, by string, at time.Time)
 	// Then runs in the transaction after the change, nil for nothing.
 	Then func(ctx context.Context, tx *sql.Tx) error
 }

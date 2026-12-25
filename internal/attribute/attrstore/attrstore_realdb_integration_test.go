@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/attribute/usecount"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
@@ -61,7 +63,7 @@ func define(t *testing.T, s *attribute.Service) {
 		{Label: "Margin note", Type: attribute.TypeText, Visibility: attribute.Managers},
 		{Label: "Background", Type: attribute.TypeLongText},
 	} {
-		_, err := s.SaveAttribute(ctx, admin, "client-project", a, true)
+		_, err := s.SaveConfirmed(ctx, admin, "client-project", a, nil)
 		require.NoError(t, err, a.Label)
 	}
 }
@@ -192,11 +194,11 @@ func TestAttributeVisibilityChangeRealDB(t *testing.T) {
 	}
 	assert.Equal(t, "ACME-2041", text())
 	a := attribute.Attribute{Key: "billing-code", Label: "Billing code", Type: attribute.TypeText, Visibility: attribute.Managers}
-	_, err := s.SaveAttribute(ctx, admin, "client-project", a, false)
+	_, err := s.SaveAttribute(ctx, admin, "client-project", a, nil)
 	require.NoError(t, err)
 	assert.Empty(t, text())
 	a.Visibility = attribute.Readers
-	_, err = s.SaveAttribute(ctx, admin, "client-project", a, false)
+	_, err = s.SaveAttribute(ctx, admin, "client-project", a, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "ACME-2041", text())
 }
@@ -242,11 +244,85 @@ func TestAttributesFollowTheItemRealDB(t *testing.T) {
 	run(`DELETE FROM applications`)
 	assert.Zero(t, count("application", "booking"))
 	run(`UPDATE portal_assets SET deleted_at = NOW()`)
+	assert.Equal(t, 2, count("asset", "ast_x"), "a thing in Trash keeps its attributes")
+	run(`DELETE FROM portal_assets`)
 	assert.Zero(t, count("asset", "ast_x"))
 	run(`DELETE FROM connection_instances`)
 	assert.Zero(t, count("connection", "trino/warehouse"))
 	run(`DELETE FROM projects`)
 	assert.Zero(t, count("project", "prj_x"))
+}
+
+// TestTrashKeepsAttributesUnseenRealDB: an asset, a collection and a file in
+// Trash keep their attributes, and no filter, search, count or carrier list
+// finds them by those until they are restored.
+func TestTrashKeepsAttributesUnseenRealDB(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	run := func(q string) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, q)
+		require.NoError(t, err, q)
+	}
+	run(`INSERT INTO attribute_groups (id, key, label, kinds) VALUES ('agr_x', 'x', 'X', '{asset,collection,resource,knowledge_page}')`)
+	run(`INSERT INTO attributes (id, group_id, key, label, type) VALUES ('atr_x', 'agr_x', 'code', 'Code', 'choice')`)
+	run(`INSERT INTO attribute_options (id, attribute_id, key, label) VALUES ('ato_x', 'atr_x', 'kestrel', 'Kestrel')`)
+	run(`INSERT INTO portal_assets (id, owner_id, name, content_type, s3_bucket, s3_key) VALUES ('it_x', 'u', 'Logo', 'text/html', 'b', 'k')`)
+	run(`INSERT INTO portal_collections (id, owner_id, name) VALUES ('it_x', 'u', 'Logos')`)
+	run(`INSERT INTO resources (id, scope, scope_id, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub, uploader_email)
+		VALUES ('it_x', 'global', NULL, 'logos', 'a.txt', 'A', '', 'text/plain', 1, 'k', 'mcp://global/logos/a.txt', 'u', 'u@example.com')`)
+	run(`INSERT INTO portal_knowledge_pages (id, title, body) VALUES ('it_x', 'Logos', '')`)
+	tables := map[string]string{"knowledge_page": "portal_knowledge_pages", "asset": "portal_assets", "collection": "portal_collections", "resource": "resources"}
+	for kind := range tables {
+		run(`INSERT INTO item_attribute_groups (item_kind, item_id, group_id) VALUES ('` + kind + `', 'it_x', 'agr_x')`)
+		run(`INSERT INTO item_attribute_values (id, item_kind, item_id, attribute_id, text_value, match_text) VALUES ('atv_` + kind + `', '` + kind + `', 'it_x', 'atr_x', 'ato_x', 'ato_x')`)
+	}
+	store := New(db)
+	seen := func(want ...string) {
+		t.Helper()
+		slices.Sort(want)
+		kinds := func(list []attribute.Entry, err error) []string {
+			require.NoError(t, err)
+			out := []string{}
+			for _, e := range list {
+				out = append(out, e.Kind)
+			}
+			slices.Sort(out)
+			return out
+		}
+		assert.Equal(t, want, kinds(store.Holders(ctx, attribute.Test{AttributeID: "atr_x", Equal: []string{"ato_x"}})))
+		assert.Equal(t, want, kinds(store.Found(ctx, "kestrel", []string{"ato_x"}, 10)))
+		carriers, err := store.Carriers(ctx, "agr_x")
+		require.NoError(t, err)
+		assert.Len(t, carriers, len(want))
+		counts, err := store.Counts(ctx)
+		require.NoError(t, err)
+		assert.Len(t, counts.Groups["agr_x"], len(want))
+		assert.Equal(t, len(want), counts.Attributes["atr_x"])
+		assert.Equal(t, len(want), counts.Options["ato_x"])
+	}
+	seen("asset", "collection", "resource", "knowledge_page")
+	for kind, table := range tables {
+		run(`UPDATE ` + table + ` SET deleted_at = NOW()`)
+		var left []string
+		for other := range tables {
+			if other != kind {
+				left = append(left, other)
+			}
+		}
+		seen(left...)
+		held, err := store.Entries(ctx, kind, []string{"it_x"})
+		require.NoError(t, err)
+		assert.Len(t, held["it_x"], 1, "it keeps them")
+		run(`UPDATE ` + table + ` SET deleted_at = NULL`)
+		seen("asset", "collection", "resource", "knowledge_page")
+	}
+	for _, table := range tables {
+		run(`UPDATE ` + table + ` SET deleted_at = NOW()`)
+	}
+	used, err := store.DeleteGroup(ctx, "agr_x")
+	require.NoError(t, err)
+	assert.Empty(t, used.Added, "nothing in Trash holds a group back")
 }
 
 // TestWriteIsOneTransactionRealDB: what a change writes to an item's history
@@ -272,7 +348,7 @@ func groupOf(t *testing.T, s *attribute.Service, label string, everyProject bool
 	ctx := context.Background()
 	g, err := s.SaveGroup(ctx, admin, attribute.Group{Label: label, Kinds: []string{"project", "site"}, EveryProject: everyProject}, true)
 	require.NoError(t, err)
-	a, err := s.SaveAttribute(ctx, admin, g.Key, attribute.Attribute{Label: "Code", Type: attribute.TypeText}, true)
+	a, err := s.SaveConfirmed(ctx, admin, g.Key, attribute.Attribute{Label: "Code", Type: attribute.TypeText}, nil)
 	require.NoError(t, err)
 	g.Attributes = []attribute.Attribute{*a}
 	return g
@@ -298,12 +374,12 @@ func TestDeleteGroupRealDB(t *testing.T) {
 	set("prj_c", attribute.Edit{AddGroup: "billing"})
 	retired := g.Attributes[0]
 	retired.Retired = true
-	_, err := s.SaveAttribute(ctx, admin, "billing", retired, false)
+	_, err := s.SaveAttribute(ctx, admin, "billing", retired, nil)
 	require.NoError(t, err)
 
 	used, err := store.DeleteGroup(ctx, g.ID)
 	require.NoError(t, err)
-	assert.Equal(t, attribute.Usage{Added: map[string]int{"project": 2}, Holding: map[string]int{"project": 1}}, used)
+	assert.Equal(t, usecount.Usage{Added: map[string]int{"project": 2}, Holding: map[string]int{"project": 1}}, used)
 	assert.Equal(t, []string{"ACME-2041"}, held(t, s, lead, "prj_a")["code"], "a refused delete changes nothing")
 
 	set("prj_b", attribute.Edit{AddGroup: "billing"})
@@ -313,7 +389,7 @@ func TestDeleteGroupRealDB(t *testing.T) {
 	define(t, s)
 	used, err = store.DeleteGroup(ctx, g.ID)
 	require.NoError(t, err)
-	assert.Equal(t, attribute.Usage{Added: map[string]int{}, Holding: map[string]int{}}, used)
+	assert.Equal(t, usecount.Usage{Added: map[string]int{}, Holding: map[string]int{}}, used)
 	groups, err := store.Groups(ctx)
 	require.NoError(t, err)
 	groups = slices.DeleteFunc(groups, func(g attribute.Group) bool { return g.Builtin }) // the project work groups of 000335
@@ -331,13 +407,13 @@ func TestDeleteGroupRealDB(t *testing.T) {
 	require.ErrorIs(t, err, attribute.ErrNotFound)
 	require.ErrorIs(t, store.UpdateGroup(ctx, g), attribute.ErrNotFound, "a group deleted while it was edited")
 	require.ErrorIs(t, store.InsertAttribute(ctx, &attribute.Attribute{ID: "atr_new", GroupID: g.ID, Key: "k", Label: "K", Type: attribute.TypeText, Visibility: attribute.Readers}, ""), attribute.ErrNotFound)
-	require.ErrorIs(t, store.UpdateAttribute(ctx, &retired), attribute.ErrNotFound)
+	require.ErrorIs(t, store.UpdateAttribute(ctx, &retired, nil), attribute.ErrNotFound)
 
 	every := groupOf(t, s, "Everywhere", true)
 	set("prj_a", edit(`{"everywhere": {"code": "ACME-2041"}}`))
 	used, err = store.DeleteGroup(ctx, every.ID)
 	require.NoError(t, err)
-	assert.Equal(t, attribute.Usage{Added: map[string]int{}, Holding: map[string]int{"project": 1}}, used, "a group on every project is on none by row")
+	assert.Equal(t, usecount.Usage{Added: map[string]int{}, Holding: map[string]int{"project": 1}}, used, "a group on every project is on none by row")
 }
 
 // blockedOn waits until a session is waiting for a lock.
@@ -371,7 +447,7 @@ func TestDeleteGroupWaitsForAValueBeingSetRealDB(t *testing.T) {
 	}()
 	<-setting
 	type answer struct {
-		used attribute.Usage
+		used usecount.Usage
 		err  error
 	}
 	deleted := make(chan answer, 1)
@@ -406,4 +482,43 @@ func TestDeleteGroupWaitsForAValueBeingSetRealDB(t *testing.T) {
 		require.ErrorAs(t, <-written, &refused)
 		assert.Contains(t, refused.Msg, "deleted")
 	}
+}
+
+// TestTwoPeopleSavingAttributesNoticeEachOtherRealDB (#3328): a save that began
+// from what the page showed is refused once somebody else saved, naming them;
+// what a Member may not read changes nothing for them, not even the version.
+func TestTwoPeopleSavingAttributesNoticeEachOtherRealDB(t *testing.T) {
+	s := service(testdb.New(t))
+	ctx := context.Background()
+	define(t, s)
+	set := func(ctx context.Context, who attribute.Who, values string) error {
+		return s.Set(ctx, who, "project", "prj_a", attribute.Edit{Attributes: json.RawMessage(values)})
+	}
+	version := func(who attribute.Who) string {
+		card, err := s.Of(ctx, who, "project", "prj_a")
+		require.NoError(t, err)
+		require.NotEmpty(t, card.Version)
+		return card.Version
+	}
+	require.NoError(t, s.Set(ctx, lead, "project", "prj_a", attribute.Edit{AddGroup: "client-project"}))
+	require.NoError(t, set(ctx, lead, `{"client-project": {"billing-code": "OPS-1"}}`))
+	opened := version(member)
+
+	require.NoError(t, set(ctx, lead, `{"client-project": {"rate": {"amount": "185.00", "currency": "USD"}}}`))
+	assert.Equal(t, opened, version(member), "a Member must not learn that a managers-only value changed")
+
+	require.NoError(t, set(ctx, lead, `{"client-project": {"billing-code": "OPS-1"}}`))
+	assert.Equal(t, opened, version(member), "saving the same value again changes nothing")
+
+	require.NoError(t, set(ctx, lead, `{"client-project": {"billing-code": "OPS-2"}}`))
+	err := set(basedon.With(ctx, opened), member, `{"client-project": {"billing-code": "OPS-3"}}`)
+	var stale *basedon.StaleError
+	require.ErrorAs(t, err, &stale)
+	assert.Equal(t, lead.Email, stale.By)
+	card, err := s.Of(ctx, member, "project", "prj_a")
+	require.NoError(t, err)
+	assert.Equal(t, "OPS-2", card.Groups[0].Attributes[0].Values[0].Text)
+
+	require.NoError(t, set(basedon.With(ctx, card.Version), member, `{"client-project": {"billing-code": "OPS-3"}}`))
+	require.NoError(t, set(ctx, member, `{"client-project": {"billing-code": "OPS-4"}}`), "a client that sends no version saves as before")
 }

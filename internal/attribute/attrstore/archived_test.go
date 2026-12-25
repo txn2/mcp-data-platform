@@ -33,6 +33,7 @@ func TestAnArchivedWorkItemKeepsItsAttributes(t *testing.T) {
 	assert.Contains(t, refusal.Msg, "restores it first")
 
 	mock.ExpectBegin()
+	mock.ExpectExec(`SELECT pg_advisory_xact_lock`).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("SELECT id FROM attribute_groups").WillReturnError(errors.New("db down"))
 	mock.ExpectRollback()
 	require.ErrorContains(t, s.Write(ctx, attribute.Change{Kind: "site", ItemID: "docs", AddGroup: "agr_1"}), "db down")

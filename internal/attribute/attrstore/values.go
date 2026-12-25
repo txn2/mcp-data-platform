@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/archivedwork"
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 )
 
@@ -41,15 +42,27 @@ func (s *Store) read(ctx context.Context, q string, args ...any) ([]attribute.En
 	return out, err
 }
 
+// outOfTrash leaves the rows of an item in Trash out, row being the table's
+// alias: the item keeps its attributes for a restore, and until then no list,
+// search, count or filter finds it by them (#3357).
+func outOfTrash(row string) string {
+	return ` NOT EXISTS (SELECT 1 FROM portal_assets d WHERE ` + row + `.item_kind = 'asset' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
+	   AND NOT EXISTS (SELECT 1 FROM portal_collections d WHERE ` + row + `.item_kind = 'collection' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
+	   AND NOT EXISTS (SELECT 1 FROM resources d WHERE ` + row + `.item_kind = 'resource' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)
+	   AND NOT EXISTS (SELECT 1 FROM portal_knowledge_pages d WHERE ` + row + `.item_kind = 'knowledge_page' AND d.id = ` + row + `.item_id AND d.deleted_at IS NOT NULL)`
+}
+
 // Carried is the ids of the groups added to each item.
 func (s *Store) Carried(ctx context.Context, kind string, ids []string) (map[string][]string, error) {
 	return s.pairs(ctx, `SELECT item_id, group_id FROM item_attribute_groups WHERE item_kind = $1 AND item_id = ANY($2) ORDER BY item_id, group_id`,
 		kind, pq.Array(ids))
 }
 
+var carriersSQL = `SELECT g.item_kind, g.item_id FROM item_attribute_groups g WHERE g.group_id = $1 AND` + outOfTrash("g") + ` ORDER BY g.item_kind, g.item_id`
+
 // Carriers is the items a group was added to, by kind.
 func (s *Store) Carriers(ctx context.Context, groupID string) (map[string][]string, error) {
-	return s.pairs(ctx, `SELECT item_kind, item_id FROM item_attribute_groups WHERE group_id = $1 ORDER BY item_kind, item_id`, groupID)
+	return s.pairs(ctx, carriersSQL, groupID)
 }
 
 // pairs reads two columns as the second's values by the first.
@@ -94,6 +107,7 @@ var holdersQuery = `
 	  AND ($7::numeric IS NULL OR v.number_value > $7 OR (v.number_value = $7 AND NOT $9))
 	  AND ($8::numeric IS NULL OR v.number_value < $8 OR (v.number_value = $8 AND NOT $9))
 	  AND ($10::text = '' OR v.currency = $10)
+	  AND` + outOfTrash("v") + `
 	ORDER BY v.item_kind, v.item_id, v.position`
 
 // Holders is the values a test matches.
@@ -125,13 +139,14 @@ const minSpoken = 3
 // case, $2 the choices it names, $3 the phone number it is, $4 how many and $5
 // the shortest value looked for inside a sentence.
 var foundQuery = `
-	WHERE (v.search_text <> '' AND (v.search_tsv @@ ` + ftsquery.AllWordsAsWritten("$1") + `
+	WHERE ((v.search_text <> '' AND (v.search_tsv @@ ` + ftsquery.AllWordsAsWritten("$1") + `
 	        OR CASE WHEN length(v.match_text) >= $5 AND strpos($1, v.match_text) > 0
 	                THEN $1 ~ ('(^|[^[:alnum:]])' ||
 	                     regexp_replace(v.match_text, '([^[:alnum:]])', '\\\1', 'g') || '($|[^[:alnum:]])')
 	                ELSE FALSE END))
 	   OR (v.text_value = ANY($2) AND v.match_text = v.text_value)
-	   OR ($3 <> '' AND v.search_text <> '' AND v.match_text = $3)
+	   OR ($3 <> '' AND v.search_text <> '' AND v.match_text = $3))
+	  AND` + outOfTrash("v") + `
 	ORDER BY v.set_at DESC, v.id LIMIT $4`
 
 // Found is the values a text search matches: one holding the search's words,
@@ -167,6 +182,9 @@ func (s *Store) Write(ctx context.Context, w attribute.Change) error {
 		if err := notArchived(ctx, tx, w); err != nil {
 			return err
 		}
+		if err := unchanged(ctx, tx, w); err != nil {
+			return err
+		}
 		if err := lockGroups(ctx, tx, w); err != nil {
 			return err
 		}
@@ -186,6 +204,30 @@ func (s *Store) Write(ctx context.Context, w attribute.Change) error {
 		}
 		return w.Then(ctx, tx)
 	})
+}
+
+// unchanged holds the item's attributes until the change is made, so that two
+// people saving them follow each other, and refuses the one whose page showed
+// something else than the item holds now (#3328).
+func unchanged(ctx context.Context, tx *sql.Tx, w attribute.Change) error {
+	if err := exec(ctx, tx, "hold the item's attributes", `SELECT pg_advisory_xact_lock(hashtextextended('attributes:' || $1 || ':' || $2, 0))`,
+		w.Kind, w.ItemID); err != nil {
+		return err
+	}
+	if _, ok := basedon.Version(ctx); !ok || w.Current == nil {
+		return nil
+	}
+	held, err := heldFor(ctx, tx, w, "")
+	if err != nil {
+		return err
+	}
+	var added []string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(array_agg(group_id), '{}') FROM item_attribute_groups WHERE item_kind = $1 AND item_id = $2`,
+		w.Kind, w.ItemID).Scan(pq.Array(&added)); err != nil {
+		return fmt.Errorf("read the item's attribute groups: %w", err)
+	}
+	version, by, at := w.Current(held, added)
+	return basedon.Check(ctx, version, by, at)
 }
 
 // kindPage is the kind an epic and a work item are, among the item kinds.
@@ -295,10 +337,12 @@ func identity(held []attribute.Entry, e attribute.Entry, writer string) (id, by 
 	return id, by, at
 }
 
-// heldFor locks and reads what an item holds for an attribute.
+// heldFor locks and reads what an item holds for an attribute, or with none
+// named for all of them.
 func heldFor(ctx context.Context, tx *sql.Tx, w attribute.Change, attributeID string) ([]attribute.Entry, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT `+entryColumns+` FROM item_attribute_values v
-		WHERE v.item_kind = $1 AND v.item_id = $2 AND v.attribute_id = $3 FOR UPDATE`, w.Kind, w.ItemID, attributeID)
+		WHERE v.item_kind = $1 AND v.item_id = $2 AND ($3 = '' OR v.attribute_id = $3)
+		ORDER BY v.attribute_id, v.position FOR UPDATE`, w.Kind, w.ItemID, attributeID)
 	if err != nil {
 		return nil, fmt.Errorf("read the values held: %w", err)
 	}

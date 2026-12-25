@@ -231,7 +231,7 @@ func TestUpdate_ClearsEmbeddingForReindex(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	mock.ExpectQuery("UPDATE resources SET updated_at = now\\(\\), embedding = NULL, embedding_model = '', embedding_text_hash = NULL, description = \\$1 WHERE id = \\$2").
+	mock.ExpectQuery("UPDATE resources SET updated_at = now\\(\\), updated_by = \\$1, embedding = NULL, embedding_model = '', embedding_text_hash = NULL, description = \\$2 WHERE id = \\$3").
 		WillReturnRows(sqlmock.NewRows([]string{"index_policy", "scope", "scope_id", "path"}).AddRow("full", "global", "", "references"))
 
 	desc := "new description"

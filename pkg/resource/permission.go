@@ -93,8 +93,12 @@ func InstallProjectFolderRule(rule func(address string, personas []string) (read
 
 // projectFolders is the project folders the caller reads and writes, by the
 // installed rule. A caller with no address reaches none: an unattended caller
-// reaches what the person it acts for reaches.
+// reaches what the person it acts for reaches. A person of an external persona
+// is on no team.
 func projectFolders(c Claims) (read, write []string) {
+	if c.NoGlobal {
+		return nil, nil
+	}
 	personaFolderMu.RLock()
 	rule := projectFolderRule
 	personaFolderMu.RUnlock()
