@@ -82,7 +82,7 @@ func ParseMultiConfig(defaultName string, instances map[string]map[string]any) (
 		}
 		cfg, err := ParseConfig(filled)
 		if err != nil {
-			slog.Warn("skipping invalid connection instance", "kind", "s3", "instance", name, "error", err)
+			slog.Warn("skipping invalid connection instance", "kind", "s3", "instance", logsan.SanitizeForLog(name), "error", logsan.SanitizeForLog(err.Error()))
 			continue
 		}
 		if unread != nil {

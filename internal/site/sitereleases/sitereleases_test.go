@@ -212,6 +212,11 @@ func TestChangesFilesAndRedirects(t *testing.T) {
 	redirects, err := w.s.Redirects(ctx, w.Site(), 2, page)
 	require.NoError(t, err)
 	assert.Equal(t, "/a", redirects.Items[0].From)
+	for words, want := range map[string]int{redirects.Items[0].From: 1, redirects.Items[0].To: 1, "nowhere": 0} {
+		found, err := w.s.Redirects(ctx, w.Site(), 2, listquery.Request{Query: words, Page: 1, PerPage: 50})
+		require.NoError(t, err)
+		assert.Len(t, found.Items, want, "a search for %s", words)
+	}
 	_, err = w.s.Redirects(ctx, w.Site(), 9, page)
 	assert.ErrorIs(t, err, site.ErrNoRelease)
 	assert.Contains(t, ChangeFields().Filters, "change")

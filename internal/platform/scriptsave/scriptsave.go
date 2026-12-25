@@ -523,7 +523,7 @@ func Readable(m scriptrec.Meta, existing *script.Script, caller Caller) bool {
 // replaces, 0 for any other save. A failure is logged: the save landed.
 func (g *Gate) Saved(ctx context.Context, sc *script.Script, caller Caller, base int) *HandlerSave {
 	if err := g.Keep(ctx, sc, caller.Email); err != nil {
-		slog.WarnContext(ctx, "failed to keep the recordings a script's tests name", "script", sc.Name, "error", logsan.SanitizeForLog(err.Error()))
+		slog.WarnContext(ctx, "failed to keep the recordings a script's tests name", "script", logsan.SanitizeForLog(sc.Name), "error", logsan.SanitizeForLog(err.Error()))
 	}
 	if g.HandlersSaved == nil || sc == nil {
 		return nil

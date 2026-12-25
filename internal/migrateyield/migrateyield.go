@@ -110,7 +110,7 @@ func (d *Driver) inTurn(do func() error) error {
 	})
 	defer stop()
 	for mine := false; !mine; {
-		// nosemgrep: advisory-try-lock-outside-advisorylock -- the lock of the migration library, which takes it once more on this connection
+		// nosemgrep: semgrep.advisory-try-lock-outside-advisorylock -- the lock of the migration library, which takes it once more on this connection
 		if err := d.conn.QueryRowContext(context.Background(), `SELECT pg_try_advisory_lock($1)`, d.turn).Scan(&mine); err != nil {
 			return fmt.Errorf("waiting for the turn to migrate: %w", err)
 		}

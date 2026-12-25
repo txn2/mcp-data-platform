@@ -25,20 +25,13 @@ func storable(args []any) []any {
 // refuses in a value and in a key. An escaped backslash before "u0000" is the
 // text itself and stays.
 func storableJSON(doc []byte) []byte {
-	const escaped = `\u0000`
+	const escaped, backslash = `\u0000`, `\\`
 	if !bytes.Contains(doc, []byte(escaped)) {
 		return doc
 	}
-	out := make([]byte, 0, len(doc))
-	for len(doc) > 0 {
-		switch {
-		case bytes.HasPrefix(doc, []byte(escaped)):
-			out, doc = append(out, replacement...), doc[len(escaped):]
-		case doc[0] == '\\' && len(doc) > 1:
-			out, doc = append(out, doc[0], doc[1]), doc[2:]
-		default:
-			out, doc = append(out, doc[0]), doc[1:]
-		}
+	parts := bytes.Split(doc, []byte(backslash))
+	for i, part := range parts {
+		parts[i] = bytes.ReplaceAll(part, []byte(escaped), []byte(replacement))
 	}
-	return out
+	return bytes.Join(parts, []byte(backslash))
 }

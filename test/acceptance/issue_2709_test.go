@@ -438,18 +438,24 @@ func TestIssue2709_ANewQualifiedNameIsRefusedAtSave(t *testing.T) {
 // Criterion 12: with only people releasing into prod, the portal promote and rollback
 // over platform-admin and from a managed script, and manage_application,
 // answer 409 APPROVAL_REQUIRED and prod does not move; a person in the
-// portal carries the promote out.
+// portal carries the promote out. A rollback with no earlier release is
+// refused and asks no one.
 func TestIssue2709_AnAgentWaitsOnApprovalOnEverySurface(t *testing.T) {
 	admin := connectFor(t, 5*time.Minute)
 	a := newApp2696(t)
 	a.admin.application(map[string]any{"command": "set_environment", "application": a.name, "environment": "prod", "who_may_release": "people"})
 	a.admin.application(map[string]any{"command": "release", "application": a.name, "note": "one"})
 	base := "/api/v1/portal/applications/" + a.name + "/environments/"
-	for _, path := range []string{base + "dev/promote", base + "prod/rollback"} {
+	waitsForPerson := func(path string) {
+		t.Helper()
 		text, waits := invoke2656(t, admin, http.MethodPost, path, map[string]any{})
 		if !waits || !strings.Contains(text, "APPROVAL_REQUIRED: only people release into environment prod of application "+a.name) {
 			t.Errorf("%s over platform-admin: %s", path, firstRunes(text, 400))
 		}
+	}
+	waitsForPerson(base + "dev/promote")
+	if text, waits := invoke2656(t, admin, http.MethodPost, base+"prod/rollback", map[string]any{}); waits || !strings.Contains(text, "has no earlier release to roll back to") {
+		t.Errorf("a rollback of prod with no release over platform-admin: %s", firstRunes(text, 400))
 	}
 	source := fmt.Sprintf(`def main():
     """Promotes an application's dev to prod through platform-admin."""
@@ -473,8 +479,18 @@ func TestIssue2709_AnAgentWaitsOnApprovalOnEverySurface(t *testing.T) {
 	if got := asJSON(a.admin.application(map[string]any{"command": "get", "application": a.name})); !strings.Contains(got, `"name":"prod","release":0`) {
 		t.Fatalf("prod moved on an agent's word: %s", got)
 	}
-	if status := admin.restJSON(http.MethodPost, base+"dev/promote", map[string]any{}); status != http.StatusOK {
-		t.Errorf("a person's promote in the portal answered %d", status)
+	promote := func() {
+		t.Helper()
+		if status := admin.restJSON(http.MethodPost, base+"dev/promote", map[string]any{}); status != http.StatusOK {
+			t.Fatalf("a person's promote in the portal answered %d", status)
+		}
+	}
+	promote()
+	a.admin.application(map[string]any{"command": "release", "application": a.name, "note": "two"})
+	promote()
+	waitsForPerson(base + "prod/rollback")
+	if got := asJSON(a.admin.application(map[string]any{"command": "get", "application": a.name})); !strings.Contains(got, `"name":"prod","release":2`) {
+		t.Fatalf("prod went back on an agent's word: %s", got)
 	}
 }
 

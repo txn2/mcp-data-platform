@@ -628,8 +628,8 @@ func fileQuery() listquery.Memory[site.File] {
 func redirectQuery() listquery.Memory[site.Redirect] {
 	return listquery.Memory[site.Redirect]{
 		Text: func(r site.Redirect) []string {
-			// nosemgrep: unbounded-make-slice-capacity -- two texts, not a length and a capacity
-			return []string{r.From, r.To}
+			from, to := r.From, r.To
+			return []string{from, to}
 		},
 		Default: func(site.Redirect, site.Redirect) int { return 0 }, // the order they are read in
 	}

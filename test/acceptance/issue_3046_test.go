@@ -75,6 +75,7 @@ func TestIssue3046_HealthShowsWhatEachReplicaServed(t *testing.T) {
 // none.
 func TestIssue3046_TheSitesPageShowsNoReplica(t *testing.T) {
 	for _, key := range []string{keyAdmin2604, keyOwner2604} {
+		newSite2604(t, key, "listed-3046") // a list with no site has no search field
 		replicaBrowser3046(t, "the Sites page shows no replica", key)
 	}
 }

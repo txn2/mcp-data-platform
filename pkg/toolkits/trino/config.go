@@ -55,7 +55,7 @@ func ParseMultiConfig(defaultName string, instances map[string]map[string]any) (
 		cfg, err := ParseConfig(filled)
 		if err != nil {
 			slog.Warn("skipping invalid connection instance",
-				"kind", "trino", "instance", name, "error", err)
+				"kind", "trino", "instance", logsan.SanitizeForLog(name), "error", logsan.SanitizeForLog(err.Error()))
 			continue
 		}
 		if cfg.ConnectionName == "" {
