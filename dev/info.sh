@@ -38,7 +38,7 @@ if [ -n "$DEV_PROXY_PORT" ]; then
 fi
 echo -e "  API key:      ${CYAN}acme-dev-key-2024${NC}   (send as ${BOLD}X-API-Key${NC} header)"
 echo -e "  Non-admin:    ${CYAN}acme-owner-key${NC} (asset.owner@example.com), ${CYAN}acme-peer-key${NC} (asset.peer@example.com)"
-echo -e "  Automated:    ${CYAN}acme-ingest-key${NC} (ingest.service@example.com, persona ingest-service: audited, never cataloged)"
+echo -e "  Automated:    ${CYAN}acme-ingest-key${NC} (ingest@apikey.local, persona ingest-service: audited, never cataloged)"
 echo ""
 echo -e "  ${BOLD}Portal sign-in (Keycloak OIDC)${NC}"
 echo -e "    ${CYAN}admin@example.com${NC}   / ${CYAN}admin-password${NC}    (dp_admin)"

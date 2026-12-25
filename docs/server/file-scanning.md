@@ -12,16 +12,18 @@ no scanner. A deployment runs `clamd` and an administrator gives its address.
 
 ## Set the scanner
 
-In the portal, **Admin > Settings > File scanner** takes the address, the
-timeout and the largest file, and shows whether the scanner answers:
+In the portal, **Admin > Settings > File scanner** turns scanning on, takes the
+address, the timeout and the largest file, and lists the forms and automations
+that scan files. It shows whether the scanner answers:
 
 | Shown | Meaning |
 |---|---|
-| **Answering** | `clamd` answered a `PING` when the page was read |
-| **Unreachable** | it did not, with the reason; forms with scanning on are refusing files |
-| **Not set** | there is no address, and nothing is scanned |
+| **The scanner answers** | `clamd` answered a `PING` when the page was read |
+| **The scanner does not answer** | it did not, with the reason; forms with scanning on are refusing files |
+| **Files are not scanned** | scanning is off, and files are taken unchecked |
 
-**Check again** asks the scanner again. A save applies to the next scan on
+An address can be tried before it is saved, and **Check again** asks the scanner
+again. A save applies to the next scan on
 every replica, with no restart.
 
 The configuration file sets the same three until an administrator saves them:

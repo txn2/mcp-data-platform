@@ -562,7 +562,7 @@ Test with variations to ensure robustness:
 
 ### Built-in platform-info
 
-The `platform-info` app is embedded in the binary and registers automatically. **No configuration is required.** The app you built in this tutorial is functionally equivalent to the one that ships with the platform.
+The `platform-info` app is embedded in the binary and registers automatically. **No configuration is required.** The one that ships with the platform shows a person their persona, what waits for them and questions to start with; the app of this tutorial shows less.
 
 To add branding without touching HTML:
 
@@ -658,7 +658,7 @@ console.log('[MCP-APP] Received data:', data);
 
 ## Complete Source Code
 
-See the complete implementation at `apps/platform-info/index.html`.
+The app that ships with the platform is `apps/platform-info/index.html`.
 
 ## Next Steps
 

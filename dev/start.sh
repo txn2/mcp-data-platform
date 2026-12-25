@@ -335,6 +335,8 @@ export DEV_SEAWEEDFS_VOLUME_PORT=$((9380 + DEV_OFFSET))
 # the host's ownership on a Linux engine.
 export DEV_OTLP_PORT=$((4317 + DEV_OFFSET))
 export DEV_OTEL_DIR="$PWD/dev/.otel"
+# The tile a query's rows are shown in (#3540), from the checkout.
+export DEV_QUERY_TILE=true DEV_APPS_DIR="$PWD/apps"
 mkdir -p "$DEV_OTEL_DIR" && chmod a+rwx "$DEV_OTEL_DIR"
 # Where the platform's TMPDIR points, which is nowhere: dev/.air.toml starts
 # the binary with this value so the dev stack runs under the published image's
@@ -942,7 +944,14 @@ echo ""
 # ─── Seed data ──────────────────────────────────────────────────────
 
 echo -e "${BOLD}Seeding development data${NC}"
-docker cp dev/seed.sql "$PG_CONTAINER":/tmp/seed.sql
+# The administrator's key and their sign-in are one person, so both have one id.
+# A realm imported before dev/keycloak-realm.json named it has another.
+SEED_ADMIN_ID=$(sed -n 's/^ *"id": "\([0-9a-f-]*\)",$/\1/p' dev/keycloak-realm.json | head -1)
+REALM_ADMIN_ID=$(docker exec "$PG_CONTAINER" psql -U platform -d keycloak -Atc \
+  "SELECT u.id FROM user_entity u JOIN realm r ON r.id = u.realm_id WHERE r.name = 'mcp-platform' AND u.email = 'admin@example.com'")
+[ -n "$SEED_ADMIN_ID" ] && [ -n "$REALM_ADMIN_ID" ] || fail "The id of admin@example.com was not found in Keycloak"
+sed "s/$SEED_ADMIN_ID/$REALM_ADMIN_ID/g" dev/seed.sql \
+  | docker exec -i "$PG_CONTAINER" sh -c 'cat > /tmp/seed.sql'
 # ON_ERROR_STOP + no error-swallowing: a seed that has rotted against a schema
 # migration (a dropped table, a changed constraint) must fail the run loudly, not
 # hide behind >/dev/null. Silently swallowed seed errors let three seed bugs
@@ -953,6 +962,15 @@ if ! docker exec "$PG_CONTAINER" psql -U platform -d mcp_platform \
   exit 1
 fi
 ok "Database seeded"
+# The seed made the keys that act as people (#3421). The listing reads the key
+# store again, so each replica is asked for it before anything uses one.
+for port in "$DEV_API_PORT" $DEV_API_PORT_B; do
+  wait_ready "The API keys on :$port" "$AIR_LOG" probe_ok -o /dev/null -H "X-API-Key: acme-setup-key" \
+    "http://localhost:$port/api/v1/admin/auth/keys" || fail "The seeded API keys could not be read on :$port"
+  probe_ok -o /dev/null -H "X-API-Key: acme-dev-key-2024" "http://localhost:$port/api/v1/admin/auth/keys" \
+    || fail "acme-dev-key-2024 is not accepted on :$port"
+done
+ok "API keys ready"
 bash dev/seed-s3.sh
 ok "Asset content uploaded to S3"
 bash dev/seed-resources.sh

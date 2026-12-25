@@ -114,6 +114,8 @@ A rolling upgrade runs both versions at once: the new one applies its migrations
 - **Expand first.** A release adds tables and columns. A new column is nullable or has a default, since the previous release does not write it.
 - **Contract one release later.** A column, table or constraint the previous release reads or writes is dropped, renamed or made stricter only in a release after the one that stopped using it.
 
+A migration also gives way to the calls of the previous release. A file that does not get a table within a tenth of a second is undone as a whole and begins again, for up to a minute, so that a call and a migration never wait for each other until PostgreSQL ends one of them. A file with `CREATE INDEX CONCURRENTLY` is not undone, so keep that statement in a file of its own.
+
 `make upgrade-test` checks it by running both versions on one database: the previous release answers reads and writes without pause before, during and after the new one's migrations, and no call may fail. It covers the calls it makes; a migration that touches something else is held to the rule in review.
 
 Going back to the previous release needs the backup taken before the upgrade, once the new version has removed something.

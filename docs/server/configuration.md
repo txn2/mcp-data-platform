@@ -364,7 +364,7 @@ server:
 
 **Prompt titles and resolution.** Database prompts are served on the native MCP prompts surface under per-viewer scope-prefixed names (`global-<name>`, `<persona>-<name>`, `personal-<name>`, `shared-<name>`), which keeps the surface collision-free by construction; every descriptor carries a `title` from `display_name` so clients show the human name regardless. Users never need to know any machine name: agents resolve a prompt from whatever handle the user says (stored name, display name, `mcp:prompt:<id>`, or free text) with the `manage_prompt` `use` command.
 
-**Versioning and approval provenance.** Every database prompt is versioned: each mutation of its content, display name, description, arguments, or tags snapshots an immutable version row with the author, and approval stamps bind to the specific version that was approved. Editing the content or arguments of an approved global or persona prompt does not change what is served: the edit is saved as a pending draft version, and the approved snapshot keeps serving until an admin approves the draft (admin API `POST /api/v1/admin/prompts/{id}/versions/{version}/approve`, or reject with `.../reject`; history via `GET .../versions`). Metadata-only edits (tags, category, description, display name) apply directly. Personal prompts version silently without review. Served prompts carry their provenance: `prompts/get` responses stamp `prompt_version`, `prompt_approved_by`, `prompt_approved_at`, and `prompt_reference` into `_meta`, and `manage_prompt use` reports the same in its provenance block, so an agent can state "running Daily Sales Report v4, approved by jane@example.com" before executing. Run counts and last-run timestamps are aggregated from prompt-serve audit events (within the audit retention window) and exposed on `manage_prompt get` and the `GET /api/v1/admin/prompts/usage` and `GET /api/v1/portal/prompts/usage` endpoints.
+**Versioning and approval provenance.** Every database prompt is versioned: each mutation of its content, display name, description, arguments, or tags snapshots an immutable version row with the author, and approval stamps bind to the specific version that was approved. Editing the content or arguments of an approved global or persona prompt does not change what is served: the edit is saved as a pending draft version, and the approved snapshot keeps serving until an admin approves the draft (admin API `POST /api/v1/admin/prompts/{id}/versions/{version}/approve`, or reject with `.../reject`; history via `GET .../versions`). Metadata-only edits (tags, category, description, display name) apply directly. When the text is changed together with them, the text waits and the rest is in use at once. Personal prompts version silently without review. Served prompts carry their provenance: `prompts/get` responses stamp `prompt_version`, `prompt_approved_by`, `prompt_approved_at`, and `prompt_reference` into `_meta`, and `manage_prompt use` reports the same in its provenance block, so an agent can state "running Daily Sales Report v4, approved by jane@example.com" before executing. Run counts and last-run timestamps are aggregated from prompt-serve audit events (within the audit retention window) and exposed on `manage_prompt get` and the `GET /api/v1/admin/prompts/usage` and `GET /api/v1/portal/prompts/usage` endpoints.
 
 ### Streamable HTTP Configuration
 
@@ -414,7 +414,7 @@ auth:
 | `oidc.role_claim_path` | string | `roles` | Path to roles in token claims |
 | `oidc.role_prefix` | string | - | Filter roles to those with this prefix |
 | `api_keys.enabled` | bool | `false` | Enable API key authentication |
-| `api_keys.keys` | array | - | List of API key configurations |
+| `api_keys.keys` | array | - | List of API key configurations: `key`, `name`, `roles`, and optionally `email`, the contact to ask about the key, which gives it nothing of that person ([API keys](../auth/api-keys.md#the-contact-of-a-key)) |
 
 Token clock skew is a fixed 30 seconds and is not exposed as a YAML setting.
 
@@ -579,7 +579,7 @@ The instructions an agent receives via `platform_info` are composed in layers:
   + runtime notes                e.g. the uploaded-resources hint
 ```
 
-The platform baseline is an index, not a manual (#1586): each line names one capability, the tool that enters it, and the judgment made before reaching for it, and a second section indexes the built-in knowledge pages that carry the depth. Guidance an agent needs only sometimes is fetched when it is needed rather than carried in every session's first response. The baseline is non-overridable and updates automatically when the platform is upgraded, so the operating model never has to be re-authored per deployment. A persona's `agent_instructions_override` replaces the admin layer only; the baseline is always present. Because the baseline names a tool (`search`, `memory_capture`, `manage_script`) only when that tool is registered and the persona is allowed to call it, it never points an agent at a tool it cannot use. "Registered" covers the tools the platform registers itself (`platform_info`, `list_connections`, and the prompt and script tools where their store exists) as well as the toolkits'; before #1586 the gate read the toolkit registry alone, so the baseline's prompt and script guidance never rendered on any deployment. The page index names each page by slug (`mcp:knowledge_page:platform-writing-managed-scripts`), which `fetch` resolves: a built-in page's row id is generated per deployment at reconcile time, so the slug is the only handle the shipped text can name. Each entry is gated on the capability it documents, so a persona that cannot write scripts is not handed the scripts pages, and the index is omitted entirely for a caller with neither `fetch` nor `search`, since nothing else returns a knowledge page. The agent receives the baseline as part of the composed `agent_instructions` in the `platform_info` response; admins can see the baseline on its own read-only in the portal's Agent Instructions screen and via `GET /api/v1/admin/config/agent-instructions-baseline`.
+The platform baseline is an index, not a manual (#1586): each line names one capability, the tool that enters it, and the judgment made before reaching for it, and a second section indexes the built-in knowledge pages that carry the depth. Guidance an agent needs only sometimes is fetched when it is needed rather than carried in every session's first response. The baseline is non-overridable and updates automatically when the platform is upgraded, so the operating model never has to be re-authored per deployment. A persona's `agent_instructions_override` replaces the admin layer only; the baseline is always present. Because the baseline names a tool (`search`, `memory_capture`, `manage_script`) only when that tool is registered and the persona is allowed to call it, it never points an agent at a tool it cannot use. "Registered" covers the tools the platform registers itself (`platform_info`, `list_connections`, and the prompt and script tools where their store exists) as well as the toolkits'; before #1586 the gate read the toolkit registry alone, so the baseline's prompt and script guidance never rendered on any deployment. The page index names each page by slug (`mcp:knowledge_page:platform-writing-managed-scripts`), which `fetch` resolves: a built-in page's row id is generated per deployment at reconcile time, so the slug is the only handle the shipped text can name. Each entry is gated on the capability it documents, so a persona that cannot write scripts is not handed the scripts pages, and the index is omitted entirely for a caller with neither `fetch` nor `search`, since nothing else returns a knowledge page. The agent receives the baseline as part of the composed `agent_instructions` in the `platform_info` response; admins can read the baseline in the portal, on **Admin > Agent instructions** under **What the platform says already**, and via `GET /api/v1/admin/config/agent-instructions-baseline`.
 
 Two baseline lines teach an order rather than a capability, and one runtime note says which tools take which connections. With `trino_query` reachable, the SQL line reads: read a table's columns before SQL names one, with `trino_describe_table` (or `fetch` of its `mcp:dataset` reference, when `fetch` is reachable); `SELECT *` and `count(*)` need none; join a short key list inline, and register a longer one as a table (#2810). With `memory_manage` reachable, a line says that a memory relied on that proved wrong or outdated is fixed with `update` or retired with `forget` (#2814). The runtime note in `platform_info`'s composed instructions names, for each connection kind the deployment has connections of, the tools of that kind the caller may call, plus `platform.query in a managed script` for an application database (#2812): `Each connection is served by the tools of its kind; send a connection only to them:` followed by one line per kind (`- Trino: trino_browse, trino_describe_table, ...`). A kind the deployment has no connection of is not listed, a kind with neither a tool the caller may call nor a script route is left out, and with no such kind there is no note.
 
@@ -594,7 +594,7 @@ The bound belongs to the layer rather than to whichever writer produced it:
 | Advisory | 12,288 | The write succeeds and the response carries a `notice` saying the layer has grown from a set of rules into a document, and what belongs on a knowledge page instead. |
 | Limit | 32,768 | The write is refused, naming the size, the limit, the overage, and the knowledge-page alternative. |
 
-Both writers enforce it: `PUT /api/v1/admin/config/entries/server.agent_instructions` (400 on refusal) and the `apply_knowledge` `agent_instructions` sink (see [Knowledge](../knowledge/overview.md#the-third-sink-the-deployments-own-operating-rules)). `GET /api/v1/admin/config/agent-instructions-baseline` reports both numbers as `limit_bytes` and `advisory_bytes`, and the portal's Agent Instructions screen draws its size meter from them, so the size an operator is shipping is visible while editing rather than at the moment of a refusal.
+Both writers enforce it: `PUT /api/v1/admin/config/entries/server.agent_instructions` (400 on refusal) and the `apply_knowledge` `agent_instructions` sink (see [Knowledge](../knowledge/overview.md#the-third-sink-the-deployments-own-operating-rules)). `GET /api/v1/admin/config/agent-instructions-baseline` reports both numbers as `limit_bytes` and `advisory_bytes`, and the portal's Agent instructions page says while a text is written that it is long, or how much must be taken out of it.
 
 The limit is a ceiling on runaway growth, not a target. Keep this layer to the rules a session must know before it does anything, and index longer guidance from it: a one-line `mcp:knowledge_page:<slug>` entry, in the same form the platform baseline's own page index uses.
 
@@ -733,6 +733,7 @@ portal:
   about_text: "The ACME data portal delivers curated datasets and reports."  # Optional footer block on all outgoing email
   support_contact: "help@example.com"             # Optional help contact (email or URL) rendered with about_text
   reply_to: "support@example.com"                 # Optional Reply-To header on all outgoing email
+  timezone: "America/Chicago"                     # Zone of the times on shared pages and in emails (default: UTC)
   rate_limit:                                     # Public portal viewer rate limiting
     requests_per_minute: 60
     burst_size: 10
@@ -766,7 +767,7 @@ portal:
 | `s3_prefix` | string | `artifacts/` | Key prefix every asset object is written under: content and versions from the portal, the admin console, the asset tools, the exports and script outputs, and collection mosaics (under `<prefix>collections/`). A bucket policy or lifecycle rule scoped to the prefix covers all of them. An object written before a change of prefix keeps the key its row recorded and stays where it is; releases before #1903 wrote portal and admin edits and collection mosaics under `portal/`, and those objects are still served from there |
 | `public_base_url` | string | - | Base URL for portal links returned in `save_asset` responses |
 | `max_content_size` | int | `10485760` | Maximum asset size in bytes (10 MB) |
-| `deleted_retention_days` | int | `30` | How long a deleted asset, collection, feedback thread or knowledge page is kept before it is removed for good, with every version object, tile and collection mosaic it names. A delete only hides the item until then. `0` uses the default; a negative value keeps deleted items forever. A hidden built-in knowledge page is never removed. See [Data Retention](data-retention.md) |
+| `deleted_retention_days` | int | `30` | How long a deleted asset, collection, file, saved view, feedback thread or knowledge page is kept before it is removed for good, with every version object, tile and collection mosaic it names. Until then it is in Trash and can be brought back. `0` uses the default; a negative value keeps deleted items forever. A hidden built-in knowledge page is never removed. See [Data Retention](data-retention.md) |
 | `orphaned_producer_retention_days` | int | `90` | How long the record of what produced an asset or managed resource outlives the file itself. `0` uses the default; a negative value keeps them |
 | `max_versions` | int | `100` | Versions an asset keeps when it carries no override of its own. A version pushed past the cap is deleted along with its stored content and thumbnails; the current version is never pruned. `0` keeps every version, and a negative value is refused at startup. Applied at the write, so an asset already over the cap is trimmed the next time it is written, not when this setting changes. An asset's owner can override it — see [Asset version retention](../portal/assets.md#version-retention) |
 | `asset_refs.max` | int | `20` | How many files one asset may reference (managed resources and other assets together). A declaration above it is refused, and the refusal states the number. `save_asset` and `manage_asset` advertise it in `references.maxItems`, so an agent plans its document around this deployment's number. The reference route's per-IP rate limit is `rate_limit` multiplied by this value, so a page declaring the cap's worth loads in one burst. Must be between `1` and `100`; anything else is refused at startup. See [Asset references](asset-references.md) |
@@ -779,6 +780,7 @@ portal:
 | `about_text` | string | - | A sentence or two about the platform, rendered as a help/about footer block on all outgoing email (HTML and text parts). Gives first-contact recipients sender context and adds body text content filters look for. Omitted when unset |
 | `support_contact` | string | - | Help contact rendered with `about_text`: an email address (linked as `mailto:`) or an http(s) URL. Omitted when unset |
 | `reply_to` | string | - | Reply-To address applied to every outgoing email so recipient replies reach a monitored mailbox. Validated at startup; unset leaves the header off |
+| `timezone` | string | `UTC` | IANA name of the time zone, such as `America/Chicago`, that times are written in on the pages outside the portal (shared links, sites, forms, sign-in to an application) and in emails and MCP App tiles. `notifications.digest_hour` is an hour in it. A name that is not a time zone stops the start |
 | `rate_limit.requests_per_minute` | int | `60` | Public portal viewer per-IP rate limit |
 | `rate_limit.burst_size` | int | `10` | Public portal viewer per-IP burst allowance |
 | `rate_limit.trusted_proxies` | list | `[]` | CIDRs whose `X-Forwarded-For` is trusted for client attribution. Empty trusts none: the direct peer address is used and forwarding headers are ignored. Set this to your ingress/load-balancer CIDRs so per-client limiting works behind a proxy without being spoofable. A global backstop bounds total throughput regardless of attribution |
@@ -839,7 +841,7 @@ See [Audit Logging](audit.md) for query examples and retention details.
 
 ## Call Catalog Configuration
 
-The `calls` block controls how long the [call catalog](../portal/activity.md#my-calls) keeps a recorded query or API invocation, and whose calls it keeps at all. Nothing here turns the catalog on: it is written from the audit pipeline, so it exists wherever audit does and nowhere else.
+The `calls` block controls how long the [call catalog](../portal/activity.md#calls) keeps a recorded query or API invocation, and whose calls it keeps at all. Nothing here turns the catalog on: it is written from the audit pipeline, so it exists wherever audit does and nowhere else.
 
 ```yaml
 calls:
@@ -861,7 +863,7 @@ The sweep runs once when the platform starts and then once a day per deployment,
 
 The catalog exists to answer one question about a recorded call: is this worth running again. An automated system driving ingestion through the same tools people use never produces that answer. Each of its calls fetches a distinct upstream resource once, and each is recorded, embedded, and ranked in search against the handful of records that did answer something. On one deployment a single service principal wrote 472,156 of 476,749 records in ten days, against 43 records that had been used for anything.
 
-Mark the persona the automated caller signs in under as a **service account**. In the portal, open the persona under Admin, then Personas, and in its Identity section choose the **Automated caller** account type ("Its calls are audited but not added to Calls."). A persona defined in the config file takes the same setting:
+Mark the persona the automated caller signs in under as a **service account**. In the portal, open the persona under Admin, then Personas, press **Change** beside **About** and choose **A program**. A persona defined in the config file takes the same setting:
 
 ```yaml
 personas:
@@ -887,7 +889,7 @@ calls:
     - ingest-service
 ```
 
-**Finding the caller.** The admin Indexing page lists the **Top callers** of the call catalog under the `calls` card: the callers and personas holding the largest share of its records, each with its count and share, whether the persona is already a service account (or named in `calls.exclude_personas`), and a link to that persona's editor. An automated caller shows as one principal under one persona holding most of the catalog. The counts are taken at most every five minutes, since grouping a catalog of a million records on every refresh would be wasted work; the service-account marks are read on each request (`GET /api/v1/admin/calls/top-callers`).
+**Finding the caller.** **Admin > Dashboard > Indexing** lists the **Top Callers** of the call catalog: the callers and personas holding the largest share of its records, each with its count and share, whether the persona is already a service account (or named in `calls.exclude_personas`), and a link to that persona's editor. An automated caller shows as one principal under one persona holding most of the catalog. The counts are taken at most every five minutes, since grouping a catalog of a million records on every refresh would be wasted work; the service-account marks are read on each request (`GET /api/v1/admin/calls/top-callers`).
 
 **What this does not change.** The audit row, its retention, and the [API gateway metrics](observability.md) are untouched, so what an automated system did stays fully visible in the Activity view and in the gateway charts. The one dimension the gateway charts lack is the principal, and the audit log carries it.
 
@@ -917,7 +919,7 @@ per-user preferences, delivery semantics).
 ```yaml
 notifications:
   enabled: true             # default: on when a database is available
-  digest_hour_utc: 13       # UTC hour daily digests are sent
+  digest_hour: 7            # hour daily digests are sent, in portal.timezone
   inbox_retention_days: 90  # how long a person's notifications stay in their Inbox
   people_per_hour: 100      # how many people one person's messages may reach in an hour
 ```
@@ -925,7 +927,8 @@ notifications:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `enabled` | bool | `true` | Enable email notifications. Set `false` to disable enqueue and delivery entirely. |
-| `digest_hour_utc` | int | `13` | UTC hour of day (0-23) at which daily-digest emails are scheduled. Out-of-range values fall back to the default. |
+| `digest_hour` | int | - | Hour of day (0-23) at which daily-digest emails are sent, in the zone `portal.timezone` names, in summer and winter alike. Unset, `digest_hour_utc` decides. A value that is not an hour stops the start. |
+| `digest_hour_utc` | int | `13` | UTC hour of day (0-23) at which daily-digest emails are sent when `digest_hour` is not set. Out-of-range values fall back to the default. |
 | `inbox_retention_days` | int | `90` | How long a notification addressed to a person is kept in their Inbox, emailed or not (#2906). Unset or below one day is 90. A channel's posts keep the 30-day delivery retention. |
 | `people_per_hour` | int | `100` | How many people one person's messages to others by name may reach in an hour, their automations' messages included, counted across replicas (#3044). A message past it reaches nobody. Unset or below one is 100. |
 
@@ -1016,14 +1019,15 @@ toolkits:
 | `host` | string | **required** | Trino coordinator hostname |
 | `port` | int | 8080 (443 if SSL) | Trino coordinator port |
 | `user` | string | **required** | Trino username |
-| `password` | string | - | Trino password (if auth enabled). A password is sent only over TLS: a connection with a password needs `ssl: true`, and startup refuses one without it before any database migration runs (`password authentication requires SSL`). A connection other than the default that sets no password inherits the default's, so it needs TLS too. The admin API refuses to save such a connection, and one already saved in the database is not loaded at startup: the platform logs it by name and serves the rest, and the connection is fixed or deleted in the admin API |
+| `password` | string | - | Trino password (if auth enabled). A password is sent only over TLS: a connection with a password needs `ssl: true`, and startup refuses one without it before any database migration runs (`password authentication requires SSL`). A connection other than the default that sets no password inherits the default's, so it needs TLS too. The admin API saves such a connection only at the address of the default one, and refuses to move the default one while another would then send its password to a different address, naming it (#3470). One that is already saved or declared so keeps working, and a `WARN` line names it at startup: give it a password of its own or `standalone: true`. The admin API refuses to save a connection that has a password, its own or the default's, and no TLS, and one already saved so in the database is not loaded at startup: the platform logs it by name and serves the rest, and the connection is fixed or deleted in the admin API |
 | `catalog` | string | - | The Trino session catalog every query on this connection runs with, so a table named without a catalog resolves in it |
 | `schema` | string | - | The Trino session schema, used with `catalog`, so a table named without a schema resolves in it. A `CREATE TABLE t` on the connection creates `<catalog>.<schema>.t`. A connection other than the default that sets neither takes the default connection's, as it does every key it leaves unset; a fully qualified name is unaffected |
 | `ssl` | bool | `false` on the default connection, auto-detected on the others | Enable SSL/TLS. Omitting it on a non-default connection leaves the choice to the host: any host that is not `localhost` or `127.0.0.1` is assumed to be HTTPS on port 443. Write `ssl: false` to say plain HTTP explicitly |
 | `ssl_verify` | bool | `true` on the default connection, inherited on the others | Verify SSL certificates. A non-default connection that omits it takes the default connection's setting |
-| `timeout` | duration | `120s` | Query timeout |
+| `timeout` | duration | `120s` | Query timeout. This and the two limits hold for each connection; one that leaves them out takes the default connection's |
 | `default_limit` | int | `1000` | Default row limit for queries |
 | `max_limit` | int | `10000` | Maximum allowed row limit |
+| `standalone` | bool | `false` | Take nothing from the default connection: a user, password, catalog, schema or limit left out here is not filled in from it |
 | `read_only` | bool | `false` | Reject write SQL on this connection. Set per instance: the other instances of the same toolkit are unaffected, and a call that omits `connection` is judged by the default instance's setting |
 | `scratch.catalog` | string | - | Catalog a [registered table](registered-tables.md) is created in on this connection. Unset (or set without `schema`) means registration is unavailable here |
 | `scratch.schema` | string | - | Schema a registered table is created in. Required alongside `catalog`; a block naming only one is ignored with a warning |
@@ -1193,6 +1197,8 @@ toolkits:
 | `jwt_algorithm`, `jwt_client_secret`, `jwt_private_key_pem`, `jwt_key_id`, `jwt_issuer`, `jwt_subject`, `jwt_audience`, `jwt_token_lifetime`, `jwt_issued_at_skew` | - | see page | The `signed_jwt` assertion, as on an `api` connection. `jwt_audience` defaults to `endpoint_url`, the lifetime to `300s` and the skew to `30s`; the secret and the private key are encrypted at rest. Under `oauth_grant: jwt_bearer` the same keys sign the exchanged assertion, with `jwt_audience` defaulting to `oauth_token_url` and the algorithm to `RS256`. See [Signed JWT upstreams](signed-jwt-auth.md) |
 | `mtls_client_cert_pem`, `mtls_client_key_pem`, `tls_ca_bundle_pem` | string | - | The connection's TLS material, as on an `api` connection |
 | `identity_passthrough` | bool | `false` | Forward the acting caller's inbound bearer token as the outbound `Authorization` header instead of this connection's credential |
+
+A connection is saved with at most 1,000 for `max_query_depth`, 10 for `namespace_depth`, 1 hour for `connect_timeout` and `call_timeout`, and 2 GB (2147483648) for `max_response_bytes`. More is refused with the setting and its limit. A larger value that an earlier version stored goes on working, can be saved again as it is, and is shown as over the limit on the connection's page. Once it is lowered and saved, it cannot be raised above the limit again. A connection in the configuration file is not held to these limits.
 
 See [GraphQL Toolkit](graphql-gateway.md) for the schema lifecycle,
 namespace descent, the skeleton documents `graphql_discover` renders,
@@ -1530,7 +1536,7 @@ knowledge:
 | `catalog_index.enabled` | bool | `true` | Index the [platform catalog](catalog.md)'s dataset descriptions into the platform's own semantic search, so a fact applied to a description is reachable from a topical query that names no entity. Requires a database and an embedding provider; without either it is inert. Set `false` to opt out |
 | `catalog_index.sync_interval` | duration | `30m` | The longest the index goes without re-reading the catalog. A catalog that changed since the last read is re-read on the index queue's next check (`index_reconcile_interval`) whatever this says |
 | `index_reconcile_interval` | duration | `5m` | How often the index queue checks every index for work it owes: a catalog changed since its last read, a vector from an old embedding model. Lowering it makes a catalog change searchable sooner, at the cost of checking every index that often |
-| `catalog_index.max_entries` | int | `5000` | Cap on how many datasets are mirrored. The cap bounds both the table and one sweep's working set. When it binds, the index keeps every Trino table first, then GraphQL operations, then API operations, each in reference order, and logs the truncation; the admin Indexing page holds the index to the catalog's own count and reads `degraded` while datasets are left out. A lowered cap applies on the next start: a mirror holding more datasets than the cap is swept down to it then, rather than when the sync interval next runs out (#2429). The built-in `platform-admin` connection's operations are never indexed (they are the platform's own admin API, found through `api_discover`); they stay in the catalog and are fetched as any other dataset |
+| `catalog_index.max_entries` | int | `5000` | Cap on how many datasets are mirrored. The cap bounds both the table and one sweep's working set. When it binds, the index keeps every Trino table first, then GraphQL operations, then API operations, each in reference order, and logs the truncation; **Admin > Dashboard > Indexing** holds the index to the catalog's own count and reads `degraded` while datasets are left out. A lowered cap applies on the next start: a mirror holding more datasets than the cap is swept down to it then, rather than when the sync interval next runs out (#2429). The built-in `platform-admin` connection's operations are never indexed (they are the platform's own admin API, found through `api_discover`); they stay in the catalog and are fetched as any other dataset |
 | `verifiable_insights` | bool | `true` | Mark a delivered insight as checkable: when the catalog entity its claim is about resolves to a queryable table, the delivered record carries a `verifiable` block naming that table and connection, on every delivery surface (`search` insight hits, `fetch` of `mcp:insight:<id>`, and the `memory_context` enrichment block). Additive and absent whenever nothing resolves, so a deployment with no query provider is unaffected; it honors the persona connection boundary, and resolves without running the `COUNT(*)` that `enrichment.estimate_row_counts` enables. Set `false` to deliver insights with no marker |
 | `search_provider_timeout` | duration | `5s` | Per-provider deadline for the `search` fan-out arms. Each knowledge source (catalog, memory, insights, endpoints, …) is bounded by this, so one slow source drops out as a collected error while the rest still return, instead of stalling the whole search. Set a negative duration to disable the bound (a search then waits for its slowest provider). |
 | `search_embed_timeout` | duration | `5s` | Deadline for the serial intent-embedding step in `search`, independent of `search_provider_timeout`. A slow or unreachable embedder degrades to lexical ranking rather than stalling the search; because that silently loses semantic relevance, this knob lets you give a slow (cold or CPU-only) embedder more headroom to preserve `hybrid` ranking without loosening the fan-out bound. While the index worker of any replica has a call at a shared embedder (one with no `interactive_url`), the deadline grows by the time that call's largest input is expected to take, at most 20 seconds (#2846): a CPU embedder finishes the input it has begun even when the gate preempts the call, a chunk near the input budget takes seconds, and a search that gave up first was ranked by words alone though the embedder was about to answer. Each replica's worker measures the time a byte of input takes and publishes the input it has at the server in `embed_background`; a search reads the sum of the live marks. Set a negative duration to disable the bound. |
@@ -1603,7 +1609,7 @@ apigateway:
 | `embed_jobs.lease_duration` | duration | `10m` | Time a claim stamps on a job; the worker heartbeat re-stamps it at `lease_duration / 3` cadence so a long embed pass is not reaped mid-flight. Must be greater than `embed_timeout`. Caps "pod went silent", not "embed batch is slow". |
 | `embed_jobs.batch_size` | int | `32` | Texts per upstream EmbedBatch call. Sets the *starting* chunk size only: when a chunk exceeds `embed_timeout`, the worker automatically halves it and retries the sub-chunks down to a floor of one text, so a batch too large for a slow (e.g. CPU-only) embedder converges to a size that completes and persists partial progress instead of failing the whole unit at a fixed size. Non-timeout provider errors (5xx, malformed response) still fail fast without subdividing. Lower this to skip the initial shrink cycles on a known-slow embedder; raise it on GPU embedders where per-call overhead dominates. |
 | `embed_jobs.batch_bytes` | int | `memory.embedding.ollama.max_input_bytes` (6000) | The most text, summed over its texts, one upstream EmbedBatch call carries (#2839). A call holds a CPU embedder for as long as its texts take, and a search that preempts it loses that work, so the default sends one full-size input, or several shorter ones, per call. On one deployment's 16-CPU Ollama with `nomic-embed-text`, ten knowledge-page chunks sent in one call held the embedder for 2 minutes 59 seconds, about 18 seconds each, and every search in that time fell back to lexical ranking. A call always carries at least one text; `batch_size` still caps the count. A negative value bounds a call by `batch_size` alone. |
-| `embed_jobs.retention_days` | int | `14` | Age past which finished `index_jobs` history is purged by the background retainer: succeeded rows and failed rows that were resolved (superseded by a later success or operator-dismissed). The reconciler records one row per unit per sweep, so this keeps the table bounded while preserving a recent window for the admin Indexing dashboard's throughput, latency, and job-log views. Open failures (`failed` with no `resolved_at`) and in-flight jobs (`pending` / `running`) are never purged regardless of age. `0` uses the default (14); a negative value disables retention (history grows unbounded, for externally-managed cleanup). |
+| `embed_jobs.retention_days` | int | `14` | Age past which finished `index_jobs` history is purged by the background retainer: succeeded rows and failed rows that were resolved (superseded by a later success or operator-dismissed). The reconciler records one row per unit per sweep, so this keeps the table bounded while preserving a recent window for the figures and runs of **Admin > Dashboard > Indexing**. Open failures (`failed` with no `resolved_at`) and in-flight jobs (`pending` / `running`) are never purged regardless of age. `0` uses the default (14); a negative value disables retention (history grows unbounded, for externally-managed cleanup). |
 | `embed_jobs.failed_retention_days` | int | `90` | Age past which a failed job nobody resolved is purged. `retention_days` leaves those for the failure-triage surface; past this age one has been superseded by a newer job for its unit, or belongs to a source that no longer exists. `0` uses the default; a negative value keeps them until they are resolved. |
 | `catalog_fetch.allow_private_cidrs` | list | `[]` | Private address prefixes a spec fetched for an API catalog may reach (#2483): adding a spec by URL, refresh and the scheduled check. A host whose every address is inside one may also be fetched over http. Read from the configuration file only; an entry that does not parse is logged and the list ignored. |
 | `catalog_fetch.knowledge.max_archive_bytes` | int | `20971520` (20 MiB) | The most a catalog's vendor knowledge archive may be (#2880). An archive over a limit is refused whole and the copy imported last keeps serving. See [Vendor knowledge](api-knowledge.md#limits). |
@@ -1627,18 +1633,18 @@ mcpapps:
         - trino_query
         - trino_execute
       csp:
-        resource_domains:
-          - "https://cdn.jsdelivr.net"
+        clipboard_write: true
 ```
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `enabled` | bool | `false` | Enable MCP Apps infrastructure |
+| `enabled` | bool | `true` | Enable MCP Apps infrastructure |
 | `apps` | map | - | Named app configurations |
 | `apps.<name>.enabled` | bool | `true` | Enable this app |
 | `apps.<name>.assets_path` | string | **required** | Absolute path to app directory |
 | `apps.<name>.tools` | array | **required** | Tools this app enhances |
 | `apps.<name>.csp.resource_domains` | array | - | Allowed CDN origins |
+| `apps.<name>.csp.clipboard_write` | bool | `false` | Ask the program to let the app write to the clipboard |
 
 See [MCP Apps Configuration](../mcpapps/configuration.md) for complete options.
 
@@ -1764,8 +1770,8 @@ An operator rule that matches first decides instead. A value the section does
 not know is refused at startup.
 
 A file's policy is fixed when it is written. Changing the rules later changes
-nothing until an administrator reclassifies: **Admin > Indexing > Resource
-search > Reclassify** (`POST /api/v1/admin/resources/index/reclassify`) applies
+nothing until an administrator applies them again: **Admin > Dashboard >
+Indexing**, **Apply the rules again** under **How resources are searched** (`POST /api/v1/admin/resources/index/reclassify`) applies
 the rules again to every resource no writer chose a policy for, in batches of
 500, and a resource whose policy drops to `metadata` or `none` loses the text
 it kept for search. A policy a writer chose is never changed by it. The same
@@ -1797,7 +1803,7 @@ an archive may expand to on disk rather than what it costs in memory.
 
 An archive past a limit is refused with the limit that stopped it and where it
 is changed, for example `member "feed.csv" is larger than 2 GiB uncompressed
-(max_member_bytes); an administrator raises "Largest extracted file" in Admin >
+(max_member_bytes); an administrator raises "Largest file in it" for an archive in Admin >
 Settings > Resources`. A zip declares every
 member's size and compression in its directory, and a tar is read through once
 before its members are written, so for both a refusal comes before anything is

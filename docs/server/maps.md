@@ -29,12 +29,12 @@ API:
 
 | Setting | Default | What it is |
 |---|---|---|
-| Enabled | off | Serve the regions, run the fetch, and list the regions on the maps knowledge page. Off, the archive routes answer 404 and the archives stay in the bucket. |
-| S3 connection | the managed-resources connection | The S3 toolkit instance archives are written through. |
+| Show streets on maps | off | Serve the regions, run the fetch, and list the regions on the maps knowledge page. Off, the archive routes answer 404 and the archives stay in the bucket. |
+| Kept in, Connection | the managed-resources connection | The S3 toolkit instance archives are written through. |
 | Bucket | the managed-resources bucket | Where archives are written. |
-| Maximum zoom | 14 | The deepest zoom a fetch extracts, 1 to 15. |
-| Source | the newest Protomaps daily build | A URL of a `.pmtiles` archive to extract from instead, such as a mirror you host. |
-| Allowed sites | none | Other websites a browser may draw maps for from this deployment, one per line, each `https://host[:port]` or `https://*.domain` for any of its subdomains (`http` only for `localhost` and loopback addresses). This deployment's own pages and share links are always served. See [Who is served](#who-is-served). |
+| Detail | 14 | The deepest zoom a fetch extracts, 1 to 15. |
+| Map data | the newest Protomaps daily build | A URL of a `.pmtiles` archive to extract from instead, such as a mirror you host. |
+| Other websites that may show these maps | none | Websites a browser may draw maps for from this deployment, each `https://host[:port]` or `https://*.domain` for any of its subdomains (`http` only for `localhost` and loopback addresses). This deployment's own pages and share links are always served. See [Who is served](#who-is-served). |
 
 A change to the maximum zoom or the source applies to the next fetch of each
 region. A change to the connection or the bucket leaves the archives already

@@ -94,7 +94,4 @@ data:
             - trino_query
             - trino_execute
           csp:
-            resource_domains:
-              - "https://cdn.jsdelivr.net"
-          config:
-            chartCDN: "https://cdn.jsdelivr.net/npm/chart.js"
+            clipboard_write: true

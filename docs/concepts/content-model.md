@@ -9,7 +9,7 @@ Four places content lands in this platform, and the difference between them is n
 !!! quote "The split"
     Resources are human-uploaded inputs an agent uses as-is: report templates, brand files, data dictionaries, sample payloads, and reference documents. Assets are AI-generated outputs. Knowledge pages are curated facts to search and synthesize. Memory is per-user recall. If it existed before the conversation and the agent should use it verbatim, it is a resource.
 
-That statement is a single string in the source (`instructions.ResourcePositioning`). The agent reads it in `platform_info`, the person uploading a file reads it on the portal resources page and in the upload dialog, and a test fails the build if any of those copies drifts from the others.
+That statement is a single string in the source (`instructions.ResourcePositioning`). The agent reads it in `platform_info`, and a test fails the build if the documentation's copies drift from it. The portal says in its own words where an upload goes and who will see it.
 
 ## The four layers
 

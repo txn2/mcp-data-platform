@@ -140,8 +140,8 @@ jobs:
           # invalidates the analysis cache and a cold run took 340s on #2064.
           args: --new-from-rev=${{ env.DELTA_BASE || github.event.pull_request.base.sha || github.event.before }}
 
-  test:
-    name: Test
+  test-suite:
+    name: Test suite
     needs: delta
     if: ${{ !cancelled() && needs.delta.outputs.skip_test != 'true' }}
     runs-on: ubuntu-latest
@@ -182,7 +182,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The schedule lane diffs against the merge base with main.
+          # The diff-scoped steps read the merge base with main.
           fetch-depth: 0
 
       - name: Set up Go
@@ -259,14 +259,6 @@ jobs:
       - name: Nothing is removed unlisted
         run: make surface-check
 
-      # Every Go package the pull request changed, at -race -cpu=1,2 -count=5,
-      # the same target `make verify` runs (#1711). A test whose assertion
-      # depends on goroutine ordering passes the single run above and fails
-      # here at one CPU.
-      - name: Schedule lane (changed packages at -cpu=1,2 -count=5)
-        if: github.event_name == 'pull_request'
-        run: make schedule-lane
-
       # Real-DB round-trip gate for tool write paths. Self-provisions pgvector
       # via testcontainers (Docker is available on ubuntu-latest runners) and
       # runs every *RealDB* test against the real schema. This is the gate the
@@ -289,10 +281,12 @@ jobs:
 
       # Threshold must equal COVERAGE_MIN in the Makefile and the Codecov
       # project target; TestGateFiguresAgree (test/structure/pins_test.go) enforces that.
+      # The total is of both suites: the unit tests and the RealDB tests above.
       - name: Check coverage threshold
         if: needs.delta.outputs.mode != 'delta'
         run: |
-          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
+          python3 scripts/coverage-merge.py coverage.out coverage-realdb.out > coverage-merged.out
+          COVERAGE=$(go tool cover -func=coverage-merged.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
           echo "Total coverage: ${COVERAGE}%"
           if (( $(echo "$COVERAGE < 82" | bc -l) )); then
             echo "Coverage ${COVERAGE}% is below 82% threshold"
@@ -310,11 +304,72 @@ jobs:
         if: needs.delta.outputs.mode != 'delta'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          files: ./coverage.out
+          files: ./coverage.out,./coverage-realdb.out
           fail_ci_if_error: false
           verbose: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # The tests the pull request changed, at -race -cpu=1,2 -count=5, the same
+  # target `make verify` runs (#1711). A test whose assertion depends on
+  # goroutine ordering passes the single run of the suite and fails here at
+  # one CPU. In four parts (#3584): a change to hundreds of packages took an
+  # hour on one runner. Each changed test is in exactly one part.
+  schedule-lane:
+    name: Schedule lane
+    needs: delta
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.delta.outputs.skip_test != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: true
+
+      - name: Rebuild the delta base
+        if: needs.delta.outputs.mode == 'delta'
+        env:
+          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
+          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
+        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
+
+      - name: Changed tests at -cpu=1,2 -count=5
+        env:
+          SCHEDULE_LANE_PART: ${{ matrix.part }}/4
+        run: make schedule-lane
+
+  # The one result of the suite and the schedule lane, under the name the merge
+  # requires. It runs after a failed or cancelled job too. The lane is skipped
+  # on a push to main and nowhere else that this job runs.
+  test:
+    name: Test
+    needs: [delta, test-suite, schedule-lane]
+    if: ${{ always() && needs.delta.outputs.skip_test != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: The suite and every part of the schedule lane passed
+        env:
+          SUITE: ${{ needs.test-suite.result }}
+          LANE: ${{ needs.schedule-lane.result }}
+          LANE_WANTED: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
+        run: |
+          echo "suite: $SUITE, schedule lane: $LANE"
+          [ "$SUITE" = success ] && [ "$LANE" = "$LANE_WANTED" ]
 
   build:
     name: Build
@@ -574,12 +629,51 @@ jobs:
   # internal/ (#2732): a mutant that survives on a changed line of a package
   # scripts/mutation-security-packages.txt lists fails; elsewhere it is
   # printed. The weekly run reads every line, days after a change merged.
-  mutation:
-    name: Mutation (changed lines)
+  #
+  # An ordinary change is one part. One to hundreds of packages (#3584) takes
+  # longer than a job may, so this job says into how many parts it is split;
+  # each package is in exactly one of them.
+  mutation-plan:
+    name: Mutation plan
     needs: delta
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The base a follow-up push is checked against (#2535), as the other
+      # diff-scoped jobs read it.
+      - name: Rebuild the delta base
+        if: needs.delta.outputs.mode == 'delta'
+        env:
+          OLD_HEAD: ${{ needs.delta.outputs.old_head }}
+          OLD_MAIN: ${{ needs.delta.outputs.old_main }}
+        run: echo "DELTA_BASE=$(python3 scripts/ci-delta.py rebuild "$OLD_HEAD" "$OLD_MAIN")" >> "$GITHUB_ENV"
+
+      - name: Split the changed packages into parts
+        id: plan
+        run: |
+          parts=$(python3 scripts/mutation-diff.py --plan)
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+
+  mutation-part:
+    name: Mutation part
+    needs: [delta, mutation-plan]
+    if: ${{ !cancelled() && needs.mutation-plan.result == 'success' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.mutation-plan.outputs.parts) }}
     permissions:
       contents: read
     steps:
@@ -594,8 +688,6 @@ jobs:
           go-version: '1.27.5'
           cache: true
 
-      # The base a follow-up push is checked against (#2535), as the other
-      # diff-scoped jobs read it.
       - name: Rebuild the delta base
         if: needs.delta.outputs.mode == 'delta'
         env:
@@ -608,7 +700,27 @@ jobs:
         run: GOTOOLCHAIN=local scripts/go-install.sh github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
 
       - name: Mutate the changed lines
-        run: make mutate-diff
+        env:
+          MUTATE_PART: ${{ matrix.part }}
+        run: make mutate-diff MUTATE_PART="$MUTATE_PART"
+
+  # The one result of the parts, under the name the check has always had. It
+  # runs after a failed or cancelled part too, and passes only when all passed.
+  mutation:
+    name: Mutation (changed lines)
+    needs: [mutation-plan, mutation-part]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every part passed
+        env:
+          PLAN: ${{ needs.mutation-plan.result }}
+          PARTS: ${{ needs.mutation-part.result }}
+        run: |
+          echo "plan: $PLAN, parts: $PARTS"
+          [ "$PLAN" = success ] && [ "$PARTS" = success ]
 
   # A pull request that changes how the dev stack starts or how the acceptance
   # suite is launched runs one acceptance group on the runner's OS before it

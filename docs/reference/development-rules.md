@@ -41,7 +41,7 @@ A gate in the last two columns is one of:
 | Sanitize what is logged | Principles | human | | GitHub code scanning reports an unsanitized value on the pull request. |
 | Test what changed, then verify once | Principles | enforced | `make verify` `TestVerifyRunsTheCheapestStepFirst` | `make verify` is the gate, its steps in measured order; which older tests a change reaches is a human step. |
 | A warning is a question | Principles | human | `make doc-check` `make acceptance-check` `make portal-surface-check` | Each prints its warning; answering it is a person's step. |
-| Cover the change | Principles | enforced | `make coverage` `make patch-coverage` `TestCoverageExclusionsAgree` | Total coverage at least `COVERAGE_MIN`, changed lines at least 80%. |
+| Cover the change | Principles | enforced | `make coverage` `make patch-coverage` `TestCoverageExclusionsAgree` | Total coverage at least `COVERAGE_MIN`, changed lines at least 80%, by the unit tests and the RealDB tests together. |
 | Keep the docs true | Principles | enforced | `make doc-check` `TestDocsDrawDiagramsInMermaid` | A change that needs docs and has none is reported; a box drawn in characters fails. |
 | Pin what comes from outside | Principles | enforced | `TestDependenciesArePinnedByDigest` | Every action, base image and compose image carries a digest or commit. |
 | No tag over a security finding | Principles | enforced | `scripts/release-tag.py` `make release-tag-check` `TestReleaseTag_AnOpenSecurityIssueHoldsEveryTag` | Every tag is refused while an open issue carries the `security` label. |

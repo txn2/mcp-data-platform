@@ -63,7 +63,7 @@ The upstream's own 401 body is the only place that says which claim was wrong, s
 
 Read it before changing anything. These upstreams are specific: they distinguish a bad signature from a wrong issuer from a wrong audience, and the body says which. Changing the secret when the body said the audience was wrong wastes a round of guessing.
 
-Neither the shared secret nor the private key appears in a log line, an audit row, or an admin API response. The admin API returns both as `[REDACTED]`; re-submitting `[REDACTED]` on a `PUT` preserves the stored value, and pasting a new value rotates it.
+Neither the shared secret nor the private key appears in a log line, an audit row, or an admin API response. The admin API returns both as `[REDACTED]`; re-submitting `[REDACTED]` on a `PUT` preserves the stored value while the connection keeps its address, and pasting a new value rotates it. A save that changes the address of the connection, or checks its certificate less strictly, needs the secret or key again: `[REDACTED]` is then refused with 400, and the answer's `fields` names what to enter.
 
 ## Worked example: Sage X3
 

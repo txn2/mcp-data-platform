@@ -89,7 +89,7 @@ persona may reach that connection, the rule its datasets are read under, and
 answers not found to anyone else. Its text is the body, up to the 1 MiB every
 fetched file is held to; a longer one is cut at a character boundary with a
 note saying how much was shown. An administrator lists every document on
-**Admin > Catalog > Documents**, or with `GET /api/v1/admin/catalog/documents`,
+**Admin > Catalog > API descriptions**, or with `GET /api/v1/admin/catalog/documents`,
 and downloads one from there. A knowledge page may cite one. A page's citation of a schema document, a dataset or a column is listed, by `fetch` and on the portal, only to a reader whose persona may reach its connection; another reader's `fetch` counts it in `references_withheld`.
 
 ![Schema documents](../images/screenshots/light/admin-admin-catalog-documents-light.webp#only-light)![Schema documents](../images/screenshots/dark/admin-admin-catalog-documents-dark.webp#only-dark)
@@ -135,23 +135,26 @@ last scan any replica started decides when the next one is due.
 
 ![Catalog scans](../images/screenshots/light/admin-admin-catalog-light.webp#only-light)![Catalog scans](../images/screenshots/dark/admin-admin-catalog-dark.webp#only-dark)
 
-The **Scans** tab lists each connection's last scan: when it finished, how many
-datasets it wrote, how many it marked removed, the problem when it failed, and
-each part it could not read ("Not read: legacy", with the reason on hover). The
-API reports those parts as `unread`, a list of `{path, error}` that is `[]` when
-every part was read.
-**Scan now** requests a scan of every connection without waiting for the
-interval. The request is recorded, so whichever replica next takes the scan
-lock runs it, even when another replica is scanning at that moment.
+The **Scans** tab lists every connection with its last scan: the result, what
+was found, what is no longer found and what is left out. A connection opens
+beside the list with the problem when it failed and each part that could not be
+read. The menu of the list saves it as a CSV file, narrowed as it is on the
+screen; the list of imports has the same. The API reports those parts as `unread`, a list of `{path, error}` that is
+`[]` when every part was read.
+**Scan now** asks for a scan without waiting for the interval, and
+one connection is scanned from its menu. The request is recorded, so whichever
+replica next takes the scan lock runs it, even when another replica is scanning
+at that moment.
 
 ![Catalog settings](../images/screenshots/light/admin-admin-catalog-settings-light.webp#only-light)![Catalog settings](../images/screenshots/dark/admin-admin-catalog-settings-dark.webp#only-dark)
 
 The **Settings** tab holds the two settings, stored in the database:
 
-- **Scan every**: a duration such as `6h` or `90m`, at least `5m`.
-- **Exclusions**: for a connection, the prefixes it leaves out of the catalog,
-  separated by commas. For Trino a prefix is a catalog (`hive`), a schema
-  (`hive.tmp`) or a table (`hive.tmp.scratch`); for GraphQL, `mutation` leaves
+- **How often**: every hour, every 6 or 12 hours, once a day, or another time
+  from 5 minutes to 30 days (`6h` or `90m` in the API).
+- **What is left out**: for a connection, the prefixes that stay out of the
+  catalog. For Trino a prefix is a catalog (`hive`), a schema (`hive.tmp`) or a
+  table (`hive.tmp.scratch`); for GraphQL, `mutation` leaves
   out every mutation. The next scan leaves the excluded datasets out and marks
   any it cataloged before as removed.
 
@@ -226,10 +229,10 @@ false` turns it off.
 
 The portal's **Knowledge > Catalog** section is where people read and curate
 the catalog. It opens on **Tables** and has four more tabs: **Glossary**,
-**Tags**, **Domains** and **Data products**. Each tab is addressed in the URL
-hash (`/portal/knowledge/catalog#glossary`), and an open entity in the `ref`
-query parameter, so a catalog reference anywhere in the portal links straight
-to it: `/portal/knowledge/catalog?ref=mcp%3Atag%3Apii#tags`.
+**Tags**, **Domains** and **Data products**. Each has its own address
+(`/portal/knowledge/catalog/glossary`), and one table or definition is named by
+the `ref` query parameter, so a catalog reference anywhere in the portal links
+straight to it: `/portal/knowledge/catalog?ref=mcp%3Atag%3Apii`.
 
 ![Catalog tables](../images/screenshots/light/user-knowledge-catalog-light.webp#only-light)![Catalog tables](../images/screenshots/dark/user-knowledge-catalog-dark.webp#only-dark)
 
@@ -238,17 +241,17 @@ reaches, by text in the name, path or description, optionally on one
 connection. A dataset's page shows and, for an editor, edits:
 
 - its description, tags, glossary terms, owners, domain and properties;
-- its columns in table order, each opened with **Edit** to change its own
-  description, tags and glossary terms;
+- its columns in table order, each described in its row, or opened to change its
+  own description, tags and glossary terms;
 - its context documents: markdown notes with a title and a category;
 - its lineage, upstream and downstream within three hops, each dataset a link
   that opens it in place;
 - the schema document it was read from, for an API or GraphQL operation;
 - the knowledge pages that cite it;
 - its history: every change with who wrote it, when, what it now holds and what
-  it replaced, each with **Roll back**. A column's history is on its editor.
-  A change the same aspect was written over since is not rolled back, since
-  that would discard the newer write too; the refusal names that write.
+  it replaced, and the older value can be put back. Where the same part was
+  written again since, that is refused, since it would discard the newer write
+  too; the refusal names that write.
 
 ![A dataset's page](../images/screenshots/light/user-knowledge-catalog-dataset-light.webp#only-light)![A dataset's page](../images/screenshots/dark/user-knowledge-catalog-dataset-dark.webp#only-dark)
 
@@ -257,14 +260,14 @@ connection. A dataset's page shows and, for an editor, edits:
 A tag is picked from the tags the catalog defines, or typed as a new name. A
 glossary term and a domain are picked by name from the catalog's definitions.
 
-**Glossary** lists the top of the glossary, or every term and node matching a
+**Glossary** lists every term and node, or those matching a
 filter. A node's page lists what is filed under it and adds an entry there; a
 term's page lists the datasets and columns that carry it. **Tags**, **Domains**
 and **Data products** list their definitions the same way. Every definition's
 page edits its description, shows its history, lists the knowledge pages that
-cite it, and deletes it. A definition still in use is not deleted: a node with
-entries under it, and a term, tag or domain a dataset or column carries, is
-refused with what still uses it.
+cite it, and deletes it. The portal asks first where a definition is still used,
+and takes it off everything that has it (`take_off=true`); without that, the API
+refuses with what still uses it.
 
 ![A glossary term's page](../images/screenshots/light/user-knowledge-catalog-glossary-term-light.webp#only-light)![A glossary term's page](../images/screenshots/dark/user-knowledge-catalog-glossary-term-dark.webp#only-dark)
 
@@ -279,8 +282,8 @@ naming them. An administrator reaches everything. Every write is audited as an
 rollback on a dataset or column of a connection the caller's persona does not
 reach is refused, and so is a `bulk_untag` of a tag such a dataset carries.
 An edit made in the portal carries the value it was made from, so an edit
-from a page another writer has since changed is refused with a request to
-reload, rather than replacing that writer's change.
+from a page another writer has since changed is refused rather than replacing
+that writer's change; the portal shows both and asks which one stays.
 
 ### Portal catalog API
 
@@ -296,11 +299,19 @@ rules:
 | `GET /schema-document?ref=` | a schema document and its text |
 | `GET /history?ref=` | the changes to a dataset, column or definition, newest first; `aspect` narrows to one |
 | `PUT /aspect` | write one aspect: `{"reference", "aspect", "value", "expect"}`; a `null` value clears it; `expect`, the value the edit was made from, refuses with `409` a write made since, which the portal always sends |
-| `POST /rollback` | undo a change: `{"reference", "aspect", "change_id"}`; 409 when the aspect was written over since |
+| `PUT /aspects` | write several aspects of one table, column or definition, all of them or none |
+| `POST /item` | add, change or take off one tag, term, owner, fact or note, and leave the others as they are |
+| `POST /rollback` | restore the whole value a change replaced: `{"reference", "aspect", "change_id"}`; 409 when the aspect was written over since |
+| `POST /put-back` | take back one change and leave what was changed since as it is |
+| `GET /tables/list` | the tables and API operations the caller reaches, a page at a time with search and filters; `GET /dataset/columns/list` the columns of one |
 | `GET /definitions` | list definitions: `kind` (repeatable), `parent`, `roots`, `q`, `limit`, `offset` |
 | `POST /definitions` | create a definition: `{"kind", "name", "parent", "description"}`; `409` naming the existing one when a definition of the kind already has the name's slug |
 | `GET /definition?ref=` | a definition, the entries under a glossary node, and up to 100 carriers; `more_uses` when more carry it |
-| `DELETE /definition?ref=` | delete a definition; `409` while something uses it |
+| `PUT /definition` | rename, move and describe a definition; everything that carries it keeps it, and a reference by the old name still finds it |
+| `DELETE /definition?ref=` | delete a definition; `409` while something uses it, unless `take_off=true`, which takes it off everything first and moves what is in a group up into the one around it. When a table outside the caller's persona has it, only an administrator can |
+| `POST /definition/merge` | put two tags together |
+| `GET /definition/uses/list`, `POST /definition/uses` | where a definition is used, a page at a time; put it on up to 50 tables and columns, or take it off |
+| `GET /definitions/list` | the definitions of a kind, a page at a time with search and filters |
 
 See the [Admin API](admin-api.md) reference for each route's schema.
 
@@ -339,9 +350,10 @@ lineage, which the import carries over, and it is on by default; the
 
 ![Catalog import](../images/screenshots/light/admin-admin-catalog-import-light.webp#only-light)![Catalog import](../images/screenshots/dark/admin-admin-catalog-import-dark.webp#only-dark)
 
-**Admin > Catalog > Import** shows the configured DataHub, imports it again,
-or imports another DataHub given its address and an access token (used for that
-run and not kept), and lists each run with its report
+**Admin > Catalog > Import** imports from the configured DataHub, or from another
+one given its address and an access token (used for that run and not kept),
+follows a run step by step, stops it, and lists each run with its report and
+what was not imported
 (`GET`/`POST /api/v1/admin/catalog/imports`). The import reads:
 
 - every dataset DataHub holds, including the records it has marked removed. A

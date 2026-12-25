@@ -278,7 +278,7 @@ It is not a 500: the connection is working exactly as configured.
 ## Checking the setup
 
 The platform checks the scratch connection for you. Test it in the portal
-(**Admin > Connections**, then **Test**) or over the admin API:
+(**Admin > Connections**, then **Test it** on its page) or over the admin API:
 
 ```bash
 curl -X POST https://platform.example.com/api/v1/admin/connection-instances/trino/scratch/test \

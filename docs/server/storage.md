@@ -31,21 +31,22 @@ scan), not growth. After it, the 7-day rate waits for a day of history and the
 30-day rate for two weeks, so the 30-day rate is read from at least twice the
 history the 7-day one is and never repeats it. Until then the page says **Not
 enough history** with how much there is and how much the rate needs, the first
-day included. A store holding one size grows at exactly zero. The fill date uses the
-slower of the two that are growing, so a burst does not bring the date in, and
-the page says which it used. A store that is not growing has no fill date.
+day included. A store holding one size grows at exactly zero. The day an alert
+judges uses the slower of the two that are growing, so a burst does not start
+one; the page shows the earlier of the two days. A store that is not growing has no fill date.
 
-Selecting a store's row shows its history over 7, 30, 90 or 180 days, used
-against capacity.
+**History** on a store shows how it was used over 7, 30, 90 or 180 days,
+against its capacity.
 
-Below the stores: each bucket's usage by purpose with the orphaned objects and
-dangling references the last reconcile found and when the bucket was last
-listed, each replica's spool against its volume, and the largest tables and
-indexes.
+A replica's spool stands among the stores, with the webhooks that wait in it.
+Below the stores: the largest tables and indexes of the database, and the files
+of each bucket by purpose, with the files that nothing uses, the entries whose
+file is gone, and when they were counted. A line at the top says when a store
+will be full soon, what that stops, and where to change it.
 
 ## Settings
 
-**Admin > Settings > Alerts > Storage**, or `GET|PUT /api/v1/admin/settings/storage`:
+**Admin > Settings > Storage**, or `GET|PUT /api/v1/admin/settings/storage`:
 
 | Field | Default | Meaning |
 |---|---|---|

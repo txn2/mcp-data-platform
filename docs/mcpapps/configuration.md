@@ -6,7 +6,7 @@ MCP Apps are **enabled by default**. The built-in `platform-info` app registers 
 
 `platform-info` is embedded in the binary and requires no `assets_path`, volume mount, or explicit `enabled: true`. It is always available unless MCP Apps are explicitly disabled.
 
-### Branding (optional)
+### Branding and questions (optional)
 
 Override branding without replacing any HTML:
 
@@ -18,9 +18,11 @@ mcpapps:
         brand_name: "ACME Data Platform"
         brand_url: "https://data.acme.com"
         logo_svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'>...</svg>"
+        questions:
+          - "Which stores sold most last week?"
 ```
 
-All fields are optional. When unset, the app falls back to the server name and a default logo.
+All fields are optional. Without a logo the app shows the brand name, and without a brand name the server's name. `questions` lists what the app offers under **Try asking**: the first three are shown, in place of the ones it takes from the prompts of the caller's persona.
 
 Most deployments set no logo here at all: `portal.logo` is fetched once at startup and written into this config, an SVG as `logo_svg` and any other image format as a `data:` URI under `logo_url`. This is the one surface that carries the logo inline rather than linking it, because the app runs in a sandboxed iframe that loads no external image; the platform's own pages link the same logo by URL. A `logo_svg` or `logo_url` set here is the operator being specific about this app, and wins.
 
@@ -67,8 +69,7 @@ mcpapps:
         - trino_query
         - trino_execute
       csp:
-        resource_domains:
-          - "https://cdn.jsdelivr.net"
+        clipboard_write: true
 ```
 
 | Field | Type | Required | Description |
@@ -114,9 +115,10 @@ mcpapps:
       tools:
         - trino_query
       csp:
-        resource_domains:
-          - "https://cdn.jsdelivr.net"
+        clipboard_write: true   # copy the rows
 ```
+
+The app loads nothing from another host, so it needs no `resource_domains`. It takes no `config`.
 
 ### Kubernetes
 

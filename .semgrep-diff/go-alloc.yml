@@ -30,6 +30,10 @@ rules:
       # what the fix looks like; only arithmetic around it is refused.
       - pattern-not: make($TYPE, len($X))
       - pattern-not: make($TYPE, $LEN, len($X))
+      # Semgrep reads a composite literal as a make too, so a length that is a
+      # value in one, `map[string]any{"files": len(files)}`, matched. No
+      # allocation is sized by it: the text has to be a call of make.
+      - pattern-regex: \bmake\((?s:.{0,400})
     message: >-
       Arithmetic on a length is used as an allocation size. CodeQL refuses this
       as go/allocation-size-overflow: the addition overflows for a sufficiently

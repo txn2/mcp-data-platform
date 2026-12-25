@@ -78,7 +78,7 @@ These tools advertise `readOnlyHint: true`: `platform_info`, `search`, `fetch`, 
 
 A tool proxied from an upstream MCP server through the [gateway toolkit](gateway.md) carries the upstream's own annotations unchanged, including none at all where the upstream publishes none. The two toolkits built on the `mcp-trino` and `mcp-s3` libraries take their annotations from those libraries, and an operator can override them per deployment under a toolkit's `annotations:` key.
 
-The admin API returns the same object. `GET /api/v1/admin/tools/schemas` carries `annotations` on each tool and `GET /api/v1/admin/tools/{name}` carries it on the detail, both read from the server's own `tools/list` after any override, with the MCP keys unchanged and the key absent for a tool that states none. The portal's Tools page shows them as badges on the tool's header: `read-only`, `additive` for a write that states `destructiveHint: false`, `destructive` for any other write (an unstated `destructiveHint` is `true` by the specification's default), `idempotent`, and `no hints` for a tool that advertises none. That is where an operator checks that an `annotations:` override took effect without opening an MCP client.
+The admin API returns the same object. `GET /api/v1/admin/tools/schemas` carries `annotations` on each tool and `GET /api/v1/admin/tools/{name}` carries it on the detail, both read from the server's own `tools/list` after any override, with the MCP keys unchanged and the key absent for a tool that states none. The portal's Tools page says what a tool may do in words: **Only reads**, **Adds** for a write that states `destructiveHint: false`, **Can change or delete** for any other write (an unstated `destructiveHint` is `true` by the specification's default), and **Not stated** for a tool that advertises none. That is where an operator checks that an `annotations:` override took effect without opening an MCP client.
 
 ---
 
@@ -347,7 +347,7 @@ Capture is **recall-first** and returns without waiting on the embedder (#1987).
 
 **Confirming the query that answered the question.** Every query and API call
 returns its own `call_id`. Naming that id in `sources` is how an agent says the
-statement was worth running: the [call record](../portal/activity.md#my-calls) becomes
+statement was worth running: the [call record](../portal/activity.md#calls) becomes
 `satisfied`, with the capture as its route, and enters the review queue for
 promotion to the catalog. It is the only route for the common case where the
 answer went into the conversation and was never saved as an asset. It
@@ -419,8 +419,8 @@ none of its words and names none of its entities. A dataset both find is shown
 once. The index is refreshed by a background index job (a dataset declared or
 curated since the index last read it is re-read on the index queue's next
 check, and the whole catalog at least every
-`knowledge.catalog_index.sync_interval`) and appears on the admin Indexing
-dashboard as the `catalog-datasets` kind; it holds a discardable copy of catalog
+`knowledge.catalog_index.sync_interval`) and appears under **Admin > Dashboard >
+Indexing** as the `catalog-datasets` kind; it holds a discardable copy of catalog
 text, so every hit is still dereferenced against the catalog itself. Without an
 embedding provider the index ranks lexically. A column is found by the words of
 its own description: the dataset's hit shows up to three such columns.
@@ -761,6 +761,7 @@ The changes of one apply are written in **one transaction**: a change that canno
 | `confirm` | bool | No | Required when `require_confirmation` is true (apply and rollback) |
 | `confirmation` | string | No | With `targets` and `confirm: true`: the `confirmation` the same list answered when it was shown. It holds for exactly that list |
 | `review_notes` | string | No | Notes for approve/reject actions |
+| `version` | string | No | For `approve`, `reject` and `supersede` of one insight: the `version` it was read with, as `bulk_review` returns it. A newer one is refused, with who changed it and when. Without it the insight is decided as it is now |
 | `itemize` | bool | No | With `bulk_review`, also return the pending insights themselves (full `insight_text` body, `captured_by`, `sink_class`, `created_at`, `suggested_actions_count`, etc.; the `suggested_actions` themselves are read with `insight_ids`), paginated by `offset`/`limit`. Each carries `candidate_pages`, the knowledge pages it could change, and the answer's `sections` holds the part of each page it would change, with the heading and version a `page` edit takes (#3042). The response is bounded (`page_size_capped`/`by_entity_truncated` flag any cut) so it stays under the output limit |
 | `omit_candidate_pages` | bool | No | With an itemized `bulk_review`, leave `candidate_pages` and `sections` out, so a page holds more insights (#3224). Default false |
 | `limit` | int | No | Page size for itemized `bulk_review` (default 20, max 100) |
@@ -810,7 +811,7 @@ A dataset and its columns carry every kind of curation; curated queries, inciden
 
 ### memory_manage
 
-Manages the lifecycle of existing persistent memory. Create new memory with `memory_capture`. Its description, and a baseline instruction line when the caller may call it, say that a memory relied on that proved wrong or outdated is corrected with `update` or retired with `forget`, so the next session is not misled by it (#2814). Opt-in per persona (requires `memory_*` in `tools.allow`). Requires `memory.enabled: true`.
+Manages the lifecycle of existing persistent memory. Create new memory with `memory_capture`. Its description, and a baseline instruction line when the caller may call it, say that a memory relied on that proved wrong or outdated is corrected with `update` or retired with `forget`, so the next session is not misled by it (#2814). `list` and `review_stale` return the caller's own memories, and everybody's to an administrator. Opt-in per persona (requires `memory_*` in `tools.allow`). Requires `memory.enabled: true`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -822,7 +823,7 @@ Manages the lifecycle of existing persistent memory. Create new memory with `mem
 | `confidence` | string | No | `high`, `medium`, `low` (default: `medium`) |
 | `source` | string | No | `user`, `agent_discovery`, `enrichment_gap`, `automation`, `lineage_event` |
 | `entity_urns` | string[] | No | Catalog references this memory relates to, e.g. `mcp:dataset:(trino,<connection>,<catalog>.<schema>.<table>)` (max 10) |
-| `metadata` | object | No | Arbitrary metadata (e.g., `suggested_actions`, `superseded_by`) |
+| `metadata` | object | No | Arbitrary metadata (e.g., `suggested_actions`, `superseded_by`). The review status and who reviewed when are the platform's, and are left out of what is sent |
 | `filter_*` | string | No | Filters for `list`: `filter_dimension`, `filter_category`, `filter_status`, `filter_entity_urn` |
 | `limit` | int | No | Page size for `list` (default 20, max 100); also caps `review_duplicates` pairs (may hold fewer when the byte budget hits, `more_pairs=true`) |
 | `offset` | int | No | Pagination offset for `list` (not used by `review_duplicates`) |
@@ -934,7 +935,7 @@ The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, 
 - **list**: Page the assets you can open in `scope` (your own by default) with metadata, narrowed by `owners`, `tags` and `content_type`; `total` counts every match
 - **get**: Retrieve full asset metadata by ID (the metadata row, not the body)
 - **update**: Change name, description, tags, version retention, or replace the whole content. A version pushed past `max_versions` is deleted along with its stored content, which is what makes the setting worth reaching for on an asset a schedule rewrites; see [Version retention](../portal/assets.md#version-retention)
-- **delete**: Soft-delete an asset
+- **delete**: Move an asset to Trash; `permanent: true` deletes it for good at once, and also takes one that is in Trash
 - **search**: Rank the assets you can open by relevance to `query`: in `scope` `all` by default (your own and those shared with you by a person, your address or your persona, directly or through a shared collection), narrowed by `owners`, `tags` and `content_type` before ranking. Every asset whose name, description or tags match is a result, and so is one the embedding model places near the query; `total` counts them all and `offset` pages them. Uses the same hybrid (vector + lexical) blend as the prompt and Knowledge & Memory search when an embedding provider is configured, lexical-only otherwise, reported as `ranking`. The set ranked is the one the per-asset access checks grant, applied in SQL, so an asset you cannot open is never ranked or counted. A managed-script run's search ranks what that script produced, whatever `scope` says.
 - **patch / locate / get_content / outline / stats / diff**: read and edit the body without moving the whole document. See below. `get_content`, `locate`, `outline` and `stats` take `version` to read an earlier one (#3161). They also take a text file in the [resource library](../portal/resources.md), named in `asset_id` by its `mcp:resource:<id>` reference or its `mcp://` address (#3088). See **Editing a resource in place** below.
 - **share / list_shares / revoke_share**: give people access to an asset or a collection, see who has it, and take it back. See [Sharing an asset from the session](#sharing-an-asset-from-the-session).
@@ -1025,7 +1026,7 @@ The other three actions close the lifecycle around those two (#1665). `get` answ
 - **get**: report what is filed at an address (`scope` + `path` + `filename`), or what a reference names, without the bytes. `found: false` and the `uri` it looked up is the answer for an empty address, not an error
 - **list**: report the files under a folder, newest first, with the `total` the page was cut from
 - **update**: change a file's `display_name`, `description`, `tags` or `index` without touching its bytes. With `path` and `description` and no `reference`, it writes the description of the folder at `path` instead, which is what search matches a folder of unindexed files on
-- **delete**: remove a file and its version history, or several in one call with `references` or `filenames`. See **Deleting a list of files** below
+- **delete**: move a file with its versions to Trash, where a person can restore it for `portal.deleted_retention_days`, or several in one call with `references` or `filenames`. `permanent: true` deletes for good at once, its content and every version, and also takes a file that is in Trash already. See **Deleting a list of files** below
 - **extract**: write the files inside a stored zip, gzip or gzipped tar out as managed resources under `path`, and report each one's `member` name, `reference`, `uri`, `version`, `size_bytes` and `table_changes`. See **Extracting an archive** below
 
 **Landing one rolling file.** A caller that lands the same file on a schedule passes `if_exists: replace` on `create`. The first call creates the file, every call after it records the next version of that same file, and the result's `version` says which happened. The address is the identity, so the caller keeps no id: a [managed script](../scripts/running.md) whose state is cleared or rewritten lands its next run at the same address instead of colliding. It is the same create-or-replace an export's [resource destination](api-gateway.md#landing-a-response-in-a-managed-resource) performs, reached from the write tool rather than from an export.
@@ -1045,7 +1046,7 @@ The other three actions close the lifecycle around those two (#1665). `get` answ
 
 Extracting is a write, so a script draft reaches it only with `allow_writes`, and each member is written under the same authority a `create` at that address needs. Reading the archive needs the authority to see it.
 
-**What a delete refuses.** Two kinds of record point at a managed resource and neither is a foreign key: an asset's content references it, and a prompt attaches it as reference material. Deleting the file deliberately leaves both rows behind, so the thing that depended on it reports the material as missing rather than losing the evidence it ever had any. Nothing in the database therefore stops the delete, which is why the tool does: a `delete` is refused while either of them, or a query-engine table registered over the file, still points at it, and the refusal says how many of each. Pass `force: true` to delete anyway, which leaves each of those pointing at a file that is not there and drops any table over it.
+**What a delete refuses.** Two kinds of record point at a managed resource and neither is a foreign key: an asset's content references it, and a prompt attaches it as reference material. Deleting the file deliberately leaves both rows behind, so the thing that depended on it reports the material as missing rather than losing the evidence it ever had any. Nothing in the database therefore stops the delete, which is why the tool does: a `delete` is refused while either of them, or a query-engine table registered over the file, still points at it, and the refusal says how many of each. Pass `force: true` to delete anyway, which leaves each of those pointing at a file that is not there and drops any table over it; a table does not come back when the file is restored. Trash does not change this rule, and neither does `permanent`.
 
 **Deleting a list of files.** `delete` with `references` (each an `mcp:resource:<id>` reference or an `mcp://` address) or `filenames` (names in the one folder `scope`, `scope_id` and `path` name) deletes up to 500 files in one call, so a script clearing a folder of exports makes one `platform.call` instead of one per file (#3081). A name given twice is one file; more than 500, both lists at once, or a list beside a single `reference` or `filename` is refused with nothing deleted. Each file is checked as its own `delete` would be: permission is decided for that file, never from the folder or the first entry, and a file something points at is skipped unless `force` is given. The answer lists `applied` (each file deleted, with what a forced one broke) and `skipped` (each file not deleted and why). A file that is not there and a file you cannot see are skipped in the same words, so the answer never tells you a file exists that you cannot read. Each file deleted writes its own `resource_delete` [audit row](audit.md#event-kind). The portal's multi-select Delete is unchanged.
 
@@ -1251,7 +1252,7 @@ Review, open and respond to feedback. Feedback is its own tool (rather than acti
 | `trying_to`, `blocked_by`, `suggestion`, `observed`, `proposal`, `benefit`, `benefit_kind`, `tool`, `calls` | - | For report | The fields of a [platform report](#platform-feedback); a `create` that sends one is refused, naming `action=report` |
 | `thread_id` | string | Conditional | - | Required for get, reply, resolve, request_validation, respond_validation, edit, delete |
 | `event_id` | string | Conditional | - | Required for edit and delete: the message, an event id from `get` |
-| `body` | string | Conditional | - | Comment text (required for reply, for create, where it is the first comment, and for edit, where it replaces the message's text) |
+| `body` | string | Conditional | - | Comment text (required for reply, for create, where it is the first comment, and for edit, where it replaces the message's text). At most 2,000 characters |
 | `kind` | string | No | `comment` | For create: comment, question, correction, rating, approval, rejection, suggestion. For report: `blocked` (default) or `improvement` |
 | `visibility` | string | No | `internal` | For create: `internal` (the organization's own people) or `shared` (everyone who can open the target, external people included) |
 | `anchor` | object or string | No | - | For create: where in the target the thread points, a JSON object or a string holding one |
@@ -1265,7 +1266,7 @@ Review, open and respond to feedback. Feedback is its own tool (rather than acti
 
 Every action on a thread is served by the portal's own route, inside the process as the caller (#2371, #2908), so a thread an agent can read, write or resolve is exactly one the person it acts for could in the portal, a refusal is the portal's own words and status, and a reply mentions and notifies by the portal's rules. It needs the HTTP server, which serves the portal; under stdio a thread action answers that the HTTP API is not served.
 
-- **list (no target)**: The entry point for "review and act on any pending feedback": the feedback the caller's Inbox lists under Waiting on you, from the portal's worklist routes. `pending` is the open threads needing resolution on the assets and collections they own or can edit, and on the General channel when the General feedback list reaches them; `awaiting_my_validation` is their threads a validation request waits on. Each has its total.
+- **list (no target)**: The entry point for "review and act on any pending feedback": the feedback the caller's Inbox lists under Waiting for you, from the portal's worklist routes. `pending` is the open threads needing resolution on the assets and collections they own or can edit, and on the General channel when the General feedback list reaches them; `awaiting_my_validation` is their threads a validation request waits on. Each has its total.
 - **list (with a target)**: Threads on one asset, collection, prompt or knowledge page, or the standalone channel (`GET /api/v1/portal/threads`), filterable by status / validation_state / requires_resolution: what the portal lists for that target.
 - **create**: Open a new thread, with `body` as its first comment, on exactly one of `asset_id`, `collection_id`, `prompt_id`, `knowledge_page_id`, or `target_type=standalone` (#2371). It is opened through `POST /api/v1/portal/threads`: anyone who can view the target may comment on it, the standalone channel and knowledge pages are open to every signed-in person, a persona whose portal Feedback area is off is refused, the caller is the author, and a thread a person of an external persona opens is shared. A thread takes no title (#2513): it is listed by the first line of its first message, its author and its target, and a call that still sends `title` is refused as an unknown argument.
 - **list** rows carry `first_message`, the first line of the thread's first message (a deleted message is skipped); a thread opened before #2513 also keeps the `title` it was stored with.
@@ -1273,7 +1274,7 @@ Every action on a thread is served by the portal's own route, inside the process
 - **get**: One thread plus its full event timeline (`GET .../threads/{id}` and `.../events`).
 - **reply**: Append a comment to a thread (`POST .../threads/{id}/events`). Without a `thread_id` the error names `action=create`.
 - **resolve**: Mark a thread resolved (`PATCH .../threads/{id}`). The answer's `status_notice` says who is told and when: the author (`author`), how many others in the thread (`others`), at the time the 10-minute undo window closes (`at`). A change undone inside the window tells nobody.
-- **request_validation**: Ask the thread's author to confirm it was resolved correctly (`POST .../threads/{id}/validation-request`): the thread waits on them, it is listed in their Inbox under Waiting on you, and they are told. Anyone who may change the thread's status other than its author may ask; it is refused when the author can no longer open what the thread is about.
+- **request_validation**: Ask the thread's author to confirm it was resolved correctly (`POST .../threads/{id}/validation-request`): the thread waits on them, it is listed in their Inbox under Waiting for you, and they are told. Anyone who may change the thread's status other than its author may ask; it is refused when the author can no longer open what the thread is about.
 - **respond_validation**: The thread author (or an admin) records `validated`/`disputed` (`POST .../threads/{id}/validation`); disputing re-opens the thread.
 - **edit**: Replace the text of a message the caller wrote (#2514): `thread_id`, `event_id`, `body`. Only a comment can be edited (the opening message of a comment, question, correction or suggestion thread, and every reply); an approval, rejection, rating, status change, resolution, validation request or result, linked insight or changeset, or visibility change is refused, so an edit never moves a sign-off. Only the author edits. The previous text is kept in the database, the message reads as edited with the time, and a person the new text mentions who was not mentioned before is notified; nobody else is told, and saving the same text again tells nobody.
 - **delete**: Delete a message (#2514): `thread_id`, `event_id`. The author, the target's owner or editor, and an administrator may. The same comments-only rule applies. The thread keeps the message's place, shown as deleted, and no route returns its text or the people it mentioned: the thread's events, the thread list, the activity feed, search, the mentions inbox and the notification queue (rows not yet sent are dropped, the rest lose the snippet). Deleting a thread's opening message when nothing else was said or decided deletes the thread. The text stays in the database for the audit and goes with the thread when it is purged.
@@ -1343,7 +1344,7 @@ The credential check (`internal/secretscan`) reads every field for credential sh
 |-------|--------------|
 | `GET /api/v1/admin/platform-feedback?kind=&status=&tool=&q=&rank=&delivery=&limit=&offset=` | Posts, most recently reported first, or with `rank=true` by how wanted each is: reports, then distinct personas, then distinct sessions, then the benefit kind (`possible` first). `kind` is `blocked` or `improvement`; `limit` 1 to 200, otherwise 50. Each post carries `personas` and `sessions` counts, and the answer `total` and `stats`: `open` (blocks), `improvements_open`, `reports_this_week`, `refused_this_week`, `delivery_failures` (deliveries that failed and have not been made since), `blocked_failed` and `improvements_failed` (the posts they are of), `prompts_this_week`. `delivery=failed` lists only those posts. `facets` counts the kind's posts by status (`open`, `planned`, `done`, `declined`) and lists in `tools` every tool they name, whatever the other filters (#2923) |
 | `GET /api/v1/admin/platform-feedback/prompts?days=` | Per persona over the last 7 (default), 30 or 90 days: how many tool results told it to post, by kind (`refusal`, `missing`, `gate`, `pattern`), against how many posts it made. The knowledge note on a corrected query is not counted |
-| `GET /api/v1/admin/platform-feedback/{id}` | One post with its newest 100 reports (persona, calls, when) and each channel's delivery as the notification queue holds it |
+| `GET /api/v1/admin/platform-feedback/{id}` | One post with its newest 100 reports (persona, calls, when; `.../{id}/reports` has all of them) and each channel's delivery as the notification queue holds it |
 | `PUT /api/v1/admin/platform-feedback/{id}/status` | `{status, release, reason}`: `open`, `planned`, `done` (shipped; `release` required, at most 100 bytes) or `declined` (`reason` required, at most 1,000 bytes); `200` with the post as stored, as `GET` answers it, including `status_changed_by` and `status_changed_at`. An agent that repeats a done or declined post is told the release or the reason |
 | `POST /api/v1/admin/platform-feedback/{id}/resend` | `{channel}`: queues the post again for one of the channels the settings name, under a key of its own; `204` |
 
@@ -1353,34 +1354,31 @@ Posts are kept in `platform_feedback` and each report in `platform_feedback_repo
 
 ## Inspecting and Managing Tools (Admin Portal)
 
-The portal at `/admin/tools` is a master-detail view: a left rail listing every registered tool grouped by connection or kind, and a right pane with five tabs for the selected tool.
+The portal lists every registered tool at `/portal/admin/tools`, by name, kind or connection, and gives each tool a page of its own at `/portal/admin/tools/<name>`. [Tools](../portal/admin-tools.md) describes both.
 
-![Admin Tools: the Overview tab](../images/screenshots/light/admin-admin-tools-overview-light.webp#only-light)![Admin Tools: the Overview tab](../images/screenshots/dark/admin-admin-tools-overview-dark.webp#only-dark)
+![Tool: the Overview tab](../images/screenshots/light/admin-admin-tools-overview-light.webp#only-light)![Tool: the Overview tab](../images/screenshots/dark/admin-admin-tools-overview-dark.webp#only-dark)
 
-### Detail tabs
+### Tabs of a tool
 
 | Tab | Purpose |
 | --- | --- |
-| Overview | Description (editable, see [overrides](#description-overrides) below), routing (toolkit / kind / connection), persona allow/deny matrix with matched pattern, raw input schema. |
-| Try It | Dynamic form generated from the tool's input schema. Submits a real `tools/call` and renders the result with optional enrichment blocks. Per-session history with replay. |
-| Activity | 24-hour aggregate from the audit log: call count, success rate, average duration. Links to `/admin/audit?tool=<name>`. |
-| Enrichment | Gateway-proxied tools only. Lists [cross-enrichment](../cross-enrichment/overview.md) rules attached to this tool, with merge strategy and enabled state. Links to the connection's enrichment drawer. |
-| Visibility | Toggle the global kill-switch (see [`tools.deny`](#global-kill-switch-toolsdeny) below) and preview a persona's decision for this tool without editing persona rules. |
+| Overview | What assistants are told (editable, see [overrides](#description-overrides) below), the arguments, the personas that may use the tool, and its kind and connection. |
+| Try it | Runs the tool for real, with a form made from its input schema or with JSON. **Run as** runs it with a persona's rights instead of your own. |
+| Activity | The calls of this tool from the audit log in a chosen time, why some failed, and the newest ones. |
+| Enrichment | Tools of a connected MCP server only: the [cross-enrichment](../cross-enrichment/overview.md) rules that add to its answers, each with a switch. |
+| Visibility | Hides the tool from assistants or shows it (see [`tools.deny`](#global-kill-switch-toolsdeny) below), and which personas may use it, with the rule that decides. |
 
-Try It submits a real `tools/call` against the running platform, so the result
-below the form is the result an agent would get:
+Try it submits a real `tools/call` against the running platform, so the answer
+beside the form is the one an agent would get:
 
-![Admin Tools: the Try It tab](../images/screenshots/light/admin-admin-tools-tryit-light.webp#only-light)![Admin Tools: the Try It tab](../images/screenshots/dark/admin-admin-tools-tryit-dark.webp#only-dark)
+![Tool: the Try it tab](../images/screenshots/light/admin-admin-tools-tryit-light.webp#only-light)![Tool: the Try it tab](../images/screenshots/dark/admin-admin-tools-tryit-dark.webp#only-dark)
 
-Activity reads the same audit rows the [audit log](audit.md) holds, narrowed
+Activity reads the same rows the [audit log](audit.md) holds, narrowed
 to this one tool:
 
-![Admin Tools: the Activity tab](../images/screenshots/light/admin-admin-tools-activity-light.webp#only-light)![Admin Tools: the Activity tab](../images/screenshots/dark/admin-admin-tools-activity-dark.webp#only-dark)
+![Tool: the Activity tab](../images/screenshots/light/admin-admin-tools-activity-light.webp#only-light)![Tool: the Activity tab](../images/screenshots/dark/admin-admin-tools-activity-dark.webp#only-dark)
 
-Enrichment appears only for a gateway-proxied tool, and lists the rules
-attached to it:
-
-![Admin Tools: the Enrichment tab](../images/screenshots/light/admin-admin-tools-enrichment-light.webp#only-light)![Admin Tools: the Enrichment tab](../images/screenshots/dark/admin-admin-tools-enrichment-dark.webp#only-dark)
+![Tool: the Enrichment tab](../images/screenshots/light/admin-admin-tools-enrichment-light.webp#only-light)![Tool: the Enrichment tab](../images/screenshots/dark/admin-admin-tools-enrichment-dark.webp#only-dark)
 
 ### Description overrides
 
@@ -1392,21 +1390,21 @@ Overrides are persisted as config entries with the key `tool.<name>.description`
 2. **File-config overrides** in `tools.description_overrides` of `platform.yaml`.
 3. **Database overrides** authored from the portal Tools page, stored in the `config_entries` table.
 
-The Overview tab shows an `overridden` badge with the author when a database override is in effect. The "Reset" button removes the database override; the file-config or built-in default takes over. Overrides are picked up at platform startup — saving from the portal updates the live config struct immediately, but the `tools/list` response continues to serve the previously-cached description until restart.
+The Overview tab says who changed the description and when, and compares it with the original. **Use the original** removes the database override; the file-config or built-in default takes over. The overrides are read on every `tools/list`, so a saved text counts from the next listing, on every replica, without a restart.
 
 ### Global kill-switch (`tools.deny`)
 
 `tools.deny` is a glob list that hides matching tools from `tools/list` responses for **all clients**. It is a cosmetic / token-budget filter, not a security boundary — persona authorization continues to gate `tools/call` independently.
 
-![Admin Tools: the Visibility tab](../images/screenshots/light/admin-admin-tools-visibility-light.webp#only-light)![Admin Tools: the Visibility tab](../images/screenshots/dark/admin-admin-tools-visibility-dark.webp#only-dark)
+![Tool: the Visibility tab](../images/screenshots/light/admin-admin-tools-visibility-light.webp#only-light)![Tool: the Visibility tab](../images/screenshots/dark/admin-admin-tools-visibility-dark.webp#only-dark)
 
 Three equivalent ways to set it:
 
 - Edit `tools.deny` in `platform.yaml` (file mode).
 - `PUT /api/v1/admin/config/entries/tools.deny` with a JSON-encoded string array as `value`.
-- Click "Hide tool" on the Visibility tab. The portal does a read-modify-write of the `tools.deny` config entry, appending the literal tool name.
+- **Hide from assistants** on the Visibility tab, or for chosen tools on the Tools page. The portal adds the literal tool name to the `tools.deny` config entry.
 
-When a deny pattern is a glob (e.g. `*_admin_*`) rather than a literal name, the Visibility tab will surface a warning that toggling here only changes the literal entry — the glob must be edited via Config.
+When a deny pattern is a glob (e.g. `*_admin_*`) rather than a literal name, the Visibility tab names the rule and the other tools it hides, and links to the rules, which are edited on the Tools page.
 
 ### Admin API surface
 
@@ -1414,7 +1412,7 @@ When a deny pattern is a glob (e.g. `*_admin_*`) rather than a literal name, the
 | --- | --- |
 | `GET /api/v1/admin/tools` | Inventory of every registered tool with kind / connection. |
 | `GET /api/v1/admin/tools/schemas` | Bulk fetch input schemas and the annotations each tool advertises. |
-| `GET /api/v1/admin/tools/{name}` | Aggregating per-tool detail used by the master-detail page, including its annotations. |
+| `GET /api/v1/admin/tools/{name}` | One tool's detail, including its annotations. |
 | `POST /api/v1/admin/tools/call` | Invoke a tool with parameters; returns the same content envelope clients see. |
 | `PUT /api/v1/admin/tools/{name}/visibility` | Add/remove the tool from `tools.deny` (read-modify-write under the hood). |
 | `POST /api/v1/admin/personas/{name}/test-access` | Preview a persona's allow/deny decision for one tool. |
@@ -1454,7 +1452,7 @@ A single confident match returns `status: "resolved"` with the prompt content (a
 
 Non-admins manage only their own personal prompts; admins manage every scope. An admin creating a global or persona prompt is its approver: the prompt lands `approved` (and therefore searchable) with the approval stamped, rather than sitting in draft. `create` and `update` also accept `collection_id` to place the prompt in a shared collection (an id from the `collections` array `list` returns; an empty string clears the placement; collections themselves are created in the portal). On the native MCP prompts surface, database prompts are presented under per-viewer scope-prefixed names (see [Configuration: Prompts](configuration.md#prompts)); `use` insulates users from those presented names entirely.
 
-**Versioning and review.** Every mutation of a prompt's content, display name, description, arguments, or tags snapshots an immutable version with its author; approval stamps bind to the specific version approved. Editing the content or arguments of an **approved global or persona** prompt does not apply immediately: `update` returns `status: "pending_approval"` with the draft's `pending_version`, and every caller keeps being served the approved snapshot until an admin approves the draft (in the admin portal, or `POST /api/v1/admin/prompts/{id}/versions/{version}/approve`). A gated content edit cannot be combined with scope/status/other non-versioned changes in one call; submit them separately. Personal prompts and never-approved drafts version silently. `get` and `list` also report `run_count` and `last_run_at` per prompt, aggregated from prompt-serve audit events (each `prompts/get` and resolved `use` counts as a serve), and `list` results include the shared `collections` list (the portal's organization model) when the store supports collections.
+**Versioning and review.** Every mutation of a prompt's content, display name, description, arguments, or tags snapshots an immutable version with its author; approval stamps bind to the specific version approved. Editing the content or arguments of an **approved global or persona** prompt does not apply immediately: `update` returns `status: "pending_approval"` with the draft's `pending_version`, and every caller keeps being served the approved snapshot until an admin approves the draft (in the admin portal, or `POST /api/v1/admin/prompts/{id}/versions/{version}/approve`). Other changes in the same call apply at once, and only the text waits. Personal prompts and never-approved drafts version silently. `get` and `list` also report `run_count` and `last_run_at` per prompt, aggregated from prompt-serve audit events (each `prompts/get` and resolved `use` counts as a serve), and `list` results include the shared `collections` list (the portal's organization model) when the store supports collections.
 
 **Attached materials.** A prompt can carry the reference material its procedure depends on: the report template it fills, the checklist it follows, the brand header it embeds, the sample payload it matches. Attachments are links to [managed resources](../portal/resources.md), stored by resource id, so editing the uploaded file updates every prompt that attaches it.
 
@@ -1492,7 +1490,7 @@ A script's definition is readable by everyone signed in (#2027), so a reference 
 
 **Whose script.** A name is the caller's own script first. Otherwise, when one other person has a script of that name, reads and `run_script` use it under the permission they already need and the answer names its owner; with several, the call is refused listing each; a command that changes a script names the owner and asks for `owner_email` (#2941). `run_script` and the reads also take `mcp:script:<id>`.
 
-**Tool-call handlers.** `handler_set` with `kind` `policy`, `transform` or `watch` binds the script to a connection so it runs for other people's calls on it: a policy's `decide(call)` lets a matched call run, refuses it or holds it for approval; a transform's `transform(call, result)` changes what the caller gets, protected columns refused outside a plain selection; a watch's `main()` runs once after a matched call succeeds, reading `run.call` (#2436, #2634, #2635). Administrators only, and the handler runs the version an administrator approved, with that administrator's roles (`approve: true`). `handler_test` asks every handler on a connection what it would make of a call without calling the upstream. A policy with `plan: true` plans a whole automation run before any of its writes is sent, so one approval covers them all (#2438). See [Tool-call handlers](../scripts/call-handlers.md) and [Planning a whole run](../scripts/call-handlers.md#planning-a-whole-run).
+**Tool-call handlers.** `handler_set` with `kind` `policy`, `transform` or `watch` binds the script to a connection so it runs for other people's calls on it: a policy's `decide(call)` lets a matched call run, refuses it or holds it for approval; a transform's `transform(call, result)` changes what the caller gets, protected columns refused outside a plain selection; a watch's `main()` runs once after a matched call succeeds, reading `run.call` (#2436, #2634, #2635). Administrators only, and the handler runs the version an administrator approved, with that administrator's roles (`approve: true` with `version`, the version whose code they read; without it the call is refused and names the version). `handler_test` asks every handler on a connection what it would make of a call without calling the upstream. A policy with `plan: true` plans a whole automation run before any of its writes is sent, so one approval covers them all (#2438). See [Tool-call handlers](../scripts/call-handlers.md) and [Planning a whole run](../scripts/call-handlers.md#planning-a-whole-run).
 
 **Data events.** `handler_set` with `kind` `data`, `file` (a resource's or an asset's reference, or a resource's address) and `approvers` (email addresses and personas, administrators with none) runs the script once for each new version of the file, with `run.data` naming the file and the version (#2439). The file's owner adds one to their own script, an administrator to any. `platform.require_approved(ref)` in the script ends the run `waiting` until a person approves the version, and the run that goes on reads that version. See [Running one for each version of a file](../scripts/running.md#running-one-for-each-version-of-a-file) and [Reading only an approved version](../scripts/running.md#reading-only-an-approved-version).
 
@@ -1522,7 +1520,7 @@ A script's definition is readable by everyone signed in (#2027), so a reference 
 
 **Determinism, precisely.** Same script version + same parameters + same state read + same underlying data produce the same output. That is reproducibility, not "identical forever" — the warehouse changes between runs, and that is the point of re-running. There is deliberately no `now()` and no `today()`: the fire time is pinned on `run.fire_time` when the run is created, so a daily report recomputes "yesterday" identically when it is re-run months later to explain what it said. A script error is deterministic and is never retried; a rate-limit refusal of one of its calls is not a script error, and the host waits the refusal's interval within the run's deadline and issues the call again. An upstream's own 429 (and a 503 to a read) is waited on the same way, at most three times, before the script has the answer as data. A failed run carries `cause` (`script`, `upstream`, `memory`, `worker_lost`, `platform`, `state_conflict`) and `retryable`, true only when running it again is expected to succeed; a running run carries `liveness` and who holds it, and `get` lists the script's `live_runs` (#1859, #1860). A run holding more than `scripts.worker.max_run_memory` fails with cause `memory`, and `run_draft` and a run's metrics report `peak_memory_bytes`; `platform.export(..., append=True)` pages a large result into one output instead of holding it (#1861).
 
-**Scheduling.** `handler_set` with `kind=schedule` gives a script a cadence: a cron expression (`0 7 * * 1-5`) or a descriptor (`@daily`), the IANA timezone it is read in (`timezone`), and the parameter values every fire binds (`args`). A script may hold several schedules, at most 20; one that would fire with a schedule the script already holds (the same minutes, however the cadence is written, in the same timezone and environment, with the same args) is refused naming it and its environment (the same cadence in `dev` and in `prod` is two schedules, #3030), and `handler` with a schedule's id replaces that one. `schedule_set`, `schedule_list`, `schedule_enable` and `schedule_disable`, like `endpoint_set`, `endpoint_list`, `endpoint_enable` and `endpoint_disable` and `update`'s `event_source`, were removed and are refused naming their replacements (#2441, #2434). Bound values may contain `${fire_date}`, which expands at each fire to that fire's date in the schedule's timezone and is written onto the run — which is what lets a scheduled run be re-read months later and explain itself. The schedule confers no authority: it decides when the latest saved version runs, never what it may reach. A fire arriving while the previous run is still going is skipped and recorded, a gap in service produces one run for the latest fire rather than a burst, and a failed scheduled run emails the script's owner. Full behavior in [Running Managed Scripts](../scripts/running.md#running-one-on-a-schedule).
+**Scheduling.** `handler_set` with `kind=schedule` gives a script a cadence: a cron expression (`0 7 * * 1-5`, with `L` as the day of the month for its last day) or a descriptor (`@daily`), the IANA timezone it is read in (`timezone`), the last day it fires when it has one (`ends_on`), and the parameter values every fire binds (`args`). A script may hold several schedules, at most 20; one that would fire with a schedule the script already holds (the same minutes, however the cadence is written, in the same timezone and environment, with the same args) is refused naming it and its environment (the same cadence in `dev` and in `prod` is two schedules, #3030), and `handler` with a schedule's id replaces that one. `schedule_set`, `schedule_list`, `schedule_enable` and `schedule_disable`, like `endpoint_set`, `endpoint_list`, `endpoint_enable` and `endpoint_disable` and `update`'s `event_source`, were removed and are refused naming their replacements (#2441, #2434). Bound values may contain `${fire_date}`, `${fire_date-N}` (N days before), `${last_month_first}` and `${last_month_last}`, which expand at each fire from that fire's date in the schedule's timezone and are written onto the run — which is what lets a scheduled run be re-read months later and explain itself. The schedule confers no authority: it decides when the latest saved version runs, never what it may reach. A fire arriving while the previous run is still going is skipped and recorded, a gap in service produces one run for the latest fire rather than a burst, and a failed scheduled run emails the script's owner. Full behavior in [Running Managed Scripts](../scripts/running.md#running-one-on-a-schedule).
 
 **One run at a time.** By default runs of one script may overlap: a `run_script` run beside a scheduled one, or two `run_script` runs, and the state check at save time is the only guard. `update` with `exclusive=true` (shown by `get`) holds the script to one pending or running run whatever started it, enforced by the database: a scheduled fire while a run is open is recorded as `skipped_overlap`, and `run_script` (and a portal run) is refused naming the open run, with nothing queued. A skipped run carries `reason` on `runs` and `get_run`, naming the run it waited on, what started it and since when. See [Running Managed Scripts](../scripts/running.md#overlap-misfires-and-what-a-schedule-guarantees) (#1986).
 

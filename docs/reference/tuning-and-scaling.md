@@ -452,12 +452,22 @@ Recommended:
 - 1 replica: leave defaults.
 - 2-3 replicas: drop `database.max_open_conns` to 15 in `platform.yaml`
   (3 × 15 = 45, comfortable margin).
-- Run a separate read-replica or pgbouncer if you scale beyond 3.
+- Run a separate read-replica or pgbouncer if you scale beyond 3. Use pgbouncer
+  in session mode: the platform holds advisory locks on one session, for its
+  background work and for the moves of an application, and in transaction mode
+  such a lock stays on a server connection that nobody gives back.
+- Set `tcp_keepalives_idle` on the server to a minute or so. A machine that
+  vanishes without closing its connection keeps the locks it held until the
+  server ends its session, which is two hours by default, and until then a move
+  of the application it was moving is refused.
 
 ### Liveness and readiness
 
 The deployment exposes `/healthz` and `/readyz` on port 8080:
 
+- `startupProbe` on `/healthz`: 10s period, 3s timeout, 360 failures allowed. An
+  upgrade changes the database before the server answers; without this probe the
+  liveness probe ends a container that takes longer than about 100 seconds
 - `readinessProbe`: 5s initial, 10s period, 3s timeout
 - `livenessProbe`: 10s initial, 30s period, 3s timeout
 

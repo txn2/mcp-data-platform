@@ -36,6 +36,7 @@
   },
   "users": [
     {
+      "id": "5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01",
       "username": "admin@example.com",
       "email": "admin@example.com",
       "emailVerified": true,

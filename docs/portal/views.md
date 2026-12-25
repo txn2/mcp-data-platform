@@ -49,7 +49,7 @@ Views can be starred and appear in Favorites and Recent like assets and collecti
 
 ## In the portal
 
-**Views** is a tab beside Assets and Collections. **Mine** lists your views with who each is shared with; **Shared with me** lists the views others shared with you, their owner and whether you can edit them. **New view** opens the filters; on the Assets tab, **Save as view** saves the filters you are looking at. Opening a view runs it in its layout: a grid, a table, or a board by status or by tag with a count on each column. **Edit filters** changes the definition for an owner or editor; a viewer sees the filters read-only and can **Duplicate** the view to make their own. **Share** names a person, a persona or everyone signed in, as viewer or editor. A view whose collection you cannot open says so instead of listing assets.
+**Views** is a tab beside Assets and Collections. It lists your views and the ones shared with you, or only either, with the filters of each in words, its owner, who can open it and its layout. **New view** opens the filters; on the Assets tab, the filters you are looking at can be saved as a view. Opening a view runs it in its layout: a grid, a table, or a board by status or by tag with a count on each column. You can change the filters, the order and the layout on the page for yourself: the owner and editors can save that for everyone who opens the view, and anybody else can save it as a view of their own. **Edit filters** changes the definition, **Duplicate** makes a copy, and **Share** names a person, a persona or everyone signed in, as viewer or editor. When somebody else changed the view since you opened it, the page says who before anything is replaced. A view whose collection you cannot open says so instead of listing assets. **Delete…** moves a view to [Trash](home.md).
 
 ## Routes
 
@@ -59,7 +59,7 @@ Views can be starred and appear in Favorites and Recent like assets and collecti
 | `POST /api/v1/portal/views` | Save a view |
 | `GET /api/v1/portal/views/{id}` | A view's definition |
 | `PATCH /api/v1/portal/views/{id}` | Change it (owner, editor or administrator) |
-| `DELETE /api/v1/portal/views/{id}` | Delete it (owner or administrator) |
+| `DELETE /api/v1/portal/views/{id}` | Move it to Trash (owner or administrator) |
 | `GET /api/v1/portal/views/{id}/run` | Its assets for you, with `limit` (default 50, at most 200) and `offset`, and counts per status and per tag |
 | `GET`, `POST /api/v1/portal/views/{id}/shares` | List and add shares (owner or administrator) |
 | `DELETE /api/v1/portal/views/{id}/shares/{shareId}` | Stop a share (owner or administrator) |

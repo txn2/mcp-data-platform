@@ -151,7 +151,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # The plain stack's criteria run in eight groups at once, split by ticket
+  # The plain stack's criteria run in twelve groups at once, split by ticket
   # number, each job on a stack of its own (#2218): one after another they run
   # for well over an hour, and the tag check waits on this workflow. Each other
   # environment in test/acceptance/environments.txt is one job. The steps are
@@ -195,14 +195,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {environment: dev, shard: 1/8, id: dev-1}
-          - {environment: dev, shard: 2/8, id: dev-2}
-          - {environment: dev, shard: 3/8, id: dev-3}
-          - {environment: dev, shard: 4/8, id: dev-4}
-          - {environment: dev, shard: 5/8, id: dev-5}
-          - {environment: dev, shard: 6/8, id: dev-6}
-          - {environment: dev, shard: 7/8, id: dev-7}
-          - {environment: dev, shard: 8/8, id: dev-8}
+          - {environment: dev, shard: 1/12, id: dev-1}
+          - {environment: dev, shard: 2/12, id: dev-2}
+          - {environment: dev, shard: 3/12, id: dev-3}
+          - {environment: dev, shard: 4/12, id: dev-4}
+          - {environment: dev, shard: 5/12, id: dev-5}
+          - {environment: dev, shard: 6/12, id: dev-6}
+          - {environment: dev, shard: 7/12, id: dev-7}
+          - {environment: dev, shard: 8/12, id: dev-8}
+          - {environment: dev, shard: 9/12, id: dev-9}
+          - {environment: dev, shard: 10/12, id: dev-10}
+          - {environment: dev, shard: 11/12, id: dev-11}
+          - {environment: dev, shard: 12/12, id: dev-12}
           - {environment: worker-off, shard: "", id: worker-off}
           - {environment: clickstack, shard: "", id: clickstack}
           - {environment: embeddings, shard: "", id: embeddings}
@@ -218,7 +222,7 @@ jobs:
       # five more times after the suite, so its limit covers both: the
       # embeddings job took 92 to 96 minutes of 100 on pull requests and was
       # cut off at 100 once a branch changed one of its tickets.
-      timeout-minutes: ${{ github.event_name == 'pull_request' && 160 || 100 }}
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 240 || 120 }}
 
   # A red night opens (or comments on) the one tracking issue, and a green one
   # closes it (#2036): a failure nobody reads is how the suite stayed red for

@@ -483,9 +483,12 @@ source has unsaved edits. Nothing is printed in the reader's browser.
 
 ### What the public share page loads
 
-The page carries its own chrome — the theme toggle, the expiry countdown, the
-modal handlers, the asset's content as JSON — and its stylesheet inline. It does
-not carry the renderer. The viewer is referenced as a module:
+The page carries the item's name, who shared it (a name, never an address), when
+the link ends, a download link, the asset's content as JSON and its stylesheet
+inline, so it can be read before its script runs. An asset of a shared collection
+opens at `/portal/view/{token}/items/{assetId}/view`, inside the share, with the
+way back and to the one before and after. The page does not carry the renderer.
+The viewer is referenced as a module:
 
 ```html
 <script type="module" src="/portal/view/_assets/content-viewer-entry-<hash>.js"></script>
@@ -552,8 +555,8 @@ img-src * data: blob:; media-src 'self' blob: data:; object-src 'self';
 font-src * data:; connect-src 'self' https:;
 ```
 
-plus `frame-src blob: data: 'self'` for a single asset, or `frame-src 'self'
-blob: data:` for a collection, whose items open in a same-origin iframe.
+plus `frame-src blob: data: 'self'`. The page of an asset, of a collection and of
+an item in one carry the same policy.
 
 `frame-src` and `media-src` also carry the deployment's embed hosts (#2069):
 the https video players and media hosts an HTML asset or slide deck may frame
@@ -582,8 +585,8 @@ so an asset can open a YouTube or Vimeo video and nothing else, and the frame
 gains no sandbox token. The tile draws the same card. Inline YouTube and Vimeo
 play needs the asset framed from an origin of its own (#2396).
 
-- `script-src 'unsafe-inline'` is required by both documents: the page's theme,
-  expiry and modal handlers are inline, and a stored HTML asset's own
+- `script-src 'unsafe-inline'` is required by both documents: the page chooses
+  its theme before it is drawn, inline, and a stored HTML asset's own
   `<script>` blocks are the artifact. A per-response nonce would cover the page
   and blank every HTML asset, since the inherited policy would reject script the
   server never saw. What isolates an artifact is the frame —

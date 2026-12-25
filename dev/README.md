@@ -40,10 +40,11 @@ This starts:
 
 On first run, seed data (~5K audit events, 8 knowledge insights) is automatically loaded.
 
-**API Key**: `acme-dev-key-2024` (the `admin` persona)
+**API Key**: `acme-dev-key-2024` (`admin@example.com`, the `admin` persona)
 
-Five more keys authenticate as somebody other than an administrator, which is
-what an owner-authority check has to be executed by:
+Six more keys authenticate as somebody other than an administrator, which is
+what an owner-authority check has to be executed by. Each is a person's own key,
+made by `dev/seed.sql`; a key of `dev/platform.yaml` always acts as itself:
 
 | Key | Address | Persona |
 |---|---|---|

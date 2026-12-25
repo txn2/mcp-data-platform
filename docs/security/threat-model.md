@@ -138,7 +138,6 @@ All HTTP surfaces are assembled in one composition root
 | Portal API | `/api/v1/portal/` | Authenticated mux (`pkg/portal/handler.go`), then the persona gate (`internal/httpserver/accessgate`). Authentication proves identity; the gate decides access. A caller whose roles map to no persona is refused 403 before any handler runs — a browser navigation gets a branded page naming the refused account, everything else gets RFC 9457 Problem Details. Without it, any account an identity provider will issue a token for would read every org-shared knowledge page and the whole federated search surface, neither of which scopes on roles. The SPA shell at `/portal/` applies the same check to a session cookie so a refused person gets the page instead of an application shell (`internal/httpserver/mounts.go`). |
 | Portal public viewer | `/portal/view/` | Deliberately outside the persona gate (share links are for people with no account). Rate-limited, then gated on the share's access mode by `publicShareGate` (`pkg/portal/share_access.go`, `pkg/portal/shareaccess`), which wraps every route on the public mux. Anonymous access only for `public` shares; `authenticated` requires any signed-in user and `restricted` only the named recipient or the share's creator, both 403 otherwise. Revoked/expired tokens return 410 (`internal/portal/viewerlimit`). A refused browser navigation renders a branded landing page; email-share recipients without an account can request a single-use view link (`pkg/portal/shareguest`): sent only to the stored recipient address, SHA-256-hashed at rest, claimed atomically (15-minute expiry), opening a view-only guest session as an HMAC-signed cookie scoped to that one share, with the key domain-separated from the browser-session signing key so a guest cookie can never pose as a portal session. Share revocation is checked before guest admission, so it cuts off live guest sessions. The request endpoint answers uniformly regardless of share state (no share-existence oracle) and is capped per share per hour against mailbombing, inside the same per-IP limiter. The gate also sets the response's cache policy, since a per-caller verdict cached under a per-URL key is the same bypass by another route: every response on the surface carries `Vary: Cookie`, responses for any mode but `public` are `Cache-Control: private`, refusals are `no-store`, and only a fully public share's thumbnail is offered to shared caches, as `public` with `max-age` clamped to the smaller of an hour and the share's remaining life so no stored copy outlives the token. Revocation is the residual: it is not a time the response can be written against, so a copy a shared cache already holds is served until it goes stale, which is why that one window is an hour. |
 | Notification unsubscribe | `/portal/notifications/unsubscribe` | Public by design so recipients without an account can opt out of notification emails. The `tok` parameter is an HMAC over the recipient address under a key derived from the browser-session signing key; an invalid token writes nothing, and a valid one can only turn email off for the address it names: for the kind the link's unsigned `c` parameter names, or every kind but Account. The kind is not signed because the token alone proves the mailbox received the email and its holder may turn off any of that address's email; nothing else changes, and the Inbox keeps receiving (#2906). GET performs no mutation (it renders a confirmation page), so mail-scanner URL prefetch cannot opt a recipient out; the opt-out records only on POST, either the confirmation form or the RFC 8058 one-click body (`internal/httpserver/unsubhttp/unsubscribe.go`). |
-| Share resubscribe | `POST /portal/view/{token}/resubscribe` | Public by design (its audience is opted-out recipients the share gate refuses); rate limited with the other public share routes. Answers uniformly regardless of share state (no share-existence oracle), acts only on a live, non-public share's stored recipient address, and can only turn Shares email back on at once; it can never opt anyone out or touch another kind (`pkg/portal/shareguest`, `internal/httpserver/shareguest.go`). |
 | Gateway REST shim | `/api/v1/gateway/{connection}/invoke` | Wrapped by `httpauth.RequireAuth` when auth is enabled; the request runs through an in-memory MCP session so persona and audit apply (`internal/httpserver/gatewayhttp/handler.go`). |
 | Observability PromQL proxy | `/api/v1/observability/query`, `/query_range` | Requires authentication and the `observability:read` capability; unauthenticated 401, unauthorized 403 (`pkg/observability/proxy/handler.go`). |
 | Health | `/healthz`, `/readyz` | Unauthenticated by design (`internal/httpserver/health/health.go`); liveness/readiness only, no data. |
@@ -156,11 +155,18 @@ token.
 
 Validation has three outcomes, not two: valid, definitively invalid, and
 undetermined. The third arises when the identity provider cannot be reached, so
-the signing keys needed to check a token are unavailable. The platform
+the signing keys needed to check a token are unavailable. For an API key it is
+the platform's own database: a key kept there, or bound to a person, is
+undetermined while the database does not answer, and is refused until it does. A
+key of the configuration file that is bound to nobody needs no database. The REST
+API and authenticated endpoints answer an undetermined credential `503`, never
+`401`. The platform
 distinguishes it with the `ErrValidationUnavailable` sentinel
 (`pkg/middleware/auth.go`), which `pkg/auth/oidc.go` wraps only when a JWKS
 fetch fails while the cache is expired — never for a key the issuer does not
-have.
+have. The API key check wraps it for a key it holds, and for a value of the shape
+of a generated key that it does not know while the database does not answer: the
+key may have been made on another replica. Any other value is invalid.
 
 **The decision: the HTTP edge passes an undetermined credential through, and
 the protocol layer refuses the call.** These are one control, not two
@@ -173,7 +179,10 @@ independent behaviors:
 - The protocol layer re-validates on every tool call and, on the same sentinel,
   answers `feature_unavailable` with a retryable hint rather than
   `unauthenticated` (`pkg/middleware/mcp.go`, `authenticateAndAuthorize`). No
-  tool handler runs.
+  tool handler runs. `tools/list`, `prompts/list`, `prompts/get`,
+  `resources/list` and `resources/read` of a managed file answer a JSON-RPC
+  error with the same message (`unchecked`, `pkg/middleware/auth.go`), because a
+  client may keep a list it was given.
 
 Access is therefore never granted on an unvalidated credential. What the
 fail-open costs is depth: during a provider outage an unauthenticated request
@@ -181,13 +190,13 @@ reaches the protocol layer before it is refused, so the refusal there is
 load-bearing for every request shape that can reach it.
 
 What a client sees during an outage: HTTP requests succeed at the transport
-level, the MCP session establishes, and every tool call returns an in-band error
-result carrying `code: feature_unavailable`, the message `authentication
-temporarily unavailable`, and a hint stating that this is a transient
-server-side condition rather than a credential problem. Nothing signals re-auth,
-so a well-behaved client retries rather than prompting the user to sign in
-again. Once the provider is reachable the next call succeeds with no client
-action.
+level, the MCP session establishes, the lists above answer an error, and every
+tool call returns an in-band error result carrying `code: feature_unavailable`,
+the message `authentication temporarily unavailable`, and a hint stating that
+this is a transient server-side condition rather than a credential problem.
+Nothing signals re-auth, so a well-behaved client retries rather than prompting
+the user to sign in again. Once the provider is reachable the next call
+succeeds with no client action.
 
 Both halves are pinned end to end by
 `TestStreamableHTTP_ValidationUnavailable_EdgePassesThroughProtocolRefuses`
@@ -509,6 +518,7 @@ configuration that implements it.
 | Observability data access by a non-admin | `observability:read` capability required; 401/403 | `pkg/observability/proxy/handler.go` |
 | Public share-link scraping | Share-token gate, rate limiting, 410 on revoked/expired | `pkg/portal/public.go`, `pkg/portal/handler.go`, `internal/portal/viewerlimit` |
 | Guest-link abuse (mailbombing a recipient, probing share tokens, replaying emailed links) | Uniform response regardless of share state; per-share issue cap plus per-IP rate limit; single-use atomic claim of a hashed, 15-minute token; guest session scoped to one share and view-only | `pkg/portal/shareguest` |
+| A request for access used to find out what exists, or to flood an owner | The page of a site or link that does not open names neither the owner nor what it holds. The page of an asset, collection, prompt or file is for signed-in people: it names who a request goes to, and the item only when the access requests setting reveals names. One person can ask for one item at most three times a day | `internal/portal/accessreq` |
 | Forged unsubscribe (opting someone else out) | Footer token is an HMAC over the recipient address under a key derived from the browser-session signing key; only a holder of the emailed link can opt that address out | `internal/httpserver/unsubhttp/unsubscribe.go` |
 | Silent unsubscribe by mail-scanner prefetch (Safe Links, Proofpoint, and similar GETting footer URLs) | GET renders a confirmation page and mutates nothing; the opt-out records only on the confirmation form POST or the RFC 8058 one-click POST, which providers fire only on a real user action | `internal/httpserver/unsubhttp/unsubscribe.go` |
 | The model acting on injected instructions to mutate data | Trino read-only mode rejects write SQL on the connections that set it | `pkg/toolkits/trino/readonly.go` (opt-in per connection via `read_only`) |
@@ -521,6 +531,7 @@ configuration that implements it.
 | SSRF through a document the thumbnail renderer draws (#1787) | Three independent layers, each proven alone against a renderer with Chrome's own private-network checks disabled: every page runs in a fresh browser context whose proxy is a dead loopback address; every request of the page, its frames and its workers is intercepted (`Fetch.enable` armed before navigation, child targets paused until armed, fail-closed) and answered by the platform -- its own routes in-process, a public URL fetched through `internal/egressguard` (resolve-then-pin, private/loopback/link-local/CGNAT and metadata refused), GET/HEAD only, header allowlists both ways, body capped -- so no request is ever continued to the renderer's network; and the WebSocket, WebTransport and WebRTC constructors are removed before any document script runs, in every realm. `Network.setBlockedURLs` does not stop a WebSocket and is not used | `internal/headless/render.go`, `internal/headless/intercept.go`, `internal/egressguard/egressguard.go`; falsified in `internal/headless/integration_test.go` (`NoLayerLetsADocumentReachTheNetwork_RealDB`) |
 | SSRF to a public address the operator keeps to itself (#3181) | `egress.deny_cidrs`, read by every guard at each dial, refused over any allow list and for each address a name resolves to; the refusal names no range, and an entry that does not parse stops the start-up | `internal/egressguard/deny.go`; `TestEveryGuardReadsTheDenyList` (`test/structure/`) fails on a guard or dialer that does not read it |
 | SSRF and client theft through an MCP server's OAuth metadata (#3249) | An `mcp` connection with automatic registration reads every address from the server: each is https and checked by the egress guard when dialed, redirects included, with one operator list as the exception; the resource metadata must name the endpoint and the authorization server's metadata its own issuer; a sign-in's `iss` is compared before its code is sent; a refusal carries hosts and statuses only; the client secret and the registration access token are encrypted at rest, redacted on every read, and the token is sent only to the origin that issued it; only an administrator registers | `internal/mcpregister/`, `internal/admin/connregister/`, `internal/egressguard/registration.go`; `test/acceptance/issue_3249_test.go` searches each sink for both secrets |
+| A stored password or key sent to an address its owner did not choose | A test or a save with another scheme, host, port or CA, or with checking of certificates turned off, needs the secret entered again and names the fields; a sign-in belongs to the address it was made for and ends when that changes; a Trino connection takes the default connection's password only at its address; an MCP connection that sends a credential follows a redirect only to the same scheme, host and port. A stored secret the settings name is sent on, and the answer and the audit log say that its address is new | `internal/admin/connsave`, `pkg/admin/connection_handler.go` |
 | Outbound OAuth token-exchange abuse | Redirects refused, response body capped, hard timeout | `pkg/connoauth/exchange.go` |
 | Token/credential theft from the database | Tokens SHA-256-hashed, client secrets bcrypt-hashed, connection secrets AES-256-GCM encrypted | `pkg/oauth/postgres/store.go`, `pkg/oauth/dcr.go`, `pkg/platform/fieldcrypt/fieldcrypt.go` |
 | Personal data sent to an API retained in the platform's records (#3183) | `keep_call_arguments: false` on the connection: one decision, made once for each call outside every layer that records it, keeps the operation and no value sent; a connection whose setting cannot be read keeps none | `internal/callargs`; `test/acceptance/issue_3183_test.go` searches every store for what was sent |

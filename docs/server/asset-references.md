@@ -111,37 +111,37 @@ A reference that survives a save keeps its token, so a URL already rendered into
 
 An asset's thumbnail is drawn by the platform, in the headless renderer beside it (#1787). The page it is drawn from runs the artifact in a frame under the same policy the viewer's frame does, from the same definition, and the platform answers the frame's requests for the reference route itself, from the same routes a reader's browser reaches, so a reference resolves while the tile is drawn exactly as it resolves for a reader. A referencing artifact drawn with its references blocked would render the branch it draws when a file is missing, and that picture — a valid image of an error — is what would be stored and shown on every card.
 
-The frame reports what it could not load, so a document in which a referenced file was refused or answered an error is recorded as not drawable, with that reason, rather than stored. A font is the exception (#2062): a page whose referenced font did not load is drawn completely in its fallback face, so its picture is of the page and not of an error branch, and it is stored. A referenced file the platform itself failed to serve, an error or no answer in time while storage was slow, is neither: the attempt ends unfinished and the document is tried again after `thumbnails.retry_backoff`, font or not, because the file is there and the next read finds it (#2218). Migration 000182 cleared the failures recorded before that, so those documents are drawn again with no action by their owners. The **Thumbnail** panel in the metadata sidebar shows the reason, and **Try again** asks for another attempt without waiting for the asset's version to move.
+The frame reports what it could not load, so a document in which a referenced file was refused or answered an error is recorded as not drawable, with that reason, rather than stored. A font is the exception (#2062): a page whose referenced font did not load is drawn completely in its fallback face, so its picture is of the page and not of an error branch, and it is stored. A referenced file the platform itself failed to serve, an error or no answer in time while storage was slow, is neither: the attempt ends unfinished and the document is tried again after `thumbnails.retry_backoff`, font or not, because the file is there and the next read finds it (#2218). Migration 000182 cleared the failures recorded before that, so those documents are drawn again with no action by their owners. The asset's page shows the reason, and asks for another attempt without waiting for the asset's version to move.
 
 The reference route is rate-limited per client (see [`portal.rate_limit`](configuration.md#portal-configuration)), and the renderer's requests are the platform's own: they are answered in-process and not counted. Counted, every file of every document the renderer draws would come out of one client's budget, and a document drawn after that budget ran out would be recorded as not drawable although every file it names exists.
 
 ## Managing references from the portal
 
-An asset's viewer sidebar carries a **References** panel listing what the asset depends on. A resource row names the file, its scope and its content type; an asset row is marked as one and names the asset, its content type and its owner. Every row shows a picture: an image as itself, and anything else as the tile the platform drew for it — a referenced PDF shows its first page. Both load through the reference's own URL rather than through the target's own route, so they render for a reader who was only ever shown the asset: the tile is asked for by adding `?thumbnail=1` to that URL, which is the same token and so the same grant, reading a 400×300 picture of a file the token already serves in full. A target with no tile drawn — too large, still queued, or one the renderer refused — answers 404 and the row falls back to its content-type icon. Before this the row showed a picture only when the type began with `image/`, so a referenced PDF was blank even once it had a tile.
+The **Links** tab of an asset's page has a **Uses** card with the assets and resources its content depends on, each with whether the content shows it. A target the reader cannot open is named and not linked. The tile of a target is served under the reference's own URL with `?thumbnail=1`, which is the same token and so the same grant, reading a 400×300 picture of a file the token already serves in full; a target with no tile answers 404.
 
 ![The References panel on an asset](../images/screenshots/light/user-asset-refs-light.webp#only-light)![The References panel on an asset](../images/screenshots/dark/user-asset-refs-dark.webp#only-dark)
 
-Every row carries the reference string with a copy control. That is the point of the panel rather than a detail of it: adding a reference does not change the asset's content, and the markup has to name the reference for the target to load.
+The menu of a row copies the address the content writes to name the target. Adding a reference does not change the asset's content, and the markup has to name the reference for the target to load.
 
-An owner, an editor on a shared asset, and an administrator can add a reference through a picker with a tab for each kind — the resources they can reach, and the assets they can open — and remove one. The picker states what the reference gives away and names the asset's current audience before anything is added — a public link, people it is shared with, or neither yet. A reader with no edit authority sees the list and is offered neither control.
+An owner, an editor on a shared asset, and an administrator can add references with **Add…**, which searches the resources they can reach and the assets they can open, and remove one. When others can open the asset, by a public link or because it is shared, the window says that they will read the added file through it. A reader with no edit authority sees the list and is offered neither control.
 
 ![The reference picker, on its resources tab](../images/screenshots/light/user-asset-ref-picker-light.webp#only-light)![The reference picker, on its resources tab](../images/screenshots/dark/user-asset-ref-picker-dark.webp#only-dark)
 
 ![The reference picker, on its assets tab](../images/screenshots/light/user-asset-ref-picker-assets-light.webp#only-light)![The reference picker, on its assets tab](../images/screenshots/dark/user-asset-ref-picker-assets-dark.webp#only-dark)
 
-A row whose target has been deleted is flagged rather than dropped. It names the target id, which is what the owner needs in order to clean it up, and it is the only place they learn the report is now serving without it.
+A row whose target has been deleted is flagged rather than dropped. It names the target id, which is what the owner needs in order to clean it up, and it is where they learn the report is now serving without it.
 
 ### Removing one the content still names
 
-The panel reads the asset's stored content and reports which lines write each reference's URI. Removing a reference the content still names warns first, naming those lines, and proceeds on confirmation: the declaration and the markup are two things the author keeps in step, and being unable to withdraw a grant until a document had been edited would be worse than leaving one URI resolving to nothing.
+The page reads the asset's stored content and reports which lines write each reference's URI. Removing a reference the content still names warns first, naming the first of those lines, and proceeds on confirmation: the declaration and the markup are two things the author keeps in step, and being unable to withdraw a grant until a document had been edited would be worse than leaving one URI resolving to nothing.
 
 The check does not always run. A binary asset, one larger than 2 MB, or a storage fault leaves it with nothing to report, and the response says which it was. That distinction is the point rather than a detail: "the content does not name this file" makes a removal safe, "we could not look" does not, and the two produce an identical empty list. A removal is confirmed whenever the check did not run, and the confirmation says the content could not be checked rather than claiming the URI is absent from it.
 
-Each reference made through the panel is logged as `asset_reference.granted` and each removal as `asset_reference.revoked`, carrying the target's kind as well as its id, and matching the record a save writes when an agent declares one. An operator's log covers both doors or it covers half the grants and looks complete.
+Each reference made through the page is logged as `asset_reference.granted` and each removal as `asset_reference.revoked`, carrying the target's kind as well as its id, and matching the record a save writes when an agent declares one. An operator's log covers both doors or it covers half the grants and looks complete.
 
 ### The reverse view
 
-A resource's own detail page carries a **Used by** section beside the one listing the prompts that attach it, naming the assets whose content references it. An asset's viewer sidebar carries the same section, answering the same question about the asset itself: which reports read this one's content. An asset carrying a public link is flagged in both, because that is the reference that widens the target's audience furthest. Referencing assets the reader cannot open are counted but not named — someone deciding whether to delete something has to know the list is not the whole of what would break.
+A resource's page carries **Used by**: the assets, prompts, automations, sites, knowledge pages and projects that use the file, in one list. An asset's page has the same under **Links**: the assets, collections, prompts, automations, knowledge pages and projects that use the asset (`GET /api/v1/portal/resources/{id}/uses`, `GET /api/v1/portal/assets/{id}/uses`). What the reader cannot open is counted and not named — someone deciding whether to delete something has to know the list is not the whole of what would break.
 
 ![A resource's Used by section](../images/screenshots/light/admin-resource-used-by-assets-light.webp#only-light)![A resource's Used by section](../images/screenshots/dark/admin-resource-used-by-assets-dark.webp#only-dark)
 
@@ -149,9 +149,9 @@ A resource's own detail page carries a **Used by** section beside the one listin
 
 The asset's own section is refused to a reader who cannot open the asset: who reads an asset is part of the asset, not public knowledge about it.
 
-The answer is bounded at 50, and says so when the bound cut it. Narrowing the list to the assets a given reader may open costs a share lookup per asset, so an unbounded read of a file every asset in a deployment references would turn one page view into a query per asset. A cut answer reads as "at least *n*" rather than as a total, on the same principle the hidden count follows.
+The total counts everything that uses it, what the reader cannot open included. The `used-by` routes beside these name only the assets whose content references the item, flag one with a public link, and are bounded at 50.
 
-Deleting a resource that assets reference warns and names them first, on the same terms. The delete button stays disabled until that check answers, and says so if the check itself fails — a dialog that armed its destructive control while the answer was in flight would let a fast click skip the warning it exists for.
+Deleting a resource that something uses warns and names what uses it first, on the same terms. The file goes to Trash, and what uses it shows an empty space until it is restored. The owners of assets that use a deleted asset get one message, 15 minutes after the deletion.
 
 ## What the agent reads
 
@@ -169,7 +169,7 @@ That is what makes a referencing asset's data half refreshable by the platform r
 
 ## When things change
 
-**The target is deleted.** The reference row survives, the URL answers 404, and the asset still renders with that one thing missing. This is the rule [prompt attachments](../concepts/content-model.md) already follow: losing the evidence that a report is now incomplete is worse than a broken image. A soft-deleted asset is treated as absent, so a reference cannot resurrect deleted content into a page that outlives it.
+**The target is deleted.** The reference row survives, the URL answers 404, and the asset still renders with that one thing missing. This is the rule [prompt attachments](../concepts/content-model.md) already follow: losing the evidence that a report is now incomplete is worse than a broken image. An asset or a file in Trash is treated as absent, so a reference cannot resurrect deleted content into a page that outlives it.
 
 **The reference store is unreachable.** Content is served exactly as stored, with its references unresolved. The images go off the page; the page does not.
 

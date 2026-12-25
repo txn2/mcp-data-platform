@@ -94,7 +94,11 @@ auth:
 
 ### Symptom: Server hangs on startup
 
-**Likely cause:** Cannot connect to a required service (Trino, PostgreSQL).
+**Likely cause:** Cannot connect to a required service (Trino, PostgreSQL), or an
+upgrade is changing the database. The log then has `a database migration is
+running` every 10 seconds. Do not end the server; if something else does, the next
+start goes on. See
+[An upgrade that is interrupted](../server/deployment.md#an-upgrade-that-is-interrupted).
 
 **Debug steps:**
 

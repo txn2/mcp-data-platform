@@ -11,6 +11,10 @@ services:
   postgres:
     image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     container_name: acme-dev-postgres
+    # PostgreSQL as process 1 takes a health check left behind by its timeout
+    # for one of its own processes, and restarts the database when that ends
+    # with 2 (no answer), as pg_isready does on a busy machine.
+    init: true
     # A commit does not wait for the disk: on a CI runner that wait reached 4.5
     # seconds, past the webhook receiver's dev write_timeout (#2951). A crash
     # can lose the last commits, never corrupt the data.
@@ -54,6 +58,7 @@ services:
   postgres-target:
     image: pgvector/pgvector:0.8.1-pg17@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21
     container_name: acme-dev-postgres-target
+    init: true
     # pg_stat_statements is loaded so a database that installs it reports the
     # statements its application runs on the connection's Health card (#2528);
     # loading it installs it nowhere, and `orders` does not install it.
@@ -367,10 +372,10 @@ services:
     # upload hanging for thirty seconds and then failing, and it was reached by
     # simply running the dev stack for a while.
     #
-    # 50 volumes at a 128 MB limit bounds the stack at ~6 GB rather than the
-    # ~50 GB the default 1 GB limit would allow, and small volumes are the
-    # right shape here: dev objects are kilobytes, and a volume is only ever a
-    # container for them.
+    # 150 volumes at a 128 MB limit bounds the stack at ~19 GB rather than the
+    # ~150 GB the default 1 GB limit would allow. 50 was reached by repeated
+    # acceptance runs. Small volumes are the right shape here: dev objects are
+    # kilobytes, and a volume is only ever a container for them.
     #
     # -metricsPort serves every component's Prometheus metrics (volume
     # capacity, per-bucket size and object count, S3 requests) for the
@@ -381,7 +386,7 @@ services:
     # upload with 5 GB left. The stack is bounded above, so 1 GiB is enough.
     command: >
       server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -dir=/data
-      -volume.max=50 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
+      -volume.max=150 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
       -metricsPort=9327
     ports:
       # Loopback only, matching the other dev services (see postgres above).
@@ -395,7 +400,9 @@ services:
       - acme_seaweed_data:/data
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8333"]
+      # Any HTTP answer is ready: S3 refuses an anonymous GET / with 403,
+      # which wget reports as a failure.
+      test: ["CMD-SHELL", "wget -q -S --spider http://127.0.0.1:8333 2>&1 | grep -q HTTP/"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -429,7 +436,7 @@ services:
       -s3.cert.file=/etc/seaweedfs/tls/public.crt
       -s3.key.file=/etc/seaweedfs/tls/private.key
       -s3.config=/etc/seaweedfs/s3.json -dir=/data
-      -volume.max=50 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
+      -volume.max=150 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
     ports:
       # Loopback only, matching the other dev services.
       - "127.0.0.1:${DEV_S3_TLS_PORT:-9443}:8443"

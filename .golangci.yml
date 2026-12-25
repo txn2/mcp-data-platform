@@ -643,6 +643,37 @@ linters:
         linters:
           - revive
         text: "max-public-structs"
+      # An administrator's page is one answer (#3584): the page, its rows,
+      # their parts and the counts beside them. Each is a value a route hands
+      # to the portal, and the route's description names it.
+      - path: internal/admin/(catalogscanapi|conneditapi|graphqlapi|indexapi|platformfeedbackapi|settingchecks|settingfacts|settingsections|textsapi|webhooklistapi|webhooktryapi)/
+        linters:
+          - revive
+        text: "max-public-structs"
+      # The automation read models (#3584): a list, its rows, a run, its steps
+      # and what a schedule does next, each a value the portal reads.
+      - path: internal/automation/(autolist|codeversions|handlerfacts|runagain|runlist|schedlist)/
+        linters:
+          - revive
+        text: "max-public-structs"
+      # The portal's read models (#3584): a list with its rows, facts and
+      # counts, an item's page and its parts, and the change a person makes.
+      - path: internal/portal/(changesets|filelist|graph|insights|itembulk|knowsearch|memories|pages|whocan)/
+        linters:
+          - revive
+        text: "max-public-structs"
+      # A site's read models (#3584): its rows, facts, releases, visits and
+      # shares, each a value the site's pages read.
+      - path: internal/site/(sitefacts|sitelist|sitemounts|siteopeners|sitereleases|siteshare|siteshots|sitetraffic)/
+        linters:
+          - revive
+        text: "max-public-structs"
+      # The other packages that answer one page or one question (#3584): the
+      # answer, its rows and parts, and the seams the wiring fills.
+      - path: internal/(apibrowse|apicatalogs|bulkroute|endpoint/epsubmit|httpserver/catalogapi|httpserver/sitehttp/adminhttp|httpserver/sitehttp/domainhttp|pageframe|platform/activityview|platform/apinumbers|platform/callnumbers|platform/tablelist|prompts/promptedit|prompts/promptlist|undo)/
+        linters:
+          - revive
+        text: "max-public-structs"
       - path: pkg/audit/
         linters:
           - revive
