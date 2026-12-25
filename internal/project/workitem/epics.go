@@ -8,8 +8,10 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/worklock"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
 // EpicInput is a new epic. It is dated: open until it is closed.
@@ -38,6 +40,11 @@ type EpicChange struct {
 	Due    *string
 	// SubProject is the sub-project the epic led to, by id; empty clears it.
 	SubProject *string
+	// MoveOpenTo closes or archives the epic with its open work items moved to
+	// another epic of its project, by reference or id, as one change (#3321).
+	// Open is how many the person was shown: another number now changes nothing.
+	MoveOpenTo string
+	Open       int
 }
 
 func (c *EpicChange) textChange() bool { return c.Title != nil || c.Text != nil }
@@ -94,7 +101,7 @@ func (s *Service) newEpicValues(ctx context.Context, r *reader, actor project.Ac
 func (s *Service) addEpic(ctx context.Context, p workpage.Pages, v epicValues) error {
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		e := &p.List[0]
-		n, err := next(ctx, tx, e.Project, 1)
+		n, err := workpage.Numbers(ctx, tx, e.Project, 1)
 		if err != nil {
 			return nil, err
 		}
@@ -130,25 +137,41 @@ func (s *Service) UpdateEpic(ctx context.Context, actor project.Actor, ref, in s
 	apply(&v.status, c.Status)
 	apply(&v.owner, c.Owner)
 	apply(&v.due, c.Due)
+	to, err := s.moveOpenTo(ctx, r, cur, v.status, c)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.checkEpic(ctx, r, cur, &v, was); err != nil {
 		return nil, err
 	}
-	var sub *string
-	if c.SubProject != nil {
-		id, err := subProjectFor(r, cur, *c.SubProject)
-		if err != nil {
-			return nil, err
-		}
-		sub = &id
+	sub, err := subProjectOf(r, cur, c)
+	if err != nil {
+		return nil, err
 	}
 	title, text, err := s.changedText(ctx, cur.Title, cur.Text, c.Title, c.Text)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.saveEpic(ctx, cur, c, epicSave{title: title, text: text, by: r.actor.Email, v: v, was: was, sub: sub}); err != nil {
+	moved, err := s.saveEpic(ctx, cur, c, epicSave{title: title, text: text, by: r.actor.Email, v: v, was: was, sub: sub, to: to})
+	if err != nil {
 		return nil, err
 	}
-	return s.epic(ctx, r, cur.ID, true)
+	out, err := s.epic(ctx, r, cur.ID, true)
+	if err != nil {
+		return nil, err
+	}
+	out.Moved = moved
+	return out, nil
+}
+
+// subProjectOf is the sub-project a change gives an epic, nil for one that says
+// nothing of it.
+func subProjectOf(r *reader, cur *Epic, c EpicChange) (id *string, err error) {
+	if c.SubProject == nil {
+		return id, nil
+	}
+	sub, err := subProjectFor(r, cur, *c.SubProject)
+	return &sub, err
 }
 
 // epicSave is what a change writes to an epic.
@@ -156,6 +179,8 @@ type epicSave struct {
 	title, text, by string
 	v, was          epicValues
 	sub             *string
+	// to is the epic the open work moves to, "" to move none.
+	to string
 }
 
 // closable refuses closing an epic that holds an open work item, counted
@@ -175,31 +200,106 @@ func (e *epicSave) closable(ctx context.Context, tx *sql.Tx, cur *Epic) error {
 	return nil
 }
 
-// saveEpic writes a change to an epic and its history in one transaction,
-// raising its version; a change that changes nothing writes nothing.
-func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicSave) error {
-	events := e.v.events(projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectEpic, SubjectID: cur.ID}, e.was)
-	last, changed := lastOf(e.by, events, false, c.textChange() || e.sub != nil)
-	if !changed {
+// leavesOngoing refuses archiving the last active ongoing epic of a project,
+// read again under the project's lock, since another may be archived at the
+// same moment.
+func (e *epicSave) leavesOngoing(ctx context.Context, tx *sql.Tx, cur *Epic) error {
+	if !cur.Perpetual || e.v.status != EpicArchived || e.was.status == EpicArchived {
 		return nil
 	}
-	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+	other, err := worklock.OtherOngoing(ctx, tx, cur.Project, cur.ID)
+	if err == nil && !other {
+		return lastOngoing(cur)
+	}
+	return err
+}
+
+// lastOngoing is the refusal to archive a project's last active ongoing epic.
+func lastOngoing(cur *Epic) error {
+	return refused("a project keeps one active ongoing epic; " + cur.Title + " is the last")
+}
+
+// saveEpic writes a change to an epic and its history in one transaction,
+// raising its version; a change that changes nothing writes nothing. It answers
+// the work items it moved.
+func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicSave) (moved []string, err error) {
+	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectEpic, SubjectID: cur.ID}
+	events := e.v.events(base, e.was)
+	last, changed := workversion.Last(e.by, events, workversion.When(c.textChange(), workversion.Edited), workversion.When(e.sub != nil, workversion.LedTo))
+	if !changed {
+		return nil, nil
+	}
+	err = s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		if moved, err = e.moveOpen(ctx, tx, cur, c.Open); err != nil {
+			return nil, err
+		}
+		events = append(events, workversion.Moved(projectevent.Event{Project: cur.Project, Actor: e.by, From: cur.ID, To: e.to}, moved)...)
 		if err := bump(ctx, tx, cur.ID, c.BaseVersion, last); err != nil {
 			return nil, err
 		}
 		if err := e.closable(ctx, tx, cur); err != nil {
 			return nil, err
 		}
-		if c.textChange() {
-			if err := retext(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
-				return nil, err
-			}
+		if err := e.leavesOngoing(ctx, tx, cur); err != nil {
+			return nil, err
 		}
+		texts, err := e.writeText(ctx, tx, cur, c, base)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, texts...)
 		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was, false); err != nil {
 			return nil, err
 		}
 		return events, e.subTo(ctx, tx, cur.ID)
 	})
+	return moved, err
+}
+
+// writeText writes the epic's title and text, when the change has one, and
+// answers the entries of it in the history that begin as base.
+func (e *epicSave) writeText(ctx context.Context, tx *sql.Tx, cur *Epic, c EpicChange, base projectevent.Event) ([]projectevent.Event, error) {
+	if !c.textChange() {
+		return nil, nil
+	}
+	n, err := retext(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, given(c.Title, e.title), given(c.Text, e.text))
+	if err != nil {
+		return nil, err
+	}
+	return workversion.Text(base, n, e.title != cur.Title, e.text != cur.Text), nil
+}
+
+// moveOpenTo is the epic a closing epic's open work moves to, "" when the
+// change moves none.
+func (s *Service) moveOpenTo(ctx context.Context, r *reader, cur *Epic, status string, c EpicChange) (string, error) {
+	if strings.TrimSpace(c.MoveOpenTo) == "" {
+		return "", nil
+	}
+	if status != EpicClosed && status != EpicArchived || status == cur.Status {
+		return "", refused("open work items move with an epic that is being closed or archived")
+	}
+	to, err := s.moveTo(ctx, r, &Item{Project: cur.Project}, &c.MoveOpenTo)
+	if err == nil && to == cur.ID {
+		return "", refused("name another epic than the one that is closed")
+	}
+	cur.Counts.Open = 0
+	return to, err
+}
+
+// moveOpen moves the open work of an epic that closes to the epic chosen, both
+// locked. shown is how many the person saw.
+func (e *epicSave) moveOpen(ctx context.Context, tx *sql.Tx, cur *Epic, shown int) ([]string, error) {
+	if e.to == "" {
+		return nil, nil
+	}
+	ids, err := workversion.MoveOpen(ctx, tx, cur.ID, e.to, e.by)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) != shown {
+		return nil, &ConflictError{Msg: fmt.Sprintf("%s holds %d open work items now, not %d. Nothing was changed.", cur.Title, len(ids), shown)}
+	}
+	return ids, takesWork(ctx, tx, e.to)
 }
 
 // subTo records the epic's sub-project, when the change names one.
@@ -265,7 +365,7 @@ func (s *Service) checkPerpetual(ctx context.Context, r *reader, cur *Epic, v *e
 				return nil
 			}
 		}
-		return refused("a project keeps one active ongoing epic; " + cur.Title + " is the last")
+		return lastOngoing(cur)
 	}
 	return refused("an ongoing epic is active or archived")
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 )
@@ -53,6 +54,7 @@ func scanProject(row interface{ Scan(...any) error }) (*project.Project, error) 
 	if p.PageOrder == nil {
 		p.PageOrder = []string{}
 	}
+	p.Version = project.VersionOf(&p)
 	return &p, nil
 }
 
@@ -76,12 +78,18 @@ func (s *Store) queryProjects(ctx context.Context, q string, args ...any) ([]pro
 // Insert records p with its first member, in one transaction.
 func (s *Store) Insert(ctx context.Context, p *project.Project, first project.Member) error {
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		if p.ParentID != "" {
+			if err := fits(ctx, tx, p.ID, p.ParentID); err != nil {
+				return nil, err
+			}
+		}
 		if err := tx.QueryRowContext(ctx, `
 			INSERT INTO projects (id, name, description, status, parent_id, brief_page_id, created_by)
 			VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7) RETURNING created_at, updated_at`,
 			p.ID, p.Name, p.Description, p.Status, p.ParentID, p.BriefPageID, p.CreatedBy).Scan(&p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("record project: %w", err)
 		}
+		p.Version = project.VersionOf(p)
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO project_members (project_id, email, persona, role, added_by) VALUES ($1, $2, $3, $4, $5)`,
 			p.ID, first.Email, first.Persona, first.Role, first.AddedBy); err != nil {
@@ -104,8 +112,16 @@ func (s *Store) Get(ctx context.Context, id string) (*project.Project, error) {
 }
 
 // Chain is id and its ancestors, nearest first.
-func (s *Store) Chain(ctx context.Context, id string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Store) Chain(ctx context.Context, id string) ([]string, error) { return chain(ctx, s.db, id) }
+
+// querier is the database, or a transaction of it.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func chain(ctx context.Context, on querier, id string) ([]string, error) {
+	rows, err := on.QueryContext(ctx, `
 		WITH RECURSIVE up(id, parent_id, depth) AS (
 			SELECT id, parent_id, 0 FROM projects WHERE id = $1
 			UNION ALL
@@ -127,9 +143,11 @@ func (s *Store) Chain(ctx context.Context, id string) ([]string, error) {
 }
 
 // Height is how many levels id and its descendants span: 1 for a leaf.
-func (s *Store) Height(ctx context.Context, id string) (int, error) {
+func (s *Store) Height(ctx context.Context, id string) (int, error) { return height(ctx, s.db, id) }
+
+func height(ctx context.Context, on querier, id string) (int, error) {
 	var h int
-	err := s.db.QueryRowContext(ctx, `
+	err := on.QueryRowContext(ctx, `
 		WITH RECURSIVE down(id, depth) AS (
 			SELECT id, 1 FROM projects WHERE id = $1
 			UNION ALL
@@ -159,24 +177,92 @@ func (s *Store) All(ctx context.Context) ([]project.Project, error) {
 	return s.queryProjects(ctx, `SELECT `+projectColumns+` FROM projects ORDER BY lower(name), id`)
 }
 
-// Update writes p's name, description, status and parent for by, and records
-// each one that changed.
-func (s *Store) Update(ctx context.Context, p *project.Project, by string) error {
-	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
-		was, err := scanProject(tx.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE id = $1 FOR UPDATE`, p.ID))
+// lockTree makes the changes of which project stands under which wait for each
+// other. It is taken before any row (see workversion's order of locks).
+func lockTree(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('project_tree', 0))`); err != nil {
+		return fmt.Errorf("hold the project tree: %w", err)
+	}
+	return nil
+}
+
+// fits refuses a place for the project id under parent as the tree stands under
+// its lock.
+func fits(ctx context.Context, tx *sql.Tx, id, parent string) error {
+	if err := lockTree(ctx, tx); err != nil {
+		return err
+	}
+	above, err := chain(ctx, tx, parent)
+	if err != nil {
+		return err
+	}
+	levels, err := height(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	var name string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM projects WHERE id = $1`, parent).Scan(&name); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return project.ErrNotFound
+		}
+		return fmt.Errorf("read project: %w", err)
+	}
+	return project.Fits(id, max(levels, 1), name, above)
+}
+
+// Update writes the fields in names for by onto the project as it is held, so a
+// field somebody else changed meanwhile keeps their value, and records each one
+// that changed.
+func (s *Store) Update(ctx context.Context, id string, in project.Patch, by string) (*project.Project, error) {
+	var p project.Project
+	err := s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		if in.Parent != nil && *in.Parent != "" {
+			if err := fits(ctx, tx, id, *in.Parent); err != nil {
+				return nil, err
+			}
+		}
+		was, err := scanProject(tx.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE id = $1 FOR UPDATE`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, project.ErrNotFound
 		}
 		if err != nil {
 			return nil, fmt.Errorf("read project: %w", err)
 		}
+		if err := unchanged(ctx, tx, was); err != nil {
+			return nil, err
+		}
+		p = in.On(*was)
 		if err := tx.QueryRowContext(ctx, `
 			UPDATE projects SET name = $2, description = $3, status = $4, parent_id = NULLIF($5, ''), updated_at = NOW()
 			 WHERE id = $1 RETURNING updated_at`, p.ID, p.Name, p.Description, p.Status, p.ParentID).Scan(&p.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("update project: %w", err)
 		}
-		return updated(was, p, by), nil
+		p.Version = project.VersionOf(&p)
+		return updated(was, &p, by), nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// unchanged refuses a change that began from another version of the project than
+// the one held, naming who changed it last (#3328).
+func unchanged(ctx context.Context, tx *sql.Tx, was *project.Project) error {
+	base, ok := basedon.Version(ctx)
+	if !ok {
+		return nil
+	}
+	var by string
+	var at time.Time
+	if base != was.Version {
+		err := tx.QueryRowContext(ctx, `SELECT actor, created_at FROM project_events WHERE project_id = $1 AND action = ANY($2) ORDER BY created_at DESC, id DESC LIMIT 1`, was.ID,
+			pq.Array([]string{projectevent.Renamed, projectevent.Described, projectevent.Archived, projectevent.Reopened, projectevent.Moved})).Scan(&by, &at)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read who changed the project: %w", err)
+		}
+	}
+	return basedon.Check(ctx, was.Version, by, at)
 }
 
 // updated is one event for each field of was that is changed.
@@ -230,16 +316,23 @@ func (s *Store) SetBrief(ctx context.Context, id, pageID string) error {
 
 // Delete removes a project, its team, values, links and relations, and marks
 // its knowledge pages deleted, in one transaction. A project with children is
-// refused by the parent key.
-func (s *Store) Delete(ctx context.Context, id string) error {
+// refused by the parent key. Its name and who deleted it are kept for the people
+// who could open it (#3316).
+func (s *Store) Delete(ctx context.Context, id, by string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // committed below
+	if err := lockWhole(ctx, tx, id); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE portal_knowledge_pages SET deleted_at = NOW() WHERE project_id = $1 AND deleted_at IS NULL`, id); err != nil {
 		return fmt.Errorf("delete project pages: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, keepName, id, by); err != nil {
+		return fmt.Errorf("keep the project's name: %w", err)
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id = $1`, id)
 	if err != nil {
@@ -249,6 +342,63 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		return project.ErrNotFound
 	}
 	return tx.Commit() //nolint:wrapcheck // the commit's own error
+}
+
+// lockWhole locks a project that is about to be deleted with everything a change
+// of its work locks, in workversion's order: a delete and a change of an item
+// wait for each other.
+func lockWhole(ctx context.Context, tx *sql.Tx, id string) error {
+	if err := lockTree(ctx, tx); err != nil {
+		return err
+	}
+	for _, q := range []string{
+		`SELECT 1 FROM project_work WHERE project_id = $1 OR sub_project_id = $1 ORDER BY kind, page_id FOR UPDATE`,
+		`SELECT 1 FROM projects WHERE id = $1 FOR UPDATE`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return fmt.Errorf("hold the project: %w", err)
+		}
+	}
+	return nil
+}
+
+// keepName records project $1, deleted by $2, with everyone its team and the
+// teams above it named.
+const keepName = `
+	WITH RECURSIVE up(id, parent_id, depth) AS (
+		SELECT id, parent_id, 0 FROM projects WHERE id = $1
+		UNION ALL
+		SELECT p.id, p.parent_id, up.depth + 1 FROM projects p JOIN up ON p.id = up.parent_id WHERE up.depth < 16)
+	INSERT INTO deleted_projects (id, name, people, personas, deleted_by)
+	SELECT p.id, p.name,
+	       ARRAY(SELECT DISTINCT lower(m.email) FROM project_members m WHERE m.email <> '' AND m.project_id IN (SELECT id FROM up)),
+	       ARRAY(SELECT DISTINCT m.persona FROM project_members m WHERE m.persona <> '' AND m.project_id IN (SELECT id FROM up)), $2
+	  FROM projects p WHERE p.id = $1
+	    ON CONFLICT (id) DO NOTHING`
+
+// Gone is a deleted project, for someone who could open it (#3316).
+type Gone struct {
+	Name string    `json:"name" example:"Harbor Street"`
+	By   string    `json:"deleted_by" example:"priya@example.com"`
+	At   time.Time `json:"deleted_at"`
+}
+
+// Deleted is the deleted project with this id that actor's address or a persona
+// they hold could open, and project.ErrNotFound for anyone else and for one that
+// never was.
+func (s *Store) Deleted(ctx context.Context, actor project.Actor, id string) (*Gone, error) {
+	var g Gone
+	err := s.db.QueryRowContext(ctx, `
+		SELECT name, deleted_by, deleted_at FROM deleted_projects
+		 WHERE id = $1 AND ($4 OR lower($2) = ANY(people) OR (personas && $3 AND NOT $5))`,
+		id, actor.Email, pq.Array(actor.Personas), actor.Admin, actor.External).Scan(&g.Name, &g.By, &g.At)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, project.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read a deleted project: %w", err)
+	}
+	return &g, nil
 }
 
 // HasChildren reports whether id has a child project.
@@ -285,35 +435,90 @@ func (s *Store) Members(ctx context.Context, ids []string) (map[string][]project
 	return out, rows.Err() //nolint:wrapcheck // the read's own error
 }
 
-// SetMember adds m or changes their role.
-func (s *Store) SetMember(ctx context.Context, m project.Member) (time.Time, error) {
-	m.Email = strings.ToLower(m.Email)
-	var added time.Time
-	err := s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
-		// The role held is read and changed in one statement's snapshot: prior
-		// is the row before the upsert, none for a new member.
-		var prior sql.NullString
-		if err := tx.QueryRowContext(ctx, `
-			WITH prior AS (SELECT role FROM project_members WHERE project_id = $1 AND email = $2 AND persona = $3)
-			INSERT INTO project_members (project_id, email, persona, role, added_by) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (project_id, email, persona) DO UPDATE SET role = EXCLUDED.role
-			RETURNING added_at, (SELECT role FROM prior)`,
-			m.ProjectID, m.Email, m.Persona, m.Role, m.AddedBy).Scan(&added, &prior); err != nil {
-			return nil, fmt.Errorf("record member: %w", err)
+// SetMembers adds lines to a team or changes their roles, in one transaction.
+func (s *Store) SetMembers(ctx context.Context, ms []project.Member) ([]time.Time, error) {
+	added := make([]time.Time, len(ms))
+	err := s.onTeamOf(ctx, ms[0].ProjectID, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		events := []projectevent.Event{}
+		for i, m := range ms {
+			at, e, err := setMember(ctx, tx, m)
+			if err != nil {
+				return nil, err
+			}
+			added[i] = at
+			if e != nil {
+				events = append(events, *e)
+			}
 		}
-		e := onTeam(m.ProjectID, m.Email, m.Persona)
-		e.Actor, e.From, e.To = m.AddedBy, prior.String, m.Role
-		switch {
-		case !prior.Valid:
-			e.Action = projectevent.MemberAdded
-		case prior.String != m.Role:
-			e.Action = projectevent.RoleChanged
-		default:
-			return nil, nil
-		}
-		return []projectevent.Event{e}, nil
+		return events, nil
 	})
 	return added, err
+}
+
+// onTeamOf runs one change of a project's own team, and refuses it when it leaves
+// a project that named a Lead without one. The project's row makes two changes
+// of one team wait for each other.
+func (s *Store) onTeamOf(ctx context.Context, id string, do func(tx *sql.Tx) ([]projectevent.Event, error)) error {
+	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		var name string
+		err := tx.QueryRowContext(ctx, `SELECT name FROM projects WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, project.ErrNotFound
+		}
+		if err != nil {
+			return nil, fmt.Errorf("hold the team: %w", err)
+		}
+		was, err := aLead(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		events, err := do(tx)
+		if err != nil || was == "" {
+			return events, err
+		}
+		is, err := aLead(ctx, tx, id)
+		if err == nil && is == "" {
+			return nil, project.LastLead(was, name)
+		}
+		return events, err
+	})
+}
+
+// aLead is the address of a Lead the project's own team names, "" for none.
+func aLead(ctx context.Context, tx *sql.Tx, id string) (email string, err error) {
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(email), '') FROM project_members WHERE project_id = $1 AND role = 'lead' AND email <> ''`, id).
+		Scan(&email); err != nil {
+		return "", fmt.Errorf("read the Leads: %w", err)
+	}
+	return email, nil
+}
+
+// setMember writes one line and is its event, nil when nothing changed.
+func setMember(ctx context.Context, tx *sql.Tx, m project.Member) (time.Time, *projectevent.Event, error) {
+	m.Email = strings.ToLower(m.Email)
+	var added time.Time
+	// The role held is read and changed in one statement's snapshot: prior
+	// is the row before the upsert, none for a new member.
+	var prior sql.NullString
+	if err := tx.QueryRowContext(ctx, `
+		WITH prior AS (SELECT role FROM project_members WHERE project_id = $1 AND email = $2 AND persona = $3)
+		INSERT INTO project_members (project_id, email, persona, role, added_by) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (project_id, email, persona) DO UPDATE SET role = EXCLUDED.role
+		RETURNING added_at, (SELECT role FROM prior)`,
+		m.ProjectID, m.Email, m.Persona, m.Role, m.AddedBy).Scan(&added, &prior); err != nil {
+		return added, nil, fmt.Errorf("record member: %w", err)
+	}
+	e := onTeam(m.ProjectID, m.Email, m.Persona)
+	e.Actor, e.From, e.To = m.AddedBy, prior.String, m.Role
+	switch {
+	case !prior.Valid:
+		e.Action = projectevent.MemberAdded
+	case prior.String != m.Role:
+		e.Action = projectevent.RoleChanged
+	default:
+		return added, nil, nil
+	}
+	return added, &e, nil
 }
 
 // onTeam is an event about a person or a persona on a project's team.
@@ -327,7 +532,7 @@ func onTeam(projectID, email, persona string) projectevent.Event {
 // RemoveMember removes a person or persona from a project's own team for by.
 func (s *Store) RemoveMember(ctx context.Context, projectID, email, persona, by string) (bool, error) {
 	removed := false
-	err := s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+	err := s.onTeamOf(ctx, projectID, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		e := onTeam(projectID, email, persona)
 		e.Action, e.Actor = projectevent.MemberGone, by
 		err := tx.QueryRowContext(ctx, `
@@ -438,7 +643,7 @@ func (s *Store) onLink(ctx context.Context, l project.Link, action, by string, d
 // Relations is every relation naming id.
 func (s *Store) Relations(ctx context.Context, id string) ([]project.Relation, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT project_a, project_b, label, created_by FROM project_relations WHERE project_a = $1 OR project_b = $1`, id)
+		SELECT project_a, project_b, label, label_other, created_by FROM project_relations WHERE project_a = $1 OR project_b = $1`, id)
 	if err != nil {
 		return nil, fmt.Errorf("read related projects: %w", err)
 	}
@@ -446,7 +651,7 @@ func (s *Store) Relations(ctx context.Context, id string) ([]project.Relation, e
 	out := []project.Relation{}
 	for rows.Next() {
 		var r project.Relation
-		if err := rows.Scan(&r.A, &r.B, &r.Label, &r.CreatedBy); err != nil {
+		if err := rows.Scan(&r.A, &r.B, &r.Label, &r.LabelOther, &r.CreatedBy); err != nil {
 			return nil, fmt.Errorf("read related project: %w", err)
 		}
 		out = append(out, r)
@@ -457,13 +662,16 @@ func (s *Store) Relations(ctx context.Context, id string) ([]project.Relation, e
 // Relate records a relation, or changes its label.
 func (s *Store) Relate(ctx context.Context, r project.Relation) error {
 	a, b := ordered(r.A, r.B)
+	if a != r.A && r.LabelOther != "" {
+		r.Label, r.LabelOther = r.LabelOther, r.Label
+	}
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		// xmax is 0 on a row this statement inserted.
 		var added bool
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO project_relations (project_a, project_b, label, created_by) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (project_a, project_b) DO UPDATE SET label = EXCLUDED.label RETURNING xmax = 0`,
-			a, b, r.Label, r.CreatedBy).Scan(&added); err != nil {
+			INSERT INTO project_relations (project_a, project_b, label, label_other, created_by) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (project_a, project_b) DO UPDATE SET label = EXCLUDED.label, label_other = EXCLUDED.label_other RETURNING xmax = 0`,
+			a, b, r.Label, r.LabelOther, r.CreatedBy).Scan(&added); err != nil {
 			return nil, fmt.Errorf("record related project: %w", err)
 		}
 		if !added {

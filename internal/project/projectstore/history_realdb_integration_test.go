@@ -30,17 +30,17 @@ func TestHistoryRealDB(t *testing.T) {
 	}
 	assert.Equal(t, []string{"created priya@example.com"}, history(t, db, "prj_a"))
 
-	p, err := s.Get(ctx, "prj_a")
+	change := project.Patch{Name: new("Acme website"), Description: new("New site"), Status: new(project.StatusArchived), Parent: new("prj_b")}
+	_, err := s.Update(agent, "prj_a", change, "dana@example.com")
 	require.NoError(t, err)
-	p.Name, p.Description, p.Status, p.ParentID = "Acme website", "New site", project.StatusArchived, "prj_b"
-	require.NoError(t, s.Update(agent, p, "dana@example.com"))
-	require.NoError(t, s.Update(ctx, p, lead), "the same again")
-	p.Status = project.StatusActive
-	require.NoError(t, s.Update(ctx, p, lead))
+	_, err = s.Update(ctx, "prj_a", change, lead)
+	require.NoError(t, err, "the same again")
+	_, err = s.Update(ctx, "prj_a", project.Patch{Status: new(project.StatusActive)}, lead)
+	require.NoError(t, err)
 	sam := project.Member{ProjectID: "prj_a", Email: "Sam@example.com", Role: project.RoleMember, AddedBy: lead}
 	for _, role := range []string{project.RoleMember, project.RoleMember, project.RoleViewer} {
 		sam.Role = role
-		_, err = s.SetMember(ctx, sam)
+		_, err = s.SetMembers(ctx, []project.Member{sam})
 		require.NoError(t, err)
 	}
 	for _, want := range []bool{true, false} {
@@ -79,7 +79,8 @@ func TestHistoryRealDB(t *testing.T) {
 	}, history(t, db, "prj_a"))
 	assert.Equal(t, []string{"created priya@example.com", "related priya@example.com project/prj_a", "unrelated priya@example.com project/prj_a"},
 		history(t, db, "prj_b"))
-	require.ErrorIs(t, s.Update(ctx, &project.Project{ID: "prj_none"}, lead), project.ErrNotFound)
+	_, err = s.Update(ctx, "prj_none", project.Patch{}, lead)
+	require.ErrorIs(t, err, project.ErrNotFound)
 }
 
 // TestHistoryFollowsRenamesRealDB: an event names an application by its name,

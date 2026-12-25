@@ -38,7 +38,7 @@ func (s *Service) ancestors(ctx context.Context, actor Actor, a *access) []Crumb
 	out := []Crumb{}
 	for i := len(a.chain) - 1; i >= 1; i-- {
 		id := a.chain[i]
-		if other, err := s.open(ctx, actor, id); err == nil {
+		if other, err := s.seen(ctx, actor, id); err == nil {
 			out = append(out, Crumb{ID: id, Name: other.project.Name, Open: true})
 			continue
 		}
@@ -84,7 +84,7 @@ func (s *Service) subProjects(ctx context.Context, actor Actor, children []Proje
 }
 
 func (s *Service) subProject(ctx context.Context, actor Actor, id string) (*SubProject, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func (s *Service) ItemsWithin(ctx context.Context, actor Actor, id, kind, search
 // Within is project id and, with sub, every project below it that the reader
 // opens, nearest first. A project the reader cannot open is ErrNotFound.
 func (s *Service) Within(ctx context.Context, actor Actor, id string, sub bool) ([]Ref, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ type Reading struct {
 
 // Reading reads id for actor, ErrNotFound when they do not open it (#3159).
 func (s *Service) Reading(ctx context.Context, actor Actor, id string, sub bool) (*Reading, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +258,7 @@ func (s *Service) LinkedIDs(ctx context.Context, actor Actor, id, kind string, s
 	if !slices.Contains(Kinds, kind) {
 		return nil, refused("unknown project item kind " + kind)
 	}
-	if _, err := s.open(ctx, actor, id); err != nil {
+	if _, err := s.seen(ctx, actor, id); err != nil {
 		return nil, err
 	}
 	if err := adminNamed(actor, kind); err != nil {
@@ -271,7 +271,7 @@ func (s *Service) LinkedIDs(ctx context.Context, actor Actor, id, kind string, s
 			return nil, err
 		}
 		projects = slices.DeleteFunc(descendants(id, all), func(pid string) bool {
-			_, err := s.open(ctx, actor, pid)
+			_, err := s.seen(ctx, actor, pid)
 			return pid != id && err != nil
 		})
 	}

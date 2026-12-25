@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,6 +73,68 @@ func TestLinkMany(t *testing.T) {
 	assert.Empty(t, links)
 }
 
+// TestWhoTakesWhatOut (#3323, #3326): a page kept elsewhere is a Lead's to take
+// out and a webhook source an administrator's, one at a time and many at once.
+// Whoever added a page takes it back while an undo lasts.
+func TestWhoTakesWhatOut(t *testing.T) {
+	ctx := context.Background()
+	sam, vera, admin := Actor{Email: "sam@example.com"}, Actor{Email: "vera@example.com"}, Actor{Email: "admin@example.com", Admin: true}
+	setup := func(t *testing.T, links ...Link) (*Service, *memRepo, string) {
+		t.Helper()
+		svc, repo, _ := fixture()
+		p, err := svc.Create(ctx, priya, CreateInput{Name: "Harbor Street"})
+		require.NoError(t, err)
+		_, err = svc.SetMembers(ctx, priya, p.ID, []MemberInput{{Email: sam.Email, Role: RoleMember}, {Email: vera.Email, Role: RoleViewer}}, nil)
+		require.NoError(t, err)
+		for _, l := range links {
+			l.ProjectID = p.ID
+			repo.links = append(repo.links, l)
+		}
+		return svc, repo, p.ID
+	}
+	page := func(by string, ago time.Duration) Link {
+		return Link{Kind: KindKnowledgePage, ItemID: "kp_1", LinkedBy: by, LinkedAt: time.Now().Add(-ago)}
+	}
+	hook, asset := Link{Kind: KindWebhookSource, ItemID: "orders", LinkedBy: admin.Email}, Link{Kind: KindAsset, ItemID: "logo", LinkedBy: priya.Email}
+	const lead, administrator = "only a Lead takes a page from Knowledge out", "only an administrator takes a webhook source out"
+	for name, c := range map[string]struct {
+		who  Actor
+		link Link
+		why  string
+	}{
+		"a Lead takes a page out":                  {priya, page("zoe@example.com", time.Hour), ""},
+		"an administrator takes a page out":        {admin, page("zoe@example.com", time.Hour), ""},
+		"a Member does not":                        {sam, page("zoe@example.com", time.Minute), lead},
+		"a Member takes back what they just added": {sam, page("Sam@example.com", time.Minute), ""},
+		"but not later":                            {sam, page(sam.Email, 11*time.Minute), lead},
+		"a Viewer never":                           {vera, page(vera.Email, time.Minute), "unlinking an item"},
+		"a Lead leaves a webhook source":           {priya, hook, administrator},
+		"an administrator takes a source out":      {admin, hook, ""},
+		"a Member takes anything else out":         {sam, asset, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, repo, id := setup(t, c.link)
+			err := svc.Unlink(ctx, c.who, id, c.link.Kind, c.link.ItemID)
+			if c.why == "" {
+				require.NoError(t, err)
+				assert.Empty(t, repo.links)
+				return
+			}
+			require.ErrorIs(t, err, ErrNotAllowed)
+			assert.ErrorContains(t, err, c.why)
+			assert.Len(t, repo.links, 1, "it stays")
+		})
+	}
+
+	svc, repo, id := setup(t, page("zoe@example.com", time.Hour), asset)
+	got, err := svc.LinkMany(ctx, sam, id, []LinkItem{{KindKnowledgePage, "kp_1"}, {KindAsset, "logo"}}, true)
+	require.NoError(t, err)
+	assert.Equal(t, []LinkItem{{KindAsset, "logo"}}, got.Applied)
+	require.Len(t, got.Skipped, 1)
+	assert.Contains(t, got.Skipped[0].Reason, lead)
+	assert.Len(t, repo.links, 1)
+}
+
 func TestLinkMany_Refusals(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := fixture()
@@ -90,5 +153,5 @@ func TestLinkMany_Refusals(t *testing.T) {
 func TestReasonOf(t *testing.T) {
 	assert.Equal(t, "x", reasonOf(refused("x")))
 	assert.Contains(t, reasonOf(notAllowed("only an administrator")), "only an administrator")
-	assert.Equal(t, "could not be saved: boom", reasonOf(errors.New("boom")))
+	assert.Equal(t, "it could not be saved; try again", reasonOf(errors.New("boom")))
 }

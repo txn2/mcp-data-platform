@@ -189,7 +189,7 @@ func TestWorkRouteAnswers(t *testing.T) {
 	mock.ExpectQuery("SELECT COALESCE\\(MAX\\(rank\\)").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(5.0))
 	mock.ExpectBegin()
 	mock.ExpectQuery("UPDATE project_work SET version").WillReturnRows(sqlmock.NewRows([]string{"v"}))
-	mock.ExpectQuery("SELECT changed_by").WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "archived"}).AddRow("sam@example.com", "work_state", "blocked", false))
+	mock.ExpectQuery(`SELECT w\.changed_by`).WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}).AddRow("sam@example.com", "work_state", "blocked", time.Now(), false))
 	mock.ExpectRollback()
 	code, out = h.do("member@example.com", http.MethodPatch, "/api/v1/portal/projects/prj_1/work/WEB-4", WorkPatch{State: &backlog, BaseVersion: 1})
 	assert.Equal(t, http.StatusConflict, code, "a change made against an older version is refused")

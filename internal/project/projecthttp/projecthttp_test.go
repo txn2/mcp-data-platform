@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttest"
 )
 
 // byRole is the project rule attributes follow.
@@ -29,10 +30,7 @@ func (r byRole) Every(ctx context.Context, _ string) ([]string, error) { return 
 // server mounts the routes for whoever the X-Who header names.
 func server(t *testing.T) *httptest.Server {
 	t.Helper()
-	repo := newMem()
-	svc := &project.Service{Repo: repo, Pages: &memPages{}, Items: memItems{open: map[string][]string{
-		"priya@example.com": {"site/acme-web"},
-	}}}
+	svc, _ := projecttest.Service(map[string][]string{"priya@example.com": {"site/acme-web"}})
 	svc.Attributes, _ = attributetest.Service(t, byRole{svc})
 	api := &API{
 		Service: svc,
@@ -184,6 +182,27 @@ func TestEveryRouteRefusesNobodyAndAMalformedBody(t *testing.T) {
 		_ = res.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode, "%s %s with a malformed body", rt.method, rt.path)
 	}
+}
+
+// TestSeveralItemsAreLinkedAndTakenOut (#3317): each is checked on its own, one
+// refused does not keep the others out, and the same call takes them out again.
+func TestSeveralItemsAreLinkedAndTakenOut(t *testing.T) {
+	h := harness{t: t, srv: server(t)}
+	const priya = "priya@example.com"
+	_, made := h.do(priya, http.MethodPost, base, CreateRequest{Name: "Acme"})
+	id, _ := made["id"].(string)
+	items := []project.LinkItem{{Kind: "site", Item: "acme-web"}, {Kind: "site", Item: "not-mine"}}
+	for _, unlink := range []bool{false, true} {
+		code, out := h.do(priya, http.MethodPost, base+"/"+id+"/links", LinkRequest{Items: items, Unlink: unlink})
+		require.Equal(t, http.StatusOK, code, out)
+		assert.Len(t, out["applied"], 1)
+		assert.Len(t, out["skipped"], 1)
+		_, held := h.do(priya, http.MethodGet, base+"/"+id+"/items?kind=site", nil)
+		sites, _ := held["items"].(map[string]any)["site"].([]any)
+		assert.Len(t, sites, map[bool]int{false: 1, true: 0}[unlink])
+	}
+	code, _ := h.do("other@example.com", http.MethodPost, base+"/"+id+"/links", LinkRequest{Items: items})
+	assert.Equal(t, http.StatusNotFound, code)
 }
 
 // TestSubProjectItemsAndConnections holds #2987 and #2988's routes: items

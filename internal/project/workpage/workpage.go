@@ -7,11 +7,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/project"
 )
 
 // ErrNoPage is a page that is not there to save text to.
@@ -94,22 +96,82 @@ func version(ctx context.Context, tx *sql.Tx, w Edit, n int, t pageText) error {
 // Retext saves a page's new title, text or both as its next page version;
 // nil keeps what the row holds, so a change naming only the title never puts
 // back text read before another change saved it. The caller guards it with the
-// item's own version.
-func Retext(ctx context.Context, tx *sql.Tx, w Edit, newTitle, newBody *string) error {
-	var (
-		n           int
-		title, body string
-	)
-	err := tx.QueryRowContext(ctx, `
+// item's own version. It answers the page version it wrote.
+func Retext(ctx context.Context, tx *sql.Tx, w Edit, newTitle, newBody *string) (n int, err error) {
+	var title, body string
+	err = tx.QueryRowContext(ctx, `
 		UPDATE portal_knowledge_pages SET title = COALESCE($2, title), body = COALESCE($3, body),
 		       current_version = current_version + 1, updated_by = $4, updated_at = NOW()
 		 WHERE id = $1 AND deleted_at IS NULL
 		RETURNING current_version, title, body`, w.Page, newTitle, newBody, w.By).Scan(&n, &title, &body)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNoPage
+		return 0, ErrNoPage
 	}
 	if err != nil {
-		return fmt.Errorf("save work text: %w", err)
+		return 0, fmt.Errorf("save work text: %w", err)
 	}
-	return version(ctx, tx, w, n, pageText{title: title, body: body, summary: "Edited"})
+	return n, version(ctx, tx, w, n, pageText{title: title, body: body, summary: "Edited"})
+}
+
+// SetValue writes one built-in value of a page, or clears it. A value that is
+// already held keeps when it was set, which is what "closed lately" reads.
+// The attribute finder matches it in lower case, as its own stored options and
+// dates are. None is searchable as an attribute: search_text stays empty, so the
+// attribute search never answers with a work item.
+func SetValue(ctx context.Context, tx *sql.Tx, w Edit, attr, text string) error {
+	if text == "" {
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM item_attribute_values WHERE item_kind = 'knowledge_page' AND item_id = $1 AND attribute_id = $2`, w.Page, attr); err != nil {
+			return fmt.Errorf("clear work value: %w", err)
+		}
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO item_attribute_values (id, item_kind, item_id, attribute_id, text_value, match_text, set_by)
+		VALUES ($1, 'knowledge_page', $2, $3, $4, $5, $6)
+		ON CONFLICT (item_kind, item_id, attribute_id, position) DO UPDATE
+		   SET text_value = EXCLUDED.text_value, match_text = EXCLUDED.match_text, set_by = EXCLUDED.set_by, set_at = NOW()
+		 WHERE item_attribute_values.text_value IS DISTINCT FROM EXCLUDED.text_value`,
+		"atv_"+uuid.NewString(), w.Page, attr, text, strings.ToLower(text), w.By); err != nil {
+		return fmt.Errorf("write work value: %w", err)
+	}
+	return nil
+}
+
+// Value is one built-in value of a page.
+type Value struct{ Page, Attr, Text string }
+
+// SetValues writes the values of new pages, which hold none yet.
+func SetValues(ctx context.Context, tx *sql.Tx, by string, list []Value) error {
+	n := len(list)
+	if n == 0 {
+		return nil
+	}
+	ids, pages, attrs, texts, matches := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	for i, h := range list {
+		ids[i], pages[i], attrs[i], texts[i], matches[i] = "atv_"+uuid.NewString(), h.Page, h.Attr, h.Text, strings.ToLower(h.Text)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO item_attribute_values (id, item_kind, item_id, attribute_id, text_value, match_text, set_by)
+		SELECT n.id, 'knowledge_page', n.page, n.attr, n.text, n.match, $6
+		  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS n(id, page, attr, text, match)`,
+		pq.Array(ids), pq.Array(pages), pq.Array(attrs), pq.Array(texts), pq.Array(matches), by); err != nil {
+		return fmt.Errorf("write work values: %w", err)
+	}
+	return nil
+}
+
+// Numbers takes the next count numbers of a project's work and answers the
+// first; project.ErrNotFound for one deleted meanwhile.
+func Numbers(ctx context.Context, tx *sql.Tx, projectID string, count int) (int, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `UPDATE projects SET work_next = work_next + $2 WHERE id = $1 RETURNING work_next - $2`, projectID, count).
+		Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, project.ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("number work: %w", err)
+	}
+	return n, nil
 }

@@ -2,6 +2,7 @@ package workitem
 
 import (
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
@@ -9,13 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
+	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
 // asked is a list's conditions and what they were given.
 func asked(f ItemFilter) (cond string, given []any) {
-	st := &stmt{args: []any{pq.Array([]string{"prj_1"})}}
+	st := &worksql.Statement{Args: []any{pq.Array([]string{"prj_1"})}}
 	f.conditions(st, "2026-12-22")
-	return st.and(), st.args[1:]
+	return st.And(), st.Args[1:]
 }
 
 // TestAListLeavesArchivedItemsOut: only a list that asks for archived items
@@ -91,8 +94,8 @@ func TestDoingIsGone(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, StateTodo, list[0].State)
-	assert.Equal(t, "Doing", stateWords("doing"), "past history keeps the word")
-	assert.Equal(t, "To Do", stateWords(StateTodo))
+	assert.Equal(t, "Doing", workversion.State("doing"), "past history keeps the word")
+	assert.Equal(t, "To Do", workversion.State(StateTodo))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -181,7 +184,7 @@ func TestAnArchivedItemRefusesEveryChange(t *testing.T) {
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_a", project: "prj_1", title: "A", state: StateBacklog, number: 4}))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump + `[\s\S]*archived_at IS NULL`).WillReturnRows(sqlmock.NewRows([]string{"v"}))
-	mock.ExpectQuery(qStale).WillReturnRows(sqlmock.NewRows([]string{"by", "a", "to", "archived"}).AddRow("lead@example.com", "work_archived", "", true))
+	mock.ExpectQuery(qStale).WillReturnRows(sqlmock.NewRows([]string{"by", "a", "to", "at", "archived"}).AddRow("lead@example.com", "work_archived", "", time.Now(), true))
 	mock.ExpectRollback()
 	_, err = s.UpdateItem(ctx, dana, "WEB-4", "", ItemChange{Title: new("B")})
 	require.ErrorAs(t, err, &refusal)

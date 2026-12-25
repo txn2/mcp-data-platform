@@ -11,14 +11,18 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 const (
-	// maxNameChars is the longest project name.
-	maxNameChars = 120
+	// maxNameChars is the longest project name, and maxPurposeChars the
+	// longest description a person can give one (#3328).
+	maxNameChars    = 120
+	maxPurposeChars = 1000
 	// maxChain bounds a walk up the parent chain, well past MaxDepth, so a
 	// cycle a bad row could make ends.
 	maxChain = 16
@@ -43,19 +47,24 @@ type Repo interface {
 	Visible(ctx context.Context, email string, personas []string) ([]Project, error)
 	All(ctx context.Context) ([]Project, error)
 	// Update writes p for by.
-	Update(ctx context.Context, p *Project, by string) error
+	// Update writes the fields in names, checked, for by, onto the project as it
+	// is held, and answers it. Its attributes are not the record's.
+	Update(ctx context.Context, id string, in Patch, by string) (*Project, error)
 	SetBrief(ctx context.Context, id, pageID string) error
 	// SetPageArrangement records the order of the project's linked pages and
 	// the one pinned to the top (#3145).
 	SetPageArrangement(ctx context.Context, id string, order []string, pinned string) error
-	Delete(ctx context.Context, id string) error
+	// Delete removes the project for by, and keeps its name for the people who
+	// could open it (#3316).
+	Delete(ctx context.Context, id, by string) error
 	HasChildren(ctx context.Context, id string) (bool, error)
 	// Children is every project whose parent is one of ids, by name.
 	Children(ctx context.Context, ids []string) ([]Project, error)
 	Members(ctx context.Context, ids []string) (map[string][]Member, error)
-	// SetMember stores m and answers the row's added_at: the time it was
-	// first added, kept when only the role changes (#2973).
-	SetMember(ctx context.Context, m Member) (time.Time, error)
+	// SetMembers stores lines of one team, all of them or none, and answers
+	// each one's added_at: the time it was first added, kept when only the
+	// role changes (#2973).
+	SetMembers(ctx context.Context, ms []Member) ([]time.Time, error)
 	RemoveMember(ctx context.Context, projectID, email, persona, by string) (bool, error)
 	Links(ctx context.Context, projectIDs []string) ([]Link, error)
 	ProjectsOf(ctx context.Context, kind, itemID string) ([]string, error)
@@ -175,8 +184,8 @@ type access struct {
 
 func (a *access) atLeast(role string) bool { return a.admin || AtLeast(a.role, role) }
 
-// open reads a project the actor sees, ErrNotFound when they do not.
-func (s *Service) open(ctx context.Context, actor Actor, id string) (*access, error) {
+// seen reads a project the actor sees, ErrNotFound when they do not.
+func (s *Service) seen(ctx context.Context, actor Actor, id string) (*access, error) {
 	type opened struct {
 		a   *access
 		err error
@@ -211,7 +220,7 @@ func (s *Service) openOnce(ctx context.Context, actor Actor, id string) (*access
 	if err != nil {
 		return nil, err
 	}
-	a := &access{project: p, chain: chain, members: members, role: effectiveRole(actor, chain, members), admin: actor.Admin}
+	a := &access{project: p, chain: chain, members: members, role: RoleIn(actor, chain, members), admin: actor.Admin}
 	if !a.admin && a.role == "" {
 		return nil, ErrNotFound
 	}
@@ -221,13 +230,13 @@ func (s *Service) openOnce(ctx context.Context, actor Actor, id string) (*access
 // Opens reports whether actor can open a project now: the decision every
 // project read makes, for a person who is not the caller (#3259).
 func (s *Service) Opens(ctx context.Context, actor Actor, id string) bool {
-	_, err := s.open(ctx, actor, id)
+	_, err := s.seen(ctx, actor, id)
 	return err == nil
 }
 
 // need opens a project and refuses an actor below role.
 func (s *Service) need(ctx context.Context, actor Actor, id, role, what string) (*access, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -247,25 +256,58 @@ func roleWord(role string) string {
 	return "a role"
 }
 
-// Reach is the projects a person sees and the ones they write: Member or
-// Lead. It is what a project's folder and pages are read and written by.
-func (s *Service) Reach(ctx context.Context, email string, personas []string) (read, write []string, err error) {
+// Folders are the projects whose folder and pages a person reads, the ones
+// they write as Member or Lead, and the ones they lead.
+type Folders struct{ Read, Write, Lead []string }
+
+// Reach is the projects a person sees, by what they may do there. It is what a
+// project's folder and pages are read and written by.
+func (s *Service) Reach(ctx context.Context, email string, personas []string) (Folders, error) {
+	out := Folders{Read: []string{}, Write: []string{}, Lead: []string{}}
 	visible, err := s.Repo.Visible(ctx, email, personas)
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	roles, err := s.roles(ctx, Actor{Email: email, Personas: personas}, visible)
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
-	read, write = []string{}, []string{}
 	for _, p := range visible {
-		read = append(read, p.ID)
+		out.Read = append(out.Read, p.ID)
 		if AtLeast(roles[p.ID], RoleMember) {
-			write = append(write, p.ID)
+			out.Write = append(out.Write, p.ID)
+		}
+		if AtLeast(roles[p.ID], RoleLead) {
+			out.Lead = append(out.Lead, p.ID)
 		}
 	}
-	return read, write, nil
+	return out, nil
+}
+
+// LeadsOf is the addresses of the Leads a project's team names, the nearest
+// team's of its chain that names one: who is asked about the project. It is
+// empty for a project that is gone.
+func (s *Service) LeadsOf(ctx context.Context, id string) ([]string, error) {
+	chain, err := s.Repo.Chain(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.Repo.Members(ctx, chain)
+	if err != nil {
+		return nil, err
+	}
+	for _, at := range chain {
+		leads := []string{}
+		for _, m := range members[at] {
+			if m.Role == RoleLead && m.Email != "" {
+				leads = append(leads, m.Email)
+			}
+		}
+		if len(leads) > 0 {
+			return leads, nil
+		}
+	}
+	return nil, nil
 }
 
 // roles is actor's role on each project of a set closed under descendants.
@@ -286,7 +328,7 @@ func (s *Service) roles(ctx context.Context, actor Actor, projects []Project) (m
 		for id, n := p.ID, 0; id != "" && n < maxChain; id, n = parent[id], n+1 {
 			chain = append(chain, id)
 		}
-		out[p.ID] = effectiveRole(actor, chain, members)
+		out[p.ID] = RoleIn(actor, chain, members)
 	}
 	return out, nil
 }
@@ -407,11 +449,15 @@ func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Pro
 		return nil, err
 	}
 	if in.Parent != "" {
-		if err := s.placeUnder(ctx, actor, in.Parent, 1); err != nil {
+		if err := s.placeUnder(ctx, actor, "", in.Parent, 1); err != nil {
 			return nil, err
 		}
 	}
-	p := &Project{ID: NewID("prj_"), Name: name, Description: strings.TrimSpace(in.Description), Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email, PageOrder: []string{}}
+	purpose, err := purposeOf(in.Description, "")
+	if err != nil {
+		return nil, err
+	}
+	p := &Project{ID: NewID("prj_"), Name: name, Description: purpose, Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email, PageOrder: []string{}}
 	attributes, err := s.planNew(ctx, actor, p.ID, in.Attributes)
 	if err != nil {
 		return nil, err
@@ -430,10 +476,20 @@ func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Pro
 // projectName is a project's name trimmed, refused when empty or too long.
 func projectName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
-	if name == "" || len(name) > maxNameChars {
+	if name == "" || utf8.RuneCountInString(name) > maxNameChars {
 		return "", refused(fmt.Sprintf("a project's name is 1 to %d characters", maxNameChars))
 	}
 	return name, nil
+}
+
+// purposeOf is a project's description trimmed, refused when it is too long. A
+// longer one stored before there was a limit can be saved as it is.
+func purposeOf(raw, was string) (string, error) {
+	purpose := strings.TrimSpace(raw)
+	if n := utf8.RuneCountInString(purpose); n > maxPurposeChars && purpose != was {
+		return "", refused(fmt.Sprintf("the purpose of a project has at most %d characters; this one has %d", maxPurposeChars, n))
+	}
+	return purpose, nil
 }
 
 // addBrief gives a new project its brief page. A project is made without
@@ -466,17 +522,14 @@ func named(actor Actor) error {
 	return nil
 }
 
-// placeUnder checks a project of the given height may sit under parent: the
-// actor is Member or Lead there, and the depth stays within MaxDepth.
-func (s *Service) placeUnder(ctx context.Context, actor Actor, parent string, height int) error {
+// placeUnder checks that the project id, of the given height, may sit under
+// parent: the actor is Member or Lead there, and it fits.
+func (s *Service) placeUnder(ctx context.Context, actor Actor, id, parent string, height int) error {
 	a, err := s.need(ctx, actor, parent, RoleMember, "a project under "+parent)
 	if err != nil {
 		return err
 	}
-	if len(a.chain)+height > MaxDepth {
-		return refused(fmt.Sprintf("projects go %d levels deep; under %s this would be level %d", MaxDepth, a.project.Name, len(a.chain)+height))
-	}
-	return nil
+	return Fits(id, height, a.project.Name, a.chain)
 }
 
 // Patch changes a project; nil leaves a field as it is.
@@ -487,6 +540,16 @@ type Patch struct {
 	Parent      *string
 	// Attributes changes the project's attributes and the groups it carries.
 	Attributes attribute.Edit
+}
+
+// On is p with the record's fields the patch names.
+func (in Patch) On(p Project) Project {
+	for _, f := range []struct{ to, from *string }{{&p.Name, in.Name}, {&p.Description, in.Description}, {&p.Status, in.Status}, {&p.ParentID, in.Parent}} {
+		if f.from != nil {
+			*f.to = *f.from
+		}
+	}
+	return p
 }
 
 // record reports whether the patch changes the project itself, not only its
@@ -507,75 +570,82 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Patch) 
 	if err != nil {
 		return nil, err
 	}
-	p := *a.project
-	if err := s.applyRecord(ctx, actor, &p, in); err != nil {
+	if err := s.checkRecord(ctx, actor, a.project, &in); err != nil {
 		return nil, err
 	}
 	attributes, err := s.plan(ctx, actor, id, in.Attributes)
 	if err != nil {
 		return nil, err
 	}
+	p := a.project
 	if in.record() {
-		if err := s.Repo.Update(ctx, &p, actor.Email); err != nil {
+		if p, err = s.Repo.Update(ctx, id, in, actor.Email); err != nil {
 			return nil, err
 		}
 		s.record(ctx, actor, "update", p.ID, map[string]any{keyName: p.Name, "status": p.Status, "parent": p.ParentID})
 	}
-	return &p, attributes.Write(ctx)
+	return p, attributes.Write(ctx)
 }
 
-// applyRecord writes the patch's record fields onto p after checking them.
-func (s *Service) applyRecord(ctx context.Context, actor Actor, p *Project, in Patch) error {
-	if err := setRecordFields(p, in); err != nil {
+// checkRecord checks the record's fields a patch of p names, and leaves them as
+// they are stored. A parent p has already is no change.
+func (s *Service) checkRecord(ctx context.Context, actor Actor, p *Project, in *Patch) error {
+	if err := checkFields(p, in); err != nil {
 		return err
 	}
-	if in.Parent != nil && *in.Parent != p.ParentID {
-		return s.move(ctx, actor, p, *in.Parent)
+	if in.Parent == nil || *in.Parent == p.ParentID {
+		in.Parent = nil
+		return nil
 	}
-	return nil
+	return s.mayMove(ctx, actor, p, *in.Parent)
 }
 
-// setRecordFields writes a patch's name, description and status onto p.
-func setRecordFields(p *Project, in Patch) error {
+// checkFields checks a patch's name, description and status.
+func checkFields(p *Project, in *Patch) error {
 	if in.Name != nil {
 		name, err := projectName(*in.Name)
 		if err != nil {
 			return err
 		}
-		p.Name = name
+		in.Name = &name
 	}
 	if in.Description != nil {
-		p.Description = strings.TrimSpace(*in.Description)
-	}
-	if in.Status != nil {
-		if *in.Status != StatusActive && *in.Status != StatusArchived {
-			return refused("status is active or archived")
+		purpose, err := purposeOf(*in.Description, p.Description)
+		if err != nil {
+			return err
 		}
-		p.Status = *in.Status
+		in.Description = &purpose
+	}
+	if in.Status != nil && *in.Status != StatusActive && *in.Status != StatusArchived {
+		return refused("status is active or archived")
 	}
 	return nil
 }
 
-// move puts p under parent ("" for none), refusing a cycle and a depth past
-// MaxDepth.
-func (s *Service) move(ctx context.Context, actor Actor, p *Project, parent string) error {
-	if parent != "" {
-		chain, err := s.Repo.Chain(ctx, parent)
-		if err != nil {
-			return err
-		}
-		if slices.Contains(chain, p.ID) {
-			return refused("a project cannot sit under itself or one of its own sub-projects")
-		}
-		height, err := s.Repo.Height(ctx, p.ID)
-		if err != nil {
-			return err
-		}
-		if err := s.placeUnder(ctx, actor, parent, height); err != nil {
-			return err
-		}
+// mayMove refuses a move of p under parent ("" for none) that actor may not
+// make, or that Fits refuses.
+func (s *Service) mayMove(ctx context.Context, actor Actor, p *Project, parent string) error {
+	if parent == "" {
+		return nil
 	}
-	p.ParentID = parent
+	height, err := s.Repo.Height(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	return s.placeUnder(ctx, actor, p.ID, parent, height)
+}
+
+// Fits refuses a place for the project id, which spans height levels, under the
+// project named parent, whose chain is itself and the ones above it: under
+// itself, and past MaxDepth. The store asks again in the transaction that moves
+// it, since another move may have been made meanwhile.
+func Fits(id string, height int, parent string, chain []string) error {
+	if slices.Contains(chain, id) {
+		return refused("a project cannot sit under itself or one of its own sub-projects")
+	}
+	if len(chain)+height > MaxDepth {
+		return refused(fmt.Sprintf("projects go %d levels deep; under %s this would be level %d", MaxDepth, parent, len(chain)+height))
+	}
 	return nil
 }
 
@@ -598,7 +668,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 		}
 		s.Unlinked(ctx, actor, id, links)
 	}
-	if err := s.Repo.Delete(ctx, id); err != nil {
+	if err := s.Repo.Delete(ctx, id, actor.Email); err != nil {
 		return err
 	}
 	s.record(ctx, actor, "delete", id, map[string]any{keyName: a.project.Name})
@@ -613,34 +683,72 @@ type MemberInput struct {
 	Role    string
 }
 
+// maxMembersAtOnce is how many lines one call adds to a team.
+const maxMembersAtOnce = 200
+
 // SetMember adds a person or persona with a role, or changes their role.
 func (s *Service) SetMember(ctx context.Context, actor Actor, id string, in MemberInput, external func(string) bool) (*Member, error) {
+	out, err := s.SetMembers(ctx, actor, id, []MemberInput{in}, external)
+	if err != nil {
+		return nil, err
+	}
+	return &out[0], nil
+}
+
+// SetMembers adds people and personas with their roles, or changes the roles:
+// all of them, or none when one is refused (#3327).
+func (s *Service) SetMembers(ctx context.Context, actor Actor, id string, list []MemberInput, external func(string) bool) ([]Member, error) {
 	a, err := s.need(ctx, actor, id, RoleLead, "managing the team")
 	if err != nil {
 		return nil, err
 	}
-	m, err := memberOf(id, in.Email, in.Persona, in.Role, actor.Email)
+	if len(list) == 0 || len(list) > maxMembersAtOnce {
+		return nil, refused(fmt.Sprintf("name 1 to %d people and personas at once", maxMembersAtOnce))
+	}
+	out, err := s.checkMembers(id, list, actor.Email, external)
 	if err != nil {
 		return nil, err
 	}
-	if m.Email != "" && external != nil && external(m.Email) {
-		return nil, refused(fmt.Sprintf("%s is a person of an external persona, who cannot be on a project's team yet", m.Email))
-	}
-	if err := s.checkPersona(m.Persona); err != nil {
+	if err := keepsALead(a, out); err != nil {
 		return nil, err
 	}
-	if m.Role != RoleLead && m.Email != "" {
-		if err := lastLead(a, m.Email); err != nil {
+	added, err := s.Repo.SetMembers(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].AddedAt = added[i]
+		s.record(ctx, actor, "set_member", id, map[string]any{"member": out[i].Email + out[i].Persona, "role": out[i].Role})
+	}
+	return out, nil
+}
+
+// checkMembers is the lines a caller asks for, checked, each named once.
+func (s *Service) checkMembers(id string, list []MemberInput, by string, external func(string) bool) ([]Member, error) {
+	out := make([]Member, 0, len(list))
+	for _, in := range list {
+		m, err := s.checkMember(id, in, by, external)
+		if err != nil {
 			return nil, err
 		}
+		if slices.ContainsFunc(out, func(o Member) bool { return o.Email == m.Email && o.Persona == m.Persona }) {
+			return nil, refused(m.Email + m.Persona + " is named twice; name everyone once")
+		}
+		out = append(out, m)
 	}
-	added, err := s.Repo.SetMember(ctx, m)
+	return out, nil
+}
+
+// checkMember is one line of a team as a caller asks for it, checked.
+func (s *Service) checkMember(id string, in MemberInput, by string, external func(string) bool) (Member, error) {
+	m, err := memberOf(id, in.Email, in.Persona, in.Role, by)
 	if err != nil {
-		return nil, err
+		return Member{}, err
 	}
-	m.AddedAt = added
-	s.record(ctx, actor, "set_member", id, map[string]any{"member": m.Email + m.Persona, "role": m.Role})
-	return &m, nil
+	if m.Email != "" && external != nil && external(m.Email) {
+		return Member{}, refused("No one was added. " + m.Email + " is outside your organization, a person of an external persona, so they cannot be on a project. Take them out and add the others.")
+	}
+	return m, s.checkPersona(m.Persona)
 }
 
 // checkPersona refuses a team entry naming a persona the deployment does not
@@ -679,32 +787,46 @@ func memberOf(id, email, persona, role, by string) (Member, error) {
 	return Member{ProjectID: id, Email: email, Persona: persona, Role: role, AddedBy: by}, nil
 }
 
-// lastLead refuses taking the Lead role from the project's last named Lead.
-func lastLead(a *access, email string) error {
-	leads := 0
-	isLead := false
+// keepsALead refuses a change of lines that leaves the project without a named
+// Lead.
+func keepsALead(a *access, change []Member) error {
+	last := ""
 	for _, m := range a.members[a.project.ID] {
-		if m.Email != "" && m.Role == RoleLead {
-			leads++
-			if strings.EqualFold(m.Email, email) {
-				isLead = true
-			}
+		if m.Email == "" || m.Role != RoleLead {
+			continue
 		}
+		i := slices.IndexFunc(change, func(c Member) bool { return strings.EqualFold(c.Email, m.Email) })
+		if i < 0 || change[i].Role == RoleLead {
+			return nil
+		}
+		last = m.Email
 	}
-	if isLead && leads == 1 {
-		return refused(fmt.Sprintf("%s is the last named Lead of %s; make someone else Lead first", email, a.project.Name))
+	if last == "" || slices.ContainsFunc(change, func(c Member) bool { return c.Email != "" && c.Role == RoleLead }) {
+		return nil
 	}
-	return nil
+	return LastLead(last, a.project.Name)
 }
 
-// RemoveMember removes a person or persona from the project's own team.
+// LastLead refuses a change that takes the last Lead a project names, email,
+// off it. The store asks again in the transaction of the change: two Leads may
+// leave at once.
+func LastLead(email, name string) error {
+	return refused(fmt.Sprintf("%s is the last named Lead of %s; make someone else Lead first", email, name))
+}
+
+// RemoveMember removes a person or persona from the project's own team. A Lead
+// removes anyone, and everyone takes off their own line (#3316).
 func (s *Service) RemoveMember(ctx context.Context, actor Actor, id, email, persona string) error {
-	a, err := s.need(ctx, actor, id, RoleLead, "managing the team")
+	need := RoleLead
+	if persona == "" && email != "" && strings.EqualFold(strings.TrimSpace(email), actor.Email) {
+		need = RoleViewer
+	}
+	a, err := s.need(ctx, actor, id, need, "managing the team")
 	if err != nil {
 		return err
 	}
 	if email != "" {
-		if err := lastLead(a, email); err != nil {
+		if err := keepsALead(a, []Member{{Email: strings.TrimSpace(email)}}); err != nil {
 			return err
 		}
 	}
@@ -754,6 +876,12 @@ func (s *Service) linkOne(ctx context.Context, actor Actor, id, kind, item strin
 	return itemID, nil
 }
 
+// MayLink reports whether actor may link the item now: it is one they can open,
+// of a kind they link. Their role on a project is asked for besides (Open).
+func (s *Service) MayLink(ctx context.Context, actor Actor, kind, itemID string) bool {
+	return (actor.Admin || !adminLinked(kind)) && s.canOpen(ctx, actor, kind, itemID)
+}
+
 func (s *Service) canOpen(ctx context.Context, actor Actor, kind, itemID string) bool {
 	if itemID == "" || s.Items == nil {
 		return false
@@ -776,13 +904,17 @@ func (s *Service) Unlink(ctx context.Context, actor Actor, id, kind, itemID stri
 // no link has that id, in any other form its kind takes, and returns the
 // id it was linked under.
 func (s *Service) unlinkOne(ctx context.Context, actor Actor, id, kind, item string) (string, error) {
-	if _, err := s.need(ctx, actor, id, RoleMember, "unlinking an item"); err != nil {
+	a, err := s.need(ctx, actor, id, RoleMember, "unlinking an item")
+	if err != nil {
 		return "", err
 	}
 	if err := adminNamed(actor, kind); err != nil {
 		return "", err
 	}
 	itemID := strings.TrimSpace(item)
+	if err := s.mayUnlink(ctx, a, actor, kind, itemID); err != nil {
+		return "", err
+	}
 	ok, err := s.Repo.RemoveLink(ctx, Link{ProjectID: id, Kind: kind, ItemID: itemID}, actor.Email)
 	if err == nil && !ok {
 		if other, lerr := s.itemID(ctx, actor, kind, item); lerr == nil && other != itemID {
@@ -803,21 +935,67 @@ func (s *Service) unlinkOne(ctx context.Context, actor Actor, id, kind, item str
 	return itemID, nil
 }
 
-// Relate relates two projects the actor sees, Member or Lead on the first.
-func (s *Service) Relate(ctx context.Context, actor Actor, id, other, label string) error {
-	if id == other {
+// TakesOut reports whether somebody with role, or an administrator, takes items
+// of kind out of a project: a page that is kept elsewhere a Lead, who decides
+// which of them the project shows (#3323), a webhook source or a secret an
+// administrator, who alone adds them (#3326), anything else a Member too.
+func TakesOut(role string, admin bool, kind string) bool {
+	switch {
+	case admin:
+		return true
+	case adminLinked(kind):
+		return false
+	case kind == KindKnowledgePage:
+		return AtLeast(role, RoleLead)
+	}
+	return AtLeast(role, RoleMember)
+}
+
+// mayUnlink refuses a kind that actor does not take out of the project. Whoever
+// added a page takes that back for as long as an undo lasts.
+func (s *Service) mayUnlink(ctx context.Context, a *access, actor Actor, kind, itemID string) error {
+	if TakesOut(a.role, a.admin, kind) {
+		return nil
+	}
+	if kind != KindKnowledgePage {
+		return notAllowed("only an administrator takes a " + strings.ReplaceAll(kind, "_", " ") + " out of a project")
+	}
+	links, err := s.Repo.Links(ctx, []string{a.project.ID})
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(links, func(l Link) bool {
+		return l.Kind == kind && l.ItemID == itemID && actor.Email != "" && strings.EqualFold(l.LinkedBy, actor.Email) && time.Since(l.LinkedAt) < undo.Window
+	}) {
+		return nil
+	}
+	return notAllowed("only a Lead takes a page from Knowledge out of the project")
+}
+
+// maxLabelChars is the longest text of one side of a relation.
+const maxLabelChars = 100
+
+// Relate relates two projects the actor sees, Member or Lead on the first, A.
+// Label is what A reads, and LabelOther what B does; empty is the same words on
+// both (#3328).
+func (s *Service) Relate(ctx context.Context, actor Actor, r Relation) error {
+	r.Label, r.LabelOther, r.CreatedBy = strings.TrimSpace(r.Label), strings.TrimSpace(r.LabelOther), actor.Email
+	if utf8.RuneCountInString(r.Label) > maxLabelChars || utf8.RuneCountInString(r.LabelOther) > maxLabelChars {
+		return refused(fmt.Sprintf("the words of a relation have at most %d characters", maxLabelChars))
+	}
+	if r.A == r.B {
 		return refused("a project is not related to itself")
 	}
-	if _, err := s.need(ctx, actor, id, RoleMember, "relating projects"); err != nil {
+	if _, err := s.need(ctx, actor, r.A, RoleMember, "relating projects"); err != nil {
 		return err
 	}
-	if _, err := s.open(ctx, actor, other); err != nil {
+	if _, err := s.seen(ctx, actor, r.B); err != nil {
 		return err
 	}
-	if err := s.Repo.Relate(ctx, Relation{A: id, B: other, Label: strings.TrimSpace(label), CreatedBy: actor.Email}); err != nil {
+	if err := s.Repo.Relate(ctx, r); err != nil {
 		return err
 	}
-	s.record(ctx, actor, "relate", id, map[string]any{"related": other, "label": label})
+	s.record(ctx, actor, "relate", r.A, map[string]any{"related": r.B, "label": r.Label})
 	return nil
 }
 
@@ -844,7 +1022,7 @@ func (s *Service) ProjectsOf(ctx context.Context, actor Actor, kind, itemID stri
 	}
 	out := []Summary{}
 	for _, id := range ids {
-		a, err := s.open(ctx, actor, id)
+		a, err := s.seen(ctx, actor, id)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -880,7 +1058,7 @@ func (s *Service) ItemsProjects(ctx context.Context, actor Actor, kind string, i
 	ref := func(id string) *Ref {
 		r, seen := opened[id]
 		if !seen {
-			if a, err := s.open(ctx, actor, id); err == nil {
+			if a, err := s.seen(ctx, actor, id); err == nil {
 				r = &Ref{ID: id, Name: a.project.Name, Status: a.project.Status}
 			}
 			opened[id] = r

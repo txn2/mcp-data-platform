@@ -17,6 +17,8 @@ const (
 	linkTeam    = "Team"
 	linkDetails = "Details"
 	linkWork    = "Work"
+
+	linkKnowledge = "Knowledge"
 )
 
 // said is what an entry says: the line, the name in it, and where it happened.
@@ -60,7 +62,11 @@ func (v *view) before(r *row) bool {
 	return ok && r.at.Before(it.linked)
 }
 
-const space = " "
+const (
+	space = " "
+	// subjectOwn marks a page or file that is the project's own.
+	subjectOwn = "own"
+)
 
 // about is a line that starts with the item's name.
 func about(name, rest string) said { return said{summary: name + rest, name: name} }
@@ -108,7 +114,23 @@ func (v *view) ofProject(r *row) said {
 	if r.subject == projectevent.SubjectWorkItem || r.subject == projectevent.SubjectEpic {
 		return workChange(r).at(projectPath(r.project, "/work/"+url.PathEscape(r.item)), linkWork)
 	}
+	if r.subject == projectevent.SubjectPage {
+		return pageChange(r)
+	}
 	return v.recordChange(r).at(projectPath(r.project, "/details"), linkDetails)
+}
+
+func pagePath(r *row) string { return projectPath(r.project, "/knowledge/"+url.PathEscape(r.item)) }
+
+// pageChange is a page of the project that was moved, deleted or brought back.
+func pageChange(r *row) said {
+	switch r.action {
+	case projectevent.PageDeleted:
+		return ending("Deleted the page", r.note, "that is gone now")
+	case projectevent.PageRestored:
+		return ending("Brought back the page", r.note, "that is gone now").at(pagePath(r), linkKnowledge)
+	}
+	return ending("Moved the page", r.note, "that is gone now").at(pagePath(r), linkKnowledge)
 }
 
 func teamChange(r *row) said {
@@ -202,6 +224,10 @@ func workChange(r *row) said {
 		return about(name, " archived")
 	case projectevent.WorkRestored:
 		return about(name, " restored from the archive")
+	case projectevent.WorkRenamed, projectevent.EpicRenamed:
+		return ending("Renamed", r.note, "an item since deleted")
+	case projectevent.WorkDescribed, projectevent.EpicDescribed:
+		return ending("Changed the text of", r.note, "an item since deleted")
 	}
 	return about(name, " moved to another epic")
 }
@@ -256,10 +282,7 @@ func kindWords(kind string) string {
 // ofWork is a change to linked work. The item is one the reader opens: no other
 // was read.
 func (v *view) ofWork(r *row) said {
-	it := v.names[ref(r.kind, r.item)]
-	if r.subject == "own" {
-		it = project.Item{Name: r.from, Path: projectPath(r.project, "/knowledge/"+url.PathEscape(r.item))}
-	}
+	it := v.itemOf(r)
 	switch r.kind {
 	case project.KindSite:
 		if r.n == 0 {
@@ -274,6 +297,18 @@ func (v *view) ofWork(r *row) said {
 		return s.at(it.Path, kindNoun(r.kind))
 	}
 	return s.at(it.Path, linkVersion)
+}
+
+// itemOf is the item r happened to: a linked one, or a page or file of the
+// project itself.
+func (v *view) itemOf(r *row) project.Item {
+	switch {
+	case r.subject != subjectOwn:
+		return v.names[ref(r.kind, r.item)]
+	case r.kind == project.KindResource:
+		return project.Item{Name: r.from, Path: "/portal/resources/" + url.PathEscape(r.item)}
+	}
+	return project.Item{Name: r.from, Path: pagePath(r)}
 }
 
 func kindNoun(kind string) string { return strings.ReplaceAll(kind, "_", space) }

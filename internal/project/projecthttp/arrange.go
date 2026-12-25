@@ -25,9 +25,9 @@ import (
 func (a *API) arrangePages(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in project.PageArrangement
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	p, err := a.Service.ArrangePages(r.Context(), actor, r.PathValue(pathID), in)
-	answer(w, r, http.StatusOK, p, err)
+	Answer(w, r, http.StatusOK, p, err)
 }

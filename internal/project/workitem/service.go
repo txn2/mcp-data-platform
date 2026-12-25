@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
@@ -73,15 +74,15 @@ func (s *Service) locate(ctx context.Context, r *reader, ref, in string) (*found
 	if len(r.ids) == 0 || (in != "" && !r.opens(in)) {
 		return nil, &NotFoundError{Ref: ref}
 	}
-	st := &stmt{args: []any{pq.Array(r.ids)}}
+	st := &worksql.Statement{Args: []any{pq.Array(r.ids)}}
 	if isRef {
-		st.where("pr.work_key = ", key, "")
-		st.where("w.number = ", n, "")
+		st.Where("pr.work_key = ", key, "")
+		st.Where("w.number = ", n, "")
 	} else {
-		st.where("w.page_id = ", ref, "")
+		st.Where("w.page_id = ", ref, "")
 	}
 	if in != "" {
-		st.where("w.project_id = ", in, "")
+		st.Where("w.project_id = ", in, "")
 	}
 	out, matches, err := s.matching(ctx, ref, st)
 	if err != nil {
@@ -98,8 +99,8 @@ func (s *Service) locate(ctx context.Context, r *reader, ref, in string) (*found
 
 // matching is what the statement finds, as found rows and as the matches an
 // ambiguous reference lists.
-func (s *Service) matching(ctx context.Context, ref string, st *stmt) ([]found, []Match, error) {
-	rows, err := s.DB.QueryContext(ctx, matchingSQL(st), st.args...)
+func (s *Service) matching(ctx context.Context, ref string, st *worksql.Statement) ([]found, []Match, error) {
+	rows, err := s.DB.QueryContext(ctx, matchingSQL(st), st.Args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find %s: %w", workref.Quoted(ref), err)
 	}
@@ -208,6 +209,7 @@ func (s *Service) Get(ctx context.Context, actor project.Actor, ref, in string) 
 		one := []Item{*it}
 		s.markOffTeam(ctx, one)
 		*it = one[0]
+		it.Waiting, err = s.waiting(ctx, r, it.ID)
 	}
 	return nil, it, err
 }

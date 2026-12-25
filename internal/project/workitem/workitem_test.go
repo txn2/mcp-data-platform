@@ -76,12 +76,9 @@ func TestHistoryHoldsValuesNeverText(t *testing.T) {
 }
 
 func TestMatchAndOptions(t *testing.T) {
-	assert.Equal(t, "ato_work_todo", matchOf(attrState, "ato_work_todo"))
-	assert.Equal(t, "sam@example.com", matchOf(attrAssignee, "Sam@Example.com"))
-	assert.Equal(t, "2026-12-01", matchOf(attrDue, "2026-12-01"))
 	assert.Equal(t, "todo", optionKey(optionPrefixWork, "ato_work_todo", ""))
 	assert.Equal(t, "backlog", optionKey(optionPrefixWork, "", StateBacklog))
-	assert.Empty(t, optional(optionPrefixWork, ""))
+	assert.Empty(t, outcomeID(""))
 	assert.Equal(t, []string{"ato_work_todo"}, optionIDs(optionPrefixWork, []string{"todo"}))
 	assert.Equal(t, `50\% \_off\\`, likeEscape(`50% _off\`))
 }

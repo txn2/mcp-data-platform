@@ -42,7 +42,7 @@ const (
 	qLocate  = `SELECT w\.page_id, w\.kind`
 	qItems   = `SELECT w\.page_id, w\.project_id, pr\.name, pr\.work_key, w\.number, COALESCE\(w\.epic_id`
 	qLock    = `SELECT page_id FROM project_work WHERE page_id = ANY\(\$1\) ORDER BY page_id FOR UPDATE`
-	qLockAll = `OR page_id IN \(SELECT epic_id`
+	qLockAll = `WHERE page_id IN \(SELECT epic_id FROM project_work WHERE page_id = ANY\(\$1\)\)\s+ORDER BY page_id FOR UPDATE`
 	qArchive = `SET archived_at = NOW\(\)`
 	qRestore = `SET archived_at = NULL`
 	qEvent   = `INSERT INTO project_events`
@@ -79,9 +79,9 @@ func items(list ...item) *sqlmock.Rows {
 }
 
 func changed(ids ...string) *sqlmock.Rows {
-	r := sqlmock.NewRows([]string{"page_id", "project_id"})
+	r := sqlmock.NewRows([]string{"page_id", "project_id", "version"})
 	for _, id := range ids {
-		r.AddRow(id, "prj_1")
+		r.AddRow(id, "prj_1", 2)
 	}
 	return r
 }
@@ -151,6 +151,7 @@ func TestRestore(t *testing.T) {
 		item{"a", "closed", 1, true}, item{"b", "closed", 2, false}, item{"c", "backlog", 3, true}, item{"d", "closed", 4, true}))
 	mock.ExpectBegin()
 	mock.ExpectExec(qLockAll).WithArgs(`{"a","c","d"}`).WillReturnResult(sqlmock.NewResult(0, 4))
+	mock.ExpectExec(qLock).WithArgs(`{"a","c","d"}`).WillReturnResult(sqlmock.NewResult(0, 4))
 	mock.ExpectQuery(qRestore).WithArgs(`{"a","c","d"}`, "lead@example.com").WillReturnRows(changed("d", "a"))
 	mock.ExpectExec(qEvent).WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectCommit()
@@ -235,18 +236,21 @@ func TestAFailureChangesNothing(t *testing.T) {
 		"update": func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
 			m.ExpectExec(qLockAll).WillReturnResult(sqlmock.NewResult(0, 1))
+			m.ExpectExec(qLock).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery(qRestore).WillReturnError(errDB)
 			m.ExpectRollback()
 		},
 		"rows": func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
 			m.ExpectExec(qLockAll).WillReturnResult(sqlmock.NewResult(0, 1))
+			m.ExpectExec(qLock).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery(qRestore).WillReturnRows(changed("a").RowError(0, errDB))
 			m.ExpectRollback()
 		},
 		"event": func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
 			m.ExpectExec(qLockAll).WillReturnResult(sqlmock.NewResult(0, 1))
+			m.ExpectExec(qLock).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery(qRestore).WillReturnRows(changed("a"))
 			m.ExpectExec(qEvent).WillReturnError(errDB)
 			m.ExpectRollback()
@@ -254,6 +258,7 @@ func TestAFailureChangesNothing(t *testing.T) {
 		"commit": func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
 			m.ExpectExec(qLockAll).WillReturnResult(sqlmock.NewResult(0, 1))
+			m.ExpectExec(qLock).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery(qRestore).WillReturnRows(changed("a"))
 			m.ExpectExec(qEvent).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectCommit().WillReturnError(errDB)

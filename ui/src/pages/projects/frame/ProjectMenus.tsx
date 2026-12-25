@@ -1,0 +1,110 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Archive, ArchiveRestore, BookOpen, ChevronDown, Copy, ExternalLink, FolderPlus, Layers, Link, LogOut, Plus, SquareCheck, Upload, UserPlus } from "lucide-react";
+
+import { PROJECTS, useArchiveProject, useLeaveProject, type ProjectHeader } from "@/api/portal/hooks/projectHeader";
+import { ActionMenu } from "@/components/ui/action-menu";
+import { copyLink, copyText } from "@/lib/copyLink";
+import { inBase } from "@/lib/inApp";
+import { toast } from "@/lib/toast";
+import { plural } from "@/lib/values";
+import { useAuthStore } from "@/stores/auth";
+import { NewProjectSheet } from "../list/NewProjectSheet";
+import { actions, takesSubProject, TOO_DEEP, toProject, type May, type Navigate } from "../words";
+import { AskSheet } from "./AskSheet";
+import { TextMenu } from "./TextMenu";
+import { withNew } from "./useAsked";
+
+interface MenuProps {
+  project: ProjectHeader;
+  may: May;
+  onNavigate: Navigate;
+}
+
+/** What can be put into a project, from any of its parts. */
+export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** The part has no main action of its own. */ main: boolean }) {
+  const [sub, setSub] = useState(false);
+  const qc = useQueryClient();
+  const go = (part: string, what: string) => () => onNavigate(withNew(toProject(project.id, part), what));
+  return (
+    <>
+      <TextMenu
+        variant={main ? "default" : "outline"}
+        className=""
+        text={<><Plus aria-hidden />Add<ChevronDown aria-hidden className="size-3.5" /></>}
+        groups={[
+          [
+            { id: "item", label: "Work item…", icon: SquareCheck, onSelect: go("/work", "item") },
+            { id: "epic", label: "Epic…", icon: Layers, onSelect: go("/work", "epic") },
+            { id: "page", label: "Knowledge page…", icon: BookOpen, onSelect: go("/knowledge", "page") },
+            { id: "files", label: "Files to Resources…", icon: Upload, onSelect: go("/resources", "files") },
+            { id: "thing", label: "Something that exists…", hint: "A site, an asset, a table", icon: Link, onSelect: go("", "thing") },
+          ],
+          actions(
+            may.lead && { id: "person", label: "Person…", icon: UserPlus, onSelect: go("/team", "person") },
+            { id: "sub", label: "Sub-project…", icon: FolderPlus, reason: takesSubProject(project) ? undefined : TOO_DEEP, onSelect: () => setSub(true) },
+          ),
+        ]}
+      />
+      {sub && <NewProjectSheet inside={project} onClose={() => setSub(false)} onNavigate={onNavigate} onChanged={() => void qc.invalidateQueries({ queryKey: PROJECTS })} />}
+    </>
+  );
+}
+
+const ONLY_LEAD = "You are the only Lead. Name another one first";
+
+export function MoreMenu({ project, may, onNavigate }: MenuProps) {
+  const [asking, setAsking] = useState<"archive" | "leave" | null>(null);
+  const archive = useArchiveProject(project.id);
+  const { id, key, you, status } = project;
+  return (
+    <>
+      <ActionMenu
+        label="More for this project"
+        groups={[
+          [
+            { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(window.location.href) },
+            { id: "key", label: `Copy its key, ${key}`, icon: Copy, onSelect: () => copyText(key, "The key", `${key} copied`) },
+            { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(inBase(toProject(id)), "_blank", "noopener") },
+          ],
+          actions(
+            may.lead && status === "active" && { id: "archive", label: "Archive it…", hint: "When the work is done", icon: Archive, onSelect: () => setAsking("archive") },
+            may.lead && status === "archived" && { id: "active", label: "Make it active again", icon: ArchiveRestore, onSelect: () => archive.mutate("active", { onError: (e) => toast({ text: `It was not changed: ${e.message}` }) }) },
+          ),
+          actions(you.named && { id: "leave", label: "Leave the project…", icon: LogOut, reason: you.only_lead ? ONLY_LEAD : undefined, onSelect: () => setAsking("leave") }),
+        ]}
+      />
+      {asking === "archive" && <ArchiveQuestion project={project} onClose={() => setAsking(null)} />}
+      {asking === "leave" && <LeaveQuestion project={project} onClose={() => setAsking(null)} onNavigate={onNavigate} />}
+    </>
+  );
+}
+
+export function ArchiveQuestion({ project: { id, open }, onClose }: { project: ProjectHeader; onClose: () => void }) {
+  const archive = useArchiveProject(id);
+  return (
+    <AskSheet title="Archive this project?" act="Archive it" busy={archive.isPending && "Archiving…"} failure={archive.error && `It was not archived: ${archive.error.message}`} onClose={onClose} onAct={() => archive.mutate("archived", { onSuccess: onClose })}>
+      <p>It leaves the list of active projects. Everything in it stays and still works, and the team keeps its access.</p>
+      {open > 0 && <p>{plural(open, "work item")} {open === 1 ? "is" : "are"} still open.</p>}
+      <p>A Lead can make it active again at any time.</p>
+    </AskSheet>
+  );
+}
+
+export function LeaveQuestion({ project: { id, name }, onClose, onNavigate }: { project: ProjectHeader; onClose: () => void; onNavigate: Navigate }) {
+  const leave = useLeaveProject(id);
+  const qc = useQueryClient();
+  const me = useAuthStore((s) => s.user?.email ?? "");
+  const go = () => leave.mutate(me, {
+    onSuccess: () => {
+      onNavigate("/projects");
+      toast({ text: `You left “${name}”` });
+      void qc.invalidateQueries({ queryKey: PROJECTS });
+    },
+  });
+  return (
+    <AskSheet title="Leave this project?" act="Leave it" no="Stay" busy={leave.isPending && "Leaving…"} failure={leave.error && `You are still on it: ${leave.error.message}`} onClose={onClose} onAct={go}>
+      <p>You no longer see it, unless a Lead adds you again. Work items that are assigned to you keep your name.</p>
+    </AskSheet>
+  );
+}

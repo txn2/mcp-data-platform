@@ -14,7 +14,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/workundo"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 )
 
@@ -46,6 +48,12 @@ type API struct {
 	Timeline Timeline
 	// Work is a project's epics and work items (#3259); nil serves none.
 	Work *workitem.Service
+	// UndoNew takes back an epic or a work item just made, and UndoArchive
+	// what was archived (#3318); nil offers neither.
+	UndoNew     *workundo.Service
+	UndoArchive *workarchive.Undo
+	// routes serves the routes of one item to the ones for several.
+	routes http.Handler
 }
 
 // Secrets is the secrets that relate to projects, each named only to a reader
@@ -60,6 +68,7 @@ const base = "/api/v1/portal/projects"
 
 // Register mounts the routes behind wrap.
 func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
+	a.routes = mux
 	route := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, wrap(h)) }
 	route("GET "+base, a.list)
 	route("POST "+base, a.create)
@@ -75,6 +84,9 @@ func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 	route("GET "+base+"/{id}/timeline/marks", a.timelineMarks)
 	route("GET "+base+"/{id}/timeline/runs", a.timelineRuns)
 	route("GET "+base+"/{id}/timeline/filters", a.timelineFilters)
+	route("GET "+base+"/{id}/timeline/lines", a.timelineLines)
+	route("GET "+base+"/{id}/timeline/table", a.timelineTable)
+	route("GET "+base+"/{id}/timeline/offered", a.timelineOffered)
 	route("POST "+base+"/{id}/links", a.link)
 	route("DELETE "+base+"/{id}/links", a.unlink)
 	route("POST "+base+"/{id}/relations", a.relate)
@@ -99,8 +111,8 @@ func (a *API) actor(w http.ResponseWriter, r *http.Request) (project.Actor, bool
 	return actor, ok
 }
 
-// decode reads a JSON body into v, answering 400 when it cannot.
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+// Decode reads a JSON body into v, answering 400 when it cannot.
+func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body is not the JSON this route reads")
 		return false
@@ -108,8 +120,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// fail answers a service error.
-func fail(w http.ResponseWriter, r *http.Request, err error) {
+// Fail answers a service error.
+func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *project.RefusedError
 	var of *attribute.RefusedError
 	switch {
@@ -125,9 +137,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func answer(w http.ResponseWriter, r *http.Request, status int, v any, err error) {
+// Answer writes v, or the answer to err.
+func Answer(w http.ResponseWriter, r *http.Request, status int, v any, err error) {
 	if err != nil {
-		fail(w, r, err)
+		Fail(w, r, err)
 		return
 	}
 	httpjson.WriteJSON(w, status, v)
@@ -158,12 +171,12 @@ func (a *API) list(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	list, err := a.Service.ListWithAttributes(r.Context(), actor, project.ListFilter{Query: q.Get("q"), Status: q.Get("status"), Parent: q.Get("parent")})
-	answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
+	Answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
 }
 
 // CreateRequest is the body of POST /api/v1/portal/projects.
 type CreateRequest struct {
-	Name        string `json:"name" example:"Acme website"`
+	Name        string `json:"name" example:"Acme website" validate:"required"`
 	Description string `json:"description" example:"Replace the public site and add booking."`
 	Parent      string `json:"parent,omitempty"`
 	// Attributes is the values it starts with, by group key and attribute key,
@@ -188,11 +201,11 @@ type CreateRequest struct {
 func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in CreateRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	p, err := a.Service.Create(r.Context(), actor, project.CreateInput{Name: in.Name, Description: in.Description, Parent: in.Parent, Attributes: attribute.Edit{Attributes: in.Attributes, AddGroup: in.AddGroup}})
-	answer(w, r, http.StatusCreated, p, err)
+	Answer(w, r, http.StatusCreated, p, err)
 }
 
 // get handles GET /api/v1/portal/projects/{id}.
@@ -213,7 +226,7 @@ func (a *API) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.Service.Get(r.Context(), actor, r.PathValue(pathID))
-	answer(w, r, http.StatusOK, v, err)
+	Answer(w, r, http.StatusOK, v, err)
 }
 
 // uses handles GET /api/v1/portal/projects/{id}/uses.
@@ -234,7 +247,7 @@ func (a *API) uses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := a.Service.UsesOf(r.Context(), actor, r.PathValue(pathID))
-	answer(w, r, http.StatusOK, u, err)
+	Answer(w, r, http.StatusOK, u, err)
 }
 
 // secrets handles GET /api/v1/portal/projects/{id}/secrets.
@@ -256,12 +269,12 @@ func (a *API) secrets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.Secrets.Of(r.Context(), actor, r.PathValue(pathID), withSubProjects(r))
-	answer(w, r, http.StatusOK, v, err)
+	Answer(w, r, http.StatusOK, v, err)
 }
 
 // withSubProjects reports whether a request asks for the sub-projects too.
 func withSubProjects(r *http.Request) bool {
-	return r.URL.Query().Get("include_sub_projects") == "true"
+	return r.URL.Query().Get("include_sub_projects") == wordTrue
 }
 
 // PatchRequest is the body of PATCH /api/v1/portal/projects/{id}; an omitted
@@ -292,13 +305,13 @@ type PatchRequest struct {
 func (a *API) update(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in PatchRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	p, err := a.Service.Update(r.Context(), actor, r.PathValue(pathID), project.Patch{
 		Name: in.Name, Description: in.Description, Status: in.Status, Parent: in.Parent,
 	})
-	answer(w, r, http.StatusOK, p, err)
+	Answer(w, r, http.StatusOK, p, err)
 }
 
 // remove handles DELETE /api/v1/portal/projects/{id}.
@@ -320,7 +333,7 @@ func (a *API) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Service.Delete(r.Context(), actor, r.PathValue(pathID)); err != nil {
-		fail(w, r, err)
+		Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -351,7 +364,7 @@ type MemberRequest struct {
 func (a *API) setMember(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in MemberRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	var external func(string) bool
@@ -359,7 +372,7 @@ func (a *API) setMember(w http.ResponseWriter, r *http.Request) {
 		external = func(email string) bool { return a.External(r, email) }
 	}
 	m, err := a.Service.SetMember(r.Context(), actor, r.PathValue(pathID), project.MemberInput{Email: in.Email, Persona: in.Persona, Role: in.Role}, external)
-	answer(w, r, http.StatusOK, m, err)
+	Answer(w, r, http.StatusOK, m, err)
 }
 
 // removeMember handles DELETE /api/v1/portal/projects/{id}/members.
@@ -383,7 +396,7 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if err := a.Service.RemoveMember(r.Context(), actor, r.PathValue(pathID), q.Get("email"), q.Get("persona")); err != nil {
-		fail(w, r, err)
+		Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -423,11 +436,11 @@ func (a *API) items(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if withSubProjects(r) {
 		items, err := a.Service.ItemsWithin(r.Context(), actor, r.PathValue(pathID), q.Get(queryKind), q.Get("q"))
-		answer(w, r, http.StatusOK, WithinList{Items: items}, err)
+		Answer(w, r, http.StatusOK, WithinList{Items: items}, err)
 		return
 	}
 	items, err := a.Service.ItemsOf(r.Context(), actor, r.PathValue(pathID), q.Get(queryKind), q.Get("q"))
-	answer(w, r, http.StatusOK, ItemList{Items: items}, err)
+	Answer(w, r, http.StatusOK, ItemList{Items: items}, err)
 }
 
 // ConnectionList is the connections a caller may link to a project.
@@ -454,7 +467,7 @@ func (a *API) connections(w http.ResponseWriter, r *http.Request) {
 	if a.Connections != nil {
 		out.Connections = append(out.Connections, a.Connections(r, actor)...)
 	}
-	answer(w, r, http.StatusOK, out, nil)
+	Answer(w, r, http.StatusOK, out, nil)
 }
 
 // WebhookSourceList is the webhook sources a caller may link to a project.
@@ -481,23 +494,28 @@ func (a *API) webhookSources(w http.ResponseWriter, r *http.Request) {
 	if a.WebhookSources != nil && actor.Admin {
 		out.Sources = append(out.Sources, a.WebhookSources(r, actor)...)
 	}
-	answer(w, r, http.StatusOK, out, nil)
+	Answer(w, r, http.StatusOK, out, nil)
 }
 
 // LinkRequest names an item.
 type LinkRequest struct {
-	Kind string `json:"kind" example:"site"`
-	Item string `json:"item" example:"acme-web"`
+	Kind string `json:"kind,omitempty" example:"site"`
+	Item string `json:"item,omitempty" example:"acme-web"`
+	// Items is up to 200 items in place of one, and Unlink takes them out again.
+	Items  []project.LinkItem `json:"items,omitempty"`
+	Unlink bool               `json:"unlink,omitempty"`
 }
 
 // link handles POST /api/v1/portal/projects/{id}/links.
 //
-// @Summary      Link an item to a project
-// @Description  Links an item the caller can open (Member or Lead; #2892). Linking opens the item to nobody.
+// @Summary      Link items to a project
+// @Description  Links an item the caller can open (Member or Lead; #2892). Linking opens the item to nobody. With items it links up to 200 (#3317), or with unlink takes them out, each checked as on its own, and answers 200 with what was applied and what was not, and why. A page kept elsewhere in Knowledge is a Lead's to take out and a webhook source an administrator's, except that whoever added a page takes it out again for ten minutes.
 // @Tags         Projects
 // @Accept       json
+// @Produce      json
 // @Param        id    path  string       true  "Project id"
-// @Param        body  body  LinkRequest  true  "The item"
+// @Param        body  body  LinkRequest  true  "The item, or several"
+// @Success      200  {object}  project.BulkResult
 // @Success      204
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -507,11 +525,16 @@ type LinkRequest struct {
 func (a *API) link(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in LinkRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
+		return
+	}
+	if in.Items != nil {
+		out, err := a.Service.LinkMany(r.Context(), actor, r.PathValue(pathID), in.Items, in.Unlink)
+		Answer(w, r, http.StatusOK, out, err)
 		return
 	}
 	if err := a.Service.Link(r.Context(), actor, r.PathValue(pathID), in.Kind, in.Item); err != nil {
-		fail(w, r, err)
+		Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -520,7 +543,7 @@ func (a *API) link(w http.ResponseWriter, r *http.Request) {
 // unlink handles DELETE /api/v1/portal/projects/{id}/links.
 //
 // @Summary      Unlink an item
-// @Description  Removes an item from the project (Member or Lead; #2892); the item itself is untouched.
+// @Description  Removes an item from the project (Member or Lead; #2892); the item itself is untouched. A page kept elsewhere in Knowledge is a Lead's to take out and a webhook source an administrator's, except that whoever added a page takes it out again for ten minutes.
 // @Tags         Projects
 // @Param        id    path   string  true  "Project id"
 // @Param        kind  query  string  true  "The item's kind"
@@ -537,7 +560,7 @@ func (a *API) unlink(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if err := a.Service.Unlink(r.Context(), actor, r.PathValue(pathID), q.Get(queryKind), q.Get("item")); err != nil {
-		fail(w, r, err)
+		Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -546,13 +569,16 @@ func (a *API) unlink(w http.ResponseWriter, r *http.Request) {
 // RelateRequest names the other project.
 type RelateRequest struct {
 	Other string `json:"other"`
-	Label string `json:"label,omitempty" example:"same client"`
+	// Label is what this project says of the other, and LabelOther what the
+	// other says of this one; without it both say the same.
+	Label      string `json:"label,omitempty" example:"Needs"`
+	LabelOther string `json:"label_other,omitempty" example:"Is needed by"`
 }
 
 // relate handles POST /api/v1/portal/projects/{id}/relations.
 //
 // @Summary      Relate two projects
-// @Description  Relates the project to another the caller sees, with a label (Member or Lead; #2892).
+// @Description  Relates the project to another the caller sees, with what each of the two says of the other, or changes those words (Member or Lead; #2892, #3328). It gives nobody access.
 // @Tags         Projects
 // @Accept       json
 // @Param        id    path  string         true  "Project id"
@@ -565,11 +591,11 @@ type RelateRequest struct {
 func (a *API) relate(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in RelateRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
-	if err := a.Service.Relate(r.Context(), actor, r.PathValue(pathID), in.Other, in.Label); err != nil {
-		fail(w, r, err)
+	if err := a.Service.Relate(r.Context(), actor, project.Relation{A: r.PathValue(pathID), B: in.Other, Label: in.Label, LabelOther: in.LabelOther}); err != nil {
+		Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -592,7 +618,7 @@ func (a *API) unrelate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Service.Unrelate(r.Context(), actor, r.PathValue(pathID), r.PathValue("other")); err != nil {
-		fail(w, r, err)
+		Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -620,7 +646,7 @@ func (a *API) knowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pages, err := a.Service.Knowledge(r.Context(), actor, r.PathValue(pathID))
-	answer(w, r, http.StatusOK, PageList{Pages: pages}, err)
+	Answer(w, r, http.StatusOK, PageList{Pages: pages}, err)
 }
 
 // PageRequest is a new page.
@@ -652,11 +678,11 @@ type PageCreated struct {
 func (a *API) addPage(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in PageRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	id, err := a.Service.AddPage(r.Context(), actor, r.PathValue(pathID), project.PageInput{Title: in.Title, Body: in.Body, ParentPageID: in.ParentPageID})
-	answer(w, r, http.StatusCreated, PageCreated{ID: id}, err)
+	Answer(w, r, http.StatusCreated, PageCreated{ID: id}, err)
 }
 
 // readPage handles GET /api/v1/portal/projects/{id}/knowledge/{page}.
@@ -678,7 +704,7 @@ func (a *API) readPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := a.Service.ReadPage(r.Context(), actor, r.PathValue(pathID), r.PathValue("page"))
-	answer(w, r, http.StatusOK, p, err)
+	Answer(w, r, http.StatusOK, p, err)
 }
 
 // projectsOf handles GET /api/v1/portal/item-projects.
@@ -703,15 +729,15 @@ func (a *API) projectsOf(w http.ResponseWriter, r *http.Request) {
 	if many := q.Get("items"); many != "" {
 		if related(actor, q.Get(queryKind)) {
 			byItem, err := a.Secrets.ProjectsOf(r.Context(), actor, strings.Split(many, ","))
-			answer(w, r, http.StatusOK, ItemsProjects{Items: byItem}, err)
+			Answer(w, r, http.StatusOK, ItemsProjects{Items: byItem}, err)
 			return
 		}
 		byItem, err := a.Service.ItemsProjects(r.Context(), actor, q.Get(queryKind), strings.Split(many, ","))
-		answer(w, r, http.StatusOK, ItemsProjects{Items: byItem}, err)
+		Answer(w, r, http.StatusOK, ItemsProjects{Items: byItem}, err)
 		return
 	}
 	list, err := a.Service.ProjectsOf(r.Context(), actor, q.Get(queryKind), q.Get("item"))
-	answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
+	Answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
 }
 
 // counts handles GET /api/v1/portal/project-counts.
@@ -739,7 +765,7 @@ func (a *API) counts(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c, err := count(r.Context(), actor, q.Get(queryKind), q.Get("sub") != "0")
-	answer(w, r, http.StatusOK, ProjectCounts{Counts: c}, err)
+	Answer(w, r, http.StatusOK, ProjectCounts{Counts: c}, err)
 }
 
 // related reports a question an administrator asks about secrets, which are a

@@ -55,7 +55,7 @@ func TestSecretsThroughTheTool(t *testing.T) {
 	out, text, failed := call(t, admin, map[string]any{"command": "link", "project": id, "items": []any{map[string]any{"kind": "secret", "item": "registrar-login"}}})
 	require.False(t, failed, text)
 	assert.Len(t, out["applied"], 1)
-	require.Len(t, repo.links, 1)
+	require.Len(t, repo.LinkList, 1)
 
 	out, text, failed = call(t, admin, map[string]any{"command": "get", "project": id})
 	require.False(t, failed, text)

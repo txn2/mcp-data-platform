@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttest"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -31,12 +32,9 @@ func withActor(ctx context.Context, a project.Actor) context.Context {
 	return context.WithValue(ctx, actorKey{}, a)
 }
 
-func newTool(t *testing.T) (*Tool, *memRepo) {
+func newTool(t *testing.T) (*Tool, *projecttest.Repo) {
 	t.Helper()
-	repo := newMem()
-	svc := &project.Service{Repo: repo, Pages: &memPages{}, Items: memItems{open: map[string][]string{
-		"priya@example.com": {"site/acme-web"},
-	}}}
+	svc, repo := projecttest.Service(map[string][]string{"priya@example.com": {"site/acme-web"}})
 	svc.Attributes, _ = attributetest.Service(t, byRole{svc})
 	return &Tool{
 		Service: svc,
@@ -148,7 +146,7 @@ func TestManageProject_ThroughTheClient(t *testing.T) {
 	assert.Contains(t, text, "has sub-projects")
 	_, text, isErr = call(t, cs, map[string]any{"command": "delete", "project": id})
 	require.False(t, isErr, text)
-	assert.NotContains(t, repo.projects, id)
+	assert.NotContains(t, repo.Projects, id)
 }
 
 func TestManageProject_Refusals(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sync/errgroup"
 
@@ -19,6 +20,9 @@ type Ref struct {
 	Name   string `json:"name"`
 	Status string `json:"status,omitempty"`
 	Label  string `json:"label,omitempty"`
+	// LabelOther is what the other project reads of a relation, where that is
+	// not the same words.
+	LabelOther string `json:"label_other,omitempty"`
 }
 
 // InheritedMember is a member of an ancestor's team.
@@ -88,7 +92,7 @@ func (s *Service) GetWithUses(ctx context.Context, actor Actor, id string) (*Vie
 // link, for actor (#2996, #3000).
 func (s *Service) UsesOf(ctx context.Context, actor Actor, id string) (*Uses, error) {
 	ctx = WithReadMemo(ctx)
-	if _, err := s.open(ctx, actor, id); err != nil {
+	if _, err := s.seen(ctx, actor, id); err != nil {
 		return nil, err
 	}
 	links, err := s.Repo.Links(ctx, []string{id})
@@ -104,7 +108,7 @@ func (s *Service) UsesOf(ctx context.Context, actor Actor, id string) (*Uses, er
 
 // view is the project as actor sees it, with its links.
 func (s *Service) view(ctx context.Context, actor Actor, id string) (*View, []Link, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -192,7 +196,7 @@ func (s *Service) nameAncestors(ctx context.Context, actor Actor, inherited []In
 	for i, m := range inherited {
 		name, ok := names[m.From]
 		if !ok {
-			if a, err := s.open(ctx, actor, m.From); err == nil {
+			if a, err := s.seen(ctx, actor, m.From); err == nil {
 				name = a.project.Name
 			}
 			names[m.From] = name
@@ -211,7 +215,7 @@ func (s *Service) parentRef(ctx context.Context, actor Actor, parent string) *Re
 	if parent == "" {
 		return nil
 	}
-	if a, err := s.open(ctx, actor, parent); err == nil {
+	if a, err := s.seen(ctx, actor, parent); err == nil {
 		return &Ref{ID: parent, Name: a.project.Name, Status: a.project.Status}
 	}
 	return &Ref{}
@@ -235,12 +239,15 @@ func (s *Service) related(ctx context.Context, actor Actor, id string) ([]Ref, e
 	}
 	out := []Ref{}
 	for _, r := range rels {
-		other := r.A
+		other, label, back := r.B, r.Label, r.LabelOther
 		if other == id {
-			other = r.B
+			other = r.A
+			if back != "" {
+				label, back = back, label
+			}
 		}
-		if a, err := s.open(ctx, actor, other); err == nil {
-			out = append(out, Ref{ID: other, Name: a.project.Name, Status: a.project.Status, Label: r.Label})
+		if a, err := s.seen(ctx, actor, other); err == nil {
+			out = append(out, Ref{ID: other, Name: a.project.Name, Status: a.project.Status, Label: label, LabelOther: back})
 		}
 	}
 	return out, nil
@@ -249,7 +256,7 @@ func (s *Service) related(ctx context.Context, actor Actor, id string) ([]Ref, e
 // ItemsOf is the items linked to a project that actor may open, by kind,
 // narrowed to one kind and to a search over name and facts.
 func (s *Service) ItemsOf(ctx context.Context, actor Actor, id, kind, search string) (map[string][]Item, error) {
-	if _, err := s.open(ctx, actor, id); err != nil {
+	if _, err := s.seen(ctx, actor, id); err != nil {
 		return nil, err
 	}
 	if err := adminNamed(actor, kind); err != nil {
@@ -360,7 +367,7 @@ func found(it Item, search string) bool {
 
 // Knowledge is the project's pages, the brief first.
 func (s *Service) Knowledge(ctx context.Context, actor Actor, id string) ([]Page, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +392,7 @@ func (s *Service) Knowledge(ctx context.Context, actor Actor, id string) ([]Page
 
 // ReadPage is one of the project's pages; the brief when pageID is "".
 func (s *Service) ReadPage(ctx context.Context, actor Actor, id, pageID string) (*Page, error) {
-	a, err := s.open(ctx, actor, id)
+	a, err := s.seen(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -422,6 +429,12 @@ func (s *Service) AddPage(ctx context.Context, actor Actor, id string, in PageIn
 	title := in.Title
 	if title == "" {
 		return "", refused("a page has a title")
+	}
+	if utf8.RuneCountInString(title) > MaxPageTitle {
+		return "", refused(fmt.Sprintf("title: at most %d characters", MaxPageTitle))
+	}
+	if len(in.Body) > MaxPageBody {
+		return "", refused(fmt.Sprintf("body: at most %d bytes", MaxPageBody))
 	}
 	if s.Pages == nil {
 		return "", refused("this deployment keeps no knowledge pages")

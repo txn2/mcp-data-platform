@@ -1,0 +1,336 @@
+package timeline
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
+)
+
+// Part is one piece of a line's sentence, which follows the name of who did it:
+// words, the thing it happened to, a person, or a day, which the page writes as
+// the reader's language does (#3322).
+type Part struct {
+	Text string `json:"text,omitempty" example:"released "`
+	// Name is the thing, Path where it opens and Detail what of it, such as
+	// release 14.
+	Name   string `json:"name,omitempty" example:"acme-preview"`
+	Path   string `json:"path,omitempty" example:"/portal/sites/acme-preview/releases/14"`
+	Detail string `json:"detail,omitempty" example:"release 14"`
+	Person string `json:"person,omitempty" example:"sam@example.com"`
+	Day    string `json:"day,omitempty" example:"2026-12-18"`
+}
+
+func text(format string, args ...any) Part { return Part{Text: fmt.Sprintf(format, args...)} }
+
+// thing is what a change happened to, or other words where it is gone or not
+// the reader's to know.
+func thing(name, path, otherwise string) Part {
+	if name == "" {
+		return Part{Text: otherwise}
+	}
+	return Part{Name: name, Path: path}
+}
+
+// Words several sentences share.
+const (
+	sentTo   = " to %s"
+	took     = "took "
+	saidThat = "said that "
+)
+
+// theProject is the project a line is of, in a sentence.
+const theProject = "the project"
+
+// sentence is what r says after the name of who did it.
+func (v *view) sentence(r *row) []Part {
+	switch {
+	case r.kind != KindProject:
+		return v.sentenceOfItem(r)
+	case r.subject == projectevent.SubjectWorkItem || r.subject == projectevent.SubjectEpic:
+		return sentenceOfWork(r)
+	case r.subject == projectevent.SubjectPage:
+		return sentenceOfPage(r)
+	}
+	switch r.action {
+	case projectevent.MemberAdded, projectevent.RoleChanged, projectevent.MemberGone:
+		return sentenceOfTeam(r)
+	case projectevent.Linked, projectevent.Unlinked, projectevent.Moved, projectevent.Related, projectevent.Unrelated:
+		return v.sentenceOfPlace(r)
+	}
+	return sentenceOfRecord(r)
+}
+
+// sentenceOfPage is a page of the project that was moved, deleted or brought
+// back. One that is deleted opens nowhere.
+func sentenceOfPage(r *row) []Part {
+	const gone = "since removed for good"
+	switch r.action {
+	case projectevent.PageDeleted:
+		return []Part{text("deleted the page "), thing(r.note, "", gone)}
+	case projectevent.PageRestored:
+		return []Part{text("brought back the page "), thing(r.note, pagePath(r), gone)}
+	}
+	return []Part{text("moved the page "), thing(r.note, pagePath(r), gone), text(" to another place in Knowledge")}
+}
+
+func sentenceOfTeam(r *row) []Part {
+	who := Part{Person: r.item}
+	if r.subject == projectevent.SubjectPersona {
+		who = text("everyone in %s", r.item)
+	}
+	switch r.action {
+	case projectevent.MemberAdded:
+		return []Part{text("added "), who, text(" to the team as a %s", roleWords(r.to))}
+	case projectevent.RoleChanged:
+		return []Part{text("made "), who, text(" a %s", roleWords(r.to))}
+	}
+	return []Part{text(took), who, text(" off the team")}
+}
+
+// sentenceOfPlace is a change that names another project or an item, by name to
+// a reader who opens it.
+func (v *view) sentenceOfPlace(r *row) []Part {
+	other := thing(v.Opens[r.item], projectPath(r.item, ""), "another project")
+	switch r.action {
+	case projectevent.Moved:
+		if r.item == "" {
+			return []Part{text("moved the project to the top level")}
+		}
+		return []Part{text("moved the project under "), other}
+	case projectevent.Related:
+		return []Part{text("said that the project goes with "), other}
+	case projectevent.Unrelated:
+		return []Part{text("said that the project no longer goes with "), other}
+	}
+	it := v.names[ref(r.subject, r.item)]
+	item := thing(it.Name, it.Path, kindWords(r.subject))
+	if r.action == projectevent.Linked {
+		return []Part{text("added "), item, text(" to the project")}
+	}
+	return []Part{text(took), item, text(" out of the project")}
+}
+
+func sentenceOfRecord(r *row) []Part {
+	details := projectPath(r.project, "/details")
+	switch r.action {
+	case projectevent.Created:
+		return []Part{text("created "), {Name: theProject, Path: projectPath(r.project, "")}}
+	case projectevent.Renamed:
+		return []Part{text("changed the name from “%s” to ", r.from), {Name: r.to, Path: details}}
+	case projectevent.Described:
+		return []Part{text("changed the "), {Name: "description", Path: details}}
+	case projectevent.Archived:
+		return []Part{text("archived "), {Name: theProject, Path: details}}
+	case projectevent.Reopened:
+		return []Part{text("made "), {Name: theProject, Path: details}, text(" active again")}
+	case projectevent.KeyChanged:
+		return []Part{text("changed the letters before the numbers of work from %s to ", r.from), {Name: r.to, Path: details}}
+	case projectevent.GroupAdded:
+		return []Part{text("added the attribute group "), thing(r.note, details, "since deleted")}
+	case projectevent.GroupRemoved:
+		return []Part{text("removed the attribute group "), thing(r.note, details, "since deleted")}
+	}
+	return []Part{text("changed the attribute "), thing(r.note, details, "since deleted")}
+}
+
+// sentenceOfWork is a change to an epic or a work item. The two differ in what
+// they are called, and a person on an epic is its owner.
+func sentenceOfWork(r *row) []Part {
+	name, epic := strings.TrimSpace(r.ref+space+r.note), r.subject == projectevent.SubjectEpic
+	if epic {
+		name = r.note
+	}
+	if r.note == "" {
+		name = ""
+	}
+	it, the := thing(name, projectPath(r.project, "/work/"+r.item), "an item since deleted"), ""
+	if epic {
+		the = "the epic "
+	}
+	switch r.action {
+	case projectevent.WorkCreated, projectevent.EpicCreated:
+		return []Part{text("created %s", the), it}
+	case projectevent.WorkState, projectevent.EpicStatus:
+		return sentenceOfState(r, the, it)
+	case projectevent.WorkAssigned, projectevent.EpicOwner:
+		return sentenceOfPerson(r, it)
+	case projectevent.WorkDue, projectevent.EpicDue:
+		return sentenceOfDay(r, the, it)
+	case projectevent.WorkRenamed, projectevent.EpicRenamed:
+		return []Part{text("changed the name of %s", the), it}
+	case projectevent.WorkDescribed, projectevent.EpicDescribed:
+		return []Part{text("changed the description of %s", the), it}
+	}
+	return sentenceOfFiling(r, it)
+}
+
+// sentenceOfFiling is a work item put in the archive, taken out of it, or put
+// under another epic.
+func sentenceOfFiling(r *row, it Part) []Part {
+	switch {
+	case r.action == projectevent.WorkArchived:
+		return []Part{text("moved "), it, text(" to the archive")}
+	case r.action == projectevent.WorkRestored:
+		return []Part{text("brought "), it, text(" back from the archive")}
+	case r.to == "":
+		return []Part{text(saidThat), it, text(" no longer belongs with "), thing(r.from, "", "an epic since deleted")}
+	}
+	return []Part{text(saidThat), it, text(" belongs with "), {Name: r.to}}
+}
+
+// sentenceOfPerson is who does a work item, or owns an epic.
+func sentenceOfPerson(r *row, it Part) []Part {
+	owner := r.action == projectevent.EpicOwner
+	switch {
+	case owner && r.to == "":
+		return []Part{text("took the epic "), it, text(" from "), {Person: r.from}, text(". Nobody owns it now")}
+	case owner:
+		return []Part{text("made "), {Person: r.to}, text(" the owner of "), it}
+	case r.to == "":
+		return []Part{text(took), it, text(" from "), {Person: r.from}, text(". Nobody does it now")}
+	}
+	return []Part{text("gave "), it, text(" to "), {Person: r.to}}
+}
+
+// stateClosed ends a work item or an epic.
+const stateClosed = "closed"
+
+// outcomes is how a closed work item ended, as a sentence says it.
+var outcomes = map[string]string{worksql.Done: " as done", worksql.Dropped: " without doing it"}
+
+func sentenceOfState(r *row, the string, it Part) []Part {
+	if r.to == stateClosed {
+		return []Part{text("closed %s", the), it, text("%s", outcomes[r.outcome])}
+	}
+	return []Part{text("moved %s", the), it, text(sentTo, stateWords(r.to))}
+}
+
+func sentenceOfDay(r *row, the string, it Part) []Part {
+	switch {
+	case r.to == "":
+		return []Part{text("took the day "), {Day: r.from}, text(" off %s", the), it}
+	case r.from == "":
+		return []Part{text("set the day of %s", the), it, text(" to "), {Day: r.to}}
+	}
+	return []Part{text("moved the day of %s", the), it, text(" from "), {Day: r.from}, text(" to "), {Day: r.to}}
+}
+
+// sentenceOfItem is a change to linked work, or to a page or file of the
+// project.
+func (v *view) sentenceOfItem(r *row) []Part {
+	found := v.itemOf(r)
+	it := Part{Name: found.Name, Path: found.Path}
+	switch r.kind {
+	case project.KindSite:
+		return sentenceOfSite(r, it)
+	case project.KindApplication:
+		return sentenceOfApplication(r, it)
+	}
+	return sentenceOfVersion(r, it)
+}
+
+func sentenceOfSite(r *row, it Part) []Part {
+	if r.n > 0 {
+		it.Path = fmt.Sprintf("%s/releases/%d", it.Path, r.n)
+	}
+	released := it
+	released.Detail = fmt.Sprintf("release %d", r.n)
+	switch r.subject {
+	case "publish", "promote":
+		return []Part{text("released "), released, text(sentTo, r.to)}
+	case "branch":
+		return []Part{text("released "), released, text(" to %s from a branch", r.to)}
+	case "application":
+		return []Part{text("released "), released, text(" to %s with its application", r.to)}
+	case "rollback":
+		return []Part{text("rolled "), it, text(" on %s back to release %d", r.to, r.n)}
+	case "rename":
+		return []Part{text("changed the name of the environment %s of ", r.from), it, text(sentTo, r.to)}
+	case "redirect":
+		return []Part{text("sent %s of ", r.to), it, text(sentTo, r.from)}
+	case "offline":
+		return []Part{text(took), it, text(" offline on %s", r.to)}
+	case "online":
+		return []Part{text("brought "), it, text(" back online on %s", r.to)}
+	}
+	return []Part{text("changed %s of ", r.to), released}
+}
+
+func sentenceOfApplication(r *row, it Part) []Part {
+	switch {
+	case r.action == ActionPromoted:
+		return []Part{text("put version %d of ", r.n), it, text(" on %s", r.to)}
+	case r.action == ActionRolledBack && r.to != "":
+		return []Part{text("rolled "), it, text(" on %s back to version %d", r.to, r.n)}
+	case r.action == ActionRolledBack:
+		return []Part{text("rolled "), it, text(" back to version %d", r.m)}
+	case r.action == ActionImported:
+		return []Part{text("brought in "), it, text(" from a file")}
+	}
+	return []Part{text("released version %d of ", r.n), it}
+}
+
+// sentenceOfVersion is a saved version, or a mark on an asset.
+func sentenceOfVersion(r *row, it Part) []Part {
+	switch r.action {
+	case ActionRestored:
+		return []Part{text("went back to version %d of ", r.m), it}
+	case ActionApproved:
+		if r.kind == project.KindPrompt {
+			return []Part{text("made version %d of ", r.n), it, text(" the one in use")}
+		}
+		return []Part{text("approved version %d of ", r.n), it}
+	case ActionMarked, ActionVerified, ActionPublished, ActionUnpublished:
+		return sentenceOfMark(r, it)
+	}
+	switch {
+	case r.kind == project.KindResource && r.n == 1:
+		return []Part{text("uploaded "), it}
+	case r.n == 1:
+		return []Part{text("created "), it}
+	case r.kind == project.KindKnowledgePage:
+		return []Part{text("changed "), it}
+	case r.kind == project.KindResource:
+		return []Part{text("uploaded version %d of ", r.n), it}
+	}
+	return []Part{text("saved version %d of ", r.n), it}
+}
+
+func sentenceOfMark(r *row, it Part) []Part {
+	switch {
+	case r.action == ActionPublished:
+		return []Part{text("made version %s of ", r.to), it, text(" the one everyone reads")}
+	case r.action == ActionUnpublished:
+		return []Part{text("took back that everyone reads version %s of ", r.from), it}
+	case r.action == ActionMarked && r.to == "":
+		return []Part{text("took the mark “%s” off ", r.from), it}
+	case r.action == ActionMarked:
+		return []Part{text("marked "), it, text(" as %s", r.to)}
+	case r.to == "":
+		return []Part{text(saidThat), it, text(" is no longer sure to be right")}
+	}
+	return []Part{text(saidThat), it, text(" is still right")}
+}
+
+// spoken is a sentence as the search reads it, with the names people are known
+// by beside their addresses.
+func spoken(parts []Part, names map[string]string) string {
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		out = append(out, p.Text, p.Name)
+		if p.Detail != "" {
+			out = append(out, ", ", p.Detail)
+		}
+		if p.Person != "" {
+			out = append(out, names[p.Person], space, p.Person)
+		}
+		if day, err := time.Parse(time.DateOnly, p.Day); err == nil {
+			out = append(out, day.Format("January 2"), space, p.Day)
+		}
+	}
+	return strings.Join(out, "")
+}

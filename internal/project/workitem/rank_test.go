@@ -2,14 +2,15 @@ package workitem
 
 import (
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
-	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
+	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 )
 
 const qNear = `SELECT (MAX|MIN)\(w\.rank\)`
@@ -102,9 +103,6 @@ func TestAFailedPlaceFailsTheWhole(t *testing.T) {
 		{itemSave{rank: new(float64(2))}, "UPDATE project_work SET rank"},
 	} {
 		mock.ExpectBegin()
-		if tc.save.epic != "" {
-			lockedEpic(mock, tc.save.epic, "ato_epic_open")
-		}
 		mock.ExpectExec(tc.fail).WillReturnError(errDB)
 		mock.ExpectRollback()
 		tx, err := s.DB.BeginTx(ctx, nil)
@@ -120,34 +118,6 @@ func TestAFailedPlaceFailsTheWhole(t *testing.T) {
 // version, and one made against an older version is refused saying who
 // changed it since and what they did.
 func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
-	for _, tc := range []struct{ action, to, want string }{
-		{projectevent.WorkState, "doing", "moved it to Doing"},
-		{projectevent.EpicStatus, "closed", "marked it Closed"},
-		{projectevent.WorkAssigned, "sam@example.com", "assigned it to sam@example.com"},
-		{projectevent.WorkAssigned, "", "unassigned it"},
-		{projectevent.EpicOwner, "sam@example.com", "made the owner sam@example.com"},
-		{projectevent.EpicOwner, "", "removed its owner"},
-		{projectevent.WorkDue, "2027-01-02", "set its due date to 2027-01-02"},
-		{projectevent.EpicDue, "", "cleared its due date"},
-		{projectevent.WorkMoved, "kp_e", "moved it to another epic"},
-		{changedRank, "", "moved it in its column"},
-		{changedText, "", "edited it"},
-		{"", "", "changed it"},
-	} {
-		assert.Equal(t, tc.want, changedWords(tc.action, tc.to), tc.action)
-	}
-	assert.Equal(t, "none", stateWords(""))
-
-	_, ok := lastOf("dana@example.com", nil, false, false)
-	assert.False(t, ok, "a change that changes nothing records nothing")
-	last, ok := lastOf("dana@example.com", nil, true, true)
-	assert.True(t, ok)
-	assert.Equal(t, changedRank, last.action)
-	last, _ = lastOf("dana@example.com", nil, false, true)
-	assert.Equal(t, changedText, last.action)
-	last, _ = lastOf("dana@example.com", []projectevent.Event{{Action: projectevent.WorkState, To: "doing"}}, true, true)
-	assert.Equal(t, lastChange{by: "dana@example.com", action: projectevent.WorkState, to: "doing"}, last)
-
 	s, mock := mocked(t, summary("prj_1", "Acme website", project.RoleMember))
 	stale := func(rows *sqlmock.Rows, err error) error {
 		mock.ExpectBegin()
@@ -162,12 +132,12 @@ func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
 		tx, txErr := s.DB.BeginTx(ctx, nil)
 		require.NoError(t, txErr)
 		defer func() { _ = tx.Rollback() }()
-		return bump(ctx, tx, "kp_a", 4, lastChange{by: "dana@example.com", action: changedText})
+		return bump(ctx, tx, "kp_a", 4, workversion.Change{By: "dana@example.com", Action: workversion.Edited})
 	}
 	var conflict *ConflictError
-	require.ErrorAs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "archived"}).AddRow("", changedRank, "", false), nil), &conflict)
+	require.ErrorAs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}).AddRow("", workversion.Ranked, "", time.Now(), false), nil), &conflict)
 	assert.Equal(t, "It changed since you opened the board: someone moved it in its column.", conflict.Msg)
-	require.ErrorIs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "archived"}), nil), ErrNotFound, "an item deleted since is not found")
+	require.ErrorIs(t, stale(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}), nil), ErrNotFound, "an item deleted since is not found")
 	require.ErrorIs(t, stale(nil, errDB), errDB)
 
 	mock.ExpectBegin()
@@ -175,7 +145,7 @@ func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
 	mock.ExpectRollback()
 	tx, err := s.DB.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	require.ErrorIs(t, bump(ctx, tx, "kp_a", 0, lastChange{}), errDB)
+	require.ErrorIs(t, bump(ctx, tx, "kp_a", 0, workversion.Change{}), errDB)
 	require.NoError(t, tx.Rollback())
 
 	mock.ExpectBegin()
@@ -183,7 +153,8 @@ func TestAStaleChangeSaysWhoChangedItAndHow(t *testing.T) {
 	mock.ExpectRollback()
 	tx, err = s.DB.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	require.ErrorIs(t, retext(ctx, tx, workpage.Edit{Page: "kp_a", By: "dana@example.com"}, new("t"), new("b")), ErrNotFound)
+	_, err = retext(ctx, tx, workpage.Edit{Page: "kp_a", By: "dana@example.com"}, new("t"), new("b"))
+	require.ErrorIs(t, err, ErrNotFound)
 	require.NoError(t, tx.Rollback())
 	require.NoError(t, mock.ExpectationsWereMet())
 }

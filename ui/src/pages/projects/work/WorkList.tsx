@@ -1,223 +1,163 @@
 import { useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, Layers } from "lucide-react";
-import type { Epic, WorkItem } from "@/api/portal/hooks/work";
-import { StateIcon } from "./StateIcon";
-import { Avatar } from "./WorkBoard";
-import { dueText, EPIC_STATUS_LABEL, person, progress, STATE_LABEL } from "./workModel";
+import { Archive, ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 
-// WorkList is a project's epics as a table (#3260): each with its kind, how
-// far its work is, its state, owner and due date, opening onto its work items.
+import { useName } from "@/api/portal/hooks/names";
+import type { Board, Epic, WorkItem } from "@/api/portal/hooks/work";
+import { Button, IconButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { CheckField } from "@/components/ui/choice-field";
+import { openHere } from "@/components/ui/list-name";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { inBase } from "@/lib/inApp";
+import { plural, sayCount } from "@/lib/values";
+import { cn } from "@/lib/utils";
+import { toWork, type Navigate } from "../words";
+import { ItemRow } from "./ItemRow";
+import type { Desk } from "./useDesk";
+import { byDay, EPIC_ORDERS, isShut, orderEpics, sayDay, sayRisk, short, today, type EpicOrder, type Grouping } from "./workWords";
 
-const SHOWN = 5;
+const FEW_EPICS = 3;
+const FIRST = 5;
+const MORE = 50;
+const FLAT = 50;
 
-export function WorkList({
-  epics,
-  items,
-  onOpenEpic,
-  onOpenItem,
-  onShowEpic,
-}: {
-  epics: Epic[];
+/** "Show 50 more. 120 are left" */
+export const ShowMore = ({ left, onMore }: { left: number; onMore: () => void }) =>
+  left > 0 ? <Button type="button" variant="link" className="self-start justify-self-start" onClick={onMore}>Show {Math.min(MORE, left)} more{left > MORE && `. ${sayCount(left)} are left`}</Button> : null;
+
+interface ListLook {
+  group: Grouping;
+  order: EpicOrder;
+  closedEpics: boolean;
+}
+
+export interface WorkListProps {
+  board: Board;
+  /** What the filters leave. */
   items: WorkItem[];
-  onOpenEpic: (e: Epic) => void;
-  onOpenItem: (it: WorkItem) => void;
-  /** onShowEpic shows every work item of an epic, on the board. */
-  onShowEpic: (e: Epic) => void;
-}) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  filtered: boolean;
+  find: string;
+  desk: Desk;
+  look: ListLook;
+  onLook: (keys: Record<string, string>) => void;
+  onArchiveClosed: () => void;
+  onNavigate: Navigate;
+}
+
+/** The work of a project epic by epic, or all of it by day (#3319). */
+export function WorkList(props: WorkListProps) {
+  const { board, onArchiveClosed } = props;
+  const archives = board.can_archive && (board.closed_hidden > 0 || board.items.some((x) => x.state === "closed"));
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <table className="w-full text-sm">
-        <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-          <tr>
-            <th scope="col" className="w-[34%] px-3 py-2 font-medium">
-              Epic
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Kind
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Progress
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              State
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Owner
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Due
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {epics.map((e) => (
-            <EpicRows
-              key={e.id}
-              epic={e}
-              items={items.filter((it) => it.epic === e.id)}
-              open={!!open[e.id]}
-              onToggle={() => setOpen((o) => ({ ...o, [e.id]: !o[e.id] }))}
-              onOpenEpic={onOpenEpic}
-              onOpenItem={onOpenItem}
-              onShowEpic={onShowEpic}
-            />
-          ))}
-        </tbody>
-      </table>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      {props.look.group === "none" ? <Flat {...props} /> : <ByEpic {...props} />}
+      {archives && <Button type="button" variant="link" className="self-start justify-self-start" onClick={onArchiveClosed}><Archive aria-hidden />Archive closed items…</Button>}
     </div>
   );
 }
 
-function EpicRows({
-  epic,
-  items,
-  open,
-  onToggle,
-  onOpenEpic,
-  onOpenItem,
-  onShowEpic,
-}: {
-  epic: Epic;
-  items: WorkItem[];
-  open: boolean;
-  onToggle: () => void;
-  onOpenEpic: (e: Epic) => void;
-  onOpenItem: (it: WorkItem) => void;
-  onShowEpic: (e: Epic) => void;
-}) {
-  const risk = epic.at_risk[0];
+/** How much there is, and how it is put together. */
+function Head({ count, look, onLook, children }: { count: string; children?: React.ReactNode } & Pick<WorkListProps, "look" | "onLook">) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="status" className="mr-auto font-semibold text-soft-foreground">{count}</p>
+      {children}
+      <Choose label="Group" value={look.group} options={[["epic", "By epic"], ["none", "Not grouped"]]} onChange={(v) => onLook({ group: v === "none" ? v : "" })} />
+      {look.group !== "none" && <Choose label="Order of the epics" value={look.order} options={Object.entries(EPIC_ORDERS)} onChange={(v) => onLook({ order: v === "due" ? "" : v })} />}
+    </div>
+  );
+}
+
+function ByEpic(props: WorkListProps) {
+  const { board, items, filtered, look, onLook } = props;
+  const shut = board.epics.filter(isShut).length;
+  const withWork = new Set(items.map((x) => x.epic));
+  const epics = orderEpics(board.epics.filter((e) => (filtered ? withWork.has(e.id) : look.closedEpics || !isShut(e))), look.order);
+  // Few epics show their work at once. With more, or a filter gone again, it is
+  // the reader's choice, kept while the page is open.
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const opened = filtered || board.epics.length - shut <= FEW_EPICS;
+  const isOpen = (e: Epic) => folds[e.id] ?? opened;
+  const all = epics.every(isOpen);
   return (
     <>
-      <tr className="border-b last:border-0">
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            <button type="button" aria-expanded={open} aria-label={`Show work items of ${epic.title}`} className="inline-flex size-6 items-center justify-center rounded hover:bg-muted" onClick={onToggle}>
-              {open ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
-            </button>
-            <Layers className="size-4 flex-none text-primary" aria-hidden="true" />
-            <div className="min-w-0">
-              <button type="button" className="font-medium hover:underline" onClick={() => onOpenEpic(epic)}>
-                {epic.title}
-              </button>
-              {risk && (
-                <div className="text-xs text-warn">
-                  At risk: {risk.reference} is due {dueText(risk.due)}, after the epic
-                </div>
-              )}
-            </div>
+      <Head count={plural(epics.length, "epic")} look={look} onLook={onLook}>
+        {epics.length > 1 && !filtered && <Button type="button" variant="link" className="max-md:hidden" onClick={() => setFolds(Object.fromEntries(epics.map((e) => [e.id, !all])))}>{all ? "Hide the work in all" : "Show the work in all"}</Button>}
+      </Head>
+      {epics.map((e) => <EpicCard key={e.id} epic={e} open={isOpen(e)} onFlip={() => setFolds({ ...folds, [e.id]: !isOpen(e) })} {...props} />)}
+      {!filtered && shut > 0 && <CheckField label={`Also closed and archived epics (${sayCount(shut)})`} value={look.closedEpics} onChange={(on) => onLook({ epics: on ? "all" : "" })} />}
+    </>
+  );
+}
+
+function Choose({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className="w-auto"><SelectValue /></SelectTrigger>
+      <SelectContent align="end">{options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+    </Select>
+  );
+}
+
+function Flat({ board, items, find, desk, look, onLook, onNavigate }: WorkListProps) {
+  const [n, setN] = useState(FLAT);
+  return (
+    <>
+      <Head count={plural(items.length, "work item")} look={look} onLook={onLook} />
+      <Card className="gap-0 px-3 py-1">
+        <ul className="grid grid-cols-[minmax(0,1fr)]">{[...items].sort(byDay).slice(0, n).map((x) => <ItemRow key={x.id} item={x} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul>
+        <ShowMore left={items.length - n} onMore={() => setN(n + MORE)} />
+      </Card>
+    </>
+  );
+}
+
+function EpicCard({ epic: e, open, onFlip, board, items, find, desk, onNavigate }: WorkListProps & { epic: Epic; open: boolean; onFlip: () => void }) {
+  const [n, setN] = useState(FIRST);
+  const mine = items.filter((x) => x.epic === e.id).sort(byDay);
+  const risk = isShut(e) ? "" : sayRisk(e);
+  const to = toWork(e.project, e.reference);
+  const Fold = open ? ChevronDown : ChevronRight;
+  return (
+    <Card className="gap-0 px-2 py-2" role="region" aria-label={e.title}>
+      <div className="flex items-start gap-1.5">
+        <IconButton label={`${open ? "Hide" : "Show"} the work in ${short(e.title)}`} aria-expanded={open} onClick={onFlip}><Fold aria-hidden /></IconButton>
+        <div className="flex min-w-0 flex-1 gap-x-3 gap-y-1 pt-0.5 max-md:flex-col md:items-center">
+          <div className="min-w-0 flex-1">
+            <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="flex w-fit max-w-full items-center rounded-sm font-medium outline-none hover:text-link hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring max-md:min-h-11"><span className="line-clamp-2 wrap-anywhere">{e.title}</span></a>
+            <EpicLine epic={e} />
           </div>
-        </td>
-        <td className="px-3 py-2 text-muted-foreground">{epic.perpetual ? "Ongoing" : "Dated"}</td>
-        <td className="px-3 py-2">
-          <Progress epic={epic} />
-        </td>
-        <td className="px-3 py-2">
-          <span className="inline-flex items-center gap-1.5">
-            {EPIC_STATUS_LABEL[epic.status] ?? epic.status}
-            {epic.at_risk.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded bg-warn-surface px-1.5 text-xs text-warn">
-                <AlertTriangle className="size-3" aria-hidden="true" />
-                At risk
-              </span>
-            )}
-          </span>
-        </td>
-        <td className="px-3 py-2">
-          {epic.owner ? (
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <Avatar email={epic.owner} />
-              {person(epic.owner)}
-            </span>
-          ) : (
-            "—"
-          )}
-        </td>
-        <td className="px-3 py-2 font-mono text-muted-foreground">{epic.due ? dueText(epic.due) : "—"}</td>
-      </tr>
-      {open && <ItemRows epic={epic} items={items} onOpenItem={onOpenItem} onShowEpic={onShowEpic} />}
-    </>
+          <EpicProgress epic={e} />
+        </div>
+      </div>
+      {risk && <p className="flex gap-1.5 px-1 py-1 text-destructive md:pl-2.5"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>{risk}.</span></p>}
+      {open && (mine.length > 0
+        ? <><ul className="mt-1 grid grid-cols-[minmax(0,1fr)] border-t md:ml-7">{mine.slice(0, n).map((x) => <ItemRow key={x.id} item={x} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul><div className="md:ml-7"><ShowMore left={mine.length - n} onMore={() => setN(n + MORE)} /></div></>
+        : <p className="py-2 text-muted-foreground md:pl-10">{e.counts.total > 0 ? "No work items of this epic are on the board. Open the epic to see the rest." : "No work in it yet."}</p>)}
+    </Card>
   );
 }
 
-function Progress({ epic }: { epic: Epic }) {
-  if (epic.perpetual) {
-    return (
-      <span className="text-muted-foreground">
-        {epic.counts.open} open, {epic.counts.closed_lately} closed in the last 14 days
-      </span>
-    );
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <span className="block h-full bg-ok" style={{ width: `${progress(epic)}%` }} />
-      </span>
-      <span className="whitespace-nowrap text-muted-foreground">
-        {epic.counts.closed} of {epic.counts.total} closed
-      </span>
-    </div>
-  );
+/** "Due Jan 18, 2027 · Jordan Lee" */
+function EpicLine({ epic: e }: { epic: Epic }) {
+  const owner = useName(e.owner) || e.owner;
+  const late = !isShut(e) && Boolean(e.due) && e.due! < today();
+  const when = e.perpetual ? "Ongoing, without an end" : e.due ? `${isShut(e) || late ? "Was due" : "Due"} ${sayDay(e.due)}` : "No date yet";
+  return <p className="text-xs wrap-anywhere text-muted-foreground"><span className={cn(late && "font-medium text-destructive")}>{when}</span> · {owner || "Nobody owns it"}</p>;
 }
 
-function ItemRows({ epic, items, onOpenItem, onShowEpic }: { epic: Epic; items: WorkItem[]; onOpenItem: (it: WorkItem) => void; onShowEpic: (e: Epic) => void }) {
-  if (items.length === 0) {
-    return (
-      <tr className="border-b">
-        <td colSpan={6} className="py-2 pl-16 text-muted-foreground">
-          No work items on the board in {epic.title}.
-        </td>
-      </tr>
-    );
-  }
+/** How far it is. An ongoing one has no end to count towards. */
+export function EpicProgress({ epic: e, wide = false }: { epic: Epic; wide?: boolean }) {
+  const { total, open, closed, closed_lately } = e.counts;
+  if (isShut(e) && !wide) return <span className="self-start rounded-sm bg-muted px-1.5 text-xs font-medium">{e.status === "archived" ? "Archived" : "Closed"}</span>;
+  if (total === 0) return <span className="text-xs text-muted-foreground">No work yet</span>;
+  if (e.perpetual) return <span className="text-xs text-muted-foreground">{plural(open, "item")} open, {sayCount(closed_lately)} closed in the last 14 days</span>;
+  const part = Math.round((closed / total) * 100);
+  const said = <><b className={wide ? "" : "font-normal"}>{sayCount(closed)} of {sayCount(total)}</b> closed</>;
   return (
-    <>
-      {items.slice(0, SHOWN).map((it) => (
-        <tr key={it.id} className="border-b">
-          <td className="py-2 pl-16 pr-3">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs text-muted-foreground">{it.reference}</span>
-              <button type="button" className="text-left hover:underline" onClick={() => onOpenItem(it)}>
-                {it.title}
-              </button>
-            </div>
-          </td>
-          <td />
-          <td />
-          <td className="px-3 py-2">
-            <span className="inline-flex items-center gap-1.5">
-              <StateIcon state={it.state} />
-              {STATE_LABEL[it.state]}
-              {it.state === "closed" && it.outcome && `, ${it.outcome}`}
-            </span>
-          </td>
-          <td className="px-3 py-2">
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <Avatar email={it.assignee} />
-              {person(it.assignee) || "Nobody"}
-            </span>
-          </td>
-          <td className="px-3 py-2">
-            {it.late ? (
-              <span className="inline-flex items-center gap-1 rounded bg-warn-surface px-1.5 text-xs text-warn">
-                <AlertTriangle className="size-3" aria-hidden="true" />
-                Late, {dueText(it.due)}
-              </span>
-            ) : (
-              <span className="font-mono text-muted-foreground">{dueText(it.due) || "—"}</span>
-            )}
-          </td>
-        </tr>
-      ))}
-      {items.length > SHOWN && (
-        <tr className="border-b">
-          <td colSpan={6} className="py-2 pl-16">
-            <button type="button" className="text-primary hover:underline" onClick={() => onShowEpic(epic)}>
-              {items.length - SHOWN} more work items in {epic.title}
-            </button>
-          </td>
-        </tr>
-      )}
-    </>
+    <span className={cn("grid shrink-0 gap-1", wide ? "w-full" : "w-28 md:text-right")}>
+      {wide ? <span>{said}, {part}%</span> : <span className="text-xs text-muted-foreground">{said}</span>}
+      <span role="img" aria-label={`${part} percent closed`} className="block h-1 overflow-hidden rounded-full bg-muted"><span className="block h-full bg-ok" style={{ width: `${part}%` }} /></span>
+    </span>
   );
 }

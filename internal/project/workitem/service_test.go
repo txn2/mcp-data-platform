@@ -3,6 +3,7 @@ package workitem
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -55,9 +56,11 @@ func TestGetAndAmbiguous(t *testing.T) {
 	mock.ExpectQuery(qHistory).WithArgs("prj_1", "kp_a").WillReturnRows(history([3]string{"work_assigned", "", "sam@example.com"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_a", project: "prj_1", title: "Fix the form", state: StateBlocked, reason: "Waiting", blockedBy: "kp_b", number: 4, due: "2026-12-01", assignee: "gone@example.com"}))
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(row{id: "kp_b", project: "prj_1", title: "The API", state: StateTodo, number: 3}))
+	mock.ExpectQuery(qItems).WithArgs(arr("prj_1", "prj_2"), "kp_a").WillReturnRows(itemRows(row{id: "kp_c", project: "prj_1", title: "The page", state: StateBlocked, number: 5, assignee: "sam@example.com"}))
 	e, it, err := s.Get(ctx, dana, "WEB-4", "prj_1")
 	require.NoError(t, err)
 	assert.Nil(t, e)
+	assert.Equal(t, []Ref{{ID: "kp_c", Reference: "WEB-5", Title: "The page", State: StateBlocked, Assignee: "sam@example.com"}}, it.Waiting)
 	assert.Equal(t, "WEB-4", it.Reference)
 	assert.Equal(t, "WEB-1", it.EpicRef)
 	assert.True(t, it.Late)
@@ -201,16 +204,16 @@ func TestUpdateItem(t *testing.T) {
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(epicRow{id: "kp_e2", project: "prj_1", title: "Survey", status: EpicOpen, number: 2}))
 	mock.ExpectQuery(qEnd).WithArgs("prj_1").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(9.0))
 	mock.ExpectBegin()
+	lockedEpic(mock, "kp_e2", "ato_epic_open")
 	mock.ExpectQuery(qBump).WithArgs("kp_a", 2, "dana@example.com", "work_state", "closed").WillReturnRows(bumped())
 	mock.ExpectQuery("UPDATE portal_knowledge_pages SET title").WillReturnRows(sqlmock.NewRows([]string{"v", "title", "body"}).AddRow(3, "t", "b"))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_a", attrState, "ato_work_closed", "ato_work_closed", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_a", attrOutcome, "ato_work_done", "ato_work_done", "dana@example.com").WillReturnResult(ok())
-	lockedEpic(mock, "kp_e2", "ato_epic_open")
 	mock.ExpectExec("UPDATE project_work SET epic_id").WillReturnResult(ok())
 	mock.ExpectExec("UPDATE project_work SET rank").WithArgs("kp_a", 9.0).WillReturnResult(ok())
-	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1"), arr("work_state", "work_moved"), sqlmock.AnyArg(), false, arr("work_item", "work_item"),
-		arr("kp_a", "kp_a"), arr("todo", "kp_epic"), arr("closed", "kp_e2"), "{f,f}").WillReturnResult(ok())
+	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1", "prj_1"), arr("work_state", "work_moved", "work_renamed"), sqlmock.AnyArg(), false, arr("work_item", "work_item", "work_item"),
+		arr("kp_a", "kp_a", "kp_a"), arr("todo", "kp_epic", "2"), arr("closed", "kp_e2", "3"), "{f,f,f}").WillReturnResult(ok())
 	mock.ExpectCommit()
 	closedRow := cur
 	closedRow.state, closedRow.outcome = StateClosed, OutcomeDone
@@ -260,7 +263,7 @@ func TestUpdateItemRefusals(t *testing.T) {
 	mock.ExpectQuery(qItems).WillReturnRows(itemRows(cur))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump).WillReturnRows(sqlmock.NewRows([]string{"v"}))
-	mock.ExpectQuery(qStale).WithArgs("kp_a").WillReturnRows(sqlmock.NewRows([]string{"by", "a", "to", "archived"}).AddRow("sam@example.com", "work_state", "blocked", false))
+	mock.ExpectQuery(qStale).WithArgs("kp_a").WillReturnRows(sqlmock.NewRows([]string{"by", "a", "to", "at", "archived"}).AddRow("sam@example.com", "work_state", "blocked", time.Now(), false))
 	mock.ExpectRollback()
 	_, err = s.UpdateItem(ctx, dana, "WEB-4", "", ItemChange{Text: new("new"), BaseVersion: 1})
 	var stale *ConflictError

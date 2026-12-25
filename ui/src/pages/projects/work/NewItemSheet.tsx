@@ -1,0 +1,83 @@
+import { useState } from "react";
+import { SheetButtons } from "../parts";
+
+import { toastWithUndo, undoChange } from "@/api/changes";
+import { useNewItem, useWorkRefresh, type Epic, type WorkItem } from "@/api/portal/hooks/work";
+import { DateField } from "@/components/ui/date-field";
+import { PickOneField } from "@/components/ui/picker";
+import { Note } from "@/components/ui/say";
+import { Sheet } from "@/components/ui/sheet";
+import { TextAreaField, TextField } from "@/components/ui/text-field";
+import { afterEpic, QuickDays } from "./DeskSheets";
+import { epicItem, epicSource } from "./epicSource";
+import { usePeople } from "./usePeople";
+import { isShut, TEXT_MAX, TITLE_MAX } from "./workWords";
+
+export interface ItemStart {
+  title?: string;
+  text?: string;
+  epic?: string;
+}
+
+interface Item {
+  title: string;
+  text: string;
+  who: string | null;
+  due: string;
+  epic: string | null;
+}
+const KEYS = ["title", "text", "who", "due", "epic"] as const;
+const toMake = (i: Item) => ({ title: i.title.trim(), text: i.text.trim() || undefined, epic: i.epic ?? undefined, assignee: i.who ?? undefined, due: i.due || undefined });
+
+/** Adds a work item without leaving the page (#3318). */
+export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: {
+  project: string;
+  epics: Epic[];
+  start?: ItemStart;
+  hides?: (item: WorkItem) => boolean;
+  onClose: () => void;
+  onMade?: (item: WorkItem) => void;
+}) {
+  const [first] = useState<Item>(() => ({ title: "", text: "", who: null, due: "", epic: null, ...start }));
+  const [item, setItem] = useState(first);
+  const put = (more: Partial<Item>) => setItem((was) => ({ ...was, ...more }));
+  // The epics may arrive after the window has opened.
+  const epic = item.epic ?? epics.find((e) => e.perpetual && !isShut(e))?.id ?? null;
+  const setDue = (due: string) => put({ due });
+  const { source } = usePeople(project);
+  const make = useNewItem(project);
+  const refresh = useWorkRefresh();
+  const after = item.due && afterEpic(epics.find((e) => e.id === epic))(item.due);
+
+  const send = () =>
+    make.mutate(toMake({ ...item, epic }), {
+      onSuccess: (made) => {
+        onClose();
+        toastWithUndo(`${made.reference} created${hides?.(made) ? ". Your filters hide it" : ""}`, made.undo && (() => undoChange(made.undo!)), () => void refresh(project), "The work item was taken back");
+        onMade?.(made);
+      },
+    });
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="New work item"
+      dirty={KEYS.some((k) => item[k] !== first[k])}
+      busy={make.isPending}
+      onSubmit={send}
+      failure={make.isError && <Note tone="error" title="It was not created">{make.error.message} What you entered is still here.</Note>}
+      footer={<SheetButtons busy={make.isPending} doing="Creating…" onClose={onClose}>Create work item</SheetButtons>}
+    >
+      <TextField label="Title" required missing="Say what has to be done, such as “Order the tills”." max={TITLE_MAX} example="Order the tills" value={item.title} onChange={(title) => put({ title })} />
+      <PickOneField label="Who does it" empty="Nobody yet" source={source} value={item.who} onChange={(who) => put({ who })} />
+      <div className="grid gap-2">
+        <DateField label="Due" value={item.due} onChange={setDue} />
+        <QuickDays onChoose={setDue} />
+        {after && <p role="status" className="text-warn">{after}</p>}
+      </div>
+      <PickOneField label="Epic" required missing="Choose an epic." help="An epic groups related work items. Use “Ongoing work” for items that fit no other epic." source={epicSource(epics, { adding: true })} known={epics.map((e) => epicItem(e))} value={epic} onChange={(id) => put({ epic: id })} />
+      <TextAreaField label="Description" help="Details for the person doing the work. You can add pictures and tables on the item’s own page." max={TEXT_MAX} value={item.text} onChange={(text) => put({ text })} />
+    </Sheet>
+  );
+}

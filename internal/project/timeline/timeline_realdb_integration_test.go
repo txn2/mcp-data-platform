@@ -85,7 +85,7 @@ func acme(t *testing.T) (*Service, *sql.DB, shared) {
 	} {
 		require.NoError(t, repo.Insert(context.Background(), &p, project.Member{ProjectID: p.ID, Email: dana, Role: project.RoleLead, AddedBy: dana}))
 	}
-	_, err := repo.SetMember(context.Background(), project.Member{ProjectID: "prj_a", Email: priya, Role: project.RoleViewer, AddedBy: dana})
+	_, err := repo.SetMembers(context.Background(), []project.Member{{ProjectID: "prj_a", Email: priya, Role: project.RoleViewer, AddedBy: dana}})
 	require.NoError(t, err)
 
 	run(`INSERT INTO sites (id, name, owner_email, created_by) VALUES ('s1', 'acme-preview', $1, $1)`, dana)
@@ -149,7 +149,12 @@ func acme(t *testing.T) (*Service, *sql.DB, shared) {
 	run(`UPDATE projects SET created_at = $1`, at(1, 8, 0))
 	run(`UPDATE project_events SET created_at = $1 WHERE action = 'created'`, at(1, 8, 0))
 	svc.Items = items
-	return &Service{Projects: svc, Histories: items, DB: db, RunsKeptDays: 365}, db, items
+	return &Service{Projects: svc, Histories: items, DB: db, RunsKeptDays: 365, Why: func(admin bool, trigger, _, text string) string {
+		if trigger == "watch" && !admin {
+			return "withheld"
+		}
+		return "It says: " + text
+	}}, db, items
 }
 
 func list(t *testing.T, s *Service, who string, q Query) []Entry {
@@ -432,7 +437,7 @@ func TestPagingRealDB(t *testing.T) {
 // TestFiltersRealDB: the range, kind, action and person narrow the entries and
 // the drawing alike, and days are cut in the reader's zone.
 func TestFiltersRealDB(t *testing.T) {
-	s, _, _ := acme(t)
+	s, db, _ := acme(t)
 	day := Query{From: at(16, 0, 0), To: at(17, 0, 0)}
 	assert.Equal(t, []string{
 		"site: acme-preview promoted to prod, release 14 | " + dana, "site: acme-preview published to dev, release 14 | agent for " + dana,
@@ -457,6 +462,16 @@ func TestFiltersRealDB(t *testing.T) {
 	require.Len(t, got.Runs, 20)
 	assert.Equal(t, "failed", got.Runs[11].Status)
 	assert.Equal(t, "/portal/automations/"+nightly+"/runs/run8", got.Runs[11].Path)
+	assert.Equal(t, "It says: ", got.Runs[11].Why)
+
+	// Who reads why a watch's run failed is decided by who asks.
+	_, err = db.Exec(`UPDATE script_runs SET trigger_kind = 'watch', error = 'guest 4711' WHERE id = 'run8'`)
+	require.NoError(t, err)
+	for admin, want := range map[bool]string{false: "withheld", true: "It says: guest 4711"} {
+		got, err = s.Runs(context.Background(), project.Actor{Email: dana, Admin: admin}, Query{Project: "prj_a", From: at(2, 0, 0), To: at(3, 0, 0)}, nightly)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Runs[11].Why)
+	}
 }
 
 // TestDrawRealDB: the drawing counts what the pages list, with a mark for each

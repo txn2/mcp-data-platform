@@ -18,6 +18,9 @@ var ErrPageMoved = errors.New("the page was changed by another save")
 // the knowledge page store's own limit.
 const MaxPageBody = 1 << 20
 
+// MaxPageTitle is the longest title a page may have, in characters.
+const MaxPageTitle = 200
+
 // PageEdit is one change to a project page (#3128): the whole body, or edits
 // anchored in the current one (the manage_asset patch grammar), made against
 // BaseVersion when it is not 0.

@@ -9,6 +9,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // registerArchive mounts the routes of a project's archived work items
@@ -22,7 +23,7 @@ func (a *API) registerArchive(route func(string, http.HandlerFunc)) {
 }
 
 func (a *API) archive() *workarchive.Service {
-	return &workarchive.Service{DB: a.Work.DB, Work: a.Work}
+	return &workarchive.Service{DB: a.Work.DB, Work: a.Work, Undo: a.UndoArchive}
 }
 
 // archived handles GET /api/v1/portal/projects/{id}/work-archive.
@@ -84,6 +85,9 @@ type ArchiveResult struct {
 	Items []workitem.Item `json:"items"`
 	// Refused is the ones left as they were, each with why.
 	Refused []RefusedItem `json:"refused"`
+	// Undo takes the archiving back for a few minutes, each item to the place
+	// it had (#3318); restoring has none.
+	Undo *undo.Ticket `json:"undo,omitempty"`
 }
 
 // RefusedItem is a work item a change left as it was.
@@ -109,7 +113,7 @@ type RefusedItem struct {
 // @Security     BearerAuth
 // @Router       /portal/projects/{id}/work-archive [post]
 func (a *API) archiveItems(w http.ResponseWriter, r *http.Request) {
-	a.moveItems(w, r, a.archive().Archive)
+	a.moveItems(w, r, a.archive().ArchiveKept)
 }
 
 // restoreItems handles POST /api/v1/portal/projects/{id}/work-restore.
@@ -129,18 +133,21 @@ func (a *API) archiveItems(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/projects/{id}/work-restore [post]
 func (a *API) restoreItems(w http.ResponseWriter, r *http.Request) {
-	a.moveItems(w, r, a.archive().Restore)
+	a.moveItems(w, r, func(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, *undo.Ticket, error) {
+		list, err := a.archive().Restore(ctx, actor, refs, in)
+		return list, nil, err
+	})
 }
 
 // mover is Archive or Restore.
-type mover func(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, error)
+type mover func(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, *undo.Ticket, error)
 
 // moveItems archives or restores the items a request names. A caller who does
 // not lead the project is refused whole, before any item is named.
 func (a *API) moveItems(w http.ResponseWriter, r *http.Request, move mover) {
 	actor, ok := a.actor(w, r)
 	var in ArchiveRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	id := r.PathValue(pathID)
@@ -152,8 +159,10 @@ func (a *API) moveItems(w http.ResponseWriter, r *http.Request, move mover) {
 		failWork(w, r, err)
 		return
 	}
-	list, err := move(r.Context(), actor, in.Refs, id)
-	answerWork(w, r, http.StatusOK, resultOf(in.Refs, list), err)
+	list, kept, err := move(r.Context(), actor, in.Refs, id)
+	out := resultOf(in.Refs, list)
+	out.Undo = kept
+	answerWork(w, r, http.StatusOK, out, err)
 }
 
 func resultOf(refs []string, list []workitem.Changed) ArchiveResult {
@@ -229,7 +238,7 @@ type ClosedBeforeRequest struct {
 func (a *API) archiveClosedBefore(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in ClosedBeforeRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	c, err := a.archive().ArchiveClosedBefore(r.Context(), actor, r.PathValue(pathID), in.Date, in.Count)

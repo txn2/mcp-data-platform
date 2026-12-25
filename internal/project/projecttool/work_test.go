@@ -157,7 +157,7 @@ func TestWorkCreateAnswersWithItsAddress(t *testing.T) {
 	at := time.Now()
 	mock.ExpectQuery("pg.title").WillReturnRows(sqlmock.NewRows(epicCols).AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Ongoing work", "", 1, true, "", "ato_epic_active", "", "", "d", at, at, 0, 0, 0, 0, 0, 0))
 	mock.ExpectBegin()
-	mock.ExpectExec("FOR UPDATE").WithArgs("kp_e").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("FOR UPDATE").WithArgs(`{"kp_e"}`).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT COALESCE").WithArgs("kp_e").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("ato_epic_active"))
 	mock.ExpectQuery("UPDATE projects SET work_next").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
 	for range 5 {
@@ -218,7 +218,7 @@ func TestWorkUpdateRefusesAStaleChange(t *testing.T) {
 		mock.ExpectQuery("SELECT COALESCE\\(MAX\\(rank\\)").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow(3.0))
 		mock.ExpectBegin()
 		mock.ExpectQuery("UPDATE project_work SET version").WithArgs("kp_a", base, "dana@example.com", "work_state", "blocked").WillReturnRows(sqlmock.NewRows([]string{"v"}))
-		mock.ExpectQuery("SELECT changed_by").WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "archived"}).AddRow("sam@example.com", "work_assigned", "sam@example.com", false))
+		mock.ExpectQuery(`SELECT w\.changed_by`).WillReturnRows(sqlmock.NewRows([]string{"b", "a", "t", "at", "archived"}).AddRow("sam@example.com", "work_assigned", "sam@example.com", time.Now(), false))
 		mock.ExpectRollback()
 	}
 	const want = "It changed since you opened the board: sam@example.com assigned it to sam@example.com."
@@ -273,7 +273,7 @@ func TestArchiveCommands(t *testing.T) {
 	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(item("closed", nil))
 	mock.ExpectBegin()
 	mock.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery("SET archived_at = NOW").WillReturnRows(sqlmock.NewRows([]string{"id", "project"}).AddRow("kp_a", "prj_1"))
+	mock.ExpectQuery("SET archived_at = NOW").WillReturnRows(sqlmock.NewRows([]string{"id", "project", "version"}).AddRow("kp_a", "prj_1", 3))
 	mock.ExpectExec("INSERT INTO project_events").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectQuery("COALESCE\\(w.epic_id").WillReturnRows(item("closed", at))

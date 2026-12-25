@@ -30,7 +30,7 @@ func TestEpicDecisionsHoldUnderItsLock(t *testing.T) {
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(dated))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump).WillReturnRows(bumped())
-	mock.ExpectExec(qLockEpic).WithArgs("kp_s").WillReturnResult(ok())
+	mock.ExpectExec(qLockEpic).WithArgs(arr("kp_s")).WillReturnResult(ok())
 	mock.ExpectQuery(qEpicOpen).WithArgs("kp_s").WillReturnRows(counted(1))
 	mock.ExpectRollback()
 	_, err = s.UpdateEpic(ctx, dana, "WEB-3", "", EpicChange{Status: new(EpicClosed)})

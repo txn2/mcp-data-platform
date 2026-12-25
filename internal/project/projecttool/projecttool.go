@@ -69,17 +69,18 @@ type Input struct {
 	// list's filter; an object or a string of JSON.
 	Attributes json.RawMessage `json:"attributes,omitempty"`
 	attrtool.Groups
-	Email   string `json:"email,omitempty"`
-	Persona string `json:"persona,omitempty"`
-	Role    string `json:"role,omitempty"`
-	Kind    string `json:"kind,omitempty"`
-	Item    string `json:"item,omitempty"`
-	Other   string `json:"other,omitempty"`
-	Label   string `json:"label,omitempty"`
-	Query   string `json:"query,omitempty"`
-	Page    string `json:"page,omitempty"`
-	Title   string `json:"title,omitempty"`
-	Body    string `json:"body,omitempty"`
+	Email      string `json:"email,omitempty"`
+	Persona    string `json:"persona,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	Item       string `json:"item,omitempty"`
+	Other      string `json:"other,omitempty"`
+	Label      string `json:"label,omitempty"`
+	LabelOther string `json:"label_other,omitempty"`
+	Query      string `json:"query,omitempty"`
+	Page       string `json:"page,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Body       string `json:"body,omitempty"`
 	// Edits and BaseVersion are update_page's anchored changes and the
 	// version they were made against (#3128).
 	Edits       []textpatch.Edit `json:"edits,omitempty"`
@@ -218,7 +219,7 @@ func properties(str func(string) map[string]any) map[string]any {
 		"persona":    str("set_member, remove_member: the persona (or email)."),
 		"role":       map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
 		kKind:        map[string]any{kType: tString, kEnum: append([]string{attribute.KindProject}, project.Kinds...), kDescription: "link, unlink, projects_of: the item's kind. items: only this kind. attributes: only the groups this kind carries."},
-		kItem:        str("link, unlink, projects_of: the item. " + itemForms),
+		kItem:        str("link, unlink, projects_of: the item. A knowledge_page is unlinked by a Lead, a webhook_source by an administrator. " + itemForms),
 		kItems: map[string]any{
 			kType: tArray, "maxItems": project.MaxBulkItems,
 			kDescription: "link, unlink: many items in one call, in place of kind and item; each is checked and applied as its own call " +
@@ -237,6 +238,7 @@ func properties(str func(string) map[string]any) map[string]any {
 		"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
 		"other":              str("relate, unrelate: the other project's id."),
 		"label":              str("relate: how the projects are related, e.g. \"same client\"."),
+		"label_other":        str("relate: what the other project reads, when it is not the same words: label \"needs\", label_other \"is needed by\"."),
 		"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this. work_list: work items whose title, text or discussion holds this."),
 		"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
 		"title":              str("add_page: the page's title."),
@@ -325,7 +327,7 @@ func (t *Tool) handlers() map[string]handler {
 			return linkCommand(ctx, s, a, in, true)
 		},
 		CmdRelate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			return done(s.Relate(ctx, a, in.Project, in.Other, in.Label))
+			return done(s.Relate(ctx, a, project.Relation{A: in.Project, B: in.Other, Label: in.Label, LabelOther: in.LabelOther}))
 		},
 		CmdUnrelate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return done(s.Unrelate(ctx, a, in.Project, in.Other))

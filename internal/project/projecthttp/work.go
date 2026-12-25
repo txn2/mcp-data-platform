@@ -1,13 +1,18 @@
 package projecthttp
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
+	"github.com/txn2/mcp-data-platform/internal/bulkroute"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // registerWork mounts the routes of a project's epics and work items (#3259,
@@ -20,6 +25,7 @@ func (a *API) registerWork(route func(string, http.HandlerFunc)) {
 	route("POST "+base+"/{id}/work", a.createItem)
 	route("GET "+base+"/{id}/work/{ref}", a.readWork)
 	route("PATCH "+base+"/{id}/work/{ref}", a.changeWork)
+	route("POST "+base+"/{id}/work/bulk", a.changeMany)
 	a.registerArchive(route)
 	route("GET "+base+"/{id}/epics", a.listEpics)
 	route("POST "+base+"/{id}/epics", a.createEpic)
@@ -41,7 +47,15 @@ func failWork(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &refusal):
 		httpjson.WriteError(w, http.StatusBadRequest, refusal.Msg)
 	case errors.As(err, &stale):
-		httpjson.WriteError(w, http.StatusConflict, stale.Msg)
+		body := basedon.Conflict{
+			ChangedBy: stale.By,
+			Type:      httpjson.ProblemTypePrefix + basedon.Code, Title: http.StatusText(http.StatusConflict), Status: http.StatusConflict, Detail: stale.Msg,
+		}
+		if !stale.At.IsZero() {
+			body.ChangedAt = &stale.At
+		}
+		w.Header().Set("Content-Type", "application/problem+json")
+		httpjson.WriteJSON(w, http.StatusConflict, body)
 	case errors.As(err, &missing):
 		httpjson.WriteError(w, http.StatusNotFound, "no such epic or work item")
 	case errors.As(err, &amb):
@@ -49,7 +63,7 @@ func failWork(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, workitem.ErrNotAllowed):
 		httpjson.WriteError(w, http.StatusForbidden, err.Error())
 	default:
-		fail(w, r, err)
+		Fail(w, r, err)
 	}
 }
 
@@ -107,7 +121,7 @@ type ItemRequest struct {
 	// Epic is the epic it goes in, by reference or id; the project's ongoing
 	// epic when left out.
 	Epic          string `json:"epic,omitempty" example:"WEB-3"`
-	Title         string `json:"title" example:"Send the survey text after the sale"`
+	Title         string `json:"title" example:"Send the survey text after the sale" validate:"required"`
 	Text          string `json:"text,omitempty"`
 	State         string `json:"state,omitempty" example:"todo"`
 	Assignee      string `json:"assignee,omitempty" example:"sam@example.com"`
@@ -126,7 +140,7 @@ type ItemRequest struct {
 // @Produce      json
 // @Param        id    path  string       true  "Project id"
 // @Param        body  body  ItemRequest  true  "The work item"
-// @Success      201  {object}  workitem.Item
+// @Success      201  {object}  NewItem
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -136,14 +150,32 @@ type ItemRequest struct {
 func (a *API) createItem(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in ItemRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
-	it, err := a.Work.CreateItem(r.Context(), actor, workitem.ItemInput{
+	out, err := a.Work.CreateItem(r.Context(), actor, workitem.ItemInput{
 		Project: r.PathValue(pathID), Epic: in.Epic, Title: in.Title, Text: in.Text, State: in.State, Assignee: in.Assignee,
 		Due: in.Due, BlockedReason: in.BlockedReason, BlockedBy: in.BlockedBy, Outcome: in.Outcome,
 	})
-	answerWork(w, r, http.StatusCreated, it, err)
+	if err != nil {
+		failWork(w, r, err)
+		return
+	}
+	answerWork(w, r, http.StatusCreated, NewItem{Item: out, Undo: a.UndoNew.Created(r.Context(), actor.Email, out.Project, out.ID)}, nil)
+}
+
+// NewItem is a work item just made.
+type NewItem struct {
+	*workitem.Item
+	// Undo takes it back for a few minutes, while nothing else has happened to
+	// it (#3318).
+	Undo *undo.Ticket `json:"undo,omitempty"`
+}
+
+// NewEpic is an epic just made.
+type NewEpic struct {
+	*workitem.Epic
+	Undo *undo.Ticket `json:"undo,omitempty"`
 }
 
 // WorkView is an epic or a work item: one of the two is set.
@@ -217,6 +249,11 @@ type WorkPatch struct {
 	Status     *string `json:"status,omitempty" example:"closed"`
 	Owner      *string `json:"owner,omitempty"`
 	SubProject *string `json:"sub_project,omitempty"`
+	// MoveOpenTo closes or archives an epic with its open work items moved to
+	// another epic of the project, as one change (#3321); open is the number of
+	// them the person was shown, and another number now changes nothing.
+	MoveOpenTo string `json:"move_open_to,omitempty" example:"WEB-5"`
+	Open       int    `json:"open,omitempty" example:"7"`
 	// Both.
 	Due *string `json:"due,omitempty" example:"2027-01-15"`
 }
@@ -224,7 +261,7 @@ type WorkPatch struct {
 // changeWork handles PATCH /api/v1/portal/projects/{id}/work/{ref}.
 //
 // @Summary      Change an epic or a work item
-// @Description  Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. Each change of state, assignee, owner, due date or epic is in the project's Timeline. An archived work item is refused until a Lead restores it (#3575).
+// @Description  Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, due date or epic is in the project's Timeline. An archived work item is refused until a Lead restores it (#3575).
 // @Tags         Projects
 // @Accept       json
 // @Produce      json
@@ -242,7 +279,7 @@ type WorkPatch struct {
 func (a *API) changeWork(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in WorkPatch
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	ctx, id, ref := r.Context(), r.PathValue(pathID), r.PathValue("ref")
@@ -255,6 +292,7 @@ func (a *API) changeWork(w http.ResponseWriter, r *http.Request) {
 	if kind == workitem.KindEpic {
 		out.Epic, err = a.Work.UpdateEpic(ctx, actor, page, id, workitem.EpicChange{
 			Title: in.Title, Text: in.Text, BaseVersion: in.BaseVersion, Status: in.Status, Owner: in.Owner, Due: in.Due, SubProject: in.SubProject,
+			MoveOpenTo: in.MoveOpenTo, Open: in.Open,
 		})
 	} else {
 		out.WorkItem, err = a.Work.UpdateItem(ctx, actor, ref, id, workitem.ItemChange{
@@ -264,6 +302,29 @@ func (a *API) changeWork(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	answerWork(w, r, http.StatusOK, out, err)
+}
+
+// changeMany handles POST /api/v1/portal/projects/{id}/work/bulk.
+//
+// @Summary      Change several epics and work items
+// @Description  Makes one change to up to 500 epics and work items of the project, by reference or id (#3319): action change, with args the body of PATCH .../work/{ref}. Each is allowed or refused as its own route does; one refused is left as it was, with the reason.
+// @Tags         Projects
+// @Accept       json
+// @Produce      json
+// @Param        id    path  string             true  "Project id"
+// @Param        body  body  bulkroute.Request  true  "Which, and the change"
+// @Success      200  {object}  bulkroute.Result
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/work/bulk [post]
+func (a *API) changeMany(w http.ResponseWriter, r *http.Request) {
+	at := base + "/" + url.PathEscape(r.PathValue(pathID)) + "/work/"
+	bulkroute.Handler(a.routes, map[string]bulkroute.Action{
+		"change": func(ref string, args json.RawMessage) (bulkroute.Call, error) {
+			return bulkroute.Call{Method: http.MethodPatch, Path: at + url.PathEscape(ref), Body: args}, nil
+		},
+	})(w, r)
 }
 
 // EpicList is the body of GET /api/v1/portal/projects/{id}/epics.
@@ -294,7 +355,7 @@ func (a *API) listEpics(w http.ResponseWriter, r *http.Request) {
 
 // EpicRequest is the body of POST /api/v1/portal/projects/{id}/epics.
 type EpicRequest struct {
-	Title string `json:"title" example:"Survey launch"`
+	Title string `json:"title" example:"Survey launch" validate:"required"`
 	Text  string `json:"text,omitempty"`
 	// Owner is the caller when left out.
 	Owner string `json:"owner,omitempty"`
@@ -313,7 +374,7 @@ type EpicRequest struct {
 // @Produce      json
 // @Param        id    path  string       true  "Project id"
 // @Param        body  body  EpicRequest  true  "The epic"
-// @Success      201  {object}  workitem.Epic
+// @Success      201  {object}  NewEpic
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -323,13 +384,17 @@ type EpicRequest struct {
 func (a *API) createEpic(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in EpicRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	e, err := a.Work.CreateEpic(r.Context(), actor, workitem.EpicInput{
 		Project: r.PathValue(pathID), Title: in.Title, Text: in.Text, Owner: in.Owner, Due: in.Due, Ongoing: in.Ongoing,
 	})
-	answerWork(w, r, http.StatusCreated, e, err)
+	if err != nil {
+		failWork(w, r, err)
+		return
+	}
+	answerWork(w, r, http.StatusCreated, NewEpic{Epic: e, Undo: a.UndoNew.Created(r.Context(), actor.Email, e.Project, e.ID)}, nil)
 }
 
 // standing handles GET /api/v1/portal/projects/{id}/standing.
@@ -355,7 +420,7 @@ func (a *API) standing(w http.ResponseWriter, r *http.Request) {
 // KeyRequest is the body of PUT /api/v1/portal/projects/{id}/work-key, and
 // its answer.
 type KeyRequest struct {
-	Key string `json:"key" example:"WEB"`
+	Key string `json:"key" example:"WEB" validate:"required"`
 }
 
 // setKey handles PUT /api/v1/portal/projects/{id}/work-key.
@@ -377,7 +442,7 @@ type KeyRequest struct {
 func (a *API) setKey(w http.ResponseWriter, r *http.Request) {
 	actor, ok := a.actor(w, r)
 	var in KeyRequest
-	if !ok || !decode(w, r, &in) {
+	if !ok || !Decode(w, r, &in) {
 		return
 	}
 	key, err := a.Work.SetKey(r.Context(), actor, r.PathValue(pathID), strings.TrimSpace(in.Key))

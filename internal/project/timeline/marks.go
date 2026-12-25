@@ -1,10 +1,14 @@
 package timeline
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 )
@@ -206,4 +210,191 @@ func (s *Service) failures(ctx context.Context, v *view, q *Query, out *Marks) e
 		out.Failures = append(out.Failures, at.UTC())
 		return nil
 	})
+}
+
+// Limits of a table's columns.
+const (
+	usualColumns = 30
+	maxColumns   = 200
+	// finest is the longest time drawn in pieces shorter than a day.
+	finest       = 4 * 24 * time.Hour
+	monthsOfYear = 12
+)
+
+// step is a length of time a table's columns have: minutes, days or months.
+type step struct {
+	name                  string
+	minutes, days, months int
+}
+
+var steps = []step{
+	{"15m", 15, 0, 0},
+	{"1h", 60, 0, 0},
+	{"3h", 180, 0, 0},
+	{"6h", 360, 0, 0},
+	{"1d", 0, 1, 0},
+	{"2d", 0, 2, 0},
+	{"3d", 0, 3, 0},
+	{"7d", 0, 7, 0},
+	{"14d", 0, 14, 0},
+	{"1mo", 0, 0, 1},
+	{"3mo", 0, 0, 3},
+	{"4mo", 0, 0, 4},
+	{"6mo", 0, 0, 6},
+	{"1y", 0, 0, monthsOfYear},
+}
+
+// at is the start of the n-th column of a table from from: days begin at
+// midnight, months on the 1st and years in January, where the reader is.
+func (s step) at(from time.Time, n int) time.Time {
+	switch {
+	case n == 0:
+		return from
+	case s.minutes > 0:
+		return from.Add(time.Duration(n*s.minutes) * time.Minute)
+	case s.days > 0:
+		return time.Date(from.Year(), from.Month(), from.Day()+n*s.days, 0, 0, 0, 0, from.Location())
+	case s.months == monthsOfYear:
+		return time.Date(from.Year()+n, time.January, 1, 0, 0, 0, 0, from.Location())
+	}
+	return time.Date(from.Year(), from.Month()+time.Month(n*s.months), 1, 0, 0, 0, 0, from.Location())
+}
+
+// cuts is where the columns of from to to start, and its end: the shortest step
+// that needs no more than room of them.
+func cuts(from, to time.Time, room int) (name string, out []time.Time) {
+	for _, s := range steps {
+		if s.minutes > 0 && to.Sub(from) > finest {
+			continue
+		}
+		name, out = s.name, out[:0]
+		for n := 0; len(out) <= room && s.at(from, n).Before(to); n++ {
+			out = append(out, s.at(from, n))
+		}
+		if len(out) <= room {
+			break
+		}
+	}
+	return name, append(out, to)
+}
+
+// Table is what happened by kind and piece of time (#3322).
+type Table struct {
+	Period
+	// Step is how long a column is, and Cuts where each starts, with the end of
+	// the last.
+	Step string      `json:"step" example:"1d"`
+	Cuts []time.Time `json:"cuts"`
+	// Rows is the kinds with something in the time, in drawing order.
+	Rows []TableRow `json:"rows"`
+	Sum  Sum        `json:"sum"`
+	// Searched is there when a search read only the newest changes of the time,
+	// and says how many.
+	Searched int `json:"searched,omitempty" example:"50000"`
+}
+
+// TableRow is one kind's cells, those with something in them.
+type TableRow struct {
+	Kind  string `json:"kind" example:"automation"`
+	Cells []Cell `json:"cells"`
+}
+
+// Cell is what happened to one kind in one column, counted from 0.
+type Cell struct {
+	Column int `json:"column" example:"29"`
+	Sum
+}
+
+func (s *Sum) add(o Sum) {
+	s.Changes, s.Runs, s.Failed, s.RolledBack = s.Changes+o.Changes, s.Runs+o.Runs, s.Failed+o.Failed, s.RolledBack+o.RolledBack
+}
+
+// column is which of cuts at is in, from 0.
+func column(a *args, cuts []time.Time) string {
+	starts := make([]string, 0, len(cuts))
+	for _, c := range cuts[:len(cuts)-1] {
+		starts = append(starts, c.UTC().Format(time.RFC3339Nano))
+	}
+	return "width_bucket(at, " + a.add("cuts", pq.Array(starts)) + "::timestamptz[]) - 1"
+}
+
+func (s *scope) cellsSQL(cuts []time.Time) (stmt string, values []any) {
+	a, with := statement(s.view)
+	return with + ` SELECT line, ` + column(a, cuts) + `, count(*)::int, 0, 0, (count(*) FILTER (WHERE action = 'rolled_back'))::int
+		FROM ` + s.lineSQL(a) + ` WHERE ` + s.wanted(a) + ` GROUP BY 1, 2 ORDER BY 2`, a.values
+}
+
+func (s *scope) runCellsSQL(cuts []time.Time) (stmt string, values []any) {
+	a, with := statement(s.view)
+	only := ""
+	if s.Wrong {
+		only = " AND r.status = 'failed'"
+	}
+	return with + ` SELECT 'automation', ` + column(a, cuts) + `, 0, count(*)::int, (count(*) FILTER (WHERE failed))::int, 0
+		FROM (SELECT r.created_at AS at, r.status = 'failed' AS failed` + s.base.ranWithin(a) + only + ` AND i.item ` + among(a.add("scripts", pq.Array(s.scripts))+"::text[]") + `) x
+		GROUP BY 1, 2 ORDER BY 2`, a.values
+}
+
+// cells reads the cells a statement answers.
+func (s *Service) cells(ctx context.Context, stmt string, values []any) (map[string][]Cell, error) {
+	out := map[string][]Cell{}
+	return out, s.each(ctx, "timeline table", stmt, values, func(scan scanner) error {
+		var kind string
+		var c Cell
+		if err := scan(&kind, &c.Column, &c.Changes, &c.Runs, &c.Failed, &c.RolledBack); err != nil {
+			return err
+		}
+		out[kind] = append(out[kind], c)
+		return nil
+	})
+}
+
+// Table counts what happened by kind and piece of time, so that years are shown
+// without reading every change.
+func (s *Service) Table(ctx context.Context, actor project.Actor, a Ask) (*Table, error) {
+	sc, err := s.scope(ctx, actor, a)
+	if err != nil {
+		return nil, err
+	}
+	out := &Table{Period: s.period(sc), Rows: []TableRow{}, Searched: sc.searched}
+	out.Step, out.Cuts = cuts(sc.From.In(sc.Zone), sc.To.In(sc.Zone), min(cmp.Or(max(sc.Columns, 0), usualColumns), maxColumns))
+	var changes, runs map[string][]Cell
+	err = both(ctx, func(ctx context.Context) (err error) {
+		stmt, values := sc.cellsSQL(out.Cuts)
+		changes, err = s.cells(ctx, stmt, values)
+		return err
+	}, func(ctx context.Context) (err error) {
+		if !sc.ran() {
+			return nil
+		}
+		stmt, values := sc.runCellsSQL(out.Cuts)
+		runs, err = s.cells(ctx, stmt, values)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range LineKinds {
+		if cells := merge(changes[k], runs[k]); len(cells) > 0 {
+			out.Rows = append(out.Rows, TableRow{Kind: k, Cells: cells})
+			for _, c := range cells {
+				out.Sum.add(c.Sum)
+			}
+		}
+	}
+	return out, nil
+}
+
+// merge is the changes and the runs of one kind, one cell for each column.
+func merge(changes, runs []Cell) []Cell {
+	out := slices.Clone(changes)
+	for _, r := range runs {
+		if n := slices.IndexFunc(out, func(c Cell) bool { return c.Column == r.Column }); n >= 0 {
+			out[n].add(r.Sum)
+		} else {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b Cell) int { return a.Column - b.Column })
+	return out
 }

@@ -64,7 +64,7 @@ func noAttributes(in attribute.Edit) (*attribute.Planned, error) {
 func (s *Service) AttributeLevels(ctx context.Context, actor Actor, ids []string) (map[string]attribute.Level, error) {
 	out := map[string]attribute.Level{}
 	if len(ids) == 1 {
-		a, err := s.open(ctx, actor, ids[0])
+		a, err := s.seen(ctx, actor, ids[0])
 		if errors.Is(err, ErrNotFound) {
 			return out, nil
 		}

@@ -114,7 +114,11 @@ func archivedRefusal(ref string) error {
 
 // ConflictError is a change made against a version that is no longer the
 // current one. It says who changed it since and what they changed.
-type ConflictError struct{ Msg string }
+type ConflictError struct {
+	Msg string
+	By  string
+	At  time.Time
+}
 
 func (e *ConflictError) Error() string { return e.Msg }
 
@@ -175,6 +179,9 @@ type Epic struct {
 	// SubProject is the sub-project the epic led to, when the reader opens it.
 	SubProject *SubProject `json:"sub_project,omitempty"`
 	Counts     Counts      `json:"counts"`
+	// Moved is the open work items the change that answers with this epic moved
+	// to another one, by id (#3321).
+	Moved []string `json:"moved,omitempty"`
 	// AtRisk lists the open work items due after a dated epic is.
 	AtRisk    []Ref     `json:"at_risk"`
 	CreatedBy string    `json:"created_by"`
@@ -211,6 +218,10 @@ type Ref struct {
 	Reference string `json:"reference"`
 	Title     string `json:"title"`
 	Due       string `json:"due,omitempty"`
+	// State and Assignee are how the item a Blocked one waits on stands, and
+	// how each that waits for one does (#3320).
+	State    string `json:"state,omitempty" example:"todo"`
+	Assignee string `json:"assignee,omitempty" example:"sam@example.com"`
 	// Archived marks an item in the archive.
 	Archived bool `json:"archived,omitempty"`
 }
@@ -254,9 +265,13 @@ type Item struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 	PortalURL  string     `json:"portal_url,omitempty"`
-	// History is each change of state, assignee, due date and epic, oldest
-	// first, read with one item and never in a list: what its discussion
-	// shows between the replies.
+	// Waiting is the open work items blocked by this one, read with one item
+	// and never in a list (#3320).
+	Waiting []Ref `json:"waiting,omitempty"`
+	// History is each change of state, assignee, due date, epic, title and
+	// text, oldest first, read with one item and never in a list: what its
+	// discussion shows between the replies. A change of title or text has the
+	// page's version before and after as its values.
 	History []Change `json:"history,omitempty"`
 }
 

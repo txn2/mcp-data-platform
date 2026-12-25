@@ -34,10 +34,10 @@ const (
 	qCount     = `SELECT COUNT\(\*\),`
 	qHistory   = `SELECT action, actor, by_agent`
 	qBump      = `UPDATE project_work SET version = version \+ 1`
-	qStale     = `SELECT changed_by, changed_action, changed_to`
+	qStale     = `SELECT w\.changed_by, w\.changed_action, w\.changed_to`
 	qEnd       = `SELECT COALESCE\(MAX\(rank\), 0\) \+ 1`
 	qCounted   = `SELECT COUNT\(\*\)\s+FROM project_work w`
-	qLockEpic  = `SELECT 1 FROM project_work WHERE page_id = \$1 FOR UPDATE`
+	qLockEpic  = `SELECT page_id FROM project_work WHERE page_id = ANY\(\$1\) ORDER BY page_id FOR UPDATE`
 	qEpicOpen  = `SELECT COUNT\(\*\) FROM project_work i`
 	qEpicState = `SELECT COALESCE\(\(SELECT text_value FROM item_attribute_values`
 )
@@ -47,7 +47,7 @@ func arr(texts ...string) string { return `{"` + strings.Join(texts, `","`) + `"
 
 // lockedEpic expects an epic's row locked and its status read under the lock.
 func lockedEpic(mock sqlmock.Sqlmock, epicID, statusID string) {
-	mock.ExpectExec(qLockEpic).WithArgs(epicID).WillReturnResult(ok())
+	mock.ExpectExec(qLockEpic).WithArgs(arr(epicID)).WillReturnResult(ok())
 	mock.ExpectQuery(qEpicState).WithArgs(epicID).WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(statusID))
 }
 

@@ -82,13 +82,14 @@ func TestStore_ProjectRecord(t *testing.T) {
 	mock.ExpectQuery("UPDATE projects SET name").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(time.Now()))
 	recorded(mock, "prj_1", "renamed")
 	mock.ExpectCommit()
-	renamed := *p
-	renamed.Name = "Acme web"
-	require.NoError(t, s.Update(ctx, &renamed, "priya@example.com"))
+	is, err := s.Update(ctx, "prj_1", project.Patch{Name: new("Acme web")}, "priya@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, "Acme web", is.Name)
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM projects WHERE id = .* FOR UPDATE").WillReturnRows(sqlmock.NewRows(projectCols))
 	mock.ExpectRollback()
-	require.ErrorIs(t, s.Update(ctx, p, "priya@example.com"), project.ErrNotFound)
+	_, err = s.Update(ctx, "prj_1", project.Patch{Name: new("Acme web")}, "priya@example.com")
+	require.ErrorIs(t, err, project.ErrNotFound)
 	mock.ExpectExec("UPDATE projects SET brief_page_id").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.SetBrief(ctx, "prj_1", "kp_1"))
 	mock.ExpectExec("UPDATE projects SET page_order").WithArgs("prj_1", pq.Array([]string{"kp_2"}), "kp_2").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -104,16 +105,37 @@ func TestStore_ProjectRecord(t *testing.T) {
 	assert.False(t, kids)
 
 	mock.ExpectBegin()
+	heldWhole(mock)
 	mock.ExpectExec("UPDATE portal_knowledge_pages SET deleted_at").WillReturnResult(sqlmock.NewResult(0, 2))
+	mock.ExpectExec("INSERT INTO deleted_projects").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM projects").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
-	require.NoError(t, s.Delete(ctx, "prj_1"))
+	require.NoError(t, s.Delete(ctx, "prj_1", "priya@example.com"))
 	mock.ExpectBegin()
+	heldWhole(mock)
 	mock.ExpectExec("UPDATE portal_knowledge_pages SET deleted_at").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("INSERT INTO deleted_projects").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM projects").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectRollback()
-	require.ErrorIs(t, s.Delete(ctx, "prj_x"), project.ErrNotFound)
+	require.ErrorIs(t, s.Delete(ctx, "prj_x", "priya@example.com"), project.ErrNotFound)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// heldWhole expects the locks of a delete, in their order.
+func heldWhole(mock sqlmock.Sqlmock) {
+	for _, q := range []string{"pg_advisory_xact_lock", "FROM project_work WHERE project_id = .* FOR UPDATE", "FROM projects WHERE id = .* FOR UPDATE"} {
+		mock.ExpectExec(q).WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+}
+
+// heldTeam expects the lock of a change of a team and the Lead it had.
+func heldTeam(mock sqlmock.Sqlmock, lead string) {
+	mock.ExpectQuery("SELECT name FROM projects WHERE id = .* FOR NO KEY UPDATE").WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("Acme website"))
+	hasLead(mock, lead)
+}
+
+func hasLead(mock sqlmock.Sqlmock, lead string) {
+	mock.ExpectQuery("FROM project_members WHERE project_id = .* AND role = 'lead'").WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow(lead))
 }
 
 // recorded expects one history row for a change, in the change's transaction.
@@ -140,14 +162,18 @@ func TestStore_TeamLinks(t *testing.T) {
 	assert.Len(t, m["prj_1"], 1)
 	addedAt := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	mock.ExpectBegin()
+	heldTeam(mock, "priya@example.com")
 	mock.ExpectQuery("INSERT INTO project_members").WillReturnRows(sqlmock.NewRows([]string{"added_at", "role"}).AddRow(addedAt, nil))
+	hasLead(mock, "priya@example.com")
 	recorded(mock, "prj_1", "member_added")
 	mock.ExpectCommit()
-	added, err := s.SetMember(ctx, project.Member{ProjectID: "prj_1", Email: "Sam@Example.com", Role: project.RoleMember})
+	added, err := s.SetMembers(ctx, []project.Member{{ProjectID: "prj_1", Email: "Sam@Example.com", Role: project.RoleMember}})
 	require.NoError(t, err)
-	assert.Equal(t, addedAt, added, "the stored added_at is answered (#2973)")
+	assert.Equal(t, []time.Time{addedAt}, added, "the stored added_at is answered (#2973)")
 	mock.ExpectBegin()
+	heldTeam(mock, "priya@example.com")
 	mock.ExpectQuery("DELETE FROM project_members").WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow(project.RoleMember))
+	hasLead(mock, "priya@example.com")
 	recorded(mock, "prj_1", "member_removed")
 	mock.ExpectCommit()
 	ok, err := s.RemoveMember(ctx, "prj_1", "sam@example.com", "", "priya@example.com")
@@ -184,12 +210,12 @@ func TestStore_TeamLinks(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	mock.ExpectQuery("FROM project_relations").WillReturnRows(sqlmock.NewRows([]string{"a", "b", "label", "by"}).AddRow("prj_0", "prj_1", "same client", "priya@example.com"))
+	mock.ExpectQuery("FROM project_relations").WillReturnRows(sqlmock.NewRows([]string{"a", "b", "label", "label_other", "by"}).AddRow("prj_0", "prj_1", "same client", "", "priya@example.com"))
 	rels, err := s.Relations(ctx, "prj_1")
 	require.NoError(t, err)
 	assert.Len(t, rels, 1)
 	mock.ExpectBegin()
-	mock.ExpectQuery("INSERT INTO project_relations").WithArgs("prj_0", "prj_1", "x", "").WillReturnRows(sqlmock.NewRows([]string{"added"}).AddRow(true))
+	mock.ExpectQuery("INSERT INTO project_relations").WithArgs("prj_0", "prj_1", "x", "", "").WillReturnRows(sqlmock.NewRows([]string{"added"}).AddRow(true))
 	recordedAll(mock, "related", "prj_1", "prj_0")
 	mock.ExpectCommit()
 	require.NoError(t, s.Relate(ctx, project.Relation{A: "prj_1", B: "prj_0", Label: "x"}))
@@ -222,13 +248,14 @@ func TestStore_Errors(t *testing.T) {
 	require.Error(t, err)
 	_, err = s.All(ctx)
 	require.Error(t, err)
-	require.Error(t, s.Update(ctx, &project.Project{}, ""))
+	_, err = s.Update(ctx, "", project.Patch{}, "")
+	require.Error(t, err)
 	require.Error(t, s.SetBrief(ctx, "x", "y"))
 	_, err = s.HasChildren(ctx, "x")
 	require.Error(t, err)
 	_, err = s.Members(ctx, nil)
 	require.Error(t, err)
-	_, err = s.SetMember(ctx, project.Member{})
+	_, err = s.SetMembers(ctx, []project.Member{{}})
 	require.Error(t, err)
 	_, err = s.RemoveMember(ctx, "x", "", "", "")
 	require.Error(t, err)

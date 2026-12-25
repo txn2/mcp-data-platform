@@ -13,7 +13,9 @@ import (
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/work"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
@@ -51,6 +53,9 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("POST "+portal+"attribute-values", a.values)
 	route("GET "+portal+"attribute-matches", a.matches)
 	route("GET "+portal+"attribute-work", a.work)
+	route("GET "+portal+"attribute-work/list", a.everything)
+	route("GET "+portal+"attribute-values-in-use", a.valuesInUse)
+	route("GET "+portal+"attribute-labels-in-use", a.labelsInUse)
 	route("POST "+portal+"attribute-value-id", a.valueID)
 	if adminWrap == nil {
 		return
@@ -89,6 +94,7 @@ func (a *API) administrator(h asked) http.Handler {
 		if a.Author != nil {
 			who.Email = a.Author(r)
 		}
+		r = r.WithContext(configlog.WithAuthor(r.Context(), who.Email))
 		answer(w, r, h, who)
 	})
 }
@@ -106,11 +112,14 @@ func decode(r *http.Request, v any) error {
 func answer(w http.ResponseWriter, r *http.Request, h asked, who project.Actor) {
 	v, err := h(r, who)
 	var refused *attribute.RefusedError
+	var unread *listquery.RefusedError
 	var alike *attribute.AlikeError
 	var inUse *attribute.InUseError
 	switch {
 	case err == nil:
 		httpjson.WriteJSON(w, http.StatusOK, v)
+	case errors.As(err, &unread):
+		httpjson.WriteError(w, http.StatusBadRequest, unread.Msg)
 	case errors.As(err, &refused):
 		httpjson.WriteError(w, http.StatusBadRequest, refused.Msg)
 	case errors.As(err, &alike):
@@ -262,12 +271,14 @@ func (a *API) values(r *http.Request, who project.Actor) (any, error) {
 // how it matched.
 type Matches struct {
 	Items map[string][]work.Reason `json:"items"`
+	// Hidden is how many more there are that the caller cannot open.
+	Hidden int `json:"hidden" example:"2"`
 }
 
 // matches handles GET /api/v1/portal/attribute-matches.
 //
 // @Summary      Filter a list by attributes
-// @Description  The ids of the items of a kind that hold every value asked for (#3156), themselves or through a project the caller can open, each with how it matched. Each attr is <group>.<attribute>:<op>:<value>, with op is, contains, before, after, between (from..to), set, not_set or id, which names a stored value an address must not spell out. A managers-only attribute is refused to anyone who manages no item carrying it, in the words an unknown one is.
+// @Description  The ids of the items of a kind that hold every value asked for (#3156), themselves or through a project the caller can open, each with how it matched. Only items the caller can open are named; hidden is how many more there are. Each attr is <group>.<attribute>:<op>:<value>, with op is, contains, before, after, between (from..to), set, not_set or id, which names a stored value an address must not spell out. A managers-only attribute is refused to anyone who manages no item carrying it, in the words an unknown one is.
 // @Tags         Attributes
 // @Produce      json
 // @Param        kind  query  string    true  "The list's kind"
@@ -283,8 +294,8 @@ func (a *API) matches(r *http.Request, who project.Actor) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := a.Work.Reasons(r.Context(), who, q.Get(queryKind), terms)
-	return Matches{Items: items}, err
+	items, hidden, err := a.Work.Matches(r.Context(), who, q.Get(queryKind), terms)
+	return Matches{Items: items, Hidden: hidden}, err
 }
 
 // WorkAnswer is everything that holds a value.
