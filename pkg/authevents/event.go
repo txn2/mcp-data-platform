@@ -23,6 +23,14 @@ const (
 	// exchange (the IdP returned a token pair and the row was
 	// persisted). Emitted by the admin callback handler.
 	TypeConnectCompleted Type = "connect_completed"
+
+	// TypeConnectCanceled records a sign-in the person, or the service,
+	// refused at the authorization page (#3462).
+	TypeConnectCanceled Type = "connect_canceled"
+
+	// TypeConnectFailed records a sign-in that came back without a
+	// credential for another reason. Detail carries why (#3462).
+	TypeConnectFailed Type = "connect_failed"
 	// TypeRefreshSucceeded records a successful refresh-token grant.
 	// Emitted by the background refresher and by the toolkit-side
 	// refresh paths (gateway/oauth.go, apigateway/auth.go) on success.
@@ -82,6 +90,8 @@ func (t Type) IsValid() bool {
 	switch t {
 	case TypeConnectStarted,
 		TypeConnectCompleted,
+		TypeConnectCanceled,
+		TypeConnectFailed,
 		TypeRefreshSucceeded,
 		TypeRefreshFailedTransient,
 		TypeRefreshFailedRevoked,

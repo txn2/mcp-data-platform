@@ -78,6 +78,17 @@ func TestNewServer(t *testing.T) {
 	})
 }
 
+// An identity provider that does not answer must not hold a sign-in for ever.
+func TestNewServer_GivesUpOnASilentProvider(t *testing.T) {
+	server, err := NewServer(ServerConfig{}, &mockStorage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := server.httpClient.Timeout; got != 30*time.Second {
+		t.Errorf("a request to the provider may take %s; want 30s", got)
+	}
+}
+
 func TestServerAuthorize(t *testing.T) {
 	ctx := context.Background()
 	hashedSecret, _ := bcrypt.GenerateFromPassword([]byte(testSecret), bcrypt.MinCost)

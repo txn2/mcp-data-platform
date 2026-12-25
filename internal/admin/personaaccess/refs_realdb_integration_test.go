@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -41,7 +43,6 @@ func TestRealDB_ReferencesReadEveryTableThatNamesAPersona(t *testing.T) {
 		`INSERT INTO users (email, source, confirmed, roles) VALUES
 			('ann@example.com', 'auth', TRUE, '["analyst"]'), ('fin@example.com', 'auth', TRUE, '["finance"]'),
 			('pre@example.com', 'admin', FALSE, '["analyst"]')`,
-		`INSERT INTO api_keys (name, key_hash, roles) VALUES ('etl', 'h1', '["analyst"]'), ('ops', 'h2', '["finance"]')`,
 		`INSERT INTO table_registrations (id, source_kind, source_id, connection_name, catalog_name, schema_name, table_name, location, registered_by)
 			VALUES ('reg_1', 'resource', 'r1', 'acme-trino', 'scratch', 'uploads', 't', 's3://b/k', 'a@example.com')`,
 	} {
@@ -52,7 +53,13 @@ func TestRealDB_ReferencesReadEveryTableThatNamesAPersona(t *testing.T) {
 	reg := persona.NewRegistry()
 	require.NoError(t, reg.Register(&persona.Persona{Name: "analyst", Roles: []string{"analyst"}}))
 	require.NoError(t, reg.Register(&persona.Persona{Name: "finance", Roles: []string{"finance"}}))
-	s := New(Config{Personas: reg, AdminPersona: "admin", DB: db, FileKeyRoles: [][]string{{"analyst"}}})
+	store := people.NewStore(db)
+	svc := &people.Service{Store: store, Resolver: people.NewResolver(store), Registry: reg, AdminPersona: "admin"}
+	require.NoError(t, store.SetPersonas(ctx, "fin@example.com", []string{"analyst"}, "x@example.com"))
+	require.NoError(t, svc.Resolver.Reload(ctx))
+	s := New(Config{Personas: reg, AdminPersona: "admin", DB: db, People: svc, Keys: func() []auth.APIKeySummary {
+		return []auth.APIKeySummary{{Roles: []string{"analyst"}}, {Roles: []string{"finance"}}, {UserEmail: "ann@example.com"}, {Roles: []string{"analyst"}, Expired: true}}
+	}})
 
 	refs, err := s.References(ctx, "analyst")
 	require.NoError(t, err)
@@ -63,8 +70,8 @@ func TestRealDB_ReferencesReadEveryTableThatNamesAPersona(t *testing.T) {
 	assert.Equal(t, 1, refs.Prompts, "a personal prompt carrying the name is not scoped to the persona")
 	assert.Equal(t, 1, refs.Shares)
 	assert.Equal(t, []string{"stripe-events"}, refs.WebhookSources)
-	assert.Equal(t, []string{"ann@example.com"}, refs.People, "a pre-added person who never signed in is not one")
-	assert.Equal(t, 2, refs.APIKeys, "one stored key and one from the file")
+	assert.Equal(t, []string{"ann@example.com", "fin@example.com", "pre@example.com"}, refs.People, "by a role, or given it by hand")
+	assert.Equal(t, 2, refs.APIKeys, "one with its role, and one of a person who has it")
 
 	admin := New(Config{Personas: reg, AdminPersona: "admin", DB: db})
 	require.NoError(t, reg.Register(&persona.Persona{Name: "admin", Roles: []string{"admin"}}))

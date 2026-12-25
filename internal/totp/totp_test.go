@@ -88,7 +88,7 @@ func TestParse(t *testing.T) {
 func TestParseRefusals(t *testing.T) {
 	for input, want := range map[string]string{
 		"otpauth://hotp/V:x?secret=" + seed1 + "&counter=1": "hotp",
-		"otpauth://other/V?secret=" + seed1:                 `type is "other"`,
+		"otpauth://other/V?secret=" + seed1:                 "not for totp",
 		"not!base32":                                        "not base32",
 		"":                                                  "empty",
 		"MFRGG":                                             "shorter than",
@@ -96,7 +96,7 @@ func TestParseRefusals(t *testing.T) {
 		"otpauth://totp/V?secret=" + seed1 + "&digits=x":      "not a number",
 		"otpauth://totp/V?secret=" + seed1 + "&period=0":      "period is 0",
 		"otpauth://totp/V?secret=" + seed1 + "&period=x":      "not a number",
-		"otpauth://totp/V?secret=" + seed1 + "&algorithm=MD5": `algorithm "MD5"`,
+		"otpauth://totp/V?secret=" + seed1 + "&algorithm=MD5": "algorithm is not SHA1",
 		"otpauth://to%zz/V": "does not parse",
 	} {
 		_, _, err := Parse(input)

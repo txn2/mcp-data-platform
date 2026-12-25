@@ -3,12 +3,16 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 // fakeKeyStore models the key store contract the authenticator relies on: one
@@ -239,6 +243,9 @@ func TestAuthenticate_AStoreThatCannotAnswerRefusesTheKey(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "could not be confirmed against the key store") {
 		t.Fatalf("err = %v; want the key refused as unconfirmed", err)
 	}
+	if !errors.Is(err, middleware.ErrValidationUnavailable) || strings.Contains(err.Error(), "connection reset") {
+		t.Errorf("err = %v; want it to ask for another try, without what the store said", err)
+	}
 	if !holdsName(a, "ci") {
 		t.Error("a key the store could not confirm was dropped from memory")
 	}
@@ -252,12 +259,21 @@ func TestAuthenticate_AStoreThatCannotAnswerRefusesTheKey(t *testing.T) {
 }
 
 // TestAuthenticate_AStoreReadFailureOnAMissRefuses holds that a miss whose
-// store read fails is refused as unknown rather than accepted or retried.
+// store read fails is refused as undetermined: a replica that has just started
+// does not know the key yet. A token no key looks like is refused for good.
 func TestAuthenticate_AStoreReadFailureOnAMissRefuses(t *testing.T) {
 	a, store := storeBacked(t)
 	store.listErr = errors.New("connection reset")
-	if _, err := authenticate(a, strings.Repeat("cd", 32)); !errors.Is(err, errInvalidAPIKey) {
+	_, err := authenticate(a, strings.Repeat("cd", 32))
+	if !errors.Is(err, middleware.ErrValidationUnavailable) || strings.Contains(err.Error(), "connection reset") {
+		t.Errorf("err = %v; want it to ask for another try, without what the store said", err)
+	}
+	if _, err := authenticate(a, "not-a-key"); !errors.Is(err, errInvalidAPIKey) {
 		t.Errorf("err = %v; want invalid API key", err)
+	}
+	store.listErr = nil
+	if _, err := authenticate(a, strings.Repeat("cd", 32)); !errors.Is(err, errInvalidAPIKey) {
+		t.Errorf("err = %v; want invalid API key once the store answers", err)
 	}
 }
 
@@ -369,5 +385,46 @@ func TestIsGeneratedKeyShape(t *testing.T) {
 		if got := isGeneratedKeyShape(tt.token); got != tt.want {
 			t.Errorf("isGeneratedKeyShape(%q) = %v; want %v", tt.token, got, tt.want)
 		}
+	}
+}
+
+func TestSameNames(t *testing.T) {
+	got := sameNames([]APIKeySummary{
+		{Name: "CI"}, {Name: "nightly"}, {Name: "ci"}, {Name: "Ci"}, {Name: "NIGHTLY", UserEmail: "dana@example.com"},
+	})
+	if want := [][2]string{{"CI", "ci"}, {"CI", "Ci"}}; !slices.Equal(got, want) {
+		t.Errorf("got %q; want %q", got, want)
+	}
+}
+
+// datingStore keeps which keys were used, as the database's store does.
+type datingStore struct {
+	*fakeKeyStore
+	used []string
+}
+
+func (d *datingStore) RecordKeyUse(_ context.Context, name string, stored bool) {
+	d.used = append(d.used, fmt.Sprintf("%s stored=%t", name, stored))
+}
+
+// A use is a request that was let in: one that was refused does not make a key
+// look used.
+func TestAuthenticate_DatesTheUsesThatWereAccepted(t *testing.T) {
+	ended := time.Now().Add(-time.Hour)
+	a := NewAPIKeyAuthenticator(APIKeyConfig{Keys: []APIKey{
+		{Key: "file-secret", Name: "from-file"}, {Key: "ended-secret", Name: "ended", ExpiresAt: &ended},
+	}})
+	store := &datingStore{fakeKeyStore: newFakeKeyStore()}
+	a.SetHashedKeySource(store)
+	value, row := storedKey(t, a, "ci", testRoleAnalyst)
+	store.put(row)
+	for token, works := range map[string]bool{"file-secret": true, "ended-secret": false, value: true, "unknown": false} {
+		if _, err := authenticate(a, token); (err == nil) != works {
+			t.Errorf("err = %v; want accepted=%t", err, works)
+		}
+	}
+	slices.Sort(store.used)
+	if want := []string{"ci stored=true", "from-file stored=false"}; !slices.Equal(store.used, want) {
+		t.Errorf("used %q; want %q", store.used, want)
 	}
 }

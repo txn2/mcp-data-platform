@@ -6,6 +6,8 @@ import (
 	"maps"
 	"strings"
 	"sync/atomic"
+
+	"github.com/txn2/mcp-data-platform/internal/connstate"
 )
 
 // Unavailable is the phrase every refusal of a stored secret that nothing can
@@ -47,6 +49,8 @@ func SetConnectionSource(src ConnectionSource) ConnectionSource {
 // moment, so a rotated secret is used from the next request on, and is
 // recorded on ctx's Redactor so a response that echoes it is redacted.
 func ConnectionLookup(ctx context.Context, connection string) Lookup {
+	// A secret of settings being tried is that of the connection they are for.
+	connection = strings.TrimPrefix(connection, connstate.TrialPrefix)
 	return FromContext(ctx).Recording(func(name string) (string, error) {
 		if secret, ok := IsTOTPName(name); ok {
 			return "", fmt.Errorf("connection %q names {{totp:%s}}, and a one-time code is filled only in an api call's request, not in a connection's configuration", connection, secret)
@@ -57,6 +61,13 @@ func ConnectionLookup(ctx context.Context, connection string) Lookup {
 		}
 		return (*src)(ctx, name, connection)
 	})
+}
+
+// ConnectionValue reads the stored secret name for connection from the
+// installed source, for a setting that names one by itself rather than in a
+// placeholder: a Google key file's.
+func ConnectionValue(ctx context.Context, name, connection string) (string, error) {
+	return ConnectionLookup(ctx, connection)(name)
 }
 
 // FillConnection fills the placeholders in one value of connection's

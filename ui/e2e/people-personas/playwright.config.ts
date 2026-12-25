@@ -6,8 +6,8 @@ import { acceptanceOutput } from "../acceptanceOutput";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // The browser half of #3561, against the dev stack: a person's page says
-// where each persona came from and when an assigned one does not apply, and
-// the dialog says assigned personas are added.
+// what gives each persona and when one that was added does not count, and the
+// form says that the others stay.
 export default defineConfig({
   outputDir: acceptanceOutput("people-personas"),
   testDir: __dirname,

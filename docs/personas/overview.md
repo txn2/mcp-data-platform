@@ -304,7 +304,7 @@ integration:
 |-------|------|---------|--------|
 | `service_account` | bool | `false` | The persona's calls are audited but not added to the call catalog (Calls), and the records it wrote before it was marked are removed by the catalog's next sweep. |
 
-The portal's persona editor shows the same setting as the **Automated caller** account type in its Identity section (#2257). A persona is for internal people, external people or an automated caller, one of the three: `service_account` and `external` are never both set, and the admin API refuses a persona that sets both. The editor adds "Also excluded by configuration" when `calls.exclude_personas` names the persona too. It changes nothing about what the persona may call: access is decided by its tool, connection and API route rules as before. See [Excluding an automated caller](../server/configuration.md#excluding-an-automated-caller).
+In the portal it is **A program** under **For**, on the Overview of the persona (#2257). A persona is for internal people, external people or an automated caller, one of the three: `service_account` and `external` are never both set, and the admin API refuses a persona that sets both. It changes nothing about what the persona may call: access is decided by its tool, connection and API route rules as before. See [Excluding an automated caller](../server/configuration.md#excluding-an-automated-caller).
 
 ## Portal permissions
 
@@ -348,7 +348,7 @@ An area the block leaves unset, and every area of a persona with no block, resol
 
 The portal's persona editor shows the block in its **Portal access** section, and saving there writes every area. `GET /api/v1/admin/personas/{name}` returns the block as stored in `portal`, the block the persona's people get in `effective_portal`, and the areas External lowered in `capped_by_external`, so saving an external persona leaves its stored levels where they were.
 
-The portal levels govern the portal only. A persona's MCP resources, MCP prompts and the memory tools are not governed by `resources`, `prompts` or `memory`; `memory_manage` lists the memory of every person of the persona, preferences included. `hide_automations: true`, the setting `portal.automations` replaced (#2109), is still read as `automations: false` when the block does not set `automations`.
+The portal levels govern the portal only. A persona's MCP resources, MCP prompts and the memory tools are not governed by `resources`, `prompts` or `memory`; `memory_manage` lists only the caller's own memories, and everybody's to an administrator. `hide_automations: true`, the setting `portal.automations` replaced (#2109), is still read as `automations: false` when the block does not set `automations`.
 
 ## Sharing
 
@@ -365,9 +365,9 @@ contractor:
 |-------|------|---------|--------|
 | `allow_sharing` | bool | `true` | `false` takes the Share action off assets, collections, prompts and files in the portal, and refuses every share-creating route (`POST .../shares`, `POST /api/v1/portal/assets/{id}/channel-shares`, `POST /api/v1/resources/{id}/channel-shares`), approving a request for access (which writes a share), and the channel list (`GET /api/v1/portal/channels`) with `403`. `manage_asset action=share`, an export's `create_public_link`, and `notify action=publish` with `access` `signed_in` or `public` are refused the same way. |
 
-The portal's persona editor shows the setting as the **Sharing** checkbox in its Portal access section. `GET /api/v1/portal/me` reports it as `sharing`. It is read from the persona the caller resolves to, and administrators can always share. Connection scoping still applies to a persona that can share: it is offered only the channels on connections it reaches.
+The portal's persona editor shows the setting as **Sharing**, under "With other people" on the Portal tab. `GET /api/v1/portal/me` reports it as `sharing`. It is read from the persona the caller resolves to, and administrators can always share. Connection scoping still applies to a persona that can share: it is offered only the channels on connections it reaches.
 
-## Message people
+## Messages to people
 
 Sending messages and reports to other people by name, from the assistant or an automation, is a persona permission (#3044). It is off until an administrator turns it on:
 
@@ -382,7 +382,7 @@ analyst:
 |-------|------|---------|--------|
 | `message_people` | bool | `false` | `true` lets the persona's people name others in `notify` (`people`), and their automations in `platform.notify` and `platform.publish`. The people named get it in their Inbox, and by email as they chose. Off, every such call is refused. |
 
-The portal's persona editor shows the setting as the **Message people** checkbox under **Sharing** in its Portal access section. Administrators can always message people, and an external persona never can, whatever is stored. An automation uses the persona it runs as. Attaching a file, or giving someone access to a published asset, also needs the sharing permission. One person's messages reach at most `notifications.people_per_hour` people an hour, 100 by default. See [Messages to people](../server/notifications.md#messages-to-people).
+The portal's persona editor shows the setting as **Messages to people**, under **With other people** on its Portal tab. Administrators can always message people, and an external persona never can, whatever is stored. An automation uses the persona it runs as. Attaching a file, or giving someone access to a published asset, also needs the sharing permission. One person's messages reach at most `notifications.people_per_hour` people an hour, 100 by default. See [Messages to people](../server/notifications.md#messages-to-people).
 
 ## External personas
 
@@ -410,7 +410,7 @@ Whatever the rest of the persona says, an external persona:
 - reads its people's own folders and nothing else in Resources: no persona folder and no Global (#2257, #2290);
 - opens the assets, collections and files shared with its people, one by one or with the persona, as a viewer, whatever permission the share carries;
 - cannot share, has no API keys, no people directory and no mentions, reaches no admin route and no authenticated endpoint (`/endpoints/`);
-- reaches only these portal routes under `/api/v1/portal/`: `me`, `assets`, `collections`, `shared-with-me`, `shared-collections`, `shared-sites`, `threads`, `worklist`, `feedback`, `notification-prefs`, `notifications`, `recents`, `favorites`, `views` and `waiting` (its Inbox's Waiting on you, #2907). Every other one, a route added later included, answers `403`.
+- reaches only these portal routes under `/api/v1/portal/`: `me`, `assets`, `collections`, `shared-with-me`, `shared-collections`, `shared-sites`, `threads`, `worklist`, `feedback`, `notification-prefs`, `notifications`, `recents`, `favorites`, `views` and `waiting` (its Inbox's Waiting for you, #2907). Every other one, a route added later included, answers `403`.
 
 On a thread, an external person sees and writes only threads shared with them (#2227), is not mentioned in an internal thread, and is not notified of one.
 
@@ -418,7 +418,7 @@ Sharing with an external persona reaches every person whose role resolves to it,
 
 The administrator persona is never external: the admin API refuses saving it so with `400`, a configuration file that marks it so is refused at startup, and one written to the store directly is still not an administrator anywhere (the admin API, the MCP tools, stored secrets, managed resources, script runs). Every surface asks the persona registry's one administrator rule rather than comparing a persona's name.
 
-The portal's persona editor shows the setting as the **External people** account type in its Identity section, and the persona's access summary lists how many people it has.
+In the portal it is **External people** under **For**, on the Overview of the persona, and the **People** tab lists who has it.
 
 ### Uploads by external people
 
@@ -443,7 +443,7 @@ The `share_personas` and `share_emails` lists #2258 named under `uploads` are go
 - the grants other objects hold that name it: stored secrets (and how many secrets name no persona, which every persona may use), script run grants, scripts whose latest version was saved with roles that resolve to it (a run carries those roles, so editing the persona changes what they can do), persona-scoped prompts, shares to it, webhook sources writing to its folder, the authenticated endpoints whose callers name it (`persona:<name>`), external accounts, and API keys whose roles resolve to it;
 - the endpoints no persona governs: the authenticated endpoints whose callers are `*`, which every authenticated caller of an internal persona calls, and the public and bot_check endpoints, which anyone calls.
 
-The portal's persona editor shows the answer as its **Access summary**, recomputed as the page changes. `DELETE /api/v1/admin/personas/{name}` answers `409` with the same references while any remain, and deletes with `?confirm=true`: a persona created later under the name would inherit them.
+The portal shows the answer on the **Portal** tab of a persona, as **What the persona allows** and **Set in other places**, with what is different while a change is not saved. `DELETE /api/v1/admin/personas/{name}` answers `409` with the same references while any remain, and deletes with `?confirm=true`: a persona created later under the name would inherit them.
 
 A person's persona folder and persona-scoped prompts follow role overlap, not the persona the person resolves to: anyone holding one of a persona's roles reads its folder and prompts, whichever persona wins. The editor warns when another persona lists the same role.
 

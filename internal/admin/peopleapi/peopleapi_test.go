@@ -91,6 +91,43 @@ func (b *backend) ClearPersonas(_ context.Context, email string) error {
 	return b.fail
 }
 
+func (b *backend) Access(_ context.Context, emails []string) ([]people.Access, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := []people.Access{}
+	for _, email := range slices.Sorted(slices.Values(emails)) {
+		p, ok := b.people[email]
+		if !ok {
+			continue
+		}
+		a := people.Access{Email: email, NoAccess: p.NoAccess, NoAccessBy: p.NoAccessBy}
+		for _, name := range b.assigned[email] {
+			a.Personas = append(a.Personas, people.AssignedPersona{Persona: name})
+		}
+		for _, role := range b.roles[email] {
+			a.Roles = append(a.Roles, people.AssignedRole{Role: role})
+		}
+		out = append(out, a)
+	}
+	return out, b.fail
+}
+
+func (b *backend) PutAccess(_ context.Context, _, next []people.Access) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, a := range next {
+		b.assigned[a.Email], b.roles[a.Email] = []string{}, []string{}
+		for _, p := range a.Personas {
+			b.assigned[a.Email] = append(b.assigned[a.Email], p.Persona)
+		}
+		for _, r := range a.Roles {
+			b.roles[a.Email] = append(b.roles[a.Email], r.Role)
+		}
+		b.people[a.Email].NoAccess, b.people[a.Email].NoAccessBy = a.NoAccess, a.NoAccessBy
+	}
+	return b.fail
+}
+
 func (b *backend) SetNoAccess(_ context.Context, email string, on bool, by string) (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -151,6 +188,14 @@ func (b *backend) AddPerson(_ context.Context, p people.NewPerson) (people.Seen,
 		b.assigned[p.Email] = p.Personas
 	}
 	return people.Seen{}, b.fail
+}
+
+func (b *backend) AddPeople(context.Context, []people.NewPerson) (people.Adding, error) {
+	return people.Adding{}, b.fail
+}
+
+func (b *backend) DropAdded(context.Context, []people.Access) ([]string, error) {
+	return nil, b.fail
 }
 
 func (b *backend) SetNotifyTo(_ context.Context, email, address string) error {
@@ -488,6 +533,13 @@ func TestSettings(t *testing.T) {
 	assert.Equal(t, []string{"sales", "finance"}, c.Personas)
 	assert.Equal(t, []string{"ledger"}, c.GainsConnections)
 	assert.Equal(t, 1, c.GainsTools)
+	assert.Len(t, c.GainsToolNames, 1, "the tools are named (#3526)")
+	require.Len(t, c.Now, 1)
+	require.Len(t, c.Then, 2)
+	assert.Equal(t, "sales", c.Now[0].Name)
+	assert.NotEmpty(t, c.Then[1].DisplayName)
+	assert.Equal(t, 1, preview.More)
+	assert.Zero(t, preview.Less)
 	assert.Equal(t, http.StatusBadRequest, f.do(t, http.MethodGet, settingsPath+"/preview?combine=some", "", nil))
 
 	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, settingsPath, `{"combine":"all"}`, &got))
@@ -533,14 +585,6 @@ func TestUnverifiedAddress(t *testing.T) {
 func TestFullName(t *testing.T) {
 	assert.Equal(t, "Ana", fullName("Ana", ""))
 	assert.Equal(t, "Lima", fullName("", "Lima"))
-}
-
-func TestLevelOf(t *testing.T) {
-	assert.Equal(t, "", levelOf(persona.PortalNone))
-	assert.Equal(t, "own", levelOf("own"))
-	assert.Equal(t, "on", levelOf(true))
-	assert.Equal(t, "", levelOf(false))
-	assert.Equal(t, "", levelOf(3))
 }
 
 func (b *backend) AssignedPersonas(_ context.Context, email string) ([]people.AssignedPersona, error) {

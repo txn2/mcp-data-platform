@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/oauth"
 )
 
@@ -73,6 +74,8 @@ type Client struct {
 	AddedBy      string     `json:"added_by,omitempty"`
 	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
 	RevokedBy    string     `json:"revoked_by,omitempty"`
+	// Version goes with a change in If-Match.
+	Version string `json:"version" example:"9f2c41d0e6b87a31"`
 }
 
 // Secret is a client with the secret it was just given, which is not kept.
@@ -83,8 +86,8 @@ type Secret struct {
 
 // Input is what an administrator says of a client.
 type Input struct {
-	Name         string   `json:"name" example:"Gemini"`
-	RedirectURIs []string `json:"redirect_uris" example:"https://app.example.com/oauth/callback"`
+	Name         string   `json:"name" example:"Gemini" validate:"required"`
+	RedirectURIs []string `json:"redirect_uris" example:"https://app.example.com/oauth/callback" validate:"required"`
 }
 
 // Store is the clients in the platform's database.
@@ -153,13 +156,41 @@ func (s *Store) Register(ctx context.Context, in Input, by string) (*Secret, err
 
 const updateSQL = `UPDATE oauth_clients SET name = $2, redirect_uris = $3 WHERE client_id = $1 AND active AND managed RETURNING ` + columns
 
-// Update changes a client's name and redirect URIs.
-func (s *Store) Update(ctx context.Context, id string, in Input) (*Client, error) {
+// Update changes a client's name and redirect URIs, and answers with it as it
+// was and as it is.
+func (s *Store) Update(ctx context.Context, id string, in Input) (before, after *Client, err error) {
 	uris, err := in.clean()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.change(ctx, id, updateSQL, in.Name, uris)
+	if slices.Contains(s.configured, id) {
+		return nil, nil, ErrReadOnly
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("changing an OAuth client: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	old, err := s.scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM oauth_clients WHERE client_id = $1 AND active FOR UPDATE`, id))
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil, ErrNotFound
+	case err != nil:
+		return nil, nil, err
+	case old.Source != SourcePortal:
+		return nil, nil, ErrNotManaged
+	}
+	if err := basedon.Check(ctx, old.Version, "", time.Time{}); err != nil {
+		return nil, nil, fmt.Errorf("changing an OAuth client: %w", err)
+	}
+	c, err := s.scan(tx.QueryRowContext(ctx, updateSQL, id, in.Name, uris))
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, fmt.Errorf("changing an OAuth client: %w", err)
+	}
+	return &old, &c, nil
 }
 
 const secretSQL = `UPDATE oauth_clients SET client_secret = $2 WHERE client_id = $1 AND active AND managed RETURNING ` + columns
@@ -265,6 +296,7 @@ func (s *Store) scan(row interface{ Scan(dest ...any) error }) (Client, error) {
 	if c.RedirectURIs == nil {
 		c.RedirectURIs = []string{}
 	}
+	c.Version = c.version()
 	switch {
 	case slices.Contains(s.configured, c.ClientID):
 		c.Source = SourceConfiguration

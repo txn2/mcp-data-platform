@@ -212,7 +212,7 @@ func TestAWaitingSecretIsCreatedAndFilled(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux, func(h http.Handler) http.Handler { return h }, Config{
 		Store: store, Author: func(*http.Request) string { return "admin@example.com" },
-		Filled: func(ctx context.Context, name string) {
+		Changed: func(ctx context.Context, name string, _ bool) {
 			assert.NoError(t, ctx.Err(), "the caller going away does not stop it")
 			assert.NotEmpty(t, store.values[name], "told once the value is stored")
 			filled = append(filled, name)

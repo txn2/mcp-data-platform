@@ -710,3 +710,11 @@ func TestAuthorizer_IsConnectionAuthorized(t *testing.T) {
 		t.Fatalf("mapper error: ok=%v reason=%q", ok, reason)
 	}
 }
+
+func TestValidPattern(t *testing.T) {
+	for pattern, want := range map[string]bool{"trino_*": true, "*": true, "trino_[a-c]*": true, "[a-": false, `trino\`: false} {
+		if got := ValidPattern(pattern); got != want {
+			t.Errorf("ValidPattern(%q) = %v, want %v", pattern, got, want)
+		}
+	}
+}

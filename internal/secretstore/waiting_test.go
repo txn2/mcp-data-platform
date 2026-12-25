@@ -52,7 +52,7 @@ func TestPutCreatesAWaitingSecretAndFillsIt(t *testing.T) {
 	s, mock := newMock(t, prefixEncryptor{})
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("pw", "", sql.NullString{}, `{"grid"}`, "{}", "", "value", "", 0, 0, false).WillReturnResult(sqlmock.NewResult(0, 1))
+		WithArgs("pw", "", sql.NullString{}, `{"grid"}`, "{}", "", "value", "", 0, 0, false, "").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(waitingRow("value"))
 	sec, did, err := s.Put(ctx, Write{Name: "pw", Waiting: true, AllowConnections: []string{"grid"}})
 	require.NoError(t, err)
@@ -64,7 +64,7 @@ func TestPutCreatesAWaitingSecretAndFillsIt(t *testing.T) {
 	for _, waiting := range []bool{false, true} {
 		mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(waitingRow("value"))
 		mock.ExpectExec(`UPDATE gateway_secrets SET`).
-			WithArgs("pw", "", sql.NullString{}, `{"grid"}`, "{}", "", "totp", "", 0, 0).WillReturnResult(sqlmock.NewResult(0, 1))
+			WithArgs("pw", "", sql.NullString{}, `{"grid"}`, "{}", "", "totp", "", 0, 0, "").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(waitingRow("totp"))
 		sec, did, err = s.Put(ctx, Write{Name: "pw", Kind: KindTOTP, Waiting: waiting, AllowConnections: []string{"grid"}})
 		require.NoError(t, err)
@@ -74,7 +74,7 @@ func TestPutCreatesAWaitingSecretAndFillsIt(t *testing.T) {
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(waitingRow("value"))
 	mock.ExpectExec(`UPDATE gateway_secrets SET`).
-		WithArgs("pw", "", "enc:hunter22", `{"grid"}`, "{}", "", "value", "", 0, 0).WillReturnResult(sqlmock.NewResult(0, 1))
+		WithArgs("pw", "", "enc:hunter22", `{"grid"}`, "{}", "", "value", "", 0, 0, "").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(time.Now()))
 	_, did, err = s.Put(ctx, Write{Name: "pw", Value: new("hunter22"), AllowConnections: []string{"grid"}})
 	require.NoError(t, err)

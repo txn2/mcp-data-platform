@@ -237,9 +237,11 @@ func (s *PostgresStore) Update(ctx context.Context, email string, u Update) erro
 	return nil
 }
 
-// Delete removes a user by email.
+// Delete removes a user by email, and the user they are while their identity
+// provider states the address as not verified.
 func (s *PostgresStore) Delete(ctx context.Context, email string) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE email = $1", email)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE email = $1
+		OR email IN (SELECT address FROM identity_subjects WHERE stated = $1 AND stated <> '')`, email)
 	if err != nil {
 		return fmt.Errorf("deleting user: %w", err)
 	}

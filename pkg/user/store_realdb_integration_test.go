@@ -144,3 +144,18 @@ func TestUserStore_ListUpdateDelete_RealDB(t *testing.T) {
 	_, err = store.Get(ctx, "amy@example.com")
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+func TestUserStore_NamesOfAddresses_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "dana@example.com", FirstName: "Dana", LastName: "Lee"}))
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "sam@example.com", FirstName: "Sam"}))
+	require.NoError(t, store.Observe(ctx, SignIn{Email: "nameless@example.com"}))
+	_, err := db.ExecContext(ctx, `INSERT INTO user_aliases (alias, email, added_by) VALUES ('d.lee@example.com', 'dana@example.com', 'a@example.com')`)
+	require.NoError(t, err)
+
+	got, err := store.Names(ctx, []string{" Dana@Example.com ", "d.lee@example.com", "sam@example.com", "nameless@example.com", "stranger@example.com"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"dana@example.com": "Dana Lee", "d.lee@example.com": "Dana Lee", "sam@example.com": "Sam"}, got)
+}

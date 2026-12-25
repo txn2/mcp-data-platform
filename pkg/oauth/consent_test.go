@@ -131,7 +131,7 @@ func TestConsent_SelfRegisteredClientIsAskedBeforeAnyCode(t *testing.T) {
 		t.Errorf("X-Frame-Options = %q", h.Get("X-Frame-Options"))
 	}
 	csp := h.Get("Content-Security-Policy")
-	for _, want := range []string{"frame-ancestors 'none'", "form-action 'self' https://claude.ai", "default-src 'none'"} {
+	for _, want := range []string{"frame-ancestors 'none'", "form-action 'self';", "default-src 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP %q lacks %q", csp, want)
 		}
@@ -179,7 +179,7 @@ func TestConsent_AllowSendsTheCodeOnce(t *testing.T) {
 	if again.Code != http.StatusBadRequest || again.Header().Get("Location") != "" {
 		t.Fatalf("a second answer = %d %q, want the ended page", again.Code, again.Header().Get("Location"))
 	}
-	if !strings.Contains(again.Body.String(), "This request has ended") {
+	if !strings.Contains(again.Body.String(), "Nothing was connected") {
 		t.Error("the second answer did not render the ended page")
 	}
 }
@@ -301,13 +301,11 @@ func TestConsent_ExpiredAndMalformedAnswers(t *testing.T) {
 		t.Fatalf("unknown decision = %d", got.Code)
 	}
 
-	for _, req := range []*http.Request{
-		httptest.NewRequestWithContext(context.Background(), http.MethodGet, ConsentPath, http.NoBody),
-	} {
+	for method, want := range map[string]int{http.MethodGet: http.StatusBadRequest, http.MethodPut: http.StatusMethodNotAllowed} {
 		w := httptest.NewRecorder()
-		server.ServeHTTP(w, req)
-		if w.Code != http.StatusMethodNotAllowed {
-			t.Errorf("GET %s = %d", ConsentPath, w.Code)
+		server.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), method, ConsentPath, http.NoBody))
+		if w.Code != want {
+			t.Errorf("%s %s = %d, want %d", method, ConsentPath, w.Code, want)
 		}
 	}
 	empty := httptest.NewRequestWithContext(context.Background(), http.MethodPost, ConsentPath, strings.NewReader(""))
@@ -335,7 +333,7 @@ func TestConsent_Branding(t *testing.T) {
 	})
 	page := signIn(t, server)
 	body := page.Body.String()
-	for _, want := range []string{"Plexara", "https://cdn.example.net/light.svg", "/portal/brand/dark.svg", "No name given"} {
+	for _, want := range []string{"Plexara", "https://cdn.example.net/light.svg", "/portal/brand/dark.svg", "It gave no name"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("branded page lacks %q", want)
 		}
@@ -343,7 +341,7 @@ func TestConsent_Branding(t *testing.T) {
 	if strings.Contains(body, "MCP Data Platform") {
 		t.Error("branded page shows the default title")
 	}
-	if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' https://cdn.example.net") {
+	if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "img-src data: 'self' https://cdn.example.net") {
 		t.Errorf("CSP %q does not admit the logo's origin", csp)
 	}
 }
@@ -366,28 +364,14 @@ func TestConsent_AuthorizeRefusesARegisteredRedirectThePolicyNoLongerAllows(t *t
 	}
 }
 
-func TestDescribeRedirectAndOrigin(t *testing.T) {
-	cases := []struct{ uri, dest, origin string }{
-		{"https://claude.ai/cb", "claude.ai", "https://claude.ai"},
-		{"http://localhost:53682/callback", "An application on this computer", "http://localhost:53682"},
-		{"com.example.app:/callback", "An application on this device (com.example.app)", "com.example.app:"},
-	}
-	for _, c := range cases {
-		if dest, full := describeRedirect(c.uri); dest != c.dest || full != c.uri {
-			t.Errorf("describeRedirect(%q) = %q, %q", c.uri, dest, full)
+func TestRedirectOriginAndSignedInAs(t *testing.T) {
+	for uri, want := range map[string]string{
+		"https://claude.ai/cb": "https://claude.ai", "http://localhost:53682/callback": "http://localhost:53682",
+		"com.example.app:/callback": "com.example.app:", "/relative/logo.svg": "", "https://x.example/a;b": "",
+	} {
+		if o := redirectOrigin(uri); o != want {
+			t.Errorf("redirectOrigin(%q) = %q, want %q", uri, o, want)
 		}
-		if o := redirectOrigin(c.uri); o != c.origin {
-			t.Errorf("redirectOrigin(%q) = %q, want %q", c.uri, o, c.origin)
-		}
-	}
-	if o := redirectOrigin("/relative/logo.svg"); o != "" {
-		t.Errorf("a relative URL has origin %q", o)
-	}
-	if o := redirectOrigin("https://x.example/a;b"); o != "" {
-		t.Errorf("a URL with a CSP separator has origin %q", o)
-	}
-	if dest, _ := describeRedirect("::bad"); dest != "::bad" {
-		t.Errorf("unparseable redirect = %q", dest)
 	}
 	if got := signedInAs("sub-1", map[string]any{"name": "Dana"}); got != "Dana" {
 		t.Errorf("signedInAs fell to %q", got)

@@ -1,22 +1,16 @@
 import { useState } from "react";
 
 import { ApiError } from "@/api/portal/client";
-import { useAccessRequestPage, useRequestAccess, type AccessRequestPage, type AccessTargetType } from "@/api/portal/hooks";
-import { askToLeave, useUnsavedChangesGuard } from "@/lib/navigationGuard";
-import { useAuthStore } from "@/stores/auth";
+import { useAccessRequestPage, type AccessRequestPage, type AccessTargetType } from "@/api/portal/hooks";
+import { useName } from "@/api/portal/hooks/names";
+import { AskForAccess } from "@/components/access/AskForAccess";
+import { Button } from "@/components/ui/button";
+import { askToLeave } from "@/lib/navigationGuard";
+import { shownAddress, useAuthStore } from "@/stores/auth";
 import { ItemGone } from "./ItemGone";
-import { ItemChecking, ItemNotChecked, ItemOpenNow, ItemRefusal, type AskState, type ItemRefusalProps } from "./ItemRefusal";
+import { ItemChecking, ItemNotChecked, ItemOpenNow, ItemRefusal } from "./ItemRefusal";
 
 const statusOf = (e: unknown) => (e instanceof ApiError ? e.status : 0);
-
-function askState({ isPending, error }: { isPending: boolean; error: unknown }): AskState {
-  if (isPending) return "busy";
-  if (!error) return "";
-  return statusOf(error) === 429 ? "limit" : "failed";
-}
-
-type Pending = AccessRequestPage["pending"];
-const sentOf = (r: Pending) => r && { at: new Date(r.created_at), until: new Date(r.expires_at), message: r.message };
 
 /**
  * What an item's page shows a signed-in person it does not open (#2090,
@@ -31,37 +25,21 @@ export function NoAccess({ type, id, onNavigate }: { type: AccessTargetType; id:
 
   const gone = <ItemGone type={type} id={id} onNavigate={onNavigate} />;
   if (page.isLoading) return <ItemChecking />;
-  if (!data) return statusOf(page.error) === 404 ? gone : <ItemNotChecked busy={page.isFetching} onRetry={() => void page.refetch()} />;
+  if (!data) return [404, 410].includes(statusOf(page.error)) ? gone : <ItemNotChecked busy={page.isFetching} onRetry={() => void page.refetch()} />;
   if (data.has_access) return wasClosed ? <ItemOpenNow onOpen={() => window.location.reload()} /> : gone;
-  return <Closed type={type} id={id} page={data} onLook={async () => !(await page.refetch()).isError} />;
+  return <Closed type={type} id={id} page={data} />;
 }
 
-function Closed({ type, id, page, onLook }: { type: AccessTargetType; id: string; page: AccessRequestPage; /** Whether looking again got an answer. */ onLook: () => Promise<boolean> }) {
-  const request = useRequestAccess();
-  const me = useAuthStore((s) => s.user?.email);
+function Closed({ type, id, page }: { type: AccessTargetType; id: string; page: AccessRequestPage }) {
+  const me = useAuthStore((s) => shownAddress(s.user));
   const logout = useAuthStore((s) => s.logout);
-  const [message, setMessage] = useState("");
-  const [looking, setLooking] = useState<ItemRefusalProps["looking"]>("");
-  const sent = sentOf(page.pending ?? request.data);
-  useUnsavedChangesGuard(!sent && message.trim() !== "");
-  const look = async () => {
-    setLooking("busy");
-    setLooking((await onLook()) ? "same" : "unknown");
-  };
+  const owner = page.owner_left ? "" : page.owner_email;
+  const name = useName(owner || undefined);
   return (
-    <ItemRefusal
-      noun={type}
-      name={page.name}
-      owner={page.owner_email}
-      me={me}
-      sent={sent}
-      asking={askState(request)}
-      message={message}
-      onMessage={setMessage}
-      onAsk={() => request.mutate({ type, id, message: message.trim() || undefined })}
-      looking={looking}
-      onLook={() => void look()}
-      onSwitch={() => askToLeave(logout)}
-    />
+    <ItemRefusal noun={type} name={page.name} owner={name || owner} left={page.owner_left} me={me}>
+      <AskForAccess target={{ type, id }}>
+        <Button type="button" variant="ghost" onClick={() => askToLeave(logout)}>Use another account</Button>
+      </AskForAccess>
+    </ItemRefusal>
   );
 }

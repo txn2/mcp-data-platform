@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/oauth"
 	oauthpostgres "github.com/txn2/mcp-data-platform/pkg/oauth/postgres"
@@ -33,8 +34,14 @@ func TestOAuthClients_RealDB(t *testing.T) {
 	assert.False(t, c.ValidRedirectURI("http://127.0.0.1:3001/cb"))
 	assert.NotEqual(t, made.ClientSecret, c.ClientSecret)
 
-	_, err = s.Update(ctx, made.ClientID, Input{Name: "Gemini web", RedirectURIs: []string{"https://app.example.com/cb"}})
+	next := Input{Name: "Gemini web", RedirectURIs: []string{"https://app.example.com/cb"}}
+	was, now, err := s.Update(basedon.With(ctx, made.Version), made.ClientID, next)
 	require.NoError(t, err)
+	assert.Equal(t, made.Client, *was)
+	assert.Equal(t, "Gemini web", now.Name)
+	var stale *basedon.StaleError
+	_, _, err = s.Update(basedon.With(ctx, made.Version), made.ClientID, next)
+	require.ErrorAs(t, err, &stale)
 	before := c.ClientSecret
 	_, err = s.NewSecret(ctx, made.ClientID)
 	require.NoError(t, err)
@@ -47,8 +54,24 @@ func TestOAuthClients_RealDB(t *testing.T) {
 	require.NoError(t, server.SaveRefreshToken(ctx, &oauth.RefreshToken{ID: "r1", Token: "t1", ClientID: made.ClientID, UserID: "kim", ExpiresAt: exp, CreatedAt: time.Now()}))
 	require.NoError(t, server.SaveAuthorizationCode(ctx, &oauth.AuthorizationCode{ID: "c1", Code: "c1", ClientID: made.ClientID, UserID: "kim", ExpiresAt: exp, CreatedAt: time.Now()}))
 
+	require.NoError(t, server.SaveRefreshToken(ctx, &oauth.RefreshToken{ID: "r2", Token: "t2", ClientID: made.ClientID, UserID: "sub-1", UserClaims: map[string]any{"email": "Ann@Example.com"}, ExpiresAt: exp, CreatedAt: time.Now()}))
+	require.NoError(t, server.SaveRefreshToken(ctx, &oauth.RefreshToken{ID: "r3", Token: "t3", ClientID: made.ClientID, UserID: "old", ExpiresAt: time.Now().Add(-time.Hour), CreatedAt: time.Now().Add(-48 * time.Hour)}))
+	_, err = db.ExecContext(ctx, `UPDATE oauth_clients SET last_used_at = NOW() - INTERVAL '3 days'`)
+	require.NoError(t, err)
+	uses, err := s.Uses(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ann@example.com", "kim"}, uses[made.ClientID].People, "an ended sign-in does not count")
+	assert.WithinDuration(t, time.Now(), *uses[made.ClientID].LastUsedAt, time.Minute, "a renewed sign-in is a use")
+	assert.Empty(t, uses["claude-desktop"].People)
+	require.NoError(t, server.SaveRefreshToken(ctx, &oauth.RefreshToken{ID: "r4", Token: "t4", ClientID: "claude-desktop", UserID: "kim", ExpiresAt: exp, CreatedAt: time.Now().Add(-time.Hour)}))
+	uses, err = s.Uses(ctx)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), *uses["claude-desktop"].LastUsedAt, time.Minute, "each use is kept, not only the first")
+
 	_, err = s.Revoke(ctx, made.ClientID, "jane@example.com")
 	require.NoError(t, err)
+	_, _, err = s.Update(ctx, made.ClientID, next)
+	require.ErrorIs(t, err, ErrNotFound)
 	_, err = server.GetClient(ctx, made.ClientID)
 	require.ErrorIs(t, err, oauth.ErrNotFound)
 	_, err = server.GetRefreshToken(ctx, "t1")

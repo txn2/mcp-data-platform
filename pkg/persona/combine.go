@@ -1,6 +1,7 @@
 package persona
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -258,16 +259,19 @@ func (r *Registry) assignedLocked(roles []string) []*Persona {
 	return out
 }
 
+// SortByPriority puts personas in the order that decides between them: the
+// highest priority first, a tie to the name that sorts first.
+func SortByPriority(personas []*Persona) {
+	slices.SortFunc(personas, func(a, b *Persona) int {
+		return cmp.Or(cmp.Compare(b.Priority, a.Priority), strings.Compare(a.Name, b.Name))
+	})
+}
+
 // finishHeld orders personas by priority (a tie to the name that sorts
 // first, #2228) and keeps only the first when they do not combine; when they
 // do, a person holding an external persona gets that persona alone.
 func finishHeld(held []*Persona, all bool) []*Persona {
-	slices.SortFunc(held, func(a, b *Persona) int {
-		if a.Priority != b.Priority {
-			return b.Priority - a.Priority
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
+	SortByPriority(held)
 	if !all {
 		if len(held) > 1 {
 			return held[:1]

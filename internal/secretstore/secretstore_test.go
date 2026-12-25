@@ -12,6 +12,9 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/auditredact"
+	"github.com/txn2/mcp-data-platform/internal/platform/lastuse"
 )
 
 // prefixEncryptor marks what it encrypted, so a test sees the value was
@@ -52,7 +55,7 @@ func TestValidate(t *testing.T) {
 		"no value":         {Write{Name: "a", AllowConnections: []string{"g"}}, true, "value is required"},
 		"short value":      {Write{Name: "a", Value: new("abc"), AllowConnections: []string{"g"}}, true, "at least 6"},
 		"long value":       {Write{Name: "a", Value: new(strings.Repeat("x", MaxValueBytes+1)), AllowConnections: []string{"g"}}, true, "longer than"},
-		"long description": {Write{Name: "a", Value: new("hunter22"), Description: strings.Repeat("x", MaxDescriptionBytes+1), AllowConnections: []string{"g"}}, true, "description"},
+		"long description": {Write{Name: "a", Value: new("hunter22"), Description: strings.Repeat("x", MaxDescriptionRunes+1), AllowConnections: []string{"g"}}, true, "description"},
 		"no connections":   {Write{Name: "a", Value: new("hunter22")}, true, "at least one connection"},
 		"empty connection": {Write{Name: "a", Value: new("hunter22"), AllowConnections: []string{" "}}, true, "empty name"},
 		"empty persona":    {Write{Name: "a", Value: new("hunter22"), AllowConnections: []string{"g"}, AllowPersonas: []string{""}}, true, "empty name"},
@@ -88,7 +91,11 @@ func newMock(t *testing.T, enc Encryptor) (*Store, sqlmock.Sqlmock) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	return NewStore(db, enc), mock
+	s := NewStore(db, enc)
+	// The dates of uses are written beside the call, in no order a mock knows;
+	// the real-database tests read them.
+	s.uses = nil
+	return s, mock
 }
 
 func TestListAndGet(t *testing.T) {
@@ -136,7 +143,7 @@ func TestPutCreatesEncryptedAndUpdatesKeepingValue(t *testing.T) {
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("pw", "portal login", "enc:hunter22", `{"grid"}`, "{}", "admin@example.com", "value", "", 0, 0, false).
+		WithArgs("pw", "portal login", "enc:hunter22", `{"grid"}`, "{}", "admin@example.com", "value", "", 0, 0, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	sec, created, err := s.Put(ctx, Write{Name: "pw", Description: "portal login", Value: new("hunter22"), AllowConnections: []string{"grid"}, Actor: "admin@example.com"})
@@ -146,7 +153,7 @@ func TestPutCreatesEncryptedAndUpdatesKeepingValue(t *testing.T) {
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	mock.ExpectExec(`UPDATE gateway_secrets SET`).
-		WithArgs("pw", "rescoped", sql.NullString{}, `{"grid","vendor"}`, `{"admin"}`, "other@example.com", "value", "", 0, 0).
+		WithArgs("pw", "rescoped", sql.NullString{}, `{"grid","vendor"}`, `{"admin"}`, "other@example.com", "value", "", 0, 0, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	_, created, err = s.Put(ctx, Write{Name: "pw", Description: "rescoped", AllowConnections: []string{"grid", "vendor"}, AllowPersonas: []string{"admin"}, Actor: "other@example.com"})
@@ -172,7 +179,7 @@ func TestPutRefusals(t *testing.T) {
 
 	sealed, mock3 := newMock(t, prefixEncryptor{})
 	mock3.ExpectQuery(`FROM gateway_secrets WHERE name`).WillReturnError(sql.ErrNoRows)
-	mock3.ExpectExec(`INSERT INTO gateway_secrets`).WithArgs("pw", "", "enc:hunter22", `{"g"}`, "{}", "", "value", "", 0, 0, false).WillReturnError(errors.New("down"))
+	mock3.ExpectExec(`INSERT INTO gateway_secrets`).WithArgs("pw", "", "enc:hunter22", `{"g"}`, "{}", "", "value", "", 0, 0, false, "").WillReturnError(errors.New("down"))
 	_, _, err = sealed.Put(ctx, Write{Name: "pw", Value: new("hunter22"), AllowConnections: []string{"g"}})
 	require.ErrorContains(t, err, "writing secret")
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -210,7 +217,7 @@ func TestPutSealsAValueThatLooksEncrypted(t *testing.T) {
 	s, mock := newMock(t, prefixEncryptor{})
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("pw", "", "enc:enc:abc", `{"g"}`, "{}", "", "value", "", 0, 0, false).
+		WithArgs("pw", "", "enc:enc:abc", `{"g"}`, "{}", "", "value", "", 0, 0, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("pw").WillReturnRows(metaRow(now))
 	_, _, err := s.Put(ctx, Write{Name: "pw", Value: new("enc:abc"), AllowConnections: []string{"g"}})
@@ -355,6 +362,22 @@ func TestConnectionValue(t *testing.T) {
 	_, err = s.ConnectionValue(ctx, "down", "grid")
 	require.ErrorContains(t, err, `reading secret "down"`)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// The day a secret was last sent is written beside the request, once a minute,
+// and a write that failed is tried again at the next use.
+func TestAUseIsDated(t *testing.T) {
+	s, mock := newMock(t, prefixEncryptor{})
+	s.uses = &lastuse.Noter{}
+	mock.ExpectExec(`UPDATE gateway_secrets SET last_used_at`).WithArgs("pw").WillReturnError(errors.New("down"))
+	mock.ExpectExec(`UPDATE gateway_secrets SET last_used_at`).WithArgs("pw").WillReturnResult(sqlmock.NewResult(0, 1))
+	ctx, sent := auditredact.WithSecretNames(t.Context())
+	require.Eventually(t, func() bool {
+		s.used(ctx, "pw", "portal login")
+		return mock.ExpectationsWereMet() == nil
+	}, 5*time.Second, time.Millisecond)
+	assert.Equal(t, []string{"portal login"}, sent.List())
+	(&Store{uses: s.uses}).used(ctx, "another", "without a database")
 }
 
 // useRow is a secret allowed on "script_token" for personas, of kind.

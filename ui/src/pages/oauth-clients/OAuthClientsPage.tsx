@@ -1,161 +1,143 @@
-import { useState } from "react";
-import { useOAuthClients, type OAuthClient, type OAuthClientSecret } from "@/api/admin/hooks/oauthClients";
-import { SectionCard } from "@/components/patterns/SectionCard";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import * as React from "react";
+import { Ban, Copy, Fingerprint, Pencil, Plus, RefreshCw } from "lucide-react";
+
+import { useOAuthClient, useOAuthClients, type OAuthClient, type OAuthClientSecret } from "@/api/admin/hooks/oauthClients";
+import { useListViews } from "@/api/portal/hooks/listViews";
+import { useName } from "@/api/portal/hooks/names";
+import { OnceSheet } from "@/components/patterns/OnceSheet";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EditDialog, NewSecretDialog, RevokeDialog, SecretDialog } from "./OAuthClientDialogs";
+import { ListPage, type ListColumn, type ListRow } from "@/components/ui/list";
+import type { ListView } from "@/components/ui/list-views";
+import { Note } from "@/components/ui/say";
+import { Status } from "@/components/ui/status";
+import { Count, Gap, When } from "@/components/ui/values";
+import { copyText } from "@/lib/copyLink";
+import { EMPTY_LIST } from "@/lib/list";
+import { useListAddress } from "@/lib/useListAddress";
+import { plural, sayWhen } from "@/lib/values";
+import { ChangeClient, NewClient } from "./ClientForm";
+import { NewSecret, RevokeClient } from "./ClientQuestions";
+import { ClientSheet, type ClientDoing } from "./ClientSheet";
+import { SOURCE, whyNotChange, whyNotRevoke } from "./words";
 
-// OAuthClientsPage is the programs that sign people in to the platform (#2958).
+const VIEWS: ListView[] = [
+  { id: "works", name: "Without revoked ones", look: { ...EMPTY_LIST, filters: { state: ["works"] } } },
+  { id: "old", name: "Not used for 30 days", look: { ...EMPTY_LIST, filters: { state: ["works"], last_used: ["90d", "older", "never"] } } },
+];
 
-type Open = { kind: "register" } | { kind: "edit" | "secret" | "revoke"; client: OAuthClient } | { kind: "shown"; made: OAuthClientSecret; registered: boolean };
+type Doing = ClientDoing | { what: "register" } | { what: "made"; made: OAuthClientSecret; again: boolean };
 
-export function OAuthClientsPage() {
-  const { data, isError } = useOAuthClients();
-  const [open, setOpen] = useState<Open | null>(null);
-  const clients = data?.clients ?? [];
-  const on = data?.enabled ?? false;
-  return (
-    <>
-      <Notices failed={isError} off={data?.enabled === false} />
-      <SectionCard
-        title="OAuth clients"
-        action={
-          on && (
-            <Button size="sm" onClick={() => setOpen({ kind: "register" })}>
-              Register client
-            </Button>
-          )
-        }
-      >
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Programs that sign people in to this platform.</p>
-          {data && clients.length === 0 && <p className="py-6 text-center text-sm">No clients yet</p>}
-          {clients.length > 0 && <ClientTable clients={clients} on={on} onOpen={setOpen} />}
-        </div>
-      </SectionCard>
-      <Dialogs open={open} onOpen={setOpen} />
-    </>
-  );
+const Small = ({ children }: { children: React.ReactNode }) => <span className="block truncate text-xs text-muted-foreground">{children}</span>;
+const By = ({ email }: { email: string }) => <Small>{useName(email) ?? email}</Small>;
+
+function Added({ c }: { c: OAuthClient }) {
+  if (c.state === "revoked") return <span className="block"><Status word="Revoked" tone="off" /><Small><When at={c.revoked_at!} /></Small></span>;
+  if (c.source === "configuration") return <>{SOURCE.configuration}</>;
+  if (c.source === "removed_configuration") return <span className="block">Removed from the file<Small>It still works</Small></span>;
+  if (c.source === "registered_itself") return <span className="block">{SOURCE.registered_itself}<Small><When at={c.added_at} /></Small></span>;
+  return <span className="block"><When at={c.added_at} />{c.added_by && <By email={c.added_by} />}</span>;
 }
 
-function Notices({ failed, off }: { failed: boolean; off: boolean }) {
-  return (
-    <>
-      {failed && (
-        <Alert variant="destructive">
-          <AlertDescription>The OAuth clients could not be read.</AlertDescription>
-        </Alert>
-      )}
-      {off && (
-        <Alert variant="warning" className="mb-4">
-          <AlertTitle>Sign-in through OAuth clients is off</AlertTitle>
-          <AlertDescription>Whoever runs this platform turns it on in its configuration.</AlertDescription>
-        </Alert>
-      )}
-    </>
-  );
-}
-
-function Dialogs({ open, onOpen }: { open: Open | null; onOpen: (o: Open | null) => void }) {
-  const close = () => onOpen(null);
-  switch (open?.kind) {
-    case "register":
-      return <EditDialog onClose={close} onMade={(made) => onOpen({ kind: "shown", made, registered: true })} />;
-    case "edit":
-      return <EditDialog client={open.client} onClose={close} />;
-    case "secret":
-      return <NewSecretDialog client={open.client} onClose={close} onMade={(made) => onOpen({ kind: "shown", made, registered: false })} />;
-    case "revoke":
-      return <RevokeDialog client={open.client} onClose={close} />;
-    case "shown":
-      return <SecretDialog made={open.made} registered={open.registered} onClose={close} />;
-    default:
-      return null;
-  }
-}
-
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-
-function ClientTable({ clients, on, onOpen }: { clients: OAuthClient[]; on: boolean; onOpen: (o: Open) => void }) {
-  return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Client ID</TableHead>
-            <TableHead>Redirect URIs</TableHead>
-            <TableHead>Added</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {clients.map((c) => (
-            <TableRow key={c.client_id} data-testid={`oauth-client-${c.client_id}`}>
-              <TableCell className="whitespace-normal break-words">{c.name}</TableCell>
-              <TableCell className="break-all font-mono text-sm">{c.client_id}</TableCell>
-              <TableCell className="whitespace-normal">
-                <span className="break-all font-mono text-sm">{c.redirect_uris[0]}</span>
-                {c.redirect_uris.length > 1 && (
-                  <span className="block text-xs text-muted-foreground" title={c.redirect_uris.slice(1).join("\n")}>
-                    and {c.redirect_uris.length - 1} more
-                  </span>
-                )}
-              </TableCell>
-              <TableCell>
-                <Added client={c} />
-              </TableCell>
-              <TableCell>{on && <Actions client={c} onOpen={onOpen} />}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
-
-const SOURCES: Partial<Record<OAuthClient["source"], string>> = {
-  configuration: "Configuration file",
-  removed_configuration: "Removed from the configuration file",
-  registered_itself: "Registered itself",
+const addedText = (c: OAuthClient) => {
+  if (c.state === "revoked") return `Revoked ${sayWhen(new Date(c.revoked_at!))}`;
+  return c.source === "portal" ? `Added ${sayWhen(new Date(c.added_at))}` : SOURCE[c.source];
 };
 
-function Added({ client: c }: { client: OAuthClient }) {
-  if (c.revoked_at) {
-    return (
-      <>
-        <Badge variant="danger">Revoked</Badge>
-        <span className="block text-xs text-muted-foreground">
-          {day(c.revoked_at)} {c.revoked_by}
-        </span>
-      </>
-    );
-  }
-  const source = SOURCES[c.source];
-  if (source) return <Badge variant={c.source === "removed_configuration" ? "warning" : "muted"}>{source}</Badge>;
+const Uris = ({ c }: { c: OAuthClient }) => <span className="block min-w-0"><code className="block truncate font-mono text-code">{c.redirect_uris[0]}</code>{c.redirect_uris.length > 1 && <Small>and {c.redirect_uris.length - 1} more</Small>}</span>;
+const lastText = (c: OAuthClient) => (c.last_used_at ? `Used ${sayWhen(new Date(c.last_used_at))}` : "Never used");
+
+/** On a phone, what a row says under the name. */
+function lineOf(c: OAuthClient) {
+  if (c.state === "revoked") return [addedText(c)];
+  return [addedText(c), c.people ? `${plural(c.people, "person", "people")} signed in` : "Nobody signed in", lastText(c)];
+}
+
+/** The programs through which people sign in (#3487). */
+export function OAuthClientsPage({ currentPath, onNavigate }: { currentPath: string; onNavigate: (path: string, opts?: { replace?: boolean }) => void }) {
+  const [state, onState, open] = useListAddress(currentPath, onNavigate);
+  const list = useOAuthClients(state);
+  const one = useOAuthClient(state, open, list);
+  const views = useListViews("oauth-clients", VIEWS);
+  const [doing, setDoing] = React.useState<Doing | null>(null);
+  const off = list.query.data?.enabled === false;
+
+  const columns: ListColumn<OAuthClient>[] = [
+    { id: "added", label: "Added", text: addedText, cell: (c) => <Added c={c} />, width: 170, order: "time" },
+    { id: "people", label: "People signed in", text: (c) => String(c.people), cell: (c) => (c.people && !off ? <Count n={c.people} /> : <Gap kind="none">Nobody</Gap>), width: 135, order: "amount" },
+    { id: "last", label: "Last used", text: lastText, cell: (c) => (c.last_used_at ? <When at={c.last_used_at} /> : <Gap kind="never" />), width: 110, order: "time" },
+    { id: "uris", label: "Redirect URIs", text: (c) => c.redirect_uris[0] ?? "", cell: (c) => <Uris c={c} />, width: 260 },
+  ];
+  const rowOf = (c: OAuthClient): ListRow => {
+    const act = (what: ClientDoing["what"]) => () => setDoing({ what, client: c });
+    const can = !off && c.state === "works";
+    return {
+      id: c.client_id,
+      name: c.name,
+      href: open.href(c.client_id),
+      onOpen: () => open.onOpen(c.client_id),
+      under: c.client_id,
+      line: lineOf(c),
+      actions: [
+        [{ id: "copy", label: "Copy the client ID", icon: Copy, onSelect: () => copyText(c.client_id, "The client ID") }],
+        can ? [{ id: "change", label: "Change…", icon: Pencil, reason: whyNotChange(c), onSelect: act("change") }, { id: "secret", label: "New secret…", icon: RefreshCw, reason: whyNotChange(c), onSelect: act("secret") }] : [],
+      ],
+      destructive: can ? [{ id: "revoke", label: "Revoke…", icon: Ban, reason: whyNotRevoke(c), onSelect: act("revoke") }] : [],
+    };
+  };
+
   return (
     <>
-      {day(c.added_at)}
-      <span className="block text-xs text-muted-foreground">{c.added_by}</span>
+      <ListPage
+        {...list}
+        title="OAuth clients"
+        nouns={["client", "clients"]}
+        icon={Fingerprint}
+        intro={!list.load && <>Programs through which people sign in to this platform, such as AI assistants. A program that registers itself is listed when someone connects it.{!off && " Register one here if it asks you for a client ID and a secret."}</>}
+        state={state}
+        onState={onState}
+        startSort={{ key: "name", dir: "asc" }}
+        ranked={false}
+        wraps
+        columns={columns}
+        rowOf={rowOf}
+        open={open.id}
+        filters={[
+          { id: "state", label: "State", options: list.choices("state") },
+          { id: "source", label: "Added by", options: list.choices("source") },
+          { id: "last_used", label: "Last used", options: list.choices("last_used") },
+        ]}
+        searchLabel="Search by name, client ID or address"
+        views={views}
+        action={list.query.data && !off && <Button type="button" onClick={() => setDoing({ what: "register" })}><Plus aria-hidden />Register a client</Button>}
+        notes={off && <Note tone="warn" title="Sign-in through OAuth clients is turned off.">Nobody can sign in through these programs. To turn it on, set <code className="font-mono text-code">oauth.enabled</code> in the configuration file of the server.</Note>}
+        emptyTitle="No OAuth clients yet"
+        empty="A program is listed here when you register it, or when it registers itself."
+      />
+      {open.id && <ClientSheet {...one} id={open.id} off={off} onDo={setDoing} />}
+      {doing && <DoingWindow doing={doing} onDo={setDoing} />}
     </>
   );
 }
 
-function Actions({ client, onOpen }: { client: OAuthClient; onOpen: (o: Open) => void }) {
-  if (client.revoked_at) return null;
-  if (client.source === "configuration") return <span className="text-sm text-muted-foreground">Read-only</span>;
-  const button = (kind: "edit" | "secret" | "revoke", text: string) => (
-    <Button size="sm" variant="outline" aria-label={`${text} ${client.name}`} onClick={() => onOpen({ kind, client })}>
-      {text}
-    </Button>
-  );
-  return (
-    <div className="flex justify-end gap-2">
-      {client.source === "portal" && button("edit", "Edit")}
-      {client.source === "portal" && button("secret", "New secret")}
-      {button("revoke", "Revoke")}
-    </div>
-  );
+function DoingWindow({ doing, onDo }: { doing: Doing; onDo: (doing: Doing | null) => void }) {
+  const close = () => onDo(null);
+  const made = (again: boolean) => (m: OAuthClientSecret) => onDo({ what: "made", made: m, again });
+  switch (doing.what) {
+    case "register": return <NewClient onClose={close} onMade={made(false)} />;
+    case "change": return <ChangeClient client={doing.client} onClose={close} />;
+    case "secret": return <NewSecret client={doing.client} onClose={close} onMade={made(true)} />;
+    case "revoke": return <RevokeClient client={doing.client} onClose={close} />;
+    case "made": return (
+      <OnceSheet
+        title={doing.again ? "The new secret" : "The client is registered"}
+        about={doing.made.name}
+        what="the secret"
+        values={[{ label: "Client ID", value: doing.made.client_id }, { label: "Client secret", value: doing.made.client_secret }]}
+        warning={doing.again ? "The old secret does not work any more, and the new one cannot be shown again. You would have to make another one." : "The secret cannot be shown again. You would have to make a new one."}
+        onClose={close}
+      >
+        <p className="text-muted-foreground">Paste both into the program. It asks for them where you connect it to this platform.</p>
+      </OnceSheet>
+    );
+  }
 }

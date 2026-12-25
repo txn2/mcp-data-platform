@@ -14,6 +14,7 @@
 package personaaccess
 
 import (
+	"encoding/json"
 	"slices"
 	"sort"
 
@@ -53,6 +54,9 @@ const (
 	toolExecute = "trino_execute"
 	toolQuery   = "trino_query"
 	toolInvoke  = "api_invoke_endpoint"
+	toolGraphQL = "graphql_query"
+	kindGraphQL = "graphql"
+	kindAPI     = "api"
 	kindTrino   = "trino"
 )
 
@@ -78,6 +82,7 @@ type Scratch struct {
 type Connection struct {
 	Name     string
 	Kind     string
+	ReadOnly bool
 	Scratch  *Scratch
 	Channels []string
 }
@@ -85,8 +90,10 @@ type Connection struct {
 // Operation is one operation an api connection's catalog declares.
 type Operation struct {
 	Connection string
-	Method     string
-	Path       string
+	// Kind is the connection's, "graphql" or empty for an API.
+	Kind   string
+	Method string
+	Path   string
 }
 
 // Inventory is what the deployment serves, read per request so a connection
@@ -112,9 +119,11 @@ type Report struct {
 	Connections           ConnSummary   `json:"connections"`
 	APIOperations         OpSummary     `json:"api_operations"`
 	Scratch               []ScratchItem `json:"scratch"`
-	Portal                PortalSummary `json:"portal"`
-	Sharing               bool          `json:"sharing"`
-	MessagePeople         bool          `json:"message_people"`
+	// Rules is what each rule of the persona does.
+	Rules         Rules         `json:"rules"`
+	Portal        PortalSummary `json:"portal"`
+	Sharing       bool          `json:"sharing"`
+	MessagePeople bool          `json:"message_people"`
 	// PeoplePerHour is how many people one person's messages may reach in an
 	// hour, whatever their persona (notifications.people_per_hour).
 	PeoplePerHour  int        `json:"people_per_hour"`
@@ -316,6 +325,7 @@ func Evaluate(s Subject, inv Inventory) Report {
 		MessagePeople:  s.Admin || p.MessagingAllowed(),
 		ResourceScopes: resourceScopes(p.Name, effective.Resources, p.External, s.Admin),
 	}
+	r.Rules = evaluateRules(f, p, inv)
 	r.Scratch = evaluateScratch(f, p, effective, tools, inv)
 	return r
 }
@@ -457,23 +467,26 @@ func callable(tools ToolSummary, name string) bool {
 
 func evaluateOperations(f *persona.ToolFilter, p *persona.Persona, tools ToolSummary, ops []Operation) OpSummary {
 	out := OpSummary{Total: len(ops), Items: make([]OpItem, 0, len(ops))}
-	invoke := callable(tools, toolInvoke)
 	for _, op := range ops {
 		item := OpItem{Connection: op.Connection, Method: op.Method, Path: op.Path, RuleIndex: -1}
-		d := f.WhyAPIRouteAllowed(p, persona.RouteQuery{Connection: op.Connection, Method: op.Method, Path: op.Path, Template: op.Path})
+		tool := toolInvoke
+		if op.Kind == kindGraphQL {
+			tool = toolGraphQL
+		}
+		d := f.WhyAPIRouteAllowed(p, op.query())
 		if d.MatchedRule != nil {
 			item.RuleIndex = ruleIndex(p.APIRoutes, *d.MatchedRule)
 		}
 		switch {
 		case p.External:
 			item.Decision = OpExternal
-		case !f.IsAllowed(p, toolInvoke):
+		case !f.IsAllowed(p, tool):
 			item.Decision = OpTool
 		case !f.IsConnectionAllowed(p, op.Connection):
 			item.Decision = OpConnection
 		default:
 			item.Decision = routeDecision(d)
-			item.Callable = d.Allowed && invoke
+			item.Callable = d.Allowed && callable(tools, tool)
 		}
 		if item.Callable {
 			out.Callable++
@@ -570,3 +583,46 @@ func nonNil[T any](s []T) []T {
 	}
 	return s
 }
+
+// Use is how much of what the deployment serves a persona can use.
+type Use struct {
+	Tools            int `json:"tools" example:"24"`
+	ToolsTotal       int `json:"tools_total" example:"61"`
+	Connections      int `json:"connections" example:"3"`
+	ConnectionsTotal int `json:"connections_total" example:"12"`
+}
+
+// UseOf counts what p can use in inv, by the rules a call is decided with: a
+// tool that needs a connection counts when p reaches one it can take.
+func UseOf(p *persona.Persona, inv Inventory) Use {
+	f := persona.NewToolFilter(nil)
+	conns, tools := evaluateConnections(f, p, inv.Connections), evaluateTools(f, p, inv.Tools, inv.Connections)
+	return Use{Tools: tools.Callable, ToolsTotal: tools.Total, Connections: conns.Allowed, ConnectionsTotal: conns.Total}
+}
+
+// Areas is each part of the portal with the level a person has in it: the
+// level itself, on for a switch, and empty for none or off.
+func Areas(p persona.PortalAccess) map[string]string {
+	raw, _ := json.Marshal(p)
+	set := map[string]any{}
+	_ = json.Unmarshal(raw, &set)
+	out := make(map[string]string, len(set))
+	for area, v := range set {
+		switch x := v.(type) {
+		case string:
+			out[area] = x
+			if x == persona.PortalNone {
+				out[area] = ""
+			}
+		case bool:
+			out[area] = ""
+			if x {
+				out[area] = LevelOn
+			}
+		}
+	}
+	return out
+}
+
+// LevelOn is the level of a part of the portal that is only on or off.
+const LevelOn = "on"

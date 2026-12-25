@@ -20,7 +20,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/oauthconsent"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/oauth/signkey"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
@@ -214,6 +216,10 @@ type Server struct {
 	rlEnabled  bool
 	tokenRL    *ratelimit.HTTPLimiter
 	registerRL *ratelimit.HTTPLimiter
+
+	// deployment and reach are the consent page's (SetConsentPages).
+	deployment *pageframe.Deployment
+	reach      func(ctx context.Context, claims map[string]any) oauthconsent.Reach
 }
 
 // SetMetrics attaches the observability recorder so token issuance and refresh
@@ -258,7 +264,7 @@ func NewServer(config ServerConfig, storage Storage) (*Server, error) {
 		storage:    storage,
 		dcr:        dcr,
 		stateStore: NewMemoryStateStore(),
-		httpClient: outbound.NewClient(outbound.Options{Kind: outbound.KindOAuth, Timeout: defaultHTTPTimeoutSeconds * time.Second, CheckRedirect: outbound.FollowRedirects}),
+		httpClient: outbound.NewClient(outbound.Options{Kind: outbound.KindOAuth, Timeout: defaultHTTPTimeoutSeconds * time.Second, Redirects: outbound.CredentialSameOrigin}),
 	}
 	if len(config.SigningKey) > 0 {
 		srv.signingKID = signkey.KeyID(config.SigningKey)
@@ -327,21 +333,21 @@ type ErrorResponse struct {
 func (s *Server) validateAuthorizationRequest(ctx context.Context, req AuthorizationRequest) (*Client, error) {
 	client, err := s.storage.GetClient(ctx, req.ClientID)
 	if err != nil {
-		return nil, errors.New("invalid client_id")
+		return nil, errUnknownClient
 	}
 	if !client.Active {
-		return nil, errors.New("client is not active")
+		return nil, errEndedClient
 	}
 	if !client.ValidRedirectURI(req.RedirectURI) {
-		return nil, errors.New("invalid redirect_uri")
+		return nil, errRedirectURI
 	}
 	// A client that registered itself is held to the redirect policy in force
 	// now, not the one it registered under; with registration off, none is.
 	if client.DynamicallyRegistered && !s.dcr.AllowsRedirectURI(req.RedirectURI) {
-		return nil, errors.New("invalid redirect_uri")
+		return nil, errRedirectURI
 	}
 	if req.ResponseType != paramCode {
-		return nil, errors.New("unsupported response_type")
+		return nil, errResponseType
 	}
 	return client, nil
 }
@@ -349,7 +355,7 @@ func (s *Server) validateAuthorizationRequest(ctx context.Context, req Authoriza
 // validatePKCE validates PKCE parameters if required.
 func (*Server) validatePKCE(client *Client, req AuthorizationRequest) error {
 	if client.RequirePKCE && req.CodeChallenge == "" {
-		return errors.New("code_challenge required")
+		return errNoChallenge
 	}
 	// Enforce S256 whenever a challenge is supplied, even for clients that do
 	// not require PKCE. A code_challenge stored with a non-S256 method would
@@ -888,26 +894,26 @@ func (s *Server) handleAuthorizeEndpoint(w http.ResponseWriter, r *http.Request)
 	// Validate client request
 	client, err := s.validateAuthorizationRequest(r.Context(), req)
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, errInvalidRequest, err.Error())
+		s.refuseClient(w, r, req.ClientID, err)
 		return
 	}
 
 	// Validate PKCE if required
 	if err := s.validatePKCE(client, req); err != nil {
-		s.writeError(w, http.StatusBadRequest, errInvalidRequest, err.Error())
+		s.refuse(w, r, errInvalidRequest, err)
 		return
 	}
 
 	// Check if upstream IdP is configured
 	if s.config.Upstream == nil {
-		s.writeError(w, http.StatusInternalServerError, errServerError, "upstream IdP not configured")
+		s.fail(w, r, errors.New("no identity provider is configured"), "upstream IdP not configured")
 		return
 	}
 
 	// Generate state for upstream IdP
 	upstreamState, err := generateSecureToken(stateByteLength)
 	if err != nil {
-		s.writeError(w, http.StatusInternalServerError, errServerError, "failed to generate state")
+		s.fail(w, r, err, "failed to generate state")
 		return
 	}
 
@@ -923,7 +929,7 @@ func (s *Server) handleAuthorizeEndpoint(w http.ResponseWriter, r *http.Request)
 		CreatedAt:           time.Now(),
 	}
 	if err := s.stateStore.SaveState(r.Context(), upstreamState, authState); err != nil {
-		s.writeError(w, http.StatusInternalServerError, errServerError, "failed to save state")
+		s.fail(w, r, err, "failed to save state")
 		return
 	}
 
@@ -932,7 +938,7 @@ func (s *Server) handleAuthorizeEndpoint(w http.ResponseWriter, r *http.Request)
 	// path above) rather than a hardcoded-path fallback.
 	upstreamURL, err := s.buildUpstreamAuthURL(r.Context(), upstreamState)
 	if err != nil {
-		s.writeUpstreamError(w, errServerError, err)
+		s.writeUpstreamError(w, r, errServerError, err)
 		return
 	}
 	http.Redirect(w, r, upstreamURL, http.StatusFound)
@@ -975,7 +981,7 @@ func (s *Server) handleLoginRequiredError(w http.ResponseWriter, r *http.Request
 	// still return true).
 	upstreamURL, err := s.buildUpstreamAuthURLWithPrompt(r.Context(), stateParam, false)
 	if err != nil {
-		s.writeUpstreamError(w, errServerError, err)
+		s.writeUpstreamError(w, r, errServerError, err)
 		return true
 	}
 	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- URL built from server OIDC config, not user input
@@ -999,6 +1005,10 @@ func (s *Server) handleCallbackEndpoint(w http.ResponseWriter, r *http.Request) 
 	// Check for error from upstream IdP
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
 		errDesc := r.URL.Query().Get("error_description")
+		if pageframe.WantsPage(r) {
+			s.pages().NotSignedIn(w)
+			return
+		}
 		s.writeError(w, http.StatusBadRequest, errParam, errDesc)
 		return
 	}
@@ -1014,6 +1024,10 @@ func (s *Server) handleCallbackEndpoint(w http.ResponseWriter, r *http.Request) 
 	// Retrieve original authorization state
 	authState, err := s.stateStore.GetState(r.Context(), upstreamState)
 	if err != nil {
+		if pageframe.WantsPage(r) {
+			s.pages().Over(w)
+			return
+		}
 		s.writeError(w, http.StatusBadRequest, "invalid_state", "authorization state not found")
 		return
 	}
@@ -1028,7 +1042,7 @@ func (s *Server) handleCallbackEndpoint(w http.ResponseWriter, r *http.Request) 
 	// server-side and the client gets a generic description.
 	upstreamToken, err := s.exchangeUpstreamCode(r.Context(), upstreamCode)
 	if err != nil {
-		s.writeUpstreamError(w, "token_exchange_failed", err)
+		s.writeUpstreamError(w, r, "token_exchange_failed", err)
 		return
 	}
 
@@ -1057,16 +1071,13 @@ func (s *Server) issueCode(w http.ResponseWriter, r *http.Request, authState *Au
 		CodeChallengeMethod: authState.CodeChallengeMethod,
 	}, userID, userClaims)
 	if err != nil {
-		s.writeError(w, http.StatusInternalServerError, errServerError, err.Error())
+		s.fail(w, r, err, err.Error())
 		return
 	}
 
 	// Redirect back to the original client with the MCP authorization code
 	redirectURL := s.buildClientRedirectURL(authState.RedirectURI, mcpCode, authState.State)
-	// #nosec G710 -- authState.RedirectURI was validated against the
-	// client's registered RedirectURIs during the /authorize step.
-	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- redirect URI validated during client registration
-	http.Redirect(w, r, redirectURL, http.StatusFound)
+	s.goBack(w, r, redirectURL, true)
 }
 
 // buildUpstreamAuthURL builds the authorization URL for the upstream IdP.
@@ -1290,7 +1301,11 @@ func (s *Server) writeError(w http.ResponseWriter, status int, err, desc string)
 // underlying error can carry the internal issuer URL or the upstream response
 // body) and returns a disclosure-safe HTTP 500 to the client under the given
 // OAuth error code with a generic description.
-func (s *Server) writeUpstreamError(w http.ResponseWriter, code string, err error) {
+func (s *Server) writeUpstreamError(w http.ResponseWriter, r *http.Request, code string, err error) {
+	if pageframe.WantsPage(r) {
+		s.pages().Failed(w, r, err)
+		return
+	}
 	slog.Error("oauth: upstream idp interaction failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 	s.writeError(w, http.StatusInternalServerError, code, errUpstreamUnavailable)
 }

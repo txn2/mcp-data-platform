@@ -4,7 +4,7 @@ import { CircleCheck, Lock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { GateTitle } from "./Frame";
-import { Looked, LookAgainButton } from "./NotYet";
+import { Looked } from "./NotYet";
 import type { Looking } from "./useLookAgain";
 
 /**
@@ -42,9 +42,9 @@ export function Ways({ children }: { children: ReactNode }) {
 }
 
 /** To the start of the portal, from a page that is given no way to navigate. */
-export function GoHome() {
+export function GoHome({ variant }: { variant?: "outline" }) {
   const home = `${import.meta.env.BASE_URL.replace(/\/+$/, "")}/`;
-  return <Button asChild><a href={home}>Go to Home</a></Button>;
+  return <Button asChild variant={variant}><a href={home}>Go to Home</a></Button>;
 }
 
 /**
@@ -64,7 +64,7 @@ export function AdministratorsOnly({ onSwitch }: { onSwitch: () => void }) {
 }
 
 /** A section that the person's access does not include. */
-export function SectionNotYours({ section, email, looking }: { section: string; email?: string; looking: Looking }) {
+export function SectionNotYours({ section, email, looking, children }: { section: string; email?: string; looking: Looking; /** Asking for it, with the ways on beside its button. */ children: ReactNode }) {
   if (looking.state === "open") {
     return (
       <Refusal icon={CircleCheck} title={`${section} is open to you now`} says="open">
@@ -73,14 +73,10 @@ export function SectionNotYours({ section, email, looking }: { section: string; 
     );
   }
   return (
-    <Refusal title={`You do not have ${section}`} says="closed">
+    <Refusal title={`You do not have ${section}`} says="closed" left>
       <Line>Your access does not include this section.{email && <> You are signed in as {email}.</>}</Line>
-      <Line>If you need it, ask an administrator. Then look again here.</Line>
       <Looked looking={looking} />
-      <Ways>
-        <GoHome />
-        <LookAgainButton looking={looking} />
-      </Ways>
+      {children}
     </Refusal>
   );
 }

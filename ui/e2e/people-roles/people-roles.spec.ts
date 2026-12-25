@@ -22,26 +22,24 @@ async function signInWithKey(page: Page): Promise<void> {
   await expect(key).toHaveCount(0);
 }
 
-test("the dialog names what a role reaches before Add, and refuses the reserved prefix", async ({ page }) => {
+test("it says what a role gives before Add, and refuses the reserved prefix", async ({ page }) => {
   await signInWithKey(page);
   await page.goto(`/portal/admin/users/${encodeURIComponent(env("PEOPLE_PERSON"))}`);
-  const card = page.getByTestId("roles-card");
-  await expect(card).toContainText("No roles assigned here.");
-  await card.getByRole("button", { name: "Add role" }).click();
-  const dialog = page.getByRole("dialog");
-  const add = dialog.getByRole("button", { name: "Add role" });
+  await page.getByRole("button", { name: "Add a role" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a role" });
+  const field = dialog.getByRole("combobox", { name: /^Role/ });
 
-  await dialog.getByLabel("Role").fill("platform-persona:admin");
-  await expect(dialog.getByTestId("role-refused")).toContainText("use Manage personas");
-  await expect(add).toBeDisabled();
+  await field.click();
+  await field.fill("platform-persona:admin");
+  await expect(page.getByText(/A role has letters, numbers/)).toBeVisible();
+  await expect(page.getByRole("option", { name: "platform-persona:admin" })).toHaveCount(0);
 
-  await dialog.getByLabel("Role").fill(env("PEOPLE_ROLE"));
-  const reaches = dialog.getByTestId("role-reaches");
-  await expect(reaches).toContainText(`1 automation shared with this role: ${env("PEOPLE_AUTOMATION")}`);
-  await expect(reaches).toContainText("No persona lists this role.");
-  await expect(add).toBeEnabled();
-  await add.click();
+  await field.fill(env("PEOPLE_ROLE"));
+  await page.getByRole("option", { name: env("PEOPLE_ROLE") }).first().click();
+  await expect(dialog).toContainText("Gives no persona.");
+  await expect(dialog).toContainText(`They can run ${env("PEOPLE_AUTOMATION")}.`);
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(card).toContainText(env("PEOPLE_ROLE"));
-  await expect(card).toContainText("Added by");
+  const line = page.getByRole("list", { name: "Roles added here" }).getByRole("listitem").filter({ hasText: env("PEOPLE_ROLE") });
+  await expect(line).toContainText("Added here by");
 });

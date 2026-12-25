@@ -113,6 +113,24 @@ func (w *Writer) ConnectCompleted(ctx context.Context, kind, name, actor, tokenU
 	})
 }
 
+// ConnectFailedDetail is why a sign-in gave no credential.
+type ConnectFailedDetail struct {
+	Reason string `json:"reason"`
+	// IDPErrorCode is the service's error code, never its description.
+	IDPErrorCode string `json:"idp_error_code,omitempty"`
+}
+
+// ConnectFailed records a sign-in that ended without a credential: canceled
+// when it was refused at the service, else failed.
+func (w *Writer) ConnectFailed(ctx context.Context, kind, name, actor, service string, canceled bool, d ConnectFailedDetail) {
+	t := TypeConnectFailed
+	if canceled {
+		t = TypeConnectCanceled
+	}
+	detail, _ := json.Marshal(d)
+	w.Emit(ctx, Event{Kind: kind, Name: name, Type: t, Actor: actor, IDPHost: service, Detail: detail})
+}
+
 // RefreshDetail is the detail shape for refresh_succeeded /
 // refresh_failed_transient / refresh_failed_revoked. Same shape across
 // the three so dashboards can diff before/after the same way.

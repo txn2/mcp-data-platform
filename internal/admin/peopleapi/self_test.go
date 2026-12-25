@@ -2,6 +2,7 @@ package peopleapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,15 +14,17 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
+func opens(p *persona.Persona) persona.PortalAccess { return p.PortalPermissions(nil) }
+
 func TestSelf(t *testing.T) {
 	f := newFixture(t)
 	_, err := f.svc.AddAlias(context.Background(), "dana@example.com", "dr@example.com", "ana@example.com")
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	caller, roles := "dr@example.com", []string{"dp_sales"}
+	caller, roles, with := "dr@example.com", []string{"dp_sales"}, "account"
 	RegisterSelf(mux, SelfConfig{Service: f.svc, Caller: func(*http.Request) (string, []string) {
 		return caller, roles
-	}})
+	}, SignedInWith: func(*http.Request) string { return with }, Opens: opens})
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body)))
@@ -47,7 +50,22 @@ func TestSelf(t *testing.T) {
 		"only one of your own addresses")
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, "/api/v1/portal/me/notify-to", `{`).Code)
 
-	caller = ""
+	var got Self
+	require.NoError(t, json.Unmarshal(do(http.MethodGet, "/api/v1/portal/me/account", "").Body.Bytes(), &got))
+	from := map[string]string{}
+	for _, p := range got.Personas {
+		from[p.Name] = p.Source
+		assert.NotEmpty(t, p.Sections, p.Name)
+	}
+	assert.Equal(t, map[string]string{"sales": "identity_provider", "finance": "assigned"}, from, "each persona says where it comes from (#3434)")
+	with, caller = "api_key", ""
+	got = Self{}
+	require.NoError(t, json.Unmarshal(do(http.MethodGet, "/api/v1/portal/me/account", "").Body.Bytes(), &got))
+	assert.Equal(t, "api_key", got.SignedInWith)
+	assert.Len(t, got.Personas, 2, "somebody without an address has personas too")
+	assert.Empty(t, got.Email)
+
+	caller, roles = "", nil
 	assert.Equal(t, http.StatusUnauthorized, do(http.MethodGet, "/api/v1/portal/me/account", "").Code)
 	assert.Equal(t, http.StatusUnauthorized, do(http.MethodPut, "/api/v1/portal/me/notify-to", `{}`).Code)
 
@@ -58,10 +76,82 @@ func TestSelf(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
+// TestSelf_EverySourceOfAPersona: the caller reads about themselves what an
+// administrator reads on their page (#3434).
+func TestSelf_EverySourceOfAPersona(t *testing.T) {
+	const dana = "dana@example.com" // her sign-in brings dp_sales and dp_finance
+	assigned := persona.AssignedRole
+	for name, tc := range map[string]struct {
+		roles, given []string // what the request presents, and the roles an administrator gave
+		with         string
+		record       []string // what the sign-in brought last, when not the usual
+		unverified   bool
+		want         map[string][]string
+	}{
+		"the sign-in alone": {
+			roles: []string{"dp_sales"}, with: "account", want: map[string][]string{"sales": {"identity_provider"}},
+		},
+		"the persona from both": {
+			roles: []string{"dp_sales", assigned("sales")}, with: "account",
+			want: map[string][]string{"sales": {"assigned", "identity_provider"}},
+		},
+		"a role an administrator gave": {
+			roles: []string{"dp_sales", "dp_finance"}, given: []string{"dp_sales"}, record: []string{"dp_finance"}, with: "account",
+			want: map[string][]string{"sales": {"assigned"}},
+		},
+		"a role from both": {
+			roles: []string{"dp_sales"}, given: []string{"dp_sales"}, with: "account",
+			want: map[string][]string{"sales": {"assigned", "identity_provider"}},
+		},
+		"an address that is not verified gets nothing from an administrator": {
+			roles: []string{"dp_sales"}, given: []string{"dp_sales"}, record: []string{"other"}, with: "account", unverified: true,
+			want: map[string][]string{"sales": {"identity_provider"}},
+		},
+		"a key": {
+			roles: []string{"dp_sales"}, given: []string{"dp_sales"}, with: "api_key", want: map[string][]string{"sales": {"api_key"}},
+		},
+		"a key of a person": {
+			roles: []string{"dp_sales", assigned("finance")}, with: "api_key",
+			want: map[string][]string{"sales": {"api_key"}, "finance": {"assigned"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.backend.roles[dana] = tc.given
+			if tc.record != nil {
+				f.backend.people[dana].Roles = tc.record
+			}
+			if tc.unverified {
+				f.backend.people[dana].EmailVerified = new(false)
+			}
+			require.NoError(t, f.svc.Resolver.Reload(context.Background()))
+			mux := http.NewServeMux()
+			RegisterSelf(mux, SelfConfig{
+				Service: f.svc, Caller: func(*http.Request) (string, []string) { return dana, tc.roles },
+				SignedInWith: func(*http.Request) string { return tc.with }, Opens: opens,
+			})
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/portal/me/account", http.NoBody))
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			var got Self
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			from := map[string][]string{}
+			for _, p := range got.Personas {
+				from[p.Name] = p.Sources
+				assert.Equal(t, p.Sources[0], p.Source)
+			}
+			assert.Equal(t, tc.want, from)
+		})
+	}
+}
+
 func TestSelf_StoreFailure(t *testing.T) {
 	f := newFixture(t)
 	mux := http.NewServeMux()
-	RegisterSelf(mux, SelfConfig{Service: f.svc, Caller: func(*http.Request) (string, []string) { return "dana@example.com", nil }})
+	RegisterSelf(mux, SelfConfig{
+		Service: f.svc, Caller: func(*http.Request) (string, []string) { return "dana@example.com", nil },
+		SignedInWith: func(*http.Request) string { return "account" }, Opens: opens,
+	})
 	f.backend.fail = assert.AnError
 	for _, req := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/v1/portal/me/account", ""},

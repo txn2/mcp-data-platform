@@ -24,44 +24,38 @@ async function open(page: Page, email: string): Promise<void> {
   await page.goto(`/portal/admin/users/${encodeURIComponent(email)}`);
 }
 
-test("an assigned persona is added to the identity provider's, and removing it leaves that one", async ({ page }) => {
+test("a persona added by hand is besides the one of the role, and removing it leaves that one", async ({ page }) => {
   await open(page, env("PEOPLE_VERIFIED"));
-  const card = page.getByTestId("personas-card");
-  const line = (persona: string) => card.getByRole("listitem").filter({ hasText: persona });
-  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText(`Identity provider role ${env("PEOPLE_ROLE")}`);
+  const line = (persona: string) => page.getByRole("list", { name: "Personas", exact: true }).getByRole("listitem").filter({ hasText: persona });
+  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText(`By the role ${env("PEOPLE_ROLE")}`);
 
-  await card.getByRole("button", { name: "Manage personas" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Assigned personas are added to what the identity provider grants");
-  await expect(dialog).toContainText("To take access away from someone, use No access on their page.");
-  await expect(dialog).not.toContainText("stop applying");
-  await expect(dialog.getByTestId("from-identity-provider")).toContainText(env("PEOPLE_FROM_ROLE"));
-  await dialog.getByRole("checkbox", { name: env("PEOPLE_ASSIGN") }).check();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Add personas" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add personas" });
+  await expect(dialog).toContainText("They keep what they have now.");
+  const field = dialog.getByRole("combobox", { name: /^Personas/ });
+  await field.click();
+  await field.fill(env("PEOPLE_ASSIGN"));
+  await page.getByRole("option", { name: env("PEOPLE_ASSIGN") }).first().click();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText("Identity provider role");
-  await expect(line(env("PEOPLE_ASSIGN"))).toContainText("Assigned by");
-  await expect(card).toContainText("has everything any of these allows");
-  await expect(card).not.toContainText("Not applied");
+  await expect(line(env("PEOPLE_FROM_ROLE"))).toContainText("By the role");
+  await expect(line(env("PEOPLE_ASSIGN"))).toContainText("Added by");
+  await expect(page.getByText("They can do everything that one of the personas allows.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Personas that do not count" })).toHaveCount(0);
 
-  await card.getByRole("button", { name: "Remove assigned personas" }).click();
-  const question = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  await expect(question).toContainText(`keeps ${env("PEOPLE_FROM_ROLE")}, from the identity provider`);
-  await question.getByRole("button", { name: "Remove assigned personas" }).click();
+  await page.getByRole("button", { name: `Remove the persona ${env("PEOPLE_ASSIGN")}` }).click();
+  const question = page.getByRole("dialog", { name: /^Remove the persona/ });
+  await question.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(line(env("PEOPLE_ASSIGN"))).toHaveCount(0);
   await expect(line(env("PEOPLE_FROM_ROLE"))).toHaveCount(1);
 });
 
-test("an unverified address shows the assigned persona as not applied and says why", async ({ page }) => {
-  const email = env("PEOPLE_UNVERIFIED");
-  await open(page, email);
-  const card = page.getByTestId("personas-card");
-  await expect(card.getByRole("listitem").filter({ hasText: env("PEOPLE_ASSIGN") })).toContainText("Not applied");
-  await expect(card.getByRole("listitem").filter({ hasText: env("PEOPLE_FROM_ROLE") })).not.toContainText("Not applied");
-  await expect(card.getByTestId("assigned-not-applied")).toContainText(`did not say that ${email} is verified`);
-
-  await page.goto(`/portal/admin/users`);
-  await page.getByRole("searchbox", { name: "Search people" }).fill(email);
-  await expect(page.getByRole("row").filter({ hasText: email })).toContainText("1 assigned, not applied: address not verified");
+test("a persona added for an address that is not confirmed does not count, and the page says why", async ({ page }) => {
+  await open(page, env("PEOPLE_UNVERIFIED"));
+  const waiting = page.getByRole("list", { name: "Personas that do not count" }).getByRole("listitem");
+  await expect(waiting.filter({ hasText: env("PEOPLE_ASSIGN") })).toContainText("Does not count");
+  await expect(page.getByRole("list", { name: "Personas", exact: true })).toContainText(env("PEOPLE_FROM_ROLE"));
+  await expect(page.getByText("The sign-in system does not confirm the email address.")).toBeVisible();
 });

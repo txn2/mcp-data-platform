@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
 	"github.com/txn2/mcp-data-platform/internal/oauthclient"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
@@ -40,9 +42,11 @@ func (f *fake) Register(_ context.Context, _ oauthclient.Input, by string) (*oau
 	return &oauthclient.Secret{Client: *f.client("mcp_1"), ClientSecret: shown}, nil
 }
 
-func (f *fake) Update(_ context.Context, id string, _ oauthclient.Input) (*oauthclient.Client, error) {
-	return f.client(id), f.err
+func (f *fake) Update(_ context.Context, id string, _ oauthclient.Input) (before, after *oauthclient.Client, err error) {
+	return f.client(id), f.client(id), f.err
 }
+
+func (f *fake) Uses(context.Context) (map[string]oauthclient.Use, error) { return nil, f.err }
 
 func (f *fake) NewSecret(_ context.Context, id string) (*oauthclient.Secret, error) {
 	if f.err != nil {
@@ -68,6 +72,7 @@ func (a *rows) Log(_ context.Context, ev middleware.AuditEvent) error {
 
 func serve(cfg Config) http.Handler {
 	mux := http.NewServeMux()
+	cfg.Trail.Steps = undo.New(nil)
 	Register(mux, func(h http.Handler) http.Handler { return h }, cfg)
 	return mux
 }
@@ -92,7 +97,7 @@ func TestChanges_AreAuditedWithoutTheSecret(t *testing.T) {
 	ctx := context.Background()
 	log := &rows{err: errors.New("audit down")}
 	f := &fake{}
-	h := serve(Config{Clients: f, Enabled: true, Audit: log, Author: func(*http.Request) string { return "jane@example.com" }})
+	h := serve(Config{Clients: f, Enabled: true, Trail: adminchange.Trail{Audit: log}, Author: func(*http.Request) string { return "jane@example.com" }})
 	for i, c := range changes {
 		rec := call(ctx, h, c.method, c.path, c.body)
 		require.Less(t, rec.Code, 300, rec.Body.String())
@@ -128,7 +133,7 @@ func TestChanges_Refused(t *testing.T) {
 		http.StatusInternalServerError: errors.New("pq: secret detail"),
 	} {
 		log := &rows{}
-		h := serve(Config{Clients: &fake{err: err}, Enabled: true, Audit: log})
+		h := serve(Config{Clients: &fake{err: err}, Enabled: true, Trail: adminchange.Trail{Audit: log}})
 		for _, c := range changes {
 			rec := call(ctx, h, c.method, c.path, c.body)
 			assert.Equal(t, want, rec.Code, c.tool)

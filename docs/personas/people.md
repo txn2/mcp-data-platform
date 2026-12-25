@@ -53,8 +53,9 @@ An administrator can assign a person personas on their page in
 **Admin > Users** (`PUT /api/v1/admin/people/{email}/personas`). From their
 next request, the person holds what their identity provider roles grant
 (combined as `personas.combine` says) **and** every persona assigned to them.
-**Remove assigned personas** (`DELETE .../personas`) takes the assigned ones
-away; the person keeps what their identity provider grants.
+**Remove** beside a persona added by hand takes it away, after a question that
+says what the person can no longer use; they keep what their identity provider
+grants (`DELETE .../personas` takes all of them away).
 
 | Sign-in | Holds |
 |---|---|
@@ -74,11 +75,12 @@ identity provider or set them to [No access](#no-access).
 - The platform refuses any change that would leave nobody able to reach the
   administrator persona.
 - An address is matched only when the identity provider sends
-  `email_verified: true`. A person signing in with an unverified address keeps
+  `email_verified: true`. A person signing in without that claim keeps
   what their roles grant and gets neither assigned personas nor their aliases.
-  Their page and the Users list say that the assigned personas are not applied
+  Their page lists the assigned personas as **Does not count** and says why
   (`email_verified` in the API). An API key they issue themselves from such a
-  sign-in gets nothing assigned either.
+  sign-in gets nothing assigned either, and is for that account only
+  ([a key made while the address was not verified](../auth/api-keys.md#keys-issued-against-a-user-account)).
 - A person whose roles grant an external persona holds that persona alone,
   whatever is assigned to them.
 - The page lists each persona with where it came from: the identity provider
@@ -87,6 +89,40 @@ identity provider or set them to [No access](#no-access).
   ignored and logged. The platform reserves that prefix.
 
 Assignments live in the database and are not read from the configuration file.
+
+### An address that is not verified
+
+When the identity provider sends `email_verified: false`, the address may be
+somebody else's, so it does not stand for the person who signs in. They keep
+what their roles grant and everything recorded under their user id: their
+assets, collections, files and sessions. Nothing that names the address reaches
+them: no prompt, automation, site or project of its owner, no share, team, access
+request or approval, and no mail. The platform gives them an address of their own
+instead, for example `dana.example.com-3f2a...@unverified.local`, and their
+name and account menu show the address that is not verified and why things are
+missing. `GET /api/v1/portal/me` answers it in `unverified_email`. Nobody reads
+the made address: in the portal, in emails and in the names a site shows, other
+people see the name with "(address not confirmed)", and a page that refuses the
+person names the address they signed in with. Only the API, the tools and the
+audit log hold it.
+
+- A provider that sends no such claim is trusted, as before. Such a person is
+  only not given assigned personas and aliases.
+- Some providers send `false` for every account an administrator made. Mark the
+  addresses as verified there (in Keycloak: the user, **Email verified**), so
+  that it sends `true`. It counts from the next sign-in or token.
+- The last word of a provider counts for the sign-ins and tokens that say
+  nothing. After a `false`, leaving the claim out changes nothing for that
+  account: only `true` does.
+- API keys the person made for themselves go with them: they act under the
+  address of their own, and under theirs again once it is verified.
+- **No access** given to a person holds under both addresses, before and after the
+  address is verified. The automations and endpoints they own under either one do
+  not run, unless another account is known by the stated address.
+- An automation that reads its caller gets the address of their own, too.
+- What the person makes meanwhile and that is owned by an address, such as a
+  prompt or a site, belongs to the address of their own. It does not move when the
+  address is verified: an administrator can change its owner.
 
 ## Roles assigned in the platform
 
@@ -103,18 +139,22 @@ and takes it away there (`DELETE .../roles/{role}`).
   either way.
 - A persona that lists a role shares its folder and prompts with everyone who
   holds the role, whatever persona they hold.
-- **Check** (`GET .../roles/check?role=`) changes nothing. It says which
+- Before the role is added the form says what it gives (`GET
+  .../roles/check?role=`, which changes nothing): which
   personas the role would add, whose folders it opens, and the automations
   granted to it (at most 50), or the refusal an add would meet.
 - A role starting with `platform-persona:` is refused, by the API and by the
-  table's own check, because that prefix marks assigned personas. So is a role
+  form, because that prefix marks assigned personas. So is a role
   an identity provider would not send. A role is 1 to 128 letters, digits and
   `. _ - :`.
 - Under **No access** a person presents nothing. An address the identity
   provider has not verified picks up no assigned role. An API key that carries
   its own roles keeps exactly those.
-- Removing a role is refused when it would leave nobody able to reach the
-  administrator persona.
+- Removing a role is refused when it would leave no administrator. The same rule
+  holds for every other way: a persona's roles, its order and its deletion, a
+  person's personas, roles, access and addresses, a change of several people at
+  once, and an undo. Somebody who was invited and has not signed in yet does not
+  count.
 - Each add and remove is recorded in the audit log as `people.add_role` or
   `people.remove_role`, naming the person and the role.
 

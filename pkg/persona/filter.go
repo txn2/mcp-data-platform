@@ -487,3 +487,10 @@ func (a *Authorizer) IsAPIRouteAllowed(ctx context.Context, roles []string, q Ro
 
 // Verify interface compliance.
 var _ middleware.Authorizer = (*Authorizer)(nil)
+
+// ValidPattern reports whether a pattern can fit a name at all: one that is
+// not well formed fits none, and a rule with it does nothing.
+func ValidPattern(pattern string) bool {
+	_, err := filepath.Match(pattern, "")
+	return err == nil
+}

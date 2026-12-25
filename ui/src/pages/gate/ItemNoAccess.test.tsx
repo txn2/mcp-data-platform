@@ -17,7 +17,12 @@ beforeEach(() => {
   page = { status: 200, body: CLOSED };
   post = { status: 201, body: PENDING };
   sent = [];
-  vi.stubGlobal("fetch", vi.fn(async (_: string, init?: RequestInit) => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/users/names")) return new Response(JSON.stringify({ names: { "priya@example.com": "Priya Shah" } }), { status: 200 });
+    if (init?.method === "DELETE") {
+      page.body = CLOSED;
+      return new Response(JSON.stringify({ undo: { id: "u1", until: "" } }), { status: 200 });
+    }
     if (init?.method === "POST") sent.push(JSON.parse(String(init.body)));
     const { status, body } = init?.method === "POST" ? post : page;
     return new Response(JSON.stringify(body), { status });
@@ -36,16 +41,42 @@ const write = async (text: string) => fireEvent.change(await screen.findByLabelT
 const ask = () => fireEvent.click(screen.getByRole("button", { name: "Ask for access" }));
 
 describe("NoAccess", () => {
+  it("does not say that the owner left when a person from outside is not told who it is", async () => {
+    page.body = { ...CLOSED, owner_email: "", last: { ...PENDING, owner_email: "", status: "declined", decided_at: new Date().toISOString() } };
+    expect(await screen.findByText(/It belongs to somebody else\./)).toBeInTheDocument();
+    expect(await screen.findByText(/The owner reads it\./)).toBeInTheDocument();
+    expect(screen.getByText(/It was declined/)).toBeInTheDocument();
+  });
+
   it("says whose it is, sends what was written, and then what happens next", async () => {
     await write("  For Monday.  ");
-    expect(screen.getByText(/It belongs to priya@example.com. You are signed in as sam@example.com./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "To change it too" }));
+    expect(await screen.findByText(/It belongs to Priya Shah. You are signed in as sam@example.com./)).toBeInTheDocument();
     expect(hasUnsavedChanges()).toBe(true);
-    page.body = { ...CLOSED, pending: PENDING };
+    page.body = { ...CLOSED, pending: { ...PENDING, wanted: "editor" } };
     ask();
-    expect(await screen.findByText("You asked just now.")).toBeInTheDocument();
-    expect(sent).toEqual([{ message: "For Monday." }]);
+    expect(await screen.findByText("You asked just now, to change it.")).toBeInTheDocument();
+    expect(sent).toEqual([{ message: "For Monday.", wanted: "editor" }]);
     expect(screen.getByText("You wrote: “For Monday.”")).toBeInTheDocument();
     expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it("takes the request back, and keeps what was written", async () => {
+    await write("For Monday.");
+    page.body = { ...CLOSED, pending: PENDING };
+    ask();
+    fireEvent.click(await screen.findByRole("button", { name: "Take it back" }));
+    await waitFor(() => expect(screen.getByLabelText(/Why do you need access/)).toHaveValue("For Monday."));
+    expect(screen.getByRole("button", { name: "Ask for access" })).toBeInTheDocument();
+  });
+
+  it("says why the last request was declined, and lets the person ask again", async () => {
+    cleanup();
+    page.body = { ...CLOSED, last: { ...PENDING, status: "declined", decided_by: "priya@example.com", decided_at: new Date().toISOString(), reason: "Only for finance." } };
+    render(<QueryClientProvider client={new QueryClient()}><NoAccess type="asset" id="a5" onNavigate={vi.fn()} /></QueryClientProvider>);
+    expect(await screen.findByText("Priya Shah declined just now.")).toBeInTheDocument();
+    expect(screen.getByText(/“Only for finance.” You can ask again./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask for access" })).toBeInTheDocument();
   });
 
   it("keeps the text when it was not sent", async () => {
@@ -66,10 +97,10 @@ describe("NoAccess", () => {
   });
 
   it("offers to open it once the owner agreed", async () => {
+    cleanup();
     page.body = { ...CLOSED, pending: PENDING };
+    render(<QueryClientProvider client={new QueryClient()}><NoAccess type="asset" id="a4" onNavigate={vi.fn()} /></QueryClientProvider>);
     const look = async () => fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
-    await write("x").catch(() => {});
-    ask();
     await look();
     expect(await screen.findByText("Looked just now: no change.")).toBeInTheDocument();
     page.body = { ...CLOSED, has_access: true };

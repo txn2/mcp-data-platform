@@ -20,9 +20,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/lastuse"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/totp"
@@ -46,7 +48,7 @@ const (
 // Limits on what a write may carry.
 const (
 	MaxValueBytes       = 64 * 1024
-	MaxDescriptionBytes = 1000
+	MaxDescriptionRunes = 1000
 )
 
 // Secret is a stored secret as every reader but the gateway sees it: what it
@@ -88,6 +90,9 @@ type Write struct {
 	AllowConnections []string
 	AllowPersonas    []string
 	Actor            string
+	// ValueEndsOn is the last day the value works, as 2027-03-31, "" when it
+	// is not known. It belongs to the value, so it counts only with one.
+	ValueEndsOn string
 }
 
 // Outcome is what a write did.
@@ -111,11 +116,14 @@ func Validate(w Write, creating bool) error {
 	if err := validateValue(w, creating); err != nil {
 		return err
 	}
+	if err := validateEnd(w); err != nil {
+		return err
+	}
 	switch {
 	case !secretref.ValidName(w.Name):
 		return fmt.Errorf("name %q must be lower case letters, digits, '.', '_' and '-', starting with a letter or digit, at most 63 characters: %w", w.Name, ErrInvalid)
-	case len(w.Description) > MaxDescriptionBytes:
-		return fmt.Errorf("description is longer than %d bytes: %w", MaxDescriptionBytes, ErrInvalid)
+	case utf8.RuneCountInString(w.Description) > MaxDescriptionRunes:
+		return fmt.Errorf("description is longer than %d characters: %w", MaxDescriptionRunes, ErrInvalid)
 	case len(w.AllowConnections) == 0:
 		return fmt.Errorf("allow_connections must name at least one connection, since a secret is only ever sent through the connections it names: %w", ErrInvalid)
 	}
@@ -199,11 +207,13 @@ type Store struct {
 	sleep func(ctx context.Context, d time.Duration) error
 	// apps tells a call which application run it is in (WithAppRuns).
 	apps AppRuns
+	// uses keeps when each secret was last used (#3488).
+	uses *lastuse.Noter
 }
 
 // NewStore creates a store. enc may be nil, which stores no value.
 func NewStore(db *sql.DB, enc Encryptor) *Store {
-	return &Store{db: db, enc: enc, now: time.Now, sleep: sleepCtx}
+	return &Store{db: db, enc: enc, now: time.Now, sleep: sleepCtx, uses: &lastuse.Noter{}}
 }
 
 // WithClock replaces the clock and the wait a one-time code is issued by,
@@ -300,7 +310,12 @@ func (s *Store) Waiting(ctx context.Context) ([]string, error) {
 
 // Get returns one secret without its value, or ErrNotFound.
 func (s *Store) Get(ctx context.Context, name string) (Secret, error) {
-	sec, err := scanMeta(s.db.QueryRowContext(ctx, `SELECT `+metaColumns+` FROM gateway_secrets WHERE name = $1 AND application = ''`, name))
+	return get(ctx, s.db, name, "")
+}
+
+// get reads one secret on on; lock is "" or a row lock.
+func get(ctx context.Context, on runner, name, lock string) (Secret, error) {
+	sec, err := scanMeta(on.QueryRowContext(ctx, `SELECT `+metaColumns+` FROM gateway_secrets WHERE name = $1 AND application = ''`+lock, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Secret{}, ErrNotFound
 	}
@@ -312,10 +327,21 @@ func (s *Store) Get(ctx context.Context, name string) (Secret, error) {
 
 // Put creates or updates a secret and returns it as stored, and what the
 // write did.
-func (s *Store) Put(ctx context.Context, w Write) (Secret, Outcome, error) {
-	stored, err := s.Get(ctx, w.Name)
+func (s *Store) Put(ctx context.Context, w Write) (sec Secret, out Outcome, err error) {
+	err = s.based(ctx, func(on runner, lock string) error {
+		sec, out, err = s.putOn(ctx, on, lock, w)
+		return err
+	})
+	return sec, out, err
+}
+
+func (s *Store) putOn(ctx context.Context, on runner, lock string, w Write) (Secret, Outcome, error) {
+	stored, err := get(ctx, on, w.Name, lock)
 	creating := errors.Is(err, ErrNotFound)
 	if err != nil && !creating {
+		return Secret{}, Outcome{}, err
+	}
+	if err := checkVersion(ctx, stored, creating); err != nil {
 		return Secret{}, Outcome{}, err
 	}
 	if w, err = s.settle(w, stored, creating); err != nil {
@@ -325,10 +351,10 @@ func (s *Store) Put(ctx context.Context, w Write) (Secret, Outcome, error) {
 	if err != nil {
 		return Secret{}, Outcome{}, err
 	}
-	if err := s.write(ctx, w, value, params, creating); err != nil {
+	if err := write(ctx, on, w, sealed{value, params}, creating); err != nil {
 		return Secret{}, Outcome{}, err
 	}
-	sec, err := s.Get(ctx, w.Name)
+	sec, err := get(ctx, on, w.Name, "")
 	return sec, Outcome{Created: creating, Filled: !creating && stored.Waiting && w.Value != nil}, err
 }
 
@@ -363,31 +389,39 @@ func (s *Store) mayWait(w Write, stored Secret, creating bool) error {
 	return nil
 }
 
+// sealed is a value as it is stored, with the parameters of its codes.
+type sealed struct {
+	value  sql.NullString
+	params totp.Params
+}
+
 // write stores a settled write.
-func (s *Store) write(ctx context.Context, w Write, value sql.NullString, params totp.Params, creating bool) error {
+func write(ctx context.Context, on runner, w Write, form sealed, creating bool) error {
+	value, params := form.value, form.params
 	var err error
 	if creating {
-		_, err = s.db.ExecContext(ctx,
+		_, err = on.ExecContext(ctx,
 			`INSERT INTO gateway_secrets (name, description, value, allow_connections, allow_personas, created_by, updated_by,
-			 kind, totp_algorithm, totp_digits, totp_period, created_by_agent)
-			 VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, $11)`,
+			 kind, totp_algorithm, totp_digits, totp_period, created_by_agent, value_ends_on)
+			 VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date)`,
 			w.Name, w.Description, value, pq.Array(w.AllowConnections), pq.Array(nonNil(w.AllowPersonas)), w.Actor,
-			w.Kind, params.Algorithm, params.Digits, params.Period, producedby.ByAgent(ctx))
+			w.Kind, params.Algorithm, params.Digits, params.Period, producedby.ByAgent(ctx), w.ValueEndsOn)
 	} else {
 		// A new value replaces the kind and the code parameters with it, and
 		// a new seed starts its own count of issued periods; a rescope keeps
 		// all three. A secret with no value yet has only its kind to change.
-		_, err = s.db.ExecContext(ctx,
+		_, err = on.ExecContext(ctx,
 			`UPDATE gateway_secrets SET description = $2, value = COALESCE($3, value), allow_connections = $4,
 			 allow_personas = $5, updated_by = $6, updated_at = NOW(),
 			 kind = CASE WHEN $3::text IS NULL AND value IS NOT NULL THEN kind ELSE $7 END,
 			 totp_algorithm = CASE WHEN $3::text IS NULL THEN totp_algorithm ELSE $8 END,
 			 totp_digits = CASE WHEN $3::text IS NULL THEN totp_digits ELSE $9 END,
 			 totp_period = CASE WHEN $3::text IS NULL THEN totp_period ELSE $10 END,
-			 totp_last_period = CASE WHEN $3::text IS NULL THEN totp_last_period ELSE 0 END
+			 totp_last_period = CASE WHEN $3::text IS NULL THEN totp_last_period ELSE 0 END,
+			 value_ends_on = CASE WHEN $3::text IS NULL THEN value_ends_on ELSE NULLIF($11, '')::date END
 			 WHERE name = $1`,
 			w.Name, w.Description, value, pq.Array(w.AllowConnections), pq.Array(nonNil(w.AllowPersonas)), w.Actor,
-			w.Kind, params.Algorithm, params.Digits, params.Period)
+			w.Kind, params.Algorithm, params.Digits, params.Period, w.ValueEndsOn)
 	}
 	if err != nil {
 		return fmt.Errorf("writing secret %q: %w", w.Name, err)
@@ -427,14 +461,25 @@ func nonNil(list []string) []string {
 
 // Delete removes a secret, or returns ErrNotFound.
 func (s *Store) Delete(ctx context.Context, name string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM gateway_secrets WHERE name = $1 AND application = ''`, name)
-	if err != nil {
-		return fmt.Errorf("deleting secret %q: %w", name, err)
-	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.based(ctx, func(on runner, lock string) error {
+		if lock != "" {
+			stored, err := get(ctx, on, name, lock)
+			if err != nil {
+				return err
+			}
+			if err := checkVersion(ctx, stored, false); err != nil {
+				return err
+			}
+		}
+		res, err := on.ExecContext(ctx, `DELETE FROM gateway_secrets WHERE name = $1 AND application = ''`, name)
+		if err != nil {
+			return fmt.Errorf("deleting secret %q: %w", name, err)
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 // encrypt seals a value, refusing with ErrCannotEncrypt when there is no key:

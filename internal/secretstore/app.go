@@ -229,6 +229,7 @@ func (s *Store) appFill(ctx context.Context, app, secret, connection string, wan
 	if err := kindMatches(named, wantCode); err != nil {
 		return "", err
 	}
+	s.used(ctx, sec.Name, full)
 	if !wantCode {
 		return value, nil
 	}

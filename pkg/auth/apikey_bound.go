@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
@@ -74,6 +77,18 @@ func (a *APIKeyAuthenticator) userInfo(ctx context.Context, key *APIKey) (*middl
 	return a.boundUserInfo(ctx, key)
 }
 
+// ErrUnconfirmed refuses a key made with an address that was not verified, once
+// the address stands for another user id than the one the key was made for.
+var ErrUnconfirmed = errors.New("was made while its address was not verified, and has to be confirmed or made again")
+
+// confirmed reports whether person is who the key was made for. The address
+// alone does not say so of a key made while it was not verified: whoever has it
+// now may be somebody else.
+func confirmed(key *APIKey, person *BoundPrincipal) bool {
+	return !key.UnverifiedAddress || key.UserSubject == person.Subject ||
+		strings.HasSuffix(strings.ToLower(key.UserEmail), "@"+UnverifiedEmailDomain)
+}
+
 // boundUserInfo resolves the person a bound key names. Every failure refuses
 // the key. A key that says whose it is and cannot be shown to be theirs must
 // not authenticate at all: falling back to the key's own identity would hand
@@ -87,11 +102,22 @@ func (a *APIKeyAuthenticator) boundUserInfo(ctx context.Context, key *APIKey) (*
 		return nil, fmt.Errorf("api key %q is bound to a user account, which this deployment cannot resolve", key.Name)
 	}
 	person, err := source.BoundPrincipal(ctx, key.UserEmail)
+	if err != nil && !errors.Is(err, ErrNoBoundPrincipal) {
+		// Not a verdict on the key: the caller is told to try again, and the
+		// cause, which can name the database, is only logged.
+		slog.WarnContext(ctx, "api key: reading the account a key is bound to failed",
+			"name", logsan.SanitizeForLog(key.Name), "error", logsan.SanitizeForLog(err.Error()))
+		return nil, fmt.Errorf("api key %q: the account it is bound to could not be read: %w", key.Name, middleware.ErrValidationUnavailable)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("api key %q: resolving the account it is bound to: %w", key.Name, err)
 	}
 	if person.Subject == "" {
 		return nil, fmt.Errorf("api key %q is bound to an account the platform has no record of", key.Name)
+	}
+	if !confirmed(key, person) {
+		slog.WarnContext(ctx, "api key: refused until it is confirmed", "name", logsan.SanitizeForLog(key.Name))
+		return nil, fmt.Errorf("api key %q %w", key.Name, ErrUnconfirmed)
 	}
 	return &middleware.UserInfo{
 		UserID:       person.Subject,
@@ -100,6 +126,7 @@ func (a *APIKeyAuthenticator) boundUserInfo(ctx context.Context, key *APIKey) (*
 		Roles:        boundRoles(key, person),
 		AuthType:     middleware.AuthTypeAPIKey,
 		APIKeyName:   key.Name,
+		APIKeyID:     key.ID,
 		RolesFromKey: len(key.Roles) > 0,
 
 		UnverifiedAddress: key.UnverifiedAddress,

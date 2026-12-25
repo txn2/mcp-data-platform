@@ -43,6 +43,8 @@ const (
 	// OAuth/OIDC HTTP query/form parameter names.
 	paramCode     = "code"
 	paramClientID = "client_id"
+	paramPrompt   = "prompt"
+	promptChoose  = "select_account"
 )
 
 // FlowConfig configures the OIDC authorization code flow.
@@ -91,9 +93,9 @@ type FlowConfig struct {
 	// those roles (#1759). Somebody who only ever signs in here is as much a
 	// person as somebody who presents a token, so this path records the same
 	// pair the token path does. emailVerified is the identity provider's
-	// email_verified stated exactly true. It must be non-blocking and
+	// email_verified, nil when it sends none. It must be non-blocking and
 	// best-effort — login must never depend on it.
-	OnLogin func(email, firstName, lastName, subject string, roles []string, emailVerified bool)
+	OnLogin func(email, firstName, lastName, subject string, roles []string, emailVerified *bool)
 }
 
 // oidcEndpoints holds discovered OIDC provider endpoints.
@@ -114,6 +116,22 @@ type Flow struct {
 	// signedIn are the hooks AfterSignIn added, run after OnLogin.
 	signedInMu sync.RWMutex
 	signedIn   []func(ctx context.Context, email string)
+	// failed answers a sign-in that could not begin (OnFailure).
+	failed func(w http.ResponseWriter, r *http.Request, message string, err error)
+}
+
+// OnFailure sets how a sign-in that could not begin is answered, in place of
+// the message as text. It is set before the flow serves.
+func (f *Flow) OnFailure(answer func(w http.ResponseWriter, r *http.Request, message string, err error)) {
+	f.failed = answer
+}
+
+func (f *Flow) fail(w http.ResponseWriter, r *http.Request, message string, err error) {
+	if f.failed != nil {
+		f.failed(w, r, message, err)
+		return
+	}
+	http.Error(w, message, http.StatusInternalServerError)
 }
 
 // AfterSignIn adds a hook run after every completed identity-provider sign-in
@@ -174,16 +192,19 @@ func NewFlow(ctx context.Context, cfg FlowConfig) (*Flow, error) {
 // rather than dropping them at the portal root. The value must be a
 // site-relative path; anything else is silently dropped so an attacker
 // can't dangle an open redirect off the login endpoint.
+//
+// prompt=select_account asks the provider to offer a choice of accounts, for
+// somebody who wants to go on as someone else (#3535).
 func (f *Flow) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	state, err := randomString()
 	if err != nil {
-		http.Error(w, "failed to generate state", http.StatusInternalServerError)
+		f.fail(w, r, "failed to generate state", err)
 		return
 	}
 
 	verifier, err := randomString()
 	if err != nil {
-		http.Error(w, "failed to generate PKCE verifier", http.StatusInternalServerError)
+		f.fail(w, r, "failed to generate PKCE verifier", err)
 		return
 	}
 
@@ -197,7 +218,7 @@ func (f *Flow) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	stateToken, err := signStateData(stateData.Encode(), &f.cfg.Cookie)
 	if err != nil {
-		http.Error(w, "failed to create state cookie", http.StatusInternalServerError)
+		f.fail(w, r, "failed to create state cookie", err)
 		return
 	}
 
@@ -222,6 +243,11 @@ func (f *Flow) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		logKeyState:             {state},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {codeChallengeS256},
+	}
+	if r.URL.Query().Get(paramPrompt) == promptChoose {
+		params.Set(paramPrompt, promptChoose)
+		// A provider that offers no choice asks for the sign-in again instead.
+		params.Set("max_age", "0")
 	}
 
 	authURL := f.endpoints.AuthorizationEndpoint + "?" + params.Encode()
@@ -403,7 +429,7 @@ func (f *Flow) completeLogin(ctx context.Context, w http.ResponseWriter, code, v
 	// not affect login.
 	if f.cfg.OnLogin != nil {
 		f.cfg.OnLogin(claims.Email, claims.FirstName, claims.LastName, claims.UserID, claims.Roles,
-			claims.EmailVerified != nil && *claims.EmailVerified)
+			claims.EmailVerified)
 	}
 	f.signedInMu.RLock()
 	hooks := slices.Clone(f.signedIn)
@@ -766,7 +792,7 @@ func (f *Flow) discover(ctx context.Context) (oidcEndpoints, error) {
 func (f *Flow) httpClient() *http.Client {
 	f.clientOnce.Do(func() {
 		if f.cfg.HTTPClient == nil {
-			f.cfg.HTTPClient = outbound.NewClient(outbound.Options{Kind: outbound.KindOIDC, Timeout: oidcHTTPTimeout, CheckRedirect: outbound.FollowRedirects})
+			f.cfg.HTTPClient = outbound.NewClient(outbound.Options{Kind: outbound.KindOIDC, Timeout: oidcHTTPTimeout, Redirects: outbound.CredentialSameOrigin})
 		}
 	})
 	return f.cfg.HTTPClient

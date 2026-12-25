@@ -1,48 +1,50 @@
 ---
-description: "The persona editor: one page grouped by surface, with the server-computed access summary, tool and connection rules, API endpoint rules, instructions and portal access."
+description: "Personas in the portal: the list, comparing two, and one persona with its people, instructions, tools and connections, API operations and portal access, each saying who gains and who loses before it is saved."
 ---
 
 # Personas
 
-The Personas page manages role-based tool access rules and context overrides using the same split-pane layout as Connections.
+A persona says what a group of people and their assistants can use. **Admin > Personas** lists every persona with how many people have it, the roles that give it, how many tools and connections it can use, and when it was changed. "Who can use `trino_query`?" is the filter **Can use the tool**, and **Can reach the connection** asks the same of a connection.
 
 ![Personas](../images/screenshots/light/admin-admin-personas-light.webp#only-light)![Personas](../images/screenshots/dark/admin-admin-personas-dark.webp#only-dark)
 
-Creating or editing a persona opens one page of sections, grouped by the surface each setting governs (#2257). The index on the left jumps between them.
+**New persona** starts empty, or with the rules and texts of another one. Roles are not taken over. **Make a copy** in the menu of a row does the same with that row. **Compare with…**, or two selected rows and **Compare**, shows two personas side by side, at first only where they differ.
 
-| Section | Group | Governs |
-|---|---|---|
-| Identity | | Who gets the persona: name, display name, roles, the roles role mapping assigns it (read-only), priority, description, and account type (Internal people; External people, signed in through the identity provider and limited to what is shared with them; Automated caller). Grants nothing. |
-| Access summary | | What the persona reaches, computed by the server from the page as it stands, saved or not, with what is granted to it elsewhere and what no persona setting governs. |
-| Tools | AI assistant (MCP) | The MCP tools its people can list and call, and the REST gateway that runs through them. |
-| Connections | AI assistant (MCP) | The data sources tool calls reach, and what search, the catalog and scratch tables show. |
-| API endpoints | AI assistant (MCP) | The methods and paths `api_invoke_endpoint` may call on API connections. |
-| Instructions | AI assistant (MCP) | The text `platform_info` returns. Grants nothing. |
-| Portal access | Portal (browser) | The portal's pages and the portal API behind them, scratch-table routes included. |
+If a deleted persona had the same short name, the form says who still has it and what was given to it: the new persona gets all of that at once. Choose another short name if that is not wanted.
 
-![Access summary](../images/screenshots/light/admin-admin-persona-summary-light.webp#only-light)![Access summary](../images/screenshots/dark/admin-admin-persona-summary-dark.webp#only-dark)
+![New persona](../images/screenshots/light/admin-admin-persona-create-light.webp#only-light)![New persona](../images/screenshots/dark/admin-admin-persona-create-dark.webp#only-dark)
 
-The **Identity** section warns when another persona lists one of the persona's roles (and which wins for a person holding it), and that a role shared with another persona reads that persona's folder and prompts either way. On the administrator persona it shows an **Administrator persona** badge, External is not offered, and Delete is not offered.
+## One persona
 
-**Tools** and **Connections** list every tool and connection with the server's decision on it, and three controls per row, **Allow**, **No rule** and **Deny**, which write the row's own name to the persona's lists. A deny pattern still wins over an allow: on a row a deny pattern matches, Allow is disabled and names the pattern. The patterns themselves are edited in the collapsed **Pattern rules** panel above the rows. Tools offers four starting points: **All tools**, **Read only**, **Analyst** and **Clear**; none makes anyone an administrator, which only the administrator persona does. A scratch connection carries its catalog and schema, and a warning when the persona can drop any registered table on it through SQL. On an external persona the rows are shown but locked: its rules are kept for if it becomes internal again.
+| Tab | What it holds |
+|---|---|
+| Overview | Name, description, whom it is for (internal people, external people or a program), the roles that give it, its place in the order, and what else names it |
+| People | Who has it and why: by a role, or added by hand, by whom and when. For a program, its API keys |
+| Instructions | The two texts that assistants read, **Description** and **Agent Instructions**, each added to the platform's text or used instead of it |
+| Tools and connections | Which tools assistants can use, and on which connections |
+| API operations | What assistants can call on each API and GraphQL connection |
+| Portal | What the people see and do in the portal, with a summary of everything the persona allows |
 
-![New Persona](../images/screenshots/light/admin-admin-persona-create-light.webp#only-light)![New Persona](../images/screenshots/dark/admin-admin-persona-create-dark.webp#only-dark)
+Before a change is saved the page says what it does: who gets or loses the persona, which tools, connections and operations are gained or lost, and for up to how many people. It names the first of them, and says how many more there are. The form that adds people marks those who were added by hand already. A change that would leave nobody as an administrator cannot be saved. When somebody else saved the persona in the meantime, nothing is overwritten: the page shows both values and asks which to keep.
 
-**API endpoints** lists the `api` kind connections this deployment serves and, under each, the operations its catalog declares, with the persona's decision on every one. Selecting an operation writes a rule naming that operation's own method and the path its catalog declares, so a rule written here is the same rule a config file would write; the rule editor beside it takes a pattern by hand for a path no indexed operation corresponds to. An operation no rule names is marked reachable rather than allowed, because on this axis a connection no rule names keeps full access. An operation whose connection is not allowed, whose persona cannot call `api_invoke_endpoint`, or whose persona is external says so on its row.
+**Tools and connections** are in groups, with how many of each group can be used. Beside each tool stands what decides about it, for example "Allowed by `trino_*`", and three choices, **Allow**, **No rule** and **Deny**, which write a rule for that one name. A rule that denies wins over every rule that allows. **Patterns** lists the rules that cover several names, each with what it covers now. **Start from…** replaces the rules for tools by every tool, only reading, reading and making new things, or nothing. None of these makes anyone an administrator, which only the administrator persona does.
 
-![Persona API endpoint rules](../images/screenshots/light/admin-admin-persona-api-routes-light.webp#only-light)![Persona API endpoint rules](../images/screenshots/dark/admin-admin-persona-api-routes-dark.webp#only-dark)
+**API operations** gives each API one choice: **Everything**, **Only reading**, or **By rules**. An API without a rule is open. With a rule, only what a rule allows is open, and a rule that denies always wins. The operations can be searched, and each can be allowed or denied by itself. The page says so when the persona may not use the tools that make the calls.
 
-An editor with unsaved changes asks **Discard unsaved changes?** before it is left: for another persona, through the bar, with browser Back, or by closing or reloading the tab (#2268, #3552). A save clears it. The connection editor, the configuration editors (Admin > Instructions and the like), a prompt being edited, a collection, a webhook source, and the source editor of a script or a resource ask the same way.
+![API operations of a persona](../images/screenshots/light/admin-admin-persona-api-routes-light.webp#only-light)![API operations of a persona](../images/screenshots/dark/admin-admin-persona-api-routes-dark.webp#only-dark)
 
-**Instructions** holds two texts, **Tool descriptions** and **Agent instructions**, each either added to the platform's text or replacing it.
+**Portal** sets one level for each part of the portal, with a sentence on what it lets people do, and says when their assistants can still do it with a tool. **What the persona allows** stands beside the settings and shows what is new and what is no longer there while a change is not saved. **Set in other places** lists what names the persona: secrets, automations, prompts, shares, webhooks, endpoints and API keys.
 
-**Portal access** sets one level per portal area. Each control's help names the AI-side tool that is governed elsewhere. On an external persona the rows External sets are locked, each with the saved choice beside what applies ("Set by External: None. Saved choice: Edit."), Resources offers **None**, **Read their own folder** and **Read and upload to their own folder**, the last letting its people upload files to their own folder (#2290, #2744); the separate Uploads checkbox is gone, and the access summary says "Uploads to their own folder". **Earlier versions** shows the persona's people the earlier versions of an asset shared with them, off by default, and **External files** (None, View, Manage) reaches every external person's own folder under **External files** on the Resources page. On the administrator persona every row is locked: administrators have every area.
+![What a persona allows](../images/screenshots/light/admin-admin-persona-summary-light.webp#only-light)![What a persona allows](../images/screenshots/dark/admin-admin-persona-summary-dark.webp#only-dark)
+
+An external persona has no tools and only the parts of the portal that can be given to external people. Its other choices are kept, and count if it is made internal again. **Resources** lets its people read their own folder, or also add files to it. Administrators have every part of the portal, so nothing can be switched off there.
 
 ![External persona](../images/screenshots/light/admin-admin-persona-external-light.webp#only-light)![External persona](../images/screenshots/dark/admin-admin-persona-external-dark.webp#only-dark)
 
-Deleting a persona lists what still names it, stored secrets, automation run grants, prompts, shares and the rest, and deletes with them left in place once confirmed.
+**Delete** says first how many people have the persona, who of them has no other, which automations and API keys lose its access, and what still names it. A persona that the configuration file has too goes back to what the file says. Neither can be undone.
 
 ![Deleting a persona](../images/screenshots/light/admin-admin-persona-delete-light.webp#only-light)![Deleting a persona](../images/screenshots/dark/admin-admin-persona-delete-dark.webp#only-dark)
 
-See [Personas](../personas/overview.md) for configuration details and [API endpoint rules](../personas/overview.md#api-endpoint-rules) for how a rule is evaluated.
+Leaving with changes that are not saved asks first: for another page, with browser Back, or when the tab is closed or reloaded (#2268, #3552).
 
+See [Personas](../personas/overview.md) for the configuration file and [API endpoint rules](../personas/overview.md#api-endpoint-rules) for how a rule is evaluated.
