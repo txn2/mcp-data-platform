@@ -20,6 +20,7 @@ import (
 // the administrator.
 type client struct {
 	p         *platform
+	key       string
 	session   *mcp.ClientSession
 	sessionID string
 	purposed  map[string]bool // the tools that ask why a call is made
@@ -35,9 +36,11 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // connect opens a session, with the discovery call the search-first gate asks
 // of one.
-func (p *platform) connect() *client {
+func (p *platform) connect() *client { return p.connectWith(p.stack.apiKey) }
+
+func (p *platform) connectWith(key string) *client {
 	p.stack.t.Helper()
-	c, err := p.dial(p.stack.t.Context())
+	c, err := p.dial(p.stack.t.Context(), key)
 	if err != nil {
 		p.stack.t.Fatalf("%s: %v", p.container, err)
 	}
@@ -45,13 +48,13 @@ func (p *platform) connect() *client {
 	return c
 }
 
-func (p *platform) dial(ctx context.Context) (*client, error) {
+func (p *platform) dial(ctx context.Context, key string) (*client, error) {
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "upgrade-test", Version: "1"}, nil).Connect(ctx,
-		&mcp.StreamableClientTransport{Endpoint: p.base, HTTPClient: &http.Client{Transport: bearer{p.stack.apiKey}}}, nil)
+		&mcp.StreamableClientTransport{Endpoint: p.base, HTTPClient: &http.Client{Transport: bearer{key}}}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("connecting: %w", err)
 	}
-	c := &client{p: p, session: session, purposed: map[string]bool{}}
+	c := &client{p: p, key: key, session: session, purposed: map[string]bool{}}
 	listed, err := session.ListTools(ctx, &mcp.ListToolsParams{})
 	if err != nil {
 		return nil, fmt.Errorf("tools/list: %w", err)
@@ -139,7 +142,7 @@ func (c *client) tryREST(ctx context.Context, method, path string, body any) (ma
 		return nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := (&http.Client{Transport: bearer{c.p.stack.apiKey}}).Do(req)
+	res, err := (&http.Client{Transport: bearer{c.key}}).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}

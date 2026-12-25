@@ -16,7 +16,6 @@ auth:
     keys:
       - key: "${UPGRADE_API_KEY}"
         name: admin
-        email: admin@example.com
         roles: [admin]
 sessions:
   store: database
