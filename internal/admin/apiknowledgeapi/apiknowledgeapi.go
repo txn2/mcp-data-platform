@@ -17,13 +17,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
 )
 
 // The routes.
@@ -49,11 +52,13 @@ const (
 
 const (
 	maxBody       = 16 << 10
-	maxURLBytes   = 2048
+	maxURL        = 2048
 	historyLimit  = 50
+	checkTimeout  = 5 * time.Minute
 	minInterval   = 3600
 	maxInterval   = 90 * 24 * 3600
 	defaultPeriod = 24 * 3600
+	paramChange   = "change"
 )
 
 // Knowledge is the knowledge tables (*apiknowledge.Store).
@@ -71,8 +76,8 @@ type Knowledge interface {
 // Service checks and settles updates (*apiknowledge.Service).
 type Service interface {
 	Check(ctx context.Context, catalog, trigger, by string) (apiknowledge.Result, error)
-	Accept(ctx context.Context, catalog, by string) (apiknowledge.Result, error)
-	Discard(ctx context.Context, catalog, by string) error
+	Accept(ctx context.Context, catalog, change, by string) (apiknowledge.Result, error)
+	Discard(ctx context.Context, catalog, change, by string) error
 }
 
 // Pages hides, restores and lists a catalog's vendor pages.
@@ -134,28 +139,33 @@ type View struct {
 	Catalog    string `json:"catalog" example:"vectorline"`
 	Configured bool   `json:"configured"`
 	// URL is the knowledge URL with each query value masked.
-	URL           string                `json:"url" example:"https://kb.vectorline.example/platform.tar.gz?key=••••••"`
-	Hold          bool                  `json:"hold"`
-	Interval      int                   `json:"refresh_interval_seconds" example:"86400"`
-	Vendor        string                `json:"vendor" example:"Vectorline"`
-	Entry         string                `json:"entry" example:"overview"`
-	LastCheckedAt *time.Time            `json:"last_checked_at,omitempty"`
-	LastResult    string                `json:"last_result" example:"applied"`
-	LastError     string                `json:"last_error,omitempty"`
-	LastAppliedAt *time.Time            `json:"last_applied_at,omitempty"`
-	UpdatedBy     string                `json:"updated_by,omitempty"`
-	Connections   []Connection          `json:"connections"`
-	Trusted       bool                  `json:"trusted"`
-	Pages         []PageView            `json:"pages"`
-	Automations   []AutomationView      `json:"automations"`
-	Pending       *apiknowledge.Change  `json:"pending,omitempty"`
-	History       []apiknowledge.Change `json:"history"`
+	URL           string     `json:"url" example:"https://kb.vectorline.example/platform.tar.gz?key=••••••"`
+	Hold          bool       `json:"hold"`
+	Interval      int        `json:"refresh_interval_seconds" example:"86400"`
+	Vendor        string     `json:"vendor" example:"Vectorline"`
+	Entry         string     `json:"entry" example:"overview"`
+	NextCheckAt   *time.Time `json:"next_check_at,omitempty"`
+	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
+	LastResult    string     `json:"last_result" example:"applied"`
+	LastError     string     `json:"last_error,omitempty"`
+	LastAppliedAt *time.Time `json:"last_applied_at,omitempty"`
+	UpdatedBy     string     `json:"updated_by,omitempty"`
+	UpdatedAt     *time.Time `json:"updated_at,omitempty"`
+	// Revision is what the next change of the settings sends in If-Match.
+	Revision    string                `json:"revision,omitempty" example:"1766596800000000"`
+	Connections []Connection          `json:"connections"`
+	Trusted     bool                  `json:"trusted"`
+	Pages       []PageView            `json:"pages"`
+	Automations []AutomationView      `json:"automations"`
+	Pending     *apiknowledge.Change  `json:"pending,omitempty"`
+	History     []apiknowledge.Change `json:"history"`
 }
 
 // PageView is one vendor page and what the last import made of it.
 type PageView struct {
 	Slug    string `json:"slug" example:"limits"`
 	Title   string `json:"title" example:"Vectorline limits"`
+	Summary string `json:"summary,omitempty" example:"How many calls a minute are answered."`
 	Version int    `json:"version" example:"2"`
 	Status  string `json:"status" example:"serving"`
 	Reason  string `json:"reason,omitempty"`
@@ -165,18 +175,20 @@ type PageView struct {
 // AutomationView is one vendor automation and what the last import made of
 // it. Loaders counts the scripts loading each version of a library.
 type AutomationView struct {
-	Name    string         `json:"name" example:"batching"`
-	Kind    string         `json:"kind" example:"library"`
-	Version int            `json:"version,omitempty" example:"3"`
-	Status  string         `json:"status" example:"serving"`
-	Reason  string         `json:"reason,omitempty"`
-	Loaders map[string]int `json:"loaders,omitempty"`
+	Name string `json:"name" example:"batching"`
+	Kind string `json:"kind" example:"library"`
+	// Description is the vendor's own.
+	Description string         `json:"description,omitempty" example:"Reads every page of a long result."`
+	Version     int            `json:"version,omitempty" example:"3"`
+	Status      string         `json:"status" example:"serving"`
+	Reason      string         `json:"reason,omitempty"`
+	Loaders     map[string]int `json:"loaders,omitempty"`
 }
 
 // get handles GET /api/v1/admin/api-catalogs/{id}/knowledge.
 //
 // @Summary      Get an API catalog's vendor knowledge
-// @Description  Returns where the catalog's vendor archive is (its query values masked), how it is kept current, the last check, the catalog's connections and which are trusted, each vendor page and automation with what the last import made of it, the update waiting for review, and the history of updates. A catalog with no knowledge URL answers configured false.
+// @Description  Returns where the catalog's vendor archive is (its query values masked), how it is kept current, the last check, the catalog's connections and which are trusted, each vendor page and automation with what the last import made of it, the update waiting for review, and the history of updates. A catalog with no knowledge URL answers configured false, with the pages, automations and updates it still has.
 // @Tags         API Catalogs
 // @Produce      json
 // @Param        id  path  string  true  "Catalog ID"
@@ -209,11 +221,14 @@ func (h *handler) view(ctx context.Context, id string) (View, error) {
 	}
 	src, err := h.cfg.Knowledge.Get(ctx, id)
 	if errors.Is(err, apiknowledge.ErrNotFound) {
-		return view, nil
+		// The pages and the updates stay when the address is removed (#3459).
+		err = h.contents(ctx, id, &view)
+		return view, err
 	}
 	if err != nil {
 		return view, err
 	}
+	view.NextCheckAt, view.UpdatedAt, view.Revision = src.NextCheckAt, &src.UpdatedAt, src.Revision()
 	view.Configured, view.URL, view.Hold, view.Interval = true, apiknowledge.MaskedURL(src.URL), src.Hold, src.Interval
 	view.Vendor, view.Entry, view.LastCheckedAt, view.LastResult = src.Vendor, src.Entry, src.LastCheckedAt, src.LastResult
 	view.LastError, view.LastAppliedAt, view.UpdatedBy = src.LastError, src.LastAppliedAt, src.UpdatedBy
@@ -244,7 +259,30 @@ func (h *handler) contents(ctx context.Context, id string, view *View) error {
 	case !errors.Is(err, apiknowledge.ErrNotFound):
 		return err
 	}
+	view.titles()
 	return nil
+}
+
+// titles names the pages of the updates before #3459, which kept a page's
+// short name only, by the page as it is now.
+func (v *View) titles() {
+	of := map[string]string{}
+	for _, p := range v.Pages {
+		of[p.Slug] = p.Title
+	}
+	fill := func(c *apiknowledge.Change) {
+		for i := range c.Report.Pages {
+			if it := &c.Report.Pages[i]; it.Title == "" {
+				it.Title = of[it.Name]
+			}
+		}
+	}
+	for i := range v.History {
+		fill(&v.History[i])
+	}
+	if v.Pending != nil {
+		fill(v.Pending)
+	}
 }
 
 func (h *handler) connections(ctx context.Context, id string) []Connection {
@@ -278,7 +316,7 @@ func (h *handler) pages(ctx context.Context, id string, items []apiknowledge.Ite
 		it := itemFor(items, apiknowledge.KindPage, s.Slug)
 		seen[s.Slug] = true
 		out = append(out, PageView{
-			Slug: s.Slug, Title: s.Title, Version: s.Version, Hidden: s.Hidden,
+			Slug: s.Slug, Title: s.Title, Summary: s.Summary, Version: s.Version, Hidden: s.Hidden,
 			Status: statusOr(it.Status, apiknowledge.StatusServing), Reason: it.Reason,
 		})
 	}
@@ -307,7 +345,7 @@ func (h *handler) automations(ctx context.Context, id string, items []apiknowled
 	for _, a := range current {
 		seen[a.Name] = true
 		it := itemFor(items, apiknowledge.KindAutomation, a.Name)
-		v := AutomationView{Name: a.Name, Kind: a.Kind, Version: a.Version, Status: statusOr(it.Status, apiknowledge.StatusServing), Reason: it.Reason}
+		v := AutomationView{Name: a.Name, Kind: a.Kind, Description: a.Description, Version: a.Version, Status: statusOr(it.Status, apiknowledge.StatusServing), Reason: it.Reason}
 		if a.Kind == apiknowledge.KindLibrary {
 			loaders, err := h.cfg.Knowledge.Loaders(ctx, id, a.Name)
 			if err != nil {
@@ -356,6 +394,10 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if apicatalog.BuiltIn(id) {
+		httpjson.WriteError(w, http.StatusConflict, "This catalog belongs to the portal. It has no knowledge of a vendor.")
+		return
+	}
 	var req SettingsRequest
 	if !decode(w, r, &req) {
 		return
@@ -385,8 +427,8 @@ func (h *handler) settings(ctx context.Context, id string, req SettingsRequest) 
 	}
 	if req.URL != nil {
 		u := strings.TrimSpace(*req.URL)
-		if len(u) > maxURLBytes {
-			return set, "the knowledge URL is longer than 2048 bytes"
+		if utf8.RuneCountInString(u) > maxURL {
+			return set, "The address can have up to 2,048 characters."
 		}
 		if err := apiknowledge.ValidateURL(u); err != nil {
 			return set, err.Error()
@@ -395,7 +437,7 @@ func (h *handler) settings(ctx context.Context, id string, req SettingsRequest) 
 		return set, ""
 	}
 	if _, err := h.cfg.Knowledge.Get(ctx, id); errors.Is(err, apiknowledge.ErrNotFound) {
-		return set, "a knowledge URL is required"
+		return set, "Type the address."
 	}
 	return set, ""
 }
@@ -445,7 +487,11 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.cfg.Service.Check(r.Context(), id, apiknowledge.TriggerManual, h.author(r))
+	// The look is finished when the person leaves the page: an update that is
+	// half taken over would be wrong for everybody.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), checkTimeout)
+	defer cancel()
+	res, err := h.cfg.Service.Check(ctx, id, apiknowledge.TriggerManual, h.author(r))
 	h.record(r, toolCheck, id, map[string]any{"result": res.Result}, err)
 	if err != nil {
 		h.fail(r.Context(), w, err)
@@ -460,10 +506,11 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request) {
 // @Description  Applies the update waiting for review. Refused while no connection of the catalog is trusted.
 // @Tags         API Catalogs
 // @Produce      json
-// @Param        id  path  string  true  "Catalog ID"
+// @Param        id      path   string  true   "Catalog ID"
+// @Param        change  query  string  false  "ID of the update that was read. When another one waits, or it was decided since, nothing is done and the answer says who decided. Without it the one that waits is meant."
 // @Success      200  {object}  apiknowledge.Result
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/api-catalogs/{id}/knowledge/accept [post]
@@ -472,7 +519,7 @@ func (h *handler) accept(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.cfg.Service.Accept(r.Context(), id, h.author(r))
+	res, err := h.cfg.Service.Accept(context.WithoutCancel(r.Context()), id, r.URL.Query().Get(paramChange), h.author(r))
 	h.record(r, toolAccept, id, nil, err)
 	if err != nil {
 		h.fail(r.Context(), w, err)
@@ -486,9 +533,11 @@ func (h *handler) accept(w http.ResponseWriter, r *http.Request) {
 // @Summary      Discard a held knowledge update
 // @Description  Drops the update waiting for review; what serves stays.
 // @Tags         API Catalogs
-// @Param        id  path  string  true  "Catalog ID"
+// @Param        id      path   string  true   "Catalog ID"
+// @Param        change  query  string  false  "ID of the update that was read. When another one waits, or it was decided since, nothing is done and the answer says who decided. Without it the one that waits is meant."
 // @Success      204
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/api-catalogs/{id}/knowledge/discard [post]
@@ -497,7 +546,7 @@ func (h *handler) discard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.cfg.Service.Discard(r.Context(), id, h.author(r))
+	err := h.cfg.Service.Discard(r.Context(), id, r.URL.Query().Get(paramChange), h.author(r))
 	h.record(r, toolDiscard, id, nil, err)
 	if err != nil {
 		h.fail(r.Context(), w, err)
@@ -573,6 +622,7 @@ func (h *handler) catalog(w http.ResponseWriter, r *http.Request) (string, bool)
 
 func (*handler) fail(ctx context.Context, w http.ResponseWriter, err error) {
 	switch {
+	case basedon.Write(w, err):
 	case errors.Is(err, apiknowledge.ErrNotFound):
 		httpjson.WriteError(w, http.StatusNotFound, "this catalog has no knowledge URL, or no update is waiting")
 	case errors.Is(err, apiknowledge.ErrUntrusted):

@@ -81,8 +81,9 @@ const (
 )
 
 // Status constants define the prompt promotion lifecycle. A prompt starts as
-// draft, becomes approved (on admin promotion to persona/global scope), may
-// later be deprecated, and is finally superseded by a replacement.
+// draft, becomes approved (on admin promotion to persona/global scope), and may
+// later be deprecated or superseded by a replacement. An administrator can put
+// either back in use (#3451).
 const (
 	StatusDraft      = "draft"
 	StatusApproved   = "approved"
@@ -104,7 +105,8 @@ var validStatuses = map[string]bool{
 var validStatusTransitions = map[string]map[string]bool{
 	StatusDraft:      {StatusApproved: true, StatusSuperseded: true},
 	StatusApproved:   {StatusDeprecated: true, StatusSuperseded: true},
-	StatusDeprecated: {StatusSuperseded: true},
+	StatusDeprecated: {StatusApproved: true, StatusSuperseded: true},
+	StatusSuperseded: {StatusApproved: true},
 }
 
 // ValidateStatus checks that a status value is recognized.
@@ -147,6 +149,8 @@ func (p *Prompt) ApplyStatusTransition(newStatus, supersededBy, actorEmail strin
 	case StatusApproved:
 		p.ApprovedBy = actorEmail
 		p.ApprovedAt = &now
+		p.DeprecatedAt = nil
+		p.SupersededBy, p.SupersededByID = "", ""
 	case StatusDeprecated:
 		p.DeprecatedAt = &now
 	case StatusSuperseded:
@@ -195,6 +199,7 @@ func (p *Prompt) ApplyPromotionRequest(requestedScope string, requestedPersonas 
 		return errors.New("persona promotion requires at least one persona")
 	}
 	p.ReviewRequested = true
+	p.Refusal, p.RefusedBy, p.RefusedAt = "", "", nil
 	p.RequestedScope = requestedScope
 	if requestedScope == ScopePersona {
 		p.RequestedPersonas = append([]string(nil), requestedPersonas...)
@@ -234,9 +239,15 @@ func (p *Prompt) ApprovePromotion(actorEmail string, now time.Time) error {
 	p.ApprovedBy = actorEmail
 	p.ApprovedAt = &now
 	p.DeprecatedAt = nil
-	p.SupersededBy = ""
+	p.SupersededBy, p.SupersededByID = "", ""
 	p.clearPromotionRequest()
 	return nil
+}
+
+// RefusePromotion ends a pending request with who refused it and why.
+func (p *Prompt) RefusePromotion(by, reason string, now time.Time) {
+	p.clearPromotionRequest()
+	p.Refusal, p.RefusedBy, p.RefusedAt = reason, by, &now
 }
 
 // RejectPromotion clears a pending promotion request, leaving the prompt
@@ -248,6 +259,7 @@ func (p *Prompt) RejectPromotion() {
 // clearPromotionRequest resets the promotion-request signal fields.
 func (p *Prompt) clearPromotionRequest() {
 	p.ReviewRequested = false
+	p.RequestMessage, p.RequestedBy, p.RequestedAt, p.RequestedVersion = "", "", nil, 0
 	p.RequestedScope = ""
 	p.RequestedPersonas = []string{}
 }
@@ -265,7 +277,7 @@ type Prompt struct {
 	Name        string     `json:"name" example:"daily-sales-report"`
 	DisplayName string     `json:"display_name" example:"Daily Sales Report"`
 	Description string     `json:"description" example:"Generate a daily sales summary by region"`
-	Content     string     `json:"content" example:"Analyze sales data for {date} grouped by region."`
+	Content     string     `json:"content" example:"Analyze sales data for {{date}} grouped by region."`
 	Arguments   []Argument `json:"arguments"`
 	Category    string     `json:"category" example:"analysis"`
 	Scope       string     `json:"scope" example:"persona"`
@@ -309,6 +321,34 @@ type Prompt struct {
 
 	CreatedAt time.Time `json:"created_at" example:"2026-01-15T14:30:00Z"`
 	UpdatedAt time.Time `json:"updated_at" example:"2026-01-15T14:30:00Z"`
+
+	// The words, the person and the time of the request, and the last refusal
+	// of one (#3428). The database keeps the first three with the request and
+	// clears them when it ends. They are the owner's and the administrators'
+	// to read, so a page answers them on purpose and nothing encodes them.
+	RequestMessage string     `json:"-"`
+	RequestedBy    string     `json:"-"`
+	RequestedAt    *time.Time `json:"-"`
+	// RequestedVersion is the version that was offered, 0 without a request.
+	// The database sets it when the request begins.
+	RequestedVersion int        `json:"-"`
+	Refusal          string     `json:"-"`
+	RefusedBy        string     `json:"-"`
+	RefusedAt        *time.Time `json:"-"`
+
+	// SupersededByID is the prompt that took this one's place, which
+	// SupersededBy only names.
+	SupersededByID string `json:"-"`
+
+	// Note is what the version a write makes is said to change (#3429). It is
+	// the version's, so reading a prompt leaves it empty.
+	Note string `json:"-"`
+}
+
+// BaseVersion names the state p was read in, for a page that has it changed
+// later (see internal/basedon).
+func (p *Prompt) BaseVersion() string {
+	return p.UpdatedAt.UTC().Format(time.RFC3339Nano)
 }
 
 // ListFilter controls which prompts are returned by List.
@@ -323,6 +363,10 @@ type ListFilter struct {
 	Source          string   // include only this origin (operator, agent, system); "" for all
 	ExcludeSource   string   // exclude this origin (e.g. "system" to hide ingested static prompts)
 }
+
+// ErrNameTaken marks a write whose name another prompt has in the same place:
+// among one owner's prompts, or in the library.
+var ErrNameTaken = errors.New("there is a prompt with this name, choose another one")
 
 // Store defines the interface for prompt persistence.
 type Store interface {
@@ -365,3 +409,59 @@ type Store interface {
 	// Count returns the number of prompts matching the filter.
 	Count(ctx context.Context, filter ListFilter) (int, error)
 }
+
+// LinkSuccessor finds the prompt that a change to superseded names, and keeps
+// it with p. A change that names none is left as it is.
+func LinkSuccessor(ctx context.Context, store Store, before, p *Prompt) error {
+	if p.Status != StatusSuperseded || p.SupersededBy == "" || before.Status == StatusSuperseded {
+		return nil
+	}
+	by, err := Successor(ctx, store, p, p.SupersededBy)
+	if err != nil {
+		return err
+	}
+	p.SupersededBy, p.SupersededByID = by.Name, by.ID
+	return nil
+}
+
+// Successor is the prompt that takes the place of p, named by its id or its
+// name (#3451): one of the library, or one of the same owner. It has to be
+// approved, because the page of the old prompt sends people to it.
+func Successor(ctx context.Context, store Store, p *Prompt, named string) (*Prompt, error) {
+	found, err := lookUp(ctx, store, p.OwnerEmail, named)
+	if err != nil {
+		return nil, fmt.Errorf("reading the replacing prompt: %w", err)
+	}
+	switch {
+	case found == nil || !openToAllOf(p, found):
+		return nil, fmt.Errorf("there is no prompt %q that everyone who has this one can open: %w", named, ErrNoSuccessor)
+	case found.ID == p.ID:
+		return nil, fmt.Errorf("a prompt cannot replace itself: %w", ErrNoSuccessor)
+	case found.Status != StatusApproved:
+		return nil, fmt.Errorf("the prompt %q is not approved: %w", named, ErrNoSuccessor)
+	}
+	return found, nil
+}
+
+// lookUp finds a prompt by its name in the library, its name among those of
+// owner, or its id.
+func lookUp(ctx context.Context, store Store, owner, named string) (*Prompt, error) {
+	found, err := store.Get(ctx, named)
+	if err != nil || found != nil {
+		return found, err
+	}
+	found, err = store.GetPersonal(ctx, owner, named)
+	if err != nil || found != nil {
+		return found, err
+	}
+	return store.GetByID(ctx, named)
+}
+
+// openToAllOf reports whether everyone who has p can open other: a personal
+// prompt opens for its owner alone.
+func openToAllOf(p, other *Prompt) bool {
+	return other.Scope != ScopePersonal || p.Scope == ScopePersonal && other.OwnerEmail == p.OwnerEmail
+}
+
+// ErrNoSuccessor marks a replacing prompt that cannot take the place.
+var ErrNoSuccessor = errors.New("choose an approved prompt")

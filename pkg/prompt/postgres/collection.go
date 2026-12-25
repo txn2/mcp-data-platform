@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
 
@@ -74,8 +76,12 @@ func (s *Store) GetCollection(ctx context.Context, id string) (*prompt.Collectio
 	if err != nil {
 		return nil, fmt.Errorf("get prompt collection: %w", err)
 	}
+	c.BaseVersion = baseOf(c.UpdatedAt)
 	return c, nil
 }
+
+// baseOf is the version a change of a collection says it began from.
+func baseOf(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
 
 // collectionSelect reads the collection columns plus the member prompt count.
 const collectionSelect = `
@@ -109,6 +115,7 @@ func (s *Store) ListCollections(ctx context.Context) ([]prompt.Collection, error
 		if err := rows.Scan(collectionScanDest(&c)...); err != nil {
 			return nil, fmt.Errorf("scan prompt collection: %w", err)
 		}
+		c.BaseVersion = baseOf(c.UpdatedAt)
 		result = append(result, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -117,24 +124,32 @@ func (s *Store) ListCollections(ctx context.Context) ([]prompt.Collection, error
 	return result, nil
 }
 
-// UpdateCollection renames or re-describes a collection.
+// UpdateCollection renames or re-describes a collection, unless somebody
+// changed it since the version the change began from (#3426).
 func (s *Store) UpdateCollection(ctx context.Context, id, name, description string) error {
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE prompt_collections
-		SET name = $2, description = $3, updated_at = NOW()
-		WHERE id = $1`,
-		id, name, description,
-	)
-	if isUniqueViolation(err) {
-		return prompt.ErrCollectionExists
-	}
-	if err != nil {
-		return fmt.Errorf("update prompt collection: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("prompt collection %s not found", id)
-	}
-	return nil
+	return s.withTx(ctx, "update prompt collection", func(tx *sql.Tx) error {
+		var at time.Time
+		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM prompt_collections WHERE id = $1 FOR UPDATE`, id).Scan(&at)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("prompt collection %s not found", id)
+		}
+		if err != nil {
+			return fmt.Errorf("update prompt collection: %w", err)
+		}
+		if err := basedon.Check(ctx, baseOf(at), "", at); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			UPDATE prompt_collections SET name = $2, description = $3, updated_at = NOW()
+			WHERE id = $1`, id, name, description)
+		if isUniqueViolation(err) {
+			return prompt.ErrCollectionExists
+		}
+		if err != nil {
+			return fmt.Errorf("update prompt collection: %w", err)
+		}
+		return nil
+	})
 }
 
 // DeleteCollection removes a collection. The collection_id FK is ON DELETE

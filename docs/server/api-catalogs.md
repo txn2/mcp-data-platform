@@ -20,7 +20,7 @@ A catalog has:
   - **content**: the document the operator supplied, in the format `spec_format` names.
   - **spec_format**: `openapi` (the default), `wsdl` or `graphql` — what `content` is, which is a different question from how it arrived. A WSDL is converted to OpenAPI at save time and the conversion kept beside the operator's document. A GraphQL schema is SDL and is converted to nothing: it is served to `kind: graphql` connections referencing this catalog, not to the HTTP API gateway, which skips it. A Swagger 2.0 document (`swagger: "2.0"`, JSON or YAML, which swaggo/swag and many older generators emit) is accepted as `openapi`: it is kept as `content` and converted to OpenAPI 3 on every save and refresh, so no converted copy has to be maintained. The spec reports `converted_from: "swagger 2.0"` and its row in the portal is badged **Swagger 2.0**. Its `basePath` becomes the converted document's server path, which the gateway prefixes operations with when the spec's `base_path` is empty (#2005).
   - **source_kind**: `inline`, `upload`, `url`, or `embedded`. `embedded` is reserved for the built-in `platform-admin` catalog, whose content comes from the OpenAPI document embedded in the binary (see [Self-Configuration](self-configuration.md)); operators cannot create `embedded` specs through the admin API.
-  - **source_url / etag / last_fetched_at**: populated when `source_kind` is `url`.
+  - **source_url / etag / last_fetched_at**: populated when `source_kind` is `url`. The values of the address's query are masked in every answer; the masked address sent back unchanged keeps the stored one, and another address with a masked value is refused.
   - **base_path**: optional operator override for the URL path segment prepended to every operation in the spec. Empty derives the prefix from the spec's `servers[0].url`. `"/"` is the root and adds no prefix: operations are joined to it with one slash, never `//` (#3013). A PUT whose body has no `source_kind`, `content` or `source_url` changes only the `base_path`, `title` and `description` it names on an existing spec and keeps its document and operations, so a wrong `base_path` is corrected without sending the spec again; a field the body leaves out is unchanged, and `""` clears it. See [Base paths and shared specs](#base-paths-and-shared-specs) for how the prefix interacts with each connection's `base_url`.
   - **title / description**: optional operator overrides for the per-spec summary shown at `api_discover`'s specs level. Empty derives them from the spec's `info.title` / `info.description`. Validated on write: trimmed, no embedded CR/LF/NUL, capped at 200 / 2000 characters.
 
@@ -38,7 +38,7 @@ The content must be SDL. An introspection result is refused with a message namin
 
 A catalog carries at most one GraphQL schema. A connection pointed at a catalog holding two is refused by name rather than served one chosen by map order.
 
-A connection referencing a catalog never introspects, and the Schema card offers no upload for it: an upload would be replaced by the catalog on the next read, and would differ from what every other connection on the catalog serves. The platform refuses one for the same reason, naming the catalog to edit instead. Clearing `catalog_id` returns the connection to reading its own endpoint.
+A connection referencing a catalog never introspects, and its **Schema** part offers no upload: an upload would be replaced by the catalog on the next read, and would differ from what every other connection on the catalog serves. The platform refuses one for the same reason, naming the catalog to edit instead. Clearing `catalog_id` returns the connection to reading its own endpoint.
 
 ## Base paths and shared specs
 
@@ -69,19 +69,23 @@ Every entry is a candidate for the drop rule, so each connection resolves agains
 
 ## Managing catalogs in the portal
 
-The **API Catalogs** page is one of the administration pages, beside Connections. It shows every catalog grouped by `name` with each version listed underneath. Selecting a catalog opens an editor that lets you rename, update the display name and description, clone to a new version, or delete (delete is refused while any connection still references the catalog).
+The **API catalogs** page is one of the administration pages, beside Connections. It lists every catalog with its version, its state, how many operations it has and which connections use it. **Not used** shows the ones no connection uses. The page of a catalog has its **Overview**, its **API descriptions** and the **Knowledge** of the vendor; its menu copies it to a new version, moves connections to another version, and deletes it (refused while a connection uses it).
 
-![Admin API Catalogs](../images/screenshots/light/admin-admin-api-catalogs-light.webp#only-light)![Admin API Catalogs](../images/screenshots/dark/admin-admin-api-catalogs-dark.webp#only-dark)
+![API catalogs](../images/screenshots/light/admin-admin-api-catalogs-light.webp#only-light)![API catalogs](../images/screenshots/dark/admin-admin-api-catalogs-dark.webp#only-dark)
 
-![Creating a catalog](../images/screenshots/light/admin-admin-catalog-create-light.webp#only-light)![Creating a catalog](../images/screenshots/dark/admin-admin-catalog-create-dark.webp#only-dark)
+**Add an API** makes a catalog with its first API description.
 
-Inside the editor, the **Component specs** section lists each spec in the catalog. Click **Add spec** to open a modal with three tabs:
+![Adding an API](../images/screenshots/light/admin-admin-catalog-create-light.webp#only-light)![Adding an API](../images/screenshots/dark/admin-admin-catalog-create-dark.webp#only-dark)
 
-- **Paste** — paste YAML or JSON directly into the textarea. The server validates the content as OpenAPI 3.x before saving; a bad spec returns an error inline.
-- **Upload** — pick a `.yaml`/`.yml`/`.json` file. Max 10 MB. Same validation step.
-- **URL** — paste a public HTTPS URL. The server fetches once at save time, captures the ETag, and stores the content. Click **Refresh** on the spec row later to re-fetch.
+On **API descriptions**, **Add an API description** takes one of three sources:
 
-![The Add spec modal, with its Paste, Upload and URL tabs](../images/screenshots/light/admin-catalog-spec-modal-light.webp#only-light)![The Add spec modal, with its Paste, Upload and URL tabs](../images/screenshots/dark/admin-catalog-spec-modal-dark.webp#only-dark)
+- **Web address**: a public HTTPS address. The server fetches it once as it is saved, keeps the ETag, and stores the content. **Look now** fetches it again later.
+- **File**: a `.yaml`, `.yml` or `.json` file of up to 10 MB.
+- **Text**: YAML or JSON, pasted.
+
+The server checks the content as OpenAPI 3.x before it is saved; one that cannot be read is refused with the reason in the form.
+
+![Adding an API description](../images/screenshots/light/admin-catalog-spec-modal-light.webp#only-light)![Adding an API description](../images/screenshots/dark/admin-catalog-spec-modal-dark.webp#only-dark)
 
 URL-fetch enforces strict SSRF guards: HTTPS only, private/loopback/link-local/CGNAT IP ranges blocked (with a dial-time recheck to defeat DNS rebinding), 10 MB body cap, redirects refused. A public URL like `https://petstore3.swagger.io/api/v3/openapi.json` works; private-network URLs are rejected.
 
@@ -99,13 +103,13 @@ External `$ref` resolution stays disabled at the parser regardless of source (pa
 
 ## Wiring a connection to a catalog
 
-Open a `kind: api` connection in the Connections page. The OpenAPI Catalog dropdown lists every catalog known to the platform; pick one and save. A `kind: graphql` connection has the same dropdown under Schema and documents, named Schema catalog, and leaving it empty is what makes the connection read its own endpoint. The model immediately sees the catalog's operations the next time it calls `api_discover` against that connection.
+Open the form of an API connection in the portal. **API catalog** finds every catalog; choose one and save. The form of a GraphQL connection has the same field, and leaving it empty is what makes the connection read its own endpoint. The model immediately sees the catalog's operations the next time it calls `api_discover` against that connection.
 
-A connection with no catalog selected (or an empty `catalog_id`) still works — the model can call `api_invoke_endpoint` with an explicit method and path. It just won't have discovery or schema retrieval via `api_discover`, and search finds none of its operations. That state is said wherever the connection appears (#2271): `PUT /api/v1/admin/connection-instances/api/{name}` saves it and answers with `warnings` naming the fix, the Connections list marks it **no catalog**, its detail pane offers to link or create one, and the APIs page lists it as **no catalog** rather than as 0 operations.
+A connection with no catalog selected (or an empty `catalog_id`) still works — the model can call `api_invoke_endpoint` with an explicit method and path. It just won't have discovery or schema retrieval via `api_discover`, and search finds none of its operations. That state is said wherever the connection appears (#2271): `PUT /api/v1/admin/connection-instances/api/{name}` saves it and answers with `warnings` naming the fix, the Connections list says **No API description**, and the APIs page lists it as **no catalog** rather than as 0 operations.
 
 Setting up an API is therefore two steps, which is what the route's description tells an agent configuring the platform through the admin API: create a catalog from the vendor's OpenAPI spec (or reuse one), then save the connection with `catalog_id` naming it. When no spec can be found, the agent says so to the person rather than reporting the setup as done.
 
-The legacy `openapi_spec` JSONB key (inline-only, per-connection) is no longer read by the toolkit. Connections that still carry it surface a banner in the editor prompting the operator to move the content into a catalog.
+The legacy `openapi_spec` JSONB key (inline-only, per-connection) is no longer read by the toolkit. The connection's page offers to make a catalog of it in one step (`POST /api/v1/admin/connection-instances/api/{name}/description-to-catalog`).
 
 ## Keeping specs current
 
@@ -113,19 +117,19 @@ Vendor APIs change: an operation is deprecated or removed, a parameter renamed, 
 
 ### Checking a spec's upstream
 
-In a spec's dialog, the **Updates** section sets **Check for updates** (Off, Daily, Weekly, Monthly; the admin API takes any duration from 1h to 2160h). One replica at a time checks the specs that are due, under an advisory lock, at most 20 a minute (#2483). The fetch is conditional: it sends the stored ETag as `If-None-Match`, and a 304 costs no parse. **Refresh** on the spec row runs the same check at once.
+On a spec's page, **Edit…** sets **Look for changes** (never, daily, weekly or monthly; the admin API takes any duration from 1h to 2160h). One replica at a time checks the specs that are due, under an advisory lock, at most 20 a minute (#2483). The fetch is conditional: it sends the stored ETag as `If-None-Match`, and a 304 costs no parse. **Look now** runs the same check at once.
 
 When the fetched document differs, it is compared with the spec in use and a **change report** recorded: operations added and removed, operations whose parameters, request body or responses changed (each names the parts), operations newly marked `deprecated: true`, and a change to `info.version`. Operations are matched by `operationId`, or by `METHOD path` for one with none; schemas are compared through their `$ref`s. A change that moves no operation and no version (formatting, comments, a description) is applied with no report. Each list is cut at 500 operations, and the report says so.
 
-A changed URL-sourced spec is applied: saved, its operations queued for embedding, and the connections that read the catalog reloaded on every replica, exactly as an edit is. With **Hold changes for review** it is held instead: the fetched document is stored beside the spec in use, `api_discover` and every connection keep reading the spec in use, and the change waits in the spec's **Changes** list for **Apply** or **Discard**. A newer held change replaces the waiting one. A GraphQL schema fetched from a URL is refreshed with no report, since a report reads OpenAPI operations.
+A changed URL-sourced spec is applied: saved, its operations queued for embedding, and the connections that read the catalog reloaded on every replica, exactly as an edit is. With **Ask me first** it is held instead: the fetched document is stored beside the spec in use, `api_discover` and every connection keep reading the spec in use, and the change waits on the spec's page for **Use the new one** or **Keep the old one**. A newer held change replaces the waiting one. A GraphQL schema fetched from a URL is refreshed with no report, since a report reads OpenAPI operations.
 
 ### An uploaded or pasted spec's upstream
 
-An uploaded or pasted spec may name an **Upstream URL** (#2484). It is checked the same way, and the difference is recorded as **Reported**, but the spec in use is never replaced: it may have been edited or cut down on purpose, for example to fit the fetch limits. The first check compares the upstream with the spec itself; each later one compares it with the last copy read from it, so a report says what the vendor changed since. Changing the URL forgets the copy read from the old one.
+An uploaded or pasted spec may name **Where the vendor publishes it** (#2484). It is checked the same way, and the difference is recorded as **Reported**, but the spec in use is never replaced: it may have been edited or cut down on purpose, for example to fit the fetch limits. The first check compares the upstream with the spec itself; each later one compares it with the last copy read from it, so a report says what the vendor changed since. Changing the URL forgets the copy read from the old one.
 
 ### What uses an operation
 
-Every report names, per operation, what uses it through the connections that reference the catalog (#2485): managed scripts whose saved source calls it with `api_invoke_endpoint` or `api_export` (read from the source, literal connection and operation only), scripts a run of which called it in the last 90 days (recorded from the audit pipeline, script, connection and operation only, never the call's arguments), the endpoints bound to either, and prompts whose text names the operation and the connection. The same list is the **Used by** section of an operation on Admin > APIs and of an api connection's page.
+Every report names, per operation, what uses it through the connections that reference the catalog (#2485): managed scripts whose saved source calls it with `api_invoke_endpoint` or `api_export` (read from the source, literal connection and operation only), scripts a run of which called it in the last 90 days (recorded from the audit pipeline, script, connection and operation only, never the call's arguments), the endpoints bound to either, and prompts whose text names the operation and the connection. The same list is **Used by** on the page of an operation, for administrators, and on an api connection's page.
 
 ### Upstream warnings
 
@@ -133,7 +137,7 @@ An upstream that publishes no spec, or publishes it late, still says when an ope
 
 ### API change alerts
 
-**Admin > Settings > API changes**, in the Alerts group (#2909, formerly **Change notifications** on the API Catalogs page), names who is told of a change report and a new upstream warning: personas, people and channels, the `recipients` object every alert takes ([Who an alert tells](notifications.md#who-an-alert-tells), the `api_changes` settings section); nobody by default. A person is told in their Inbox, and by email under their Alerts setting; a channel gets a post. What the section named before, its channels, was carried over on upgrade. A report lists the removed, changed, deprecated and added operations with what uses each. A warning is posted once, by whichever replica records it first. Neither carries a spec URL.
+**Admin > Settings > API changes** (#2909, formerly **Change notifications** on the API Catalogs page), names who is told of a change report and a new upstream warning: personas, people and channels, the `recipients` object every alert takes ([Who an alert tells](notifications.md#who-an-alert-tells), the `api_changes` settings section); nobody by default. A person is told in their Inbox, and by email under their Alerts setting; a channel gets a post. What the section named before, its channels, was carried over on upgrade. A report lists the removed, changed, deprecated and added operations with what uses each. A warning is posted once, by whichever replica records it first. Neither carries a spec URL.
 
 ### Specs published on an internal network
 
@@ -158,16 +162,29 @@ The admin REST API matches the portal one-to-one. All routes require admin auth.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/admin/api-catalogs` | List catalogs (with spec_count and ref_count) |
+| `GET` | `/api/v1/admin/api-catalogs/list` | List catalogs a page at a time, with search and sort, each with its state and the connections that use it |
 | `POST` | `/api/v1/admin/api-catalogs` | Create catalog header |
+| `POST` | `/api/v1/admin/api-catalogs/add` | Add a catalog with its first description, or nothing when either is refused |
+| `POST` | `/api/v1/admin/api-catalogs/read-description` | Read a description from an address, a file or a text without saving it |
+| `GET` | `/api/v1/admin/api-catalogs/name-available` | Whether a catalog can have a name, version and ID |
 | `GET` | `/api/v1/admin/api-catalogs/{id}` | Catalog detail |
+| `GET` | `/api/v1/admin/api-catalogs/{id}/detail` | A catalog with its descriptions, their states, the connections that use it and its other versions |
 | `PUT` | `/api/v1/admin/api-catalogs/{id}` | Partial update (name, version, display_name, description) |
+| `PATCH` | `/api/v1/admin/api-catalogs/{id}` | Change the name, version or description; with `If-Match`, 409 when somebody changed it since |
 | `DELETE` | `/api/v1/admin/api-catalogs/{id}` | Delete catalog (refused if referenced by any connection) |
 | `POST` | `/api/v1/admin/api-catalogs/{id}/clone` | Clone catalog and all specs to a new id/version |
+| `POST` | `/api/v1/admin/api-catalogs/{id}/copy` | Copy the catalog to a new version; connections stay where they are |
+| `GET` | `/api/v1/admin/api-catalogs/{id}/missing-in/{other}` | The operations another catalog does not have, with what uses them |
+| `POST` | `/api/v1/admin/api-catalogs/{id}/move-connections` | Move connections to another catalog |
 | `GET` | `/api/v1/admin/api-catalogs/{id}/specs` | List component specs (metadata only) |
+| `POST` | `/api/v1/admin/api-catalogs/{id}/specs` | Add a description |
 | `GET` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}` | Get one spec with content |
 | `GET` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/operations` | List the operations a spec exposes, in either format |
 | `GET` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/operations/{operationId}` | One operation's parameters, body and responses; for a GraphQL spec, its arguments, input types, return shape and a document that calls it |
 | `PUT` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}` | Upsert spec (inline or URL source) |
+| `PATCH` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}` | Change a description's settings and leave its text; takes `If-Match` |
+| `POST` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/replace` | Put another text in use and keep the settings; takes `If-Match` |
+| `GET` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/used-by` | What uses the operations of a description |
 | `PUT` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/upload` | Multipart upload of a spec file |
 | `POST` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/refresh` | Check the spec's upstream now: apply, hold or report what changed |
 | `GET` `PUT` | `/api/v1/admin/api-catalogs/{id}/specs/{spec}/watch` | How the spec is kept current: refresh_interval, hold_changes, upstream_url |
@@ -201,20 +218,16 @@ Four components run alongside the admin server:
 
 A job that succeeds reloads the connections mounting its catalog on the replica that ran it and announces the reload over the reload bus, so every replica's in-memory vectors pick up the new rows rather than only that replica's (#2276).
 
-Failure handling: retryable provider errors back off exponentially (5s, 10s, 20s, 40s, 80s) up to 5 attempts. After that the job moves to `failed` with the last error message on the row; the catalog editor surfaces this with a red "failed" badge and an explicit Retry button that enqueues a fresh job. Notification of newly enqueued work flows over `LISTEN/NOTIFY` on the `index_jobs` channel; workers also poll at 30s intervals as a backstop for missed notifications.
+Failure handling: retryable provider errors back off exponentially (5s, 10s, 20s, 40s, 80s) up to 5 attempts. After that the job moves to `failed` with the last error message on the row; **Admin > Dashboard > Indexing** lists it under **Could not be indexed** with the reason, where an administrator tries it again. Notification of newly enqueued work flows over `LISTEN/NOTIFY` on the `index_jobs` channel; workers also poll at 30s intervals as a backstop for missed notifications.
 
 ### Operator view
-
-The catalog editor renders the job queue's state directly:
-
-- **Per-spec badge.** `47/47 indexed` (green) when fully embedded, `indexing N/47` (blue) while a worker is processing where N is the chunk-progress counter that ticks up during the run, `queued` (amber) while waiting for a worker, `failed` (red, tooltip carries the last error) after retries are exhausted.
-- **Catalog header summary** — one-line roll-up: `All N specs indexed` (green) or `K indexed / M total (2 running, 1 failed)` (amber/red).
-- **Retry button** — visible only on failed rows; enqueues a `manual_retry` job. The reconciler's automatic path is the default; this is the escape hatch for "model changed externally."
 
 ![Dashboard: the Indexing tab](../images/screenshots/light/admin-admin-audit-indexing-light.webp#only-light)![Dashboard: the Indexing tab](../images/screenshots/dark/admin-admin-audit-indexing-dark.webp#only-dark)
 
 **Admin > Dashboard > Indexing** is the cross-kind view of the same queue,
-covering every consumer of `index_jobs` rather than one catalog.
+covering every consumer of `index_jobs` rather than one catalog: what is being
+indexed now, what could not be and why, and the runs of the last days. The page of
+the API catalogs says when search by meaning is not set up.
 
 The `/api/v1/admin/api-catalogs/{id}/embedding-health` and `/api/v1/admin/api-catalogs/{id}/embedding-status` endpoints expose the same data for programmatic consumers. Polling them every 5 seconds is sufficient; the worker is the source of truth.
 

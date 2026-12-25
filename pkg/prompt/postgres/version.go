@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
@@ -20,23 +21,33 @@ var _ prompt.VersionStore = (*Store)(nil)
 // versionColumns is the column list read by every prompt_versions SELECT,
 // mirrored by scanVersion so the scan order cannot drift from the query.
 const versionColumns = `id, prompt_id, version, display_name, description, content,
-	arguments, tags, author, status, approved_by, approved_at, created_at`
+	arguments, tags, author, status, approved_by, approved_at, created_at,
+	note, refusal, refused_by, refused_at, text_only`
 
 // versionSelect is the base SELECT for the version columns.
 const versionSelect = "SELECT " + versionColumns + " FROM prompt_versions"
 
 // scanVersion reads one row in versionColumns order into a Version.
 func scanVersion(sc rowScanner) (*prompt.Version, error) {
-	v := &prompt.Version{}
+	v, _, err := scanDraft(sc)
+	return v, err
+}
+
+// scanDraft is scanVersion that also tells whether only the text and the
+// values of a draft wait. A draft of the release before holds a new name,
+// description and tags too.
+func scanDraft(sc rowScanner) (v *prompt.Version, textOnly bool, err error) {
+	v = &prompt.Version{}
 	var argsJSON []byte
-	err := sc.Scan(&v.ID, &v.PromptID, &v.Version, &v.DisplayName, &v.Description,
+	err = sc.Scan(&v.ID, &v.PromptID, &v.Version, &v.DisplayName, &v.Description,
 		&v.Content, &argsJSON, pq.Array(&v.Tags), &v.Author, &v.Status,
-		&v.ApprovedBy, &v.ApprovedAt, &v.CreatedAt)
+		&v.ApprovedBy, &v.ApprovedAt, &v.CreatedAt,
+		&v.Note, &v.Refusal, &v.RefusedBy, &v.RefusedAt, &textOnly)
 	if err != nil {
-		return nil, fmt.Errorf("scanning prompt version row: %w", err)
+		return nil, false, fmt.Errorf("scanning prompt version row: %w", err)
 	}
 	if err := json.Unmarshal(argsJSON, &v.Arguments); err != nil {
-		return nil, fmt.Errorf("unmarshal version arguments: %w", err)
+		return nil, false, fmt.Errorf("unmarshal version arguments: %w", err)
 	}
 	if v.Arguments == nil {
 		v.Arguments = []prompt.Argument{}
@@ -44,7 +55,7 @@ func scanVersion(sc rowScanner) (*prompt.Version, error) {
 	if v.Tags == nil {
 		v.Tags = []string{}
 	}
-	return v, nil
+	return v, textOnly, nil
 }
 
 // versionInsert carries one prompt_versions INSERT: the snapshot source, its
@@ -73,11 +84,11 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO prompt_versions (prompt_id, version, display_name, description,
 		                             content, arguments, tags, author, status,
-		                             approved_by, approved_at, by_agent)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		                             approved_by, approved_at, by_agent, note, text_only)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		ins.PromptID, ins.Version, ins.Snapshot.DisplayName, ins.Snapshot.Description,
 		ins.Snapshot.Content, argsJSON, pq.Array(tags), ins.Author, ins.Status,
-		ins.ApprovedBy, ins.ApprovedAt, producedby.ByAgent(ctx),
+		ins.ApprovedBy, ins.ApprovedAt, producedby.ByAgent(ctx), ins.Snapshot.Note, ins.Status == prompt.VersionStatusDraft,
 	)
 	if err != nil {
 		return fmt.Errorf("insert prompt version: %w", err)
@@ -127,13 +138,12 @@ func nextVersionNumber(ctx context.Context, tx *sql.Tx, promptID string) (int, e
 	return n, nil
 }
 
-// stampApprovalTransition binds a first approval to the snapshot it approved:
-// when this write carried the draft-to-approved transition, the prompt's
-// approval stamp is copied onto its current (already applied) version row.
-// Later approvals of later versions never touch this row again, so the stamp
-// recorded for a version is immutable.
-func stampApprovalTransition(ctx context.Context, tx *sql.Tx, p *prompt.Prompt, oldStatus string) error {
-	if oldStatus == prompt.StatusApproved || p.Status != prompt.StatusApproved {
+// stampApproval names who approved the version in use, when this write
+// approved the prompt: for the first time, or again after its text changed. A
+// version keeps the approver it has, and an undo, which brings back an earlier
+// approval, names nobody.
+func stampApproval(ctx context.Context, tx *sql.Tx, before, p *prompt.Prompt) error {
+	if p.Status != prompt.StatusApproved || (before.Status == prompt.StatusApproved && !approvedLater(before, p)) {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `
@@ -149,6 +159,15 @@ func stampApprovalTransition(ctx context.Context, tx *sql.Tx, p *prompt.Prompt, 
 	return nil
 }
 
+// approvedLater tells whether p was approved after before was. The database
+// keeps microseconds, so a time that was only read back is no later one.
+func approvedLater(before, p *prompt.Prompt) bool {
+	if p.ApprovedAt == nil || before.ApprovedAt == nil {
+		return p.ApprovedAt != nil
+	}
+	return p.ApprovedAt.Truncate(time.Microsecond).After(*before.ApprovedAt)
+}
+
 // requireUngated re-validates the review gate against the row as locked in
 // this transaction. Callers decide gating from an earlier unlocked read; if
 // the prompt was approved between that read and the write (an edit racing an
@@ -159,6 +178,25 @@ func requireUngated(locked, p *prompt.Prompt) error {
 	if prompt.RequiresReview(locked, p) {
 		return fmt.Errorf("prompt %s was approved while this edit was in flight; re-read and retry (content changes to an approved shared prompt require review): %w",
 			p.ID, prompt.ErrVersionConflict)
+	}
+	return nil
+}
+
+// checkBase refuses a change that began from an older state of the prompt than
+// the locked one. Who made the newer one is the author of the version written
+// with it, and unknown for a change that made none.
+func checkBase(ctx context.Context, tx *sql.Tx, locked *prompt.Prompt) error {
+	current, by := locked.BaseVersion(), ""
+	if from, ok := basedon.Version(ctx); ok && from != current {
+		err := tx.QueryRowContext(ctx, `
+			SELECT author FROM prompt_versions
+			 WHERE prompt_id = $1 AND created_at >= $2 ORDER BY version DESC LIMIT 1`, locked.ID, locked.UpdatedAt).Scan(&by)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("reading who changed the prompt: %w", err)
+		}
+	}
+	if err := basedon.Check(ctx, current, by, locked.UpdatedAt); err != nil {
+		return fmt.Errorf("prompt %s: %w", locked.ID, err)
 	}
 	return nil
 }
@@ -176,27 +214,23 @@ func (s *Store) UpdateWithVersion(ctx context.Context, p *prompt.Prompt, author 
 		if err != nil {
 			return err
 		}
+		if err := checkBase(ctx, tx, before); err != nil {
+			return err
+		}
+		if err := checkRequested(ctx, tx, before, p); err != nil {
+			return err
+		}
 		if err := requireUngated(before, p); err != nil {
 			return err
 		}
 		indexedChanged = indexTextChanged(before, p)
-		if prompt.SnapshotChanged(before, p) && p.Source != prompt.SourceSystem {
-			n, err := nextVersionNumber(ctx, tx, p.ID)
-			if err != nil {
-				return err
-			}
-			p.Version = n
-			if err := insertVersionRow(ctx, tx, versionInsert{
-				PromptID: p.ID, Version: n, Snapshot: p,
-				Author: author, Status: prompt.VersionStatusApplied,
-			}); err != nil {
-				return err
-			}
+		if err := recordChange(ctx, tx, before, p, author); err != nil {
+			return err
 		}
 		if err := updateTx(ctx, tx, p); err != nil {
 			return err
 		}
-		return stampApprovalTransition(ctx, tx, p, before.Status)
+		return stampApproval(ctx, tx, before, p)
 	}); err != nil {
 		return err
 	}
@@ -204,6 +238,23 @@ func (s *Store) UpdateWithVersion(ctx context.Context, p *prompt.Prompt, author 
 		s.index.NotifyWrite(ctx, p.ID)
 	}
 	return nil
+}
+
+// recordChange records p as its newest version and advances p.Version to it,
+// when a versioned field changed and p is no system row.
+func recordChange(ctx context.Context, tx *sql.Tx, before, p *prompt.Prompt, author string) error {
+	if !prompt.SnapshotChanged(before, p) || p.Source == prompt.SourceSystem {
+		return nil
+	}
+	n, err := nextVersionNumber(ctx, tx, p.ID)
+	if err != nil {
+		return err
+	}
+	p.Version = n
+	return insertVersionRow(ctx, tx, versionInsert{
+		PromptID: p.ID, Version: n, Snapshot: p,
+		Author: author, Status: prompt.VersionStatusApplied,
+	})
 }
 
 // CreateDraftVersion snapshots proposed's versioned fields as a new draft
@@ -219,6 +270,9 @@ func (s *Store) CreateDraftVersion(ctx context.Context, promptID string, propose
 		if locked.Source == prompt.SourceSystem {
 			return fmt.Errorf("prompt %s is a read-only system prompt and cannot have draft versions: %w",
 				promptID, prompt.ErrVersionConflict)
+		}
+		if err := checkBase(ctx, tx, locked); err != nil {
+			return err
 		}
 		n, err = nextVersionNumber(ctx, tx, promptID)
 		if err != nil {
@@ -274,16 +328,16 @@ func (s *Store) GetVersion(ctx context.Context, promptID string, version int) (*
 
 // getVersionTx reads one version row within the caller's transaction, mapping
 // a missing row to nil, nil.
-func getVersionTx(ctx context.Context, tx *sql.Tx, promptID string, version int) (*prompt.Version, error) {
-	v, err := scanVersion(tx.QueryRowContext(ctx,
+func getVersionTx(ctx context.Context, tx *sql.Tx, promptID string, version int) (v *prompt.Version, textOnly bool, err error) {
+	v, textOnly, err = scanDraft(tx.QueryRowContext(ctx,
 		versionSelect+` WHERE prompt_id = $1 AND version = $2 FOR UPDATE`, promptID, version))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil //nolint:nilnil // internal contract matches GetVersion: nil, nil means not found
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get prompt version: %w", err)
+		return nil, false, fmt.Errorf("get prompt version: %w", err)
 	}
-	return v, nil
+	return v, textOnly, nil
 }
 
 // lockApprovableDraft locks and returns the prompt and the pending draft
@@ -297,7 +351,7 @@ func lockApprovableDraft(ctx context.Context, tx *sql.Tx, promptID string, versi
 	if p.Status != prompt.StatusApproved && p.Status != prompt.StatusDraft {
 		return nil, nil, fmt.Errorf("cannot approve a version of a %s prompt: %w", p.Status, prompt.ErrVersionConflict)
 	}
-	v, err := getVersionTx(ctx, tx, promptID, version)
+	v, textOnly, err := getVersionTx(ctx, tx, promptID, version)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -307,13 +361,16 @@ func lockApprovableDraft(ctx context.Context, tx *sql.Tx, promptID string, versi
 	if v.Status != prompt.VersionStatusDraft {
 		return nil, nil, fmt.Errorf("version %d is %s, not a pending draft: %w", version, v.Status, prompt.ErrVersionConflict)
 	}
+	if textOnly {
+		v.DisplayName, v.Description, v.Tags = p.DisplayName, p.Description, p.Tags
+	}
 	return p, v, nil
 }
 
 // applyDraftSnapshot copies the draft's versioned fields onto the live prompt
 // and stamps the approval.
 func applyDraftSnapshot(p *prompt.Prompt, v *prompt.Version, approver string, now time.Time) {
-	p.DisplayName, p.Description, p.Content = v.DisplayName, v.Description, v.Content
+	p.DisplayName, p.Description, p.Content = v.DisplayName, v.Description, prompt.Braced(v.Content, v.Arguments)
 	p.Arguments = v.Arguments
 	p.Tags = v.Tags
 	p.Version = v.Version
@@ -344,9 +401,11 @@ func (s *Store) ApproveVersion(ctx context.Context, promptID string, version int
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE prompt_versions SET status = $3, approved_by = $4, approved_at = $5
+			UPDATE prompt_versions SET status = $3, approved_by = $4, approved_at = $5,
+			       display_name = $6, description = $7, tags = $8, content = $9
 			 WHERE prompt_id = $1 AND version = $2`,
-			promptID, version, prompt.VersionStatusApplied, approver, now); err != nil {
+			promptID, version, prompt.VersionStatusApplied, approver, now,
+			p.DisplayName, p.Description, pq.Array(p.Tags), p.Content); err != nil {
 			return fmt.Errorf("stamp approved version: %w", err)
 		}
 		// Any other draft was proposed against a snapshot that is no longer
@@ -371,15 +430,15 @@ func (s *Store) ApproveVersion(ctx context.Context, promptID string, version int
 
 // RejectVersion marks a pending draft version rejected, leaving the live
 // prompt row untouched.
-func (s *Store) RejectVersion(ctx context.Context, promptID string, version int) error {
+func (s *Store) RejectVersion(ctx context.Context, promptID string, version int, by, reason string) error {
 	return s.withTx(ctx, "reject version", func(tx *sql.Tx) error {
 		if _, err := lockPromptStatus(ctx, tx, promptID); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `
-			UPDATE prompt_versions SET status = $3
+			UPDATE prompt_versions SET status = $3, refused_by = $5, refusal = $6, refused_at = NOW()
 			 WHERE prompt_id = $1 AND version = $2 AND status = $4`,
-			promptID, version, prompt.VersionStatusRejected, prompt.VersionStatusDraft)
+			promptID, version, prompt.VersionStatusRejected, prompt.VersionStatusDraft, by, reason)
 		if err != nil {
 			return fmt.Errorf("reject version: %w", err)
 		}
@@ -388,4 +447,67 @@ func (s *Store) RejectVersion(ctx context.Context, promptID string, version int)
 		}
 		return nil
 	})
+}
+
+const requestSQL = `
+	UPDATE prompts
+	   SET scope = $2, personas = $3, status = $4, approved_by = $5, approved_at = $6, deprecated_at = $7,
+	       superseded_by = $8, superseded_by_id = $9, review_requested = $10, requested_scope = $11, requested_personas = $12,
+	       request_message = $13, requested_by = $14, refusal = $15, refused_by = $16, refused_at = $17, updated_at = NOW()
+	 WHERE id = $1`
+
+// ChangeRequest is prompt.RequestStore's. The row stays locked from the read to
+// the write, so a text saved meanwhile waits and is not lost.
+func (s *Store) ChangeRequest(ctx context.Context, id string, change func(p *prompt.Prompt) error) error {
+	return s.withTx(ctx, "change the request of a prompt", func(tx *sql.Tx) error {
+		p, err := lockPrompt(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := checkBase(ctx, tx, p); err != nil {
+			return err
+		}
+		before := *p
+		if err := change(p); err != nil {
+			return err
+		}
+		if err := checkRequested(ctx, tx, &before, p); err != nil {
+			return err
+		}
+		if err := saveRequest(ctx, tx, p); err != nil {
+			return err
+		}
+		return stampApproval(ctx, tx, &before, p)
+	})
+}
+
+// saveRequest writes who a prompt is for, what was asked and what was answered.
+func saveRequest(ctx context.Context, tx *sql.Tx, p *prompt.Prompt) error {
+	normalizeSlices(p)
+	_, err := tx.ExecContext(ctx, requestSQL, p.ID, p.Scope, pq.Array(p.Personas), p.Status, p.ApprovedBy, p.ApprovedAt,
+		p.DeprecatedAt, p.SupersededBy, nullableID(p.SupersededByID), p.ReviewRequested, p.RequestedScope, pq.Array(p.RequestedPersonas),
+		p.RequestMessage, p.RequestedBy, p.Refusal, p.RefusedBy, p.RefusedAt)
+	if isUniqueViolation(err) {
+		return prompt.ErrNameTaken
+	}
+	if err != nil {
+		return fmt.Errorf("saving the request of a prompt: %w", err)
+	}
+	return nil
+}
+
+// checkRequested refuses a write that approves a waiting request for somebody
+// who does not name the version they read. For one who does, checkBase has
+// compared it. Every write of who a prompt is for asks it, holding the row.
+func checkRequested(ctx context.Context, tx *sql.Tx, before, after *prompt.Prompt) error {
+	if _, read := basedon.Version(ctx); read || !prompt.ApprovesRequest(before, after) {
+		return nil
+	}
+	refused := prompt.Unread(before)
+	err := tx.QueryRowContext(ctx, `SELECT author, created_at FROM prompt_versions WHERE prompt_id = $1 AND version = $2`,
+		before.ID, before.Version).Scan(&refused.By, &refused.At)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("reading who wrote the prompt: %w", err)
+	}
+	return fmt.Errorf("prompt %s: %w", before.ID, refused)
 }

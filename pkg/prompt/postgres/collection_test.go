@@ -2,14 +2,17 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
 
@@ -141,20 +144,37 @@ func TestListCollections_Empty(t *testing.T) {
 func TestUpdateCollection(t *testing.T) {
 	store, mock, done := newCollectionMock(t)
 	defer done()
+	at := time.Date(2026, 7, 1, 14, 30, 0, 0, time.UTC)
+	found := func() {
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT updated_at FROM prompt_collections").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(at))
+	}
 
+	found()
 	mock.ExpectExec("UPDATE prompt_collections").
 		WithArgs("col-1", "Sales Ops", "renamed").
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 	require.NoError(t, store.UpdateCollection(context.Background(), "col-1", "Sales Ops", "renamed"))
 
 	// A rename onto an existing name is the sentinel; a missing row errors.
+	found()
 	mock.ExpectExec("UPDATE prompt_collections").
 		WillReturnError(&pq.Error{Code: pqUniqueViolation})
+	mock.ExpectRollback()
 	assert.ErrorIs(t, store.UpdateCollection(context.Background(), "col-1", "Taken", ""), prompt.ErrCollectionExists)
 
-	mock.ExpectExec("UPDATE prompt_collections").
-		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_at FROM prompt_collections").WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
 	assert.ErrorContains(t, store.UpdateCollection(context.Background(), "missing", "X", ""), "not found")
+
+	// A change that began from an older version is refused.
+	found()
+	mock.ExpectRollback()
+	old := basedon.With(context.Background(), "2026-06-30T10:00:00Z")
+	var changed *basedon.StaleError
+	assert.ErrorAs(t, store.UpdateCollection(old, "col-1", "Sales Ops", ""), &changed)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

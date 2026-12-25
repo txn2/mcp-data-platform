@@ -85,7 +85,7 @@ func ping(ctx context.Context, addr string) error {
 		return err
 	}
 	if answer != answerPong {
-		return errors.New("what answers there is not clamd")
+		return errNotClamd
 	}
 	return nil
 }

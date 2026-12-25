@@ -96,7 +96,17 @@ func NewStreamWriter(out io.Writer, columns []tabletype.Column) (*StreamWriter, 
 	return &StreamWriter{columns: columns, plans: plans, w: w}, nil
 }
 
-// WriteRow writes one row, its values positional to the columns.
+// ValueError is a value that does not fit the type of its column.
+type ValueError struct {
+	Column string
+	Err    error
+}
+
+func (e *ValueError) Error() string { return fmt.Sprintf("column %q: %s", e.Column, e.Err.Error()) }
+func (e *ValueError) Unwrap() error { return e.Err }
+
+// WriteRow writes one row, its values positional to the columns. A value that
+// does not fit is a *ValueError.
 func (s *StreamWriter) WriteRow(row []any) error {
 	out, err := shredRow(s.plans, s.columns, row)
 	if err != nil {
@@ -219,7 +229,7 @@ func shredRow(plans []*plan, columns []tabletype.Column, row []any) (parquet.Row
 			v = row[i]
 		}
 		if err := s.write(p, v, 0, 1, 0); err != nil {
-			return nil, fmt.Errorf("column %q: %w", columns[i].Name, err)
+			return nil, &ValueError{Column: columns[i].Name, Err: err}
 		}
 	}
 	sort.SliceStable(s.out, func(a, b int) bool { return s.out[a].Column() < s.out[b].Column() })

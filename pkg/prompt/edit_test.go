@@ -3,6 +3,7 @@ package prompt
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -143,7 +144,7 @@ func (*versionedStore) GetVersion(context.Context, string, int) (*Version, error
 func (*versionedStore) ApproveVersion(context.Context, string, int, string) (*Prompt, error) {
 	return nil, nil //nolint:nilnil // unused in these tests
 }
-func (*versionedStore) RejectVersion(context.Context, string, int) error { return nil }
+func (*versionedStore) RejectVersion(context.Context, string, int, string, string) error { return nil }
 
 func TestApplyEdit_NoVersionCapabilityFallsBackToPlainUpdate(t *testing.T) {
 	store := &plainStore{}
@@ -159,43 +160,66 @@ func TestApplyEdit_NoVersionCapabilityFallsBackToPlainUpdate(t *testing.T) {
 func TestApplyEdit_ReviewGatedEditBecomesDraft(t *testing.T) {
 	store := &versionedStore{}
 	before, after := approvedGlobal(), approvedGlobal()
-	after.Content = "new body"
+	after.Content = "new body for {{q}}"
+	after.Arguments = []Argument{{Name: "q"}}
+	after.Note = "Asks for q"
 
 	out, err := ApplyEdit(context.Background(), store, before, after, "jane@example.com")
 	require.NoError(t, err)
-	assert.False(t, out.Applied)
-	assert.Equal(t, 5, out.PendingVersion)
-	assert.Same(t, after, store.draft, "the proposed state is snapshotted as the draft")
+	assert.Equal(t, EditOutcome{PendingVersion: 5}, out)
+	require.NotNil(t, store.draft)
+	assert.Equal(t, "new body for {{q}}", store.draft.Content)
+	assert.Equal(t, "Asks for q", store.draft.Note)
+	assert.Equal(t, before.Content, after.Content, "the caller is left with the text in use")
 	assert.Nil(t, store.versioned, "the live row is not updated")
 	assert.Nil(t, store.updated)
 }
 
-func TestApplyEdit_MixedGatedEditRejected(t *testing.T) {
-	store := &versionedStore{}
-	tests := []struct {
-		name   string
-		mutate func(*Prompt)
-	}{
-		{"scope change", func(p *Prompt) { p.Scope = ScopePersona }},
-		{"status change", func(p *Prompt) { p.Status = StatusDeprecated }},
-		{"category change", func(p *Prompt) { p.Category = "other" }},
-		{"collection change", func(p *Prompt) { p.CollectionID = "col-1" }},
-		{"rename", func(p *Prompt) { p.Name = "renamed" }},
-		{"personas change", func(p *Prompt) { p.Personas = []string{"analyst"} }},
-		{"enabled change", func(p *Prompt) { p.Enabled = false }},
-		{"promotion request", func(p *Prompt) { p.ReviewRequested = true; p.RequestedScope = ScopeGlobal }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+// TestApplyEdit_RestAppliesWhileTheTextWaits: a name, a tag or a collection
+// needs no approval, so it does not wait with the text (#3429).
+func TestApplyEdit_RestAppliesWhileTheTextWaits(t *testing.T) {
+	for name, mutate := range map[string]func(*Prompt){
+		"category":    func(p *Prompt) { p.Category = "other" },
+		"collection":  func(p *Prompt) { p.CollectionID = "col-1" },
+		"rename":      func(p *Prompt) { p.Name = "renamed" },
+		"title":       func(p *Prompt) { p.DisplayName = "Renamed" },
+		"tags":        func(p *Prompt) { p.Tags = []string{"b"} },
+		"description": func(p *Prompt) { p.Description = "" },
+		"enabled":     func(p *Prompt) { p.Enabled = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &versionedStore{}
 			before, after := approvedGlobal(), approvedGlobal()
+			before.Description, after.Description = "Says it", "Says it"
 			after.Content = "new body"
-			tt.mutate(after)
+			mutate(after)
+			want := *after
+			want.Content = before.Content
 
-			_, err := ApplyEdit(context.Background(), store, before, after, "jane@example.com")
-			require.ErrorIs(t, err, ErrReviewRequiredMixedEdit)
-			assert.Nil(t, store.draft, "no draft is created for a rejected mixed edit")
+			out, err := ApplyEdit(context.Background(), store, before, after, "jane@example.com")
+			require.NoError(t, err)
+			assert.Equal(t, EditOutcome{PendingVersion: 5, RestApplied: true}, out)
+			require.NotNil(t, store.versioned)
+			assert.Equal(t, want, *store.versioned, "all but the text is in use")
+			assert.Equal(t, "new body", store.draft.Content)
 		})
 	}
+}
+
+func TestApplyEdit_LimitsAndBraces(t *testing.T) {
+	store := &versionedStore{}
+	before, after := approvedGlobal(), approvedGlobal()
+	before.Scope, after.Scope = ScopePersonal, ScopePersonal
+	after.Arguments = []Argument{{Name: "date"}}
+	after.Content = "For {date}, as {\"a\": 1}"
+	_, err := ApplyEdit(context.Background(), store, before, after, "jane@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, "For {{date}}, as {\"a\": 1}", store.versioned.Content)
+
+	after.Content = strings.Repeat("ä", MaxContent+1)
+	_, err = ApplyEdit(context.Background(), store, before, after, "jane@example.com")
+	require.ErrorIs(t, err, ErrLimit)
+	assert.EqualError(t, err, "The text can have 100000 characters at most")
 }
 
 func TestApplyEdit_UngatedEditAppliesWithVersion(t *testing.T) {

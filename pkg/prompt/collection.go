@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // maxCollectionNameLength and maxCollectionDescriptionLength bound a
@@ -36,6 +37,8 @@ type Collection struct {
 	PromptCount int       `json:"prompt_count" example:"7"`
 	CreatedAt   time.Time `json:"created_at" example:"2026-07-01T14:30:00Z"`
 	UpdatedAt   time.Time `json:"updated_at" example:"2026-07-01T14:30:00Z"`
+	// BaseVersion goes back in If-Match with a change of the collection.
+	BaseVersion string `json:"base_version" example:"2026-07-01T14:30:00.123456Z"`
 }
 
 // ValidateCollectionName checks that a collection name is present and bounded.
@@ -45,7 +48,7 @@ func ValidateCollectionName(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return errors.New("collection name is required")
 	}
-	if len(name) > maxCollectionNameLength {
+	if utf8.RuneCountInString(name) > maxCollectionNameLength {
 		return fmt.Errorf("collection name must be at most %d characters", maxCollectionNameLength)
 	}
 	return nil
@@ -53,7 +56,7 @@ func ValidateCollectionName(name string) error {
 
 // ValidateCollectionDescription bounds a collection description.
 func ValidateCollectionDescription(desc string) error {
-	if len(desc) > maxCollectionDescriptionLength {
+	if utf8.RuneCountInString(desc) > maxCollectionDescriptionLength {
 		return fmt.Errorf("collection description must be at most %d characters", maxCollectionDescriptionLength)
 	}
 	return nil

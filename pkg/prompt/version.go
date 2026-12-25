@@ -3,7 +3,10 @@ package prompt
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 )
 
 // ErrVersionConflict marks a version write rejected because the prompt or
@@ -42,7 +45,7 @@ type Version struct {
 	Version     int        `json:"version" example:"4"`
 	DisplayName string     `json:"display_name" example:"Daily Sales Report"`
 	Description string     `json:"description" example:"Generate a daily sales summary by region"`
-	Content     string     `json:"content" example:"Analyze sales data for {date} grouped by region."`
+	Content     string     `json:"content" example:"Analyze sales data for {{date}} grouped by region."`
 	Arguments   []Argument `json:"arguments"`
 	Tags        []string   `json:"tags" example:"sales,reporting"`
 	Author      string     `json:"author" example:"jane@example.com"`
@@ -50,6 +53,12 @@ type Version struct {
 	ApprovedBy  string     `json:"approved_by,omitempty" example:"admin@example.com"`
 	ApprovedAt  *time.Time `json:"approved_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at" example:"2026-06-12T14:30:00Z"`
+	// Note is what the version changed, as its author put it, and Refusal why
+	// it was refused (#3428).
+	Note      string     `json:"note,omitempty" example:"Asks for the length"`
+	Refusal   string     `json:"refusal,omitempty" example:"Name the table it reads."`
+	RefusedBy string     `json:"refused_by,omitempty" example:"admin@example.com"`
+	RefusedAt *time.Time `json:"refused_at,omitempty"`
 }
 
 // VersionStore is the optional versioning capability of a prompt store. The
@@ -63,10 +72,10 @@ type VersionStore interface {
 	// author and advances p.Version to it.
 	UpdateWithVersion(ctx context.Context, p *Prompt, author string) error
 
-	// CreateDraftVersion snapshots proposed's versioned fields as a new draft
-	// version of the prompt without touching the live row, returning the new
-	// version number. The live row continues to be served unchanged until the
-	// draft is approved.
+	// CreateDraftVersion snapshots proposed as a new draft version of the
+	// prompt without touching the live row, returning the new version number.
+	// Only its text and values wait: approving it leaves the name, description
+	// and tags the prompt has by then.
 	CreateDraftVersion(ctx context.Context, promptID string, proposed *Prompt, author string) (int, error)
 
 	// ListVersions returns every version of the prompt, newest first.
@@ -82,9 +91,79 @@ type VersionStore interface {
 	// drafts. Returns the updated prompt.
 	ApproveVersion(ctx context.Context, promptID string, version int, approver string) (*Prompt, error)
 
-	// RejectVersion marks a pending draft version rejected, leaving the live
-	// prompt row untouched.
-	RejectVersion(ctx context.Context, promptID string, version int) error
+	// RejectVersion marks a pending draft version rejected by whom and why,
+	// leaving the live prompt row untouched.
+	RejectVersion(ctx context.Context, promptID string, version int, by, reason string) error
+}
+
+// RequestStore is the optional capability of a prompt store to change where a
+// prompt is and who asked for that, and nothing else of it.
+type RequestStore interface {
+	// ChangeRequest gives change the prompt as it is now, while nobody else
+	// writes it, and saves its scope, its status and its request. The text and
+	// the rest that change may have set are not saved. A change that approves a
+	// request needs the version the caller has read in ctx (see
+	// ApprovesRequest).
+	ChangeRequest(ctx context.Context, id string, change func(p *Prompt) error) error
+}
+
+// ApprovesRequest reports whether a write answers the request that waits for a
+// prompt by giving it to others. It needs the version somebody has read in its
+// context (basedon), whichever route or tool it comes from: a store refuses it
+// otherwise with Unread.
+func ApprovesRequest(before, after *Prompt) bool {
+	return before.ReviewRequested && before.Scope == ScopePersonal && after.Scope != ScopePersonal
+}
+
+// Unread refuses to approve p for somebody who does not say which version of it
+// they read.
+func Unread(p *Prompt) *basedon.NewerError {
+	out := &basedon.NewerError{
+		Of: "The prompt", Asked: p.RequestedVersion, Current: p.Version, At: p.UpdatedAt,
+		Says: "Read the prompt first and send the version you read with your answer. Nothing was changed.",
+	}
+	if p.RequestedVersion != 0 && p.RequestedVersion != p.Version {
+		out.Says = "The prompt was changed after it was offered. Read the newer text first, then approve it. Nothing was changed."
+	}
+	return out
+}
+
+// NotAsRead is what an assistant is told when err refuses its change because the
+// prompt is not as it was read, or waits for a person who read it; "" for any
+// other error.
+func NotAsRead(err error) string {
+	if _, ok := errors.AsType[*basedon.NewerError](err); ok {
+		return "a request to offer this prompt to others waits for an administrator, who reads the prompt and answers on its page in the portal; nothing was changed"
+	}
+	if stale, ok := errors.AsType[*basedon.StaleError](err); ok {
+		return "nothing was changed: " + stale.Error() + "; get the prompt again and repeat the change"
+	}
+	return ""
+}
+
+// ChangeRequest changes the request of a prompt through store. A store that is
+// no RequestStore saves the whole prompt as it was read.
+func ChangeRequest(ctx context.Context, store Store, id string, change func(p *Prompt) error) error {
+	if s, ok := store.(RequestStore); ok {
+		if err := s.ChangeRequest(ctx, id, change); err != nil {
+			return fmt.Errorf("changing the request of a prompt: %w", err)
+		}
+		return nil
+	}
+	p, err := store.GetByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("reading the prompt: %w", err)
+	}
+	if p == nil {
+		return fmt.Errorf("prompt %s not found", id)
+	}
+	if err := change(p); err != nil {
+		return err
+	}
+	if err := store.Update(ctx, p); err != nil {
+		return fmt.Errorf("saving the prompt: %w", err)
+	}
+	return nil
 }
 
 // Usage is the audit-derived usage rollup for one prompt: how many times it

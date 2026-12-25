@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -367,6 +368,16 @@ const pruneSQL = `DELETE FROM api_operation_callers WHERE last_seen_at < NOW() -
 // callerRetentionDays is how long a run-recorded caller is listed after the
 // last run that made the call.
 const callerRetentionDays = 90
+
+// PruneReplaced removes the descriptions that were kept to take a replacement
+// back, once that is over (#3457).
+func PruneReplaced(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, `DELETE FROM api_catalog_spec_replaced WHERE replaced_at < NOW() - make_interval(secs => $1)`,
+		undo.Window.Seconds()); err != nil {
+		return fmt.Errorf("removing the replaced descriptions: %w", err)
+	}
+	return nil
+}
 
 // PruneCallers forgets callers no run has made within the retention window.
 func PruneCallers(ctx context.Context, db *sql.DB) error {

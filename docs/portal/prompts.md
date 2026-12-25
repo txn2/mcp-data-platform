@@ -1,66 +1,66 @@
 ---
-description: "Prompts in the portal: the library, collections, authoring, versions, and diffs."
+description: "Prompts in the portal: finding, writing, sharing and offering them, their versions, and the page for administrators."
 ---
 
 # Prompts
 
-Prompts are reusable templates that guide AI agent behavior: the organization's SOP manual for agent-run procedures. The library presents two buckets: **My Prompts** (every prompt you own, whatever its scope — shared-scope prompts carry a scope badge — plus prompts shared with you, each attributed to its sharer) and **Library** (the approved team prompts visible to you). Scope and persona mechanics appear only inside the promote and admin flows.
+A prompt is a task you wrote down once: your AI assistant runs it by its name. **My prompts** has the prompts you own and the ones shared with you, with who shared each. **Library** has the approved prompts for everyone and for your personas.
 
 ![Prompts](../images/screenshots/light/user-prompts-light.webp#only-light)![Prompts](../images/screenshots/dark/user-prompts-dark.webp#only-dark)
 
-Both buckets group prompts into **collections**: named groups organized by team, domain, or workflow. Each group heads its table with the collection name, its prompt count, and the collection description beneath. Uncollected prompts list under a default General group. Search results are the exception: they hold their relevance order in one flat list.
+Both lists are in the groups of their **collections**, or in one list. The search looks through all prompts you can open, by what you mean and not only by the words you type. The filters are collection, status, owner, who it is for, how much it is used, project, tag and attributes, and what you chose stays in the address. **Copy the sentence that runs it** is in the menu of each row.
 
 ![Prompt library](../images/screenshots/light/user-prompts-library-light.webp#only-light)![Prompt library](../images/screenshots/dark/user-prompts-library-dark.webp#only-dark)
 
-The **Collections** button opens the manager for creating, renaming, and deleting collections.
+The **Collections** tab makes, changes and deletes collections. Anyone can make one; only the person who made it or an administrator can change or delete it. Deleting a collection keeps its prompts, which are then in no collection.
 
-![Manage collections](../images/screenshots/light/user-prompt-collections-light.webp#only-light)![Manage collections](../images/screenshots/dark/user-prompt-collections-dark.webp#only-dark)
+![Collections](../images/screenshots/light/user-prompt-collections-light.webp#only-light)![Collections](../images/screenshots/dark/user-prompt-collections-dark.webp#only-dark)
 
-Creating a prompt uses an inline markdown editor that auto-extracts `{argument}` placeholders into a typed arguments table. An administrator's **Create Prompt** and **Edit Prompt** dialogs do the same (#3547): each placeholder in the text is an argument with a description and a required mark, and the list follows the text as it is edited. A prompt saved without arguments before is left as it is until somebody opens and saves it.
+## Writing a prompt
 
-![Create prompt](../images/screenshots/light/user-prompt-create-light.webp#only-light)![Create prompt](../images/screenshots/dark/user-prompt-create-dark.webp#only-dark)
+**New prompt** opens a page with the name, a description, the text, and beside it the collection, tags, category and files. Something that is different each time, such as a district, is a value: write `{{district}}` in the text, or press **Insert a value…**. The page lists the values it finds in the text as you write, each with what to give and whether it is needed, and **Preview** shows the text with its values marked. A word in single braces, such as `{district}`, stays as it is; the page offers to make it a value. What you typed stays in your browser until it is saved.
 
-Opening a prompt shows its rendered content, arguments, actions (copy, save-as-asset, share, request promotion, edit, delete), point-of-use invocation help, and the version history described below.
+![New prompt](../images/screenshots/light/user-prompt-create-light.webp#only-light)![New prompt](../images/screenshots/dark/user-prompt-create-dark.webp#only-dark)
 
-![Prompt viewer](../images/screenshots/light/user-prompt-view-light.webp#only-light)![Prompt viewer](../images/screenshots/dark/user-prompt-view-dark.webp#only-dark)
+## The page of a prompt
 
-Features:
+![A prompt](../images/screenshots/light/user-prompt-view-light.webp#only-light)![A prompt](../images/screenshots/dark/user-prompt-view-dark.webp#only-dark)
 
-- **Search**: Type a phrase to rank prompts by relevance to what you mean, not just literal substrings. Results span your prompts and the Library, ranked best-first: your own prompts match at any status, shared prompts once approved; prompts shared with you are matched by name and description.
-- **Collections**: Group prompts by team, domain, or workflow. Any user can create collections (the **Collections** button opens the manager); renaming and deleting are limited to the collection's creator or an admin. A prompt belongs to at most one collection: owners assign their own prompts, admins assign shared prompts, from the picker on the prompt page. Deleting a collection releases its prompts to the General group.
-- **Facets**: Narrow the list by collection, tag, status (My Prompts), owner (Library), and usage (recently used / never or long unused).
-- **Usage columns and sorting**: Every row shows its run count and last-run age, aggregated from prompt-serve audit events. Sort by name, runs, or last run; usage sorts default to most-active-first. Dead prompts are flagged with a badge naming the exact condition — **never run**, or **unused 60d+** — and a prompt created within the last week carries no flag while it is still too new to judge.
-- **Status badges**: Lifecycle state on your own prompts: draft (gray), approved (emerald), deprecated (amber), superseded (rose)
-- **Tags**: Free-form, comma-separated labels for organizing prompts, set on create and edit
-- **New Prompt** — Create prompts with name, display name, description, content (supports `{arg}` placeholders), category, and tags
-- **Request Promotion** — On your own personal prompt, ask an admin to promote it to a persona (you choose which) or to global scope. The prompt stays personal and shows a "Promotion requested" badge until an admin approves or rejects it in the admin review queue.
-- **Share** — Share your prompt directly with another user by email. The recipient gets a real, runnable prompt (with its arguments intact), not a markdown snapshot. "Save as Asset" remains a separate action for exporting the content as a markdown asset.
+**Run it in a chat** has a field for each value and a sentence to copy into the chat with your assistant. Below it are the text, the files each assistant gets with it, the versions, and beside it who owns it, who it is for and how often it runs.
 
-## Version history and diffs
+| Status | What it means |
+|---|---|
+| **Draft** | Only you use it, and the people you shared it with. |
+| **Approved** | The people it is for can use it. |
+| **Outdated** | It should not be used any more. The page names the prompt that replaces it, where there is one. |
 
-The prompt page renders the full version history with per-version approval provenance: each version's author, timestamp, status (applied, draft, superseded, rejected), and, bound to that specific version, who approved it and when. A pending draft on an approved shared prompt is flagged with a banner: readers keep being served the approved version until an admin approves the draft. Any version can be diffed against the current content as a line diff.
+A prompt can also be turned off, and wait for a review.
 
-![Library prompt with versions](../images/screenshots/light/user-prompt-view-library-light.webp#only-light)![Library prompt with versions](../images/screenshots/dark/user-prompt-view-library-dark.webp#only-dark)
+## Versions
 
-![Version diff](../images/screenshots/light/user-prompt-version-diff-light.webp#only-light)![Version diff](../images/screenshots/dark/user-prompt-version-diff-dark.webp#only-dark)
+Each saved text is a version, with who wrote it, when, and who approved it. **Compare** shows what changed between a version and the one in use, and an older text can be used again. A new text for a prompt that others use waits for approval: they keep the approved one until then.
 
-Version history is visible to anyone who can view the prompt: your own prompts, and enabled Library prompts. Library readers see the served history: applied snapshots in full, and a pending draft as an author/date stub whose content stays private until an admin approves it; rejected and superseded drafts (never served) appear only to admins. A prompt shared with you person-to-person shows only its served content.
+![A prompt of the library with its versions](../images/screenshots/light/user-prompt-view-library-light.webp#only-light)![A prompt of the library with its versions](../images/screenshots/dark/user-prompt-view-library-dark.webp#only-dark)
+
+![Two versions compared](../images/screenshots/light/user-prompt-version-diff-light.webp#only-light)![Two versions compared](../images/screenshots/dark/user-prompt-version-diff-dark.webp#only-dark)
+
+Everyone who can open a prompt sees its versions. A text that waits for approval shows only who wrote it and when, and a refused one shows only to administrators. A prompt that somebody shared with you shows only its text in use.
 
 ## Attributes
 
 A prompt holds [attributes](../server/attributes.md), set in the **Attributes** card on its page or with `manage_prompt update` (#3157): by the owner on a personal prompt, and by administrators on any. They are no part of a version, so setting them starts no review.
 
-## Run from chat
-
-The prompt page includes a copyable natural-language invocation ("Run the `<name>` prompt with ..."), built from the prompt's stable name and required arguments. Paste it into any connected chat client; the agent resolves the name against the prompt library with `manage_prompt use`.
-
 ## Sharing a prompt
 
-Open your prompt and choose **Share**, then enter a recipient's email. The recipient sees it in the Prompts page's **My Prompts** bucket, attributed to you, and their agent can run it over MCP as `shared-<name>` (auto-deduplicated if names collide). Sharing is owner-initiated and does not require admin approval; revoke a share any time from the Share dialog. Markdown export ("Save as Asset") is a distinct action for documentation or external sharing.
+**Share…** on the page of your prompt gives it to a person by name or email address. They find it under **My prompts**, with your name, and their assistant can run it. It needs no approval, and you can take it back in the same place. **Save a copy as an asset** in the menu saves the text as a separate asset.
 
-## Requesting promotion
+## Offering it to others
 
-A personal prompt is yours alone. To make it available to your team or the whole organization, open it and choose **Request Promotion**, then pick a target: one or more personas, or global. An admin reviews the request and, on approval, the prompt moves to the requested scope and becomes a real shared prompt. Scope promotion is admin-only; requesting it is the self-service path.
+**Offer it to others…** asks an administrator to offer your prompt to people with a certain persona, or to everyone. You can add a message, and take the request back. Until it is answered, the prompt stays yours alone. The answer comes to your Inbox, with the reason when it is refused.
+
+## For administrators
+
+**Admin > Prompts** has the prompts of all people. **Requests** has what waits for an answer, oldest first: open one to read its text, what is new in it and the message, then approve it or refuse it with a reason. When somebody saved another text while you were reading, nothing is decided: the page shows what is new, and you decide again. The same holds when you approve a draft, give one to others or use an outdated prompt again: its text is shown first. **Owner has left** has the prompts whose owner no longer has an account; **Change the owner…** gives them a new one. An administrator can also write a prompt for everyone or for a persona, turn one off, and replace an outdated one with another. Several prompts can be changed at once; drafts and prompts that only their owner has are given to others one at a time, after you read them.
 
 ## Personal naming and scope prefixes
 

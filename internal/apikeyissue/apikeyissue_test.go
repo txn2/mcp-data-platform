@@ -320,36 +320,39 @@ func TestIssueSucceedsWhenTheCopyCannotBeRefreshed(t *testing.T) {
 	}
 }
 
-// TestIssueRefusesToSquatTheSelfIssuedNamespace holds that a key bound to
-// nobody cannot wear the name the platform composes for a key somebody issued
-// for themselves. Such a key would sit in that namespace without the ownership
-// that makes it theirs: its apparent owner would not see it in their own list,
-// could not revoke it, and would be told the name they chose is already taken.
-func TestIssueRefusesToSquatTheSelfIssuedNamespace(t *testing.T) {
-	issuer, manager, store := newIssuer()
-
-	_, err := issuer.Issue(context.Background(), Request{
-		Name:  SelfIssuedPrefix + "alice@example.com:laptop",
-		Roles: []string{"service"},
-	})
-	if !errors.Is(err, ErrReservedName) {
-		t.Fatalf("err = %v, want ErrReservedName", err)
-	}
-	if len(manager.generated) != 0 || len(store.created) != 0 {
-		t.Error("a key was minted or stored in the reserved namespace")
+// TestIssueKeepsTheNamesOfPeoplesOwnKeys holds that no route but a person's
+// own makes a key under such a name, for a program or for a person, however it
+// is written.
+func TestIssueKeepsTheNamesOfPeoplesOwnKeys(t *testing.T) {
+	for _, req := range []Request{
+		{Name: "user:alice@example.com:laptop", Roles: []string{"service"}},
+		{Name: "user:alice@example.com:laptop", UserEmail: "alice@example.com"},
+		{Name: " USER:laptop", Roles: []string{"service"}},
+		{Name: "user:bob@example.com:laptop", UserEmail: "alice@example.com", Self: true},
+		{Name: "laptop", UserEmail: "alice@example.com", Self: true},
+		{Name: "user::laptop", Self: true},
+	} {
+		issuer, manager, store := newIssuer()
+		_, err := issuer.Issue(context.Background(), req)
+		if !errors.Is(err, ErrReservedName) {
+			t.Fatalf("%+v: err = %v, want ErrReservedName", req, err)
+		}
+		if len(manager.generated) != 0 || len(store.created) != 0 {
+			t.Errorf("%+v: a key was minted or stored", req)
+		}
 	}
 }
 
-// TestIssueAllowsTheNamespaceForABoundKey holds the other side: the namespace
-// is reserved for keys that belong to somebody, so one that does may use it.
-// This is the path the portal route itself takes.
-func TestIssueAllowsTheNamespaceForABoundKey(t *testing.T) {
+// TestIssueNamesAPersonsOwnKey holds the other side, the path the portal
+// route of a person's own keys takes.
+func TestIssueNamesAPersonsOwnKey(t *testing.T) {
 	person := auth.BoundPrincipal{Subject: "sub-1", Email: "alice@example.com"}
 	issuer, _, store := newIssuer(person)
 
 	if _, err := issuer.Issue(context.Background(), Request{
 		Name:      SelfIssuedPrefix + "alice@example.com:laptop",
 		UserEmail: "alice@example.com",
+		Self:      true,
 	}); err != nil {
 		t.Fatalf("Issue: %v", err)
 	}

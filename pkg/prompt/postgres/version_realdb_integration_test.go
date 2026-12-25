@@ -116,10 +116,13 @@ func TestVersioning_RealDB_Lifecycle(t *testing.T) {
 	proposed.Content = "v5 rejected body"
 	n5, err := store.CreateDraftVersion(ctx, p.ID, &proposed, "sam@example.com")
 	require.NoError(t, err)
-	require.NoError(t, store.RejectVersion(ctx, p.ID, n5))
+	require.NoError(t, store.RejectVersion(ctx, p.ID, n5, "admin@example.com", "Name the table it reads."))
 	v5, err := store.GetVersion(ctx, p.ID, n5)
 	require.NoError(t, err)
 	assert.Equal(t, prompt.VersionStatusRejected, v5.Status)
+	assert.Equal(t, "Name the table it reads.", v5.Refusal)
+	assert.Equal(t, "admin@example.com", v5.RefusedBy)
+	assert.NotNil(t, v5.RefusedAt)
 	live, err = store.Get(ctx, "sales-report")
 	require.NoError(t, err)
 	assert.Equal(t, "v3 proposed body", live.Content)
@@ -142,6 +145,7 @@ func TestVersioning_RealDB_Lifecycle(t *testing.T) {
 	live, err = store.Get(ctx, "sales-report")
 	require.NoError(t, err)
 	assert.Equal(t, "v6 draft body", live.Content)
+	assert.Equal(t, "metadata edit after the draft", live.Description, "only the text waited")
 	assert.Equal(t, n6, live.Version, "the live row reports exactly the snapshot it serves")
 
 	// Deleting the prompt cascades its history.
@@ -149,4 +153,57 @@ func TestVersioning_RealDB_Lifecycle(t *testing.T) {
 	versions, err = store.ListVersions(ctx, p.ID)
 	require.NoError(t, err)
 	assert.Empty(t, versions, "prompt_versions rows cascade with the prompt")
+}
+
+// TestEachVersionNamesItsApprover_RealDB: a text written after an approval has
+// no approver until somebody approves it, whichever write does that, and a
+// version keeps the approver it has.
+func TestEachVersionNamesItsApprover_RealDB(t *testing.T) {
+	const alex, blair, sam = "alex@example.com", "blair@example.com", "sam@example.com"
+	db := testdb.New(t)
+	store := New(db)
+	ctx := context.Background()
+	approve := func(p *prompt.Prompt) {
+		p.Scope = prompt.ScopeGlobal
+		p.ApproveOnAdminCreate(blair, time.Now())
+	}
+	for name, give := range map[string]func(*prompt.Prompt) error{
+		"update": func(p *prompt.Prompt) error { approve(p); return store.Update(ctx, p) },
+		"edit":   func(p *prompt.Prompt) error { approve(p); return store.UpdateWithVersion(ctx, p, blair) },
+		"request": func(p *prompt.Prompt) error {
+			return store.ChangeRequest(ctx, p.ID, func(q *prompt.Prompt) error { approve(q); return nil })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &prompt.Prompt{Name: "stock-" + name, Content: "First", Scope: prompt.ScopePersonal, Source: prompt.SourceOperator, Enabled: true, OwnerEmail: sam}
+			require.NoError(t, store.Create(ctx, p))
+			approvers := func() []string {
+				t.Helper()
+				versions, err := store.ListVersions(ctx, p.ID)
+				require.NoError(t, err)
+				out := []string{}
+				for _, v := range versions {
+					out = append(out, v.ApprovedBy)
+				}
+				return out
+			}
+			require.NoError(t, p.ApplyStatusTransition(prompt.StatusApproved, "", alex, true, time.Now()))
+			require.NoError(t, store.Update(ctx, p))
+			first := *p
+			p.Content = "Second"
+			require.NoError(t, store.UpdateWithVersion(ctx, p, sam))
+			assert.Equal(t, []string{"", alex}, approvers(), "nobody approved the new text")
+
+			require.NoError(t, give(p))
+			assert.Equal(t, []string{blair, alex}, approvers())
+
+			// Taken back and written again: the earlier approval is not one of the new text.
+			back, err := store.GetByID(ctx, p.ID)
+			require.NoError(t, err)
+			back.Scope, back.ApprovedBy, back.ApprovedAt = prompt.ScopePersonal, first.ApprovedBy, first.ApprovedAt
+			back.Content = "Third"
+			require.NoError(t, store.UpdateWithVersion(ctx, back, sam))
+			assert.Equal(t, []string{"", blair, alex}, approvers())
+		})
+	}
 }

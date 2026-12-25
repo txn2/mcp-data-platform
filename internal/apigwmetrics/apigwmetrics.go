@@ -15,6 +15,7 @@ package apigwmetrics
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -28,16 +29,21 @@ type transport struct {
 	base       http.RoundTripper
 	connection string
 	metrics    *observability.Metrics
+	operation  Operation
 }
+
+// Operation names the operation of the connection's API catalog a request was
+// for, "" when the catalog has none. The path is the one that was sent.
+type Operation func(method, path string) string
 
 // New wraps base with metrics recording. When metrics is nil (subsystem
 // disabled), it returns base unchanged so the toolkit pays zero overhead beyond
 // a one-time construction-site nil check.
-func New(base http.RoundTripper, connection string, metrics *observability.Metrics) http.RoundTripper {
+func New(base http.RoundTripper, connection string, metrics *observability.Metrics, operation Operation) http.RoundTripper {
 	if !metrics.Enabled() {
 		return base
 	}
-	return &transport{base: base, connection: connection, metrics: metrics}
+	return &transport{base: base, connection: connection, metrics: metrics, operation: operation}
 }
 
 // Instrument wraps client.Transport with the metrics-recording transport when
@@ -48,7 +54,7 @@ func New(base http.RoundTripper, connection string, metrics *observability.Metri
 // is left alone. That prevents double-wrapping -- and therefore
 // double-recording -- when the toolkit's SetMetrics runs against connections
 // that were already instrumented at construction time.
-func Instrument(client *http.Client, connection string, metrics *observability.Metrics) {
+func Instrument(client *http.Client, connection string, metrics *observability.Metrics, operation Operation) {
 	if client == nil {
 		return
 	}
@@ -57,7 +63,7 @@ func Instrument(client *http.Client, connection string, metrics *observability.M
 			return
 		}
 	}
-	client.Transport = New(client.Transport, connection, metrics)
+	client.Transport = New(client.Transport, connection, metrics, operation)
 }
 
 // Wraps reports whether client's transport is this package's recorder for the
@@ -100,7 +106,11 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp != nil {
 		status = resp.StatusCode
 	}
-	Record(req.Context(), t.metrics, t.connection, Observation{
+	named := Request{Method: req.Method}
+	if t.operation != nil {
+		named.Operation = t.operation(req.Method, req.URL.Path)
+	}
+	Record(WithRequest(req.Context(), named), t.metrics, t.connection, Observation{
 		Status:   status,
 		Failed:   observability.HTTPStatusCategory(status, err) != observability.StatusOK,
 		Duration: duration,
@@ -130,6 +140,42 @@ type Observation struct {
 	Duration time.Duration
 }
 
+// Request is what a call was for: the method, and the operation of the API
+// catalog. An operation is a name the catalog has and never one a caller made
+// up, so that it can be a label.
+type Request struct{ Method, Operation string }
+
+type requestKey struct{}
+
+// WithRequest says what the calls made with ctx are for.
+func WithRequest(ctx context.Context, r Request) context.Context {
+	return context.WithValue(ctx, requestKey{}, r)
+}
+
+// people is the identity of everyone who signed in: a person is not a label.
+const people = "oidc"
+
+const (
+	authKey    = "apikey"
+	authScript = "script"
+	keyPrefix  = "apikey:"
+)
+
+// identity is who caused a call: an API key by its name, a script, or people.
+func identity(ctx context.Context) string {
+	c, ok := mcpcontext.GetCaller(ctx)
+	switch {
+	case !ok:
+		return observability.MetricLabelUnknown
+	case c.AuthType == authKey:
+		return strings.TrimPrefix(c.UserID, keyPrefix)
+	case c.AuthType == authScript:
+		return authScript
+	default:
+		return people
+	}
+}
+
 // Record writes one outbound observation. The persona label comes off ctx,
 // which descends from the tool call being served; a call made outside one
 // records as unknown (#1615). A nil recorder records nothing.
@@ -141,10 +187,14 @@ func Record(ctx context.Context, metrics *observability.Metrics, connection stri
 	if o.Failed {
 		category = observability.StatusUpstreamErr
 	}
+	req, _ := ctx.Value(requestKey{}).(Request)
 	metrics.RecordAPIGatewayOutbound(ctx, observability.APIGatewayAttrs{
 		Connection:      connection,
 		HTTPStatusClass: observability.HTTPStatusClass(o.Status),
 		StatusCategory:  category,
 		Persona:         mcpcontext.GetPersona(ctx),
+		OperationID:     req.Operation,
+		Method:          req.Method,
+		Identity:        identity(ctx),
 	}, o.Duration)
 }

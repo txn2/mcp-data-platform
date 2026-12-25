@@ -17,7 +17,9 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	apigatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
+	graphqlkit "github.com/txn2/mcp-data-platform/pkg/toolkits/graphql"
 )
 
 // ToolkitLister is the live toolkit registry, narrowed to the enumeration this
@@ -59,9 +61,12 @@ type operationResponse struct {
 	Spec        string   `json:"spec,omitempty"`
 }
 
-// connectionResponse is one api-kind connection with its whole operation index.
+// connectionResponse is one connection with its whole operation index.
 type connectionResponse struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Kind is api, or graphql, whose operations have the methods QUERY and
+	// MUTATION.
+	Kind        string `json:"kind" example:"api"`
 	Description string `json:"description,omitempty"`
 	BaseURL     string `json:"base_url,omitempty"`
 	AuthMode    string `json:"auth_mode,omitempty"`
@@ -81,7 +86,7 @@ type connectionListResponse struct {
 // listConnections handles GET /api/v1/admin/api-route-connections.
 //
 // @Summary      List the API operations persona rules can name
-// @Description  Returns every api-kind connection this deployment serves with the operations its catalog declares, narrowed by no persona. Backs the persona editor's API-endpoint scope, where an operator selects operations to allow or deny.
+// @Description  Returns every API and GraphQL connection this deployment serves with the operations its catalog or schema declares, narrowed by no persona. Backs the persona editor's API-endpoint scope, where an operator selects operations to allow or deny.
 // @Tags         Personas
 // @Produce      json
 // @Success      200  {object}  connectionListResponse
@@ -91,22 +96,39 @@ type connectionListResponse struct {
 func (h *handler) listConnections(w http.ResponseWriter, _ *http.Request) {
 	out := connectionListResponse{Connections: []connectionResponse{}}
 	for _, tk := range h.cfg.Toolkits.All() {
-		api, ok := tk.(*apigatewaykit.Toolkit)
-		if !ok {
-			continue
-		}
-		for _, c := range api.CatalogConnections() {
-			out.Connections = append(out.Connections, toConnectionResponse(c))
+		switch kit := tk.(type) {
+		case *apigatewaykit.Toolkit:
+			for _, c := range kit.CatalogConnections() {
+				out.Connections = append(out.Connections, toConnectionResponse(c))
+			}
+		case *graphqlkit.Toolkit:
+			for _, c := range kit.ListConnections() {
+				out.Connections = append(out.Connections, graphqlConnection(kit, c))
+			}
 		}
 	}
 	out.Total = len(out.Connections)
 	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
+// graphqlConnection lists the queries and changes of a GraphQL schema, by the
+// methods and paths a rule names them.
+func graphqlConnection(kit *graphqlkit.Toolkit, c toolkit.ConnectionDetail) connectionResponse {
+	ops, _, _ := kit.Operations(c.Name)
+	out := connectionResponse{Name: c.Name, Kind: kit.Kind(), Description: c.Description, Operations: make([]operationResponse, 0, len(ops))}
+	for _, op := range ops {
+		out.Operations = append(out.Operations, operationResponse{
+			OperationID: op.ID, Method: string(op.Kind), Path: op.PolicyPath(), Summary: op.Description,
+		})
+	}
+	return out
+}
+
 // toConnectionResponse projects the toolkit's view onto the wire shape.
 func toConnectionResponse(c apigatewaykit.CatalogConnection) connectionResponse {
 	out := connectionResponse{
 		Name:        c.Name,
+		Kind:        "api",
 		Description: c.Description,
 		BaseURL:     c.BaseURL,
 		AuthMode:    c.AuthMode,

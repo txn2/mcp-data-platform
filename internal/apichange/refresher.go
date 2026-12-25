@@ -52,6 +52,9 @@ type ChangeStore interface {
 	GetChange(ctx context.Context, k SpecKey, id string) (Change, error)
 	PendingFor(ctx context.Context, catalogID string) (map[string]string, error)
 	Decide(ctx context.Context, k SpecKey, id, status, by string) error
+	Use(ctx context.Context, k SpecKey, id, by string, put func() error) error
+	Alone(ctx context.Context, k SpecKey, fn func() error) error
+	TurnedDown(ctx context.Context, k SpecKey, content string) (bool, error)
 }
 
 // Refresher checks a spec's upstream and acts on what changed. The manual
@@ -98,6 +101,9 @@ func (r *Refresher) Check(ctx context.Context, k SpecKey, trigger, _ string) (Re
 	switch {
 	case spec.SourceKind == apicatalog.SourceURL:
 		res, err := r.checkSource(ctx, k, spec, watch, trigger)
+		if errors.Is(err, errReplaced) {
+			err = nil // the next look compares with the text a person put in use
+		}
 		return res, r.stamp(ctx, k, err, CheckRecord{})
 	case watch.UpstreamURL != "":
 		return r.checkUpstream(ctx, k, spec, watch, trigger)
@@ -202,17 +208,39 @@ func (r *Refresher) checkSource(ctx context.Context, k SpecKey, spec *apicatalog
 	case !next.ServesOpenAPI() || next.Effective() == spec.Effective():
 		// A GraphQL schema has no operations a report reads; an unchanged
 		// document still refreshes its ETag and fetch time.
-		return r.applyEntry(ctx, k, next)
+		return r.applyFetched(ctx, k, spec, next)
 	}
+	if no, err := r.turnedDown(ctx, k, watch, next.Content); err != nil || no {
+		return Result{Spec: spec}, err // it is asked about once
+	}
+	return r.compared(ctx, k, spec, next, found{hold: watch.HoldChanges, trigger: trigger})
+}
+
+func (r *Refresher) turnedDown(ctx context.Context, k SpecKey, watch Watch, content string) (bool, error) {
+	if !watch.HoldChanges || r.Store == nil {
+		return false, nil
+	}
+	return r.Store.TurnedDown(ctx, k, content)
+}
+
+// found is how another text was come by: what asked for the check, and whether
+// a change waits for an administrator.
+type found struct {
+	hold    bool
+	trigger string
+}
+
+// compared settles another text by what it changes in the operations.
+func (r *Refresher) compared(ctx context.Context, k SpecKey, spec *apicatalog.SpecEntry, next apicatalog.SpecEntry, by found) (Result, error) {
 	report, err := Compare(spec.Effective(), next.Effective())
 	if err != nil {
 		return Result{Spec: spec}, err
 	}
 	if report.Empty() {
-		return r.applyEntry(ctx, k, next)
+		return r.applyFetched(ctx, k, spec, next)
 	}
 	r.attachCallers(ctx, k, spec, next, &report)
-	return r.settle(ctx, spec, next, watch.HoldChanges, newChange(k, report, trigger))
+	return r.settle(ctx, spec, next, by.hold, newChange(k, report, by.trigger))
 }
 
 // fetchSource reads a URL-sourced spec's upstream, conditionally on its ETag,
@@ -249,7 +277,7 @@ func (r *Refresher) settle(ctx context.Context, spec *apicatalog.SpecEntry, next
 		change.Status, change.PendingContent, change.PendingETag = StatusPending, next.Content, next.ETag
 		return r.record(ctx, Result{Spec: spec}, change)
 	}
-	applied, err := r.applyEntry(ctx, k, next)
+	applied, err := r.applyFetched(ctx, k, spec, next)
 	if err != nil {
 		return applied, err
 	}
@@ -277,12 +305,37 @@ func (r *Refresher) held(ctx context.Context, k SpecKey) (*Change, error) {
 	return &c, nil
 }
 
-// applyEntry saves next as the copy in use.
-func (r *Refresher) applyEntry(ctx context.Context, k SpecKey, next apicatalog.SpecEntry) (Result, error) {
-	if err := r.Write(ctx, k.CatalogID, next); err != nil {
-		return Result{}, fmt.Errorf("saving the refreshed spec: %w", err)
+// errReplaced is a spec a person replaced while its upstream was read.
+var errReplaced = errors.New("apichange: the spec was replaced while its upstream was read")
+
+// applyFetched saves next, fetched for was, as the copy in use. The fetch can
+// take seconds: settings saved meanwhile are kept, and so is another text.
+func (r *Refresher) applyFetched(ctx context.Context, k SpecKey, was *apicatalog.SpecEntry, next apicatalog.SpecEntry) (Result, error) {
+	put := func() error {
+		now, err := r.Catalogs.GetSpec(ctx, k.CatalogID, k.SpecName)
+		if err != nil {
+			return err
+		}
+		if now.Content != was.Content || now.SourceKind != was.SourceKind || now.SourceURL != was.SourceURL {
+			next = *now
+			return errReplaced
+		}
+		next.BasePath, next.Title, next.Description = now.BasePath, now.Title, now.Description
+		return r.put(ctx, k, next)
 	}
-	return Result{Spec: &next}, nil
+	if r.Store == nil {
+		return Result{Spec: &next}, put()
+	}
+	err := r.Store.Alone(ctx, k, put)
+	return Result{Spec: &next}, err
+}
+
+// put saves next as the copy in use.
+func (r *Refresher) put(ctx context.Context, k SpecKey, next apicatalog.SpecEntry) error {
+	if err := r.Write(ctx, k.CatalogID, next); err != nil {
+		return fmt.Errorf("saving the refreshed spec: %w", err)
+	}
+	return nil
 }
 
 // record stores a change and sends it; with no store the report is only
@@ -339,7 +392,8 @@ func (r *Refresher) checkUpstream(ctx context.Context, k SpecKey, spec *apicatal
 	})
 }
 
-// Apply settles a held change by putting its document in use.
+// Apply settles a held change by putting its document in use. The text is
+// saved only by the one who decides: whoever is second writes nothing.
 func (r *Refresher) Apply(ctx context.Context, k SpecKey, id, by string) (Result, error) {
 	if r.Store == nil {
 		return Result{}, ErrNoChange
@@ -351,25 +405,24 @@ func (r *Refresher) Apply(ctx context.Context, k SpecKey, id, by string) (Result
 	if c.Status != StatusPending {
 		return Result{}, ErrNotPending
 	}
-	spec, err := r.Catalogs.GetSpec(ctx, k.CatalogID, k.SpecName)
+	var next apicatalog.SpecEntry
+	err = r.Store.Use(ctx, k, id, by, func() error {
+		spec, err := r.Catalogs.GetSpec(ctx, k.CatalogID, k.SpecName)
+		if err != nil {
+			return err
+		}
+		next = *spec
+		next.Content, next.OpenAPIContent, next.ETag, next.LastFetchedAt = c.PendingContent, "", c.PendingETag, time.Now().UTC()
+		if err := r.Prepare(&next); err != nil {
+			return fmt.Errorf("the held spec is not valid: %w", err)
+		}
+		return r.put(ctx, k, next)
+	})
 	if err != nil {
 		return Result{}, err
 	}
-	next := *spec
-	next.Content, next.OpenAPIContent, next.ETag, next.LastFetchedAt = c.PendingContent, "", c.PendingETag, time.Now().UTC()
-	if err := r.Prepare(&next); err != nil {
-		return Result{}, fmt.Errorf("the held spec is not valid: %w", err)
-	}
-	res, err := r.applyEntry(ctx, k, next)
-	if err != nil {
-		return res, err
-	}
-	if err := r.Store.Decide(ctx, k, id, StatusApplied, by); err != nil {
-		return res, err
-	}
 	c.Status, c.DecidedBy = StatusApplied, by
-	res.Change = &c
-	return res, nil
+	return Result{Spec: &next, Change: &c}, nil
 }
 
 // Discard settles a held change by dropping its document.

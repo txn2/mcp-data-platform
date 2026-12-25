@@ -2,7 +2,9 @@ package apichange
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -228,8 +230,34 @@ const supersedeSQL = `UPDATE api_catalog_spec_changes
 	WHERE catalog_id = $1 AND spec_name = $2 AND status = 'pending'`
 
 const insertChangeSQL = `INSERT INTO api_catalog_spec_changes
-	(id, catalog_id, spec_name, status, trigger_kind, report, pending_content, pending_etag)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+	(id, catalog_id, spec_name, status, trigger_kind, report, pending_content, pending_etag, content_hash)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+
+// hashOf is what a text that was turned down is known by: the text itself is
+// not kept after the decision.
+func hashOf(content string) string {
+	if content == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
+}
+
+// TurnedDown reports whether content is what an administrator turned down
+// last, with nothing newer decided or in use since (#3458).
+func (s Store) TurnedDown(ctx context.Context, k SpecKey, content string) (bool, error) {
+	var status, hash string
+	err := s.DB.QueryRowContext(ctx, `SELECT status, content_hash FROM api_catalog_spec_changes
+		WHERE catalog_id = $1 AND spec_name = $2 AND status <> 'reported' ORDER BY created_at DESC, id DESC LIMIT 1`,
+		k.CatalogID, k.SpecName).Scan(&status, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the last decision about %s/%s: %w", k.CatalogID, k.SpecName, err)
+	}
+	return status == StatusDiscarded && hash != "" && hash == hashOf(content), nil
+}
 
 // AddChange records a change. A pending one first retires the change the spec
 // already holds, in the same transaction, so a spec holds one at a time.
@@ -249,7 +277,7 @@ func (s Store) AddChange(ctx context.Context, c Change) error {
 		}
 	}
 	if _, err := tx.ExecContext(ctx, insertChangeSQL, c.ID, c.CatalogID, c.SpecName, c.Status, c.Trigger,
-		report, c.PendingContent, c.PendingETag); err != nil {
+		report, c.PendingContent, c.PendingETag, hashOf(c.PendingContent)); err != nil {
 		return fmt.Errorf("recording a change of %s/%s: %w", c.CatalogID, c.SpecName, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -302,9 +330,62 @@ const decideSQL = `UPDATE api_catalog_spec_changes
 
 // Decide moves a pending change to status (applied or discarded).
 func (s Store) Decide(ctx context.Context, k SpecKey, id, status, by string) error {
-	res, err := s.DB.ExecContext(ctx, decideSQL, id, k.CatalogID, k.SpecName, status, by)
+	return decision{id: id, status: status, by: by}.write(ctx, s.DB, k)
+}
+
+// Use moves a pending change to applied and has put save its text. The change
+// is decided first and its row stays locked until the text is saved, so a
+// second decision waits and then finds it made. A put that fails leaves the
+// change waiting.
+func (s Store) Use(ctx context.Context, k SpecKey, id, by string, put func() error) error {
+	return s.locked(ctx, k, func(tx *sql.Tx) error {
+		if err := (decision{id: id, status: StatusApplied, by: by}).write(ctx, tx, k); err != nil {
+			return err
+		}
+		return put()
+	})
+}
+
+// Alone runs fn while nobody else changes the spec.
+func (s Store) Alone(ctx context.Context, k SpecKey, fn func() error) error {
+	return s.locked(ctx, k, func(*sql.Tx) error { return fn() })
+}
+
+// locked runs fn in one transaction that holds the spec against every other
+// change of it.
+func (s Store) locked(ctx context.Context, k SpecKey, fn func(*sql.Tx) error) error {
+	// A caller that goes away must not undo the decision about a text that is
+	// saved, so only the statements end with ctx.
+	tx, err := s.DB.BeginTx(context.WithoutCancel(ctx), nil)
 	if err != nil {
-		return fmt.Errorf("deciding change %s: %w", id, err)
+		return fmt.Errorf("changing %s/%s: %w", k.CatalogID, k.SpecName, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, lockSpecSQL, k.CatalogID, k.SpecName); err != nil {
+		return fmt.Errorf("waiting for another change of %s/%s: %w", k.CatalogID, k.SpecName, err)
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("changing %s/%s: %w", k.CatalogID, k.SpecName, err)
+	}
+	return nil
+}
+
+const lockSpecSQL = `SELECT pg_advisory_xact_lock(hashtext('api_catalog_specs.' || $1 || '/' || $2))`
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// decision is what became of a held change, and who said so.
+type decision struct{ id, status, by string }
+
+func (d decision) write(ctx context.Context, db execer, k SpecKey) error {
+	res, err := db.ExecContext(ctx, decideSQL, d.id, k.CatalogID, k.SpecName, d.status, d.by)
+	if err != nil {
+		return fmt.Errorf("deciding change %s: %w", d.id, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotPending

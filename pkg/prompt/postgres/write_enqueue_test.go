@@ -99,7 +99,7 @@ func TestUpdateEnqueuesIndexJob(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectLockPrompt(mock, &stored, argsJSON)
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	require.NoError(t, store.Update(context.Background(), p))
@@ -126,7 +126,7 @@ func TestUpdateWithVersionEnqueuesIndexJob(t *testing.T) {
 	mock.ExpectQuery("SELECT GREATEST").
 		WillReturnRows(sqlmock.NewRows([]string{"next"}).AddRow(2))
 	mock.ExpectExec("INSERT INTO prompt_versions").WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	require.NoError(t, store.UpdateWithVersion(context.Background(), p, "author@example.com"))
@@ -151,7 +151,7 @@ func TestUpdateWithUnchangedTextEnqueuesNothing(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectLockPrompt(mock, &stored, argsJSON)
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	require.NoError(t, store.Update(context.Background(), p))
@@ -177,7 +177,7 @@ func TestApproveVersionEnqueuesIndexJob(t *testing.T) {
 	draftRows.AddRow(toDriverValues(versionRow("v2", 2, "draft content", prompt.VersionStatusDraft))...)
 	mock.ExpectQuery("SELECT .+ FROM prompt_versions WHERE prompt_id = .+ AND version = .+ FOR UPDATE").
 		WithArgs("uuid-123", 2).WillReturnRows(draftRows)
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectExec("UPDATE prompt_versions SET status").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE prompt_versions SET status").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()

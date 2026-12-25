@@ -1,493 +1,302 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import type { ScratchTable } from "@/api/tables/types";
-import {
-  useScratchTable,
-  useScratchTables,
-  useRegisterTable,
-  useUnregisterTable,
-  TableApiError,
-} from "@/api/tables/hooks";
-import { ScratchTablesTable } from "./ScratchTablesTable";
-import { ScratchTableDetailPage } from "./ScratchTableDetailPage";
-import { ScratchTablesPage, connectionOptions } from "./ScratchTablesPage";
-import { sourceKindLabel, sourcePath } from "./source";
-import { useAuthStore } from "@/stores/auth";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The detail page composes two hooks over real components, so every assertion
-// below is what a reader actually sees on the page.
-vi.mock("@/api/tables/hooks", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/api/tables/hooks")>()),
-  useScratchTables: vi.fn(),
-  useScratchTable: vi.fn(),
-  useRegisterTable: vi.fn(),
-  useUnregisterTable: vi.fn(),
-}));
+import { hushToast, useToastState } from "@/lib/toast";
+import { mockResetScratch, mockScratch } from "@/mocks/data/scratchStore";
+import { handlers } from "@/mocks/handlers";
+import { signIn } from "@/test/applicationHarness";
+import { renderAt, serve } from "@/test/serve";
+import { ScratchTableRoutes } from "./ScratchTableRoutes";
 
-// The Scratch Tables section (#1472). What these hold is that the listing
-// answers the three questions no per-source panel could -- which tables exist,
-// which file each is over, and whether it is still reading that file's current
-// contents -- and that the action to drop one is offered exactly where the
-// route behind it would accept it.
+const API = "/api/v1/tables";
+const RECONCILE = "/api/v1/admin/tables/reconcile";
+const problem = (status: number, detail: string, more: object = {}) => HttpResponse.json({ type: "about:blank", status, detail, ...more }, { status });
 
-function row(overrides: Partial<ScratchTable> = {}): ScratchTable {
-  return {
-    id: "reg_1",
-    source_kind: "asset",
-    source_id: "ast-008",
-    connection: "acme-scratch",
-    catalog: "scratch",
-    schema: "uploads",
-    table: "analyst_regional_sales",
-    location: "s3://portal-assets/assets/ast-008/",
-    columns: [
-      { name: "region", type: "VARCHAR" },
-      { name: "revenue", type: "VARCHAR" },
-    ],
-    registered_by: "alice@example.com",
-    registered_at: "2026-08-20T14:12:00Z",
-    query_table: "scratch.uploads.analyst_regional_sales",
-    sample_sql: "SELECT * FROM scratch.uploads.analyst_regional_sales",
-    stale: false,
-    follow: true,
-    repair: false,
-    source: { kind: "asset", id: "ast-008", name: "Regional sales summary", missing: false },
-    can_unregister: true,
-    ...overrides,
-  };
+beforeEach(() => signIn("sarah.chen@example.com", true));
+afterEach(() => {
+  cleanup();
+  hushToast();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  mockResetScratch();
+});
+
+function open(rest = "", ...first: HttpHandler[]) {
+  const sent = serve(...first, ...handlers);
+  renderAt(`/scratch-tables${rest}`, (at) => <ScratchTableRoutes route={at.currentPath.replace(/[?#].*$/, "")} {...at} />);
+  return sent;
 }
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const press = async (name: string | RegExp) => fireEvent.click(await button(name));
+const said = () => useToastState.getState().shown;
+async function menu(of: string | RegExp) {
+  fireEvent.keyDown(await button(of), { key: "Enter" });
+  return screen.findByRole("menu");
+}
+const choose = async (of: string | RegExp, item: string | RegExp) => fireEvent.click(within(await menu(of)).getByRole("menuitem", { name: item }));
+const sentTo = (sent: ReturnType<typeof serve>, method: string, end: string) => sent.find((r) => r.method === method && r.path.endsWith(end));
+const rowOf = async (name: string) => (await screen.findByRole("link", { name })).closest("tr")!;
+const MORE = "More for this table";
 
-afterEach(cleanup);
-
-describe("the scratch table listing", () => {
-  it("shows what to query, where it lives, and which file it reads", () => {
-    render(<ScratchTablesTable rows={[row()]} isLoading={false} onOpen={vi.fn()} />);
-
-    expect(screen.getByText("scratch.uploads.analyst_regional_sales")).toBeTruthy();
-    expect(screen.getByText("acme-scratch")).toBeTruthy();
-    expect(screen.getByText("Regional sales summary")).toBeTruthy();
-    expect(screen.getByText("alice@example.com")).toBeTruthy();
+describe("the list of tables", () => {
+  it("says what each table is made from and which version it shows", async () => {
+    open();
+    const row = await rowOf("analyst_sales_region_1");
+    expect(row).toHaveTextContent("Region 1.csv");
+    expect(row).toHaveTextContent("Older than its file");
+    expect(row).toHaveTextContent("Shows version 2 of 3");
+    expect(screen.getByText("63 tables")).toBeInTheDocument();
   });
 
-  it("opens the registration on row click, like every other portal list", () => {
-    const onOpen = vi.fn();
-    render(<ScratchTablesTable rows={[row()]} isLoading={false} onOpen={onOpen} />);
-
-    fireEvent.click(screen.getByText("scratch.uploads.analyst_regional_sales"));
-    expect(onOpen).toHaveBeenCalledWith("reg_1");
+  it("copies the full name from the row", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: write } });
+    open();
+    fireEvent.click(within(await rowOf("analyst_store_targets_2027")).getByRole("button", { name: /Copy the full name/ }));
+    await waitFor(() => expect(write).toHaveBeenCalledWith("scratch.uploads.analyst_store_targets_2027"));
+    expect(said()?.text).toBe("“scratch.uploads.analyst_store_targets_2027” is copied");
   });
 
-  it("flags a table that has fallen behind its file, without opening the file", () => {
-    render(<ScratchTablesTable rows={[row({ stale: true, follow: false })]} isLoading={false} onOpen={vi.fn()} />);
-
-    expect(screen.getByText("Behind the file")).toBeTruthy();
-    expect(screen.queryByText("Follows the file")).toBeNull();
+  it("updates an old table from its row", async () => {
+    const sent = open("?q=glossary");
+    await choose("Actions for analyst_glossary", "Update to version 5");
+    await waitFor(() => expect(said()?.text).toBe("“analyst_glossary” shows version 5"));
+    expect(sentTo(sent, "POST", "/reg_7b3d90/update")?.body).toEqual({});
   });
 
-  it("marks a registration whose file is no longer on the platform", () => {
-    render(
-      <ScratchTablesTable
-        rows={[row({ stale: true, source: { kind: "asset", id: "gone", missing: true } })]}
-        isLoading={false}
-        onOpen={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("Source deleted")).toBeTruthy();
-    expect(screen.getByText("Deleted")).toBeTruthy();
+  it("asks before it corrects a file, and says what the versions become", async () => {
+    const sent = open("?q=seasonal");
+    await choose("Actions for analyst_seasonal_factors", /Correct the file and update/);
+    expect(await screen.findByText(/saved as version 9, and version 8 stays/)).toBeInTheDocument();
+    await press("Correct and update");
+    await waitFor(() => expect(said()?.text).toBe("“analyst_seasonal_factors” shows version 9"));
+    expect(sentTo(sent, "POST", "/reg_e19c42/update")?.body).toEqual({ correct_file: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("says a current table follows its file, quietly", () => {
-    render(<ScratchTablesTable rows={[row()]} isLoading={false} onOpen={vi.fn()} />);
-    expect(screen.getByText("Follows the file")).toBeTruthy();
+  it("offers the correction when the server finds only then that the file needs it", async () => {
+    open("?q=glossary", http.post(`${API}/reg_7b3d90/update`, () => problem(409, "2 rows have a line break inside a value.", { type: "urn:mcp-data-platform:problem:csv-needs-repair" })));
+    await choose("Actions for analyst_glossary", "Update to version 5");
+    expect(await screen.findByText("Correct the file and update the table?")).toBeInTheDocument();
+    expect(screen.getByText(/2 rows have a line break/)).toBeInTheDocument();
   });
 
-  it("calls a webhook source's table what it is, neither following nor pinned (#1870)", () => {
-    const webhook = row({
-      follow: false,
-      source: { kind: "webhook", id: "email-events", name: "email-events", missing: false },
-    });
-    render(<ScratchTablesTable rows={[webhook]} isLoading={false} onOpen={vi.fn()} />);
-    expect(screen.getAllByText(/Webhook source/).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Pinned")).toBeNull();
+  it("does not offer to remove the table of a webhook", async () => {
+    open("?q=email");
+    const item = within(await menu("Actions for webhook_email_events")).getByRole("menuitem", { name: /Remove/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveTextContent("It belongs to the webhook and goes away with it");
   });
 
-  // A pinned table is current only until the file moves, so the listing says
-  // it is pinned rather than calling it current; a following one that fell
-  // behind carries the reason on the badge (#1536).
-  it("says a pinned table is pinned, and why a following one is behind", () => {
-    render(
-      <ScratchTablesTable
-        rows={[
-          row({ follow: false }),
-          row({ id: "reg_2", stale: true, follow: true, follow_error: "the coordinator refused the statement" }),
-        ]}
-        isLoading={false}
-        onOpen={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Pinned")).toBeTruthy();
-    expect(screen.getByText("Behind the file").closest("[title]")?.getAttribute("title")).toBe(
-      "the coordinator refused the statement",
-    );
-  });
-
-  it("tags a conversion that is running or failed, with no columns to count (#3176)", () => {
-    const waiting = { columns: [], converted: true, format: "parquet" as const };
-    render(
-      <ScratchTablesTable
-        rows={[
-          row({ ...waiting, id: "reg_c", state: "converting", read_bytes: 38, total_bytes: 100 }),
-          row({ ...waiting, id: "reg_f", state: "failed", conversion_error: "line 4: not a number" }),
-        ]}
-        isLoading={false}
-        onOpen={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Converting 38%")).toBeTruthy();
-    expect(screen.getByText("Conversion failed")).toBeTruthy();
-    expect(screen.queryByText("Follows the file")).toBeNull();
-    expect(screen.getByTestId("scratch-table-reg_c").querySelectorAll("td")[3]?.textContent).toBe("");
-  });
-
-  it("says so when the filters match nothing", () => {
-    render(<ScratchTablesTable rows={[]} isLoading={false} onOpen={vi.fn()} />);
-    expect(screen.getByText("No table matches these filters.")).toBeTruthy();
+  it("offers a table only to a reader with a connection that can hold one", async () => {
+    open("", http.get(`${API}/connections`, () => HttpResponse.json({ connections: [{ name: "Salesforce", reason: "It cannot hold tables" }] })));
+    await rowOf("analyst_customer_survey");
+    expect(screen.queryByRole("button", { name: "Make a table" })).not.toBeInTheDocument();
   });
 });
 
-describe("the connection facet", () => {
-  it("offers the connections present on the page, since a name absent from it can only empty the list", () => {
-    const options = connectionOptions(
-      [row(), row({ id: "reg_2", connection: "acme-lake" })],
-      undefined,
-    );
-
-    expect(options.map((o) => o.value)).toEqual(["", "acme-lake", "acme-scratch"]);
-  });
-
-  // #2389: names in natural order, "All connections" kept first.
-  it("orders the connections by name, case-insensitively with numbers by value", () => {
-    const options = connectionOptions(
-      [row({ connection: "lake-10" }), row({ id: "reg_2", connection: "Archive" }), row({ id: "reg_3", connection: "lake-2" })],
-      undefined,
-    );
-
-    expect(options.map((o) => o.label)).toEqual(["All connections", "Archive", "lake-2", "lake-10"]);
-  });
-
-  it("keeps the connection already chosen, so a facet cannot filter itself out of its own dropdown", () => {
-    const options = connectionOptions([], "acme-scratch");
-
-    expect(options.map((o) => o.value)).toEqual(["", "acme-scratch"]);
-  });
-});
-
-describe("where a source opens", () => {
-  it("sends each kind to its own page", () => {
-    expect(sourcePath("asset", "ast-008", false)).toBe("/assets/ast-008");
-    expect(sourcePath("resource", "res-015", false)).toBe("/resources/res-015");
-    expect(sourceKindLabel("resource")).toBe("Resource");
-  });
-
-  it("sends nobody to a page for a record that is gone, or to a kind with no page", () => {
-    expect(sourcePath("asset", "ast-008", true)).toBeNull();
-    expect(sourcePath("dataset", "urn:x", false)).toBeNull();
-  });
-
-  it("sends only an administrator to a webhook source's page (#1870)", () => {
-    expect(sourcePath("webhook", "email-events", false, true)).toBe("/admin/webhooks/email-events");
-    expect(sourcePath("webhook", "email-events", false)).toBeNull();
-    expect(sourceKindLabel("webhook")).toBe("Webhook source");
-  });
-});
-
-
-describe("one registration at an address of its own", () => {
-  const unregister = { mutate: vi.fn(), isPending: false };
-
-  const register = { mutate: vi.fn(), isPending: false, isError: false };
-
-  beforeEach(() => {
-    register.mutate = vi.fn();
-    vi.mocked(useRegisterTable).mockReturnValue(register as unknown as ReturnType<typeof useRegisterTable>);
-    unregister.mutate = vi.fn();
-    vi.mocked(useUnregisterTable).mockReturnValue(
-      unregister as unknown as ReturnType<typeof useUnregisterTable>,
-    );
-    vi.mocked(useScratchTable).mockReturnValue({
-      data: row(),
-      isLoading: false,
-      error: null,
-    } as unknown as ReturnType<typeof useScratchTable>);
-  });
-
-  function open(overrides: Partial<ScratchTable> = {}) {
-    if (Object.keys(overrides).length > 0) {
-      vi.mocked(useScratchTable).mockReturnValue({
-        data: row(overrides),
-        isLoading: false,
-        error: null,
-      } as unknown as ReturnType<typeof useScratchTable>);
-    }
-    return render(
-      <ScratchTableDetailPage
-        registrationId="reg_1"
-        onBack={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
+describe("making a table from a file", () => {
+  async function pick(label: string, option: RegExp) {
+    const box = screen.getByRole("combobox", { name: label });
+    fireEvent.focus(box);
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("option", { name: option }));
   }
 
-  const webhookRow: Partial<ScratchTable> = {
-    source_kind: "webhook",
-    source_id: "email-events",
-    format: "parquet",
-    table: "webhook_email_events",
-    query_table: "scratch_resources.uploads.webhook_email_events",
-    location: "s3://managed-resources/webhooks/email-events/",
-    source: {
-      kind: "webhook",
-      id: "email-events",
-      name: "email-events",
-      description: "Events posted to /hooks/email-events, one partition per compaction window.",
-      missing: false,
-    },
-    can_unregister: false,
-  };
-
-  it("names the webhook source behind a webhook table, linked for an administrator (#1870)", () => {
-    useAuthStore.setState({ user: null });
-    open(webhookRow);
-    expect(screen.getByText("The webhook source behind this table")).toBeTruthy();
-    expect(screen.getByText(/Each compaction window is read from the events as they arrived/)).toBeTruthy();
-    expect(screen.queryByText(/no longer on the platform/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /email-events/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Unregister/ })).toBeNull();
-    expect(screen.queryByText(/Pinned to the version/)).toBeNull();
-    cleanup();
-
-    useAuthStore.setState({ user: { is_admin: true } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>["user"]> });
-    open(webhookRow);
-    expect(screen.getByRole("button", { name: /email-events/ })).toBeTruthy();
-    useAuthStore.setState({ user: null });
+  it("takes the name of the file, and opens the table", async () => {
+    const sent = open();
+    await press("Make a table");
+    await screen.findByRole("dialog");
+    await pick("File", /Weekly sales by store/);
+    await pick("Connection", /Warehouse/);
+    expect(screen.getByRole("textbox", { name: "Name of the table" })).toHaveValue("weekly_sales_by_store");
+    await screen.findByRole("checkbox", { name: /first line has the names/ });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make the table" }));
+    expect(await screen.findByRole("heading", { name: "analyst_weekly_sales_by_store" })).toBeInTheDocument();
+    expect(sentTo(sent, "POST", "/portal/assets/ast-weekly/tables")?.body).toMatchObject({ connection: "Warehouse", table_name: "weekly_sales_by_store", follow: true });
   });
 
-  it("says a typed table's columns carry their types", () => {
-    open({ format: "parquet" });
-    expect(screen.getByText(/Each column has the type the file declares/)).toBeTruthy();
-  });
-
-  it("shows the table to query, its columns with their types, and the directory it reads", () => {
-    open();
-
-    expect(screen.getByText("scratch.uploads.analyst_regional_sales")).toBeTruthy();
-    expect(screen.getByText("SELECT * FROM scratch.uploads.analyst_regional_sales")).toBeTruthy();
-    expect(screen.getByText("Columns (2)")).toBeTruthy();
-    expect(screen.getByText("region")).toBeTruthy();
-    expect(screen.getByText("s3://portal-assets/assets/ast-008/")).toBeTruthy();
-  });
-
-  it("says which copy of its file the table reads, and why (#3173)", () => {
-    open({
-      converted: true,
-      converted_because: "The file stores `revenue` as an unsigned integer.",
-      columns: [{ name: "revenue", type: "BIGINT", stored_as: "UINT32" }],
-    });
-    const note = screen.getByRole("note");
-    expect(note.textContent).toContain("Reads a converted copy of Regional sales summary");
-    expect(note.textContent).toContain("The file stores revenue as an unsigned integer.");
-    expect(screen.getByText("Query it")).toBeTruthy();
-  });
-
-  it("shows a first conversion's progress, with nothing to query until the table exists (#3176)", () => {
-    open({ converted: true, columns: [], sample_sql: undefined, state: "converting", read_bytes: 38, total_bytes: 100 });
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("38");
-    expect(screen.getByText(/You can leave this page/)).toBeTruthy();
-    expect(screen.queryByText("Query it")).toBeNull();
-    expect(screen.queryByText(/^Columns/)).toBeNull();
-  });
-
-  it("registers a failed conversion again and opens the registration that replaces it (#3176)", () => {
-    const failed: Partial<ScratchTable> = {
-      converted: true, columns: [], state: "failed", conversion_error: "Line 8 has 5 values.",
-    };
-    const onNavigate = vi.fn();
-    vi.mocked(useScratchTable).mockReturnValue({
-      data: row(failed), isLoading: false, error: null,
-    } as unknown as ReturnType<typeof useScratchTable>);
-    render(<ScratchTableDetailPage registrationId="reg_1" onBack={vi.fn()} onNavigate={onNavigate} />);
-    expect(screen.getByText(/Line 8 has 5 values/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Register again" }));
-    const [body, options] = register.mutate.mock.calls[0]!;
-    expect(body).toMatchObject({ connection: "acme-scratch", table_name: "analyst_regional_sales" });
-    options.onSuccess({ id: "reg_9" });
-    expect(onNavigate).toHaveBeenCalledWith("/scratch-tables/reg_9");
-    cleanup();
-
-    open({ ...failed, can_unregister: false });
-    expect(screen.getByText("The conversion to Parquet failed")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Register again" })).toBeNull();
-  });
-
-  it("says what the file is read as", () => {
-    open();
-    expect(screen.getByText("Read as")).toBeTruthy();
-    expect(screen.getByText("CSV")).toBeTruthy();
-    cleanup();
-    open({ format: "jsonl" });
-    expect(screen.getByText("JSON lines")).toBeTruthy();
-    expect(screen.queryByTestId("all-varchar-note")).toBeNull();
-    cleanup();
-    open({ format: "parquet" });
-    expect(screen.getByText("Parquet")).toBeTruthy();
-  });
-
-  it("explains a JSON-lines table registered before its columns were typed", () => {
-    open({ format: "jsonl", all_varchar: true });
-    expect(screen.getByTestId("all-varchar-note").textContent).toContain("Register the file again under the same name");
-  });
-
-  it("links to the file the table reads", () => {
-    const onNavigate = vi.fn();
-    vi.mocked(useScratchTable).mockReturnValue({
-      data: row(),
-      isLoading: false,
-      error: null,
-    } as unknown as ReturnType<typeof useScratchTable>);
-    render(
-      <ScratchTableDetailPage registrationId="reg_1" onBack={vi.fn()} onNavigate={onNavigate} />,
-    );
-
-    fireEvent.click(screen.getByText("Regional sales summary"));
-    expect(onNavigate).toHaveBeenCalledWith("/assets/ast-008");
-  });
-
-  it("says what to do about a table that has fallen behind its file", () => {
-    open({ stale: true, follow: false });
-
-    expect(screen.getByText(/register it again to move the table/i)).toBeTruthy();
-  });
-
-  it("says which rule the table is under, and why a following one could not be moved", () => {
-    open();
-    expect(screen.getByText(/Follows the file: each new version/)).toBeTruthy();
-
-    cleanup();
-    open({ follow: false });
-    expect(screen.getByText(/Pinned to the version of the file/)).toBeTruthy();
-
-    cleanup();
-    open({ stale: true, follow: true, follow_error: "the coordinator refused the statement." });
-    expect(screen.getByText(/could not be moved onto the current version: the coordinator refused/)).toBeTruthy();
-  });
-
-  it("says when a following table also corrects the file it follows", () => {
-    // A table registered with the correction writes versions of somebody's
-    // file nobody typed (#1577), so the page listing what is registered on a
-    // shared schema says which tables do that.
-    open({ repair: true });
-    expect(screen.getByText(/It also corrects the file/)).toBeTruthy();
-
-    cleanup();
-    open({ repair: false });
-    expect(screen.queryByText(/It also corrects the file/)).toBeNull();
-  });
-
-  it("offers no link for a file that is gone, and says why", () => {
-    open({ stale: true, source: { kind: "asset", id: "gone", missing: true } });
-
-    expect(screen.getByText(/Asset gone — no longer on the platform/)).toBeTruthy();
-    expect(
-      screen.getByText(/no longer on the platform, so the table reads a directory/),
-    ).toBeTruthy();
-  });
-
-  it("drops the table through the source's own route, after asking", () => {
-    open();
-
-    fireEvent.click(screen.getByRole("button", { name: "Unregister" }));
-    expect(screen.getByText("Drop this table?")).toBeTruthy();
-
-    fireEvent.click(screen.getAllByRole("button", { name: "Unregister" })[0]!);
-    expect(vi.mocked(useUnregisterTable)).toHaveBeenCalledWith("asset", "ast-008");
-    expect(unregister.mutate).toHaveBeenCalledWith("reg_1", expect.anything());
-  });
-
-  it("withholds the action from a reader the route behind it would refuse", () => {
-    open({ can_unregister: false });
-
-    expect(screen.queryByRole("button", { name: "Unregister" })).toBeNull();
-  });
-
-  it("answers a registration this reader cannot reach the way it answers one that never existed", () => {
-    vi.mocked(useScratchTable).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: new TableApiError(404, "no such registered table"),
-    } as unknown as ReturnType<typeof useScratchTable>);
-
-    render(
-      <ScratchTableDetailPage registrationId="reg_x" onBack={vi.fn()} onNavigate={vi.fn()} />,
-    );
-
-    expect(screen.getByText("No registered table with this id, or none you can reach.")).toBeTruthy();
-  });
-
-  it("reports a failed read as a failure rather than as an absence", () => {
-    vi.mocked(useScratchTable).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: new Error("network down"),
-    } as unknown as ReturnType<typeof useScratchTable>);
-
-    render(
-      <ScratchTableDetailPage registrationId="reg_1" onBack={vi.fn()} onNavigate={vi.fn()} />,
-    );
-
-    expect(screen.getByText(/could not be read/)).toBeTruthy();
-    expect(screen.queryByText(/No registered table with this id/)).toBeNull();
+  it("offers a corrected version for a file that cannot be read", async () => {
+    const sent = open();
+    await press("Make a table");
+    await screen.findByRole("dialog");
+    await pick("File", /Exchange rates/);
+    await pick("Connection", /Warehouse/);
+    await screen.findByRole("checkbox", { name: /first line has the names/ });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make the table" }));
+    await press("Save a corrected version and make the table");
+    await waitFor(() => expect(sent.filter((r) => r.method === "POST" && r.path.endsWith("/res-torn/tables"))).toHaveLength(2));
+    expect(await screen.findByRole("heading", { name: "analyst_exchange_rates" })).toBeInTheDocument();
   });
 });
 
-
-describe("the Scratch Tables page", () => {
-  function listing(result: Partial<{ data: unknown; isLoading: boolean; isError: boolean }>) {
-    vi.mocked(useScratchTables).mockReturnValue({
-      isLoading: false,
-      isError: false,
-      ...result,
-    } as unknown as ReturnType<typeof useScratchTables>);
-    return render(<ScratchTablesPage onNavigate={vi.fn()} />);
-  }
-
-  it("says what a scratch table is and where one is made, rather than showing an empty table", () => {
-    listing({ data: { data: [], total: 0, page: 1, per_page: 25 } });
-
-    expect(screen.getByText("No file is registered as a table yet.")).toBeTruthy();
-    expect(screen.getByText(/Open a resource or an asset and use/)).toBeTruthy();
+describe("one table", () => {
+  it("shows the first rows, a query and the types in words", async () => {
+    open("/reg_survey");
+    expect(await screen.findByText("Quick at the till")).toBeInTheDocument();
+    expect(screen.getByText("4 of 12,904 rows")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Columns" })).toHaveTextContent("would_come_backYes or no BOOLEAN");
+    expect(screen.getAllByText(/FROM scratch\.uploads\.analyst_customer_survey/).length).toBeGreaterThan(0);
   });
 
-  it("keeps the table in front of a reader whose own filters emptied it, so they can undo them", () => {
-    listing({ data: { data: [], total: 0, page: 1, per_page: 25 } });
-    fireEvent.change(screen.getByLabelText("Search registered tables by name"), {
-      target: { value: "nothing" },
-    });
-
-    expect(screen.getByText("No table matches these filters.")).toBeTruthy();
-    expect(screen.queryByText("No file is registered as a table yet.")).toBeNull();
+  it("keeps the page when only the rows do not load", async () => {
+    open("/reg_2f1c8a", http.get(`${API}/reg_2f1c8a/rows`, () => problem(503, "The rows could not be loaded.")));
+    expect(await screen.findByText("The first rows could not be loaded")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy the name" })).toBeInTheDocument();
   });
 
-  it("reports a failed read as a failure rather than as an empty platform", () => {
-    listing({ data: undefined, isError: true });
-
-    expect(screen.getByText(/could not be read/)).toBeTruthy();
-    expect(screen.queryByText("No file is registered as a table yet.")).toBeNull();
+  it("lets it follow the file, and takes that back with the version it has then", async () => {
+    const sent = open("/reg_7b3d90");
+    await press("Change what happens when the file changes");
+    fireEvent.click(await screen.findByRole("radio", { name: /always has the newest version/ }));
+    expect(screen.getByText("The table is updated to version 5 at once.")).toBeInTheDocument();
+    await press("Save");
+    await waitFor(() => expect(said()?.text).toBe("The table follows the file now"));
+    expect(sentTo(sent, "PATCH", "/reg_7b3d90")).toMatchObject({ body: { follows: true } });
+    said()?.undo?.();
+    await waitFor(() => expect(sent.filter((r) => r.method === "PATCH")).toHaveLength(2));
+    expect(sent.filter((r) => r.method === "PATCH")[1]?.body).toEqual({ follows: false });
   });
 
-  it("lists what a reader may see", () => {
-    listing({ data: { data: [row()], total: 1, page: 1, per_page: 25 } });
+  it("puts a type that does not fit beside its field, and keeps what was typed", async () => {
+    open("/reg_2f1c8a", http.patch(`${API}/reg_2f1c8a`, () => problem(409, "Line 7: “soon” is not a date. The table keeps its old columns.", { line: 7, column: "opened" })));
+    await choose(MORE, "Change the columns…");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Column 1, name" }), { target: { value: "shop" } });
+    await press("Save");
+    const type = await screen.findByRole("combobox", { name: "Column 3, type" });
+    await waitFor(() => expect(type).toHaveAccessibleDescription(/Line 7: “soon” is not a date/));
+    expect(screen.getByRole("textbox", { name: "Column 1, name" })).toHaveValue("shop");
+  });
 
-    expect(screen.getByText("scratch.uploads.analyst_regional_sales")).toBeTruthy();
+  it("shows what a colleague changed meanwhile, and saves on top of it only when asked to", async () => {
+    const sent = open("/reg_2f1c8a");
+    await choose(MORE, "Change the columns…");
+    const name = await screen.findByRole("textbox", { name: "Column 1, name" });
+    // A colleague stops it at its version while the form is open.
+    Object.assign(mockScratch.tables.find((t) => t.id === "reg_2f1c8a")!, { follows: false, base_version: "7" });
+    fireEvent.change(name, { target: { value: "shop" } });
+    await press("Save");
+    expect(await screen.findByText("Nothing of yours is saved yet.")).toBeInTheDocument();
+    expect(screen.getByText("The table keeps this version")).toBeInTheDocument();
+    expect(sent.filter((r) => r.method === "PATCH")).toHaveLength(1);
+    await press("Keep mine");
+    await press("Save");
+    await waitFor(() => expect(said()?.text).toBe("The columns are changed"));
+    expect(mockScratch.tables.find((t) => t.id === "reg_2f1c8a")).toMatchObject({ follows: false, declared_columns: expect.arrayContaining([expect.objectContaining({ name: "shop" })]) });
+  });
+
+  it("changes one of many columns, and sends all of them in their order", async () => {
+    const sent = open("/reg_c71b45", http.get(`${API}/reg_c71b45/detail`, async () => HttpResponse.json({ ...(await wide()), state: "pinned" })));
+    await choose(MORE, "Change the columns…");
+    const box = await screen.findByRole("combobox", { name: "Column" });
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "value_6" } });
+    fireEvent.click(await screen.findByRole("option", { name: /value_6/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New name" }), { target: { value: "returns" } });
+    await press("Save");
+    await waitFor(() => expect(sentTo(sent, "PATCH", "/reg_c71b45")).toBeTruthy());
+    const { columns } = sentTo(sent, "PATCH", "/reg_c71b45")?.body as { columns: { name: string }[] };
+    expect(columns).toHaveLength(8);
+    expect(columns[5]?.name).toBe("returns");
+  });
+
+  it("names what stops working before it removes the table, and goes back to the list", async () => {
+    const sent = open("/reg_2f1c8a");
+    await choose(MORE, "Remove the table…");
+    expect(await screen.findByText("The automation “nightly-revenue-sync” uses this table and will stop working.")).toBeInTheDocument();
+    await press("Remove the table");
+    expect(await screen.findByRole("heading", { name: "Scratch tables" })).toBeInTheDocument();
+    expect(sentTo(sent, "DELETE", "/reg_2f1c8a")).toBeTruthy();
+    expect(said()?.text).toBe("“analyst_store_targets_2027” is removed");
+  });
+
+  it("counts what uses the table and cannot be opened, each kind by itself", async () => {
+    open("/reg_c71b45");
+    expect(await screen.findByText("2 automations and 1 prompt that you cannot open")).toBeInTheDocument();
+  });
+
+  it("says so when the connection kept the table", async () => {
+    open("/reg_2f1c8a", http.delete(`${API}/reg_2f1c8a`, () => HttpResponse.json({ id: "reg_2f1c8a", left: true })));
+    await choose(MORE, "Remove the table…");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove the table" })).toBeEnabled());
+    await press("Remove the table");
+    await waitFor(() => expect(said()?.text).toMatch(/its connection did not delete it/));
+  });
+
+  it("keeps the question open with the reason when it is not removed", async () => {
+    open("/reg_2f1c8a", http.delete(`${API}/reg_2f1c8a`, () => problem(502, "The connection did not answer.")));
+    await choose(MORE, "Remove the table…");
+    await screen.findByText(/will stop working/);
+    await press("Remove the table");
+    expect(await screen.findByText(/The table was not removed. The connection did not answer./)).toBeInTheDocument();
+  });
+
+  it("tells a reader who can update a table that is not theirs", async () => {
+    localStorage.setItem("mock-persona", "analyst");
+    signIn("sarah.chen@example.com", false);
+    open("/reg_c71b45");
+    expect(await screen.findByText(/or an administrator can update it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Update to version/ })).not.toBeInTheDocument();
+  });
+
+  it("says where to go when there is no such table", async () => {
+    open("/reg_nothing");
+    expect(await screen.findByText("This table was not found")).toBeInTheDocument();
+    await press("Go to Scratch tables");
+    expect(await screen.findByRole("heading", { name: "Scratch tables" })).toBeInTheDocument();
+  });
+});
+
+const wide = async () => ({
+  id: "reg_c71b45", name: "wide", full_name: "scratch.uploads.wide", connection: "Warehouse", source: { kind: "resource", id: "res-008", name: "Wide.csv", missing: false },
+  version: 1, newest_version: 1, follows: false, may_correct: false, columns: 8, made_by: "sarah.chen@example.com", made_at: "2026-01-05T10:00:00Z", may_change: true, format: "csv",
+  declared_columns: Array.from({ length: 8 }, (_, i) => ({ name: `value_${i + 1}`, type: "VARCHAR" })), header_line: true, own_columns: false, all_text: false, corrects_file: false, base_version: "1", used_by: { data: [], total: 0, hidden: 0 },
+});
+
+describe("reconcile", () => {
+  it("removes what is chosen, never what was made elsewhere", async () => {
+    const sent = open("/reconcile");
+    expect(await screen.findByText("Made outside this portal. It is not touched here.")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "analyst_store_test" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select all 4 that can be removed/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /finance_price_list/ }));
+    await press("Remove 5…");
+    expect(await screen.findByText("4 tables are deleted:")).toBeInTheDocument();
+    expect(screen.getByText("1 entry is removed from the list:")).toBeInTheDocument();
+    await press("Remove 5");
+    expect(await screen.findByText("5 removed.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const { repair } = sentTo(sent, "POST", "/admin/tables/reconcile")?.body as { repair: { action: string }[] };
+    expect(repair.filter((r) => r.action === "drop")).toHaveLength(4);
+    expect(repair).toContainEqual({ action: "forget", registration_id: "reg_5d11" });
+  });
+
+  it("names what was not removed, with the reason", async () => {
+    open("/reconcile", http.post(RECONCILE, () => HttpResponse.json({ outcomes: [{ action: "drop", table: "analyst_price_list", done: false, reason: "It is in the list again." }] })));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /analyst_price_list/ }));
+    await press("Remove 1…");
+    await press("Remove 1");
+    expect(await screen.findByText("Nothing was removed.")).toBeInTheDocument();
+    expect(screen.getByText(/It is in the list again/)).toBeInTheDocument();
+  });
+
+  it("makes a table again that reads from another place", async () => {
+    const sent = open("/reconcile");
+    await press("Make it again");
+    await waitFor(() => expect(said()?.text).toBe("“finance_budget_2026” reads its own file now"));
+    expect(sentTo(sent, "POST", "/reg_budget/update")).toBeTruthy();
+  });
+
+  it("says in one sentence that a connection is in order", async () => {
+    open("/reconcile?connection=Reports");
+    expect(await screen.findByText("Everything is in order")).toBeInTheDocument();
+  });
+
+  it("is not for everyone", async () => {
+    signIn("sarah.chen@example.com", false);
+    const sent = open("/reconcile");
+    expect(await screen.findByText("Only administrators can open this page")).toBeInTheDocument();
+    expect(sent.some((r) => r.path.includes("reconcile"))).toBe(false);
   });
 });

@@ -2,19 +2,11 @@ package prompt
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
-)
 
-// ErrReviewRequiredMixedEdit rejects an edit that combines a review-gated
-// substance change (content or arguments of an approved shared prompt) with
-// changes a draft version cannot carry (scope, personas, status, name,
-// category, owner, enabled, promotion request). The two must be submitted
-// separately so the deferred draft is exactly the reviewable snapshot.
-var ErrReviewRequiredMixedEdit = errors.New(
-	"content changes to an approved shared prompt require review and cannot be combined with " +
-		"scope, status, or other non-versioned changes; submit them as separate updates")
+	"github.com/txn2/mcp-data-platform/internal/basedon"
+)
 
 // EditOutcome reports how ApplyEdit landed an edit: applied to the live prompt
 // row, or deferred as a pending draft version awaiting admin approval.
@@ -24,6 +16,9 @@ type EditOutcome struct {
 	// PendingVersion is the draft version number when the edit was deferred
 	// for review; zero when Applied.
 	PendingVersion int `json:"pending_version,omitempty"`
+	// RestApplied is true when the text waits and what else the edit changed,
+	// such as the name or the tags, is in use already (#3429).
+	RestApplied bool `json:"rest_applied,omitempty"`
 }
 
 // RequiresReview reports whether an edit must go through admin review before
@@ -41,6 +36,10 @@ func RequiresReview(before, after *Prompt) bool {
 	if before.Scope != ScopeGlobal && before.Scope != ScopePersona {
 		return false
 	}
+	// Nobody else gets the text of a prompt that leaves the library (#3451).
+	if after.Scope == ScopePersonal {
+		return false
+	}
 	return before.Content != after.Content || !slices.Equal(before.Arguments, after.Arguments)
 }
 
@@ -55,7 +54,7 @@ func SnapshotChanged(before, after *Prompt) bool {
 }
 
 // unversionedFieldsChanged reports whether the edit touches fields a version
-// snapshot cannot carry. Used to reject mixed edits when review is required.
+// snapshot cannot carry.
 func unversionedFieldsChanged(before, after *Prompt) bool {
 	return identityFieldsChanged(before, after) || lifecycleFieldsChanged(before, after)
 }
@@ -84,16 +83,25 @@ func lifecycleFieldsChanged(before, after *Prompt) bool {
 // ApplyEdit lands a prompt edit through the one shared review gate used by
 // every mutation surface (manage_prompt tool, admin REST, portal REST).
 // before must be the persisted pre-edit state and after the fully mutated
-// copy; author is the actor recorded on any version produced.
+// copy, which holds what is in use when it returns; author is the actor
+// recorded on any version produced.
 //
-// A review-gated edit (RequiresReview) becomes a pending draft version and
-// leaves the live row untouched, so other users keep being served the
-// approved snapshot until an admin approves the draft. Every other edit is
-// applied via UpdateWithVersion, which snapshots a new applied version when a
-// versioned field changed. The versioning capability is asserted from the
-// store itself; a store without it (no-DB deployments, plain test stores)
-// degrades to a plain unversioned update.
+// The text and the values of a review-gated edit (RequiresReview) become a
+// pending draft version, so other users keep being served the approved text
+// until an admin approves the draft, and everything else the edit changes
+// applies at once (#3429). Every other edit is applied via UpdateWithVersion,
+// which snapshots a new applied version when a versioned field changed. The
+// versioning capability is asserted from the store itself; a store without it
+// (no-DB deployments, plain test stores) degrades to a plain unversioned
+// update.
 func ApplyEdit(ctx context.Context, store Store, before, after *Prompt, author string) (EditOutcome, error) {
+	if after.Source != SourceSystem {
+		after.Content = Braced(after.Content, after.Arguments)
+	}
+	if err := CheckLimits(before, after); err != nil {
+		return EditOutcome{}, err
+	}
+	ctx = basedOnRead(ctx, before, after)
 	versions, _ := store.(VersionStore)
 	if versions == nil {
 		if err := store.Update(ctx, after); err != nil {
@@ -101,18 +109,40 @@ func ApplyEdit(ctx context.Context, store Store, before, after *Prompt, author s
 		}
 		return EditOutcome{Applied: true}, nil
 	}
-	if RequiresReview(before, after) {
-		if unversionedFieldsChanged(before, after) {
-			return EditOutcome{}, ErrReviewRequiredMixedEdit
+	if !RequiresReview(before, after) {
+		if err := versions.UpdateWithVersion(ctx, after, author); err != nil {
+			return EditOutcome{}, fmt.Errorf("updating prompt: %w", err)
 		}
-		n, err := versions.CreateDraftVersion(ctx, before.ID, after, author)
-		if err != nil {
-			return EditOutcome{}, fmt.Errorf("creating draft version: %w", err)
+		return EditOutcome{Applied: true}, nil
+	}
+	return applyGated(ctx, versions, before, after, author)
+}
+
+// basedOnRead has a store refuse the edit when somebody else changed the prompt
+// since before was read, whose change the whole row would undo. An edit that
+// approves a request goes without: nobody has said they read it.
+func basedOnRead(ctx context.Context, before, after *Prompt) context.Context {
+	if _, ok := basedon.Version(ctx); ok || ApprovesRequest(before, after) || before.UpdatedAt.IsZero() {
+		return ctx
+	}
+	return basedon.With(ctx, before.BaseVersion())
+}
+
+// applyGated applies what needs no review and leaves the text as a draft.
+func applyGated(ctx context.Context, versions VersionStore, before, after *Prompt, author string) (EditOutcome, error) {
+	proposed := *after
+	after.Content, after.Arguments, after.Note = before.Content, before.Arguments, ""
+	out := EditOutcome{RestApplied: SnapshotChanged(before, after) || unversionedFieldsChanged(before, after)}
+	if out.RestApplied {
+		if err := versions.UpdateWithVersion(ctx, after, author); err != nil {
+			return EditOutcome{}, fmt.Errorf("updating prompt: %w", err)
 		}
-		return EditOutcome{PendingVersion: n}, nil
+		ctx = basedon.Without(ctx)
 	}
-	if err := versions.UpdateWithVersion(ctx, after, author); err != nil {
-		return EditOutcome{}, fmt.Errorf("updating prompt: %w", err)
+	n, err := versions.CreateDraftVersion(ctx, before.ID, &proposed, author)
+	if err != nil {
+		return EditOutcome{}, fmt.Errorf("creating draft version: %w", err)
 	}
-	return EditOutcome{Applied: true}, nil
+	out.PendingVersion = n
+	return out, nil
 }
